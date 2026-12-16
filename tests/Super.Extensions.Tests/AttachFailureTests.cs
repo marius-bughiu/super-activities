@@ -549,6 +549,8 @@ public sealed class AttachFailureTests : IDisposable
 
         Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.TryCreate(typeof(PoisonedStaticConstructor)));
 
+        // Discovery scans each assembly once until the registry is cleared, so clear it to scan again.
+        SuperExtensions.Clear();
         ThrowingConstructorExtension.NextException = () => new OutOfMemoryException("test: out of memory");
         try
         {

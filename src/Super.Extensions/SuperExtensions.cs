@@ -11,6 +11,19 @@ public static partial class SuperExtensions
 {
     private static readonly List<IActivityExtension> _extensions = new();
     private static readonly object _gate = new();
+    private static int _generation;
+
+    /// <summary>Changes whenever the registry is cleared, so discovery knows to scan everything again.</summary>
+    internal static int Generation => Volatile.Read(ref _generation);
+
+    /// <summary>Whether this very instance is registered.</summary>
+    internal static bool IsRegistered(IActivityExtension extension)
+    {
+        lock (_gate)
+        {
+            return _extensions.Any(e => ReferenceEquals(e, extension));
+        }
+    }
 
     public static void Register(IActivityExtension extension)
     {
@@ -47,6 +60,7 @@ public static partial class SuperExtensions
         lock (_gate)
         {
             _extensions.Clear();
+            Interlocked.Increment(ref _generation);
         }
     }
 
