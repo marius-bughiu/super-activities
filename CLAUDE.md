@@ -81,7 +81,7 @@ emitted package dependency would float to Extensions' *in-between* prerelease ve
 To prevent this, releasing AppInsights **pins** the dependency to the **last published**
 `M.Super.Extensions` version:
 
-- `release.yml` finds the latest `M.Super.Extensions-v*` tag and passes
+- `release.yml` finds the latest `M.Super.Extensions-v*` tag (by version; a prerelease ranks below its release) and passes
   `-p:SuperExtensionsPackageVersion=<that version>` to `dotnet pack`.
 - `src/Super.Extensions/Super.Extensions.csproj` reads that property into `MinVerVersionOverride` when set.
 

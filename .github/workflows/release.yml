@@ -44,12 +44,17 @@ defaults:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # <major>.<minor>.<patch>[-<prerelease>] by SemVer 2.0's rules: no leading zeroes in numbers (prerelease ones
+      # included), no empty identifiers. No build metadata: NuGet drops it from the package's file name. Used by the
+      # tag check and the dependency pin.
+      SEMVER_PATTERN: '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
     outputs:
       package: ${{ steps.resolve.outputs.package }}
       version: ${{ steps.resolve.outputs.version }}
     steps:
-      # Before anything else runs: the tag must be exactly <PackageId>-v<major>.<minor>.<patch>[-<prerelease>] (or
-      # the dry run's input one of the packages). No build metadata: NuGet drops it from the package's file name. Values reach scripts only through env:, never as expressions inside run blocks.
+      # Before anything else runs: the tag must be exactly <PackageId>-v<SEMVER_PATTERN> (or the dry run's input one
+      # of the packages). Values reach scripts only through env:, never as expressions inside run blocks.
       - name: Validate the tag and resolve the package
         id: resolve
         env:
@@ -59,7 +64,6 @@ jobs:
         run: |
           set -euo pipefail
           packages='M\.Super\.Activities|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities'
-          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2
@@ -69,7 +73,7 @@ jobs:
             ver=""   # dry run: MinVer computes a prerelease from history
           else
             # e.g. M.Super.AppInsights.Activities-v1.2.0 -> M.Super.AppInsights.Activities, 1.2.0
-            if [[ ! "$REF_NAME" =~ ^($packages)-v($semver)$ ]]; then
+            if [[ ! "$REF_NAME" =~ ^($packages)-v($SEMVER_PATTERN)$ ]]; then
               echo "::error::Tag '$REF_NAME' is not <PackageId>-v<major>.<minor>.<patch>[-<prerelease>], for example M.Super.Extensions-v1.2.0 or M.Super.Extensions-v1.2.0-rc.1." >&2
               exit 1
             fi
@@ -131,14 +135,15 @@ jobs:
           # dependency to the last PUBLISHED M.Super.Extensions version (its latest tag) so consumers
           # restore a real version, not MinVer's in-between prerelease. See Super.Extensions.csproj.
           if [ "$PACKAGE" = "M.Super.AppInsights.Activities" ]; then
-            ext_tag="$(git tag --list 'M.Super.Extensions-v*' --sort=-v:refname | head -n1 || true)"
+            # versionsort.suffix=- ranks a prerelease below its release (1.2.0-rc.1 < 1.2.0); plain version sort doesn't.
+            ext_tag="$(git -c versionsort.suffix=- tag --list 'M.Super.Extensions-v*' --sort=-v:refname | head -n1 || true)"
             if [ -z "$ext_tag" ]; then
               echo "::error::M.Super.AppInsights.Activities depends on M.Super.Extensions, but no 'M.Super.Extensions-v*' tag exists. Release M.Super.Extensions first." >&2
               exit 1
             fi
             ext_ver="${ext_tag#M.Super.Extensions-v}"
-            if [[ ! "$ext_ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Tag '$ext_tag' does not end in a <major>.<minor>.<patch>[-<prerelease>] version." >&2
+            if [[ ! "$ext_ver" =~ ^($SEMVER_PATTERN)$ ]]; then
+              echo "::error::The newest M.Super.Extensions tag, '$ext_tag', does not end in a valid version (this workflow rejects such tags, so it was never published). Delete that tag, then re-run this workflow." >&2
               exit 1
             fi
             echo "Pinning M.Super.Extensions dependency to $ext_ver (from tag $ext_tag)."
