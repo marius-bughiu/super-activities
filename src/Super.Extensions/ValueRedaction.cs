@@ -58,6 +58,15 @@ public sealed class ValueRedaction
     /// </summary>
     private const int MaxTokenDepth = 256;
 
+    /// <summary>How deep an object graph is written; a deeper object is written as its type.</summary>
+    private const int MaxObjectDepth = 32;
+
+    /// <summary>How many values of one object graph are written; the rest are left out and marked.</summary>
+    private const int MaxObjectValues = 10_000;
+
+    /// <summary>Written instead of the values of an object graph past <see cref="MaxObjectValues"/>.</summary>
+    private const string TruncatedValue = "[truncated]";
+
     /// <summary>
     /// Writes JSON as it reads: telemetry isn't HTML, so non-ASCII text and <c>&amp;&lt;&gt;'+</c> stay as they are
     /// instead of becoming <c>\uXXXX</c> escapes.
@@ -73,6 +82,7 @@ public sealed class ValueRedaction
 
     private static readonly ConditionalWeakTable<IActivitiesSettingsReader, ValueRedaction> _forSettings = new();
     private static readonly ConcurrentDictionary<Type, TokenMembers> _tokenMembers = new();
+    private static readonly ConcurrentDictionary<Type, (string Name, PropertyInfo Property)[]> _properties = new();
 
     /// <summary>Name fragments that always mark a value as secret.</summary>
     public static IReadOnlyList<string> DefaultSensitiveNames { get; } =
@@ -101,7 +111,6 @@ public sealed class ValueRedaction
     private readonly string[] _names;
     private readonly HashSet<string> _typeNames;
     private readonly ConcurrentDictionary<Type, Kind> _kinds = new();
-    private readonly JsonSerializerOptions _json;
 
     /// <param name="sensitiveNames">Name fragments to treat as secret in addition to <see cref="DefaultSensitiveNames"/>.</param>
     /// <param name="sensitiveTypeNames">
@@ -120,13 +129,6 @@ public sealed class ValueRedaction
             .ToArray();
         _typeNames = new HashSet<string>(Clean(sensitiveTypeNames), StringComparer.Ordinal);
         MaxLength = maxLength > 0 ? maxLength : DefaultMaxLength;
-        _json = new JsonSerializerOptions
-        {
-            ReferenceHandler = ReferenceHandler.IgnoreCycles,
-            MaxDepth = 32,
-            Encoder = TextOptions.Encoder,
-            Converters = { new SafeConverterFactory(this) },
-        };
     }
 
     /// <summary>
@@ -195,8 +197,8 @@ public sealed class ValueRedaction
 
     /// <summary>
     /// A value a workflow chose to send, such as a Track Event property, as a safe string. Objects it doesn't know
-    /// are JSON-serialized, with sensitive types and names redacted at any depth; one that can't be serialized is
-    /// written as <c>[unformattable:&lt;type&gt;]</c>.
+    /// are written as JSON (their public properties), with sensitive types and names redacted at any depth, each
+    /// value judged by its runtime type; one that can't be written is written as <c>[unformattable:&lt;type&gt;]</c>.
     /// </summary>
     public string Serialize(object? value) => Write(value, serializeObjects: true);
 
@@ -263,7 +265,8 @@ public sealed class ValueRedaction
             case JsonElement element:
                 return RedactJsonText(element.GetRawText(), strictFor: type, nesting: 0);
             case JsonNode node:
-                return RedactJsonText(node.ToJsonString(), strictFor: type, nesting: 0);
+                // A node can hold objects (JsonValue.Create(bytes)), which its own text would write unchecked.
+                return WriteNode(CopyNode(node, 0, new Walk()));
         }
 
         if (type.IsValueType && (type.IsPrimitive || type.IsEnum || value is IFormattable))
@@ -360,19 +363,218 @@ public sealed class ValueRedaction
     {
         try
         {
-            // The runtime type, so the actual object graph is serialized, not the static `object`.
-            return RedactJsonText(JsonSerializer.Serialize(value, type, _json), strictFor: type, nesting: 0);
+            return WriteNode(ToNode(value, 0, new Walk()));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            // Only types and the JSON path: a message can quote the value, from a getter or a converter.
-            string where = ex is JsonException { Path: { Length: > 0 } path } ? $" at {path}" : string.Empty;
+            // Only types: a message can quote the value, from a getter or an enumerator.
             SuperRuntime.Log(
-                $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}{where}), so only its type was sent.",
+                $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}), so only its type was sent.",
                 TraceEventType.Warning);
             return Unformattable(type);
         }
     }
+
+    private string WriteNode(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return string.Empty;
+        }
+
+        bool changed = false;
+        return Redact(node, 0, ref changed)!.ToJsonString(TextOptions);
+    }
+
+    /// <summary>Where a walk over an object graph is: the objects being written, and how many more values fit.</summary>
+    private sealed class Walk
+    {
+        public HashSet<object> Path { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public int Budget { get; set; } = MaxObjectValues;
+    }
+
+    /// <summary>
+    /// A value as JSON, judged by its runtime type before anything about it is written, whatever type it was
+    /// declared as: a sensitive type becomes its marker, a type with a safe form that form, and another object its
+    /// public properties, as System.Text.Json would write them. An object already being written (a cycle) is
+    /// written as null.
+    /// </summary>
+    private JsonNode? ToNode(object? value, int depth, Walk walk)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+        if (--walk.Budget < 0)
+        {
+            return JsonValue.Create(TruncatedValue);
+        }
+
+        var type = value.GetType();
+        var kind = KindOf(type);
+        if (kind == Kind.Sensitive)
+        {
+            return JsonValue.Create(Marker(type));
+        }
+
+        switch (value)
+        {
+            case string s:
+                return JsonValue.Create(s);
+            case bool b:
+                return JsonValue.Create(b);
+            case float f when float.IsFinite(f):
+                return JsonValue.Create(f);
+            case double d when double.IsFinite(d):
+                return JsonValue.Create(d);
+            case decimal m:
+                return JsonValue.Create(m);
+            case sbyte or byte or short or ushort or int or uint or long or ulong:
+                return JsonValue.Create(Convert.ToDecimal(value, CultureInfo.InvariantCulture));
+            case JsonElement element:
+                return JsonNode.Parse(element.GetRawText(), documentOptions: ParseOptions);
+            case JsonNode node:
+                return CopyNode(node, depth, walk);
+        }
+
+        if ((kind is not (Kind.Other or Kind.Members))
+            || type.IsPrimitive
+            || type.IsEnum
+            || value is DateTime or DateTimeOffset
+            || (type.IsValueType && value is IFormattable))
+        {
+            // Tables, exceptions, Newtonsoft JSON, tuples, dates, enums, Guids, ...: their safe string form.
+            return JsonValue.Create(Render(value, serializeObjects: false));
+        }
+        if (typeof(MemberInfo).IsAssignableFrom(type) || typeof(Assembly).IsAssignableFrom(type) || typeof(Module).IsAssignableFrom(type))
+        {
+            return JsonValue.Create(Unformattable(type)); // reflection objects: a graph of the whole runtime
+        }
+        if (depth >= MaxObjectDepth)
+        {
+            return JsonValue.Create(Unformattable(type));
+        }
+
+        bool tracked = !type.IsValueType;
+        if (tracked && !walk.Path.Add(value))
+        {
+            return null; // a cycle, written as System.Text.Json's IgnoreCycles writes it
+        }
+
+        try
+        {
+            switch (value)
+            {
+                case IDictionary dictionary:
+                    var fromDictionary = new JsonObject();
+                    foreach (DictionaryEntry entry in dictionary)
+                    {
+                        fromDictionary[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = ToNode(entry.Value, depth + 1, walk);
+                        if (walk.Budget < 0)
+                        {
+                            break;
+                        }
+                    }
+                    return fromDictionary;
+                case IEnumerable<KeyValuePair<string, object?>> pairs:
+                    var fromPairs = new JsonObject();
+                    foreach (var pair in pairs)
+                    {
+                        fromPairs[pair.Key] = ToNode(pair.Value, depth + 1, walk);
+                        if (walk.Budget < 0)
+                        {
+                            break;
+                        }
+                    }
+                    return fromPairs;
+                case IEnumerable items:
+                    var array = new JsonArray();
+                    foreach (var item in items)
+                    {
+                        array.Add(ToNode(item, depth + 1, walk));
+                        if (walk.Budget < 0)
+                        {
+                            break;
+                        }
+                    }
+                    return array;
+            }
+
+            var obj = new JsonObject();
+            foreach (var (name, property) in PropertiesOf(type))
+            {
+                object? member;
+                try
+                {
+                    member = property.GetValue(value);
+                }
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+                {
+                    obj[name] = Unformattable(property.PropertyType); // a getter that throws: nothing about it
+                    continue;
+                }
+                obj[name] = ToNode(member, depth + 1, walk);
+                if (walk.Budget < 0)
+                {
+                    break;
+                }
+            }
+            return obj;
+        }
+        finally
+        {
+            if (tracked)
+            {
+                walk.Path.Remove(value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A copy of a System.Text.Json node in which every value the node holds as an object, rather than as JSON
+    /// (<c>JsonValue.Create(bytes)</c>), is written by <see cref="ToNode"/>.
+    /// </summary>
+    private JsonNode? CopyNode(JsonNode? node, int depth, Walk walk)
+    {
+        if (depth > MaxTokenDepth)
+        {
+            return JsonValue.Create(Unformattable(typeof(JsonNode)));
+        }
+
+        switch (node)
+        {
+            case JsonObject obj:
+                var copy = new JsonObject();
+                foreach (var pair in obj)
+                {
+                    copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
+                }
+                return copy;
+            case JsonArray array:
+                var items = new JsonArray();
+                foreach (var item in array)
+                {
+                    items.Add(CopyNode(item, depth + 1, walk));
+                }
+                return items;
+            case JsonValue value when value.TryGetValue(out JsonElement element):
+                return JsonNode.Parse(element.GetRawText(), documentOptions: ParseOptions);
+            case JsonValue value when value.TryGetValue(out object? held):
+                return ToNode(held, depth, walk);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The public instance properties System.Text.Json would write, by their JSON names.</summary>
+    private static (string Name, PropertyInfo Property)[] PropertiesOf(Type type)
+        => _properties.GetOrAdd(type, t => t.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(p => p.GetIndexParameters().Length == 0
+                && p.GetGetMethod() is not null
+                && p.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always })
+            .Select(p => (p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? p.Name, p))
+            .ToArray());
 
     private static string Unformattable(Type type) => $"[unformattable:{type.Name}]";
 
@@ -388,8 +590,8 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// Whether text is shaped like JSON, so worth reading as JSON: <c>{...}</c>, or <c>[...]</c> whose first item
-    /// starts like a JSON value. Bracketed text such as <c>[INFO] ...</c>, or a marker, isn't.
+    /// Whether text starts like JSON, so worth reading as JSON: <c>{</c>, or <c>[</c> followed by something that
+    /// starts a JSON value. Cut-off JSON counts too. Bracketed text such as <c>[INFO] ...</c>, or a marker, doesn't.
     /// </summary>
     private static bool LooksLikeJson(string? text)
     {
@@ -399,32 +601,31 @@ public sealed class ValueRedaction
         }
 
         int start = 0;
-        int end = text.Length - 1;
-        while (start < end && char.IsWhiteSpace(text[start]))
+        while (start < text.Length && char.IsWhiteSpace(text[start]))
         {
             start++;
         }
-        while (end > start && char.IsWhiteSpace(text[end]))
-        {
-            end--;
-        }
-        if (start >= end)
+        if (start >= text.Length)
         {
             return false;
         }
         if (text[start] == '{')
         {
-            return text[end] == '}';
+            return true;
         }
-        if (text[start] != '[' || text[end] != ']')
+        if (text[start] != '[')
         {
             return false;
         }
 
         int first = start + 1;
-        while (first < end && char.IsWhiteSpace(text[first]))
+        while (first < text.Length && char.IsWhiteSpace(text[first]))
         {
             first++;
+        }
+        if (first >= text.Length)
+        {
+            return true; // "[" cut off
         }
         char c = text[first];
         return c is '{' or '[' or ']' or '"' or '\'' or '-'
@@ -454,7 +655,7 @@ public sealed class ValueRedaction
             {
                 return Unformattable(strictFor);
             }
-            return IsSensitiveName(text) ? Unformattable(typeof(string)) : text;
+            return MayHideSensitiveName(text) ? Unformattable(typeof(string)) : text;
         }
 
         if (node is null)
@@ -468,6 +669,13 @@ public sealed class ValueRedaction
         // Text that may not be JSON stays as it was unless something in it was redacted.
         return strictFor is null && !changed ? text : node.ToJsonString(TextOptions);
     }
+
+    /// <summary>
+    /// Whether JSON text that isn't read could hold a sensitive name: one in plain sight, or any <c>\u</c>
+    /// escape, which can spell one (<c>\u0070assword</c>).
+    /// </summary>
+    private bool MayHideSensitiveName(string text)
+        => IsSensitiveName(text) || text.IndexOf("\\u", StringComparison.OrdinalIgnoreCase) >= 0;
 
     /// <returns>The node to use: the same one, changed in place, or a replacement.</returns>
     private JsonNode? Redact(JsonNode? node, int nesting, ref bool changed)
@@ -506,7 +714,7 @@ public sealed class ValueRedaction
             case JsonValue value when value.TryGetValue(out string? text) && LooksLikeJson(text):
                 // JSON text held in a string, such as a request body: its names are checked too.
                 string redactedText = nesting >= MaxNestedJson
-                    ? (IsSensitiveName(text) ? Unformattable(typeof(string)) : text!)
+                    ? (MayHideSensitiveName(text!) ? Unformattable(typeof(string)) : text!)
                     : RedactJsonText(text!, strictFor: null, nesting + 1);
                 if (ReferenceEquals(redactedText, text))
                 {
@@ -702,49 +910,5 @@ public sealed class ValueRedaction
         public MethodInfo? Children { get; }
 
         public MethodInfo? DeepClone { get; }
-    }
-
-    /// <summary>
-    /// Inside a serialized object graph, writes sensitive types as their marker and the types with a safe form
-    /// (tables, exceptions, Newtonsoft JSON, tuples) as that form, so nothing nested escapes the rules. A member
-    /// declared as an interface or abstract type is serialized as what its value is, so a <c>byte[]</c> declared
-    /// as <c>IEnumerable&lt;byte&gt;</c> is still redacted. Records, anonymous types and key/value pairs are
-    /// serialized as the objects they are.
-    /// </summary>
-    private sealed class SafeConverterFactory : JsonConverterFactory
-    {
-        private readonly ValueRedaction _owner;
-
-        public SafeConverterFactory(ValueRedaction owner) => _owner = owner;
-
-        public override bool CanConvert(Type typeToConvert)
-            => _owner.KindOf(typeToConvert) is not (Kind.Other or Kind.Members)
-                || (typeToConvert != typeof(object) && typeToConvert.IsAbstract);
-
-        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
-            => (JsonConverter)Activator.CreateInstance(typeof(SafeConverter<>).MakeGenericType(typeToConvert), _owner)!;
-    }
-
-    private sealed class SafeConverter<T> : JsonConverter<T>
-    {
-        private readonly ValueRedaction _owner;
-
-        public SafeConverter(ValueRedaction owner) => _owner = owner;
-
-        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-            => throw new NotSupportedException("Redacted values are written only.");
-
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
-        {
-            var runtimeType = value!.GetType();
-            if (_owner.KindOf(runtimeType) is Kind.Other or Kind.Members)
-            {
-                // Declared as an interface or abstract type: serialize the value as what it is. Its type is
-                // concrete, so this converter doesn't claim it again.
-                JsonSerializer.Serialize(writer, value, runtimeType, options);
-                return;
-            }
-            writer.WriteStringValue(_owner.Render(value, serializeObjects: false));
-        }
     }
 }

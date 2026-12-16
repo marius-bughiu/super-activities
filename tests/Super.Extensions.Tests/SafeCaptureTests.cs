@@ -259,18 +259,6 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
-    public void Serialize_SendsOnlyTheType_AndWarns_WhenAValueCantBeSerialized()
-    {
-        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        SuperRuntime.Host = host;
-
-        string written = ValueRedaction.Default.Serialize(new Unserializable { Note = Secret, Kind = typeof(string) });
-
-        Assert.Equal("[unformattable:Unserializable]", written);
-        Assert.Contains(((RecordingExecutorRuntime)(object)host).Messages, m => m.Contains("could not JSON-serialize") && m.Contains("only its type was sent"));
-    }
-
-    [Fact]
     public void Format_ChecksNewtonsoftJson_AndWithholdsWhatItCantRead()
     {
         var redaction = ValueRedaction.Default;
@@ -344,17 +332,64 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
-    public void Serialize_LogsOnlyTypesAndThePath_WhenSerializingFails()
+    public void Serialize_MarksWhatCantBeRead_AndLogsTypesButNoMessage()
     {
         var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
         SuperRuntime.Host = host;
 
-        string written = ValueRedaction.Default.Serialize(new LeakyGetter());
+        Assert.Equal("{\"Value\":\"[unformattable:String]\"}", ValueRedaction.Default.Serialize(new LeakyGetter()));
+        Assert.Equal("[unformattable:BrokenList]", ValueRedaction.Default.Serialize(new BrokenList()));
+        Assert.Equal("{\"Kind\":\"[unformattable:RuntimeType]\",\"Note\":\"ok\"}", ValueRedaction.Default.Serialize(new { Kind = typeof(string), Note = "ok" }));
 
-        Assert.Equal("[unformattable:LeakyGetter]", written);
         var messages = ((RecordingExecutorRuntime)(object)host).Messages;
-        Assert.Contains(messages, m => m.Contains("System.InvalidOperationException"));
+        Assert.Contains(messages, m => m.Contains("could not JSON-serialize") && m.Contains("System.InvalidOperationException") && m.Contains("only its type was sent"));
         Assert.All(messages, m => Assert.DoesNotContain(Secret, m));
+    }
+
+    [Fact]
+    public void Serialize_JudgesEveryValueByItsRuntimeType_EvenBehindAConcreteBaseClass()
+    {
+        var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(SensitiveDto).FullName! });
+
+        Assert.Equal("{\"Data\":\"[redacted:SensitiveDto]\"}", redaction.Serialize(new { Data = (BaseDto)new SensitiveDto { Value = Secret } }));
+        Assert.Equal("[\"[redacted:SensitiveDto]\",{\"Value\":\"ok\"}]",
+            redaction.Serialize(new List<BaseDto> { new SensitiveDto { Value = Secret }, new BaseDto { Value = "ok" } }));
+        dynamic expando = new System.Dynamic.ExpandoObject();
+        expando.user = "ana";
+        expando.token = Secret;
+        Assert.Equal("{\"user\":\"ana\",\"token\":\"[redacted]\"}", redaction.Serialize((object)expando));
+        Assert.Equal("{\"Name\":\"a\",\"Next\":{\"Name\":\"b\",\"Next\":null}}",
+            redaction.Serialize(Cycle())); // a cycle is written as null
+    }
+
+    [Fact]
+    public void Format_RedactsObjectsHeldInSystemTextJsonNodes()
+    {
+        var redaction = ValueRedaction.Default;
+        var node = new System.Text.Json.Nodes.JsonObject
+        {
+            ["Raw"] = System.Text.Json.Nodes.JsonValue.Create(new byte[] { 1, 2, 3 }),
+            ["Login"] = System.Text.Json.Nodes.JsonValue.Create(new NetworkCredential("ana", Secret)),
+            ["user"] = "ana",
+            ["nested"] = System.Text.Json.Nodes.JsonNode.Parse("{\"token\":\"x\",\"n\":1}"),
+        };
+
+        Assert.Equal("{\"Raw\":\"[redacted:Byte[]]\",\"Login\":\"[redacted:NetworkCredential]\",\"user\":\"ana\",\"nested\":{\"token\":\"[redacted]\",\"n\":1}}",
+            redaction.Format(node));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Payload = node }));
+    }
+
+    [Fact]
+    public void Format_WithholdsCutOffJson_AndJsonWhoseNamesAreEscaped_WhenItCantBeRead()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("[unformattable:String]", redaction.Format($"{{\"password\":\"{Secret}\""));
+        Assert.Equal("[unformattable:String]", redaction.Format($"[{{\"token\":\"{Secret}\""));
+        Assert.Equal("{ \"user\": \"ana\"", redaction.Format("{ \"user\": \"ana\"")); // cut off, but no name to hide
+        Assert.Equal("[unformattable:String]", redaction.Format($"{{\"\\u0070assword\":\"{Secret}\""));
+        Assert.Equal("{\"password\":\"[redacted]\"}", redaction.Format($"{{\"\\u0070assword\":\"{Secret}\"}}")); // readable: decoded
+        Assert.Equal("[INFO] reset", redaction.Format("[INFO] reset"));
     }
 
     // ---------- excludedLoggedData
@@ -594,13 +629,30 @@ public sealed class SafeCaptureTests : IDisposable
         public string Value => throw new InvalidOperationException("invalid credential: " + Secret);
     }
 
-    private sealed class Unserializable
+    /// <summary>A list that can't be read, whose own string form is a secret.</summary>
+    private sealed class BrokenList : IEnumerable<string>
     {
-        public string? Note { get; set; }
+        public IEnumerator<string> GetEnumerator() => throw new InvalidOperationException("broken: " + Secret);
 
-        public Type? Kind { get; set; }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public override string ToString() => Note ?? string.Empty;
+        public override string ToString() => Secret;
+    }
+
+    public class BaseDto
+    {
+        public string? Value { get; set; }
+    }
+
+    public sealed class SensitiveDto : BaseDto
+    {
+    }
+
+    private static Node Cycle()
+    {
+        var a = new Node { Name = "a" };
+        a.Next = new Node { Name = "b", Next = a };
+        return a;
     }
 
     private sealed class Node
