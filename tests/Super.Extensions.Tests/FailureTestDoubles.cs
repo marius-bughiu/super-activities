@@ -51,7 +51,7 @@ public sealed class ThrowingExtension : IActivityExtension
     public int Calls => _calls;
 
     /// <summary>Make the Name, Properties, DeclaringType or CapturesArguments getters throw.</summary>
-    public bool ThrowOnName { get; init; }
+    public bool ThrowOnName { get; set; }
     public bool ThrowOnCapturesArguments { get; init; }
 
     public bool CapturesArguments => ThrowOnCapturesArguments ? throw new InvalidOperationException("CapturesArguments unavailable") : false;
@@ -199,16 +199,25 @@ internal sealed class FaultyResolver : IHookMemberResolver
     private static readonly IHookMemberResolver Real = ReflectionHookMemberResolver.Instance;
     private readonly string? _missing;
     private readonly MethodInfo? _addParticipant;
+    private readonly PropertyInfo? _trackingFlag;
 
-    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null)
+    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null, PropertyInfo? trackingFlag = null)
     {
         _missing = missing;
         _addParticipant = addParticipant;
+        _trackingFlag = trackingFlag;
     }
 
     public FieldInfo? FindField(Type type, string name) => name == _missing ? null : Real.FindField(type, name);
 
-    public PropertyInfo? FindProperty(Type type, string name) => name == _missing ? null : Real.FindProperty(type, name);
+    public PropertyInfo? FindProperty(Type type, string name)
+    {
+        if (name == _missing)
+        {
+            return null;
+        }
+        return name == "HasTrackingParticipant" && _trackingFlag is not null ? _trackingFlag : Real.FindProperty(type, name);
+    }
 
     public MethodInfo? FindMethod(Type type, string name)
     {
@@ -243,4 +252,36 @@ public sealed class CountingTrackingParticipant : System.Activities.Tracking.Tra
     public int Records { get; private set; }
 
     protected override void Track(System.Activities.Tracking.TrackingRecord record, TimeSpan timeout) => Records++;
+}
+
+/// <summary>Stands in for a WorkflowInstance whose HasTrackingParticipant setter throws.</summary>
+public static class RejectingTrackingFlag
+{
+    public static bool HasTrackingParticipant
+    {
+        get => false;
+        set => throw new InvalidOperationException("the tracking flag cannot be set");
+    }
+}
+
+/// <summary>Records, from inside the running workflow, whether its host has a tracking provider installed.</summary>
+public sealed class ProbeTrackingProvider : CodeActivity
+{
+    public static readonly List<bool> Installed = new();
+
+    protected override void Execute(CodeActivityContext context)
+    {
+        var resolver = ReflectionHookMemberResolver.Instance;
+        var executor = resolver.FindField(typeof(ActivityContext), "_executor")!.GetValue(context)!;
+        var host = resolver.FindField(executor.GetType(), "_host")!.GetValue(executor)!;
+        Installed.Add(resolver.FindField(host.GetType(), "_trackingProvider")!.GetValue(host) is not null);
+    }
+}
+
+/// <summary>Records the id of the workflow run it executes in.</summary>
+public sealed class RecordInstanceId : CodeActivity
+{
+    public static readonly List<Guid> Ids = new();
+
+    protected override void Execute(CodeActivityContext context) => Ids.Add(context.WorkflowInstanceId);
 }

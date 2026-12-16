@@ -1,4 +1,5 @@
 using System.Activities;
+using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
 
@@ -21,10 +22,12 @@ public static partial class SuperExtensions
     /// <summary>
     /// Attaches the dispatcher. Returns a reason when it attached but events may not arrive, otherwise null.
     /// </summary>
-    internal static string? AttachCore(ActivityContext context, bool captureArguments)
+    /// <param name="settings">This run's project settings; null falls back to <see cref="SuperRuntime.ProjectSettings"/>.</param>
+    internal static string? AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings = null)
     {
         var root = LiveExecutionHook.GetRootActivity(context);
-        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments);
+        var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings ?? SuperRuntime.ProjectSettings));
+        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures);
         return LiveExecutionHook.AddTrackingParticipant(context, participant);
     }
 }

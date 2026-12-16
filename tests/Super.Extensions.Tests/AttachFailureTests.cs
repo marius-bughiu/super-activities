@@ -25,6 +25,8 @@ public sealed class AttachFailureTests : IDisposable
         SuperRuntime.ProjectSettings = null;
         SuperRuntime.AttachStatus = null;
         Mark.Marks.Clear();
+        ProbeTrackingProvider.Installed.Clear();
+        RecordInstanceId.Ids.Clear();
     }
 
     public void Dispose()
@@ -106,6 +108,71 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
         Assert.True(hostParticipant.Records > 0);
         Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void MissingTrackingFlag_IsDegraded_AndTheWorkflowCompletes()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver("HasTrackingParticipant");
+        var root = new Sequence { Activities = { new SuperInitialize(), new ProbeTrackingProvider(), new Mark { Label = "after" } } };
+
+        Run(root);
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Degraded, status.State);
+        Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
+        Assert.Single(Log, m => m.Contains("HasTrackingParticipant"));
+        Assert.DoesNotContain(Log, m => m.Contains(AttachWarning));
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed); // installed, with the participant in it
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+    }
+
+    [Fact]
+    public void ThrowingTrackingFlag_RollsBackTheProvider_AndTheWorkflowCompletes()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: typeof(RejectingTrackingFlag).GetProperty(nameof(RejectingTrackingFlag.HasTrackingParticipant)));
+        var root = new Sequence { Activities = { new SuperInitialize(), new ProbeTrackingProvider(), new Mark { Label = "after" } } };
+
+        Run(root);
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
+        Assert.Single(Log, m => m.Contains(AttachWarning));
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed); // the host is left as it was
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void RegisteredExtensionWhoseNameThrows_DoesNotBlockDiscovery()
+    {
+        SuperExtensions.Clear();
+        var flaky = new ThrowingExtension("Flaky", FailAt.None);
+        SuperExtensions.Register(flaky);
+        flaky.ThrowOnName = true; // its name worked when it registered, but not any more
+
+        Run(Workflow(new SuperInitialize()));
+
+        // RecordingExtension has a parameterless constructor, so discovery must still register it.
+        var discovered = Assert.Single(SuperExtensions.All.OfType<RecordingExtension>());
+        Assert.Contains(discovered.Events, e => e.Name == "Greet" && e.State == "Closed");
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+    }
+
+    [Fact]
+    public void AttachStatus_IsKeptPerRun()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
+        Run(new Sequence { Activities = { new RecordInstanceId(), new SuperInitialize() } });
+        LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
+        Run(new Sequence { Activities = { new RecordInstanceId(), new SuperInitialize() } });
+
+        Assert.Equal(2, RecordInstanceId.Ids.Count);
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.GetAttachStatus(RecordInstanceId.Ids[0])!.State);
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.GetAttachStatus(RecordInstanceId.Ids[1])!.State);
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State); // the last one in the process
+        Assert.Null(SuperRuntime.GetAttachStatus(Guid.NewGuid()));
     }
 
     [Fact]

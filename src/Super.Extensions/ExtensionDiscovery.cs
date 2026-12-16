@@ -38,9 +38,10 @@ internal static class ExtensionDiscovery
                     SuperExtensions.Register(extension);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                SuperRuntime.Log($"failed to create extension {type.FullName}: {ex.Message}", System.Diagnostics.TraceEventType.Warning);
+                // One broken extension (constructor or Name) must not keep the others from registering.
+                SuperRuntime.Log($"failed to create extension {type.FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
             }
         }
     }

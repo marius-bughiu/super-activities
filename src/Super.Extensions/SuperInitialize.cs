@@ -31,9 +31,8 @@ public sealed class SuperInitialize : CodeActivity
     /// </remarks>
     protected override void Execute(CodeActivityContext context)
     {
-        var (status, error) = SuperAttacher.Attach(context);
-        if (status.State == SuperAttachState.Failed
-            && SuperExtensionsSettings.ReadFailJobOnAttachFailure(SuperRuntime.ProjectSettings))
+        var (status, error, failJob) = SuperAttacher.Attach(context);
+        if (status.State == SuperAttachState.Failed && failJob)
         {
             throw new SuperAttachException(
                 status.Step ?? "attach",

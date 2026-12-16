@@ -2,6 +2,7 @@ using System.Activities;
 using TraceEventType = System.Diagnostics.TraceEventType;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
 namespace Super.Extensions;
@@ -14,25 +15,31 @@ namespace Super.Extensions;
 /// </summary>
 internal static class SuperAttacher
 {
-    public static (SuperAttachStatus Status, Exception? Error) Attach(CodeActivityContext context)
+    /// <returns>
+    /// The outcome, the exception behind a failure, and whether this run's project settings ask to fail
+    /// the job when the attach fails (read from this run's settings, not from shared state).
+    /// </returns>
+    public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context)
     {
         string step = "read the Robot runtime";
         SuperAttachStatus status;
         Exception? error = null;
+        IActivitiesSettingsReader? settings = SuperRuntime.ProjectSettings;
         try
         {
             var runtime = context.GetExtension<IExecutorRuntime>();
             SuperRuntime.Host = runtime;
             if (runtime?.Settings is not null)
             {
-                SuperRuntime.ProjectSettings = runtime.Settings;
+                settings = runtime.Settings;
+                SuperRuntime.ProjectSettings = settings;
             }
 
             step = "discover extensions";
             ExtensionDiscovery.RegisterDiscovered();
 
             step = "attach the dispatcher";
-            string? degraded = SuperExtensions.AttachCore(context, CaptureArgumentsRequested());
+            string? degraded = SuperExtensions.AttachCore(context, CaptureArgumentsRequested(), settings);
             status = degraded is null
                 ? new SuperAttachStatus(SuperAttachState.Attached)
                 : new SuperAttachStatus(SuperAttachState.Degraded, step, "WorkflowInstance.HasTrackingParticipant", $"{degraded} Runtime: {RuntimeFingerprint()}.");
@@ -45,10 +52,11 @@ internal static class SuperAttacher
                 SuperAttachState.Failed,
                 attach?.Step ?? step,
                 attach?.Member,
-                $"{(attach is not null ? SafeMessage(attach) : $"{ex.GetType().FullName}: {SafeMessage(ex)}")} Runtime: {RuntimeFingerprint()}.");
+                $"{(attach is not null ? ExceptionGuard.SafeMessage(attach) : $"{ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}")} Runtime: {RuntimeFingerprint()}.");
         }
 
         SuperRuntime.AttachStatus = status;
+        AttachStatusStore.Set(context.WorkflowInstanceId, status);
         switch (status.State)
         {
             case SuperAttachState.Failed:
@@ -61,7 +69,7 @@ internal static class SuperAttacher
                 SuperRuntime.Log($"attached, but {status.Reason}", TraceEventType.Warning);
                 break;
         }
-        return (status, error);
+        return (status, error, SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
     }
 
     /// <summary>
@@ -103,17 +111,5 @@ internal static class SuperAttacher
             }
         }
         return capture;
-    }
-
-    private static string SafeMessage(Exception exception)
-    {
-        try
-        {
-            return exception.Message;
-        }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-        {
-            return "(message unavailable)";
-        }
     }
 }

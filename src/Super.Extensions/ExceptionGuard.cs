@@ -18,4 +18,17 @@ internal static class ExceptionGuard
             or StackOverflowException
             or AccessViolationException
             or ThreadAbortException;
+
+    /// <summary>The exception's message, or a placeholder when the (virtual) Message getter itself throws.</summary>
+    public static string SafeMessage(Exception exception)
+    {
+        try
+        {
+            return exception.Message ?? string.Empty;
+        }
+        catch (Exception ex) when (!IsFatal(ex))
+        {
+            return "(message unavailable)";
+        }
+    }
 }
