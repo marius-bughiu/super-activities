@@ -1050,9 +1050,24 @@ public sealed class SafeCaptureTests : IDisposable
         var redaction = ValueRedaction.Default;
         var pairs = new List<KeyValuePair<string, object?>> { new("Name", "password"), new("Value", Secret), new("Name", "Counter") };
 
-        Assert.Equal("{\"Name\":\"Counter\",\"Value\":\"[redacted]\"}", redaction.Serialize(pairs));
+        Assert.Equal("\"[unformattable:List`1]\"", redaction.Serialize(pairs)); // two members named "Name": withheld whole
         Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<object, object> { ["Name"] = "token", [LabelField.Name] = "Counter", ["Value"] = Secret }));
         Assert.DoesNotContain(Secret, redaction.Serialize(new RenamedLabel())); // two members written as "Name"
+    }
+
+    [Fact]
+    public void Serialize_WithholdsAnObjectWithTwoMembersOfOneName_SoNoLabelLosesWhatItSaid()
+    {
+        var redaction = ValueRedaction.Default;
+        var label = new List<KeyValuePair<string, object?>> { new("Header", "Authorization"), new("Header", "Counter") };
+
+        Assert.Equal("{\"Name\":\"[unformattable:List`1]\",\"Value\":\"[redacted]\"}", redaction.Serialize(new { Name = label, Value = Secret }));
+        Assert.Equal("{\"Name\":\"[unformattable:SharedJsonName]\",\"Value\":\"[redacted]\"}", redaction.Serialize(new { Name = new SharedJsonName(), Value = Secret }));
+        Assert.Equal("{\"Name\":\"[unformattable:Dictionary`2]\",\"Value\":\"[redacted]\"}",
+            redaction.Serialize(new { Name = new Dictionary<object, string> { ["Header"] = "Authorization", [LabelField.Header] = "Counter" }, Value = Secret }));
+
+        // A property hidden by a derived one (new) isn't a second member: the derived one is written, as System.Text.Json does.
+        Assert.Equal("{\"Name\":5,\"Value\":\"v\"}", redaction.Serialize(new HidingName()));
     }
 
     [Fact]
@@ -1623,6 +1638,28 @@ public sealed class SafeCaptureTests : IDisposable
     private enum LabelField
     {
         Name,
+        Header,
+    }
+
+    private class NamedBase
+    {
+        public string Name => "base";
+
+        public string Value => "v";
+    }
+
+    private sealed class HidingName : NamedBase
+    {
+        public new int Name => 5;
+    }
+
+    private sealed class SharedJsonName
+    {
+        [JsonPropertyName("Header")]
+        public string First => "Authorization";
+
+        [JsonPropertyName("Header")]
+        public string Second => "Counter";
     }
 
     private sealed class RenamedLabel

@@ -769,13 +769,13 @@ public sealed class ValueRedaction
             switch (value)
             {
                 case IDictionary dictionary:
-                    return WriteEntries(EntriesOf(dictionary), depth, walk);
+                    return WriteEntries(EntriesOf(dictionary), type, depth, walk);
                 case IEnumerable<KeyValuePair<string, object?>> pairs:
-                    return WriteEntries(pairs.Select(entry => ((object?)entry.Key, entry.Value)), depth, walk);
+                    return WriteEntries(pairs.Select(entry => ((object?)entry.Key, entry.Value)), type, depth, walk);
                 case IEnumerable entries when IsGenericDictionary(type):
                     // A dictionary only by a generic contract (IReadOnlyDictionary<K, V>, IDictionary<K, V>): its entries
                     // are judged together, as any dictionary's, so a Name entry labels the Value entry beside it.
-                    return WriteEntries(PairsOf(entries), depth, walk);
+                    return WriteEntries(PairsOf(entries), type, depth, walk);
                 case IEnumerable items:
                     var array = new JsonArray();
                     foreach (var item in items)
@@ -802,6 +802,12 @@ public sealed class ValueRedaction
                 {
                     obj[TruncatedValue] = TruncatedValue;
                     break;
+                }
+                if (obj.ContainsKey(name))
+                {
+                    // Two members under one JSON name can't both be written (System.Text.Json refuses them too), and the
+                    // later would erase what the earlier said, a secret name in a label included: withheld whole.
+                    return JsonValue.Create(Unformattable(type));
                 }
                 if (IsValueName(name) && !IsSensitiveName(name) && !WithheldByName(name, property))
                 {
@@ -976,7 +982,7 @@ public sealed class ValueRedaction
     /// that couldn't be read or whose JSON changed from text that could name a secret (the written name may no
     /// longer say so). A Value is read last, once the labels beside it are, and only if they let it be sent.
     /// </summary>
-    private JsonObject WriteEntries(IEnumerable<(object? Key, object? Value)> entries, int depth, Walk walk)
+    private JsonNode? WriteEntries(IEnumerable<(object? Key, object? Value)> entries, Type type, int depth, Walk walk)
     {
         var obj = new JsonObject();
         bool labelHides = false;
@@ -984,6 +990,10 @@ public sealed class ValueRedaction
         foreach (var (key, value) in entries)
         {
             var (name, hidden) = EntryName(key, depth, walk);
+            if (obj.ContainsKey(name))
+            {
+                return JsonValue.Create(Unformattable(type)); // two keys written as one name, as two members (see ToNode)
+            }
             if (!hidden && IsValueName(name) && !IsSensitiveName(name))
             {
                 obj[name] = null; // its place, filled in once the labels are read
@@ -1257,8 +1267,21 @@ public sealed class ValueRedaction
             .Where(p => p.GetIndexParameters().Length == 0
                 && p.GetGetMethod() is not null
                 && p.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always })
+            // A property hidden by a derived one of its name (new) isn't a member of its own: System.Text.Json skips it.
+            .GroupBy(p => p.Name, StringComparer.Ordinal)
+            .Select(hiding => hiding.OrderByDescending(p => InheritanceDepth(p.DeclaringType)).First())
             .Select(p => (p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? p.Name, p))
             .ToArray());
+
+    private static int InheritanceDepth(Type? type)
+    {
+        int depth = 0;
+        for (var t = type?.BaseType; t is not null; t = t.BaseType)
+        {
+            depth++;
+        }
+        return depth;
+    }
 
     private static string Unformattable(Type type) => $"[unformattable:{type.Name}]";
 
