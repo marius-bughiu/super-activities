@@ -25,9 +25,10 @@ internal static class SuperAttacher
         SuperAttachStatus status;
         Exception? error = null;
         IActivitiesSettingsReader? settings = null;
+        IExecutorRuntime? runtime = null;
         try
         {
-            var runtime = context.GetExtension<IExecutorRuntime>();
+            runtime = context.GetExtension<IExecutorRuntime>();
             SuperRuntime.Host = runtime;
             if (runtime is null)
             {
@@ -68,7 +69,9 @@ internal static class SuperAttacher
         AttachStatusStore.Set(context.WorkflowInstanceId, status);
         if (status.State == SuperAttachState.Failed)
         {
-            SuperRuntime.Log(
+            // Through this run's runtime: SuperRuntime.Host belongs to whichever workflow bound last.
+            SuperRuntime.LogTo(
+                runtime ?? SuperRuntime.Host,
                 failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
                       "Super Initialize throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."

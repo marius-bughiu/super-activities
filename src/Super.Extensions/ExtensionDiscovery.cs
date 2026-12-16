@@ -38,10 +38,14 @@ internal static class ExtensionDiscovery
                     SuperExtensions.Register(extension);
                 }
             }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            catch (Exception ex)
             {
+                // Reflection wraps a constructor's exceptions; a fatal one propagates as itself.
+                ExceptionGuard.ThrowIfFatal(ex);
+
                 // One broken extension (constructor or Name) must not keep the others from registering.
-                SuperRuntime.Log($"failed to create extension {type.FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
+                var cause = ExceptionGuard.Unwrap(ex);
+                SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", System.Diagnostics.TraceEventType.Warning);
             }
         }
     }

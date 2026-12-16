@@ -33,10 +33,14 @@ public static class SuperRuntime
 
     /// <summary>Writes a diagnostic line to the Robot/Studio log (visible in Output / Orchestrator).</summary>
     public static void Log(string message, TraceEventType level = TraceEventType.Information)
+        => LogTo(Host, message, level);
+
+    /// <summary>Writes a diagnostic line through a specific run's runtime, such as the one Super Initialize bound.</summary>
+    internal static void LogTo(IExecutorRuntime? runtime, string message, TraceEventType level = TraceEventType.Information)
     {
         try
         {
-            Host?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
+            runtime?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
         }
         catch
         {

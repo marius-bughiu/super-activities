@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+
 namespace Super.Extensions;
 
 /// <summary>
@@ -13,11 +16,46 @@ namespace Super.Extensions;
 /// </remarks>
 internal static class ExceptionGuard
 {
+    /// <summary>
+    /// True for an exception that means the process itself is failing, also when reflection wrapped it in
+    /// a <see cref="TargetInvocationException"/>.
+    /// </summary>
     public static bool IsFatal(Exception exception) =>
         exception is OutOfMemoryException
             or StackOverflowException
             or AccessViolationException
-            or ThreadAbortException;
+            or ThreadAbortException
+        || (exception is TargetInvocationException { InnerException: { } inner } && IsFatal(inner));
+
+    /// <summary>
+    /// Rethrows a fatal exception as itself, unwrapping any <see cref="TargetInvocationException"/> around
+    /// it, and returns for every other exception. Call it first in a catch block that contains the
+    /// failures of a reflective call.
+    /// </summary>
+    public static void ThrowIfFatal(Exception exception)
+    {
+        var current = exception;
+        while (current is TargetInvocationException { InnerException: { } inner })
+        {
+            current = inner;
+        }
+
+        if (IsFatal(current))
+        {
+            ExceptionDispatchInfo.Capture(current).Throw();
+        }
+    }
+
+    /// <summary>The exception a reflective call actually threw: the innermost <see cref="TargetInvocationException"/> cause.</summary>
+    public static Exception Unwrap(Exception exception)
+    {
+        var current = exception;
+        while (current is TargetInvocationException { InnerException: { } inner })
+        {
+            current = inner;
+        }
+        return current;
+    }
 
     /// <summary>The exception's message, or a placeholder when the (virtual) Message getter itself throws.</summary>
     public static string SafeMessage(Exception exception)

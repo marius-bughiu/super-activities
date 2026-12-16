@@ -383,6 +383,74 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
+    public void AttachWarning_GoesToThisRunsRuntime_EvenIfAnotherWorkflowBindsMeanwhile()
+    {
+        var other = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider", beforeLookup: () => SuperRuntime.Host = other);
+
+        Run(Workflow(new SuperInitialize()));
+
+        Assert.Contains(AttachWarning, Assert.Single(Warnings));
+        Assert.DoesNotContain(((RecordingExecutorRuntime)(object)other).Messages, m => m.Contains(AttachWarning));
+    }
+
+    [Fact]
+    public void ExceptionWithUnreadableMessage_StillNamesTheMember()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver(addParticipant: typeof(HostileTrackingProvider).GetMethod(nameof(HostileTrackingProvider.AddParticipant)));
+
+        Run(Workflow(new SuperInitialize()));
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal("TrackingProvider.AddParticipant", status.Member);
+        Assert.Contains("(message unavailable)", status.Reason);
+    }
+
+    [Fact]
+    public void ExceptionGuard_SeesFatalExceptionsThroughReflectionWrappers()
+    {
+        var oom = new OutOfMemoryException("test: out of memory");
+        var wrapped = new TargetInvocationException(new TargetInvocationException(oom));
+
+        Assert.True(ExceptionGuard.IsFatal(wrapped));
+        Assert.False(ExceptionGuard.IsFatal(new TargetInvocationException(new InvalidOperationException())));
+        Assert.Same(oom, ExceptionGuard.Unwrap(wrapped));
+        Assert.Same(oom, Assert.Throws<OutOfMemoryException>(() => ExceptionGuard.ThrowIfFatal(wrapped)));
+        ExceptionGuard.ThrowIfFatal(new TargetInvocationException(new InvalidOperationException())); // returns
+    }
+
+    [Fact]
+    public void RollbackSteps_ContainOrdinaryFailures_ButNotFatalOnes()
+    {
+        var fatalGetter = typeof(FatalReflectionTarget).GetMethod(nameof(FatalReflectionTarget.ThrowOutOfMemory))!;
+        var failingGetter = typeof(UnreadableTrackingFlag).GetMethod(nameof(UnreadableTrackingFlag.ThrowingGetter))!;
+
+        Assert.False(LiveExecutionHook.TryRun(() => failingGetter.Invoke(null, null)));
+        Assert.Throws<OutOfMemoryException>(() => LiveExecutionHook.TryRun(() => fatalGetter.Invoke(null, null)));
+        Assert.False(LiveExecutionHook.TrackingIsOff(new object(), failingGetter));
+        Assert.Throws<OutOfMemoryException>(() => LiveExecutionHook.TrackingIsOff(new object(), fatalGetter));
+    }
+
+    [Fact]
+    public void Discovery_SkipsAThrowingConstructor_ButRethrowsAFatalOne()
+    {
+        SuperRuntime.Host = _host; // discovery logs through the process-wide host
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Contains(Log, m => m.Contains("failed to create extension") && m.Contains("InvalidOperationException: constructor failure"));
+
+        ThrowingConstructorExtension.NextException = () => new OutOfMemoryException("test: out of memory");
+        try
+        {
+            Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
+        }
+        finally
+        {
+            ThrowingConstructorExtension.NextException = null;
+        }
+    }
+
+    [Fact]
     public void RuntimeFingerprint_NamesWorkflowBuildDotNetOsAndSuper()
     {
         var fingerprint = SuperAttacher.RuntimeFingerprint();

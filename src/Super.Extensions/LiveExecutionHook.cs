@@ -1,7 +1,6 @@
 using System.Activities;
 using System.Activities.Tracking;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 
 namespace Super.Extensions;
 
@@ -105,28 +104,34 @@ internal static class LiveExecutionHook
         }
     }
 
-    private static bool TrackingIsOff(object host, MethodInfo? getFlag)
+    /// <summary>Whether tracking reads as off; false when it can't be read. Fatal exceptions propagate.</summary>
+    internal static bool TrackingIsOff(object host, MethodInfo? getFlag)
     {
         try
         {
             return getFlag is not null && getFlag.Invoke(host, null) is false;
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex)
         {
+            ExceptionGuard.ThrowIfFatal(ex);
             return false;
         }
     }
 
-    /// <summary>Best-effort rollback step; the original failure is the one to report.</summary>
-    private static bool TryRun(Action action)
+    /// <summary>
+    /// Best-effort rollback step: false when it fails, because the original failure is the one to report.
+    /// Fatal exceptions propagate, also when reflection wrapped them.
+    /// </summary>
+    internal static bool TryRun(Action action)
     {
         try
         {
             action();
             return true;
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex)
         {
+            ExceptionGuard.ThrowIfFatal(ex);
             return false;
         }
     }
@@ -166,18 +171,12 @@ internal static class LiveExecutionHook
         {
             return call();
         }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null && !ExceptionGuard.IsFatal(ex.InnerException))
+        catch (Exception ex) when (ex is not SuperAttachException)
         {
-            throw new SuperAttachException(step, member, $"{member} threw {ex.InnerException.GetType().FullName}: {ex.InnerException.Message}", ex.InnerException);
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-            throw;
-        }
-        catch (Exception ex) when (ex is not SuperAttachException && !ExceptionGuard.IsFatal(ex))
-        {
-            throw new SuperAttachException(step, member, $"{member} failed with {ex.GetType().FullName}: {ex.Message}", ex);
+            ExceptionGuard.ThrowIfFatal(ex);
+            var cause = ExceptionGuard.Unwrap(ex);
+            var verb = ReferenceEquals(cause, ex) ? "failed with" : "threw";
+            throw new SuperAttachException(step, member, $"{member} {verb} {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", cause);
         }
     }
 }

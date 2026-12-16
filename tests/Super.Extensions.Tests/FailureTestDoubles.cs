@@ -100,7 +100,11 @@ public sealed class HostileException : Exception
 /// <summary>Discoverable extension whose constructor always throws; discovery must skip it.</summary>
 public sealed class ThrowingConstructorExtension : IActivityExtension
 {
-    public ThrowingConstructorExtension() => throw new InvalidOperationException("constructor failure");
+    /// <summary>When set, the constructor throws this instead (on this thread only).</summary>
+    [ThreadStatic]
+    public static Func<Exception>? NextException;
+
+    public ThrowingConstructorExtension() => throw (NextException?.Invoke() ?? new InvalidOperationException("constructor failure"));
 
     public string Name => "ThrowingConstructor";
 
@@ -212,15 +216,22 @@ internal sealed class FaultyResolver : IHookMemberResolver
     private readonly string? _missing;
     private readonly MethodInfo? _addParticipant;
     private readonly PropertyInfo? _trackingFlag;
+    private readonly Action? _beforeLookup;
 
-    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null, PropertyInfo? trackingFlag = null)
+    /// <param name="beforeLookup">Runs before every field lookup, for example to simulate another workflow binding meanwhile.</param>
+    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null, PropertyInfo? trackingFlag = null, Action? beforeLookup = null)
     {
         _missing = missing;
         _addParticipant = addParticipant;
         _trackingFlag = trackingFlag;
+        _beforeLookup = beforeLookup;
     }
 
-    public FieldInfo? FindField(Type type, string name) => name == _missing ? null : Real.FindField(type, name);
+    public FieldInfo? FindField(Type type, string name)
+    {
+        _beforeLookup?.Invoke();
+        return name == _missing ? null : Real.FindField(type, name);
+    }
 
     public PropertyInfo? FindProperty(Type type, string name)
     {
@@ -374,4 +385,16 @@ internal sealed class OneWaySetter : MethodInfo
     public override object[] GetCustomAttributes(bool inherit) => _real.GetCustomAttributes(inherit);
     public override object[] GetCustomAttributes(Type attributeType, bool inherit) => _real.GetCustomAttributes(attributeType, inherit);
     public override bool IsDefined(Type attributeType, bool inherit) => _real.IsDefined(attributeType, inherit);
+}
+
+/// <summary>Stands in for a tracking provider whose AddParticipant throws an exception with an unreadable message.</summary>
+public static class HostileTrackingProvider
+{
+    public static void AddParticipant(System.Activities.Tracking.TrackingParticipant participant) => throw new HostileException();
+}
+
+/// <summary>Reflection targets that throw a fatal exception.</summary>
+public static class FatalReflectionTarget
+{
+    public static bool ThrowOutOfMemory() => throw new OutOfMemoryException("test: out of memory");
 }
