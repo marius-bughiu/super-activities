@@ -415,7 +415,7 @@ public sealed class SafeCaptureTests : IDisposable
 
         string text = new ValueRedaction(maxLength: 1_000_000).Serialize(new { Items = nulls });
 
-        Assert.EndsWith(",\"[truncated]\"]}", text);
+        Assert.EndsWith(",\"[truncated]\"],\"[truncated]\":\"[truncated]\"}", text); // the cut object is marked
         Assert.InRange(nulls.Read, 9_000, 10_001);
     }
 
@@ -559,6 +559,217 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("{\"Name\":\"[redacted]\",\"Value\":42}",
             new ValueRedaction(sensitiveNames: new[] { "name" }).Serialize(new { Name = "Ana Pop", Value = 42 }));
         Assert.Equal("{\"Key\":\"user\",\"Value\":1}", ValueRedaction.Default.Serialize(new KeyValuePair<string, int>("user", 1)));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_NeverReadWhatBlocksOrRunsCode()
+    {
+        var pending = new TaskCompletionSource<string>();
+        int created = 0;
+        var later = new Lazy<string>(() => { created++; return Secret; });
+
+        string serialized = Finishes(() => ValueRedaction.Default.Serialize(new { Pending = pending.Task, Async = new ValueTask<string>(pending.Task), Later = later }));
+        string formatted = Finishes(() => ValueRedaction.Default.Format(new KeyValuePair<string, object>("job", pending.Task)));
+
+        Assert.Equal("{\"Pending\":\"[unformattable:Task`1]\",\"Async\":\"[unformattable:ValueTask`1]\",\"Later\":\"[unformattable:Lazy`1]\"}", serialized);
+        Assert.Equal("{\"Key\":\"job\",\"Value\":\"[unformattable:Task`1]\"}", formatted);
+        Assert.Equal(0, created);
+    }
+
+    [Fact]
+    public void FormatAndSerialize_TreatANamedValueBesideOtherMembersAsAPair()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"key\":\"Authorization\",\"value\":\"[redacted]\",\"type\":\"text\"}",
+            redaction.Format($"{{\"key\":\"Authorization\",\"value\":\"Bearer {Secret}\",\"type\":\"text\"}}"));
+        Assert.Equal("[{\"name\":\"DB_PASSWORD\",\"slotSetting\":false,\"value\":\"[redacted]\"}]",
+            redaction.Format($"[{{\"name\":\"DB_PASSWORD\",\"slotSetting\":false,\"value\":\"{Secret}\"}}]"));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Session = new Cookie("session_token", Secret, "/", "example.com") }));
+        Assert.Equal("{\"Name\":\"Authorization\",\"Value\":\"[redacted]\",\"Enabled\":true}",
+            redaction.Serialize(new { Name = "Authorization", Value = "Bearer " + Secret, Enabled = true }));
+        Assert.Equal("{\"Name\":\"Ana\",\"Value\":42,\"Password\":\"[redacted]\"}", redaction.Serialize(new { Name = "Ana", Value = 42, Password = Secret }));
+    }
+
+    [Fact]
+    public void Format_DropsCommentsThatCouldHideASecret_AndEndsALineCommentAtACarriageReturn()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"user\":\"ana\"}", redaction.Format($"{{\"user\":\"ana\" /*, \"password\":\"{Secret}\" */}}"));
+        Assert.Equal("{\"username\":\"ana\"}", redaction.Format($"{{\n  \"username\": \"ana\",\n  // \"password\": \"{Secret}\",\n}}"));
+        Assert.Equal("{\"user\":\"ana\" /* id */}", redaction.Format("{\"user\":\"ana\" /* id */}"));
+        Assert.Equal("{\"client_secret\":\"[redacted]\"}", redaction.Format($"// token request\r{{\"client_secret\":\"{Secret}\"}}"));
+    }
+
+    [Fact]
+    public void Format_ReadsJsonAfterAByteOrderMarkOrAZeroWidthSpace()
+    {
+        Assert.Equal("{\"access_token\":\"[redacted]\",\"token_type\":\"[redacted]\"}",
+            ValueRedaction.Default.Format($"\uFEFF{{\"access_token\":\"{Secret}\",\"token_type\":\"Bearer\"}}"));
+        Assert.Equal("{\"password\":\"[redacted]\"}", ValueRedaction.Default.Format($"\u200B{{\"password\":\"{Secret}\"}}"));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_ReadJsonSerializedTwiceOrMore_WhateverItStartsWith()
+    {
+        string json = $"{{\"password\":\"{Secret}\"}}";
+        string twiceAfterABreak = System.Text.Json.JsonSerializer.Serialize("\r\n" + json);
+        string twiceAfterAComment = System.Text.Json.JsonSerializer.Serialize("/* body */ " + json);
+        string thrice = System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Serialize(json));
+
+        foreach (var text in new[] { twiceAfterABreak, twiceAfterAComment, thrice })
+        {
+            Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(text));
+            Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new { Body = text }));
+        }
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdNewtonsoftTokensTooDeepToWrite()
+    {
+        JToken token = new JValue(1);
+        for (int i = 0; i < 20_000; i++)
+        {
+            token = new JArray(token);
+        }
+
+        Assert.Equal("[unformattable:JArray]", ValueRedaction.Default.Format(token));
+        Assert.Equal("{\"Payload\":\"[unformattable:JArray]\"}", ValueRedaction.Default.Serialize(new { Payload = token }));
+    }
+
+    [Fact]
+    public void Serialize_RedactsTheValueOfATupleKeyThatNamesASecret()
+    {
+        var byTuple = new Dictionary<(string, string), string> { [("db", "password")] = Secret };
+        var byOldTuple = new Dictionary<Tuple<string, string>, string> { [Tuple.Create("api", "token")] = Secret };
+
+        Assert.Equal("{\"ValueTuple(String, String)\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byTuple));
+        Assert.Equal("{\"Tuple(String, String)\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byOldTuple));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_TreatEverySequenceOfBytesAsSensitive()
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(Secret);
+
+        string text = ValueRedaction.Default.Serialize(new
+        {
+            Segment = new ArraySegment<byte>(bytes),
+            ReadOnly = Array.AsReadOnly(bytes),
+            Query = bytes.Skip(0),
+            Grid = new byte[,] { { 1, 2 } },
+        });
+
+        Assert.DoesNotContain("115", text); // 's'
+        Assert.Contains("\"Segment\":\"[redacted:ArraySegment`1]\"", text);
+        Assert.Contains("\"Grid\":\"[redacted:Byte[,]]\"", text);
+        Assert.Equal("[redacted:List`1]", ValueRedaction.Default.Format(new List<byte>(bytes)));
+    }
+
+    [Fact]
+    public void Format_RedactsASystemTextJsonProperty()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse($"{{\"password\":\"{Secret}\",\"user\":\"ana\"}}");
+        var properties = document.RootElement.EnumerateObject().ToList();
+
+        Assert.Equal("{\"password\":\"[redacted]\"}", ValueRedaction.Default.Format(properties[0]));
+        Assert.Equal("{\"user\":\"ana\"}", ValueRedaction.Default.Format(properties[1]));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdTheValueOfAnObjectTheLimitCutBeforeItsLabel()
+    {
+        var redaction = new ValueRedaction(maxLength: 1_000_000);
+        var values = new List<string> { "Bearer " + Secret };
+        for (int i = 0; i < 30; i++)
+        {
+            values.Add("v" + i);
+        }
+
+        for (int nulls = 9_960; nulls <= 10_000; nulls++)
+        {
+            var nullList = Enumerable.Repeat<object?>(null, nulls);
+            IDictionary<string, object?> expando = new System.Dynamic.ExpandoObject();
+            expando["Value"] = values;
+            expando["Name"] = "Authorization";
+            var node = new JsonArray();
+            for (int i = 0; i < nulls; i++)
+            {
+                node.Add(null);
+            }
+            node.Add(new JsonObject { ["Value"] = new JsonArray(values.Select(v => (JsonNode?)v).ToArray()), ["Name"] = "Authorization" });
+
+            Assert.DoesNotContain(Secret, redaction.Serialize(nullList.Append(new { Value = values, Name = "Authorization" }).ToList()));
+            Assert.DoesNotContain(Secret, redaction.Serialize(nullList.Append(expando).ToList()));
+            Assert.DoesNotContain(Secret, redaction.Format(node));
+        }
+    }
+
+    [Fact]
+    public void Serialize_StopsReadingOnceTheTextWouldFarPassTheLimit()
+    {
+        var items = new CountingStrings(new string('x', 3_000));
+
+        string text = new ValueRedaction(maxLength: 10_000).Serialize(new { Items = items });
+
+        Assert.InRange(items.Read, 1, 20); // room for about 2 x 10,000 + 4,096 characters
+        Assert.StartsWith("{\"Items\":[\"xxx", text);
+    }
+
+    [Fact]
+    public void FromSettings_ReadsListsTypedAsJson_OrWithQuotesAndTabs()
+    {
+        static ValueRedaction Read(string names, string types) => ValueRedaction.FromSettings(new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.SensitiveNames] = names,
+            [SuperExtensionsSettingKeys.SensitiveTypes] = types,
+        }));
+
+        var json = Read("[\"iban\", \"ssn\"]", $"[\"{typeof(Envelope<string>).FullName}\"]");
+        Assert.True(json.IsSensitiveName("CustomerIban"));
+        Assert.True(json.IsSensitiveName("Ssn"));
+        Assert.True(json.IsSensitiveType(typeof(Envelope<string>)));
+
+        var quoted = Read("\"iban\"\t'ssn';[pin", $"\"{typeof(Node).FullName}\"");
+        Assert.True(quoted.IsSensitiveName("CustomerIban"));
+        Assert.True(quoted.IsSensitiveName("Ssn"));
+        Assert.True(quoted.IsSensitiveName("Pin"));
+        Assert.True(quoted.IsSensitiveType(typeof(Node)));
+    }
+
+    [Fact]
+    public void Serialize_WritesGroupsWithTheirKeys_SoAGroupUnderASecretsNameIsRedacted()
+    {
+        var headers = new[] { ("Authorization", "Bearer " + Secret), ("Accept", "application/json") };
+
+        string lookup = ValueRedaction.Default.Serialize(headers.ToLookup(h => h.Item1, h => h.Item2));
+
+        Assert.Equal("[{\"Key\":\"Authorization\",\"Value\":\"[redacted]\"},{\"Key\":\"Accept\",\"Value\":[\"application/json\"]}]", lookup);
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new { Groups = headers.GroupBy(h => h.Item1, h => h.Item2).ToList() }));
+    }
+
+    /// <summary>Runs a call on its own thread and fails, rather than hangs, when it doesn't return in 10 s.</summary>
+    private static string Finishes(Func<string> call)
+    {
+        string? result = null;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                result = call();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        })
+        { IsBackground = true };
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)), "the call didn't return");
+        Assert.Null(error);
+        return result!;
     }
 
     // ---------- excludedLoggedData
@@ -823,6 +1034,30 @@ public sealed class SafeCaptureTests : IDisposable
     public sealed record KeyHolder
     {
         public object? Owner { get; init; }
+    }
+
+    /// <summary>The same text without end; reading far past the limit fails the test rather than hanging it.</summary>
+    private sealed class CountingStrings : IEnumerable<string>
+    {
+        private readonly string _item;
+
+        public CountingStrings(string item) => _item = item;
+
+        public int Read { get; private set; }
+
+        public IEnumerator<string> GetEnumerator()
+        {
+            while (true)
+            {
+                if (++Read > 1_000)
+                {
+                    throw new InvalidOperationException("read far past the limit");
+                }
+                yield return _item;
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>Nulls without end; reading far past the limit on values fails the test rather than hanging it.</summary>

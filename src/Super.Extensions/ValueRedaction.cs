@@ -84,6 +84,8 @@ public sealed class ValueRedaction
     private static readonly ConditionalWeakTable<IActivitiesSettingsReader, ValueRedaction> _forSettings = new();
     private static readonly ConcurrentDictionary<Type, TokenMembers> _tokenMembers = new();
     private static readonly ConcurrentDictionary<Type, (string Name, PropertyInfo Property)[]> _properties = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> _groupKeys = new();
+    private static readonly char[] LineBreaks = { '\n', '\r' };
 
     /// <summary>Name fragments that always mark a value as secret.</summary>
     public static IReadOnlyList<string> DefaultSensitiveNames { get; } =
@@ -107,6 +109,12 @@ public sealed class ValueRedaction
 
         /// <summary>Tuples: their items have no names at run time to check.</summary>
         Tuple,
+
+        /// <summary>
+        /// Objects whose getters block, wait, read input or run code (a pending Task's Result, a Lazy's Value,
+        /// StreamReader.EndOfStream, a query): written as their type only.
+        /// </summary>
+        Opaque,
     }
 
     private readonly string[] _names;
@@ -256,6 +264,8 @@ public sealed class ValueRedaction
                 return SerializeObject(value, type);
             case Kind.Tuple:
                 return $"{GenericName(type)}({string.Join(", ", type.GetGenericArguments().Select(a => a.Name))})";
+            case Kind.Opaque:
+                return Unformattable(type);
         }
 
         switch (value)
@@ -266,9 +276,12 @@ public sealed class ValueRedaction
                 return dateTimeOffset.ToString("o", CultureInfo.InvariantCulture);
             case JsonElement element:
                 return RedactJsonText(element.GetRawText(), strictFor: type, nesting: 0);
+            case JsonProperty property:
+                // "name": value isn't JSON on its own.
+                return RedactJsonText($"{{{JsonSerializer.Serialize(property.Name)}:{property.Value.GetRawText()}}}", strictFor: type, nesting: 0);
             case JsonNode node:
                 // A node can hold objects (JsonValue.Create(bytes)), which its own text would write unchecked.
-                return WriteNode(CopyNode(node, 0, new Walk()));
+                return WriteNode(CopyNode(node, 0, NewWalk()));
         }
 
         if (type.IsValueType && (type.IsPrimitive || type.IsEnum || (value is IFormattable && IsFrameworkValue(type))))
@@ -288,6 +301,12 @@ public sealed class ValueRedaction
     /// </summary>
     private string RenderJToken(object token, Type type)
     {
+        if (TooDeep(token, 0))
+        {
+            // Copying or writing it would overflow the stack, and JSON that deep can't be read back anyway.
+            return Unformattable(type);
+        }
+
         string text = WithoutSensitiveValues(token).ToString() ?? string.Empty;
         if (DerivesFrom(type, "Newtonsoft.Json.Linq.JProperty"))
         {
@@ -385,11 +404,31 @@ public sealed class ValueRedaction
 
     private static TokenMembers TokenMembersOf(Type type) => _tokenMembers.GetOrAdd(type, t => new TokenMembers(t));
 
+    /// <returns>Whether a Newtonsoft token nests deeper than <see cref="MaxTokenDepth"/>.</returns>
+    private static bool TooDeep(object token, int depth)
+    {
+        if (depth > MaxTokenDepth)
+        {
+            return true;
+        }
+        if (TokenMembersOf(token.GetType()).Children?.Invoke(token, null) is IEnumerable children)
+        {
+            foreach (var child in children)
+            {
+                if (child is not null && TooDeep(child, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private string SerializeObject(object value, Type type)
     {
         try
         {
-            return WriteNode(ToNode(value, 0, new Walk()));
+            return WriteNode(ToNode(value, 0, NewWalk()));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -415,10 +454,30 @@ public sealed class ValueRedaction
     /// <summary>Where a walk over an object graph is: the objects being written, and how many more values fit.</summary>
     private sealed class Walk
     {
+        public Walk(long characters) => Characters = characters;
+
         public HashSet<object> Path { get; } = new(ReferenceEqualityComparer.Instance);
 
         public int Budget { get; set; } = MaxObjectValues;
+
+        /// <summary>How many more characters of text fit: the JSON built stays near the length that is sent.</summary>
+        public long Characters { get; private set; }
+
+        /// <summary>Takes room for text; false, and nothing more is written, when there is none.</summary>
+        public bool Take(int length)
+        {
+            Characters -= length;
+            if (Characters >= 0)
+            {
+                return true;
+            }
+            Budget = -1;
+            return false;
+        }
     }
+
+    /// <summary>A new walk, with room for twice the text that is sent, and more.</summary>
+    private Walk NewWalk() => new(2L * MaxLength + 4096);
 
     /// <summary>
     /// A value as JSON, judged by its runtime type before anything about it is written, whatever type it was
@@ -447,7 +506,7 @@ public sealed class ValueRedaction
         switch (value)
         {
             case string s:
-                return JsonValue.Create(s);
+                return JsonValue.Create(walk.Take(s.Length) ? s : TruncatedValue);
             case bool b:
                 return JsonValue.Create(b);
             case float f when float.IsFinite(f):
@@ -459,7 +518,8 @@ public sealed class ValueRedaction
             case sbyte or byte or short or ushort or int or uint or long or ulong:
                 return JsonValue.Create(Convert.ToDecimal(value, CultureInfo.InvariantCulture));
             case JsonElement element:
-                return JsonNode.Parse(element.GetRawText(), documentOptions: ParseOptions);
+                string raw = element.GetRawText();
+                return walk.Take(raw.Length) ? JsonNode.Parse(raw, documentOptions: ParseOptions) : JsonValue.Create(TruncatedValue);
             case JsonNode node:
                 return CopyNode(node, depth, walk);
         }
@@ -470,9 +530,10 @@ public sealed class ValueRedaction
             || value is DateTime or DateTimeOffset
             || (type.IsValueType && value is IFormattable && kind != Kind.Members && IsFrameworkValue(type)))
         {
-            // Tables, exceptions, Newtonsoft JSON, tuples, dates, enums, Guids, ...: their safe string form. A record
-            // struct that is IFormattable is walked below: Render would serialize it, which starts here again.
-            return JsonValue.Create(Render(value, serializeObjects: false));
+            // Tables, exceptions, Newtonsoft JSON, tuples, tasks, dates, enums, Guids, ...: their safe string form. A
+            // record struct that is IFormattable is walked below: Render would serialize it, which starts here again.
+            string text = Render(value, serializeObjects: false);
+            return JsonValue.Create(walk.Take(text.Length) ? text : TruncatedValue);
         }
         if (typeof(MemberInfo).IsAssignableFrom(type) || typeof(Assembly).IsAssignableFrom(type) || typeof(Module).IsAssignableFrom(type))
         {
@@ -491,6 +552,23 @@ public sealed class ValueRedaction
 
         try
         {
+            if (GroupKey(type) is { } groupKey)
+            {
+                // A group from GroupBy or ToLookup: its key labels its values, as a pair's label does.
+                var group = new JsonObject { ["Key"] = ToNode(groupKey.GetValue(value), depth + 1, walk) };
+                var members = new JsonArray();
+                foreach (var item in (IEnumerable)value)
+                {
+                    members.Add(ToNode(item, depth + 1, walk));
+                    if (walk.Budget < 0)
+                    {
+                        break;
+                    }
+                }
+                group["Value"] = members;
+                return group;
+            }
+
             switch (value)
             {
                 case IDictionary dictionary:
@@ -500,6 +578,7 @@ public sealed class ValueRedaction
                         AddEntry(fromDictionary, entry.Key, entry.Value, depth, walk);
                         if (walk.Budget < 0)
                         {
+                            fromDictionary[TruncatedValue] = TruncatedValue; // cut here, see CutMarker
                             break;
                         }
                     }
@@ -511,6 +590,7 @@ public sealed class ValueRedaction
                         AddEntry(fromPairs, pair.Key, pair.Value, depth, walk);
                         if (walk.Budget < 0)
                         {
+                            fromPairs[TruncatedValue] = TruncatedValue;
                             break;
                         }
                     }
@@ -551,6 +631,7 @@ public sealed class ValueRedaction
                 obj[name] = ToNode(member, depth + 1, walk);
                 if (walk.Budget < 0)
                 {
+                    obj[TruncatedValue] = TruncatedValue;
                     break;
                 }
             }
@@ -593,6 +674,7 @@ public sealed class ValueRedaction
                     copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
                     if (walk.Budget < 0)
                     {
+                        copy[TruncatedValue] = TruncatedValue;
                         break;
                     }
                 }
@@ -609,7 +691,8 @@ public sealed class ValueRedaction
                 }
                 return items;
             case JsonValue value when value.TryGetValue(out JsonElement element):
-                return JsonNode.Parse(element.GetRawText(), documentOptions: ParseOptions);
+                string raw = element.GetRawText();
+                return walk.Take(raw.Length) ? JsonNode.Parse(raw, documentOptions: ParseOptions) : JsonValue.Create(TruncatedValue);
             case JsonValue value when value.TryGetValue(out object? held):
                 return ToNode(held, depth, walk);
             default:
@@ -634,9 +717,40 @@ public sealed class ValueRedaction
             name = RedactJsonText(name, strictFor: null, nesting: 0);
         }
 
-        bool hidden = key is string original && !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original);
+        bool hidden = key switch
+        {
+            null => false,
+            string original => !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original),
+            _ => KeyMayHideName(key, name),
+        };
         obj[name] = hidden ? RedactedValue : ToNode(value, depth + 1, walk);
     }
+
+    /// <summary>
+    /// Whether a key that isn't text could name a secret in a way its written name doesn't show: a tuple, which
+    /// is written as its types, with an item that names one, or an object key that wrote nothing readable.
+    /// </summary>
+    private bool KeyMayHideName(object key, string name)
+    {
+        if (key is ITuple tuple)
+        {
+            for (int i = 0; i < tuple.Length; i++)
+            {
+                if ((tuple[i] is string item && MayHideSensitiveName(item)) || (tuple[i] is ITuple inner && KeyMayHideName(inner, name)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return name == "{}";
+    }
+
+    /// <summary>The <c>Key</c> of <c>IGrouping&lt;TKey, TElement&gt;</c> when a type is a group; else null.</summary>
+    private static PropertyInfo? GroupKey(Type type)
+        => _groupKeys.GetOrAdd(type, t => t.GetInterfaces()
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IGrouping<,>))
+            ?.GetProperty("Key"));
 
     /// <summary>The public instance properties System.Text.Json would write, by their JSON names.</summary>
     private static (string Name, PropertyInfo Property)[] PropertiesOf(Type type)
@@ -692,12 +806,7 @@ public sealed class ValueRedaction
         }
         if (text[start] == '"')
         {
-            int inner = start + 1;
-            while (inner < text.Length && char.IsWhiteSpace(text[inner]))
-            {
-                inner++;
-            }
-            return inner < text.Length && text[inner] is '{' or '[';
+            return QuotedJson(text, start);
         }
         if (text[start] != '[')
         {
@@ -717,6 +826,35 @@ public sealed class ValueRedaction
             || string.CompareOrdinal(text, first, "null", 0, 4) == 0;
     }
 
+    /// <summary>
+    /// Whether a JSON string could hold JSON (serialized twice or more): after white space and escaped line breaks,
+    /// it starts like JSON, with a comment, or with another escape (<c>\"</c> for JSON serialized three times,
+    /// <c>\u…</c>). Reading it then decodes it, and the text inside is judged again.
+    /// </summary>
+    private static bool QuotedJson(string text, int start)
+    {
+        int inner = start + 1;
+        while (inner < text.Length)
+        {
+            if (IsSpace(text[inner]))
+            {
+                inner++;
+            }
+            else if (text[inner] == '\\' && inner + 1 < text.Length && text[inner + 1] is 'r' or 'n' or 't')
+            {
+                inner += 2; // an escaped line break or tab
+            }
+            else
+            {
+                break;
+            }
+        }
+        return inner < text.Length && text[inner] is '{' or '[' or '/' or '\\';
+    }
+
+    /// <summary>White space, or an invisible format character such as a byte order mark or a zero-width space.</summary>
+    private static bool IsSpace(char c) => char.IsWhiteSpace(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format;
+
     /// <returns>
     /// Where the first character from <paramref name="index"/> that isn't white space or in a comment is: the
     /// text's length if there is none, or -1 if the text ends inside a block comment.
@@ -725,13 +863,13 @@ public sealed class ValueRedaction
     {
         while (index < text.Length)
         {
-            if (char.IsWhiteSpace(text[index]))
+            if (IsSpace(text[index]))
             {
                 index++;
             }
             else if (text[index] == '/' && index + 1 < text.Length && text[index + 1] == '/')
             {
-                int end = text.IndexOf('\n', index + 2);
+                int end = text.IndexOfAny(LineBreaks, index + 2);
                 index = end < 0 ? text.Length : end + 1;
             }
             else if (text[index] == '/' && index + 1 < text.Length && text[index + 1] == '*')
@@ -763,7 +901,13 @@ public sealed class ValueRedaction
         JsonNode? node;
         try
         {
-            node = JsonNode.Parse(text, documentOptions: ParseOptions);
+            // A byte order mark or a zero-width space before the JSON, which the reader doesn't skip.
+            int lead = 0;
+            while (lead < text.Length && IsSpace(text[lead]))
+            {
+                lead++;
+            }
+            node = JsonNode.Parse(lead == 0 ? text : text.Substring(lead), documentOptions: ParseOptions);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -782,8 +926,9 @@ public sealed class ValueRedaction
         bool changed = false;
         node = Redact(node, nesting, ref changed)!;
 
-        // Text that may not be JSON stays as it was unless something in it was redacted.
-        return strictFor is null && !changed ? text : node.ToJsonString(TextOptions);
+        // Text that may not be JSON stays as it was unless something in it was redacted, or it could hide a
+        // sensitive name where reading it doesn't look, such as in a comment: then it is written as read.
+        return strictFor is null && !changed && !MayHideSensitiveName(text) ? text : node.ToJsonString(TextOptions);
     }
 
     /// <summary>
@@ -854,63 +999,77 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// A <c>{Key, Value}</c> or <c>{Name, Value}</c> pair, the way key/value pairs, HTTP headers and many APIs
-    /// write a named value: the key is a label, and the value is redacted when the label is a sensitive name.
+    /// A named value: an object with a <c>Key</c> or <c>Name</c> label and a <c>Value</c>, the way key/value pairs,
+    /// HTTP headers, cookies, settings and many APIs write one, also beside other members (<c>{key, value, type}</c>).
+    /// The label is a name, and the value is redacted when a label is a sensitive name, or when a label couldn't
+    /// be written whole or the object was cut by the limit on values (<see cref="TruncatedValue"/> as a member),
+    /// which could have taken the label. The other members are checked by their own names.
     /// </summary>
     /// <returns>Whether the object was such a pair.</returns>
     private bool RedactEntry(JsonObject obj, int nesting, ref bool changed)
     {
-        if (obj.Count != 2)
-        {
-            return false;
-        }
-
-        string? labelKey = null;
         string? valueKey = null;
+        var labels = new List<(string Key, string Text)>(2);
         foreach (var pair in obj)
         {
-            if (pair.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
+            if (pair.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
             {
-                labelKey = pair.Key;
-            }
-            else if (pair.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
-            {
+                if (valueKey is not null)
+                {
+                    return false; // "Value" and "value": not one pair
+                }
                 valueKey = pair.Key;
+            }
+            else if ((pair.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
+                && pair.Value is JsonValue label)
+            {
+                labels.Add((pair.Key, label.TryGetValue(out string? text) ? text : label.ToJsonString()));
             }
         }
 
-        if (labelKey is null || valueKey is null || obj[labelKey] is not JsonValue label || !label.TryGetValue(out string? name))
+        bool cut = obj.ContainsKey(TruncatedValue);
+        if (valueKey is null || (labels.Count == 0 && !cut))
         {
             return false;
         }
 
-        // A label Super didn't write whole (cut off, withheld, redacted) can't say what the value is: it goes too.
-        bool unreadable = name == TruncatedValue
-            || name.StartsWith("[unformattable:", StringComparison.Ordinal)
-            || name.StartsWith("[redacted", StringComparison.Ordinal);
-        if (unreadable || IsSensitiveName(name) || IsSensitiveName(valueKey))
+        bool redact = cut || IsSensitiveName(valueKey) || labels.Any(l => IsSensitiveName(l.Text) || IsUnreadable(l.Text));
+        foreach (var key in obj.Select(pair => pair.Key).ToList())
         {
-            obj[valueKey] = RedactedValue;
-            changed = true;
-        }
-        else
-        {
-            RedactMember(obj, valueKey, nesting, ref changed);
-        }
-
-        if (!labelKey.Equals("Key", StringComparison.OrdinalIgnoreCase) && IsSensitiveName(labelKey))
-        {
-            // A configured name such as "name": the label is that field's value. ("Key" labels every pair.)
-            obj[labelKey] = RedactedValue;
-            changed = true;
-        }
-        else
-        {
-            // The label's own text decided the pair; JSON inside the label is checked too.
-            RedactMember(obj, labelKey, nesting, ref changed);
+            if (key == valueKey)
+            {
+                if (redact)
+                {
+                    obj[key] = RedactedValue;
+                    changed = true;
+                }
+                else
+                {
+                    RedactMember(obj, key, nesting, ref changed);
+                }
+            }
+            else if (labels.Any(l => l.Key == key)
+                ? !key.Equals("Key", StringComparison.OrdinalIgnoreCase) && IsSensitiveName(key) // "Key" labels every pair
+                : IsSensitiveName(key))
+            {
+                // A label under a configured name such as "name" is that field's value.
+                obj[key] = RedactedValue;
+                changed = true;
+            }
+            else
+            {
+                // The labels' own text decided the pair; JSON inside a label is checked too.
+                RedactMember(obj, key, nesting, ref changed);
+            }
         }
         return true;
     }
+
+    /// <summary>Whether a label is one Super didn't write whole: cut off, withheld or redacted.</summary>
+    private static bool IsUnreadable(string label)
+        => label == TruncatedValue
+            || label.StartsWith("[unformattable:", StringComparison.Ordinal)
+            || label.StartsWith("[redacted", StringComparison.Ordinal);
 
     private string Limit(string text)
     {
@@ -932,6 +1091,8 @@ public sealed class ValueRedaction
     private Kind Classify(Type type)
     {
         if (type == typeof(byte[])
+            || (type.IsArray && type.GetElementType() == typeof(byte))
+            || typeof(IEnumerable<byte>).IsAssignableFrom(type) // ArraySegment<byte>, List<byte>, a LINQ query over bytes
             || typeof(SecureString).IsAssignableFrom(type)
             || typeof(ICredentials).IsAssignableFrom(type)
             || typeof(X509Certificate).IsAssignableFrom(type)
@@ -942,6 +1103,21 @@ public sealed class ValueRedaction
             return Kind.Sensitive;
         }
 
+        if (typeof(Task).IsAssignableFrom(type)
+            || typeof(IAsyncResult).IsAssignableFrom(type)
+            || type == typeof(ValueTask)
+            || (type.IsGenericType && type.GetGenericTypeDefinition() is var definition
+                && (definition == typeof(ValueTask<>) || definition == typeof(Lazy<>)))
+            || typeof(TextReader).IsAssignableFrom(type)
+            || typeof(TextWriter).IsAssignableFrom(type)
+            || typeof(WaitHandle).IsAssignableFrom(type)
+            || typeof(IQueryable).IsAssignableFrom(type)
+            || typeof(Thread).IsAssignableFrom(type)
+            || typeof(System.Diagnostics.Process).IsAssignableFrom(type)
+            || type == typeof(CancellationToken))
+        {
+            return Kind.Opaque;
+        }
         if (typeof(DataTable).IsAssignableFrom(type))
         {
             return Kind.DataTable;

@@ -58,8 +58,8 @@ internal static class SuperExtensionsSettings
             return ValueRedaction.Default;
         }
 
-        var names = ReadList(reader, SuperExtensionsSettingKeys.SensitiveNames);
-        var types = ReadList(reader, SuperExtensionsSettingKeys.SensitiveTypes);
+        var names = ReadList(reader, SuperExtensionsSettingKeys.SensitiveNames, typeNames: false);
+        var types = ReadList(reader, SuperExtensionsSettingKeys.SensitiveTypes, typeNames: true);
         int maxLength = ReadPositiveInt(reader, SuperExtensionsSettingKeys.MaxValueLength, ValueRedaction.DefaultMaxLength);
         return names.Count == 0 && types.Count == 0 && maxLength == ValueRedaction.DefaultMaxLength
             ? ValueRedaction.Default
@@ -117,13 +117,13 @@ internal static class SuperExtensionsSettings
         }
     }
 
-    private static IReadOnlyList<string> ReadList(IActivitiesSettingsReader reader, string key)
+    private static IReadOnlyList<string> ReadList(IActivitiesSettingsReader reader, string key, bool typeNames)
     {
         try
         {
             if (reader.TryGetValue(key, out string text) && !string.IsNullOrWhiteSpace(text))
             {
-                return SplitList(text);
+                return SplitList(text, typeNames);
             }
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -134,26 +134,48 @@ internal static class SuperExtensionsSettings
     }
 
     /// <summary>
-    /// A list split at commas, semicolons and line breaks, but not inside square brackets, which hold a generic
-    /// type's arguments: <c>Ns.Envelope`1[[System.String, System.Private.CoreLib, ...]]</c> stays one entry.
+    /// A list as typed in Studio: a JSON array of strings, or entries split at commas, semicolons, tabs and line
+    /// breaks, with quotes around an entry dropped. Type names aren't split inside square brackets, which hold a
+    /// generic type's arguments: <c>Ns.Envelope`1[[System.String, System.Private.CoreLib, ...]]</c> stays one
+    /// entry. Names have no brackets, so stray ones are dropped too.
     /// </summary>
-    internal static IReadOnlyList<string> SplitList(string text)
+    internal static IReadOnlyList<string> SplitList(string text, bool typeNames)
     {
         var items = new List<string>();
+        string trimmed = text.Trim();
+        if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
+        {
+            try
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<string?[]>(trimmed) is { } array)
+                {
+                    foreach (var entry in array)
+                    {
+                        Add(entry ?? string.Empty);
+                    }
+                    return items;
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Not a JSON array: split as text, below.
+            }
+        }
+
         int depth = 0;
         int start = 0;
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if (c == '[')
+            if (c == '[' && typeNames)
             {
                 depth++;
             }
-            else if (c == ']')
+            else if (c == ']' && typeNames)
             {
                 depth = Math.Max(0, depth - 1);
             }
-            else if (depth == 0 && c is ',' or ';' or '\n' or '\r')
+            else if (depth == 0 && c is ',' or ';' or '\t' or '\n' or '\r')
             {
                 Add(text.Substring(start, i - start));
                 start = i + 1;
@@ -164,7 +186,11 @@ internal static class SuperExtensionsSettings
 
         void Add(string item)
         {
-            item = item.Trim();
+            item = item.Trim().Trim('"', '\'').Trim();
+            if (!typeNames)
+            {
+                item = item.Trim('[', ']', '"', '\'').Trim();
+            }
             if (item.Length > 0)
             {
                 items.Add(item);
