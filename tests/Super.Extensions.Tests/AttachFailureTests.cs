@@ -243,6 +243,58 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Empty(_recording.Events);
     }
 
+    /// <summary>Super Initialize twice in one run (a retry), then the probe, a greeting and a marker.</summary>
+    private static Sequence RetriedWorkflow() => new()
+    {
+        Activities =
+        {
+            new SuperInitialize(),
+            new SuperInitialize(),
+            new ProbeTrackingProvider(),
+            new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") },
+            new Mark { Label = "after" },
+        },
+    };
+
+    [Fact]
+    public void RetryInTheSameRun_AfterAProviderWasKeptUnconfirmed_StaysFailed()
+    {
+        // The first attach keeps the provider because tracking can't be confirmed off; the retry must not
+        // join a provider whose tracking it can't confirm on.
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Works, readableAfterFirstRead: false));
+
+        Run(RetriedWorkflow());
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Contains("can't be confirmed", status.Reason);
+        Assert.Equal(2, Warnings.Count); // one per failed attach
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void RetryInTheSameRun_AfterAProviderWithTrackingOffWasLeftBehind_StaysFailed()
+    {
+        // The first attach turns tracking off but can't remove the provider; the retry sees tracking off.
+        LiveExecutionHook.Resolver = new FaultyResolver(
+            trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Works, readableAfterFirstRead: true),
+            providerCannotBeRemoved: true);
+
+        Run(RetriedWorkflow());
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Contains("Tracking is off", status.Reason);
+        Assert.Equal(2, Warnings.Count);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
     [Fact]
     public void TrackingFlagThatDoesNotTakeEffect_RollsBackTheProvider()
     {

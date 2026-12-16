@@ -217,20 +217,56 @@ internal sealed class FaultyResolver : IHookMemberResolver
     private readonly MethodInfo? _addParticipant;
     private readonly PropertyInfo? _trackingFlag;
     private readonly Action? _beforeLookup;
+    private readonly bool _providerCannotBeRemoved;
 
     /// <param name="beforeLookup">Runs before every field lookup, for example to simulate another workflow binding meanwhile.</param>
-    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null, PropertyInfo? trackingFlag = null, Action? beforeLookup = null)
+    /// <param name="providerCannotBeRemoved">Setting _trackingProvider back to null throws.</param>
+    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null, PropertyInfo? trackingFlag = null, Action? beforeLookup = null, bool providerCannotBeRemoved = false)
     {
         _missing = missing;
         _addParticipant = addParticipant;
         _trackingFlag = trackingFlag;
         _beforeLookup = beforeLookup;
+        _providerCannotBeRemoved = providerCannotBeRemoved;
     }
 
     public FieldInfo? FindField(Type type, string name)
     {
         _beforeLookup?.Invoke();
-        return name == _missing ? null : Real.FindField(type, name);
+        if (name == _missing)
+        {
+            return null;
+        }
+        var field = Real.FindField(type, name);
+        return _providerCannotBeRemoved && name == "_trackingProvider" && field is not null ? new UnremovableField(field) : field;
+    }
+
+    /// <summary>A field that accepts any value but null.</summary>
+    private sealed class UnremovableField : FieldInfo
+    {
+        private readonly FieldInfo _real;
+
+        public UnremovableField(FieldInfo real) => _real = real;
+
+        public override void SetValue(object? obj, object? value, BindingFlags invokeAttr, Binder? binder, System.Globalization.CultureInfo? culture)
+        {
+            if (value is null)
+            {
+                throw new InvalidOperationException("the tracking provider cannot be removed");
+            }
+            _real.SetValue(obj, value, invokeAttr, binder, culture);
+        }
+
+        public override object? GetValue(object? obj) => _real.GetValue(obj);
+        public override FieldAttributes Attributes => _real.Attributes;
+        public override RuntimeFieldHandle FieldHandle => _real.FieldHandle;
+        public override Type FieldType => _real.FieldType;
+        public override Type? DeclaringType => _real.DeclaringType;
+        public override string Name => _real.Name;
+        public override Type? ReflectedType => _real.ReflectedType;
+        public override object[] GetCustomAttributes(bool inherit) => _real.GetCustomAttributes(inherit);
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => _real.GetCustomAttributes(attributeType, inherit);
+        public override bool IsDefined(Type attributeType, bool inherit) => _real.IsDefined(attributeType, inherit);
     }
 
     public PropertyInfo? FindProperty(Type type, string name)

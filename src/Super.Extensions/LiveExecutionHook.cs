@@ -43,14 +43,26 @@ internal static class LiveExecutionHook
         var hostType = host.GetType();
 
         const string providerMember = "WorkflowInstance._trackingProvider";
+        const string flagStep = "turn on tracking";
+        const string flagMember = "WorkflowInstance.HasTrackingParticipant";
         var providerField = Resolver.FindField(hostType, "_trackingProvider")
             ?? throw Missing("find the tracking provider", providerMember);
 
         var provider = Invoke("find the tracking provider", providerMember, () => providerField.GetValue(host));
         if (provider is not null)
         {
-            // The host tracks already, as the Robot does. CoreWF turned tracking on when it created this
-            // provider, so adding the participant is enough.
+            // The host tracks already, as the Robot does: CoreWF turns tracking on whenever it creates a
+            // provider. A provider with tracking off, or not confirmed on, is one a failed attach had to leave
+            // behind, and joining it would report an attach that delivers nothing.
+            var readFlag = Resolver.FindProperty(hostType, "HasTrackingParticipant")?.GetGetMethod(nonPublic: true);
+            switch (readFlag is null ? true : ReadTracking(host, readFlag))
+            {
+                case false:
+                    throw new SuperAttachException(flagStep, flagMember, "Tracking is off for this workflow's tracking provider, which an earlier failed attach left behind.");
+                case null:
+                    throw new SuperAttachException(flagStep, flagMember, $"{flagMember} could not be read, so tracking for this workflow's tracking provider can't be confirmed.");
+            }
+
             AddParticipant(provider, participant);
             return;
         }
@@ -58,8 +70,6 @@ internal static class LiveExecutionHook
         // The host configured no tracking. CoreWF tracks only while WorkflowInstance.HasTrackingParticipant
         // is true, so without a way to turn it on the participant would never get a record: give up before
         // touching the host.
-        const string flagStep = "turn on tracking";
-        const string flagMember = "WorkflowInstance.HasTrackingParticipant";
         var flag = Resolver.FindProperty(hostType, "HasTrackingParticipant")
             ?? throw Missing(flagStep, flagMember);
         var setFlag = flag.GetSetMethod(nonPublic: true)
@@ -104,17 +114,21 @@ internal static class LiveExecutionHook
         }
     }
 
-    /// <summary>Whether tracking reads as off; false when it can't be read. Fatal exceptions propagate.</summary>
+    /// <summary>Whether tracking reads as off; false when it can't be read.</summary>
     internal static bool TrackingIsOff(object host, MethodInfo? getFlag)
+        => getFlag is not null && ReadTracking(host, getFlag) == false;
+
+    /// <summary>Reads HasTrackingParticipant; null when it can't be read. Fatal exceptions propagate.</summary>
+    internal static bool? ReadTracking(object host, MethodInfo getFlag)
     {
         try
         {
-            return getFlag is not null && getFlag.Invoke(host, null) is false;
+            return getFlag.Invoke(host, null) is bool on ? on : null;
         }
         catch (Exception ex)
         {
             ExceptionGuard.ThrowIfFatal(ex);
-            return false;
+            return null;
         }
     }
 
