@@ -1121,6 +1121,31 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void Format_WithholdsASensitiveTokenSubclass_ThatCopyingWouldTurnIntoItsBase()
+    {
+        var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(SecretJObject).FullName! });
+        var token = new JObject { ["inner"] = new SecretJObject { ["data"] = Secret }, ["note"] = "ok" };
+
+        string text = redaction.Format(token);
+
+        Assert.DoesNotContain(Secret, text);
+        Assert.Contains("\"note\":\"ok\"", text);
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdTheValueOfAPlainNameOrTupleKeyWithAMarker_ButKeepTheCutMarker()
+    {
+        var redaction = ValueRedaction.Default;
+        var held = new Counting<string>("x");
+
+        Assert.DoesNotContain(Secret, redaction.Format("{\"x[truncated]\":\"" + Secret + "\"}"));
+        Assert.Equal("{\"x[truncated]\":\"[redacted]\"}", redaction.Serialize(new JsonObject { ["x[truncated]"] = JsonValue.Create(held) }));
+        Assert.Equal(0, held.Read);
+        Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<(string, int), string> { [("[truncated]", 0)] = Secret }));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<(string, int), string> { [("{\"a\":1,\"a\":2}", 0)] = Secret }));
+    }
+
+    [Fact]
     public void Serialize_WithholdsTheValueOfAKeyThatCantBeRead()
     {
         // JSON with a name twice can be parsed but not checked: the key is withheld, and its value with it.
@@ -1419,6 +1444,10 @@ public sealed class SafeCaptureTests : IDisposable
     public sealed record KeyHolder
     {
         public object? Owner { get; init; }
+    }
+
+    private sealed class SecretJObject : JObject
+    {
     }
 
     private enum LabelField

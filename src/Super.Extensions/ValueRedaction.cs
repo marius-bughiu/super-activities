@@ -455,19 +455,22 @@ public sealed class ValueRedaction
     /// </summary>
     private object WithoutSensitiveValues(object token)
     {
-        if (!VisitSensitiveValues(token, replace: false, depth: 0))
+        if (!VisitSensitiveValues(token, copy: null, depth: 0))
         {
             return token;
         }
 
         var copy = TokenMembersOf(token.GetType()).DeepClone?.Invoke(token, null)
             ?? throw new InvalidOperationException("The token can't be copied.");
-        VisitSensitiveValues(copy, replace: true, depth: 0);
+        // Judged on the workflow's own tokens while the copy is redacted: copying makes a token of a configured
+        // sensitive type (a JObject subclass) its base type, which the check would miss.
+        VisitSensitiveValues(token, copy, depth: 0);
         return copy;
     }
 
+    /// <param name="copy">The token's copy, whose matching tokens are replaced by markers; null only to look.</param>
     /// <returns>Whether the token holds a value of a sensitive type.</returns>
-    private bool VisitSensitiveValues(object token, bool replace, int depth)
+    private bool VisitSensitiveValues(object token, object? copy, int depth)
     {
         if (depth > MaxTokenDepth)
         {
@@ -482,9 +485,9 @@ public sealed class ValueRedaction
             {
                 return false;
             }
-            if (replace)
+            if (copy is not null)
             {
-                valueProperty.SetValue(token, Marker(value.GetType()));
+                (TokenMembersOf(copy.GetType()).Value ?? valueProperty).SetValue(copy, Marker(value.GetType()));
             }
             return true;
         }
@@ -492,24 +495,37 @@ public sealed class ValueRedaction
         bool found = false;
         if (members.Children?.Invoke(token, null) is IEnumerable children)
         {
-            // A list, as replacing a token changes its parent's children.
-            foreach (var child in children.Cast<object?>().ToList())
+            // Lists, as replacing a token changes its parent's children; the copy's match the token's one for one.
+            var originals = children.Cast<object?>().ToList();
+            List<object?>? copies = null;
+            if (copy is not null)
             {
+                copies = (TokenMembersOf(copy.GetType()).Children?.Invoke(copy, null) as IEnumerable)?.Cast<object?>().ToList();
+                if (copies is null || copies.Count != originals.Count)
+                {
+                    throw new InvalidOperationException("The token's copy doesn't match it.");
+                }
+            }
+
+            for (int i = 0; i < originals.Count; i++)
+            {
+                var child = originals[i];
                 if (child is null)
                 {
                     continue;
                 }
 
-                bool sensitive = KindOf(child.GetType()) == Kind.Sensitive;
-                if (sensitive || VisitSensitiveValues(child, replace, depth + 1))
+                bool sensitive = KindOf(child.GetType()) == Kind.Sensitive; // the workflow's own token's type
+                if (sensitive || VisitSensitiveValues(child, copies?[i], depth + 1))
                 {
-                    if (!replace)
+                    if (copies is null)
                     {
                         return true;
                     }
                     if (sensitive)
                     {
-                        ReplaceToken(child); // a token of a configured sensitive type, such as JObject: replaced whole
+                        // A token of a configured sensitive type, such as JObject: replaced whole.
+                        ReplaceToken(copies[i] ?? throw new InvalidOperationException("The token's copy doesn't match it."));
                     }
                     found = true;
                 }
@@ -1010,11 +1026,16 @@ public sealed class ValueRedaction
     {
         if (!LooksLikeJson(name))
         {
-            return false;
+            // A plain name holding a marker, except the walk's own cut marker (its value is judged afterwards).
+            return HoldsMarker(name) && name != TruncatedValue;
         }
         string written = RedactJsonText(name, strictFor: null, nesting: 1);
         return HoldsMarker(written) || (!string.Equals(written, name, StringComparison.Ordinal) && MayHideSensitiveName(name));
     }
+
+    /// <summary>The member the walk writes where it cut an object: <c>"[truncated]": "[truncated]"</c>.</summary>
+    private static bool IsCutMarker(string name, JsonNode? value)
+        => name == TruncatedValue && value is JsonValue text && text.TryGetValue(out string? s) && s == TruncatedValue;
 
     private static bool IsValueName(string name) => name.Equals("Value", StringComparison.OrdinalIgnoreCase);
 
@@ -1139,7 +1160,7 @@ public sealed class ValueRedaction
                         return true; // an object whose members aren't read here could name a secret
                 }
                 characters -= text.Length;
-                if (characters < 0 || MayHideSensitiveName(text))
+                if (characters < 0 || TextMayHideSecret(text, nesting: 0)) // as any label's text: names, markers, JSON
                 {
                     return true;
                 }
@@ -1426,13 +1447,21 @@ public sealed class ValueRedaction
         Dictionary<string, string>? renamed = null;
         foreach (var pair in obj)
         {
-            if (!LooksLikeJson(pair.Key))
+            string name;
+            if (LooksLikeJson(pair.Key))
+            {
+                name = nesting >= MaxNestedJson
+                    ? Unformattable(typeof(string))
+                    : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
+            }
+            else if (HoldsMarker(pair.Key) && !IsCutMarker(pair.Key, pair.Value))
+            {
+                name = pair.Key; // a plain name holding a marker: its value is withheld below
+            }
+            else
             {
                 continue;
             }
-            string name = nesting >= MaxNestedJson
-                ? Unformattable(typeof(string))
-                : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
             if (!string.Equals(name, pair.Key, StringComparison.Ordinal) || HoldsMarker(name))
             {
                 // Renamed, or written as it was but holding a marker (a cut-off or withheld part): judged below.
