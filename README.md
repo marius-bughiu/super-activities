@@ -48,6 +48,8 @@ Each activity shows up with `ActivityName`, `State`, `WorkflowInstanceId`, and (
 
 Extensions can't stop a running workflow. If an extension throws while the workflow runs, Super logs a warning (extension, callback and exception type) and the workflow carries on; other extensions keep receiving events. An extension whose `AppliesTo` check or one of whose callbacks fails 10 times in a row is disabled for the rest of the run, with one warning saying so. Change that limit in **Project Settings → Super Extensions → Extension failure threshold**.
 
+Super attaches through internals of the workflow runtime, which a Robot update can change. If it can't attach, the workflow runs without extensions and Super logs one warning naming the step, the missing runtime member and the runtime versions. To stop the job instead, turn on **Project Settings → Super Extensions → Fail the job if Super can't attach**: Super Initialize then throws a `SuperAttachException`, which a Try Catch can handle.
+
 ## Building from source
 
 ```powershell

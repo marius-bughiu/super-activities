@@ -17,6 +17,12 @@ public static class SuperRuntime
     /// <summary>The Robot executor runtime (host-provided), used for diagnostics logging.</summary>
     public static IExecutorRuntime? Host { get; set; }
 
+    /// <summary>
+    /// Outcome of the last Super Initialize in this process: Attached, Degraded or Failed, with the step,
+    /// member and reason. Null until Super Initialize has run.
+    /// </summary>
+    public static SuperAttachStatus? AttachStatus { get; internal set; }
+
     /// <summary>Writes a diagnostic line to the Robot/Studio log (visible in Output / Orchestrator).</summary>
     public static void Log(string message, TraceEventType level = TraceEventType.Information)
     {

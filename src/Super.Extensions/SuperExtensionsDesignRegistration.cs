@@ -29,5 +29,13 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
             DefaultValue = ExtensionFailureTracker.DefaultThreshold,
             Validate = value => value >= 1 ? string.Empty : "Enter 1 or more.",
         });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = SuperExtensionsSettingKeys.FailJobOnAttachFailure,
+            Label = "Fail the job if Super can't attach",
+            Description = "Off: the workflow runs without extensions and Super logs one warning. On: Super Initialize throws, so the job fails unless a Try Catch handles it.",
+            DefaultValue = false,
+        });
     }
 }

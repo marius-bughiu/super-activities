@@ -11,11 +11,20 @@ public static partial class SuperExtensions
     /// <see cref="UseSuperExtensions(WorkflowApplication, Activity, bool)"/> itself — notably the UiPath
     /// Robot. Every activity scheduled after this point is dispatched to the registered extensions.
     /// </summary>
+    /// <exception cref="SuperAttachException">A CoreWF member the hook needs is missing or failed.</exception>
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(context);
+        AttachCore(context, captureArguments);
+    }
+
+    /// <summary>
+    /// Attaches the dispatcher. Returns a reason when it attached but events may not arrive, otherwise null.
+    /// </summary>
+    internal static string? AttachCore(ActivityContext context, bool captureArguments)
+    {
         var root = LiveExecutionHook.GetRootActivity(context);
         var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments);
-        LiveExecutionHook.AddTrackingParticipant(context, participant);
+        return LiveExecutionHook.AddTrackingParticipant(context, participant);
     }
 }

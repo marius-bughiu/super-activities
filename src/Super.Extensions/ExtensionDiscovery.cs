@@ -16,7 +16,18 @@ internal static class ExtensionDiscovery
     {
         EnsureCandidateAssembliesLoaded();
 
-        var existing = SuperExtensions.All.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+        var existing = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var registered in SuperExtensions.All)
+        {
+            try
+            {
+                existing.Add(registered.Name);
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                SuperExtensions.LogFailureOnce(registered, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
+            }
+        }
 
         foreach (var type in EnumerateExtensionTypes())
         {

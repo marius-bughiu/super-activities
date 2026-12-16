@@ -50,8 +50,11 @@ public sealed class ThrowingExtension : IActivityExtension
     /// <summary>Calls made to the failing callbacks (whether or not they threw).</summary>
     public int Calls => _calls;
 
-    /// <summary>Make the Name, Properties or DeclaringType getters throw.</summary>
+    /// <summary>Make the Name, Properties, DeclaringType or CapturesArguments getters throw.</summary>
     public bool ThrowOnName { get; init; }
+    public bool ThrowOnCapturesArguments { get; init; }
+
+    public bool CapturesArguments => ThrowOnCapturesArguments ? throw new InvalidOperationException("CapturesArguments unavailable") : false;
     public bool ThrowOnProperties { get; init; }
     public bool ThrowOnDeclaringType { get; init; }
 
@@ -185,4 +188,59 @@ public class RecordingExecutorRuntime : DispatchProxy
             ? Activator.CreateInstance(returnType)
             : null;
     }
+}
+
+/// <summary>
+/// Resolves CoreWF members like the real hook, except that one member can be reported missing and
+/// <c>TrackingProvider.AddParticipant</c> can be replaced.
+/// </summary>
+internal sealed class FaultyResolver : IHookMemberResolver
+{
+    private static readonly IHookMemberResolver Real = ReflectionHookMemberResolver.Instance;
+    private readonly string? _missing;
+    private readonly MethodInfo? _addParticipant;
+
+    public FaultyResolver(string? missing = null, MethodInfo? addParticipant = null)
+    {
+        _missing = missing;
+        _addParticipant = addParticipant;
+    }
+
+    public FieldInfo? FindField(Type type, string name) => name == _missing ? null : Real.FindField(type, name);
+
+    public PropertyInfo? FindProperty(Type type, string name) => name == _missing ? null : Real.FindProperty(type, name);
+
+    public MethodInfo? FindMethod(Type type, string name)
+    {
+        if (name == _missing)
+        {
+            return null;
+        }
+        return name == "AddParticipant" && _addParticipant is not null ? _addParticipant : Real.FindMethod(type, name);
+    }
+}
+
+/// <summary>Stands in for a tracking provider whose AddParticipant throws.</summary>
+public static class RejectingTrackingProvider
+{
+    public static void AddParticipant(System.Activities.Tracking.TrackingParticipant participant)
+        => throw new InvalidOperationException("the tracking provider rejected the participant");
+}
+
+/// <summary>Records that it ran, so a test can see which branch of a workflow executed.</summary>
+public sealed class Mark : CodeActivity
+{
+    public static readonly List<string> Marks = new();
+
+    public string Label { get; set; } = string.Empty;
+
+    protected override void Execute(CodeActivityContext context) => Marks.Add(Label);
+}
+
+/// <summary>A host-side tracking participant that only counts the records it receives.</summary>
+public sealed class CountingTrackingParticipant : System.Activities.Tracking.TrackingParticipant
+{
+    public int Records { get; private set; }
+
+    protected override void Track(System.Activities.Tracking.TrackingRecord record, TimeSpan timeout) => Records++;
 }

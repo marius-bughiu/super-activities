@@ -1,6 +1,5 @@
 using System.Activities;
 using System.ComponentModel;
-using UiPath.Robot.Activities.Api;
 
 namespace Super.Extensions;
 
@@ -24,19 +23,23 @@ public sealed class SuperInitialize : CodeActivity
         DisplayName = DefaultDisplayName;
     }
 
+    /// <remarks>
+    /// Attaching relies on CoreWF internals that a Robot update can change. If it fails, the workflow
+    /// continues without extensions and one warning is logged, unless the project setting "Fail the job if
+    /// Super can't attach" is on: then this throws a <see cref="SuperAttachException"/>, which a Try Catch
+    /// around Super Initialize can handle. The outcome is kept in <see cref="SuperRuntime.AttachStatus"/>.
+    /// </remarks>
     protected override void Execute(CodeActivityContext context)
     {
-        var runtime = context.GetExtension<IExecutorRuntime>();
-        SuperRuntime.Host = runtime;
-        if (runtime?.Settings is not null)
+        var (status, error) = SuperAttacher.Attach(context);
+        if (status.State == SuperAttachState.Failed
+            && SuperExtensionsSettings.ReadFailJobOnAttachFailure(SuperRuntime.ProjectSettings))
         {
-            SuperRuntime.ProjectSettings = runtime.Settings;
+            throw new SuperAttachException(
+                status.Step ?? "attach",
+                status.Member,
+                $"Super could not attach to this workflow. Could not {status.Step}: {status.Reason}",
+                error);
         }
-
-        ExtensionDiscovery.RegisterDiscovered();
-
-        // Capture argument values only if some registered extension actually wants them.
-        var captureArguments = SuperExtensions.All.Any(e => e.CapturesArguments);
-        SuperExtensions.AttachToCurrentWorkflow(context, captureArguments);
     }
 }
