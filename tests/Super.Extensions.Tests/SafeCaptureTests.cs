@@ -861,10 +861,11 @@ public sealed class SafeCaptureTests : IDisposable
     [Fact]
     public void FormatAndSerialize_WithholdThePairValue_WhenAnObjectLabelNamesASecret()
     {
-        // An object under "Key" is a sensitive name's value, withheld whole as ever; what it holds decides the value.
+        // An object under "Key" is a sensitive name's value, withheld whole as ever. A live one isn't read to judge it
+        // (it could run code, or use up a sequence), so it withholds the value too; in JSON, what it holds decides.
         Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}",
             ValueRedaction.Default.Format(new KeyValuePair<object, string>(new { Name = "Authorization" }, "Bearer " + Secret)));
-        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":42}", ValueRedaction.Default.Format(new KeyValuePair<object, int>(new { Id = 5 }, 42)));
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}", ValueRedaction.Default.Format(new KeyValuePair<object, int>(new { Id = 5 }, 42)));
         Assert.Equal("{\"key\":\"[redacted]\",\"value\":\"HS256\"}",
             ValueRedaction.Default.Format("{\"key\":{\"kty\":\"oct\",\"k\":\"" + Secret + "\"},\"value\":\"HS256\"}"));
         Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}",
@@ -1171,6 +1172,31 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("{\"Password\":\"[redacted]\"}", redaction.Format(new JsonStringForm()));
         Assert.Equal("System.InvalidOperationException: plain words", redaction.Format(new InvalidOperationException("plain words")));
         Assert.Equal("plain words", redaction.Format(new PlainStringForm()));
+    }
+
+    [Fact]
+    public void Serialize_NeverWalksAKeyItWouldWithholdWhole_AndWithholdsTheValueBesideIt()
+    {
+        var redaction = ValueRedaction.Default;
+        int reads = 0;
+        IEnumerable<string> Once()
+        {
+            reads++; // a sequence the workflow reads once, or whose reading blocks
+            yield return "Accept";
+        }
+
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}", redaction.Serialize(new { Key = Once(), Value = "v" }));
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}", redaction.Serialize(new Dictionary<string, object> { ["Key"] = Once(), ["Value"] = "v" }));
+        Assert.Equal(0, reads);
+
+        // Text, an enum or a plain value under Key is still a label, judged by what it says.
+        Assert.Equal("{\"Key\":\"Accept\",\"Value\":\"v\"}", redaction.Serialize(new { Key = "Accept", Value = "v" }));
+        Assert.Equal("{\"Key\":1,\"Value\":\"v\"}", redaction.Serialize(new KeyValuePair<int, string>(1, "v")));
+        Assert.Equal("{\"Key\":\"Monday\",\"Value\":\"v\"}", redaction.Serialize(new Dictionary<string, object> { ["Key"] = DayOfWeek.Monday, ["Value"] = "v" }));
+
+        // Under Name, which is sent, a sequence is read once, to write it.
+        Assert.Equal("{\"Name\":[\"Accept\"],\"Value\":\"v\"}", redaction.Serialize(new { Name = Once(), Value = "v" }));
+        Assert.Equal(1, reads);
     }
 
     [Fact]

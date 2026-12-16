@@ -806,7 +806,7 @@ public sealed class ValueRedaction
 
                 JsonNode? node = WithheldByName(name, property) || WithheldUnread(name, mayBeLabel: pairShaped)
                     ? JsonValue.Create(RedactedValue)
-                    : ReadMember(value, property, depth, walk);
+                    : ReadMember(value, property, depth, walk, sensitiveLabel: pairShaped && IsLabelName(name) && IsSensitiveName(name));
                 obj[name] = node;
                 // Each label is judged as it is written: a later member under the same JSON name replaces it.
                 labelHides |= IsLabelName(name) && LabelHides(node);
@@ -917,7 +917,7 @@ public sealed class ValueRedaction
     }
 
     /// <summary>A member's value, read by its getter. A getter that throws gives only the member's type.</summary>
-    private JsonNode? ReadMember(object owner, PropertyInfo property, int depth, Walk walk)
+    private JsonNode? ReadMember(object owner, PropertyInfo property, int depth, Walk walk, bool sensitiveLabel = false)
     {
         object? member;
         try
@@ -928,8 +928,20 @@ public sealed class ValueRedaction
         {
             return JsonValue.Create(Unformattable(property.PropertyType)); // a getter that throws: nothing about it
         }
-        return ToNode(member, depth + 1, walk);
+        return sensitiveLabel ? SensitiveLabelNode(member, depth + 1, walk) : ToNode(member, depth + 1, walk);
     }
+
+    /// <summary>
+    /// A label under a sensitive name (every <c>Key</c>), which is sent only as text: text, characters, an enum, a plain
+    /// value, or what is written without being read (a tuple's type, a marker) is written and judged. Anything else is
+    /// withheld whole without being walked, so a sequence the workflow reads once isn't used up, nor one whose reading
+    /// blocks waited on, for a label that isn't sent. As a marker, it withholds the Value beside it.
+    /// </summary>
+    private JsonNode? SensitiveLabelNode(object? label, int depth, Walk walk)
+        => label is null or string or Enum or char[] || IsPlainValue(label.GetType())
+            || KindOf(label.GetType()) is Kind.Tuple or Kind.Sensitive or Kind.Opaque
+            ? ToNode(label, depth, walk)
+            : JsonValue.Create(RedactedValue);
 
     /// <summary>
     /// A dictionary's entries, as an object's members. Each key is written in the same walk as a value, so a cycle
@@ -955,7 +967,9 @@ public sealed class ValueRedaction
             {
                 JsonNode? node = hidden || WithheldUnread(name, mayBeLabel: true)
                     ? JsonValue.Create(RedactedValue)
-                    : ToNode(value, depth + 1, walk);
+                    : IsLabelName(name) && IsSensitiveName(name)
+                        ? SensitiveLabelNode(value, depth + 1, walk)
+                        : ToNode(value, depth + 1, walk);
                 obj[name] = node;
                 // Each label is judged as it is written: a later key written the same way (an enum's name, the same
                 // characters) replaces it.
