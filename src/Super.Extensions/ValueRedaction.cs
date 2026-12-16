@@ -1,3 +1,4 @@
+using System.Activities;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Data;
@@ -13,6 +14,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions;
@@ -23,7 +25,8 @@ namespace Super.Extensions;
 /// <list type="bullet">
 /// <item>Secrets by type are never written: a <see cref="SecureString"/>, credentials (<see cref="ICredentials"/>,
 /// such as <see cref="NetworkCredential"/>), a certificate, a <see cref="Stream"/>, a delegate or a <c>byte[]</c>
-/// becomes <c>[redacted:&lt;type&gt;]</c>, also inside other objects.</item>
+/// becomes <c>[redacted:&lt;type&gt;]</c>, also inside other objects and Newtonsoft JSON, and whatever type a
+/// member is declared as.</item>
 /// <item>Secrets by name are never written: a name that contains one of <see cref="SensitiveNames"/> (case
 /// ignored) is dropped as an argument or property. Inside JSON, JSON text held in a string included, such a
 /// name's value becomes <c>[redacted]</c>, and so does the value of a <c>{Key, Value}</c> or
@@ -32,8 +35,9 @@ namespace Super.Extensions;
 /// as JSON under these rules. A tuple's items have no names at run time, so only their types are written.</item>
 /// <item>A <see cref="DataTable"/>, <see cref="DataRow"/> or <see cref="DataSet"/> is reduced to its shape (row
 /// count and columns), an exception to its type and message, and dates use ISO 8601.</item>
-/// <item>A value that should be JSON but can't be read or written as JSON is never sent unchecked: it becomes
-/// <c>[unformattable:&lt;type&gt;]</c>.</item>
+/// <item>Nothing is sent unchecked: a value that should be JSON but can't be read or written as JSON becomes
+/// <c>[unformattable:&lt;type&gt;]</c>, and so does text shaped like JSON that can't be read and contains a
+/// sensitive name.</item>
 /// <item>A value longer than <see cref="MaxLength"/> is cut there and marked <c>...[truncated, N chars]</c>.</item>
 /// </list>
 /// </summary>
@@ -45,14 +49,30 @@ public sealed class ValueRedaction
     /// <summary>Written instead of a value whose name marks it as secret, inside JSON.</summary>
     public const string RedactedValue = "[redacted]";
 
-    /// <summary>How deep JSON text held in strings inside JSON is checked; deeper text is withheld.</summary>
+    /// <summary>How deep JSON text held in strings inside JSON is read; deeper text is checked by name only.</summary>
     private const int MaxNestedJson = 4;
+
+    /// <summary>
+    /// How deep a Newtonsoft token is searched for values of a sensitive type. Each JSON level is two token
+    /// levels (an object, then its property), so anything deeper is also too deep to read as JSON, and is withheld.
+    /// </summary>
+    private const int MaxTokenDepth = 256;
 
     /// <summary>
     /// Writes JSON as it reads: telemetry isn't HTML, so non-ASCII text and <c>&amp;&lt;&gt;'+</c> stay as they are
     /// instead of becoming <c>\uXXXX</c> escapes.
     /// </summary>
     private static readonly JsonSerializerOptions TextOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Reads JSON as people write it: a trailing comma or a comment doesn't make it unreadable.</summary>
+    private static readonly JsonDocumentOptions ParseOptions = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip,
+    };
+
+    private static readonly ConditionalWeakTable<IActivitiesSettingsReader, ValueRedaction> _forSettings = new();
+    private static readonly ConcurrentDictionary<Type, TokenMembers> _tokenMembers = new();
 
     /// <summary>Name fragments that always mark a value as secret.</summary>
     public static IReadOnlyList<string> DefaultSensitiveNames { get; } =
@@ -110,10 +130,31 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// The rules configured in the Super Extensions project settings (more sensitive names and types, the
+    /// The rules configured in these Super Extensions project settings (more sensitive names and types, the
     /// longest value), or the defaults when there are none or they can't be read.
     /// </summary>
-    public static ValueRedaction FromSettings(IActivitiesSettingsReader? settings) => SuperExtensionsSettings.ReadRedaction(settings);
+    public static ValueRedaction FromSettings(IActivitiesSettingsReader? settings)
+        => settings is null ? Default : _forSettings.GetValue(settings, reader => SuperExtensionsSettings.ReadRedaction(reader));
+
+    /// <summary>
+    /// The rules of the run an activity belongs to: under a Robot, from that run's project settings (none means
+    /// the defaults, never another run's); self-hosted, from <see cref="SuperRuntime.ProjectSettings"/>. Use it in
+    /// an activity that sends values, as Track Event does.
+    /// </summary>
+    public static ValueRedaction ForRun(ActivityContext context)
+    {
+        IActivitiesSettingsReader? settings;
+        try
+        {
+            settings = context.GetExtension<IExecutorRuntime>() is { } runtime ? runtime.Settings : SuperRuntime.ProjectSettings;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // The run's settings can't be read: the latest ones in this process still add their protections.
+            settings = SuperRuntime.ProjectSettings;
+        }
+        return FromSettings(settings);
+    }
 
     /// <summary>Name fragments that mark a value as secret, the defaults first.</summary>
     public IReadOnlyList<string> SensitiveNames => _names;
@@ -121,7 +162,7 @@ public sealed class ValueRedaction
     /// <summary>The longest string written before it is cut and marked.</summary>
     public int MaxLength { get; }
 
-    /// <summary>Whether a name contains one of <see cref="SensitiveNames"/>, case ignored.</summary>
+    /// <summary>Whether a name, or any text, contains one of <see cref="SensitiveNames"/>, case ignored.</summary>
     public bool IsSensitiveName(string? name)
     {
         if (string.IsNullOrEmpty(name))
@@ -180,17 +221,21 @@ public sealed class ValueRedaction
         {
             return string.Empty;
         }
+
+        var type = value.GetType();
+        var kind = KindOf(type);
+        if (kind == Kind.Sensitive)
+        {
+            return Marker(type); // a configured type can be any type, string included
+        }
         if (value is string s)
         {
             // JSON text, such as a request body, has its names checked. Other text is sent as it is.
             return LooksLikeJson(s) ? RedactJsonText(s, strictFor: null, nesting: 0) : s;
         }
 
-        var type = value.GetType();
-        switch (KindOf(type))
+        switch (kind)
         {
-            case Kind.Sensitive:
-                return Marker(type);
             case Kind.DataTable:
                 var table = (DataTable)value;
                 return $"DataTable(rows: {table.Rows.Count}; columns: {Columns(table)})";
@@ -231,12 +276,13 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// Newtonsoft JSON: an object, array or property is redacted by name, and one that System.Text.Json can't
-    /// read (undefined, a constructor, comments) is withheld. A plain value is its text.
+    /// Newtonsoft JSON: values of a sensitive type are replaced first (a <c>byte[]</c> would be written as
+    /// base64), then an object, array or property is redacted by name, and one that System.Text.Json can't read
+    /// (undefined, a constructor) is withheld. A plain value is its text.
     /// </summary>
     private string RenderJToken(object token, Type type)
     {
-        string text = token.ToString() ?? string.Empty;
+        string text = WithoutSensitiveValues(token).ToString() ?? string.Empty;
         if (DerivesFrom(type, "Newtonsoft.Json.Linq.JProperty"))
         {
             // "name": value isn't JSON on its own.
@@ -250,6 +296,66 @@ public sealed class ValueRedaction
         return RedactJsonText(text, strictFor: type, nesting: 0);
     }
 
+    /// <summary>
+    /// A Newtonsoft token with every value of a sensitive type replaced by its marker: the token itself when it
+    /// holds none, else a copy, so the workflow's own token is left as it was.
+    /// </summary>
+    private object WithoutSensitiveValues(object token)
+    {
+        if (!VisitSensitiveValues(token, replace: false, depth: 0))
+        {
+            return token;
+        }
+
+        var copy = TokenMembersOf(token.GetType()).DeepClone?.Invoke(token, null)
+            ?? throw new InvalidOperationException("The token can't be copied.");
+        VisitSensitiveValues(copy, replace: true, depth: 0);
+        return copy;
+    }
+
+    /// <returns>Whether the token holds a value of a sensitive type.</returns>
+    private bool VisitSensitiveValues(object token, bool replace, int depth)
+    {
+        if (depth > MaxTokenDepth)
+        {
+            return false; // too deep to read as JSON, so withheld whole
+        }
+
+        var members = TokenMembersOf(token.GetType());
+        if (members.Value is { } valueProperty)
+        {
+            var value = valueProperty.GetValue(token);
+            if (value is null || KindOf(value.GetType()) != Kind.Sensitive)
+            {
+                return false;
+            }
+            if (replace)
+            {
+                valueProperty.SetValue(token, Marker(value.GetType()));
+            }
+            return true;
+        }
+
+        bool found = false;
+        if (members.Children?.Invoke(token, null) is IEnumerable children)
+        {
+            foreach (var child in children)
+            {
+                if (child is not null && VisitSensitiveValues(child, replace, depth + 1))
+                {
+                    if (!replace)
+                    {
+                        return true;
+                    }
+                    found = true;
+                }
+            }
+        }
+        return found;
+    }
+
+    private static TokenMembers TokenMembersOf(Type type) => _tokenMembers.GetOrAdd(type, t => new TokenMembers(t));
+
     private string SerializeObject(object value, Type type)
     {
         try
@@ -259,8 +365,10 @@ public sealed class ValueRedaction
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
+            // Only types and the JSON path: a message can quote the value, from a getter or a converter.
+            string where = ex is JsonException { Path: { Length: > 0 } path } ? $" at {path}" : string.Empty;
             SuperRuntime.Log(
-                $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().Name}: {ExceptionGuard.SafeMessage(ex)}), so only its type was sent.",
+                $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}{where}), so only its type was sent.",
                 TraceEventType.Warning);
             return Unformattable(type);
         }
@@ -279,7 +387,10 @@ public sealed class ValueRedaction
         return tick > 0 ? type.Name.Substring(0, tick) : type.Name;
     }
 
-    /// <summary>Whether text is shaped like a JSON object or array, so worth reading as JSON.</summary>
+    /// <summary>
+    /// Whether text is shaped like JSON, so worth reading as JSON: <c>{...}</c>, or <c>[...]</c> whose first item
+    /// starts like a JSON value. Bracketed text such as <c>[INFO] ...</c>, or a marker, isn't.
+    /// </summary>
     private static bool LooksLikeJson(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -297,14 +408,37 @@ public sealed class ValueRedaction
         {
             end--;
         }
-        return start < end
-            && ((text[start] == '{' && text[end] == '}') || (text[start] == '[' && text[end] == ']'));
+        if (start >= end)
+        {
+            return false;
+        }
+        if (text[start] == '{')
+        {
+            return text[end] == '}';
+        }
+        if (text[start] != '[' || text[end] != ']')
+        {
+            return false;
+        }
+
+        int first = start + 1;
+        while (first < end && char.IsWhiteSpace(text[first]))
+        {
+            first++;
+        }
+        char c = text[first];
+        return c is '{' or '[' or ']' or '"' or '\'' or '-'
+            || (c >= '0' && c <= '9')
+            || string.CompareOrdinal(text, first, "true", 0, 4) == 0
+            || string.CompareOrdinal(text, first, "false", 0, 5) == 0
+            || string.CompareOrdinal(text, first, "null", 0, 4) == 0;
     }
 
     /// <param name="text">The JSON text.</param>
     /// <param name="strictFor">
     /// The type the text came from when it must be JSON: if it can't be read, a marker is written instead of the
-    /// text. Null for text that may or may not be JSON, which is then sent as it is.
+    /// text. Null for text that may or may not be JSON: if it can't be read, it is sent as it is unless it contains
+    /// a sensitive name, which reading it would have looked for.
     /// </param>
     /// <param name="nesting">How many levels of JSON held in strings this text is inside.</param>
     private string RedactJsonText(string text, Type? strictFor, int nesting)
@@ -312,11 +446,15 @@ public sealed class ValueRedaction
         JsonNode? node;
         try
         {
-            node = JsonNode.Parse(text);
+            node = JsonNode.Parse(text, documentOptions: ParseOptions);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            return strictFor is null ? text : Unformattable(strictFor);
+            if (strictFor is not null)
+            {
+                return Unformattable(strictFor);
+            }
+            return IsSensitiveName(text) ? Unformattable(typeof(string)) : text;
         }
 
         if (node is null)
@@ -367,12 +505,9 @@ public sealed class ValueRedaction
                 return array;
             case JsonValue value when value.TryGetValue(out string? text) && LooksLikeJson(text):
                 // JSON text held in a string, such as a request body: its names are checked too.
-                if (nesting >= MaxNestedJson)
-                {
-                    changed = true;
-                    return JsonValue.Create(Unformattable(typeof(string)));
-                }
-                string redactedText = RedactJsonText(text!, strictFor: null, nesting + 1);
+                string redactedText = nesting >= MaxNestedJson
+                    ? (IsSensitiveName(text) ? Unformattable(typeof(string)) : text!)
+                    : RedactJsonText(text!, strictFor: null, nesting + 1);
                 if (ReferenceEquals(redactedText, text))
                 {
                     return value;
@@ -550,10 +685,31 @@ public sealed class ValueRedaction
             ? Enumerable.Empty<string>()
             : values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim());
 
+    /// <summary>The Newtonsoft members a token is searched with, by name: Super doesn't reference Newtonsoft.</summary>
+    private sealed class TokenMembers
+    {
+        public TokenMembers(Type type)
+        {
+            Value = DerivesFrom(type, "Newtonsoft.Json.Linq.JValue") ? type.GetProperty("Value", typeof(object)) : null;
+            Children = type.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "Children" && !m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
+            DeepClone = type.GetMethod("DeepClone", BindingFlags.Instance | BindingFlags.Public, binder: null, Type.EmptyTypes, modifiers: null);
+        }
+
+        /// <summary>A JValue's <c>Value</c>; null for a token that holds other tokens.</summary>
+        public PropertyInfo? Value { get; }
+
+        public MethodInfo? Children { get; }
+
+        public MethodInfo? DeepClone { get; }
+    }
+
     /// <summary>
     /// Inside a serialized object graph, writes sensitive types as their marker and the types with a safe form
-    /// (tables, exceptions, Newtonsoft JSON, tuples) as that form, so nothing nested escapes the rules. Records,
-    /// anonymous types and key/value pairs are serialized as the objects they are.
+    /// (tables, exceptions, Newtonsoft JSON, tuples) as that form, so nothing nested escapes the rules. A member
+    /// declared as an interface or abstract type is serialized as what its value is, so a <c>byte[]</c> declared
+    /// as <c>IEnumerable&lt;byte&gt;</c> is still redacted. Records, anonymous types and key/value pairs are
+    /// serialized as the objects they are.
     /// </summary>
     private sealed class SafeConverterFactory : JsonConverterFactory
     {
@@ -561,7 +717,9 @@ public sealed class ValueRedaction
 
         public SafeConverterFactory(ValueRedaction owner) => _owner = owner;
 
-        public override bool CanConvert(Type typeToConvert) => _owner.KindOf(typeToConvert) is not (Kind.Other or Kind.Members);
+        public override bool CanConvert(Type typeToConvert)
+            => _owner.KindOf(typeToConvert) is not (Kind.Other or Kind.Members)
+                || (typeToConvert != typeof(object) && typeToConvert.IsAbstract);
 
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
             => (JsonConverter)Activator.CreateInstance(typeof(SafeConverter<>).MakeGenericType(typeToConvert), _owner)!;
@@ -577,6 +735,16 @@ public sealed class ValueRedaction
             => throw new NotSupportedException("Redacted values are written only.");
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
-            => writer.WriteStringValue(_owner.Render(value, serializeObjects: false));
+        {
+            var runtimeType = value!.GetType();
+            if (_owner.KindOf(runtimeType) is Kind.Other or Kind.Members)
+            {
+                // Declared as an interface or abstract type: serialize the value as what it is. Its type is
+                // concrete, so this converter doesn't claim it again.
+                JsonSerializer.Serialize(writer, value, runtimeType, options);
+                return;
+            }
+            writer.WriteStringValue(_owner.Render(value, serializeObjects: false));
+        }
     }
 }

@@ -2,12 +2,14 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Data;
 using System.Net;
+using System.Reflection;
 using System.Security;
 using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.ApplicationInsights.Extensibility;
 using Newtonsoft.Json.Linq;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -128,6 +130,30 @@ public sealed class SafeTelemetryTests : IDisposable
         Assert.Equal("Acme", properties["Customer"]);
     }
 
+    [Fact]
+    public void TrackEvent_UsesTheRulesOfTheRunThatSendsIt()
+    {
+        // Another workflow in this process initialized last, without the "iban" name its project adds.
+        SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>());
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RunRuntime>();
+        ((RunRuntime)(object)runtime).RunSettings = new Settings(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.SensitiveNames] = "iban",
+        });
+        var channel = Register(captureArguments: false);
+        var invoker = new WorkflowInvoker(new Sequence
+        {
+            Activities = { TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }) },
+        });
+        invoker.Extensions.Add(runtime); // the Robot provides IExecutorRuntime, with this run's settings
+
+        invoker.Invoke();
+
+        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        Assert.False(properties.ContainsKey("CustomerIban"));
+        Assert.Equal("Acme", properties["Customer"]);
+    }
+
     private static StubTelemetryChannel Register(bool captureArguments)
     {
         var channel = new StubTelemetryChannel();
@@ -189,6 +215,25 @@ public sealed class SafeTelemetryTests : IDisposable
     }
 
     public sealed record ApiAuth(string ClientId, string ClientSecret);
+
+    /// <summary>A Robot runtime that returns this run's project settings.</summary>
+    public class RunRuntime : DispatchProxy
+    {
+        public IActivitiesSettingsReader? RunSettings { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))
+            {
+                return RunSettings;
+            }
+
+            var returnType = targetMethod?.ReturnType;
+            return returnType is not null && returnType.IsValueType && returnType != typeof(void)
+                ? Activator.CreateInstance(returnType)
+                : null;
+        }
+    }
 
     private sealed class Settings : IActivitiesSettingsReader
     {

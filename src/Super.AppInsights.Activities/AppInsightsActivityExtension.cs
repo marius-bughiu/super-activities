@@ -128,12 +128,21 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     }
 
     /// <summary>
-    /// Sends a custom event with an explicit name and caller-supplied properties. Backs the
-    /// <see cref="TrackEvent"/> activity. The event name falls back to <see cref="AppInsightsSettings.EventName"/>
-    /// when empty. Properties follow the Super Extensions redaction rules (see <see cref="ValueRedaction"/>).
-    /// No-op when dormant (no instrumentation key) or disabled.
+    /// Sends a custom event with an explicit name and caller-supplied properties, written under the rules of
+    /// the process-wide project settings (<see cref="SuperRuntime.ProjectSettings"/>). Inside a workflow, pass
+    /// the run's own rules instead (<see cref="ValueRedaction.ForRun"/>), as the <see cref="TrackEvent"/>
+    /// activity does.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties)
+        => TrackCustomEvent(eventName, properties, ValueRedaction.FromSettings(SuperRuntime.ProjectSettings));
+
+    /// <summary>
+    /// Sends a custom event with an explicit name and caller-supplied properties. Backs the
+    /// <see cref="TrackEvent"/> activity. The event name falls back to <see cref="AppInsightsSettings.EventName"/>
+    /// when empty. Properties are written under <paramref name="redaction"/>'s rules. No-op when dormant (no
+    /// instrumentation key) or disabled.
+    /// </summary>
+    public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties, ValueRedaction redaction)
     {
         if (_client is null || !_settings.Enabled)
         {
@@ -141,7 +150,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
 
         var name = string.IsNullOrWhiteSpace(eventName) ? _settings.EventName : eventName;
-        _client.TrackEvent(name, SerializeProperties(properties, ValueRedaction.FromSettings(SuperRuntime.ProjectSettings)));
+        _client.TrackEvent(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
     }
 
     /// <summary>

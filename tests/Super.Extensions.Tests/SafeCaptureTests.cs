@@ -282,6 +282,81 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("{\"token\":\"[redacted]\"}", redaction.Format(new JValue($"{{\"token\":\"{Secret}\"}}")));
     }
 
+    [Fact]
+    public void Format_ReadsJsonAsPeopleWriteIt_AndWithholdsUnreadableJsonThatContainsASensitiveName()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"password\":\"[redacted]\"}", redaction.Format($"{{\"password\":\"{Secret}\",}}")); // trailing comma
+        Assert.Equal("{\"user\":\"ana\",\"token\":\"[redacted]\"}", redaction.Format($"{{\"user\":\"ana\" /* note */, \"token\":\"{Secret}\"}}"));
+        Assert.Equal("[unformattable:String]", redaction.Format($"{{'password': '{Secret}'}}"));
+        Assert.Equal("[unformattable:String]", redaction.Format($"{{ User = ana, Password = {Secret} }}"));
+        Assert.Equal("[unformattable:String]", redaction.Format(new string('[', 70) + $"\"password\",\"{Secret}\"" + new string(']', 70)));
+        string deepPlain = new string('[', 70) + "1" + new string(']', 70);
+        Assert.Equal(deepPlain, redaction.Format(deepPlain)); // unreadable, but nothing in it to redact by name
+        Assert.Equal("{6F9619FF-8B86-D011-B42D-00C04FC964FF}", redaction.Format("{6F9619FF-8B86-D011-B42D-00C04FC964FF}"));
+        Assert.Equal("[2026-12-16] Started [job 5]", redaction.Format("[2026-12-16] Started [job 5]"));
+        Assert.Equal("[redacted:NetworkCredential]", redaction.Format("[redacted:NetworkCredential]"));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Body = $"{{'password': '{Secret}'}}" }));
+    }
+
+    [Fact]
+    public void Format_RedactsSensitiveValuesInsideNewtonsoftJson_WithoutChangingTheWorkflowsToken()
+    {
+        var redaction = ValueRedaction.Default;
+        var payload = new JObject
+        {
+            ["user"] = "ana",
+            ["Raw"] = new JValue(new byte[] { 1, 2, 3 }),
+            ["list"] = new JArray(new JValue(new byte[] { 4 }), "ok"),
+        };
+
+        Assert.Equal("{\"user\":\"ana\",\"Raw\":\"[redacted:Byte[]]\",\"list\":[\"[redacted:Byte[]]\",\"ok\"]}", redaction.Format(payload));
+        Assert.Equal(JTokenType.Bytes, payload["Raw"]!.Type);
+        Assert.Equal("[redacted:Byte[]]", redaction.Format(new JValue(new byte[] { 1 })));
+        Assert.Equal("{\"Raw\":\"[redacted:Byte[]]\"}", redaction.Format(new JProperty("Raw", new byte[] { 1 })));
+        string nested = redaction.Serialize(new { Payload = new JObject { ["Raw"] = new JValue(new byte[] { 1 }) } });
+        Assert.DoesNotContain("AQ==", nested);
+        Assert.Contains("[redacted:Byte[]]", nested);
+    }
+
+    [Fact]
+    public void Serialize_RedactsSensitiveValues_WhateverTypeAMemberIsDeclaredAs()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"Raw\":\"[redacted:Byte[]]\"}", redaction.Serialize(new { Raw = (IEnumerable<byte>)new byte[] { 1, 2, 3 } }));
+        Assert.Equal("{\"Raw\":\"[redacted:Byte[]]\"}", redaction.Format(new { Raw = (IReadOnlyList<byte>)new byte[] { 1, 2, 3 } }));
+        Assert.Equal("{\"Data\":\"[redacted:MemoryStream]\"}", redaction.Serialize(new { Data = (IDisposable)new MemoryStream() }));
+        Assert.Equal("{\"Login\":\"[redacted:NetworkCredential]\"}", redaction.Serialize(new { Login = (ICredentialsByHost)new NetworkCredential("ana", Secret) }));
+        Assert.Equal("{\"Items\":[\"a\",\"b\"]}", redaction.Serialize(new { Items = (IEnumerable<string>)new List<string> { "a", "b" } }));
+    }
+
+    [Fact]
+    public void ConfiguredSensitiveTypes_CoverStrings_Too()
+    {
+        var redaction = new ValueRedaction(sensitiveTypeNames: new[] { "System.String" });
+
+        Assert.Equal("[redacted:String]", redaction.Serialize("confidential"));
+        Assert.Equal("[redacted:String]", redaction.Format("confidential"));
+        Assert.Equal("{\"Note\":\"[redacted:String]\"}", redaction.Serialize(new { Note = "confidential" }));
+        Assert.Equal("[redacted:String]", redaction.Format(new JValue("confidential")));
+    }
+
+    [Fact]
+    public void Serialize_LogsOnlyTypesAndThePath_WhenSerializingFails()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        SuperRuntime.Host = host;
+
+        string written = ValueRedaction.Default.Serialize(new LeakyGetter());
+
+        Assert.Equal("[unformattable:LeakyGetter]", written);
+        var messages = ((RecordingExecutorRuntime)(object)host).Messages;
+        Assert.Contains(messages, m => m.Contains("System.InvalidOperationException"));
+        Assert.All(messages, m => Assert.DoesNotContain(Secret, m));
+    }
+
     // ---------- excludedLoggedData
 
     [Theory]
@@ -512,6 +587,11 @@ public sealed class SafeCaptureTests : IDisposable
         public string Password { get; set; }
 
         public override string ToString() => $"{User}:{Password}";
+    }
+
+    private sealed class LeakyGetter
+    {
+        public string Value => throw new InvalidOperationException("invalid credential: " + Secret);
     }
 
     private sealed class Unserializable
