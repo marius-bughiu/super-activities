@@ -19,7 +19,8 @@ public sealed class ExtensionExecutionContext
         Guid workflowInstanceId,
         Activity activityDefinition,
         IActivityExtension extension,
-        IReadOnlyDictionary<string, object?> arguments)
+        IReadOnlyDictionary<string, object?> arguments,
+        ValueRedaction? redaction = null)
     {
         Activity = activity;
         State = state;
@@ -27,6 +28,7 @@ public sealed class ExtensionExecutionContext
         _activity = activityDefinition;
         _extension = extension;
         Arguments = arguments;
+        Redaction = redaction ?? ValueRedaction.Default;
     }
 
     /// <summary>Identity of the activity (Name / Id / TypeName / InstanceId).</summary>
@@ -37,8 +39,17 @@ public sealed class ExtensionExecutionContext
 
     public Guid WorkflowInstanceId { get; }
 
-    /// <summary>Captured argument values when a capture profile is enabled; otherwise empty.</summary>
+    /// <summary>
+    /// Captured In argument values when a capture profile is enabled; otherwise empty. Already filtered: no
+    /// values for an activity the project excludes from logging (<c>excludedLoggedData</c>, or Private), no
+    /// argument with a sensitive name, and a value of a sensitive type replaced by its marker. Other values are
+    /// the live objects, with whatever they hold: a list of credentials is still a list of credentials. Turn a
+    /// value into a string with <see cref="Redaction"/> before sending it anywhere.
+    /// </summary>
     public IReadOnlyDictionary<string, object?> Arguments { get; }
+
+    /// <summary>This run's rules for writing values safely: use <see cref="ValueRedaction.Format"/> on argument values.</summary>
+    public ValueRedaction Redaction { get; }
 
     /// <summary>Reads a configured value of one of THIS extension's properties.</summary>
     public T? GetProperty<T>(string name)

@@ -37,5 +37,38 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
             Description = "Off: the workflow runs without extensions and Super logs one warning. On: Super Initialize throws, so the job fails unless a Try Catch handles it.",
             DefaultValue = false,
         });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = SuperExtensionsSettingKeys.CaptureOutputArguments,
+            Label = "Capture output arguments",
+            Description = "Off: argument capture sends input arguments only. On: outputs too, which often carry what an activity fetched, such as an asset's value.",
+            DefaultValue = false,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.SensitiveNames,
+            Label = "More sensitive names",
+            Description = "Comma-separated name fragments to treat as secrets, in addition to password, pwd, secret, token, key, credential, authorization and cookie. An argument or property whose name contains one is never sent.",
+            DefaultValue = string.Empty,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.SensitiveTypes,
+            Label = "More sensitive types",
+            Description = "Comma-separated full type names whose values are never sent, in addition to SecureString, credentials, certificates, streams, delegates and byte arrays.",
+            DefaultValue = string.Empty,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<int>
+        {
+            Key = SuperExtensionsSettingKeys.MaxValueLength,
+            Label = "Longest value sent",
+            Description = "Longer argument and property values are cut to this many characters and marked as truncated.",
+            DefaultValue = ValueRedaction.DefaultMaxLength,
+            Validate = value => value >= 1 ? string.Empty : "Enter 1 or more.",
+        });
     }
 }

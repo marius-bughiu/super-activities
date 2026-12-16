@@ -186,6 +186,9 @@ public class RecordingExecutorRuntime : DispatchProxy
     /// <summary>What the runtime returns as the run's project settings, as the Robot does.</summary>
     public IActivitiesSettingsReader? Settings { get; set; }
 
+    /// <summary>What the runtime returns as the running job's information.</summary>
+    public IRunningJobInformation? JobInformation { get; set; }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
@@ -197,6 +200,37 @@ public class RecordingExecutorRuntime : DispatchProxy
         if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))
         {
             return Settings;
+        }
+
+        if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.RunningJobInformation))
+        {
+            return JobInformation;
+        }
+
+        var returnType = targetMethod?.ReturnType;
+        return returnType is not null && returnType.IsValueType && returnType != typeof(void)
+            ? Activator.CreateInstance(returnType)
+            : null;
+    }
+}
+
+/// <summary>The running job's information as the Robot reports it, with only the project folder set.</summary>
+public class FakeJobInformation : DispatchProxy
+{
+    public string? Directory { get; set; }
+
+    public static IRunningJobInformation Create(string? projectDirectory)
+    {
+        var information = DispatchProxy.Create<IRunningJobInformation, FakeJobInformation>();
+        ((FakeJobInformation)(object)information).Directory = projectDirectory;
+        return information;
+    }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod?.Name == "get_" + nameof(IRunningJobInformation.ProjectDirectory))
+        {
+            return Directory;
         }
 
         var returnType = targetMethod?.ReturnType;

@@ -444,12 +444,15 @@ public sealed class FailureIsolationTests : IDisposable
         SuperExtensionsDesignRegistration.Register(settings);
 
         Assert.Equal(SuperExtensionsSettingKeys.Category, Assert.Single(settings.Categories).Key);
-        var threshold = Assert.Single(settings.Settings.OfType<SingleValueEditorDescription<int>>());
-        Assert.Equal(SuperExtensionsSettingKeys.FailureThreshold, threshold.Key);
-        Assert.Equal(ExtensionFailureTracker.DefaultThreshold, threshold.DefaultValue);
-        var failJob = Assert.Single(settings.Settings.OfType<SingleValueEditorDescription<bool>>());
-        Assert.Equal(SuperExtensionsSettingKeys.FailJobOnAttachFailure, failJob.Key);
-        Assert.False(failJob.DefaultValue);
-        Assert.Equal(2, settings.Settings.Count);
+        var ints = settings.Settings.OfType<SingleValueEditorDescription<int>>().ToDictionary(s => s.Key);
+        Assert.Equal(ExtensionFailureTracker.DefaultThreshold, ints[SuperExtensionsSettingKeys.FailureThreshold].DefaultValue);
+        Assert.Equal(ValueRedaction.DefaultMaxLength, ints[SuperExtensionsSettingKeys.MaxValueLength].DefaultValue);
+        var bools = settings.Settings.OfType<SingleValueEditorDescription<bool>>().ToDictionary(s => s.Key);
+        Assert.False(bools[SuperExtensionsSettingKeys.FailJobOnAttachFailure].DefaultValue);
+        Assert.False(bools[SuperExtensionsSettingKeys.CaptureOutputArguments].DefaultValue);
+        var strings = settings.Settings.OfType<SingleValueEditorDescription<string>>().ToDictionary(s => s.Key);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveNames].DefaultValue);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveTypes].DefaultValue);
+        Assert.Equal(6, settings.Settings.Count);
     }
 }

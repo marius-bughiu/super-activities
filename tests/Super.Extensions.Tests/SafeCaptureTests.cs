@@ -1,0 +1,611 @@
+using System.Activities;
+using System.Activities.Statements;
+using System.Activities.Tracking;
+using System.Collections;
+using System.Data;
+using System.Net;
+using System.Reflection;
+using System.Security;
+using Newtonsoft.Json.Linq;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+/// <summary>
+/// DP-01: captured argument values and Track Event properties never carry secrets, honour the project's
+/// excludedLoggedData and Private, are inputs only by default, and are cut when long.
+/// </summary>
+public sealed class SafeCaptureTests : IDisposable
+{
+    internal const string Secret = "s3cret-value";
+
+    private readonly List<string> _directories = new();
+
+    public SafeCaptureTests()
+    {
+        SuperExtensions.Clear();
+        SuperRuntime.ProjectSettings = null;
+        SuperRuntime.Host = null;
+        SuperRuntime.AttachStatus = null;
+        CapturePolicy.SelfHostedProjectDirectory = () => null;
+    }
+
+    public void Dispose()
+    {
+        SuperExtensions.Clear();
+        SuperRuntime.ProjectSettings = null;
+        SuperRuntime.Host = null;
+        SuperRuntime.AttachStatus = null;
+        CapturePolicy.SelfHostedProjectDirectory = () => null;
+        foreach (var directory in _directories)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    // ---------- the formatter
+
+    [Fact]
+    public void Format_RedactsSecretsByType_EvenWithoutAName()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("[redacted:NetworkCredential]", redaction.Format(new NetworkCredential("user", Secret)));
+        Assert.Equal("[redacted:SecureString]", redaction.Format(SecureText(Secret)));
+        Assert.Equal("[redacted:Byte[]]", redaction.Format(new byte[] { 1, 2, 3 }));
+        Assert.Equal("[redacted:MemoryStream]", redaction.Format(new MemoryStream(new byte[] { 1 })));
+        Assert.Equal("[redacted:Func`1]", redaction.Format(new Func<string>(() => Secret)));
+        Assert.True(redaction.IsSensitiveType(typeof(System.Security.Cryptography.X509Certificates.X509Certificate2)));
+        Assert.True(redaction.IsSensitiveType(typeof(CredentialCache)));
+        Assert.False(redaction.IsSensitiveType(typeof(string)));
+    }
+
+    [Theory]
+    [InlineData("Password", true)]
+    [InlineData("ApiKey", true)]
+    [InlineData("clientSecret", true)]
+    [InlineData("AccessToken", true)]
+    [InlineData("Authorization", true)]
+    [InlineData("SetCookie", true)]
+    [InlineData("UserCredential", true)]
+    [InlineData("pwd", true)]
+    [InlineData("Message", false)]
+    [InlineData("Text", false)]
+    [InlineData("", false)]
+    public void IsSensitiveName_MatchesTheDefaultFragments_CaseIgnored(string name, bool sensitive)
+        => Assert.Equal(sensitive, ValueRedaction.Default.IsSensitiveName(name));
+
+    [Fact]
+    public void Format_ReducesTablesToTheirShape_WithoutCellValues()
+    {
+        var table = Orders();
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("DataTable(rows: 2; columns: Name:String, Amount:Decimal)", redaction.Format(table));
+        Assert.Equal("DataRow(columns: Name:String, Amount:Decimal)", redaction.Format(table.Rows[0]));
+        var set = new DataSet();
+        set.Tables.Add(table);
+        Assert.Equal("DataSet(tables: Orders(rows: 2))", redaction.Format(set));
+        Assert.DoesNotContain(Secret, redaction.Serialize(table));
+        Assert.DoesNotContain(Secret, redaction.Serialize(table.Rows[1]));
+    }
+
+    [Fact]
+    public void Format_WritesExceptionsAsTypeAndMessage_AndDatesAsIso8601()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("System.InvalidOperationException: boom", redaction.Format(new InvalidOperationException("boom")));
+        Assert.Equal("2026-12-16T10:30:00.0000000Z", redaction.Format(new DateTime(2026, 12, 16, 10, 30, 0, DateTimeKind.Utc)));
+        Assert.Equal("2026-12-16T10:30:00.0000000+02:00", redaction.Format(new DateTimeOffset(2026, 12, 16, 10, 30, 0, TimeSpan.FromHours(2))));
+        Assert.Equal("42", redaction.Format(42));
+        Assert.Equal("1.5", redaction.Format(1.5m));
+    }
+
+    [Fact]
+    public void Format_RedactsSensitiveKeysInJson_FromNewtonsoftAndSystemTextJson()
+    {
+        var redaction = ValueRedaction.Default;
+        var payload = JObject.Parse($"{{\"user\":\"ana\",\"apiKey\":\"{Secret}\",\"nested\":{{\"Password\":\"{Secret}\",\"items\":[{{\"token\":\"{Secret}\"}}]}}}}");
+
+        string written = redaction.Format(payload);
+
+        Assert.DoesNotContain(Secret, written);
+        Assert.Contains("\"user\":\"ana\"", written);
+        Assert.Contains("\"apiKey\":\"[redacted]\"", written);
+        Assert.Contains("\"Password\":\"[redacted]\"", written);
+        Assert.Contains("\"token\":\"[redacted]\"", written);
+        Assert.DoesNotContain(Secret, redaction.Format(System.Text.Json.Nodes.JsonNode.Parse(payload.ToString())));
+        Assert.Equal("plain", redaction.Format(new JValue("plain")));
+    }
+
+    [Fact]
+    public void Serialize_RedactsSecretsInsideObjects_ByTypeAndByName()
+    {
+        var redaction = ValueRedaction.Default;
+        var value = new Dictionary<string, object?>
+        {
+            ["user"] = "ana",
+            ["login"] = new NetworkCredential("ana", Secret),
+            ["pin"] = SecureText(Secret),
+            ["clientSecret"] = Secret,
+            ["orders"] = Orders(),
+            ["error"] = new InvalidOperationException("boom"),
+            ["deeper"] = new { Note = "ok", Token = Secret, Raw = new byte[] { 1, 2 } },
+        };
+
+        string written = redaction.Serialize(value);
+
+        Assert.DoesNotContain(Secret, written);
+        Assert.Contains("\"user\":\"ana\"", written);
+        Assert.Contains("\"login\":\"[redacted:NetworkCredential]\"", written);
+        Assert.Contains("\"pin\":\"[redacted:SecureString]\"", written);
+        Assert.Contains("\"clientSecret\":\"[redacted]\"", written);
+        Assert.Contains("\"orders\":\"DataTable(rows: 2; columns: Name:String, Amount:Decimal)\"", written);
+        Assert.Contains("\"error\":\"System.InvalidOperationException: boom\"", written);
+        Assert.Contains("\"Token\":\"[redacted]\"", written);
+        Assert.Contains("\"Raw\":\"[redacted:Byte[]]\"", written);
+    }
+
+    [Fact]
+    public void Format_NeverReadsTheMembersOfAnUnknownObject()
+    {
+        var value = new ThrowingGetter();
+
+        Assert.Equal(nameof(ThrowingGetter), ValueRedaction.Default.Format(value));
+        Assert.Equal(0, value.Reads);
+    }
+
+    [Fact]
+    public void Format_ContainsAThrowingToString_AndSerializeSurvivesCycles()
+    {
+        Assert.Equal("[unformattable:ThrowingToString]", ValueRedaction.Default.Format(new ThrowingToString()));
+
+        var node = new Node { Name = "a" };
+        node.Next = node;
+        Assert.Equal("{\"Name\":\"a\",\"Next\":null}", ValueRedaction.Default.Serialize(node));
+    }
+
+    [Fact]
+    public void Format_CutsLongValues_AndMarksThem()
+    {
+        var redaction = new ValueRedaction(maxLength: 10);
+
+        Assert.Equal("0123456789...[truncated, 15 chars]", redaction.Format("0123456789ABCDE"));
+        Assert.Equal("0123456789", redaction.Format("0123456789"));
+        Assert.Equal(ValueRedaction.DefaultMaxLength, new ValueRedaction(maxLength: 0).MaxLength);
+        string emoji = new string('a', 9) + "\U0001F600";
+        Assert.Equal(new string('a', 9) + "...[truncated, 11 chars]", redaction.Format(emoji));
+    }
+
+    [Fact]
+    public void FromSettings_AddsNamesAndTypes_AndKeepsTheDefaults()
+    {
+        var settings = new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.SensitiveNames] = "iban; ssn , ",
+            [SuperExtensionsSettingKeys.SensitiveTypes] = typeof(Node).FullName!,
+            [SuperExtensionsSettingKeys.MaxValueLength] = 64,
+        });
+
+        var redaction = ValueRedaction.FromSettings(settings);
+
+        Assert.True(redaction.IsSensitiveName("CustomerIban"));
+        Assert.True(redaction.IsSensitiveName("ssn"));
+        Assert.True(redaction.IsSensitiveName("Password"));
+        Assert.True(redaction.IsSensitiveType(typeof(Node)));
+        Assert.True(redaction.IsSensitiveType(typeof(SecureString)));
+        Assert.Equal(64, redaction.MaxLength);
+        Assert.Same(ValueRedaction.Default, ValueRedaction.FromSettings(null));
+        Assert.Same(ValueRedaction.Default, ValueRedaction.FromSettings(new DictionarySettingsReader(new())));
+    }
+
+    [Fact]
+    public void Format_RedactsJsonHeldInStrings_AndSendsOtherTextAsItIs()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"grant_type\":\"client_credentials\",\"client_secret\":\"[redacted]\"}",
+            redaction.Format($"{{ \"grant_type\": \"client_credentials\", \"client_secret\": \"{Secret}\" }}"));
+        Assert.Equal("[{\"user\":\"ana\",\"password\":\"[redacted]\"}]", redaction.Format($"[{{\"user\":\"ana\",\"password\":\"{Secret}\"}}]"));
+        Assert.Equal("{ \"pretty\": true }", redaction.Format("{ \"pretty\": true }")); // nothing redacted: sent as it was
+        Assert.Equal("[INFO] reset for ana]", redaction.Format("[INFO] reset for ana]"));
+        Assert.Equal("{\"a\":\"{\\\"token\\\":\\\"[redacted]\\\"}\"}",
+            redaction.Format($"{{\"a\":\"{{\\\"token\\\":\\\"{Secret}\\\"}}\"}}")); // JSON in a string in JSON
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Body = $"{{\"password\":\"{Secret}\"}}" }));
+        Assert.Equal("{\"city\":\"Zürich\",\"note\":\"a&b<c>'+\",\"token\":\"[redacted]\"}",
+            redaction.Format($"{{\"city\":\"Zürich\",\"note\":\"a&b<c>'+\",\"token\":\"{Secret}\"}}"));
+    }
+
+    [Fact]
+    public void Format_WritesRecordsAnonymousTypesAndPairs_AsRedactedJson_AndTuplesAsTheirTypes()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"ClientId\":\"app\",\"ClientSecret\":\"[redacted]\"}", redaction.Format(new ApiAuth("app", Secret)));
+        Assert.Equal("{\"User\":\"ana\",\"Password\":\"[redacted]\"}", redaction.Format(new LoginPair("ana", Secret)));
+        Assert.Equal("{\"User\":\"ana\",\"Password\":\"[redacted]\"}", redaction.Format(new { User = "ana", Password = Secret }));
+        Assert.Equal("{\"Key\":\"Password\",\"Value\":\"[redacted]\"}", redaction.Format(new KeyValuePair<string, string>("Password", Secret)));
+        Assert.Equal("{\"Key\":\"Customer\",\"Value\":\"Acme\"}", redaction.Format(new KeyValuePair<string, string>("Customer", "Acme")));
+        Assert.Equal("{\"Key\":\"ApiKey\",\"Value\":\"[redacted]\"}", redaction.Format(new DictionaryEntry("ApiKey", Secret)));
+        Assert.Equal("ValueTuple(String, String)", redaction.Format(("ana", Secret)));
+        Assert.Equal("Tuple(String, String)", redaction.Format(Tuple.Create("ana", Secret)));
+        Assert.Equal("{\"Pair\":\"ValueTuple(String, String)\",\"Old\":\"Tuple(String, String)\"}",
+            redaction.Serialize(new { Pair = ("ana", Secret), Old = Tuple.Create("ana", Secret) }));
+        Assert.Equal("{\"Login\":\"[redacted:NetworkCredential]\",\"Note\":\"ok\"}",
+            redaction.Format(new { Login = new NetworkCredential("ana", Secret), Note = "ok" }));
+    }
+
+    [Fact]
+    public void Serialize_RedactsTheValueOfANamedEntry_AndSerializesStructs()
+    {
+        var redaction = ValueRedaction.Default;
+        var headers = new List<KeyValuePair<string, string>> { new("Authorization", "Bearer " + Secret), new("Accept", "application/json") };
+
+        Assert.Equal("[{\"Key\":\"Authorization\",\"Value\":\"[redacted]\"},{\"Key\":\"Accept\",\"Value\":\"application/json\"}]",
+            redaction.Serialize(headers));
+        Assert.Equal("[{\"name\":\"x-api-key\",\"value\":\"[redacted]\"},{\"name\":\"region\",\"value\":\"eu\"}]",
+            redaction.Serialize(new[] { new { name = "x-api-key", value = Secret }, new { name = "region", value = "eu" } }));
+        Assert.Equal("{\"User\":\"ana\",\"Password\":\"[redacted]\"}", redaction.Serialize(new PlainLogin { User = "ana", Password = Secret }));
+        Assert.Equal("42", redaction.Serialize(42));
+        Assert.Equal("00:01:30", redaction.Serialize(TimeSpan.FromSeconds(90)));
+    }
+
+    [Fact]
+    public void Serialize_SendsOnlyTheType_AndWarns_WhenAValueCantBeSerialized()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        SuperRuntime.Host = host;
+
+        string written = ValueRedaction.Default.Serialize(new Unserializable { Note = Secret, Kind = typeof(string) });
+
+        Assert.Equal("[unformattable:Unserializable]", written);
+        Assert.Contains(((RecordingExecutorRuntime)(object)host).Messages, m => m.Contains("could not JSON-serialize") && m.Contains("only its type was sent"));
+    }
+
+    [Fact]
+    public void Format_ChecksNewtonsoftJson_AndWithholdsWhatItCantRead()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"password\":\"[redacted]\"}", redaction.Format(new JProperty("password", Secret)));
+        Assert.Equal("{\"user\":\"ana\"}", redaction.Format(new JProperty("user", "ana")));
+        var unreadable = new JObject { ["password"] = Secret, ["later"] = JValue.CreateUndefined() };
+        Assert.Equal("[unformattable:JObject]", redaction.Format(unreadable));
+        Assert.Equal("{\"token\":\"[redacted]\"}", redaction.Format(new JValue($"{{\"token\":\"{Secret}\"}}")));
+    }
+
+    // ---------- excludedLoggedData
+
+    [Theory]
+    [InlineData("Private:*", "Private: read the vault", true)]
+    [InlineData("Private:*", "private:x", true)]
+    [InlineData("*password*", "Type the PASSWORD", true)]
+    [InlineData("Step ?", "Step 1", true)]
+    [InlineData("Step ?", "Step 12", false)]
+    [InlineData("a.b", "aXb", false)]
+    [InlineData("Private:*", "Not Private: x", false)]
+    public void ExcludedLoggedDataPatterns_UseWildcards_CaseIgnored(string pattern, string displayName, bool matches)
+        => Assert.Equal(matches, CapturePolicy.Compile(pattern).IsMatch(displayName));
+
+    [Fact]
+    public void ExcludedLoggedData_IsReadFromProjectJson_OrUiPathsDefaults()
+    {
+        Assert.Equal(CapturePolicy.DefaultExclusions, CapturePolicy.ReadExcludedLoggedData(null));
+        Assert.Equal(CapturePolicy.DefaultExclusions, CapturePolicy.ReadExcludedLoggedData(NewDirectory()));
+        Assert.Equal(CapturePolicy.DefaultExclusions, CapturePolicy.ReadExcludedLoggedData(ProjectWith("{\"runtimeOptions\":{}}")));
+        Assert.Equal(new[] { "Probe ?", "*vault*" }, CapturePolicy.ReadExcludedLoggedData(
+            ProjectWith("{\"runtimeOptions\":{\"excludedLoggedData\":[\"Probe ?\",\"*vault*\",\"\",3]}}")));
+        Assert.Empty(CapturePolicy.ReadExcludedLoggedData(ProjectWith("{\"runtimeOptions\":{\"excludedLoggedData\":[]}}")));
+    }
+
+    [Fact]
+    public void ExcludedLoggedData_FallsBackToTheDefaults_AndWarns_WhenProjectJsonIsBroken()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        SuperRuntime.Host = host;
+
+        var patterns = CapturePolicy.ReadExcludedLoggedData(ProjectWith("{ not json"));
+
+        Assert.Equal(CapturePolicy.DefaultExclusions, patterns);
+        Assert.Contains(((RecordingExecutorRuntime)(object)host).Messages, m => m.Contains("could not read excludedLoggedData"));
+    }
+
+    // ---------- capture through a running workflow
+
+    [Fact]
+    public void Capture_KeepsInputs_DropsSensitiveNamesAndOutputs_AndRedactsSensitiveTypes()
+    {
+        var recorder = Register();
+
+        Run(Probe.Create("Probe"));
+
+        var closed = recorder.At("Closed");
+        Assert.Equal("hello", closed["Message"]);
+        Assert.False(closed.ContainsKey("Attempts")); // InOut can carry what the activity wrote: an output
+        Assert.Equal("[redacted:NetworkCredential]", closed["Login"]);
+        Assert.Equal("[redacted:SecureString]", closed["Pin"]);
+        Assert.False(closed.ContainsKey("Password"));
+        Assert.False(closed.ContainsKey("Fetched")); // an output
+        Assert.Equal("DataTable(rows: 2; columns: Name:String, Amount:Decimal)", recorder.Redaction!.Format(closed["Orders"]));
+        Assert.Equal("DataRow(columns: Name:String, Amount:Decimal)", recorder.Redaction.Format(closed["Line"]));
+        Assert.Equal("System.InvalidOperationException: boom", recorder.Redaction.Format(closed["Error"]));
+        Assert.Equal("2026-12-16T10:30:00.0000000Z", recorder.Redaction.Format(closed["When"]));
+        Assert.DoesNotContain(Secret, recorder.Redaction.Format(closed["Payload"]));
+        Assert.All(closed.Values, v => Assert.DoesNotContain(Secret, recorder.Redaction.Format(v)));
+    }
+
+    [Fact]
+    public void Capture_IncludesOutputs_OnlyWhenTheProjectAsksForThem()
+    {
+        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.CaptureOutputArguments] = true,
+        });
+        var recorder = Register();
+
+        Run(Probe.Create("Probe"));
+
+        var closed = recorder.At("Closed");
+        Assert.Equal("fetched", closed["Fetched"]);
+        Assert.Equal(0, closed["Attempts"]);
+        Assert.False(closed.ContainsKey("Password"));
+        Assert.Equal("[redacted:NetworkCredential]", closed["Login"]);
+    }
+
+    [Theory]
+    [InlineData("Private: read the vault")]
+    [InlineData("Type the Password")]
+    public void Capture_SendsNoValues_ForActivitiesUiPathsDefaultsExclude(string displayName)
+    {
+        var recorder = Register();
+
+        Run(Probe.Create(displayName));
+
+        Assert.NotEmpty(recorder.Calls);
+        Assert.All(recorder.Calls, c => Assert.Empty(c.Arguments));
+    }
+
+    [Fact]
+    public void Capture_SendsNoValues_WhenTheActivityIsPrivate()
+    {
+        var recorder = Register();
+        var probe = Probe.Create("Probe");
+        probe.Private = true;
+
+        Run(probe);
+
+        Assert.NotEmpty(recorder.Calls);
+        Assert.All(recorder.Calls, c => Assert.Empty(c.Arguments));
+    }
+
+    [Fact]
+    public void Capture_HonoursTheProjectsOwnExcludedLoggedData()
+    {
+        string project = ProjectWith("{\"runtimeOptions\":{\"excludedLoggedData\":[\"Probe ?\"]}}");
+        CapturePolicy.SelfHostedProjectDirectory = () => project;
+        var recorder = Register();
+
+        Run(new Sequence { Activities = { Probe.Create("Probe 1"), Probe.Create("Private: kept") } });
+
+        Assert.All(recorder.Calls.Where(c => c.DisplayName == "Probe 1"), c => Assert.Empty(c.Arguments));
+        // The project's list replaces UiPath's defaults, so "Private:*" no longer applies.
+        Assert.Equal("hello", recorder.Calls.Single(c => c.DisplayName == "Private: kept" && c.State == "Closed").Arguments["Message"]);
+    }
+
+    [Fact]
+    public void Capture_UnderARobot_ReadsExcludedLoggedData_FromTheProcessFolderTheRobotReports()
+    {
+        string project = ProjectWith("{\"runtimeOptions\":{\"excludedLoggedData\":[\"Probe ?\"]}}");
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        ((RecordingExecutorRuntime)(object)host).JobInformation = FakeJobInformation.Create(project);
+        var recorder = Register();
+        var root = new Sequence { Activities = { new SuperInitialize(), Probe.Create("Probe 1"), Probe.Create("Private: kept") } };
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(host); // the Robot provides IExecutorRuntime as a workflow extension
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Contains(recorder.Calls, c => c.DisplayName == "Probe 1");
+        Assert.All(recorder.Calls.Where(c => c.DisplayName == "Probe 1"), c => Assert.Empty(c.Arguments));
+        Assert.Equal("hello", recorder.Calls.Single(c => c.DisplayName == "Private: kept" && c.State == "Closed").Arguments["Message"]);
+    }
+
+    [Fact]
+    public void CaptureProfile_AsksForArgumentsOnly_NeverVariables()
+    {
+        var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), captureArguments: true);
+
+        var query = Assert.IsType<ActivityStateQuery>(Assert.Single(dispatcher.TrackingProfile.Queries));
+        Assert.Contains("*", query.Arguments);
+        Assert.Empty(query.Variables);
+    }
+
+    // ---------- helpers
+
+    internal static SecureString SecureText(string text)
+    {
+        var secure = new SecureString();
+        foreach (char c in text)
+        {
+            secure.AppendChar(c);
+        }
+        secure.MakeReadOnly();
+        return secure;
+    }
+
+    internal static DataTable Orders()
+    {
+        var table = new DataTable("Orders");
+        table.Columns.Add("Name", typeof(string));
+        table.Columns.Add("Amount", typeof(decimal));
+        table.Rows.Add("first", 1.5m);
+        table.Rows.Add(Secret, 2m);
+        return table;
+    }
+
+    private static ArgumentRecorder Register()
+    {
+        var recorder = new ArgumentRecorder();
+        SuperExtensions.Register(recorder);
+        return recorder;
+    }
+
+    private static void Run(Activity root)
+    {
+        var invoker = new WorkflowInvoker(root);
+        invoker.UseSuperExtensions(root, captureArguments: true);
+        invoker.Invoke();
+    }
+
+    private string NewDirectory()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "super-dp01-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        _directories.Add(directory);
+        return directory;
+    }
+
+    private string ProjectWith(string json)
+    {
+        string directory = NewDirectory();
+        File.WriteAllText(Path.Combine(directory, "project.json"), json);
+        return directory;
+    }
+
+    private sealed class ThrowingGetter
+    {
+        public int Reads { get; private set; }
+
+        public string Value
+        {
+            get
+            {
+                Reads++;
+                throw new InvalidOperationException("a getter ran");
+            }
+        }
+
+        public override string ToString() => nameof(ThrowingGetter);
+    }
+
+    private sealed class ThrowingToString
+    {
+        public override string ToString() => throw new InvalidOperationException("no");
+    }
+
+    private sealed record ApiAuth(string ClientId, string ClientSecret);
+
+    private readonly record struct LoginPair(string User, string Password);
+
+    private struct PlainLogin
+    {
+        public string User { get; set; }
+
+        public string Password { get; set; }
+
+        public override string ToString() => $"{User}:{Password}";
+    }
+
+    private sealed class Unserializable
+    {
+        public string? Note { get; set; }
+
+        public Type? Kind { get; set; }
+
+        public override string ToString() => Note ?? string.Empty;
+    }
+
+    private sealed class Node
+    {
+        public string? Name { get; set; }
+
+        public Node? Next { get; set; }
+    }
+}
+
+/// <summary>An activity with an argument of every kind DP-01 cares about.</summary>
+public sealed class Probe : CodeActivity
+{
+    public InArgument<string> Message { get; set; } = new();
+    public InArgument<string> Password { get; set; } = new();
+    public InArgument<NetworkCredential> Login { get; set; } = new();
+    public InArgument<SecureString> Pin { get; set; } = new();
+    public InArgument<DataTable> Orders { get; set; } = new();
+    public InArgument<DataRow> Line { get; set; } = new();
+    public InArgument<JObject> Payload { get; set; } = new();
+    public InArgument<Exception> Error { get; set; } = new();
+    public InArgument<DateTime> When { get; set; } = new();
+    public InOutArgument<int> Attempts { get; set; } = new();
+    public OutArgument<string> Fetched { get; set; } = new();
+
+    /// <summary>Studio's "Private" checkbox, as UiPath activities expose it.</summary>
+    public bool Private { get; set; }
+
+    public static Probe Create(string displayName)
+    {
+        var table = SafeCaptureTests.Orders();
+        return new Probe
+        {
+            DisplayName = displayName,
+            Message = new InArgument<string>("hello"),
+            Password = new InArgument<string>(SafeCaptureTests.Secret),
+            Login = new InArgument<NetworkCredential>(_ => new NetworkCredential("ana", SafeCaptureTests.Secret)),
+            Pin = new InArgument<SecureString>(_ => SafeCaptureTests.SecureText(SafeCaptureTests.Secret)),
+            Orders = new InArgument<DataTable>(_ => table),
+            Line = new InArgument<DataRow>(_ => table.Rows[1]),
+            Payload = new InArgument<JObject>(_ => JObject.Parse($"{{\"user\":\"ana\",\"token\":\"{SafeCaptureTests.Secret}\"}}")),
+            Error = new InArgument<Exception>(_ => new InvalidOperationException("boom")),
+            When = new InArgument<DateTime>(new DateTime(2026, 12, 16, 10, 30, 0, DateTimeKind.Utc)),
+            Attempts = new InOutArgument<int>(), // unbound: its value is the default
+            Fetched = new OutArgument<string>(),
+        };
+    }
+
+    protected override void Execute(CodeActivityContext context)
+    {
+        Fetched.Set(context, "fetched");
+    }
+}
+
+/// <summary>
+/// Records the arguments every <see cref="Probe"/> callback receives. Its constructor isn't public, so extension
+/// discovery doesn't register it in other tests.
+/// </summary>
+public sealed class ArgumentRecorder : IActivityExtension
+{
+    internal ArgumentRecorder()
+    {
+    }
+
+    public List<(string DisplayName, string State, IReadOnlyDictionary<string, object?> Arguments)> Calls { get; } = new();
+
+    public ValueRedaction? Redaction { get; private set; }
+
+    public string Name => "ArgumentRecorder";
+    public Type DeclaringType => typeof(ArgumentRecorder);
+    public string XmlNamespace => "clr-namespace:Super.Extensions.Tests;assembly=Super.Extensions.Tests";
+    public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = Array.Empty<ExtensionPropertyDefinition>();
+    public bool CapturesArguments => true;
+
+    public bool AppliesTo(Activity activity) => activity is Probe;
+
+    public void OnBeforeExecute(ExtensionExecutionContext context) => Record(context);
+
+    public void OnAfterExecute(ExtensionExecutionContext context) => Record(context);
+
+    public IReadOnlyDictionary<string, object?> At(string state) => Calls.Single(c => c.State == state).Arguments;
+
+    private void Record(ExtensionExecutionContext context)
+    {
+        Redaction = context.Redaction;
+        Calls.Add((context.Activity.Name, context.State, new Dictionary<string, object?>(context.Arguments)));
+    }
+}

@@ -15,6 +15,39 @@ namespace Super.Extensions;
 /// </summary>
 internal static class SuperAttacher
 {
+    /// <summary>
+    /// The running process's project folder, whose <c>project.json</c> holds <c>excludedLoggedData</c>: from the
+    /// Robot's job information, which names the process's folder also when Super Initialize runs inside a library,
+    /// else the current directory, which the Robot sets to the project folder.
+    /// </summary>
+    private static string? ProjectDirectory(CodeActivityContext context, IExecutorRuntime runtime)
+    {
+        try
+        {
+            if (runtime.RunningJobInformation?.ProjectDirectory is { Length: > 0 } directory)
+            {
+                return directory;
+            }
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // Not offered by this Robot: try the workflow extension, then the current directory.
+        }
+
+        try
+        {
+            if (context.GetExtension<IRunningJobInformation>()?.ProjectDirectory is { Length: > 0 } directory)
+            {
+                return directory;
+            }
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // Not offered either: fall back to the current directory.
+        }
+        return Environment.CurrentDirectory;
+    }
+
     /// <returns>
     /// The outcome, the exception behind a failure, and whether to fail the job: true only for a failed
     /// attach when this run's project settings ask for it.
@@ -78,6 +111,7 @@ internal static class SuperAttacher
             if (runtime is not null && record.FirstRunSettings())
             {
                 record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
+                record.Dispatcher.Policy = CapturePolicy.Create(settings, ProjectDirectory(context, runtime));
             }
 
             // CoreWF reads a dispatcher's tracking profile once, so one attached without argument capture

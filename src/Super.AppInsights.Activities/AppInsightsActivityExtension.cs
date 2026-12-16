@@ -1,6 +1,4 @@
 using System.Activities;
-using System.Globalization;
-using System.Text.Json;
 using System.Threading;
 using Microsoft.ApplicationInsights;
 using Microsoft.ApplicationInsights.Channel;
@@ -107,9 +105,14 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
         if (_settings.CaptureArguments)
         {
+            // The dispatcher already left out excluded activities, outputs, sensitive names and types; the
+            // run's rules also redact inside values (JSON keys) and cut long ones.
             foreach (var argument in context.Arguments)
             {
-                properties["Arg." + argument.Key] = argument.Value?.ToString() ?? string.Empty;
+                if (!context.Redaction.IsSensitiveName(argument.Key))
+                {
+                    properties["Arg." + argument.Key] = context.Redaction.Format(argument.Value);
+                }
             }
         }
 
@@ -127,7 +130,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// <summary>
     /// Sends a custom event with an explicit name and caller-supplied properties. Backs the
     /// <see cref="TrackEvent"/> activity. The event name falls back to <see cref="AppInsightsSettings.EventName"/>
-    /// when empty. No-op when dormant (no instrumentation key) or disabled.
+    /// when empty. Properties follow the Super Extensions redaction rules (see <see cref="ValueRedaction"/>).
+    /// No-op when dormant (no instrumentation key) or disabled.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties)
     {
@@ -137,14 +141,16 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
 
         var name = string.IsNullOrWhiteSpace(eventName) ? _settings.EventName : eventName;
-        _client.TrackEvent(name, SerializeProperties(properties));
+        _client.TrackEvent(name, SerializeProperties(properties, ValueRedaction.FromSettings(SuperRuntime.ProjectSettings)));
     }
 
     /// <summary>
-    /// Converts caller-supplied property values to the string form App Insights stores. Strings and value
-    /// types use their (invariant-culture) string form; other reference types are JSON-serialized.
+    /// Converts caller-supplied property values to the string form App Insights stores, under
+    /// <paramref name="redaction"/>: a property whose name is sensitive is dropped, sensitive types are redacted at
+    /// any depth, strings and value types use their invariant string form (dates ISO 8601), tables their shape, and
+    /// other reference types are JSON-serialized with sensitive keys redacted. Long values are cut.
     /// </summary>
-    internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties)
+    internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties, ValueRedaction redaction)
     {
         if (properties is null || properties.Count == 0)
         {
@@ -154,38 +160,12 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         var result = new Dictionary<string, string>(properties.Count);
         foreach (var pair in properties)
         {
-            result[pair.Key] = StringifyValue(pair.Value);
+            if (!redaction.IsSensitiveName(pair.Key))
+            {
+                result[pair.Key] = redaction.Serialize(pair.Value);
+            }
         }
         return result;
-    }
-
-    private static string StringifyValue(object? value)
-    {
-        switch (value)
-        {
-            case null:
-                return string.Empty;
-            case string s:
-                return s;
-        }
-
-        var type = value.GetType();
-        if (type.IsValueType)
-        {
-            // int, bool, DateTime, Guid, enum, decimal, ... - their own string form is the most useful.
-            return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-        }
-
-        try
-        {
-            // Pass the runtime type so the actual object graph is serialized, not the static `object`.
-            return JsonSerializer.Serialize(value, type);
-        }
-        catch (Exception ex)
-        {
-            SuperRuntime.Log($"Track Event: could not JSON-serialize value of type {type.FullName}: {ex.Message}", System.Diagnostics.TraceEventType.Warning);
-            return value.ToString() ?? string.Empty;
-        }
     }
 
     private void FlushAndWait()

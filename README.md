@@ -42,6 +42,18 @@ Stream every activity your robot runs straight to **Azure Application Insights**
 
 Each activity shows up with `ActivityName`, `State`, `WorkflowInstanceId`, and (when capture is on) `Arg.*` values.
 
+### What capture and Track Event send
+
+Super keeps secrets out of telemetry by default. The same rules cover argument capture (`Arg.*`) and **Track Event** properties:
+
+- **Secrets by type are never sent.** A `SecureString`, a credential (such as `NetworkCredential`), a certificate, a stream, a delegate or a `byte[]` is sent as `[redacted:<type>]`, also when it sits inside another object.
+- **Secrets by name are never sent.** An argument or property whose name contains `password`, `pwd`, `secret`, `token`, `key`, `credential`, `authorization` or `cookie` (case ignored) is left out. Inside JSON, JSON text held in a string (a request body, say) included, such a key's value becomes `[redacted]`, and so does the value of a `{Key, Value}` or `{Name, Value}` pair whose key is such a name, as in a list of HTTP headers.
+- **Your project's logging exclusions apply.** An activity whose display name matches one of the project's `excludedLoggedData` patterns sends no argument values; UiPath's defaults are `Private:*` and `*password*`. An activity with its **Private** flag set sends none either, where the activity exposes that flag.
+- **Inputs only.** Output and In/Out arguments, which can carry what an activity fetched or wrote (an asset's value, say), aren't captured unless you turn on **Capture output arguments**. Variables are never captured.
+- **Safe shapes.** A `DataTable` is sent as its row count and columns (`DataTable(rows: 2; columns: Name:String, Amount:Decimal)`), never its cells; an exception as its type and message; dates in ISO 8601. Records, anonymous types and key/value pairs are sent as JSON under the name rule. A tuple's items have no names at run time, so only their types are sent (`ValueTuple(String, String)`). Values longer than 1024 characters are cut and marked `...[truncated, N chars]`.
+
+Captured values of other types are sent with their own string form, as before. Track Event JSON-serializes them, with the rules above applied at every depth; a value it can't serialize is sent as `[unformattable:<type>]`, and the Robot log says why. An extension that captures arguments receives the live values, minus the names and types above; it should write them with `context.Redaction` before sending them anywhere. Under **Project Settings → Super Extensions** you can add sensitive names and types, include output arguments, and change the length limit.
+
 ## How it works
 
 `Super Initialize` runs first and wires up the whole execution, so every activity after it — at any depth, including non-isolated invoked workflows — reports through the framework. It's a single, in-process step that works the same in attended, unattended, and cloud runs.

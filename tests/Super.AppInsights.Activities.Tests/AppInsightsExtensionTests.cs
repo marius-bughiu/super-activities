@@ -141,7 +141,7 @@ public sealed class AppInsightsExtensionTests : IDisposable
             ["nullVal"] = null!,
         };
 
-        var result = AppInsightsActivityExtension.SerializeProperties(props)!;
+        var result = AppInsightsActivityExtension.SerializeProperties(props, ValueRedaction.Default)!;
 
         Assert.Equal("hello", result["str"]);          // string passes through as-is
         Assert.Equal("42", result["num"]);             // value type -> ToString
