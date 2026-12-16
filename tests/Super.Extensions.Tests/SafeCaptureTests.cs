@@ -172,7 +172,7 @@ public sealed class SafeCaptureTests : IDisposable
 
         var node = new Node { Name = "a" };
         node.Next = node;
-        Assert.Equal("{\"Name\":\"a\",\"Next\":null}", ValueRedaction.Default.Serialize(node));
+        Assert.Equal("{\"Name\":\"a\",\"Next\":\"[unformattable:Node]\"}", ValueRedaction.Default.Serialize(node));
     }
 
     [Fact]
@@ -360,8 +360,8 @@ public sealed class SafeCaptureTests : IDisposable
         expando.user = "ana";
         expando.token = Secret;
         Assert.Equal("{\"user\":\"ana\",\"token\":\"[redacted]\"}", redaction.Serialize((object)expando));
-        Assert.Equal("{\"Name\":\"a\",\"Next\":{\"Name\":\"b\",\"Next\":null}}",
-            redaction.Serialize(Cycle())); // a cycle is written as null
+        Assert.Equal("{\"Name\":\"a\",\"Next\":{\"Name\":\"b\",\"Next\":\"[unformattable:Node]\"}}",
+            redaction.Serialize(Cycle())); // a cycle is written as a marker
     }
 
     [Fact]
@@ -538,7 +538,8 @@ public sealed class SafeCaptureTests : IDisposable
         var dictionary = new Dictionary<object, int>();
         dictionary[new KeyHolder { Owner = dictionary }] = 1;
 
-        Assert.Equal("{\"{\\\"Owner\\\":null}\":1}", ValueRedaction.Default.Serialize(dictionary));
+        // The key's cycle back to the dictionary is a marker, so the key can't be read and withholds its value.
+        Assert.Equal("{\"{\\\"Owner\\\":\\\"[unformattable:Dictionary`2]\\\"}\":\"[redacted]\"}", ValueRedaction.Default.Serialize(dictionary));
     }
 
     [Fact]
@@ -919,6 +920,11 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("{\"password\":\"[redacted]\"}", ValueRedaction.Default.Serialize(new Dictionary<char[], string> { ["password".ToCharArray()] = Secret }));
         Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new[] { (Field: "token".ToCharArray(), Text: Secret) }.GroupBy(x => x.Field, x => x.Text)));
         Assert.Equal("{\"Note\":\"hello\"}", ValueRedaction.Default.Serialize(new { Note = new List<char>("hello") }));
+
+        // A group of characters is a group: its key is judged, so a key that names a secret withholds the characters.
+        var groups = Secret.Select(c => (Field: "token", Character: c)).GroupBy(x => x.Field, x => x.Character);
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(groups));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(groups.Single()));
     }
 
     [Fact]
@@ -942,6 +948,60 @@ public sealed class SafeCaptureTests : IDisposable
                 ("{\"user\":\"ana\"}", 3), ("[0]", 4), ("Order", 5)),
             redaction.Format);
         Assert.Equal(new[] { "{\"user\":\"ana\"}", "[0]", "Order" }, named.Select(p => p.Key));
+    }
+
+    [Fact]
+    public void Serialize_WithholdsThePairValue_WhenItsLabelLoopsBackToThePair()
+    {
+        var bag = new Dictionary<string, object?> { ["Header"] = "Authorization", ["Value"] = Secret };
+        bag["Name"] = bag;
+
+        Assert.Equal("{\"Props\":{\"Header\":\"Authorization\",\"Value\":\"[redacted]\",\"Name\":\"[unformattable:Dictionary`2]\"}}",
+            ValueRedaction.Default.Serialize(new { Props = bag }));
+    }
+
+    [Fact]
+    public void Format_WithholdsJsonNestedPastTheLimit_InValuesAndInNames()
+    {
+        var relaxed = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string pair = "{\"Name\":{},\"Value\":\"" + Secret + "\"}"; // an empty label withholds the value, once read
+        string inValues = pair;
+        string inNames = pair;
+        for (int i = 0; i < 5; i++)
+        {
+            inValues = System.Text.Json.JsonSerializer.Serialize(inValues, relaxed);
+            // The innermost name is past the limit: its value (the secret) is withheld with it.
+            inNames = "{" + System.Text.Json.JsonSerializer.Serialize(inNames, relaxed) + ":" + (i == 0 ? "\"" + Secret + "\"" : "1") + "}";
+        }
+
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(inValues));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(inNames));
+    }
+
+    [Fact]
+    public void WriteProperties_LeavesOutNamesThatCantBeChecked_AndReadsLabelsOnlyBesideAValue()
+    {
+        var redaction = ValueRedaction.Default;
+        var label = new CountingLabel();
+
+        var named = redaction.WriteProperties(new Dictionary<string, object?> { ["{\"a\":1,\"a\":2}"] = 1, ["Order"] = 2 }, redaction.Format);
+        var unread = redaction.WriteProperties(new Dictionary<string, object?> { ["Key"] = label, ["Order"] = 3 }, redaction.Format);
+
+        Assert.Contains(named, p => p.Key == "Order");
+        Assert.Contains("\"Note\":\"ok\"", redaction.Serialize(new { Body = "{\"a\":1,\"a\":2}", Note = "ok" })); // read, not redacted: only it is withheld
+        Assert.Equal(new[] { "Order" }, unread.Select(p => p.Key));
+        Assert.Equal(0, label.Reads); // no Value to withhold, so the dropped Key isn't read
+    }
+
+    [Fact]
+    public void Serialize_NeverRunsAQueryOfCharacters()
+    {
+        var source = new Counting<char>('x');
+
+        string text = ValueRedaction.Default.Serialize(new { Query = source.AsQueryable() });
+
+        Assert.Equal("{\"Query\":\"[unformattable:EnumerableQuery`1]\"}", text);
+        Assert.Equal(0, source.Read);
     }
 
     [Fact]
@@ -1235,6 +1295,20 @@ public sealed class SafeCaptureTests : IDisposable
     public sealed record KeyHolder
     {
         public object? Owner { get; init; }
+    }
+
+    private sealed class CountingLabel
+    {
+        public int Reads { get; private set; }
+
+        public string Text
+        {
+            get
+            {
+                Reads++;
+                return "password";
+            }
+        }
     }
 
     private sealed class LongNamed

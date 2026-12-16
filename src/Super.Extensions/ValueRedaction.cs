@@ -248,8 +248,17 @@ public sealed class ValueRedaction
 
     /// <summary>Whether a name sent on its own (a property's) could be or hide a sensitive name.</summary>
     private bool NameMayHideSecret(string name)
-        => MayHideSecret(name)
-            || (LooksLikeJson(name) && !string.Equals(RedactJsonText(name, strictFor: null, nesting: 0), name, StringComparison.Ordinal));
+    {
+        try
+        {
+            return MayHideSecret(name)
+                || (LooksLikeJson(name) && !string.Equals(RedactJsonText(name, strictFor: null, nesting: 0), name, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return true; // a name that can't be checked is left out
+        }
+    }
 
     /// <summary>
     /// Whether named values sent side by side form a pair whose <c>Value</c> must be withheld: there is a
@@ -258,25 +267,15 @@ public sealed class ValueRedaction
     /// </summary>
     internal bool PairWithholdsValue(IEnumerable<KeyValuePair<string, object?>> entries)
     {
-        bool value = false;
-        bool hides = false;
-        foreach (var entry in entries)
+        // Labels are read only when there is a Value to withhold: reading one can run getters or enumerate.
+        var list = entries as IReadOnlyCollection<KeyValuePair<string, object?>> ?? entries.ToList();
+        if (!list.Any(entry => entry.Key is not null && entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase)))
         {
-            if (entry.Key is null)
-            {
-                continue;
-            }
-            if (entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
-            {
-                value = true;
-            }
-            else if ((entry.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || entry.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
-                && entry.Value is not null)
-            {
-                hides |= LabelValueHides(entry.Value);
-            }
+            return false;
         }
-        return value && hides;
+        return list.Any(entry => entry.Key is not null && entry.Value is not null
+            && (entry.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || entry.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
+            && LabelValueHides(entry.Value));
     }
 
     /// <summary>Whether a label, written by the same walk as a value, names a secret or can't be read.</summary>
@@ -645,7 +644,8 @@ public sealed class ValueRedaction
         {
             case string s:
                 return JsonValue.Create(walk.Take(s.Length) ? s : TruncatedValue);
-            case IEnumerable<char> chars:
+            // Not a query of characters (it isn't run), nor a group of them (its key is judged with the group).
+            case IEnumerable<char> chars when kind != Kind.Opaque && GroupKey(type) is null:
                 // Characters are text (a char[] password, a char[] label): written whole, so a name in them is seen.
                 var text = new StringBuilder();
                 foreach (char c in chars)
@@ -697,7 +697,9 @@ public sealed class ValueRedaction
         bool tracked = !type.IsValueType;
         if (tracked && !walk.Path.Add(value))
         {
-            return null; // a cycle, written as System.Text.Json's IgnoreCycles writes it
+            // A cycle: a marker rather than null, so a label that loops back to its pair can't be read and
+            // withholds the pair's value.
+            return JsonValue.Create(Unformattable(type));
         }
 
         try
@@ -1143,12 +1145,20 @@ public sealed class ValueRedaction
             return text; // the JSON literal null
         }
 
-        bool changed = false;
-        node = Redact(node, nesting, ref changed)!;
+        try
+        {
+            bool changed = false;
+            node = Redact(node, nesting, ref changed)!;
 
-        // Text that may not be JSON stays as it was unless something in it was redacted, or it could hide a
-        // sensitive name where reading it doesn't look, such as in a comment: then it is written as read.
-        return strictFor is null && !changed && !MayHideSensitiveName(text) ? text : node.ToJsonString(TextOptions);
+            // Text that may not be JSON stays as it was unless something in it was redacted, or it could hide a
+            // sensitive name where reading it doesn't look, such as in a comment: then it is written as read.
+            return strictFor is null && !changed && !MayHideSensitiveName(text) ? text : node.ToJsonString(TextOptions);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // Read but not redacted (duplicate names, say): withheld.
+            return Unformattable(strictFor ?? typeof(string));
+        }
     }
 
     /// <summary>
@@ -1195,7 +1205,7 @@ public sealed class ValueRedaction
             case JsonValue value when value.TryGetValue(out string? text) && LooksLikeJson(text):
                 // JSON text held in a string, such as a request body: its names are checked too.
                 string redactedText = nesting >= MaxNestedJson
-                    ? (MayHideSecret(text!) ? Unformattable(typeof(string)) : text!)
+                    ? Unformattable(typeof(string)) // too deep to read, so rules that need it read can't be applied
                     : RedactJsonText(text!, strictFor: null, nesting + 1);
                 if (ReferenceEquals(redactedText, text))
                 {
@@ -1222,7 +1232,7 @@ public sealed class ValueRedaction
                 continue;
             }
             string name = nesting >= MaxNestedJson
-                ? (MayHideSecret(pair.Key) ? Unformattable(typeof(string)) : pair.Key)
+                ? Unformattable(typeof(string))
                 : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
             if (!string.Equals(name, pair.Key, StringComparison.Ordinal))
             {
@@ -1241,7 +1251,7 @@ public sealed class ValueRedaction
         {
             if (renamed.TryGetValue(key, out var name))
             {
-                obj[name] = MayHideSensitiveName(key) ? RedactedValue : value;
+                obj[name] = MayHideSensitiveName(key) || IsUnreadable(name) ? RedactedValue : value;
             }
             else
             {
