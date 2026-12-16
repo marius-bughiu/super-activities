@@ -1013,7 +1013,7 @@ public sealed class ValueRedaction
             return false;
         }
         string written = RedactJsonText(name, strictFor: null, nesting: 1);
-        return !string.Equals(written, name, StringComparison.Ordinal) && (MayHideSensitiveName(name) || IsUnreadable(written));
+        return HoldsMarker(written) || (!string.Equals(written, name, StringComparison.Ordinal) && MayHideSensitiveName(name));
     }
 
     private static bool IsValueName(string name) => name.Equals("Value", StringComparison.OrdinalIgnoreCase);
@@ -1022,12 +1022,41 @@ public sealed class ValueRedaction
         => name.Equals("Key", StringComparison.OrdinalIgnoreCase) || name.Equals("Name", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a pair's label, as the walk wrote it, names a secret or can't be read.</summary>
-    private bool LabelHides(JsonNode? label) => label switch
+    private bool LabelHides(JsonNode? label, int nesting = 0) => label switch
     {
         null => false,
-        JsonValue text => text.TryGetValue(out string? s) && (MayHideSensitiveName(s) || IsUnreadable(s)),
-        _ => LabelMayHideName(label),
+        JsonValue text => text.TryGetValue(out string? s) && TextMayHideSecret(s, nesting),
+        _ => LabelMayHideName(label, nesting),
     };
+
+    /// <summary>
+    /// Whether text in a label, or a member's or key's name, could name a secret or hide one: a sensitive name, a
+    /// <c>\u</c> escape or one of Super's markers anywhere in it, or JSON that redacting changes or can't check (too
+    /// deep, a name twice). The text is judged as it will be written, before the value it labels is read or sent.
+    /// </summary>
+    private bool TextMayHideSecret(string text, int nesting)
+    {
+        if (MayHideSecret(text))
+        {
+            return true;
+        }
+        if (!LooksLikeJson(text))
+        {
+            return false;
+        }
+        if (nesting >= MaxNestedJson)
+        {
+            return true; // too deep to read: it is written as a marker
+        }
+        try
+        {
+            return !string.Equals(RedactJsonText(text, strictFor: null, nesting + 1), text, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return true;
+        }
+    }
 
     /// <summary>Whether a <c>Key</c> or <c>Name</c> label among an object's members names a secret or can't be read.</summary>
     private bool LabelsHide(JsonObject obj) => obj.Any(member => IsLabelName(member.Key) && LabelHides(member.Value));
@@ -1049,10 +1078,11 @@ public sealed class ValueRedaction
             null => false,
             // A string key that couldn't be read (JSON that couldn't be checked), or whose JSON changed from text
             // that could name a secret.
-            string original => IsUnreadable(name)
+            string original => HoldsMarker(name)
                 || (!string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original)),
-            // A key Super withheld, or an object or list key that could name a secret or hide what it names.
-            _ => keyNode is JsonObject or JsonArray ? LabelMayHideName(keyNode) : IsUnreadable(name),
+            // A key Super withheld or cut (a marker anywhere in it), or an object or list key that could name a secret
+            // or hide what it names.
+            _ => keyNode is JsonObject or JsonArray ? LabelMayHideName(keyNode) : HoldsMarker(name),
         };
         return (name, hidden);
     }
@@ -1388,7 +1418,8 @@ public sealed class ValueRedaction
 
     /// <summary>
     /// Redacts JSON held in the members' names (<c>{"{\"password\":\"…\"}": 0}</c>), keeping their order. A member
-    /// whose name changed and could name a secret has its value withheld too, as a dictionary key's would.
+    /// whose name changed and could name a secret, or holds one of Super's markers anywhere (cut off, withheld), has
+    /// its value withheld too, as a dictionary key's would.
     /// </summary>
     private void RedactNames(JsonObject obj, int nesting, ref bool changed)
     {
@@ -1402,8 +1433,9 @@ public sealed class ValueRedaction
             string name = nesting >= MaxNestedJson
                 ? Unformattable(typeof(string))
                 : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
-            if (!string.Equals(name, pair.Key, StringComparison.Ordinal))
+            if (!string.Equals(name, pair.Key, StringComparison.Ordinal) || HoldsMarker(name))
             {
+                // Renamed, or written as it was but holding a marker (a cut-off or withheld part): judged below.
                 (renamed ??= new Dictionary<string, string>(StringComparer.Ordinal))[pair.Key] = name;
             }
         }
@@ -1419,7 +1451,7 @@ public sealed class ValueRedaction
         {
             if (renamed.TryGetValue(key, out var name))
             {
-                obj[name] = MayHideSensitiveName(key) || IsUnreadable(name) ? RedactedValue : value;
+                obj[name] = MayHideSensitiveName(key) || HoldsMarker(name) ? RedactedValue : value;
             }
             else
             {
@@ -1460,7 +1492,7 @@ public sealed class ValueRedaction
                 && pair.Value is not null)
             {
                 // A label that is an object or a list ({"Name": "Authorization"} as a key) is judged by what it holds.
-                labels.Add((pair.Key, LabelHides(pair.Value)));
+                labels.Add((pair.Key, LabelHides(pair.Value, nesting)));
             }
         }
 
@@ -1512,7 +1544,7 @@ public sealed class ValueRedaction
     /// read (the label of each pair in a chain of pairs holds the rest of the chain). Its decoded text is judged, so
     /// characters that writing JSON escapes don't count as escapes.
     /// </summary>
-    private bool LabelMayHideName(JsonNode label)
+    private bool LabelMayHideName(JsonNode label, int nesting = 0)
     {
         int items = 256;
         long characters = 2L * MaxLength + 4096;
@@ -1538,7 +1570,7 @@ public sealed class ValueRedaction
                     foreach (var pair in obj)
                     {
                         characters -= pair.Key.Length;
-                        if (characters < 0 || MayHideSecret(pair.Key) || Hides(pair.Value, depth + 1))
+                        if (characters < 0 || TextMayHideSecret(pair.Key, nesting) || Hides(pair.Value, depth + 1))
                         {
                             return true;
                         }
@@ -1559,7 +1591,7 @@ public sealed class ValueRedaction
                     if (value.TryGetValue(out string? text))
                     {
                         characters -= text.Length;
-                        return characters < 0 || MayHideSecret(text);
+                        return characters < 0 || TextMayHideSecret(text, nesting);
                     }
                     return false;
                 default:
@@ -1579,12 +1611,6 @@ public sealed class ValueRedaction
         => json.IndexOf(TruncatedValue, StringComparison.Ordinal) >= 0
             || json.IndexOf("[unformattable:", StringComparison.Ordinal) >= 0
             || json.IndexOf("[redacted", StringComparison.Ordinal) >= 0;
-
-    /// <summary>Whether a label is one Super didn't write whole: cut off, withheld or redacted.</summary>
-    private static bool IsUnreadable(string label)
-        => label == TruncatedValue
-            || label.StartsWith("[unformattable:", StringComparison.Ordinal)
-            || label.StartsWith("[redacted", StringComparison.Ordinal);
 
     /// <summary>The longest JSON text that is read: <see cref="MaxJsonTextLength"/>, or 8 x <see cref="MaxLength"/>.</summary>
     private long MaxJsonText => Math.Max(MaxJsonTextLength, 8L * MaxLength);

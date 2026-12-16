@@ -1090,6 +1090,37 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void FormatAndSerialize_FindAMarkerAnywhereInALabelNameOrKey_AndJsonThatCantBeChecked()
+    {
+        var redaction = ValueRedaction.Default;
+        var relaxed = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string Quote(string text) => System.Text.Json.JsonSerializer.Serialize(text, relaxed);
+        static Dictionary<string, object?> Bag(params (string Name, object? Value)[] entries) => entries.ToDictionary(e => e.Name, e => e.Value);
+        const string marked = "{\"Header\":\"[truncated]\"}";
+        const string duplicated = "{\"a\":1,\"a\":2}";
+
+        // A label with a marker inside it, or JSON that can't be checked, withholds the Value: in an object, in JSON
+        // text, and among named values.
+        foreach (string label in new[] { marked, duplicated })
+        {
+            Assert.DoesNotContain(Secret, redaction.Serialize(new { Name = label, Value = Secret }));
+            Assert.DoesNotContain(Secret, redaction.Format("{\"Name\":" + Quote(label) + ",\"Value\":\"" + Secret + "\"}"));
+            Assert.Contains(KeyValuePair.Create("Value", "[redacted]"), redaction.WriteProperties(Bag(("Name", label), ("Value", Secret)), redaction.Format));
+        }
+
+        // A member's name with a marker inside it, as written or once redacted: its value is withheld, and not read.
+        var held = new Counting<string>("x");
+        Assert.Equal("{\"{\\\"Header\\\":\\\"[truncated]\\\"}\":\"[redacted]\"}", redaction.Serialize(new JsonObject { [marked] = JsonValue.Create(held) }));
+        Assert.DoesNotContain(Secret, redaction.Format("{" + Quote(marked) + ":\"" + Secret + "\"}"));
+        Assert.DoesNotContain(Secret, redaction.Format("{" + Quote("{\"Name\":{},\"Value\":1}") + ":\"" + Secret + "\"}"));
+        Assert.Equal(0, held.Read);
+
+        // A dictionary key with a marker inside it, as text or as characters.
+        Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<string, string> { ["{\"Header\":\"[unformattable:String]\"}"] = Secret }));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<object, string> { ["x[truncated]".ToCharArray()] = Secret }));
+    }
+
+    [Fact]
     public void Serialize_WithholdsTheValueOfAKeyThatCantBeRead()
     {
         // JSON with a name twice can be parsed but not checked: the key is withheld, and its value with it.
