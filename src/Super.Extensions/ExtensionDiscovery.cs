@@ -31,22 +31,43 @@ internal static class ExtensionDiscovery
 
         foreach (var type in EnumerateExtensionTypes())
         {
+            // One broken extension (constructor or Name) must not keep the others from registering.
+            if (TryCreate(type) is not IActivityExtension extension)
+            {
+                continue;
+            }
+
             try
             {
-                if (Activator.CreateInstance(type) is IActivityExtension extension && existing.Add(extension.Name))
+                if (existing.Add(extension.Name))
                 {
                     SuperExtensions.Register(extension);
                 }
             }
             catch (Exception ex)
             {
-                // Reflection wraps a constructor's exceptions; a fatal one propagates as itself.
                 ExceptionGuard.ThrowIfFatal(ex);
-
-                // One broken extension (constructor or Name) must not keep the others from registering.
-                var cause = ExceptionGuard.Unwrap(ex);
-                SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", System.Diagnostics.TraceEventType.Warning);
+                SuperRuntime.Log($"failed to register extension {type.FullName}: {ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
             }
+        }
+    }
+
+    /// <summary>
+    /// Creates an instance of the type, or logs why it can't and returns null. Reflection wraps the
+    /// exceptions of an instance or static constructor; a fatal one propagates as itself.
+    /// </summary>
+    internal static object? TryCreate(Type type)
+    {
+        try
+        {
+            return Activator.CreateInstance(type);
+        }
+        catch (Exception ex)
+        {
+            ExceptionGuard.ThrowIfFatal(ex);
+            var cause = ExceptionGuard.Unwrap(ex);
+            SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", System.Diagnostics.TraceEventType.Warning);
+            return null;
         }
     }
 

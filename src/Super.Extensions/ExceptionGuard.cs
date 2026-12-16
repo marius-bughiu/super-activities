@@ -17,25 +17,32 @@ namespace Super.Extensions;
 internal static class ExceptionGuard
 {
     /// <summary>
-    /// True for an exception that means the process itself is failing, also when reflection wrapped it in
-    /// a <see cref="TargetInvocationException"/>.
+    /// True for an exception that means the process itself is failing, also when the runtime wrapped it in
+    /// a <see cref="TargetInvocationException"/> or a <see cref="TypeInitializationException"/>.
     /// </summary>
     public static bool IsFatal(Exception exception) =>
         exception is OutOfMemoryException
             or StackOverflowException
             or AccessViolationException
             or ThreadAbortException
-        || (exception is TargetInvocationException { InnerException: { } inner } && IsFatal(inner));
+        || (IsWrapper(exception) && exception.InnerException is { } inner && IsFatal(inner));
 
     /// <summary>
-    /// Rethrows a fatal exception as itself, unwrapping any <see cref="TargetInvocationException"/> around
-    /// it, and returns for every other exception. Call it first in a catch block that contains the
+    /// Exceptions the runtime wraps around the one that was actually thrown: by a reflective call, or by a
+    /// static constructor.
+    /// </summary>
+    private static bool IsWrapper(Exception exception)
+        => exception is TargetInvocationException or TypeInitializationException;
+
+    /// <summary>
+    /// Rethrows a fatal exception as itself, unwrapping any <see cref="TargetInvocationException"/> or
+    /// <see cref="TypeInitializationException"/> around it, and returns for every other exception. Call it first in a catch block that contains the
     /// failures of a reflective call.
     /// </summary>
     public static void ThrowIfFatal(Exception exception)
     {
         var current = exception;
-        while (current is TargetInvocationException { InnerException: { } inner })
+        while (IsWrapper(current) && current.InnerException is { } inner)
         {
             current = inner;
         }
@@ -46,11 +53,14 @@ internal static class ExceptionGuard
         }
     }
 
-    /// <summary>The exception a reflective call actually threw: the innermost <see cref="TargetInvocationException"/> cause.</summary>
+    /// <summary>
+    /// The exception that was actually thrown: the innermost cause inside any <see cref="TargetInvocationException"/>
+    /// or <see cref="TypeInitializationException"/>.
+    /// </summary>
     public static Exception Unwrap(Exception exception)
     {
         var current = exception;
-        while (current is TargetInvocationException { InnerException: { } inner })
+        while (IsWrapper(current) && current.InnerException is { } inner)
         {
             current = inner;
         }

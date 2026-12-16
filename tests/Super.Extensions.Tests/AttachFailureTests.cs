@@ -296,6 +296,24 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
+    public void SetterOnlyTrackingFlag_FailsBeforeTouchingTheHost()
+    {
+        // Without a getter, tracking can't be confirmed on after setting it.
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Works, readableAfterFirstRead: true, hasGetter: false));
+
+        Run(ProbedWorkflow());
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
+        Assert.Contains("has no getter", status.Reason);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
     public void TrackingFlagThatDoesNotTakeEffect_RollsBackTheProvider()
     {
         LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: typeof(IgnoredTrackingFlag).GetProperty(nameof(IgnoredTrackingFlag.HasTrackingParticipant)));
@@ -502,6 +520,11 @@ public sealed class AttachFailureTests : IDisposable
         Assert.False(ExceptionGuard.IsFatal(new TargetInvocationException(new InvalidOperationException())));
         Assert.Same(oom, ExceptionGuard.Unwrap(wrapped));
         Assert.Same(oom, Assert.Throws<OutOfMemoryException>(() => ExceptionGuard.ThrowIfFatal(wrapped)));
+        var typeInit = new TypeInitializationException("Poisoned", new TargetInvocationException(oom));
+        Assert.True(ExceptionGuard.IsFatal(typeInit));
+        Assert.Same(oom, ExceptionGuard.Unwrap(typeInit));
+        Assert.Same(oom, Assert.Throws<OutOfMemoryException>(() => ExceptionGuard.ThrowIfFatal(typeInit)));
+        Assert.False(ExceptionGuard.IsFatal(new TypeInitializationException("Broken", new InvalidOperationException())));
         ExceptionGuard.ThrowIfFatal(new TargetInvocationException(new InvalidOperationException())); // returns
     }
 
@@ -523,6 +546,8 @@ public sealed class AttachFailureTests : IDisposable
         SuperRuntime.Host = _host; // discovery logs through the process-wide host
         ExtensionDiscovery.RegisterDiscovered();
         Assert.Contains(Log, m => m.Contains("failed to create extension") && m.Contains("InvalidOperationException: constructor failure"));
+
+        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.TryCreate(typeof(PoisonedStaticConstructor)));
 
         ThrowingConstructorExtension.NextException = () => new OutOfMemoryException("test: out of memory");
         try

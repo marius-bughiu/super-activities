@@ -74,7 +74,8 @@ internal static class LiveExecutionHook
             ?? throw Missing(flagStep, flagMember);
         var setFlag = flag.GetSetMethod(nonPublic: true)
             ?? throw new SuperAttachException(flagStep, flagMember, $"{flagMember} has no setter in this UiPath.Workflow build.");
-        var getFlag = flag.GetGetMethod(nonPublic: true);
+        var getFlag = flag.GetGetMethod(nonPublic: true)
+            ?? throw new SuperAttachException(flagStep, flagMember, $"{flagMember} has no getter in this UiPath.Workflow build, so tracking could not be confirmed on.");
 
         // Add the participant before installing the provider: CoreWF flushes an installed provider after
         // every work item, and a provider without participants fails that flush and aborts the run.
@@ -95,9 +96,9 @@ internal static class LiveExecutionHook
             Invoke(flagStep, flagMember, () => setFlag.Invoke(host, new object[] { true }));
 
             // A setter that has no effect would leave tracking off without an error.
-            if (getFlag is not null && Invoke(flagStep, flagMember, () => getFlag.Invoke(host, null)) is false)
+            if (Invoke(flagStep, flagMember, () => getFlag.Invoke(host, null)) is not true)
             {
-                throw new SuperAttachException(flagStep, flagMember, $"{flagMember} stayed false after it was set, so CoreWF would not track.");
+                throw new SuperAttachException(flagStep, flagMember, $"{flagMember} did not read as true after it was set (it stayed false), so CoreWF would not track.");
             }
         }
         catch

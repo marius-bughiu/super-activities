@@ -373,26 +373,27 @@ internal sealed class FaultyTrackingFlag : PropertyInfo
 
     private readonly PropertyInfo _real;
     private readonly MethodInfo _setter;
-    private readonly MethodInfo _getter;
+    private readonly MethodInfo? _getter;
 
     /// <param name="readableAfterFirstRead">False: every read throws. True: only the first read (the read-back) throws.</param>
-    public FaultyTrackingFlag(PropertyInfo real, Reset reset, bool readableAfterFirstRead)
+    /// <param name="hasGetter">False: the flag is setter-only.</param>
+    public FaultyTrackingFlag(PropertyInfo real, Reset reset, bool readableAfterFirstRead, bool hasGetter = true)
     {
         _real = real;
         _setter = new FaultySetter(real.GetSetMethod(nonPublic: true)!, reset);
-        _getter = new FaultyGetter(real.GetGetMethod(nonPublic: true)!, readableAfterFirstRead);
+        _getter = hasGetter ? new FaultyGetter(real.GetGetMethod(nonPublic: true)!, readableAfterFirstRead) : null;
     }
 
     public override MethodInfo? GetSetMethod(bool nonPublic) => _setter;
     public override MethodInfo? GetGetMethod(bool nonPublic) => _getter;
     public override PropertyAttributes Attributes => _real.Attributes;
-    public override bool CanRead => true;
+    public override bool CanRead => _getter is not null;
     public override bool CanWrite => true;
     public override Type PropertyType => typeof(bool);
     public override Type? DeclaringType => _real.DeclaringType;
     public override string Name => _real.Name;
     public override Type? ReflectedType => _real.ReflectedType;
-    public override MethodInfo[] GetAccessors(bool nonPublic) => new[] { _getter, _setter };
+    public override MethodInfo[] GetAccessors(bool nonPublic) => _getter is null ? new[] { _setter } : new[] { _getter, _setter };
     public override ParameterInfo[] GetIndexParameters() => Array.Empty<ParameterInfo>();
     public override object? GetValue(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
     public override void SetValue(object? obj, object? value, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
@@ -471,4 +472,10 @@ public static class ReflectionTargets
     public static bool ThrowInvalidOperation() => throw new InvalidOperationException("ordinary failure");
 
     public static bool ThrowOutOfMemory() => throw new OutOfMemoryException("test: out of memory");
+}
+
+/// <summary>Not an extension, so discovery never touches it; its static constructor throws a fatal exception.</summary>
+public sealed class PoisonedStaticConstructor
+{
+    static PoisonedStaticConstructor() => throw new OutOfMemoryException("test: static constructor");
 }
