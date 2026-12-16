@@ -279,7 +279,7 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// Newtonsoft JSON: values of a sensitive type are replaced first (a <c>byte[]</c> would be written as
+    /// Newtonsoft JSON: values and tokens of a sensitive type are replaced first (a <c>byte[]</c> would be written as
     /// base64), then an object, array or property is redacted by name, and one that System.Text.Json can't read
     /// (undefined, a constructor) is withheld. A plain value is its text.
     /// </summary>
@@ -300,7 +300,7 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// A Newtonsoft token with every value of a sensitive type replaced by its marker: the token itself when it
+    /// A Newtonsoft token with every value or token of a sensitive type replaced by its marker: the token itself when it
     /// holds none, else a copy, so the workflow's own token is left as it was.
     /// </summary>
     private object WithoutSensitiveValues(object token)
@@ -342,19 +342,42 @@ public sealed class ValueRedaction
         bool found = false;
         if (members.Children?.Invoke(token, null) is IEnumerable children)
         {
-            foreach (var child in children)
+            // A list, as replacing a token changes its parent's children.
+            foreach (var child in children.Cast<object?>().ToList())
             {
-                if (child is not null && VisitSensitiveValues(child, replace, depth + 1))
+                if (child is null)
+                {
+                    continue;
+                }
+
+                bool sensitive = KindOf(child.GetType()) == Kind.Sensitive;
+                if (sensitive || VisitSensitiveValues(child, replace, depth + 1))
                 {
                     if (!replace)
                     {
                         return true;
+                    }
+                    if (sensitive)
+                    {
+                        ReplaceToken(child); // a token of a configured sensitive type, such as JObject: replaced whole
                     }
                     found = true;
                 }
             }
         }
         return found;
+    }
+
+    /// <summary>Puts a Newtonsoft JValue holding a token's marker in the token's place, in the copy being written.</summary>
+    private static void ReplaceToken(object token)
+    {
+        var type = token.GetType();
+        var members = TokenMembersOf(type);
+        if (members.Replace is null || members.MarkerValue is null)
+        {
+            throw new InvalidOperationException("The token can't be replaced.");
+        }
+        members.Replace.Invoke(token, new[] { members.MarkerValue.Invoke(new object[] { Marker(type) }) });
     }
 
     private static TokenMembers TokenMembersOf(Type type) => _tokenMembers.GetOrAdd(type, t => new TokenMembers(t));
@@ -402,13 +425,13 @@ public sealed class ValueRedaction
     /// </summary>
     private JsonNode? ToNode(object? value, int depth, Walk walk)
     {
+        if (--walk.Budget < 0)
+        {
+            return JsonValue.Create(TruncatedValue); // nulls count too: an endless list of them ends here
+        }
         if (value is null)
         {
             return null;
-        }
-        if (--walk.Budget < 0)
-        {
-            return JsonValue.Create(TruncatedValue);
         }
 
         var type = value.GetType();
@@ -442,9 +465,10 @@ public sealed class ValueRedaction
             || type.IsPrimitive
             || type.IsEnum
             || value is DateTime or DateTimeOffset
-            || (type.IsValueType && value is IFormattable))
+            || (type.IsValueType && value is IFormattable && kind != Kind.Members))
         {
-            // Tables, exceptions, Newtonsoft JSON, tuples, dates, enums, Guids, ...: their safe string form.
+            // Tables, exceptions, Newtonsoft JSON, tuples, dates, enums, Guids, ...: their safe string form. A record
+            // struct that is IFormattable is walked below: Render would serialize it, which starts here again.
             return JsonValue.Create(Render(value, serializeObjects: false));
         }
         if (typeof(MemberInfo).IsAssignableFrom(type) || typeof(Assembly).IsAssignableFrom(type) || typeof(Module).IsAssignableFrom(type))
@@ -470,7 +494,7 @@ public sealed class ValueRedaction
                     var fromDictionary = new JsonObject();
                     foreach (DictionaryEntry entry in dictionary)
                     {
-                        fromDictionary[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = ToNode(entry.Value, depth + 1, walk);
+                        fromDictionary[KeyName(entry.Key)] = ToNode(entry.Value, depth + 1, walk);
                         if (walk.Budget < 0)
                         {
                             break;
@@ -481,7 +505,7 @@ public sealed class ValueRedaction
                     var fromPairs = new JsonObject();
                     foreach (var pair in pairs)
                     {
-                        fromPairs[pair.Key] = ToNode(pair.Value, depth + 1, walk);
+                        fromPairs[KeyName(pair.Key)] = ToNode(pair.Value, depth + 1, walk);
                         if (walk.Budget < 0)
                         {
                             break;
@@ -504,6 +528,13 @@ public sealed class ValueRedaction
             var obj = new JsonObject();
             foreach (var (name, property) in PropertiesOf(type))
             {
+                if (!string.Equals(name, property.Name, StringComparison.Ordinal) && IsSensitiveName(property.Name))
+                {
+                    // Renamed for JSON ([JsonPropertyName("value")] Password): its name in code counts too.
+                    obj[name] = RedactedValue;
+                    continue;
+                }
+
                 object? member;
                 try
                 {
@@ -541,6 +572,14 @@ public sealed class ValueRedaction
         {
             return JsonValue.Create(Unformattable(typeof(JsonNode)));
         }
+        if (node is not null && KindOf(node.GetType()) == Kind.Sensitive)
+        {
+            return JsonValue.Create(Marker(node.GetType())); // a node of a configured sensitive type, at any depth
+        }
+        if (--walk.Budget < 0)
+        {
+            return JsonValue.Create(TruncatedValue);
+        }
 
         switch (node)
         {
@@ -549,6 +588,10 @@ public sealed class ValueRedaction
                 foreach (var pair in obj)
                 {
                     copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
+                    if (walk.Budget < 0)
+                    {
+                        break;
+                    }
                 }
                 return copy;
             case JsonArray array:
@@ -556,6 +599,10 @@ public sealed class ValueRedaction
                 foreach (var item in array)
                 {
                     items.Add(CopyNode(item, depth + 1, walk));
+                    if (walk.Budget < 0)
+                    {
+                        break;
+                    }
                 }
                 return items;
             case JsonValue value when value.TryGetValue(out JsonElement element):
@@ -566,6 +613,12 @@ public sealed class ValueRedaction
                 return null;
         }
     }
+
+    /// <summary>
+    /// A dictionary key as a JSON name, judged like a value: a key of a sensitive type is written as its marker,
+    /// and JSON text in a key has its names checked.
+    /// </summary>
+    private string KeyName(object? key) => Render(key, serializeObjects: false);
 
     /// <summary>The public instance properties System.Text.Json would write, by their JSON names.</summary>
     private static (string Name, PropertyInfo Property)[] PropertiesOf(Type type)
@@ -591,7 +644,8 @@ public sealed class ValueRedaction
 
     /// <summary>
     /// Whether text starts like JSON, so worth reading as JSON: <c>{</c>, or <c>[</c> followed by something that
-    /// starts a JSON value. Cut-off JSON counts too. Bracketed text such as <c>[INFO] ...</c>, or a marker, doesn't.
+    /// starts a JSON value, after any white space and comments, which the reader skips too. Cut-off JSON counts.
+    /// Bracketed text such as <c>[INFO] ...</c>, or a marker, doesn't.
     /// </summary>
     private static bool LooksLikeJson(string? text)
     {
@@ -600,10 +654,10 @@ public sealed class ValueRedaction
             return false;
         }
 
-        int start = 0;
-        while (start < text.Length && char.IsWhiteSpace(text[start]))
+        int start = SkipSpace(text, 0);
+        if (start < 0)
         {
-            start++;
+            return true; // cut off inside a comment, which could hold anything
         }
         if (start >= text.Length)
         {
@@ -618,12 +672,8 @@ public sealed class ValueRedaction
             return false;
         }
 
-        int first = start + 1;
-        while (first < text.Length && char.IsWhiteSpace(text[first]))
-        {
-            first++;
-        }
-        if (first >= text.Length)
+        int first = SkipSpace(text, start + 1);
+        if (first < 0 || first >= text.Length)
         {
             return true; // "[" cut off
         }
@@ -633,6 +683,40 @@ public sealed class ValueRedaction
             || string.CompareOrdinal(text, first, "true", 0, 4) == 0
             || string.CompareOrdinal(text, first, "false", 0, 5) == 0
             || string.CompareOrdinal(text, first, "null", 0, 4) == 0;
+    }
+
+    /// <returns>
+    /// Where the first character from <paramref name="index"/> that isn't white space or in a comment is: the
+    /// text's length if there is none, or -1 if the text ends inside a block comment.
+    /// </returns>
+    private static int SkipSpace(string text, int index)
+    {
+        while (index < text.Length)
+        {
+            if (char.IsWhiteSpace(text[index]))
+            {
+                index++;
+            }
+            else if (text[index] == '/' && index + 1 < text.Length && text[index + 1] == '/')
+            {
+                int end = text.IndexOf('\n', index + 2);
+                index = end < 0 ? text.Length : end + 1;
+            }
+            else if (text[index] == '/' && index + 1 < text.Length && text[index + 1] == '*')
+            {
+                int end = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
+                if (end < 0)
+                {
+                    return -1;
+                }
+                index = end + 2;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return index;
     }
 
     /// <param name="text">The JSON text.</param>
@@ -777,6 +861,9 @@ public sealed class ValueRedaction
         {
             RedactMember(obj, valueKey, nesting, ref changed);
         }
+
+        // The label's own text decided the pair; JSON inside the label is checked too.
+        RedactMember(obj, labelKey, nesting, ref changed);
         return true;
     }
 
@@ -902,6 +989,9 @@ public sealed class ValueRedaction
             Children = type.GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "Children" && !m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
             DeepClone = type.GetMethod("DeepClone", BindingFlags.Instance | BindingFlags.Public, binder: null, Type.EmptyTypes, modifiers: null);
+            Replace = type.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "Replace" && m.GetParameters().Length == 1);
+            MarkerValue = type.Assembly.GetType("Newtonsoft.Json.Linq.JValue")?.GetConstructor(new[] { typeof(string) });
         }
 
         /// <summary>A JValue's <c>Value</c>; null for a token that holds other tokens.</summary>
@@ -910,5 +1000,11 @@ public sealed class ValueRedaction
         public MethodInfo? Children { get; }
 
         public MethodInfo? DeepClone { get; }
+
+        /// <summary><c>JToken.Replace</c>, which puts another token in this one's place.</summary>
+        public MethodInfo? Replace { get; }
+
+        /// <summary>The <c>JValue(string)</c> constructor, for a token's marker.</summary>
+        public ConstructorInfo? MarkerValue { get; }
     }
 }

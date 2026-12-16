@@ -6,6 +6,8 @@ using System.Data;
 using System.Net;
 using System.Reflection;
 using System.Security;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Newtonsoft.Json.Linq;
 using UiPath.Robot.Activities.Api;
 using Xunit;
@@ -392,6 +394,82 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("[INFO] reset", redaction.Format("[INFO] reset"));
     }
 
+    [Fact]
+    public void Format_ReplacesTokensOfASensitiveType_InsideNewtonsoftAndSystemTextJson()
+    {
+        var newtonsoft = new ValueRedaction(sensitiveTypeNames: new[] { "Newtonsoft.Json.Linq.JObject" });
+        var inArray = new JArray(new JObject { ["data"] = Secret }, "ok");
+        Assert.Equal("[\"[redacted:JObject]\",\"ok\"]", newtonsoft.Format(inArray));
+        Assert.Equal("{\"payload\":\"[redacted:JObject]\"}", newtonsoft.Format(new JProperty("payload", new JObject { ["data"] = Secret })));
+        Assert.Contains(Secret, inArray.ToString()); // the workflow's own token is left as it was
+
+        var systemTextJson = new ValueRedaction(sensitiveTypeNames: new[] { typeof(JsonObject).FullName! });
+        Assert.Equal("[\"[redacted:JsonObject]\",\"ok\"]", systemTextJson.Format(new JsonArray(new JsonObject { ["data"] = Secret }, "ok")));
+        Assert.DoesNotContain(Secret, systemTextJson.Serialize(new { Body = new JsonArray(new JsonObject { ["data"] = Secret }) }));
+    }
+
+    [Fact]
+    public void Serialize_CountsNullsAgainstTheLimitOnValues()
+    {
+        var nulls = new EndlessNulls();
+
+        string text = new ValueRedaction(maxLength: 1_000_000).Serialize(new { Items = nulls });
+
+        Assert.EndsWith(",\"[truncated]\"]}", text);
+        Assert.InRange(nulls.Read, 9_000, 10_001);
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WalkRecordStructsThatAreFormattable()
+    {
+        var price = new Price(1.5m, "EUR", Secret);
+
+        Assert.Equal("{\"Amount\":1.5,\"Currency\":\"EUR\",\"ApiKey\":\"[redacted]\"}", ValueRedaction.Default.Format(price));
+        Assert.Equal("{\"Price\":{\"Amount\":1.5,\"Currency\":\"EUR\",\"ApiKey\":\"[redacted]\"}}", ValueRedaction.Default.Serialize(new { Price = price }));
+    }
+
+    [Fact]
+    public void Serialize_JudgesDictionaryKeysLikeValues()
+    {
+        var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(BadgeId).FullName! });
+
+        Assert.Equal("{\"[redacted:BadgeId]\":1}", redaction.Serialize(new Dictionary<BadgeId, int> { [new BadgeId()] = 1 }));
+        Assert.Equal("{\"[redacted:Byte[]]\":\"x\"}", redaction.Serialize(new Hashtable { [new byte[] { 1 }] = "x" }));
+        string jsonKey = redaction.Serialize(new Dictionary<string, int> { [$"{{\"token\":\"{Secret}\"}}"] = 1 });
+        Assert.Equal("{\"{\\\"token\\\":\\\"[redacted]\\\"}\":\"[redacted]\"}", jsonKey); // the key names a token, so its value goes too
+    }
+
+    [Fact]
+    public void Serialize_ChecksTheNameAPropertyHasInCode_WhenItIsRenamedForJson()
+    {
+        var login = new RenamedLogin { UserName = "ana", Password = Secret };
+
+        Assert.Equal("{\"user\":\"ana\",\"value\":\"[redacted]\"}", ValueRedaction.Default.Serialize(login));
+        Assert.Equal("{\"Login\":{\"user\":\"ana\",\"value\":\"[redacted]\"}}", ValueRedaction.Default.Format(new { Login = login }));
+        Assert.Equal("{\"Key\":\"user\",\"Value\":\"ana\"}", ValueRedaction.Default.Format(new KeyValuePair<string, string>("user", "ana")));
+    }
+
+    [Fact]
+    public void Format_ReadsJsonThatStartsWithComments()
+    {
+        var redaction = ValueRedaction.Default;
+
+        Assert.Equal("{\"password\":\"[redacted]\"}", redaction.Format($"/* request */ {{\"password\":\"{Secret}\"}}"));
+        Assert.Equal("[{\"token\":\"[redacted]\"}]", redaction.Format($"[/* request */ {{\"token\":\"{Secret}\"}}]"));
+        Assert.Equal("{\"token\":\"[redacted]\"}", redaction.Format($"// request\n{{\"token\":\"{Secret}\"}}"));
+        Assert.Equal("[unformattable:String]", redaction.Format($"/* {{\"password\":\"{Secret}\"}}"));
+        Assert.Equal("/api/users", redaction.Format("/api/users"));
+        Assert.Equal("// a note", redaction.Format("// a note"));
+    }
+
+    [Fact]
+    public void Format_ChecksJsonInsideThePairLabel_AfterClassifyingThePair()
+    {
+        string text = ValueRedaction.Default.Format($"{{\"Name\":\"{{\\\"password\\\":\\\"{Secret}\\\"}}\",\"Value\":\"x\"}}");
+
+        Assert.Equal("{\"Name\":\"{\\\"password\\\":\\\"[redacted]\\\"}\",\"Value\":\"[redacted]\"}", text);
+    }
+
     // ---------- excludedLoggedData
 
     [Theory]
@@ -630,6 +708,45 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     /// <summary>A list that can't be read, whose own string form is a secret.</summary>
+    /// <summary>Nulls without end; reading far past the limit on values fails the test rather than hanging it.</summary>
+    private sealed class EndlessNulls : IEnumerable<object?>
+    {
+        public int Read { get; private set; }
+
+        public IEnumerator<object?> GetEnumerator()
+        {
+            while (true)
+            {
+                if (++Read > 50_000)
+                {
+                    throw new InvalidOperationException("read far past the limit");
+                }
+                yield return null;
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    public readonly record struct Price(decimal Amount, string Currency, string ApiKey) : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => $"{Amount} {Currency} {ApiKey}";
+    }
+
+    public sealed class BadgeId
+    {
+        public override string ToString() => Secret;
+    }
+
+    public sealed class RenamedLogin
+    {
+        [JsonPropertyName("user")]
+        public string? UserName { get; set; }
+
+        [JsonPropertyName("value")]
+        public string? Password { get; set; }
+    }
+
     private sealed class BrokenList : IEnumerable<string>
     {
         public IEnumerator<string> GetEnumerator() => throw new InvalidOperationException("broken: " + Secret);
