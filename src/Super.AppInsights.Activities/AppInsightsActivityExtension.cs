@@ -106,13 +106,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         if (_settings.CaptureArguments)
         {
             // The dispatcher already left out excluded activities, outputs, sensitive names and types; the
-            // run's rules also redact inside values (JSON keys) and cut long ones.
-            foreach (var argument in context.Arguments)
+            // run's rules also treat the arguments as one object (a Key argument that names a secret withholds the
+            // Value argument), redact inside values (JSON keys) and cut long ones.
+            foreach (var argument in context.Redaction.WriteProperties(context.Arguments, context.Redaction.Format))
             {
-                if (!context.Redaction.IsSensitiveName(argument.Key))
-                {
-                    properties["Arg." + argument.Key] = context.Redaction.Format(argument.Value);
-                }
+                properties["Arg." + argument.Key] = argument.Value;
             }
         }
 
@@ -155,9 +153,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     /// <summary>
     /// Converts caller-supplied property values to the string form App Insights stores, under
-    /// <paramref name="redaction"/>: a property whose name is sensitive is dropped, sensitive types are redacted at
-    /// any depth, strings and value types use their invariant string form (dates ISO 8601), tables their shape, and
-    /// other reference types are JSON-serialized with sensitive keys redacted. Long values are cut.
+    /// <paramref name="redaction"/>'s rules for named values (<see cref="ValueRedaction.WriteProperties"/>): a
+    /// property whose name is sensitive or could hide one is dropped, a <c>Value</c> property is withheld when a
+    /// <c>Key</c> or <c>Name</c> property names a secret, sensitive types are redacted at any depth, strings and value
+    /// types use their invariant string form (dates ISO 8601), tables their shape, and other reference types are
+    /// JSON-serialized with sensitive keys redacted. Long values are cut.
     /// </summary>
     internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties, ValueRedaction redaction)
     {
@@ -167,12 +167,10 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
 
         var result = new Dictionary<string, string>(properties.Count);
-        foreach (var pair in properties)
+        var named = properties.Select(pair => new KeyValuePair<string, object?>(pair.Key, pair.Value));
+        foreach (var pair in redaction.WriteProperties(named, redaction.Serialize))
         {
-            if (!redaction.IsSensitiveName(pair.Key))
-            {
-                result[pair.Key] = redaction.Serialize(pair.Value);
-            }
+            result[pair.Key] = pair.Value;
         }
         return result;
     }

@@ -912,6 +912,39 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void FormatAndSerialize_WriteCharactersAsText_SoALabelOfCharactersIsJudged()
+    {
+        Assert.Equal("{\"Key\":\"password\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format(new KeyValuePair<char[], string>("password".ToCharArray(), Secret)));
+        Assert.Equal("{\"password\":\"[redacted]\"}", ValueRedaction.Default.Serialize(new Dictionary<char[], string> { ["password".ToCharArray()] = Secret }));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new[] { (Field: "token".ToCharArray(), Text: Secret) }.GroupBy(x => x.Field, x => x.Text)));
+        Assert.Equal("{\"Note\":\"hello\"}", ValueRedaction.Default.Serialize(new { Note = new List<char>("hello") }));
+    }
+
+    [Fact]
+    public void WriteProperties_JudgesNamedValuesAsOneObject_AndChecksTheirNames()
+    {
+        var redaction = ValueRedaction.Default;
+        static Dictionary<string, object?> Bag(params (string Name, object? Value)[] entries) => entries.ToDictionary(e => e.Name, e => e.Value);
+
+        // An Add To Dictionary activity: its Key argument is a sensitive name, left out, and it labels the Value.
+        Assert.Equal(new[] { KeyValuePair.Create("Value", "[redacted]") }, redaction.WriteProperties(Bag(("Key", "password"), ("Value", Secret)), redaction.Format));
+        Assert.Equal(new[] { KeyValuePair.Create("Name", "Authorization"), KeyValuePair.Create("Value", "[redacted]") },
+            redaction.WriteProperties(Bag(("Name", "Authorization"), ("Value", "Bearer " + Secret)), redaction.Serialize));
+        Assert.Equal(new[] { KeyValuePair.Create("Name", "Counter"), KeyValuePair.Create("Value", "5") },
+            redaction.WriteProperties(Bag(("Name", "Counter"), ("Value", 5)), redaction.Format));
+        Assert.Equal(new[] { KeyValuePair.Create("value", "[redacted]") },
+            redaction.WriteProperties(Bag(("key", new { Header = "Authorization" }), ("value", Secret)), redaction.Format));
+
+        // A name that holds or could hide a secret is left out with its value; others stay.
+        var named = redaction.WriteProperties(
+            Bag(("{\"\\u0070assword\":\"" + Secret + "\"}", 1), ("{\"Name\":\"[truncated]\"}", 2), ("{\"Name\":{},\"Value\":\"x\"}", 6), // redacting withholds this pair's value
+                ("{\"user\":\"ana\"}", 3), ("[0]", 4), ("Order", 5)),
+            redaction.Format);
+        Assert.Equal(new[] { "{\"user\":\"ana\"}", "[0]", "Order" }, named.Select(p => p.Key));
+    }
+
+    [Fact]
     public void Serialize_CountsPropertyNamesAgainstTheTextLimit()
     {
         var items = new Counting<LongNamed>(new LongNamed());

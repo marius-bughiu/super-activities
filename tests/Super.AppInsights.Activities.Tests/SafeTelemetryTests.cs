@@ -115,6 +115,42 @@ public sealed class SafeTelemetryTests : IDisposable
     }
 
     [Fact]
+    public void TrackEvent_JudgesItsPropertiesAsOneObject_AndChecksTheirNames()
+    {
+        var channel = Register(captureArguments: false);
+
+        Run(TrackEventWith(new Dictionary<string, object>
+        {
+            ["Name"] = "Authorization",
+            ["Value"] = "Bearer " + Secret,
+            ["{\"\\u0070assword\":\"" + Secret + "\"}"] = 1,
+            ["Customer"] = "Acme",
+        }), captureArguments: false);
+
+        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        Assert.Equal("Authorization", properties["Name"]);
+        Assert.Equal("[redacted]", properties["Value"]);
+        Assert.Equal("Acme", properties["Customer"]);
+        Assert.DoesNotContain(properties.Keys, name => name.Contains("u0070", StringComparison.Ordinal));
+        AssertNoSecretAnywhere(channel);
+    }
+
+    [Fact]
+    public void CapturedArguments_AreOneObject_SoAKeyArgumentNamingASecretWithholdsTheValue()
+    {
+        var channel = Register(captureArguments: true);
+
+        Run(new AddToDictionaryProbe { DisplayName = "Add", Key = new InArgument<string>("password"), Value = new InArgument<string>(Secret) }, captureArguments: true);
+        Run(new AddToDictionaryProbe { DisplayName = "Add count", Key = new InArgument<string>("count"), Value = new InArgument<string>("5") }, captureArguments: true);
+
+        var withheld = EventFor(channel, "Add").Properties;
+        Assert.False(withheld.ContainsKey("Arg.Key")); // a sensitive name
+        Assert.Equal("[redacted]", withheld["Arg.Value"]);
+        Assert.Equal("5", EventFor(channel, "Add count").Properties["Arg.Value"]);
+        AssertNoSecretAnywhere(channel);
+    }
+
+    [Fact]
     public void TrackEvent_LeavesOutTheProjectsOwnSensitiveNames()
     {
         SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>
@@ -189,7 +225,11 @@ public sealed class SafeTelemetryTests : IDisposable
     {
         foreach (var telemetry in channel.Sent.OfType<EventTelemetry>())
         {
-            Assert.All(telemetry.Properties, p => Assert.DoesNotContain(Secret, p.Value));
+            Assert.All(telemetry.Properties, p =>
+            {
+                Assert.DoesNotContain(Secret, p.Key);
+                Assert.DoesNotContain(Secret, p.Value);
+            });
         }
     }
 
@@ -254,6 +294,18 @@ public sealed class SafeTelemetryTests : IDisposable
     }
 
     /// <summary>An activity whose arguments hold secrets and the types DP-01 formats.</summary>
+    /// <summary>An activity shaped like Add To Dictionary: a Key argument and a Value argument.</summary>
+    public sealed class AddToDictionaryProbe : CodeActivity
+    {
+        public InArgument<string> Key { get; set; } = new();
+
+        public InArgument<string> Value { get; set; } = new();
+
+        protected override void Execute(CodeActivityContext context)
+        {
+        }
+    }
+
     public sealed class SecretsProbe : CodeActivity
     {
         public InArgument<string> Message { get; set; } = new();

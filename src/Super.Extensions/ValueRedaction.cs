@@ -215,6 +215,89 @@ public sealed class ValueRedaction
     /// </summary>
     public string Serialize(object? value) => Write(value, serializeObjects: true);
 
+    /// <summary>
+    /// Writes named values that are sent side by side, such as an activity's arguments or Track Event's properties,
+    /// under the rules for an object's members, and returns the ones that may be sent:
+    /// <list type="bullet">
+    /// <item>A name that is sensitive, or could hide what it names (a <c>\u</c> escape, one of Super's markers, or
+    /// JSON that redacting changes), is left out with its value.</item>
+    /// <item>When the names include a <c>Key</c> or <c>Name</c> label and a <c>Value</c>, as an Add To Dictionary
+    /// activity's arguments do, each <c>Value</c> becomes <c>[redacted]</c> when a label names a secret or can't be
+    /// read, as in a <c>{Key, Value}</c> object.</item>
+    /// <item>Every other value is written by <paramref name="write"/>: <see cref="Format"/> or
+    /// <see cref="Serialize"/>.</item>
+    /// </list>
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, string>> WriteProperties(
+        IEnumerable<KeyValuePair<string, object?>> values, Func<object?, string> write)
+    {
+        var entries = values as IReadOnlyCollection<KeyValuePair<string, object?>> ?? values.ToList();
+        bool withhold = PairWithholdsValue(entries);
+        var result = new List<KeyValuePair<string, string>>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (entry.Key is null || NameMayHideSecret(entry.Key))
+            {
+                continue;
+            }
+            bool isValue = entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase);
+            result.Add(new KeyValuePair<string, string>(entry.Key, isValue && withhold ? RedactedValue : write(entry.Value)));
+        }
+        return result;
+    }
+
+    /// <summary>Whether a name sent on its own (a property's) could be or hide a sensitive name.</summary>
+    private bool NameMayHideSecret(string name)
+        => MayHideSecret(name)
+            || (LooksLikeJson(name) && !string.Equals(RedactJsonText(name, strictFor: null, nesting: 0), name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether named values sent side by side form a pair whose <c>Value</c> must be withheld: there is a
+    /// <c>Value</c>, and a <c>Key</c> or <c>Name</c> label names a secret or can't be read. A label is judged even
+    /// when its own name is sensitive and it is left out (every <c>Key</c> is).
+    /// </summary>
+    internal bool PairWithholdsValue(IEnumerable<KeyValuePair<string, object?>> entries)
+    {
+        bool value = false;
+        bool hides = false;
+        foreach (var entry in entries)
+        {
+            if (entry.Key is null)
+            {
+                continue;
+            }
+            if (entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
+            {
+                value = true;
+            }
+            else if ((entry.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || entry.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
+                && entry.Value is not null)
+            {
+                hides |= LabelValueHides(entry.Value);
+            }
+        }
+        return value && hides;
+    }
+
+    /// <summary>Whether a label, written by the same walk as a value, names a secret or can't be read.</summary>
+    private bool LabelValueHides(object label)
+    {
+        try
+        {
+            var node = ToNode(label, 0, NewWalk());
+            return node switch
+            {
+                JsonValue text => text.TryGetValue(out string? s) && (MayHideSensitiveName(s) || IsUnreadable(s)),
+                JsonObject or JsonArray => LabelMayHideName(node),
+                _ => false,
+            };
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return true;
+        }
+    }
+
     private string Write(object? value, bool serializeObjects)
     {
         string text;
@@ -562,6 +645,18 @@ public sealed class ValueRedaction
         {
             case string s:
                 return JsonValue.Create(walk.Take(s.Length) ? s : TruncatedValue);
+            case IEnumerable<char> chars:
+                // Characters are text (a char[] password, a char[] label): written whole, so a name in them is seen.
+                var text = new StringBuilder();
+                foreach (char c in chars)
+                {
+                    if (!walk.Take(1))
+                    {
+                        return JsonValue.Create(TruncatedValue);
+                    }
+                    text.Append(c);
+                }
+                return JsonValue.Create(text.ToString());
             case bool b:
                 return JsonValue.Create(b);
             case float f when float.IsFinite(f):
