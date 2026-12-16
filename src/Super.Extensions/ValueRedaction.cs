@@ -1102,8 +1102,9 @@ public sealed class ValueRedaction
     {
         if (!LooksLikeJson(name))
         {
-            // A plain name holding a marker, except the walk's own cut marker (its value is judged afterwards).
-            return HoldsMarker(name) && name != TruncatedValue;
+            // A plain name holding a marker, the cut marker's own included: the walk writes its cut marker itself, after
+            // the members it read, so a member under that name is the caller's, and isn't read.
+            return HoldsMarker(name);
         }
         string written = RedactJsonText(name, strictFor: null, nesting: 1);
         return HoldsMarker(written) || (!string.Equals(written, name, StringComparison.Ordinal) && MayHideSensitiveName(name));

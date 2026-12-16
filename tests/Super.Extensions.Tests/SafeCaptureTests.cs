@@ -1056,6 +1056,19 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void Serialize_NeverReadsAMemberNamedLikeTheCutMarker()
+    {
+        var redaction = ValueRedaction.Default;
+        var held = new Counting<string>("x");
+        var named = new CutNamed();
+
+        Assert.Equal("{\"[truncated]\":\"[redacted]\"}", redaction.Serialize(new JsonObject { ["[truncated]"] = JsonValue.Create(held) }));
+        Assert.Equal("{\"[truncated]\":\"[redacted]\"}", redaction.Serialize(named));
+        Assert.Equal(0, held.Read);
+        Assert.Equal(0, named.Reads);
+    }
+
+    [Fact]
     public void Serialize_WithholdsAnObjectWithTwoMembersOfOneName_SoNoLabelLosesWhatItSaid()
     {
         var redaction = ValueRedaction.Default;
@@ -1639,6 +1652,21 @@ public sealed class SafeCaptureTests : IDisposable
     {
         Name,
         Header,
+    }
+
+    private sealed class CutNamed
+    {
+        internal int Reads;
+
+        [JsonPropertyName("[truncated]")]
+        public string Data
+        {
+            get
+            {
+                Reads++;
+                return "x";
+            }
+        }
     }
 
     private class NamedBase
