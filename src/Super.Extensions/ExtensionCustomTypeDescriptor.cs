@@ -47,7 +47,7 @@ internal sealed class ExtensionCustomTypeDescriptor : CustomTypeDescriptor
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                SuperRuntime.Log($"extension {ext.GetType().FullName} threw {ex.GetType().FullName} while listing its properties; they are not shown.", System.Diagnostics.TraceEventType.Warning);
+                SuperExtensions.LogFailureOnce(ext, nameof(IActivityExtension.Properties), ex, "its properties are not shown");
                 continue;
             }
 

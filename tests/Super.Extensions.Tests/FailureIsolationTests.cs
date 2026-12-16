@@ -1,7 +1,9 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.ComponentModel;
+using System.Reflection;
 using Super.Activities;
+using UiPath.Robot.Activities.Api;
 using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
 using TraceEventType = System.Diagnostics.TraceEventType;
@@ -318,6 +320,35 @@ public sealed class FailureIsolationTests : IDisposable
         var root = Workflow(messages: 2);
         Run(root, Participant(root));
         Assert.Equal(2, RecordedEvents("Closed"));
+    }
+
+    [Fact]
+    public void DesignTimeFailures_AreLoggedOncePerExtension()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        SuperRuntime.Host = host;
+        try
+        {
+            SuperExtensions.EnableDesignTime();
+            var foo = new[] { new ExtensionPropertyDefinition("Foo", typeof(int)) };
+            SuperExtensions.Register(new ThrowingExtension("BadCheck", FailAt.AppliesTo));
+            SuperExtensions.Register(new ThrowingExtension("BadProperties", FailAt.None, properties: foo) { ThrowOnProperties = true });
+
+            // The property grid and workflow validation read properties again and again.
+            for (int i = 0; i < 5; i++)
+            {
+                TypeDescriptor.GetProperties(new WriteMessage());
+            }
+
+            var messages = ((RecordingExecutorRuntime)(object)host).Messages;
+            Assert.Single(messages, m => m.Contains("in AppliesTo"));
+            Assert.Single(messages, m => m.Contains("in Properties"));
+            Assert.Equal(2, messages.Count);
+        }
+        finally
+        {
+            SuperRuntime.Host = null;
+        }
     }
 
     [Fact]

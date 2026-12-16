@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Runtime.CompilerServices;
 
 namespace Super.Extensions;
 
@@ -43,8 +44,9 @@ public static partial class SuperExtensions
         }
     }
 
-    // Extensions whose AppliesTo already threw here; each is logged once per process.
-    private static readonly HashSet<string> _appliesToFailuresLogged = new(StringComparer.Ordinal);
+    // Calls that already failed on the design-time and validation paths, per extension instance. Those
+    // paths run again on every property read, so each failure is logged once rather than every time.
+    private static readonly ConditionalWeakTable<IActivityExtension, HashSet<string>> _failuresLogged = new();
 
     /// <summary>
     /// Registered extensions that apply to the given activity. An extension whose
@@ -63,7 +65,7 @@ public static partial class SuperExtensions
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                LogAppliesToFailureOnce(ext, ex);
+                LogFailureOnce(ext, nameof(IActivityExtension.AppliesTo), ex, "it is skipped for that activity");
                 applies = false;
             }
 
@@ -74,19 +76,22 @@ public static partial class SuperExtensions
         }
     }
 
-    private static void LogAppliesToFailureOnce(IActivityExtension extension, Exception exception)
+    /// <summary>
+    /// Logs a failed call into an extension outside the dispatcher (property grid, workflow validation)
+    /// the first time it happens for that extension and call, and never again in this process.
+    /// </summary>
+    internal static void LogFailureOnce(IActivityExtension extension, string call, Exception exception, string consequence)
     {
-        string key = extension.GetType().AssemblyQualifiedName ?? extension.GetType().Name;
         lock (_gate)
         {
-            if (!_appliesToFailuresLogged.Add(key))
+            if (!_failuresLogged.GetOrCreateValue(extension).Add(call))
             {
                 return;
             }
         }
 
         SuperRuntime.Log(
-            $"extension {extension.GetType().FullName} threw {exception.GetType().FullName} in AppliesTo; it is skipped for that activity. Further AppliesTo failures of this extension are not logged.",
+            $"extension {extension.GetType().FullName} threw {exception.GetType().FullName} in {call}; {consequence}. Further {call} failures of this extension are not logged.",
             System.Diagnostics.TraceEventType.Warning);
     }
 }

@@ -1,6 +1,8 @@
 using System.Activities;
+using System.Reflection;
 using Super.Activities;
 using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
 using UiPath.Studio.Activities.Api.Settings;
 
 namespace Super.Extensions.Tests;
@@ -160,5 +162,27 @@ public sealed class StubSettingsService : IActivitiesSettingsService
     private sealed class Noop : IDisposable
     {
         public void Dispose() { }
+    }
+}
+
+/// <summary>
+/// Robot host stand-in that records what Super logs. Create it with
+/// <c>DispatchProxy.Create&lt;IExecutorRuntime, RecordingExecutorRuntime&gt;()</c>.
+/// </summary>
+public class RecordingExecutorRuntime : DispatchProxy
+{
+    public List<string> Messages { get; } = new();
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
+        {
+            Messages.Add(message.Message);
+        }
+
+        var returnType = targetMethod?.ReturnType;
+        return returnType is not null && returnType.IsValueType && returnType != typeof(void)
+            ? Activator.CreateInstance(returnType)
+            : null;
     }
 }
