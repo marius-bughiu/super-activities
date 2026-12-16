@@ -71,6 +71,15 @@ internal static class SuperAttacher
                     TraceEventType.Verbose);
             }
 
+            // The first Super Initialize in an instance applies the run's failure threshold to its dispatcher,
+            // however it was attached: the host built its own (UseSuperExtensions) before the run's settings were
+            // known, and AttachToCurrentWorkflow had only the process-wide ones. Self-hosted, the settings are the
+            // process-wide ones the dispatcher started with, so there is nothing to apply.
+            if (runtime is not null && record.FirstRunSettings())
+            {
+                record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
+            }
+
             // CoreWF reads a dispatcher's tracking profile once, so one attached without argument capture
             // can't start capturing later.
             if (capturing.Count > 0 && !record.Dispatcher.CapturesArguments && record.FirstCaptureWarning())

@@ -368,6 +368,35 @@ public sealed class FailureIsolationTests : IDisposable
     }
 
     [Fact]
+    public void LoweringTheThreshold_AfterFailuresWereLogged_StillEndsWithOneNotice()
+    {
+        // Super Initialize may lower the threshold once the run's settings are known, after failures were logged.
+        var tracker = new ExtensionFailureTracker(10, (message, _) => _warnings.Add(message));
+        var flaky = new ThrowingExtension("Flaky", FailAt.None);
+        const string call = nameof(IActivityExtension.OnBeforeExecute);
+        for (int n = 0; n < 3; n++)
+        {
+            tracker.RecordFailure(flaky, call, $"Message {n}", new InvalidOperationException("boom"));
+            tracker.RecordSuccess(flaky, call);
+            tracker.RecordDispatcherFailure("mapping", new InvalidOperationException("boom"));
+        }
+
+        tracker.Threshold = 2;
+        for (int n = 3; n < 5; n++)
+        {
+            tracker.RecordFailure(flaky, call, $"Message {n}", new InvalidOperationException("boom"));
+            tracker.RecordSuccess(flaky, call);
+            tracker.RecordDispatcherFailure("mapping", new InvalidOperationException("boom"));
+        }
+
+        // Three logged failures each, then one more saying the rest are only counted, then nothing.
+        Assert.Equal(8, _warnings.Count);
+        Assert.Single(_warnings, w => w.Contains("'Flaky'") && w.Contains("counted but not logged"));
+        Assert.Single(_warnings, w => w.Contains("dispatcher error") && w.Contains("counted but not logged"));
+        Assert.False(Assert.Single(tracker.Snapshot()).Disabled);
+    }
+
+    [Fact]
     public void ExtensionWhoseNameThrows_IsReportedByTypeName()
     {
         var tracker = new ExtensionFailureTracker(3, (message, _) => _warnings.Add(message));

@@ -21,6 +21,7 @@ internal sealed class ExtensionFailureTracker
     private readonly Dictionary<IActivityExtension, ExtensionState> _states = new(ReferenceEqualityComparer.Instance);
     private readonly Action<string, TraceEventType> _log;
     private int _dispatcherFailures;
+    private bool _dispatcherQuiet;
 
     // Lets the healthy path (no failure so far) skip the lock entirely.
     private volatile bool _anyFailures;
@@ -29,12 +30,22 @@ internal sealed class ExtensionFailureTracker
     /// <param name="log">Where warnings go; defaults to the Robot log through <see cref="SuperRuntime.Log"/>.</param>
     public ExtensionFailureTracker(int threshold = DefaultThreshold, Action<string, TraceEventType>? log = null)
     {
-        Threshold = threshold > 0 ? threshold : DefaultThreshold;
+        Threshold = threshold;
         _log = log ?? SuperRuntime.Log;
     }
 
-    /// <summary>Consecutive failures of one kind of call after which an extension is disabled for the rest of the run.</summary>
-    public int Threshold { get; }
+    /// <summary>
+    /// Consecutive failures of one kind of call after which an extension is disabled for the rest of the run.
+    /// Super Initialize may change it once the run's settings are known; a change applies to later failures
+    /// only, and never re-enables a disabled extension.
+    /// </summary>
+    public int Threshold
+    {
+        get => Volatile.Read(ref _threshold);
+        internal set => Volatile.Write(ref _threshold, value > 0 ? value : DefaultThreshold);
+    }
+
+    private int _threshold;
 
     /// <summary>Failures of the dispatcher itself (for example while mapping activities), outside any extension.</summary>
     public int DispatcherFailures
@@ -107,14 +118,16 @@ internal sealed class ExtensionFailureTracker
             int streak = state.Streaks.TryGetValue(call, out var previous) ? previous + 1 : 1;
             state.Streaks[call] = streak;
             bool fatal = ExceptionGuard.IsFatal(exception);
-            bool disableNow = !state.Disabled && (fatal || streak >= Threshold);
+            int threshold = Threshold; // read once: the run's settings may change it while records arrive
+            bool disableNow = !state.Disabled && (fatal || streak >= threshold);
 
-            if (state.LoggedFailures < Threshold)
+            if (!state.Quiet)
             {
                 state.LoggedFailures++;
                 warning = $"extension '{name}' threw {description} in {call} for activity '{activityName}'.";
-                if (state.LoggedFailures == Threshold && !disableNow)
+                if (state.LoggedFailures >= threshold && !disableNow)
                 {
+                    state.Quiet = true;
                     warning += " Further failures of this extension in this run are counted but not logged.";
                 }
             }
@@ -144,11 +157,12 @@ internal sealed class ExtensionFailureTracker
         lock (_gate)
         {
             _dispatcherFailures++;
-            if (_dispatcherFailures <= Threshold)
+            if (!_dispatcherQuiet)
             {
                 warning = $"dispatcher error in {stage}: {description}. The workflow continues.";
-                if (_dispatcherFailures == Threshold)
+                if (_dispatcherFailures >= Threshold)
                 {
+                    _dispatcherQuiet = true;
                     warning += " Further dispatcher errors in this run are counted but not logged.";
                 }
             }
@@ -226,6 +240,9 @@ internal sealed class ExtensionFailureTracker
         public int Failures { get; set; }
         public int LoggedFailures { get; set; }
         public bool Disabled { get; set; }
+
+        /// <summary>Whether the notice that further failures are only counted was given.</summary>
+        public bool Quiet { get; set; }
 
         /// <summary>Current failure streak per kind of call (AppliesTo, OnBeforeExecute, OnAfterExecute).</summary>
         public Dictionary<string, int> Streaks { get; } = new(StringComparer.Ordinal);

@@ -97,6 +97,7 @@ internal sealed class AttachRecord
 {
     private int _repeatSeen;
     private int _captureWarned;
+    private int _runSettingsApplied;
 
     public AttachRecord(ExtensionDispatchTrackingParticipant dispatcher, bool hostRegistered)
     {
@@ -115,4 +116,7 @@ internal sealed class AttachRecord
 
     /// <summary>True only the first time it is called, so a missing argument capture is reported once per run.</summary>
     public bool FirstCaptureWarning() => Interlocked.Exchange(ref _captureWarned, 1) == 0;
+
+    /// <summary>True only the first time it is called, so the run's settings are applied to the dispatcher once.</summary>
+    public bool FirstRunSettings() => Interlocked.Exchange(ref _runSettingsApplied, 1) == 0;
 }

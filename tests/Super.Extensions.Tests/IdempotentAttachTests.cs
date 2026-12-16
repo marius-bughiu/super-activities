@@ -33,6 +33,7 @@ public sealed class IdempotentAttachTests : IDisposable
     public void Dispose()
     {
         LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
+        ExtensionDiscovery.GetTypes = assembly => assembly.GetTypes();
         CollidingDisposableExtension.DisposeException = null;
         SuperExtensions.Clear();
         SuperRuntime.Host = null;
@@ -333,8 +334,7 @@ public sealed class IdempotentAttachTests : IDisposable
 
         Run(new Sequence { Activities = { new SuperInitialize(), load, new SuperInitialize(), Greeting(LateExtensionBase.Target), Greeting("Greet") } });
 
-        var late = Assert.Single(SuperExtensions.All.OfType<LateExtensionBase>());
-        Assert.Same(load.Type, late.GetType());
+        var late = Assert.Single(SuperExtensions.All.OfType<LateExtensionBase>(), e => e.GetType() == load.Type);
         Assert.Equal(new[] { "Executing", "Closed" }, late.States);
         Assert.Equal(1, Recorded("Greet", "Closed")); // still one dispatcher
     }
@@ -401,6 +401,206 @@ public sealed class IdempotentAttachTests : IDisposable
         var self = Assert.Single(SuperExtensions.All.OfType<SelfRegisteringExtension>());
         Assert.False(self.IsDisposed);
         Assert.DoesNotContain(Warnings, w => w.Contains(nameof(SelfRegisteringExtension)));
+    }
+
+    [Fact]
+    public void Discovery_WaitsForADiscoveryAlreadyRunning()
+    {
+        // A workflow that starts discovery while another is still scanning waits for it rather than racing it.
+        SuperRuntime.Host = _host;
+        var slow = LateExtensionBase.Emit("Slow")[0];
+        using var scanning = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        ExtensionDiscovery.GetTypes = assembly =>
+        {
+            if (assembly == slow.Assembly)
+            {
+                scanning.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+            return assembly.GetTypes();
+        };
+
+        var first = Task.Run(ExtensionDiscovery.RegisterDiscovered);
+        Assert.True(scanning.Wait(TimeSpan.FromSeconds(10)));
+        var second = Task.Run(ExtensionDiscovery.RegisterDiscovered);
+        bool secondDidNotWait = second.Wait(TimeSpan.FromMilliseconds(250));
+        release.Set();
+
+        Assert.True(Task.WaitAll(new[] { first, second }, TimeSpan.FromSeconds(10)));
+        Assert.False(secondDidNotWait);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == slow);
+    }
+
+    [Fact]
+    public void Discovery_AfterTheRegistryIsCleared_LoadsTypesThatWereMissingADependency()
+    {
+        // A package whose dependency is missing: GetTypes returns only some of its types.
+        SuperRuntime.Host = _host;
+        var types = LateExtensionBase.Emit("Loaded", "NeedsDependency");
+        var (loaded, needsDependency) = (types[0], types[1]);
+        int calls = 0;
+        ExtensionDiscovery.GetTypes = assembly =>
+        {
+            if (assembly != loaded.Assembly)
+            {
+                return assembly.GetTypes();
+            }
+            calls++;
+            // Shaped as the runtime throws it: null for each type that failed to load, with its exception.
+            return calls == 1
+                ? throw new ReflectionTypeLoadException(new Type?[] { loaded, null }, new Exception?[] { null, new FileNotFoundException("missing dependency") })
+                : assembly.GetTypes();
+        };
+
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Single(SuperExtensions.All, e => e.GetType() == loaded);
+        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == needsDependency);
+
+        // An extension package, as some of its types that did load are extensions: a warning.
+        string partial = $"could not load all types of {loaded.Assembly.GetName().Name} (System.IO.FileNotFoundException: missing dependency), so extensions among them are not registered.";
+        Assert.Single(Warnings, w => w.Contains(partial));
+
+        // A repeat in the same registry generation doesn't scan the assembly again (a loop stays cheap)...
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Equal(1, calls);
+
+        // ...and once the registry is cleared, its types are loaded again rather than taken from a partial cache.
+        SuperExtensions.Clear();
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Equal(2, calls);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == needsDependency);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == loaded);
+
+        // Now complete, the list is cached: another Clear doesn't load the types a third time.
+        SuperExtensions.Clear();
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Equal(2, calls);
+        Assert.Single(Warnings, w => w.Contains(partial));
+    }
+
+    [Fact]
+    public void Discovery_ContainsAnAssemblyItCannotRead_ButRethrowsAFatalFailure()
+    {
+        SuperRuntime.Host = _host;
+        var unreadable = LateExtensionBase.Emit("Unreadable")[0];
+        var after = LateExtensionBase.Emit("After")[0]; // loaded later, so scanned after the unreadable one
+        ExtensionDiscovery.GetTypes = assembly => assembly == unreadable.Assembly
+            ? throw new NotSupportedException("test: unreadable")
+            : assembly.GetTypes();
+
+        ExtensionDiscovery.RegisterDiscovered();
+
+        // Discovery goes on past it, and says what it skipped: verbosely, as nothing marks it as an extension package.
+        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
+        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
+        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == unreadable);
+        string skipped = $"could not load all types of {unreadable.Assembly.GetName().Name} (System.NotSupportedException: test: unreadable)";
+        Assert.Single(Verbose, m => m.Contains(skipped));
+        Assert.DoesNotContain(Warnings, w => w.Contains(skipped));
+
+        SuperExtensions.Clear();
+        ExtensionDiscovery.GetTypes = assembly => assembly == unreadable.Assembly
+            ? throw new OutOfMemoryException("test: out of memory")
+            : assembly.GetTypes();
+        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
+    }
+
+    [Fact]
+    public void Discovery_FindsTheParameterlessConstructor_WhenAnOverloadNeedsAMissingAssembly()
+    {
+        // Type.GetConstructor reads every constructor's signature, so one overload taking a type from a missing
+        // assembly made discovery throw: Super Initialize failed and the assemblies after it were skipped.
+        SuperRuntime.Host = _host;
+        var types = LateExtensionBase.Emit("WithOverload", "Uninspectable");
+        var (withOverload, uninspectable) = (types[0], types[1]);
+        var after = LateExtensionBase.Emit("After")[0];
+        int calls = 0;
+        ExtensionDiscovery.GetTypes = assembly =>
+        {
+            if (assembly != withOverload.Assembly)
+            {
+                return assembly.GetTypes();
+            }
+            calls++;
+            return new Type?[] { new NeedsMissingAssembly(withOverload, overloadOnly: true), new NeedsMissingAssembly(uninspectable, overloadOnly: false) };
+        };
+
+        ExtensionDiscovery.RegisterDiscovered();
+
+        Assert.Single(SuperExtensions.All, e => e.GetType() == withOverload);
+        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == uninspectable);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
+        Assert.Single(Warnings, w => w.Contains($"could not load all types of {withOverload.Assembly.GetName().Name} (System.IO.FileNotFoundException:"));
+
+        // The type that couldn't be inspected is looked at again once the registry is cleared.
+        SuperExtensions.Clear();
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void UseSuperExtensions_TakesThisRunsFailureThreshold_AfterAnEarlierAttach()
+    {
+        // AttachToCurrentWorkflow had only the process-wide settings; the Super Initialize after it applies the run's.
+        Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
+        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        SuperExtensions.Register(bad);
+        var root = new Sequence { Activities = { new AttachOnce(), new SuperInitialize() } };
+        for (int n = 0; n < 6; n++)
+        {
+            root.Activities.Add(Greeting($"Message {n}"));
+        }
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        invoker.Extensions.Add(_host);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(2, bad.Calls);
+    }
+
+    [Fact]
+    public void UseSuperExtensions_RunWithoutSettings_UsesTheDefaultThreshold_NotAnEarlierRunsSettings()
+    {
+        // An earlier run left its settings (threshold 2) process-wide, where the host's dispatcher read them; this
+        // run has none, so from Super Initialize on the default applies, as for a dispatcher Super attaches.
+        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
+        Host.Settings = null;
+        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        SuperExtensions.Register(bad);
+        var root = new Sequence { Activities = { new SuperInitialize() } };
+        for (int n = 0; n < 12; n++)
+        {
+            root.Activities.Add(Greeting($"Message {n}"));
+        }
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        invoker.Extensions.Add(_host);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(ExtensionFailureTracker.DefaultThreshold, bad.Calls);
+    }
+
+    [Fact]
+    public void UseSuperExtensions_TakesThisRunsFailureThreshold()
+    {
+        // The host builds its dispatcher before the run's settings are known; the process-wide settings say
+        // nothing (default 10), this run's say 2.
+        Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
+        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        SuperExtensions.Register(bad);
+        var root = new Sequence { Activities = { new SuperInitialize() } };
+        for (int n = 0; n < 6; n++)
+        {
+            root.Activities.Add(Greeting($"Message {n}"));
+        }
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        invoker.Extensions.Add(_host);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(2, bad.Calls);
+        Assert.Single(Warnings, w => w.Contains("'Bad' failed in") && w.Contains("2 times in a row") && w.Contains("disabled for the rest of this run"));
     }
 
     [Fact]
@@ -651,9 +851,25 @@ public abstract class LateExtensionBase : IActivityExtension
 {
     public const string Target = "Late target";
 
+    /// <summary>Emits a new assembly with one concrete extension type per name.</summary>
+    public static Type[] Emit(params string[] typeNames)
+    {
+        var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("Super.Extensions.Tests.Late" + Guid.NewGuid().ToString("N")),
+            System.Reflection.Emit.AssemblyBuilderAccess.Run);
+        var module = assembly.DefineDynamicModule("Late");
+        return typeNames.Select(name =>
+        {
+            var type = module.DefineType(name, TypeAttributes.Public | TypeAttributes.Sealed, typeof(LateExtensionBase));
+            type.DefineDefaultConstructor(MethodAttributes.Public);
+            return type.CreateType()!;
+        }).ToArray();
+    }
+
     public List<string> States { get; } = new();
 
-    public string Name => "Late";
+    /// <summary>Unique per emitted type, so emitted types never collide with each other.</summary>
+    public string Name => $"Late {GetType().Assembly.GetName().Name}.{GetType().Name}";
 
     public Type DeclaringType => GetType();
 
@@ -668,20 +884,70 @@ public abstract class LateExtensionBase : IActivityExtension
     public void OnAfterExecute(ExtensionExecutionContext context) => States.Add(context.State);
 }
 
+/// <summary>
+/// Stands in for a loaded extension type whose constructors take a type from an assembly that can't be loaded:
+/// reading such a constructor's signature throws, as it does at run time. With <c>overloadOnly</c>, only a
+/// second overload does, and the parameterless constructor is fine.
+/// </summary>
+public sealed class NeedsMissingAssembly : TypeDelegator
+{
+    private readonly bool _overloadOnly;
+
+    public NeedsMissingAssembly(Type type, bool overloadOnly)
+        : base(type) => _overloadOnly = overloadOnly;
+
+    public override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr)
+        => _overloadOnly
+            ? base.GetConstructors(bindingAttr).Prepend(new OverloadTakingAMissingType(this)).ToArray()
+            : throw MissingAssemblyError();
+
+    // Type.GetConstructor(Type[]) reads every constructor's signature, so it fails either way.
+    protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
+        => throw MissingAssemblyError();
+
+    private static FileNotFoundException MissingAssemblyError()
+        => new("Could not load file or assembly 'Missing.Dependency, Version=1.0.0.0'. The system cannot find the file specified.", "Missing.Dependency");
+
+    private sealed class OverloadTakingAMissingType : ConstructorInfo
+    {
+        private readonly Type _declaringType;
+
+        public OverloadTakingAMissingType(Type declaringType) => _declaringType = declaringType;
+
+        public override MethodAttributes Attributes => MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+
+        public override RuntimeMethodHandle MethodHandle => throw new NotSupportedException();
+
+        public override Type DeclaringType => _declaringType;
+
+        public override string Name => ConstructorName;
+
+        public override Type ReflectedType => _declaringType;
+
+        public override object[] GetCustomAttributes(bool inherit) => Array.Empty<object>();
+
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => Array.Empty<object>();
+
+        public override bool IsDefined(Type attributeType, bool inherit) => false;
+
+        public override MethodImplAttributes GetMethodImplementationFlags() => MethodImplAttributes.IL;
+
+        public override ParameterInfo[] GetParameters() => throw MissingAssemblyError();
+
+        public override object Invoke(BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
+            => throw new NotSupportedException();
+
+        public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
+            => throw new NotSupportedException();
+    }
+}
+
 /// <summary>Emits a new assembly with a concrete <see cref="LateExtensionBase"/>, as a package loading mid-run would.</summary>
 public sealed class LoadLateExtensionAssembly : CodeActivity
 {
     public Type? Type { get; private set; }
 
-    protected override void Execute(CodeActivityContext context)
-    {
-        var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
-            new AssemblyName("Super.Extensions.Tests.Late" + Guid.NewGuid().ToString("N")),
-            System.Reflection.Emit.AssemblyBuilderAccess.Run);
-        var type = assembly.DefineDynamicModule("Late").DefineType("LateExtension", TypeAttributes.Public | TypeAttributes.Sealed, typeof(LateExtensionBase));
-        type.DefineDefaultConstructor(MethodAttributes.Public);
-        Type = type.CreateType();
-    }
+    protected override void Execute(CodeActivityContext context) => Type = LateExtensionBase.Emit("LateExtension")[0];
 }
 
 /// <summary>Runs a workflow as its own CoreWF instance, passing this run's Robot runtime on.</summary>

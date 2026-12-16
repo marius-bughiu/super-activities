@@ -19,6 +19,9 @@ internal static class ExtensionDiscovery
     private static readonly ConditionalWeakTable<Assembly, StrongBox<int>> _scannedInGeneration = new();
     private static readonly ConditionalWeakTable<Assembly, Type[]> _extensionTypes = new();
 
+    /// <summary>Loads an assembly's types; tests replace it to simulate a missing dependency.</summary>
+    internal static Func<Assembly, Type?[]> GetTypes { get; set; } = assembly => assembly.GetTypes();
+
     /// <summary>
     /// Registers one instance of every installed extension type that isn't registered yet, from the
     /// assemblies not scanned since the registry was last cleared. A type that is registered already is not
@@ -154,33 +157,110 @@ internal static class ExtensionDiscovery
         }
     }
 
-    /// <summary>The creatable extension types of an assembly, computed once per assembly.</summary>
-    private static Type[] ExtensionTypes(Assembly assembly) => _extensionTypes.GetValue(assembly, a => EnumerateExtensionTypes(a).ToArray());
-
-    private static IEnumerable<Type> EnumerateExtensionTypes(Assembly assembly)
+    /// <summary>
+    /// The creatable extension types of an assembly. A complete list is computed once per assembly. When some
+    /// of its types can't be loaded or inspected (a missing dependency), the partial list is not cached, so the
+    /// next scan of the assembly, after the registry is cleared, looks at its types again; the gap is logged.
+    /// </summary>
+    private static Type[] ExtensionTypes(Assembly assembly)
     {
+        if (_extensionTypes.TryGetValue(assembly, out var cached))
+        {
+            return cached;
+        }
+
         Type?[] types;
+        Exception? failure = null;
         try
         {
-            types = assembly.GetTypes();
+            types = GetTypes(assembly);
         }
         catch (ReflectionTypeLoadException ex)
         {
-            types = ex.Types;
+            types = ex.Types ?? Array.Empty<Type>();
+            failure = ex.LoaderExceptions?.FirstOrDefault(e => e is not null) ?? ex;
         }
-        catch
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            yield break;
+            types = Array.Empty<Type>();
+            failure = ex;
         }
 
+        var extensionTypes = new List<Type>();
         foreach (var type in types)
         {
-            if (type is { IsAbstract: false, IsInterface: false }
-                && typeof(IActivityExtension).IsAssignableFrom(type)
-                && type.GetConstructor(Type.EmptyTypes) is not null)
+            if (type is null)
             {
-                yield return type;
+                continue; // one that couldn't be loaded; the ReflectionTypeLoadException said why
             }
+
+            try
+            {
+                if (!type.IsAbstract
+                    && !type.IsInterface
+                    && typeof(IActivityExtension).IsAssignableFrom(type)
+                    && HasParameterlessConstructor(type))
+                {
+                    extensionTypes.Add(type);
+                }
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                // A type that can't be inspected must not keep the others from registering.
+                failure ??= ex;
+            }
+        }
+
+        if (failure is null)
+        {
+            _extensionTypes.AddOrUpdate(assembly, extensionTypes.ToArray());
+        }
+        else
+        {
+            // An extension package gets a warning; other assemblies with optional dependencies only a
+            // verbose line, so they don't fill the Robot log.
+            bool extensionPackage = extensionTypes.Count > 0 || ReferencesSuperExtensions(assembly);
+            SuperRuntime.Log(
+                $"could not load all types of {assembly.GetName().Name} ({failure.GetType().FullName}: {ExceptionGuard.SafeMessage(failure)}), so extensions among them are not registered.",
+                extensionPackage ? System.Diagnostics.TraceEventType.Warning : System.Diagnostics.TraceEventType.Verbose);
+        }
+        return extensionTypes.ToArray();
+    }
+
+    /// <summary>
+    /// Whether the type has a public parameterless constructor. Each constructor is checked on its own:
+    /// <see cref="Type.GetConstructor(Type[])"/> reads every constructor's signature, so an overload that takes
+    /// a type from a missing assembly would hide a parameterless constructor that works.
+    /// </summary>
+    private static bool HasParameterlessConstructor(Type type)
+    {
+        foreach (var constructor in type.GetConstructors())
+        {
+            try
+            {
+                if (constructor.GetParameters().Length == 0)
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                // This overload takes a type that can't be loaded, so it isn't the parameterless one.
+            }
+        }
+        return false;
+    }
+
+    private static bool ReferencesSuperExtensions(Assembly assembly)
+    {
+        try
+        {
+            string? self = typeof(IActivityExtension).Assembly.GetName().Name;
+            return assembly.GetReferencedAssemblies().Any(r => string.Equals(r.Name, self, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return false;
         }
     }
 
