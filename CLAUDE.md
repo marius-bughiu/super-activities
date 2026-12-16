@@ -55,7 +55,8 @@ pass), then packs and publishes **only** the tagged package.
 - **`.github/workflows/ci.yml`** — runs on push/PR to `main`. Restores, builds (`Release`), runs all
   tests, uploads test results. Runs on `windows-latest` (these are UiPath/Studio-targeted packages).
   A second job, `lint-workflows` (Ubuntu), runs [actionlint] and fails if a `run:` block expands a `${{ }}`
-  expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA.
+  expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
+  workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
 - **`.github/workflows/release.yml`** — triggered by the package tags above. Three jobs:
   1. `build` — validates the tag and resolves the package before anything else runs, builds + tests the

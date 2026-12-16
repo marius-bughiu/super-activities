@@ -81,17 +81,59 @@ jobs:
       - name: No expressions in run blocks, every action pinned
         run: |
           set -euo pipefail
-          status=0
-          for workflow in .github/workflows/*.yml; do
-            if yq '.jobs[].steps[] | select(has("run")) | .run' "$workflow" | grep -nE '\$[{][{]'; then
-              echo "::error file=$workflow::A run block expands an expression. Pass the value through env: and quote it."
-              status=1
-            fi
-            while IFS= read -r ref; do
-              if [[ ! "$ref" =~ @[0-9a-f]{40}$ ]]; then
-                echo "::error file=$workflow::$ref is not pinned to a full commit SHA."
-                status=1
+          shopt -s nullglob inherit_errexit
+          # Prints an ::error line for each problem in the given workflow or action files.
+          check() {
+            local file runs uses ref
+            for file in "$@"; do
+              # Every string-valued run:, wherever it is (defaults.run is a map, not a script).
+              runs="$(yq '.. | select(tag == "!!map") | select(has("run")) | .run | select(tag == "!!str")' "$file")"
+              if grep -qE '\$[{][{]' <<< "$runs"; then
+                echo "::error file=$file::A run block expands an expression. Pass the value through env: and quote it."
               fi
-            done < <(yq '.jobs[].steps[] | select(has("uses")) | .uses' "$workflow")
-          done
-          exit "$status"
+              # Every uses:, in steps and in jobs that call a reusable workflow. Local ones (./...) carry no ref.
+              uses="$(yq '.. | select(tag == "!!map") | select(has("uses")) | .uses' "$file")"
+              while IFS= read -r ref; do
+                case "$ref" in
+                  '' | ./*) ;;
+                  *) [[ "$ref" =~ @[0-9a-f]{40}$ ]] || echo "::error file=$file::$ref is not pinned to a full commit SHA." ;;
+                esac
+              done <<< "$uses"
+            done
+          }
+
+          # The check must catch each kind of problem, or a query that matched nothing would pass every file.
+          open='$''{{'
+          fixture="$RUNNER_TEMP/fixture.yaml"
+          {
+            echo 'on: push'
+            echo 'defaults: { run: { shell: bash } }'
+            echo 'jobs:'
+            echo '  call:'
+            echo '    uses: octo/repo/.github/workflows/w.yml@v1'
+            echo '  build:'
+            echo '    runs-on: ubuntu-latest'
+            echo '    steps:'
+            echo '      - uses: actions/checkout@v4'
+            echo '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
+            echo '      - uses: ./local-action'
+            echo "      - run: echo $open github.ref }}"
+          } > "$fixture"
+          found="$(check "$fixture" | grep -c '^::error' || true)"
+          if [ "$found" -ne 3 ]; then
+            echo "::error::The check found $found of the 3 problems in its self-test fixture."
+            exit 1
+          fi
+
+          # GitHub runs .yml and .yaml workflows; composite actions run steps too.
+          files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No workflow files found."
+            exit 1
+          fi
+          report="$(check "${files[@]}")"
+          if [ -n "$report" ]; then
+            echo "$report"
+            exit 1
+          fi
+          echo "Checked ${#files[@]} file(s): no expression in a run block, every uses: pinned."
