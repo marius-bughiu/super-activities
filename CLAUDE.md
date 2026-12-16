@@ -44,7 +44,8 @@ git push origin M.Super.Activities-v1.2.0
 | `M.Super.Extensions-v1.1.0` | `M.Super.Extensions` 1.1.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 
-Prerelease tags work too, e.g. `M.Super.Extensions-v1.1.0-rc.1`.
+Prerelease tags work too, e.g. `M.Super.Extensions-v1.1.0-rc.1`. Any other shape (a missing patch number, a leading
+zero, build metadata, an unknown package) fails the release's first step, before anything is checked out.
 
 The tag prefix selects the package; the `release.yml` workflow builds the whole solution (tests must
 pass), then packs and publishes **only** the tagged package.
@@ -53,13 +54,19 @@ pass), then packs and publishes **only** the tagged package.
 
 - **`.github/workflows/ci.yml`** — runs on push/PR to `main`. Restores, builds (`Release`), runs all
   tests, uploads test results. Runs on `windows-latest` (these are UiPath/Studio-targeted packages).
+  A second job, `lint-workflows` (Ubuntu), runs [actionlint] and fails if a `run:` block expands a `${{ }}`
+  expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA.
+  `.github/dependabot.yml` keeps those pins (and their version comments) current.
 - **`.github/workflows/release.yml`** — triggered by the package tags above. Three jobs:
-  1. `build` — resolves the package from the tag, builds + tests the solution, packs only the tagged
-     project, and verifies the packed version equals the tag.
-  2. `publish` — pushes to NuGet.org via **trusted publishing** (`NuGet/login@v1`, OIDC; no API key
-     secret). Gated on a real tag push.
+  1. `build` — validates the tag and resolves the package before anything else runs, builds + tests the
+     solution, packs only the tagged project, and verifies the packed version equals the tag.
+  2. `publish` — pushes to NuGet.org via **trusted publishing** (`NuGet/login`, OIDC; no API key
+     secret; the nuget.org profile name comes from the `NUGET_USER` secret). Gated on a real tag push.
   3. `github-release` — creates a GitHub release for the tag with auto-generated notes and attaches the
      `.nupkg`.
+
+Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publish` (`id-token: write`) and
+`github-release` (`contents: write`) get more.
 
 `release.yml` also supports **`workflow_dispatch`** as a *dry run*: pick a package, and it builds + packs
 and uploads the `.nupkg` as a workflow artifact **without publishing** (the publish/release jobs only run
@@ -103,6 +110,15 @@ dotnet nuget add source <repo>\artifacts -n super-local   # one-time, to consume
 2. **NuGet.org** → account → Trusted Publishing → add a policy for **each** of the three package IDs:
    - Owner `marius-bughiu`, repository `super-activities`, workflow `release.yml`,
      environment `nuget-publish`, user `marius.bughiu`.
+3. **GitHub** → repo Settings → Secrets and variables → Actions → add a repository secret **`NUGET_USER`**
+   holding that nuget.org profile name. Without it, `publish` stops with a message saying so.
+
+Recommended, so that a pushed tag alone can't publish:
+
+- On the `nuget-publish` environment, add yourself as a required reviewer and limit deployments to the tags
+  `M.Super.*-v*`.
+- A tag ruleset on `M.Super.*-v*` that restricts creating, updating and deleting those tags.
+- Settings → Actions → General → require actions to be pinned to a full-length commit SHA.
 
 ## Build / test cheatsheet
 
@@ -113,3 +129,4 @@ dotnet test  -c Release      # run all tests
 ```
 
 [MinVer]: https://github.com/adamralph/minver
+[actionlint]: https://github.com/rhysd/actionlint
