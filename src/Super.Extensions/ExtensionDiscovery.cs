@@ -16,21 +16,58 @@ internal static class ExtensionDiscovery
     {
         EnsureCandidateAssembliesLoaded();
 
-        var existing = SuperExtensions.All.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
-
-        foreach (var type in EnumerateExtensionTypes())
+        var existing = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var registered in SuperExtensions.All)
         {
             try
             {
-                if (Activator.CreateInstance(type) is IActivityExtension extension && existing.Add(extension.Name))
+                existing.Add(registered.Name);
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                SuperExtensions.LogFailureOnce(registered, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
+            }
+        }
+
+        foreach (var type in EnumerateExtensionTypes())
+        {
+            // One broken extension (constructor or Name) must not keep the others from registering.
+            if (TryCreate(type) is not IActivityExtension extension)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (existing.Add(extension.Name))
                 {
                     SuperExtensions.Register(extension);
                 }
             }
             catch (Exception ex)
             {
-                SuperRuntime.Log($"failed to create extension {type.FullName}: {ex.Message}", System.Diagnostics.TraceEventType.Warning);
+                ExceptionGuard.ThrowIfFatal(ex);
+                SuperRuntime.Log($"failed to register extension {type.FullName}: {ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
             }
+        }
+    }
+
+    /// <summary>
+    /// Creates an instance of the type, or logs why it can't and returns null. Reflection wraps the
+    /// exceptions of an instance or static constructor; a fatal one propagates as itself.
+    /// </summary>
+    internal static object? TryCreate(Type type)
+    {
+        try
+        {
+            return Activator.CreateInstance(type);
+        }
+        catch (Exception ex)
+        {
+            ExceptionGuard.ThrowIfFatal(ex);
+            var cause = ExceptionGuard.Unwrap(ex);
+            SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", System.Diagnostics.TraceEventType.Warning);
+            return null;
         }
     }
 

@@ -408,15 +408,19 @@ public sealed class FailureIsolationTests : IDisposable
     }
 
     [Fact]
-    public void DesignRegistration_AddsFailureThresholdSetting()
+    public void DesignRegistration_AddsSuperExtensionsSettings()
     {
         var settings = new StubSettingsService();
 
         SuperExtensionsDesignRegistration.Register(settings);
 
         Assert.Equal(SuperExtensionsSettingKeys.Category, Assert.Single(settings.Categories).Key);
-        var threshold = Assert.IsType<SingleValueEditorDescription<int>>(Assert.Single(settings.Settings));
+        var threshold = Assert.Single(settings.Settings.OfType<SingleValueEditorDescription<int>>());
         Assert.Equal(SuperExtensionsSettingKeys.FailureThreshold, threshold.Key);
         Assert.Equal(ExtensionFailureTracker.DefaultThreshold, threshold.DefaultValue);
+        var failJob = Assert.Single(settings.Settings.OfType<SingleValueEditorDescription<bool>>());
+        Assert.Equal(SuperExtensionsSettingKeys.FailJobOnAttachFailure, failJob.Key);
+        Assert.False(failJob.DefaultValue);
+        Assert.Equal(2, settings.Settings.Count);
     }
 }

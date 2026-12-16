@@ -15,13 +15,30 @@ public static partial class SuperExtensions
     public static void Register(IActivityExtension extension)
     {
         ArgumentNullException.ThrowIfNull(extension);
+        string name = extension.Name;
         lock (_gate)
         {
-            if (_extensions.Any(e => e.Name == extension.Name))
+            // An extension already registered whose Name now throws must not block registering others.
+            if (_extensions.Any(e => TryGetName(e, out var existing) && existing == name))
             {
-                throw new InvalidOperationException($"An extension named '{extension.Name}' is already registered.");
+                throw new InvalidOperationException($"An extension named '{name}' is already registered.");
             }
             _extensions.Add(extension);
+        }
+    }
+
+    /// <summary>Reads an extension's name; false when the getter throws.</summary>
+    internal static bool TryGetName(IActivityExtension extension, out string? name)
+    {
+        try
+        {
+            name = extension.Name;
+            return true;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            name = null;
+            return false;
         }
     }
 

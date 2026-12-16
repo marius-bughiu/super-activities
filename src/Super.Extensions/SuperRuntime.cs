@@ -17,12 +17,30 @@ public static class SuperRuntime
     /// <summary>The Robot executor runtime (host-provided), used for diagnostics logging.</summary>
     public static IExecutorRuntime? Host { get; set; }
 
+    /// <summary>
+    /// Outcome of the last Super Initialize in this process: Attached, or Failed with the step, member and
+    /// reason. Null until Super Initialize has run. With several workflows in one process, use
+    /// <see cref="GetAttachStatus(Guid)"/> for a specific run.
+    /// </summary>
+    public static SuperAttachStatus? AttachStatus { get; internal set; }
+
+    /// <summary>
+    /// Outcome of Super Initialize in the given workflow run (an extension sees the id as
+    /// <see cref="ExtensionExecutionContext.WorkflowInstanceId"/>). Null when Super Initialize has not run in
+    /// it. The most recent runs in this process are kept.
+    /// </summary>
+    public static SuperAttachStatus? GetAttachStatus(Guid workflowInstanceId) => AttachStatusStore.Get(workflowInstanceId);
+
     /// <summary>Writes a diagnostic line to the Robot/Studio log (visible in Output / Orchestrator).</summary>
     public static void Log(string message, TraceEventType level = TraceEventType.Information)
+        => LogTo(Host, message, level);
+
+    /// <summary>Writes a diagnostic line through a specific run's runtime, such as the one Super Initialize bound.</summary>
+    internal static void LogTo(IExecutorRuntime? runtime, string message, TraceEventType level = TraceEventType.Information)
     {
         try
         {
-            Host?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
+            runtime?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
         }
         catch
         {
