@@ -10,10 +10,11 @@ namespace Super.Extensions;
 /// <see cref="Activity"/> using a tree map built from <see cref="WorkflowInspectionServices"/>.
 /// </summary>
 /// <remarks>
-/// CoreWF aborts the workflow instance when an exception escapes <see cref="Track"/>, and a Try Catch in
-/// the workflow cannot handle that abort. So no non-fatal exception may leave this class: every call
-/// into an extension is guarded on its own, failures are counted per extension in
-/// <see cref="Failures"/>, and an extension that keeps failing is disabled for the rest of the run.
+/// No exception may leave <see cref="Track"/>. CoreWF aborts the workflow instance when an ordinary
+/// exception escapes it (a Try Catch in the workflow cannot handle that abort), and hangs the run when
+/// a fatal one does (see <see cref="ExceptionGuard"/>). So every call into an extension is guarded on its
+/// own, failures are counted per extension in <see cref="Failures"/>, and an extension that keeps
+/// failing, or throws a fatal exception, is disabled for the rest of the run.
 /// </remarks>
 internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 {
@@ -60,10 +61,17 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         {
             Dispatch(record);
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex)
         {
             // Last line of defence: the per-call guards below should already have contained it.
-            Failures.RecordDispatcherFailure(nameof(Track), ex);
+            try
+            {
+                Failures.RecordDispatcherFailure(nameof(Track), ex);
+            }
+            catch
+            {
+                // Reporting must not turn a contained failure into an abort or a hang.
+            }
         }
     }
 
@@ -93,7 +101,9 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
             string callback = nameof(IActivityExtension.AppliesTo);
             try
             {
-                if (!ext.AppliesTo(activity))
+                bool applies = ext.AppliesTo(activity);
+                Failures.RecordSuccess(ext, callback);
+                if (!applies)
                 {
                     continue;
                 }
@@ -111,9 +121,9 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
                     ext.OnAfterExecute(ctx);
                 }
 
-                Failures.RecordSuccess(ext);
+                Failures.RecordSuccess(ext, callback);
             }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            catch (Exception ex)
             {
                 Failures.RecordFailure(ext, callback, asr.Activity.Name, ex);
             }
@@ -136,7 +146,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
             }
             return dict;
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex)
         {
             Failures.RecordDispatcherFailure("argument capture", ex);
             return EmptyArguments;
@@ -179,7 +189,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         {
             children = _getChildren(activity).ToList();
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex)
         {
             // Skip this subtree only: activities mapped elsewhere still dispatch, and the map is built
             // once, so the failure is not repeated on every record.

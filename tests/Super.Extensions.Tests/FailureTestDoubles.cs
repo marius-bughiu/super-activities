@@ -16,37 +16,55 @@ public enum FailAt
 }
 
 /// <summary>
-/// Applies to <see cref="WriteMessage"/> and throws from the chosen calls. It has no parameterless
-/// constructor, so extension discovery never picks it up in other tests.
+/// Applies to <see cref="WriteMessage"/> (unless told otherwise) and throws from the chosen calls. It
+/// has no parameterless constructor, so extension discovery never picks it up in other tests.
 /// </summary>
 public sealed class ThrowingExtension : IActivityExtension
 {
     private readonly FailAt _failAt;
     private readonly Func<int, bool> _shouldFail;
+    private readonly Func<Activity, bool> _appliesTo;
+    private readonly Func<string, Exception> _createException;
+    private readonly string _name;
+    private readonly IReadOnlyList<ExtensionPropertyDefinition> _properties;
     private int _calls;
 
-    public ThrowingExtension(string name, FailAt failAt, Func<int, bool>? shouldFail = null)
+    public ThrowingExtension(
+        string name,
+        FailAt failAt,
+        Func<int, bool>? shouldFail = null,
+        Func<Activity, bool>? appliesTo = null,
+        Func<string, Exception>? createException = null,
+        IReadOnlyList<ExtensionPropertyDefinition>? properties = null)
     {
-        Name = name;
+        _name = name;
         _failAt = failAt;
         _shouldFail = shouldFail ?? (_ => true);
+        _appliesTo = appliesTo ?? (activity => activity is WriteMessage);
+        _createException = createException ?? (message => new InvalidOperationException(message));
+        _properties = properties ?? Array.Empty<ExtensionPropertyDefinition>();
     }
 
     /// <summary>Calls made to the failing callbacks (whether or not they threw).</summary>
     public int Calls => _calls;
 
-    public string Name { get; }
+    /// <summary>Make the Name, Properties or DeclaringType getters throw.</summary>
+    public bool ThrowOnName { get; init; }
+    public bool ThrowOnProperties { get; init; }
+    public bool ThrowOnDeclaringType { get; init; }
 
-    public Type DeclaringType => typeof(ThrowingExtension);
+    public string Name => ThrowOnName ? throw new InvalidOperationException("Name unavailable") : _name;
+
+    public Type DeclaringType => ThrowOnDeclaringType ? throw new InvalidOperationException("DeclaringType unavailable") : typeof(ThrowingExtension);
 
     public string XmlNamespace => "clr-namespace:Super.Extensions.Tests;assembly=Super.Extensions.Tests";
 
-    public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = Array.Empty<ExtensionPropertyDefinition>();
+    public IReadOnlyList<ExtensionPropertyDefinition> Properties => ThrowOnProperties ? throw new InvalidOperationException("Properties unavailable") : _properties;
 
     public bool AppliesTo(Activity activity)
     {
         MaybeFail(FailAt.AppliesTo);
-        return activity is WriteMessage;
+        return _appliesTo(activity);
     }
 
     public void OnBeforeExecute(ExtensionExecutionContext context) => MaybeFail(FailAt.OnBeforeExecute);
@@ -63,9 +81,15 @@ public sealed class ThrowingExtension : IActivityExtension
         var call = Interlocked.Increment(ref _calls);
         if (_shouldFail(call))
         {
-            throw new InvalidOperationException($"{Name} failed in {stage} (call {call}).");
+            throw _createException($"{_name} failed in {stage} (call {call}).");
         }
     }
+}
+
+/// <summary>An exception whose <see cref="Exception.Message"/> getter throws.</summary>
+public sealed class HostileException : Exception
+{
+    public override string Message => throw new HostileException();
 }
 
 /// <summary>Discoverable extension whose constructor always throws; discovery must skip it.</summary>

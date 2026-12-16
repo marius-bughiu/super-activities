@@ -46,7 +46,7 @@ Each activity shows up with `ActivityName`, `State`, `WorkflowInstanceId`, and (
 
 `Super Initialize` runs first and wires up the whole execution, so every activity after it — at any depth, including non-isolated invoked workflows — reports through the framework. It's a single, in-process step that works the same in attended, unattended, and cloud runs.
 
-Extensions can't stop your workflow. If an extension throws, Super logs a warning (extension, callback and exception type) and the workflow carries on; other extensions keep receiving events. An extension that fails 10 times in a row is disabled for the rest of the run, with one warning saying so. Change that limit in **Project Settings → Super Extensions → Extension failure threshold**.
+Extensions can't stop a running workflow. If an extension throws while the workflow runs, Super logs a warning (extension, callback and exception type) and the workflow carries on; other extensions keep receiving events. An extension whose `AppliesTo` check or one of whose callbacks fails 10 times in a row is disabled for the rest of the run, with one warning saying so. Change that limit in **Project Settings → Super Extensions → Extension failure threshold**.
 
 ## Building from source
 

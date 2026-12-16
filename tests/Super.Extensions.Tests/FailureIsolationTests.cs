@@ -1,9 +1,10 @@
 using System.Activities;
 using System.Activities.Statements;
-using TraceEventType = System.Diagnostics.TraceEventType;
+using System.ComponentModel;
 using Super.Activities;
 using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
+using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions.Tests;
 
@@ -19,9 +20,14 @@ public sealed class FailureIsolationTests : IDisposable
     public FailureIsolationTests()
     {
         SuperExtensions.Clear();
+        SuperRuntime.ProjectSettings = null;
     }
 
-    public void Dispose() => SuperExtensions.Clear();
+    public void Dispose()
+    {
+        SuperExtensions.Clear();
+        SuperRuntime.ProjectSettings = null;
+    }
 
     private static Sequence Workflow(int messages, bool withSuperInitialize = false)
     {
@@ -40,15 +46,16 @@ public sealed class FailureIsolationTests : IDisposable
     private ExtensionDispatchTrackingParticipant Participant(
         Activity root,
         int threshold = ExtensionFailureTracker.DefaultThreshold,
-        Func<Activity, IEnumerable<Activity>>? getChildren = null)
+        Func<Activity, IEnumerable<Activity>>? getChildren = null,
+        Action<string, TraceEventType>? log = null)
     {
-        var tracker = new ExtensionFailureTracker(threshold, (message, level) =>
+        var tracker = new ExtensionFailureTracker(threshold, log ?? ((message, level) =>
         {
             if (level == TraceEventType.Warning)
             {
                 _warnings.Add(message);
             }
-        });
+        }));
         return new ExtensionDispatchTrackingParticipant(root, captureArguments: false, tracker, getChildren);
     }
 
@@ -94,6 +101,23 @@ public sealed class FailureIsolationTests : IDisposable
     }
 
     [Fact]
+    public void ThrowingAppliesTo_WithDesignTimeEnabled_DoesNotBreakPropertiesOrValidation()
+    {
+        // With the design-time type descriptor registered, CoreWF's validation reads activity properties
+        // through it, which calls AppliesTo outside the dispatcher.
+        SuperExtensions.EnableDesignTime();
+        SuperExtensions.Register(new ThrowingExtension("Bad", FailAt.AppliesTo));
+        SuperExtensions.Register(_recording);
+
+        var properties = TypeDescriptor.GetProperties(new WriteMessage());
+        Assert.NotNull(properties.Find("MaxRetries", ignoreCase: false));
+
+        var root = Workflow(messages: 2);
+        Run(root, Participant(root));
+        Assert.Equal(2, RecordedEvents("Closed"));
+    }
+
+    [Fact]
     public void ThrowingConstructor_IsSkippedByDiscovery()
     {
         SuperExtensions.Register(_recording);
@@ -105,10 +129,10 @@ public sealed class FailureIsolationTests : IDisposable
     }
 
     [Fact]
-    public void ExtensionFailingEveryCall_IsDisabledAfterThreshold_WithOneDisabledWarning()
+    public void CallbackFailingEveryTime_IsDisabledAfterThreshold_EvenWhenOtherCallsSucceed()
     {
         const int threshold = 3;
-        var bad = new ThrowingExtension("Bad", FailAt.Callbacks);
+        var bad = new ThrowingExtension("Bad", FailAt.OnAfterExecute);
         SuperExtensions.Register(bad);
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 10);
@@ -116,53 +140,216 @@ public sealed class FailureIsolationTests : IDisposable
 
         Run(root, participant);
 
-        // Calls 1-3 fail (Message 1 before/after, Message 2 before), then the breaker opens.
+        // OnBeforeExecute keeps succeeding, but OnAfterExecute has its own streak.
         Assert.Equal(threshold, bad.Calls);
         Assert.Equal(threshold + 1, _warnings.Count);
         Assert.Single(_warnings, w => w.Contains("disabled for the rest of this run"));
         Assert.Equal(10, RecordedEvents("Closed"));
+        Assert.Equal(new ExtensionHealth("Bad", threshold, threshold, Disabled: true), Assert.Single(participant.Failures.Snapshot()));
+    }
+
+    [Fact]
+    public void AppliesToFailingEveryTime_IsDisabledAfterThreshold_WithAtMostThresholdPlusOneWarnings()
+    {
+        const int threshold = 3;
+        var bad = new ThrowingExtension("Bad", FailAt.AppliesTo);
+        SuperExtensions.Register(bad);
+        var root = Workflow(messages: 10);
+        var participant = Participant(root, threshold);
+
+        Run(root, participant);
+
+        // Calls are not counted here: with design time enabled, validation also calls AppliesTo.
+        Assert.True(participant.Failures.IsDisabled(bad));
+        Assert.Equal(threshold, Assert.Single(participant.Failures.Snapshot()).Failures);
+        Assert.Equal(threshold + 1, _warnings.Count);
+        Assert.Single(_warnings, w => w.Contains("disabled for the rest of this run"));
+    }
+
+    [Fact]
+    public void AppliesToReturningFalse_EndsTheFailureStreak()
+    {
+        // AppliesTo throws for odd-numbered messages (Executing and Closed: two failures in a row) and
+        // returns false for everything else, which ends the streak before it reaches the threshold.
+        const int threshold = 3;
+        static bool IsOdd(Activity activity) =>
+            activity is WriteMessage && int.Parse(activity.DisplayName.Split(' ')[^1]) % 2 == 1;
+        var bad = new ThrowingExtension("Picky", FailAt.None,
+            appliesTo: activity => IsOdd(activity) ? throw new InvalidOperationException("odd message") : false);
+        SuperExtensions.Register(bad);
+        var root = Workflow(messages: 10);
+        var participant = Participant(root, threshold);
+
+        Run(root, participant);
 
         var health = Assert.Single(participant.Failures.Snapshot());
-        Assert.Equal(new ExtensionHealth("Bad", threshold, threshold, Disabled: true), health);
+        Assert.Equal(10, health.Failures);
+        Assert.False(health.Disabled);
+        Assert.Equal(threshold, _warnings.Count);
+        Assert.Contains("counted but not logged", _warnings[^1]);
     }
 
     [Fact]
     public void IntermittentFailures_KeepTheExtension_AndAreRateLimited()
     {
         const int threshold = 3;
-        var bad = new ThrowingExtension("Flaky", FailAt.Callbacks, shouldFail: call => call % 2 == 1);
+        var bad = new ThrowingExtension("Flaky", FailAt.OnAfterExecute, shouldFail: call => call % 2 == 1);
         SuperExtensions.Register(bad);
         var root = Workflow(messages: 10);
         var participant = Participant(root, threshold);
 
         Run(root, participant);
 
-        // Successes in between reset the consecutive count, so the breaker never opens.
-        Assert.Equal(20, bad.Calls);
+        Assert.Equal(10, bad.Calls);
+        var health = Assert.Single(participant.Failures.Snapshot());
+        Assert.Equal(5, health.Failures);
+        Assert.False(health.Disabled);
         Assert.Equal(threshold, _warnings.Count);
         Assert.Contains("counted but not logged", _warnings[^1]);
-        var health = Assert.Single(participant.Failures.Snapshot());
-        Assert.Equal(10, health.Failures);
-        Assert.False(health.Disabled);
     }
 
     [Fact]
-    public void ActivityMapFailure_DoesNotAbortWorkflow()
+    public void ExceptionWhoseMessageThrows_IsContained()
     {
+        SuperExtensions.Register(new ThrowingExtension("Hostile", FailAt.OnBeforeExecute, createException: _ => new HostileException()));
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 2);
-        var participant = Participant(root, getChildren: _ => throw new InvalidOperationException("cannot inspect"));
+
+        Run(root, Participant(root));
+
+        Assert.Equal(2, RecordedEvents("Executing"));
+        Assert.Equal(2, RecordedEvents("Closed"));
+        Assert.Contains(_warnings, w => w.Contains(nameof(HostileException)) && w.Contains("(message unavailable)"));
+    }
+
+    [Fact]
+    public void ThrowingLogSink_DoesNotAbortWorkflow()
+    {
+        SuperExtensions.Register(new ThrowingExtension("Bad", FailAt.OnBeforeExecute));
+        SuperExtensions.Register(_recording);
+        var root = Workflow(messages: 2);
+
+        Run(root, Participant(root, log: (_, _) => throw new InvalidOperationException("log unavailable")));
+
+        // The failing extension is registered first, so a throwing log would cost the next one its events.
+        Assert.Equal(2, RecordedEvents("Executing"));
+        Assert.Equal(2, RecordedEvents("Closed"));
+    }
+
+    [Fact]
+    public void UseSuperExtensions_GivesEachInvocationFreshBreakerState()
+    {
+        // OnBeforeExecute is only ever called by the dispatcher, so Calls counts dispatcher calls alone.
+        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        SuperExtensions.Register(bad);
+        var root = Workflow(messages: 12);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+        Assert.Equal(ExtensionFailureTracker.DefaultThreshold, bad.Calls);
+
+        // A reused invoker must not inherit the disabled extension from the first run.
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+        Assert.Equal(2 * ExtensionFailureTracker.DefaultThreshold, bad.Calls);
+    }
+
+    [Fact]
+    public void ActivityMapFailure_SkipsOnlyThatSubtree()
+    {
+        SuperExtensions.Register(_recording);
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new WriteMessage { DisplayName = "Before", Message = new InArgument<string>("hi") },
+                new Sequence { DisplayName = "Broken", Activities = { new WriteMessage { DisplayName = "Hidden", Message = new InArgument<string>("hi") } } },
+                new WriteMessage { DisplayName = "After", Message = new InArgument<string>("hi") },
+            },
+        };
+        var participant = Participant(root, getChildren: activity => activity.DisplayName == "Broken"
+            ? throw new InvalidOperationException("cannot inspect")
+            : WorkflowInspectionServices.GetActivities(activity));
 
         Run(root, participant);
 
+        Assert.Equal(new[] { "Before", "After" }, _recording.Events.Where(e => e.State == "Closed").Select(e => e.Name));
         // The map is built once, so the failure is logged once rather than on every record.
-        var warning = Assert.Single(_warnings);
-        Assert.Contains("activity map", warning);
+        Assert.Contains("'Broken'", Assert.Single(_warnings));
         Assert.Equal(1, participant.Failures.DispatcherFailures);
     }
 
     [Fact]
-    public void FatalExceptions_AreNotContained()
+    public void OutOfMemoryInExtension_DisablesItAtOnce_AndWorkflowCompletes()
+    {
+        // Letting it escape Track would hang the run: CoreWF never completes the tracking flush.
+        var bad = new ThrowingExtension("Hungry", FailAt.OnBeforeExecute, createException: _ => new OutOfMemoryException("simulated"));
+        SuperExtensions.Register(bad);
+        SuperExtensions.Register(_recording);
+        var root = Workflow(messages: 3);
+        var participant = Participant(root);
+
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(participant);
+        invoker.Invoke(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, bad.Calls);
+        Assert.True(participant.Failures.IsDisabled(bad));
+        Assert.Equal(2, _warnings.Count);
+        Assert.Contains(nameof(OutOfMemoryException), _warnings[1]);
+        Assert.Equal(3, RecordedEvents("Executing"));
+        Assert.Equal(3, RecordedEvents("Closed"));
+    }
+
+    [Fact]
+    public void ThrowingPropertiesOrDeclaringType_AreSkippedByTheDesignTimeDescriptor()
+    {
+        SuperExtensions.EnableDesignTime();
+        var foo = new[] { new ExtensionPropertyDefinition("Foo", typeof(int)) };
+        SuperExtensions.Register(new ThrowingExtension("NoProperties", FailAt.None, properties: foo) { ThrowOnProperties = true });
+        SuperExtensions.Register(new ThrowingExtension("NoType", FailAt.None, properties: foo) { ThrowOnDeclaringType = true });
+        SuperExtensions.Register(_recording);
+
+        var properties = TypeDescriptor.GetProperties(new WriteMessage());
+
+        Assert.NotNull(properties.Find("MaxRetries", ignoreCase: false));
+        Assert.Null(properties.Find("Foo", ignoreCase: false));
+
+        // Validation reads every property through the descriptor; the run must still start.
+        var root = Workflow(messages: 2);
+        Run(root, Participant(root));
+        Assert.Equal(2, RecordedEvents("Closed"));
+    }
+
+    [Fact]
+    public void ConfiguredThreshold_ReachesTheBreaker()
+    {
+        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.FailureThreshold] = 3,
+        });
+        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        SuperExtensions.Register(bad);
+        var root = Workflow(messages: 10);
+
+        new WorkflowInvoker(root).UseSuperExtensions(root).Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(3, bad.Calls);
+    }
+
+    [Fact]
+    public void ExtensionWhoseNameThrows_IsReportedByTypeName()
+    {
+        var tracker = new ExtensionFailureTracker(3, (message, _) => _warnings.Add(message));
+        var nameless = new ThrowingExtension("Nameless", FailAt.None) { ThrowOnName = true };
+
+        tracker.RecordFailure(nameless, nameof(IActivityExtension.OnBeforeExecute), "Message 1", new InvalidOperationException("boom"));
+
+        Assert.Contains(typeof(ThrowingExtension).FullName!, Assert.Single(_warnings));
+        Assert.Equal(typeof(ThrowingExtension).FullName, Assert.Single(tracker.Snapshot()).Name);
+    }
+
+    [Fact]
+    public void FatalExceptions_AreClassified()
     {
         Assert.True(ExceptionGuard.IsFatal(new OutOfMemoryException()));
         Assert.True(ExceptionGuard.IsFatal(new InsufficientMemoryException()));

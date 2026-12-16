@@ -7,22 +7,26 @@ public static partial class SuperExtensions
     /// <summary>
     /// Registers the extension dispatcher on a <see cref="WorkflowApplication"/>. Pass the same root
     /// activity the application was created with so the dispatcher can map records to activities.
+    /// Each workflow instance gets its own dispatcher, so failure counts start clean on every run.
     /// </summary>
     public static WorkflowApplication UseSuperExtensions(this WorkflowApplication app, Activity root, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.Extensions.Add(new ExtensionDispatchTrackingParticipant(root, captureArguments));
+        ArgumentNullException.ThrowIfNull(root);
+        app.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments));
         return app;
     }
 
     /// <summary>
     /// Registers the extension dispatcher on a <see cref="WorkflowInvoker"/>. Pass the same root
-    /// activity the invoker was created with.
+    /// activity the invoker was created with. Each invocation gets its own dispatcher, so failure counts
+    /// and disabled extensions never carry over from one run to the next.
     /// </summary>
     public static WorkflowInvoker UseSuperExtensions(this WorkflowInvoker invoker, Activity root, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(invoker);
-        invoker.Extensions.Add(new ExtensionDispatchTrackingParticipant(root, captureArguments));
+        ArgumentNullException.ThrowIfNull(root);
+        invoker.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments));
         return invoker;
     }
 }

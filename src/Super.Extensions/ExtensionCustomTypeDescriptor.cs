@@ -35,10 +35,23 @@ internal sealed class ExtensionCustomTypeDescriptor : CustomTypeDescriptor
 
         foreach (var ext in SuperExtensions.ForActivity(_activity))
         {
-            foreach (var def in ext.Properties)
+            // Collect each extension's properties on their own, so one faulty extension cannot break the
+            // property grid or the workflow validation that reads properties through this descriptor.
+            var extensionProperties = new List<PropertyDescriptor>();
+            try
             {
-                list.Add(new ExtensionPropertyDescriptor(ext, def));
+                foreach (var def in ext.Properties)
+                {
+                    extensionProperties.Add(new ExtensionPropertyDescriptor(ext, def));
+                }
             }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                SuperRuntime.Log($"extension {ext.GetType().FullName} threw {ex.GetType().FullName} while listing its properties; they are not shown.", System.Diagnostics.TraceEventType.Warning);
+                continue;
+            }
+
+            list.AddRange(extensionProperties);
         }
 
         return new PropertyDescriptorCollection(list.ToArray());
