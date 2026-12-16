@@ -1121,6 +1121,34 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void Serialize_JudgesTheEntriesOfADictionaryThatIsOnlyGeneric_Together()
+    {
+        var redaction = ValueRedaction.Default;
+        var readOnly = new GenericOnlyReadOnlyMap(new Dictionary<string, string> { ["Name"] = "Authorization", ["Value"] = "Bearer " + Secret });
+        var writable = new GenericOnlyMap { ["Name"] = "Authorization", ["Value"] = "Bearer " + Secret };
+
+        Assert.Equal("{\"Name\":\"Authorization\",\"Value\":\"[redacted]\"}", redaction.Serialize(readOnly));
+        Assert.Equal("{\"Name\":\"Authorization\",\"Value\":\"[redacted]\"}", redaction.Serialize(writable));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Headers = new object[] { readOnly, writable } }));
+        Assert.Equal("{\"Name\":\"Customer\",\"Value\":\"Ada\"}", redaction.Serialize(new GenericOnlyMap { ["Name"] = "Customer", ["Value"] = "Ada" }));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_SeeJsonInAnArrayThatStartsWithAJavaScriptValue()
+    {
+        var redaction = ValueRedaction.Default;
+        foreach (string first in new[] { "NaN", "Infinity", "-Infinity", "undefined", "new Date(0)" })
+        {
+            string text = "[" + first + ",{\"password\":\"" + Secret + "\"}]";
+            Assert.DoesNotContain(Secret, redaction.Format(text));
+            Assert.DoesNotContain(Secret, redaction.Serialize(new { Body = text }));
+        }
+
+        Assert.Equal("[INFO] started", redaction.Format("[INFO] started"));
+        Assert.Equal("[Nancy] said hi", redaction.Format("[Nancy] said hi"));
+    }
+
+    [Fact]
     public void FormatAndSerialize_CheckAnExceptionsMessage_AndAnObjectsOwnStringForm_AsAnyText()
     {
         var redaction = ValueRedaction.Default;
@@ -1461,6 +1489,44 @@ public sealed class SafeCaptureTests : IDisposable
 
     private sealed class SecretJObject : JObject
     {
+    }
+
+    private sealed class GenericOnlyReadOnlyMap : IReadOnlyDictionary<string, string>
+    {
+        private readonly IReadOnlyDictionary<string, string> _entries;
+
+        public GenericOnlyReadOnlyMap(IReadOnlyDictionary<string, string> entries) => _entries = entries;
+
+        public string this[string key] => _entries[key];
+        public IEnumerable<string> Keys => _entries.Keys;
+        public IEnumerable<string> Values => _entries.Values;
+        public int Count => _entries.Count;
+        public bool ContainsKey(string key) => _entries.ContainsKey(key);
+        public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value) => _entries.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => _entries.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class GenericOnlyMap : IDictionary<string, string>
+    {
+        private readonly IDictionary<string, string> _entries = new Dictionary<string, string>();
+
+        public string this[string key] { get => _entries[key]; set => _entries[key] = value; }
+        public ICollection<string> Keys => _entries.Keys;
+        public ICollection<string> Values => _entries.Values;
+        public int Count => _entries.Count;
+        public bool IsReadOnly => false;
+        public void Add(string key, string value) => _entries.Add(key, value);
+        public void Add(KeyValuePair<string, string> item) => _entries.Add(item);
+        public void Clear() => _entries.Clear();
+        public bool Contains(KeyValuePair<string, string> item) => _entries.Contains(item);
+        public bool ContainsKey(string key) => _entries.ContainsKey(key);
+        public void CopyTo(KeyValuePair<string, string>[] array, int arrayIndex) => _entries.CopyTo(array, arrayIndex);
+        public bool Remove(string key) => _entries.Remove(key);
+        public bool Remove(KeyValuePair<string, string> item) => _entries.Remove(item);
+        public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value) => _entries.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => _entries.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class JsonStringForm

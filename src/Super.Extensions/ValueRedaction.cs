@@ -88,6 +88,8 @@ public sealed class ValueRedaction
     private static readonly ConcurrentDictionary<Type, TokenMembers> _tokenMembers = new();
     private static readonly ConcurrentDictionary<Type, (string Name, PropertyInfo Property)[]> _properties = new();
     private static readonly ConcurrentDictionary<Type, PropertyInfo?> _groupKeys = new();
+    private static readonly ConcurrentDictionary<Type, bool> _genericDictionaries = new();
+    private static readonly ConcurrentDictionary<Type, (PropertyInfo Key, PropertyInfo Value)> _pairMembers = new();
     private static readonly char[] LineBreaks = { '\n', '\r' };
 
     /// <summary>Name fragments that always mark a value as secret.</summary>
@@ -788,6 +790,10 @@ public sealed class ValueRedaction
                     return WriteEntries(EntriesOf(dictionary), depth, walk);
                 case IEnumerable<KeyValuePair<string, object?>> pairs:
                     return WriteEntries(pairs.Select(entry => ((object?)entry.Key, entry.Value)), depth, walk);
+                case IEnumerable entries when IsGenericDictionary(type):
+                    // A dictionary only by a generic contract (IReadOnlyDictionary<K, V>, IDictionary<K, V>): its entries
+                    // are judged together, as any dictionary's, so a Name entry labels the Value entry beside it.
+                    return WriteEntries(PairsOf(entries), depth, walk);
                 case IEnumerable items:
                     var array = new JsonArray();
                     foreach (var item in items)
@@ -974,6 +980,30 @@ public sealed class ValueRedaction
         }
         WriteValues(obj, values, source => ToNode(source, depth + 1, walk), walk, labelHides);
         return obj;
+    }
+
+    /// <summary>
+    /// Whether a type is a dictionary by a generic contract: <c>IDictionary&lt;K, V&gt;</c> or
+    /// <c>IReadOnlyDictionary&lt;K, V&gt;</c>.
+    /// </summary>
+    private static bool IsGenericDictionary(Type type) => _genericDictionaries.GetOrAdd(type, static t => t.GetInterfaces().Any(contract =>
+        contract.IsGenericType
+        && (contract.GetGenericTypeDefinition() == typeof(IDictionary<,>)
+            || contract.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>))));
+
+    /// <summary>A generic dictionary's entries, each a <c>KeyValuePair&lt;K, V&gt;</c>.</summary>
+    private static IEnumerable<(object? Key, object? Value)> PairsOf(IEnumerable entries)
+    {
+        foreach (var entry in entries)
+        {
+            var type = entry?.GetType();
+            if (type is null || !type.IsGenericType || type.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
+            {
+                throw new InvalidOperationException("The dictionary's entries aren't key/value pairs.");
+            }
+            var (key, value) = _pairMembers.GetOrAdd(type, static t => (t.GetProperty("Key")!, t.GetProperty("Value")!));
+            yield return (key.GetValue(entry), value.GetValue(entry));
+        }
     }
 
     private static IEnumerable<(object? Key, object? Value)> EntriesOf(IDictionary dictionary)
@@ -1259,11 +1289,16 @@ public sealed class ValueRedaction
             return true; // "[" cut off
         }
         char c = text[first];
+        // A value's first token: JSON's, or the JavaScript Newtonsoft can write (NaN, Infinity, undefined, new Date(…)).
         return c is '{' or '[' or ']' or '"' or '\'' or '-'
             || (c >= '0' && c <= '9')
             || string.CompareOrdinal(text, first, "true", 0, 4) == 0
             || string.CompareOrdinal(text, first, "false", 0, 5) == 0
-            || string.CompareOrdinal(text, first, "null", 0, 4) == 0;
+            || string.CompareOrdinal(text, first, "null", 0, 4) == 0
+            || string.CompareOrdinal(text, first, "NaN", 0, 3) == 0
+            || string.CompareOrdinal(text, first, "Infinity", 0, 8) == 0
+            || string.CompareOrdinal(text, first, "undefined", 0, 9) == 0
+            || string.CompareOrdinal(text, first, "new ", 0, 4) == 0;
     }
 
     /// <summary>
