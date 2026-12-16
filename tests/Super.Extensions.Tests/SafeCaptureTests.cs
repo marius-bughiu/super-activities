@@ -470,6 +470,97 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("{\"Name\":\"{\\\"password\\\":\\\"[redacted]\\\"}\",\"Value\":\"[redacted]\"}", text);
     }
 
+    [Fact]
+    public void FromSettings_KeepsGenericTypeNamesWhole_AndMatchesGenericDefinitions()
+    {
+        var closed = ValueRedaction.FromSettings(new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.SensitiveTypes] = typeof(Envelope<string>).FullName + ", " + typeof(Node).FullName,
+        }));
+
+        Assert.True(closed.IsSensitiveType(typeof(Envelope<string>)));
+        Assert.True(closed.IsSensitiveType(typeof(Node)));
+        Assert.False(closed.IsSensitiveType(typeof(Envelope<int>)));
+        Assert.Equal("{\"Payload\":\"[redacted:Envelope`1]\"}", closed.Serialize(new { Payload = new Envelope<string> { Value = Secret } }));
+
+        var open = ValueRedaction.FromSettings(new DictionarySettingsReader(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.SensitiveTypes] = typeof(Envelope<>).FullName!,
+        }));
+        Assert.True(open.IsSensitiveType(typeof(Envelope<int>)));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WalkStructsOfOtherCode_AndWriteDotNetValuesAsText()
+    {
+        var blob = new Blob(new byte[] { 1, 2, 3 });
+        string base64 = Convert.ToBase64String(new byte[] { 1, 2, 3 });
+
+        Assert.Equal("{\"Payload\":{\"Raw\":\"[redacted:Byte[]]\"}}", ValueRedaction.Default.Serialize(new { Payload = blob }));
+        Assert.Equal("{\"Raw\":\"[redacted:Byte[]]\"}", ValueRedaction.Default.Serialize(blob));
+        Assert.DoesNotContain(base64, ValueRedaction.Default.Format(blob));
+        Assert.Equal("{\"Id\":\"00000000-0000-0000-0000-000000000000\",\"Span\":\"00:00:01\",\"Big\":\"5\"}",
+            ValueRedaction.Default.Serialize(new { Id = Guid.Empty, Span = TimeSpan.FromSeconds(1), Big = new System.Numerics.BigInteger(5) }));
+    }
+
+    [Fact]
+    public void Serialize_RedactsTheValueOfAKeyThatNamedASecret_WhenWritingTheKeyChangedIt()
+    {
+        string text = ValueRedaction.Default.Serialize(new Dictionary<string, string> { ["{\"password\":"] = Secret });
+
+        Assert.Equal("{\"[unformattable:String]\":\"[redacted]\"}", text);
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdThePairValue_WhenTheLimitCutOffItsLabel()
+    {
+        var redaction = new ValueRedaction(maxLength: 1_000_000);
+        for (int nulls = 9_990; nulls <= 10_000; nulls++)
+        {
+            var node = new JsonArray();
+            var list = new List<object?>();
+            for (int i = 0; i < nulls; i++)
+            {
+                node.Add(null);
+                list.Add(null);
+            }
+            node.Add(new JsonObject { ["Value"] = Secret, ["Name"] = "Authorization" });
+            list.Add(new LabelLast { Value = Secret, Name = "Authorization" });
+
+            Assert.DoesNotContain(Secret, redaction.Format(node));
+            Assert.DoesNotContain(Secret, redaction.Serialize(list));
+        }
+    }
+
+    [Fact]
+    public void Serialize_EndsACycleThroughADictionaryKey()
+    {
+        var dictionary = new Dictionary<object, int>();
+        dictionary[new KeyHolder { Owner = dictionary }] = 1;
+
+        Assert.Equal("{\"{\\\"Owner\\\":null}\":1}", ValueRedaction.Default.Serialize(dictionary));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_CheckJsonHeldInAJsonString()
+    {
+        string twice = System.Text.Json.JsonSerializer.Serialize($"{{\"password\":\"{Secret}\"}}");
+
+        Assert.Equal("\"{\\\"password\\\":\\\"[redacted]\\\"}\"", ValueRedaction.Default.Format(twice));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new { Body = twice }));
+        Assert.Equal("\"[INFO] ok\"", ValueRedaction.Default.Format("\"[INFO] ok\""));
+    }
+
+    [Fact]
+    public void Serialize_ChecksAPairsOwnFieldNames_WhenTheyAreConfiguredAsSensitive()
+    {
+        Assert.Equal("{\"Name\":\"public\",\"Value\":\"[redacted]\"}",
+            new ValueRedaction(sensitiveNames: new[] { "value" }).Serialize(new { Name = "public", Value = Secret }));
+        Assert.Equal("{\"Name\":\"[redacted]\",\"Value\":42}",
+            new ValueRedaction(sensitiveNames: new[] { "name" }).Serialize(new { Name = "Ana Pop", Value = 42 }));
+        Assert.Equal("{\"Key\":\"user\",\"Value\":1}", ValueRedaction.Default.Serialize(new KeyValuePair<string, int>("user", 1)));
+    }
+
     // ---------- excludedLoggedData
 
     [Theory]
@@ -708,6 +799,32 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     /// <summary>A list that can't be read, whose own string form is a secret.</summary>
+    public sealed class Envelope<T>
+    {
+        public T? Value { get; set; }
+    }
+
+    public readonly struct Blob : IFormattable
+    {
+        public Blob(byte[] raw) => Raw = raw;
+
+        public byte[] Raw { get; }
+
+        public string ToString(string? format, IFormatProvider? formatProvider) => Convert.ToBase64String(Raw);
+    }
+
+    public sealed class LabelLast
+    {
+        public string? Value { get; set; }
+
+        public string? Name { get; set; }
+    }
+
+    public sealed record KeyHolder
+    {
+        public object? Owner { get; init; }
+    }
+
     /// <summary>Nulls without end; reading far past the limit on values fails the test rather than hanging it.</summary>
     private sealed class EndlessNulls : IEnumerable<object?>
     {

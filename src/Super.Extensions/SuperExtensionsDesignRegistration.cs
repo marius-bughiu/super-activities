@@ -58,7 +58,7 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.SensitiveTypes,
             Label = "More sensitive types",
-            Description = "Comma-separated full type names whose values are never sent, in addition to SecureString, credentials, certificates, streams, delegates and byte arrays.",
+            Description = "Comma-separated full type names whose values are never sent, in addition to SecureString, credentials, certificates, streams, delegates and byte arrays. A generic type also matches by its name with its parameter count, such as MyCompany.Envelope`1.",
             DefaultValue = string.Empty,
         });
 

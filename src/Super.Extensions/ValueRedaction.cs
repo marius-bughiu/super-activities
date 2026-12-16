@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Data;
 using System.Globalization;
 using System.Net;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security;
@@ -115,7 +116,8 @@ public sealed class ValueRedaction
     /// <param name="sensitiveNames">Name fragments to treat as secret in addition to <see cref="DefaultSensitiveNames"/>.</param>
     /// <param name="sensitiveTypeNames">
     /// Full type names to redact in addition to the built-in ones. A value is redacted when its type, a base type
-    /// or an interface it implements has one of these names.
+    /// or an interface it implements has one of these names; a generic type also matches by its definition's name
+    /// (<c>Ns.Envelope`1</c>).
     /// </param>
     /// <param name="maxLength">The longest string written before it is cut; values below 1 mean the default.</param>
     public ValueRedaction(
@@ -269,9 +271,10 @@ public sealed class ValueRedaction
                 return WriteNode(CopyNode(node, 0, new Walk()));
         }
 
-        if (type.IsValueType && (type.IsPrimitive || type.IsEnum || value is IFormattable))
+        if (type.IsValueType && (type.IsPrimitive || type.IsEnum || (value is IFormattable && IsFrameworkValue(type))))
         {
-            // int, bool, Guid, enum, decimal, TimeSpan, ...: their own string form is the most useful.
+            // int, bool, Guid, enum, decimal, TimeSpan, ...: their own string form is the most useful. A struct of other
+            // code is an object like any other: its string form could hold anything.
             return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
@@ -465,7 +468,7 @@ public sealed class ValueRedaction
             || type.IsPrimitive
             || type.IsEnum
             || value is DateTime or DateTimeOffset
-            || (type.IsValueType && value is IFormattable && kind != Kind.Members))
+            || (type.IsValueType && value is IFormattable && kind != Kind.Members && IsFrameworkValue(type)))
         {
             // Tables, exceptions, Newtonsoft JSON, tuples, dates, enums, Guids, ...: their safe string form. A record
             // struct that is IFormattable is walked below: Render would serialize it, which starts here again.
@@ -494,7 +497,7 @@ public sealed class ValueRedaction
                     var fromDictionary = new JsonObject();
                     foreach (DictionaryEntry entry in dictionary)
                     {
-                        fromDictionary[KeyName(entry.Key)] = ToNode(entry.Value, depth + 1, walk);
+                        AddEntry(fromDictionary, entry.Key, entry.Value, depth, walk);
                         if (walk.Budget < 0)
                         {
                             break;
@@ -505,7 +508,7 @@ public sealed class ValueRedaction
                     var fromPairs = new JsonObject();
                     foreach (var pair in pairs)
                     {
-                        fromPairs[KeyName(pair.Key)] = ToNode(pair.Value, depth + 1, walk);
+                        AddEntry(fromPairs, pair.Key, pair.Value, depth, walk);
                         if (walk.Budget < 0)
                         {
                             break;
@@ -615,10 +618,25 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// A dictionary key as a JSON name, judged like a value: a key of a sensitive type is written as its marker,
-    /// and JSON text in a key has its names checked.
+    /// A dictionary entry. Its key is written in the same walk as a value, so a cycle through it ends: a key of a
+    /// sensitive type becomes its marker, an object key JSON, and JSON text in a key has its names checked. When
+    /// that changes a string key that named a secret, or couldn't be read, the value is redacted here, as the
+    /// written name may no longer say so.
     /// </summary>
-    private string KeyName(object? key) => Render(key, serializeObjects: false);
+    private void AddEntry(JsonObject obj, object? key, object? value, int depth, Walk walk)
+    {
+        var keyNode = ToNode(key, depth + 1, walk);
+        string name = keyNode is JsonValue keyValue && keyValue.TryGetValue(out string? text)
+            ? text
+            : keyNode?.ToJsonString(TextOptions) ?? string.Empty;
+        if (LooksLikeJson(name))
+        {
+            name = RedactJsonText(name, strictFor: null, nesting: 0);
+        }
+
+        bool hidden = key is string original && !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original);
+        obj[name] = hidden ? RedactedValue : ToNode(value, depth + 1, walk);
+    }
 
     /// <summary>The public instance properties System.Text.Json would write, by their JSON names.</summary>
     private static (string Name, PropertyInfo Property)[] PropertiesOf(Type type)
@@ -630,6 +648,10 @@ public sealed class ValueRedaction
             .ToArray());
 
     private static string Unformattable(Type type) => $"[unformattable:{type.Name}]";
+
+    /// <summary>A value type of .NET itself (int, Guid, TimeSpan, BigInteger, ...), whose string form is its value.</summary>
+    private static bool IsFrameworkValue(Type type)
+        => type.Assembly == typeof(object).Assembly || type.Assembly == typeof(BigInteger).Assembly;
 
     private static string Columns(DataTable? table)
         => table is null
@@ -643,9 +665,10 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// Whether text starts like JSON, so worth reading as JSON: <c>{</c>, or <c>[</c> followed by something that
-    /// starts a JSON value, after any white space and comments, which the reader skips too. Cut-off JSON counts.
-    /// Bracketed text such as <c>[INFO] ...</c>, or a marker, doesn't.
+    /// Whether text starts like JSON, so worth reading as JSON: <c>{</c>, <c>[</c> followed by something that
+    /// starts a JSON value, or a JSON string that starts with either (JSON serialized twice), after any white space
+    /// and comments, which the reader skips too. Cut-off JSON counts. Bracketed text such as <c>[INFO] ...</c>, or a
+    /// marker, doesn't.
     /// </summary>
     private static bool LooksLikeJson(string? text)
     {
@@ -666,6 +689,15 @@ public sealed class ValueRedaction
         if (text[start] == '{')
         {
             return true;
+        }
+        if (text[start] == '"')
+        {
+            int inner = start + 1;
+            while (inner < text.Length && char.IsWhiteSpace(text[inner]))
+            {
+                inner++;
+            }
+            return inner < text.Length && text[inner] is '{' or '[';
         }
         if (text[start] != '[')
         {
@@ -852,7 +884,11 @@ public sealed class ValueRedaction
             return false;
         }
 
-        if (IsSensitiveName(name))
+        // A label Super didn't write whole (cut off, withheld, redacted) can't say what the value is: it goes too.
+        bool unreadable = name == TruncatedValue
+            || name.StartsWith("[unformattable:", StringComparison.Ordinal)
+            || name.StartsWith("[redacted", StringComparison.Ordinal);
+        if (unreadable || IsSensitiveName(name) || IsSensitiveName(valueKey))
         {
             obj[valueKey] = RedactedValue;
             changed = true;
@@ -862,8 +898,17 @@ public sealed class ValueRedaction
             RedactMember(obj, valueKey, nesting, ref changed);
         }
 
-        // The label's own text decided the pair; JSON inside the label is checked too.
-        RedactMember(obj, labelKey, nesting, ref changed);
+        if (!labelKey.Equals("Key", StringComparison.OrdinalIgnoreCase) && IsSensitiveName(labelKey))
+        {
+            // A configured name such as "name": the label is that field's value. ("Key" labels every pair.)
+            obj[labelKey] = RedactedValue;
+            changed = true;
+        }
+        else
+        {
+            // The label's own text decided the pair; JSON inside the label is checked too.
+            RedactMember(obj, labelKey, nesting, ref changed);
+        }
         return true;
     }
 
@@ -967,13 +1012,18 @@ public sealed class ValueRedaction
 
         for (var t = type; t is not null; t = t.BaseType)
         {
-            if (t.FullName is { } name && _typeNames.Contains(name))
+            if (IsNamed(t))
             {
                 return true;
             }
         }
-        return type.GetInterfaces().Any(i => i.FullName is { } name && _typeNames.Contains(name));
+        return type.GetInterfaces().Any(IsNamed);
     }
+
+    /// <summary>Whether a type has a configured name: its full name, or a generic type's definition's (<c>Ns.Envelope`1</c>).</summary>
+    private bool IsNamed(Type type)
+        => (type.FullName is { } name && _typeNames.Contains(name))
+            || (type.IsGenericType && type.GetGenericTypeDefinition().FullName is { } open && _typeNames.Contains(open));
 
     private static IEnumerable<string> Clean(IEnumerable<string>? values)
         => values is null

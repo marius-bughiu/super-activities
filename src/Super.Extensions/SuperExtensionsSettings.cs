@@ -123,7 +123,7 @@ internal static class SuperExtensionsSettings
         {
             if (reader.TryGetValue(key, out string text) && !string.IsNullOrWhiteSpace(text))
             {
-                return text.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return SplitList(text);
             }
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -131,6 +131,45 @@ internal static class SuperExtensionsSettings
             // Unreadable: the built-in names and types still apply.
         }
         return Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// A list split at commas, semicolons and line breaks, but not inside square brackets, which hold a generic
+    /// type's arguments: <c>Ns.Envelope`1[[System.String, System.Private.CoreLib, ...]]</c> stays one entry.
+    /// </summary>
+    internal static IReadOnlyList<string> SplitList(string text)
+    {
+        var items = new List<string>();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '[')
+            {
+                depth++;
+            }
+            else if (c == ']')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (depth == 0 && c is ',' or ';' or '\n' or '\r')
+            {
+                Add(text.Substring(start, i - start));
+                start = i + 1;
+            }
+        }
+        Add(text.Substring(start));
+        return items;
+
+        void Add(string item)
+        {
+            item = item.Trim();
+            if (item.Length > 0)
+            {
+                items.Add(item);
+            }
+        }
     }
 
     /// <summary>Whether a failed attach should fail the job. False when the setting is missing or unreadable.</summary>
