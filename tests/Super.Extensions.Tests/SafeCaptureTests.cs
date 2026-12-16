@@ -1121,6 +1121,19 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void FormatAndSerialize_CheckAnExceptionsMessage_AndAnObjectsOwnStringForm_AsAnyText()
+    {
+        var redaction = ValueRedaction.Default;
+        var error = new InvalidOperationException("{\"password\":\"" + Secret + "\"}");
+
+        Assert.Equal("System.InvalidOperationException: {\"password\":\"[redacted]\"}", redaction.Format(error));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Error = error }));
+        Assert.Equal("{\"Password\":\"[redacted]\"}", redaction.Format(new JsonStringForm()));
+        Assert.Equal("System.InvalidOperationException: plain words", redaction.Format(new InvalidOperationException("plain words")));
+        Assert.Equal("plain words", redaction.Format(new PlainStringForm()));
+    }
+
+    [Fact]
     public void Format_WithholdsASensitiveTokenSubclass_ThatCopyingWouldTurnIntoItsBase()
     {
         var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(SecretJObject).FullName! });
@@ -1448,6 +1461,16 @@ public sealed class SafeCaptureTests : IDisposable
 
     private sealed class SecretJObject : JObject
     {
+    }
+
+    private sealed class JsonStringForm
+    {
+        public override string ToString() => "{\"Password\":\"" + Secret + "\"}";
+    }
+
+    private sealed class PlainStringForm
+    {
+        public override string ToString() => "plain words";
     }
 
     private enum LabelField

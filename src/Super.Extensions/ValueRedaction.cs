@@ -359,8 +359,7 @@ public sealed class ValueRedaction
         }
         if (value is string s)
         {
-            // JSON text, such as a request body, has its names checked. Other text is sent as it is.
-            return LooksLikeJson(s) ? RedactJsonText(s, strictFor: null, nesting: 0) : s;
+            return RenderText(s);
         }
 
         switch (kind)
@@ -374,7 +373,8 @@ public sealed class ValueRedaction
                 var set = (DataSet)value;
                 return $"DataSet(tables: {string.Join(", ", set.Tables.Cast<DataTable>().Select(t => $"{t.TableName}(rows: {t.Rows.Count})"))})";
             case Kind.Exception:
-                return $"{type.FullName}: {((Exception)value).Message}";
+                // Its message as any text, checked before the type goes in front: it can hold a response body.
+                return $"{type.FullName}: {RenderText(((Exception)value).Message ?? string.Empty)}";
             case Kind.JToken:
                 return RenderJToken(value, type);
             case Kind.Members:
@@ -412,8 +412,15 @@ public sealed class ValueRedaction
             return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
-        return serializeObjects ? SerializeObject(value, type) : value.ToString() ?? string.Empty;
+        // An object of other code: Track Event writes its members; a captured argument, its own string form as any text.
+        return serializeObjects ? SerializeObject(value, type) : RenderText(value.ToString() ?? string.Empty);
     }
+
+    /// <summary>
+    /// Text Super didn't build, as a string, an exception's message or an object's own string form: JSON text, such as a
+    /// request body, has its names checked. Other text is sent as it is.
+    /// </summary>
+    private string RenderText(string text) => LooksLikeJson(text) ? RedactJsonText(text, strictFor: null, nesting: 0) : text;
 
     /// <summary>
     /// Newtonsoft JSON: values and tokens of a sensitive type are replaced first (a <c>byte[]</c> would be written as
