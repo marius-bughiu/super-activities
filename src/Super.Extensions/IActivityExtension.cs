@@ -34,8 +34,11 @@ public interface IActivityExtension
 
     /// <summary>
     /// Return true if this extension needs each activity's argument values captured (extra overhead).
-    /// When any registered extension opts in, <see cref="SuperInitialize"/> enables argument capture and
-    /// the values arrive in <see cref="ExtensionExecutionContext.Arguments"/>.
+    /// When any registered extension opts in, <see cref="SuperInitialize"/> enables argument capture as it
+    /// attaches the dispatcher, and the values arrive in <see cref="ExtensionExecutionContext.Arguments"/>.
+    /// A dispatcher that was in place before (registered by the host with UseSuperExtensions, or attached
+    /// earlier without capture) keeps its own setting; Super Initialize then logs a warning naming the
+    /// extensions that get no values.
     /// </summary>
     bool CapturesArguments => false;
 

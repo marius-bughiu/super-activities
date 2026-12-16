@@ -11,6 +11,51 @@ public static partial class SuperExtensions
 {
     private static readonly List<IActivityExtension> _extensions = new();
     private static readonly object _gate = new();
+    private static int _generation;
+
+    /// <summary>Changes whenever the registry is cleared, so discovery knows to scan everything again.</summary>
+    internal static int Generation => Volatile.Read(ref _generation);
+
+    /// <summary>Whether this very instance is registered.</summary>
+    internal static bool IsRegistered(IActivityExtension extension)
+    {
+        lock (_gate)
+        {
+            return _extensions.Any(e => ReferenceEquals(e, extension));
+        }
+    }
+
+    /// <summary>Whether an instance of exactly this type is registered.</summary>
+    internal static bool IsTypeRegistered(Type type)
+    {
+        lock (_gate)
+        {
+            return _extensions.Any(e => e.GetType() == type);
+        }
+    }
+
+    /// <summary>
+    /// The registered extension with this name, if any. One whose <see cref="IActivityExtension.Name"/> throws
+    /// can't be matched; that is logged once. Names are read outside the registry lock, as they are extension code.
+    /// </summary>
+    internal static IActivityExtension? FindByName(string name)
+    {
+        foreach (var extension in All)
+        {
+            try
+            {
+                if (string.Equals(extension.Name, name, StringComparison.Ordinal))
+                {
+                    return extension;
+                }
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                LogFailureOnce(extension, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
+            }
+        }
+        return null;
+    }
 
     public static void Register(IActivityExtension extension)
     {
@@ -47,6 +92,7 @@ public static partial class SuperExtensions
         lock (_gate)
         {
             _extensions.Clear();
+            Interlocked.Increment(ref _generation);
         }
     }
 

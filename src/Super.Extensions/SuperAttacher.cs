@@ -46,11 +46,53 @@ internal static class SuperAttacher
                 }
             }
 
+            // Every Super Initialize runs discovery: one that runs again in the same workflow (REFramework's
+            // Init state, a loop, an invoked entry point) picks up extensions whose package loaded since. Discovery
+            // only scans assemblies it hasn't scanned yet, so a repeat costs little and creates nothing twice.
             step = "discover extensions";
             ExtensionDiscovery.RegisterDiscovered();
 
             step = "attach the dispatcher";
-            SuperExtensions.AttachCore(context, CaptureArgumentsRequested(), settings);
+            var capturing = ExtensionsCapturingArguments();
+            var (outcome, record) = SuperExtensions.AttachCore(context, capturing.Count > 0, settings);
+            if (outcome == AttachOutcome.RegisteredByHost)
+            {
+                SuperRuntime.LogTo(
+                    runtime ?? SuperRuntime.Host,
+                    "the host registered the Super dispatcher itself (UseSuperExtensions), so Super Initialize registered the installed extensions and attached no second dispatcher.",
+                    TraceEventType.Verbose);
+            }
+            else if (outcome == AttachOutcome.AlreadyAttached && record.FirstRepeat())
+            {
+                // Another dispatcher would repeat every event.
+                SuperRuntime.LogTo(
+                    runtime ?? SuperRuntime.Host,
+                    "Super Initialize ran again in this workflow. The dispatcher is already attached, so this and any later Super Initialize in this run attach no second one; they only register extensions whose package loaded since.",
+                    TraceEventType.Verbose);
+            }
+
+            // The first Super Initialize in an instance applies the run's failure threshold to its dispatcher,
+            // however it was attached: the host built its own (UseSuperExtensions) before the run's settings were
+            // known, and AttachToCurrentWorkflow had only the process-wide ones. Self-hosted, the settings are the
+            // process-wide ones the dispatcher started with, so there is nothing to apply.
+            if (runtime is not null && record.FirstRunSettings())
+            {
+                record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
+            }
+
+            // CoreWF reads a dispatcher's tracking profile once, so one attached without argument capture
+            // can't start capturing later.
+            if (capturing.Count > 0 && !record.Dispatcher.CapturesArguments && record.FirstCaptureWarning())
+            {
+                SuperRuntime.LogTo(
+                    runtime ?? SuperRuntime.Host,
+                    $"extension(s) {string.Join(", ", capturing.Select(n => $"'{n}'"))} ask for argument values, but the dispatcher attached to this workflow does not capture them, so they receive none. " +
+                    (record.HostRegistered
+                        ? "Pass captureArguments: true to UseSuperExtensions."
+                        : "It was attached before they asked: by AttachToCurrentWorkflow without captureArguments, or before their package loaded."),
+                    TraceEventType.Warning);
+            }
+
             status = new SuperAttachStatus(SuperAttachState.Attached);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -105,21 +147,24 @@ internal static class SuperAttacher
             ?? assembly.GetName().Version?.ToString()
             ?? "unknown";
 
-    /// <summary>Whether any extension wants argument values. An extension whose getter throws counts as no.</summary>
-    private static bool CaptureArgumentsRequested()
+    /// <summary>Names of the extensions that want argument values. An extension whose getter throws counts as no.</summary>
+    private static List<string> ExtensionsCapturingArguments()
     {
-        bool capture = false;
+        var names = new List<string>();
         foreach (var extension in SuperExtensions.All)
         {
             try
             {
-                capture |= extension.CapturesArguments;
+                if (extension.CapturesArguments)
+                {
+                    names.Add(SuperExtensions.TryGetName(extension, out var name) ? name! : extension.GetType().FullName!);
+                }
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 SuperExtensions.LogFailureOnce(extension, nameof(IActivityExtension.CapturesArguments), ex, "argument capture is not turned on for it");
             }
         }
-        return capture;
+        return names;
     }
 }

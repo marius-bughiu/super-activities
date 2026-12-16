@@ -160,7 +160,7 @@ internal static class LiveExecutionHook
         Invoke(step, member, () => addParticipant.Invoke(provider, new object[] { participant }));
     }
 
-    private static object GetHost(ActivityContext context)
+    internal static object GetHost(ActivityContext context)
     {
         const string step = "reach the workflow executor";
         const string executorMember = "ActivityContext._executor";

@@ -55,6 +55,9 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     /// <summary>Failure counts and circuit-breaker state for this run.</summary>
     internal ExtensionFailureTracker Failures { get; }
 
+    /// <summary>Whether this dispatcher asks CoreWF for argument values. Fixed once tracking starts.</summary>
+    internal bool CapturesArguments => _captureArguments;
+
     private volatile bool _stopped;
 
     /// <summary>
