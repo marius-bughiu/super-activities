@@ -28,6 +28,7 @@ public sealed class AttachFailureTests : IDisposable
         SuperRuntime.AttachStatus = null;
         Mark.Marks.Clear();
         ProbeTrackingProvider.Installed.Clear();
+        ProbeTrackingProvider.TrackingOn.Clear();
         RecordInstanceId.Ids.Clear();
     }
 
@@ -176,13 +177,17 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Empty(_recording.Events);
     }
 
+    private static PropertyInfo RealTrackingFlag
+        => ReflectionHookMemberResolver.Instance.FindProperty(typeof(WorkflowInstance), "HasTrackingParticipant")!;
+
+    // In the next four tests the attach fails after tracking was turned on: reading the flag back throws.
+    // CoreWF reads the provider whenever tracking is on and a missing one aborts the run, so the provider
+    // may only go once tracking reads as off; otherwise it stays, with the dispatcher in it stopped.
+
     [Fact]
-    public void FailureAfterTrackingWasTurnedOn_TurnsItOffBeforeRemovingTheProvider()
+    public void FailureAfterTrackingWasTurnedOn_TurnsItOff_ThenRemovesTheProvider()
     {
-        // CoreWF reads the provider whenever tracking is on, so removing the provider first would abort
-        // the run. Here the real flag is set and then reading it back fails.
-        var realFlag = ReflectionHookMemberResolver.Instance.FindProperty(typeof(WorkflowInstance), "HasTrackingParticipant")!;
-        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new UnreadableTrackingFlag(realFlag));
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Works, readableAfterFirstRead: true));
 
         Run(ProbedWorkflow());
 
@@ -190,22 +195,50 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Contains("cannot be read", status.Reason);
         Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
         Assert.Empty(_recording.Events);
     }
 
     [Fact]
-    public void RollbackThatCannotTurnTrackingOff_KeepsTheProvider_AndDeliversNothing()
+    public void ResetThatThrows_KeepsTheProvider_AndDeliversNothing()
     {
-        // Removing the provider while tracking is on would abort the run, so it stays, with the
-        // dispatcher in it stopped.
-        var realFlag = ReflectionHookMemberResolver.Instance.FindProperty(typeof(WorkflowInstance), "HasTrackingParticipant")!;
-        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new UnreadableTrackingFlag(realFlag, cannotTurnOff: true));
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Throws, readableAfterFirstRead: true));
 
         Run(ProbedWorkflow());
 
         Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.TrackingOn);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void ResetThatHasNoEffect_KeepsTheProvider_AndDeliversNothing()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.HasNoEffect, readableAfterFirstRead: true));
+
+        Run(ProbedWorkflow());
+
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.TrackingOn);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void UnreadableFlag_KeepsTheProvider_AndDeliversNothing()
+    {
+        // The reset works, but tracking can't be confirmed off, so the provider stays.
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new FaultyTrackingFlag(RealTrackingFlag, FaultyTrackingFlag.Reset.Works, readableAfterFirstRead: false));
+
+        Run(ProbedWorkflow());
+
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
         Assert.Empty(_recording.Events);
     }
@@ -423,8 +456,8 @@ public sealed class AttachFailureTests : IDisposable
     [Fact]
     public void RollbackSteps_ContainOrdinaryFailures_ButNotFatalOnes()
     {
-        var fatalGetter = typeof(FatalReflectionTarget).GetMethod(nameof(FatalReflectionTarget.ThrowOutOfMemory))!;
-        var failingGetter = typeof(UnreadableTrackingFlag).GetMethod(nameof(UnreadableTrackingFlag.ThrowingGetter))!;
+        var fatalGetter = typeof(ReflectionTargets).GetMethod(nameof(ReflectionTargets.ThrowOutOfMemory))!;
+        var failingGetter = typeof(ReflectionTargets).GetMethod(nameof(ReflectionTargets.ThrowInvalidOperation))!;
 
         Assert.False(LiveExecutionHook.TryRun(() => failingGetter.Invoke(null, null)));
         Assert.Throws<OutOfMemoryException>(() => LiveExecutionHook.TryRun(() => fatalGetter.Invoke(null, null)));

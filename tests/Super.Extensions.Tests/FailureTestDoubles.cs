@@ -297,10 +297,11 @@ public static class RejectingTrackingFlag
     }
 }
 
-/// <summary>Records, from inside the running workflow, whether its host has a tracking provider installed.</summary>
+/// <summary>Records, from inside the running workflow, whether its host has a tracking provider and tracking on.</summary>
 public sealed class ProbeTrackingProvider : CodeActivity
 {
     public static readonly List<bool> Installed = new();
+    public static readonly List<bool> TrackingOn = new();
 
     protected override void Execute(CodeActivityContext context)
     {
@@ -308,6 +309,7 @@ public sealed class ProbeTrackingProvider : CodeActivity
         var executor = resolver.FindField(typeof(ActivityContext), "_executor")!.GetValue(context)!;
         var host = resolver.FindField(executor.GetType(), "_host")!.GetValue(executor)!;
         Installed.Add(resolver.FindField(host.GetType(), "_trackingProvider")!.GetValue(host) is not null);
+        TrackingOn.Add((bool)resolver.FindProperty(host.GetType(), "HasTrackingParticipant")!.GetValue(host)!);
     }
 }
 
@@ -320,31 +322,33 @@ public sealed class RecordInstanceId : CodeActivity
 }
 
 /// <summary>
-/// HasTrackingParticipant with the real setter but a getter that throws, so the attach fails after
-/// tracking was turned on.
+/// HasTrackingParticipant built on the real accessors, with faults injected so that the attach fails
+/// after tracking was turned on: the read-back after setting the flag throws.
 /// </summary>
-internal sealed class UnreadableTrackingFlag : PropertyInfo
+internal sealed class FaultyTrackingFlag : PropertyInfo
 {
-    private readonly PropertyInfo _real;
-    private readonly bool _cannotTurnOff;
+    /// <summary>What setting the flag back to false does.</summary>
+    public enum Reset
+    {
+        Works,
+        Throws,
+        HasNoEffect,
+    }
 
-    /// <param name="cannotTurnOff">Make setting the flag back to false throw as well.</param>
-    public UnreadableTrackingFlag(PropertyInfo real, bool cannotTurnOff = false)
+    private readonly PropertyInfo _real;
+    private readonly MethodInfo _setter;
+    private readonly MethodInfo _getter;
+
+    /// <param name="readableAfterFirstRead">False: every read throws. True: only the first read (the read-back) throws.</param>
+    public FaultyTrackingFlag(PropertyInfo real, Reset reset, bool readableAfterFirstRead)
     {
         _real = real;
-        _cannotTurnOff = cannotTurnOff;
+        _setter = new FaultySetter(real.GetSetMethod(nonPublic: true)!, reset);
+        _getter = new FaultyGetter(real.GetGetMethod(nonPublic: true)!, readableAfterFirstRead);
     }
 
-    public static bool ThrowingGetter() => throw new InvalidOperationException("the tracking flag cannot be read");
-
-    public override MethodInfo? GetSetMethod(bool nonPublic)
-    {
-        var setter = _real.GetSetMethod(nonPublic);
-        return _cannotTurnOff && setter is not null ? new OneWaySetter(setter) : setter;
-    }
-
-    public override MethodInfo? GetGetMethod(bool nonPublic) => typeof(UnreadableTrackingFlag).GetMethod(nameof(ThrowingGetter));
-
+    public override MethodInfo? GetSetMethod(bool nonPublic) => _setter;
+    public override MethodInfo? GetGetMethod(bool nonPublic) => _getter;
     public override PropertyAttributes Attributes => _real.Attributes;
     public override bool CanRead => true;
     public override bool CanWrite => true;
@@ -352,39 +356,71 @@ internal sealed class UnreadableTrackingFlag : PropertyInfo
     public override Type? DeclaringType => _real.DeclaringType;
     public override string Name => _real.Name;
     public override Type? ReflectedType => _real.ReflectedType;
-    public override MethodInfo[] GetAccessors(bool nonPublic) => _real.GetAccessors(nonPublic);
+    public override MethodInfo[] GetAccessors(bool nonPublic) => new[] { _getter, _setter };
     public override ParameterInfo[] GetIndexParameters() => Array.Empty<ParameterInfo>();
     public override object? GetValue(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
     public override void SetValue(object? obj, object? value, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
     public override object[] GetCustomAttributes(bool inherit) => Array.Empty<object>();
     public override object[] GetCustomAttributes(Type attributeType, bool inherit) => Array.Empty<object>();
     public override bool IsDefined(Type attributeType, bool inherit) => false;
+
+    private sealed class FaultySetter : MethodInfoWrapper
+    {
+        private readonly Reset _reset;
+
+        public FaultySetter(MethodInfo real, Reset reset)
+            : base(real) => _reset = reset;
+
+        public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
+        {
+            if (parameters?.Length == 1 && parameters[0] is false)
+            {
+                switch (_reset)
+                {
+                    case Reset.Throws:
+                        throw new TargetInvocationException(new InvalidOperationException("tracking cannot be turned off"));
+                    case Reset.HasNoEffect:
+                        return null;
+                }
+            }
+            return Real.Invoke(obj, invokeAttr, binder, parameters, culture);
+        }
+    }
+
+    private sealed class FaultyGetter : MethodInfoWrapper
+    {
+        private readonly bool _readableAfterFirstRead;
+        private int _reads;
+
+        public FaultyGetter(MethodInfo real, bool readableAfterFirstRead)
+            : base(real) => _readableAfterFirstRead = readableAfterFirstRead;
+
+        public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
+            => _reads++ == 0 || !_readableAfterFirstRead
+                ? throw new TargetInvocationException(new InvalidOperationException("the tracking flag cannot be read"))
+                : Real.Invoke(obj, invokeAttr, binder, parameters, culture);
+    }
 }
 
-/// <summary>The real HasTrackingParticipant setter, except that setting it to false throws.</summary>
-internal sealed class OneWaySetter : MethodInfo
+/// <summary>A <see cref="MethodInfo"/> that forwards to a real one; subclasses override Invoke.</summary>
+internal abstract class MethodInfoWrapper : MethodInfo
 {
-    private readonly MethodInfo _real;
+    protected MethodInfoWrapper(MethodInfo real) => Real = real;
 
-    public OneWaySetter(MethodInfo real) => _real = real;
+    protected MethodInfo Real { get; }
 
-    public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
-        => parameters?.Length == 1 && parameters[0] is false
-            ? throw new TargetInvocationException(new InvalidOperationException("tracking cannot be turned off"))
-            : _real.Invoke(obj, invokeAttr, binder, parameters, culture);
-
-    public override ICustomAttributeProvider ReturnTypeCustomAttributes => _real.ReturnTypeCustomAttributes;
-    public override MethodInfo GetBaseDefinition() => _real.GetBaseDefinition();
-    public override MethodImplAttributes GetMethodImplementationFlags() => _real.GetMethodImplementationFlags();
-    public override ParameterInfo[] GetParameters() => _real.GetParameters();
-    public override RuntimeMethodHandle MethodHandle => _real.MethodHandle;
-    public override MethodAttributes Attributes => _real.Attributes;
-    public override Type? DeclaringType => _real.DeclaringType;
-    public override string Name => _real.Name;
-    public override Type? ReflectedType => _real.ReflectedType;
-    public override object[] GetCustomAttributes(bool inherit) => _real.GetCustomAttributes(inherit);
-    public override object[] GetCustomAttributes(Type attributeType, bool inherit) => _real.GetCustomAttributes(attributeType, inherit);
-    public override bool IsDefined(Type attributeType, bool inherit) => _real.IsDefined(attributeType, inherit);
+    public override ICustomAttributeProvider ReturnTypeCustomAttributes => Real.ReturnTypeCustomAttributes;
+    public override MethodInfo GetBaseDefinition() => Real.GetBaseDefinition();
+    public override MethodImplAttributes GetMethodImplementationFlags() => Real.GetMethodImplementationFlags();
+    public override ParameterInfo[] GetParameters() => Real.GetParameters();
+    public override RuntimeMethodHandle MethodHandle => Real.MethodHandle;
+    public override MethodAttributes Attributes => Real.Attributes;
+    public override Type? DeclaringType => Real.DeclaringType;
+    public override string Name => Real.Name;
+    public override Type? ReflectedType => Real.ReflectedType;
+    public override object[] GetCustomAttributes(bool inherit) => Real.GetCustomAttributes(inherit);
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) => Real.GetCustomAttributes(attributeType, inherit);
+    public override bool IsDefined(Type attributeType, bool inherit) => Real.IsDefined(attributeType, inherit);
 }
 
 /// <summary>Stands in for a tracking provider whose AddParticipant throws an exception with an unreadable message.</summary>
@@ -393,8 +429,10 @@ public static class HostileTrackingProvider
     public static void AddParticipant(System.Activities.Tracking.TrackingParticipant participant) => throw new HostileException();
 }
 
-/// <summary>Reflection targets that throw a fatal exception.</summary>
-public static class FatalReflectionTarget
+/// <summary>Reflection targets that throw an ordinary or a fatal exception.</summary>
+public static class ReflectionTargets
 {
+    public static bool ThrowInvalidOperation() => throw new InvalidOperationException("ordinary failure");
+
     public static bool ThrowOutOfMemory() => throw new OutOfMemoryException("test: out of memory");
 }

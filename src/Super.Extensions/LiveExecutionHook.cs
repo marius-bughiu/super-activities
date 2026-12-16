@@ -92,11 +92,11 @@ internal static class LiveExecutionHook
         }
         catch
         {
-            // Leave the host as we found it: tracking off and no provider. Tracking must be off before the
-            // provider goes, because CoreWF reads the provider whenever tracking is on and a missing one
-            // aborts the run. If tracking can't be turned off, the provider stays, and the caller stops the
-            // participant in it.
-            if (TrackingIsOff(host, getFlag) || TryRun(() => setFlag.Invoke(host, new object[] { false })))
+            // Leave the host as we found it: tracking off and no provider. CoreWF reads the provider whenever
+            // tracking is on and a missing one aborts the run, so the provider goes only once tracking reads
+            // as off. If that can't be confirmed, the provider stays and the caller stops the participant in it.
+            if (TrackingIsOff(host, getFlag)
+                || (TryRun(() => setFlag.Invoke(host, new object[] { false })) && TrackingIsOff(host, getFlag)))
             {
                 TryRun(() => providerField.SetValue(host, null));
             }
