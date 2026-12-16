@@ -1,5 +1,6 @@
 using System.Activities;
 using System.ComponentModel;
+using System.Xaml;
 
 namespace Super.Extensions;
 
@@ -10,14 +11,17 @@ namespace Super.Extensions;
 /// </summary>
 internal sealed class ExtensionPropertyDescriptor : PropertyDescriptor
 {
-    private readonly IActivityExtension _extension;
     private readonly ExtensionPropertyDefinition _definition;
+
+    // Resolved once here (the caller guards construction), so reading or writing the value never calls
+    // back into extension code. CoreWF validation reads every property through GetValue.
+    private readonly AttachableMemberIdentifier _id;
 
     public ExtensionPropertyDescriptor(IActivityExtension extension, ExtensionPropertyDefinition definition)
         : base(definition.Name, BuildAttributes(definition))
     {
-        _extension = extension;
         _definition = definition;
+        _id = ActivityExtensionData.Identifier(extension, definition.Name);
     }
 
     private static Attribute[] BuildAttributes(ExtensionPropertyDefinition def)
@@ -47,17 +51,17 @@ internal sealed class ExtensionPropertyDescriptor : PropertyDescriptor
     {
         if (component is Activity activity)
         {
-            ActivityExtensionData.Remove(activity, _extension, _definition.Name);
+            AttachablePropertyServices.RemoveProperty(activity, _id);
             OnValueChanged(component, EventArgs.Empty);
         }
     }
 
     public override bool ShouldSerializeValue(object component)
-        => component is Activity activity && ActivityExtensionData.TryGet(activity, _extension, _definition.Name, out _);
+        => component is Activity activity && AttachablePropertyServices.TryGetProperty(activity, _id, out _);
 
     public override object? GetValue(object? component)
     {
-        if (component is Activity activity && ActivityExtensionData.TryGet(activity, _extension, _definition.Name, out var value))
+        if (component is Activity activity && AttachablePropertyServices.TryGetProperty(activity, _id, out object? value))
         {
             return value;
         }
@@ -68,7 +72,7 @@ internal sealed class ExtensionPropertyDescriptor : PropertyDescriptor
     {
         if (component is Activity activity)
         {
-            ActivityExtensionData.Set(activity, _extension, _definition.Name, value);
+            AttachablePropertyServices.SetProperty(activity, _id, value);
             OnValueChanged(component, EventArgs.Empty);
         }
     }
