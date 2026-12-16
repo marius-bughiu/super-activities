@@ -7,7 +7,9 @@ namespace Super.AppInsights.Activities;
 /// <summary>
 /// Sends a custom Application Insights event with the given name and properties, through the App Insights
 /// extension registered by <c>Super Initialize</c>. Reference-type property values are JSON-serialized;
-/// strings and value types use their string form. No-op when telemetry is dormant or disabled.
+/// strings and value types use their string form. Secrets are never sent: a property whose name is sensitive
+/// (password, token, key, ...) is dropped, and credentials, SecureString and similar values are redacted, also
+/// inside other objects (see <see cref="ValueRedaction"/>). No-op when telemetry is dormant or disabled.
 /// </summary>
 [DisplayName("Track Event")]
 [Description("Sends a custom Application Insights event with the given name and properties.")]
@@ -36,6 +38,7 @@ public sealed class TrackEvent : CodeActivity
             return;
         }
 
-        extension.TrackCustomEvent(context.GetValue(EventName), context.GetValue(Properties));
+        // This run's own rules: another workflow in the process may have different project settings.
+        extension.TrackCustomEvent(context.GetValue(EventName), context.GetValue(Properties), ValueRedaction.ForRun(context));
     }
 }

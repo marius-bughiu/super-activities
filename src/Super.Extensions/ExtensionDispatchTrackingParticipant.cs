@@ -58,6 +58,25 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     /// <summary>Whether this dispatcher asks CoreWF for argument values. Fixed once tracking starts.</summary>
     internal bool CapturesArguments => _captureArguments;
 
+    private CapturePolicy? _policy;
+
+    /// <summary>
+    /// Which captured values reach extensions, and the redaction rules they get. Until a run's Super Initialize
+    /// sets its own, the process-wide project settings apply, with <c>project.json</c> from
+    /// <see cref="CapturePolicy.SelfHostedProjectDirectory"/>.
+    /// </summary>
+    internal CapturePolicy Policy
+    {
+        get => Volatile.Read(ref _policy) ?? CreateDefaultPolicy();
+        set => Volatile.Write(ref _policy, value ?? throw new ArgumentNullException(nameof(value)));
+    }
+
+    private CapturePolicy CreateDefaultPolicy()
+    {
+        var created = CapturePolicy.Create(SuperRuntime.ProjectSettings, CapturePolicy.SelfHostedProjectDirectory());
+        return Interlocked.CompareExchange(ref _policy, created, null) ?? created;
+    }
+
     private volatile bool _stopped;
 
     /// <summary>
@@ -106,6 +125,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
         bool isBefore = string.Equals(asr.State, ActivityStates.Executing, StringComparison.Ordinal);
         IReadOnlyDictionary<string, object?>? arguments = null;
+        CapturePolicy? policy = null;
 
         foreach (var ext in SuperExtensions.All)
         {
@@ -124,8 +144,9 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
                     continue;
                 }
 
-                arguments ??= ReadArguments(asr);
-                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext, arguments);
+                policy ??= Policy;
+                arguments ??= ReadArguments(asr, activity, policy);
+                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext, arguments, policy.Redaction);
                 if (isBefore)
                 {
                     callback = nameof(IActivityExtension.OnBeforeExecute);
@@ -146,7 +167,11 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         }
     }
 
-    private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr)
+    /// <summary>
+    /// The record's argument values that may reach extensions under <paramref name="policy"/>: inputs only, none
+    /// for an excluded or private activity, no sensitive names, and sensitive types as their marker.
+    /// </summary>
+    private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy)
     {
         if (!_captureArguments)
         {
@@ -155,12 +180,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
         try
         {
-            var dict = new Dictionary<string, object?>();
-            foreach (var kvp in asr.Arguments)
-            {
-                dict[kvp.Key] = kvp.Value;
-            }
-            return dict;
+            return policy.Filter(activity, asr.Arguments);
         }
         catch (Exception ex)
         {
@@ -221,10 +241,10 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
     private static TrackingProfile BuildCaptureProfile()
     {
+        // Arguments only: variables are never captured.
         var query = new ActivityStateQuery { ActivityName = "*" };
         query.States.Add("*");
         query.Arguments.Add("*");
-        query.Variables.Add("*");
         return new TrackingProfile { Queries = { query } };
     }
 }
