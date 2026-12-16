@@ -16,18 +16,26 @@ public static partial class SuperExtensions
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        AttachCore(context, captureArguments);
+        AttachCore(context, captureArguments, SuperRuntime.ProjectSettings);
     }
 
-    /// <summary>
-    /// Attaches the dispatcher. Returns a reason when it attached but events may not arrive, otherwise null.
-    /// </summary>
-    /// <param name="settings">This run's project settings; null falls back to <see cref="SuperRuntime.ProjectSettings"/>.</param>
-    internal static string? AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings = null)
+    /// <summary>Attaches the dispatcher to the running workflow.</summary>
+    /// <param name="settings">This run's project settings, for the failure threshold; null means defaults.</param>
+    internal static void AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings)
     {
         var root = LiveExecutionHook.GetRootActivity(context);
-        var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings ?? SuperRuntime.ProjectSettings));
+        var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings));
         var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures);
-        return LiveExecutionHook.AddTrackingParticipant(context, participant);
+        try
+        {
+            LiveExecutionHook.AddTrackingParticipant(context, participant);
+        }
+        catch
+        {
+            // The hook undoes what it can, but may have to leave the participant in a provider: a failed
+            // attach must deliver nothing.
+            participant.Stop();
+            throw;
+        }
     }
 }

@@ -10,39 +10,47 @@ namespace Super.Extensions;
 /// <summary>
 /// What <see cref="SuperInitialize"/> does: bind to the Robot runtime, discover the installed extensions
 /// and attach the dispatcher. A failure in any step is contained here. The outcome goes to
-/// <see cref="SuperRuntime.AttachStatus"/>, anything but a clean attach is logged once, and the caller
-/// decides whether to fail the job.
+/// <see cref="SuperRuntime.AttachStatus"/>, a failure is logged once, and the caller fails the job only
+/// when this run's project settings ask for it.
 /// </summary>
 internal static class SuperAttacher
 {
     /// <returns>
-    /// The outcome, the exception behind a failure, and whether this run's project settings ask to fail
-    /// the job when the attach fails (read from this run's settings, not from shared state).
+    /// The outcome, the exception behind a failure, and whether to fail the job: true only for a failed
+    /// attach when this run's project settings ask for it.
     /// </returns>
     public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context)
     {
         string step = "read the Robot runtime";
         SuperAttachStatus status;
         Exception? error = null;
-        IActivitiesSettingsReader? settings = SuperRuntime.ProjectSettings;
+        IActivitiesSettingsReader? settings = null;
         try
         {
             var runtime = context.GetExtension<IExecutorRuntime>();
             SuperRuntime.Host = runtime;
-            if (runtime?.Settings is not null)
+            if (runtime is null)
             {
+                // Self-hosted: the host sets SuperRuntime.ProjectSettings itself, if it has settings.
+                settings = SuperRuntime.ProjectSettings;
+            }
+            else
+            {
+                // Under a Robot this run's settings come from its runtime. None means defaults, never the
+                // settings of an earlier run in the same process.
                 settings = runtime.Settings;
-                SuperRuntime.ProjectSettings = settings;
+                if (settings is not null)
+                {
+                    SuperRuntime.ProjectSettings = settings;
+                }
             }
 
             step = "discover extensions";
             ExtensionDiscovery.RegisterDiscovered();
 
             step = "attach the dispatcher";
-            string? degraded = SuperExtensions.AttachCore(context, CaptureArgumentsRequested(), settings);
-            status = degraded is null
-                ? new SuperAttachStatus(SuperAttachState.Attached)
-                : new SuperAttachStatus(SuperAttachState.Degraded, step, "WorkflowInstance.HasTrackingParticipant", $"{degraded} Runtime: {RuntimeFingerprint()}.");
+            SuperExtensions.AttachCore(context, CaptureArgumentsRequested(), settings);
+            status = new SuperAttachStatus(SuperAttachState.Attached);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -55,21 +63,20 @@ internal static class SuperAttacher
                 $"{(attach is not null ? ExceptionGuard.SafeMessage(attach) : $"{ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}")} Runtime: {RuntimeFingerprint()}.");
         }
 
+        bool failJob = status.State == SuperAttachState.Failed && SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings);
         SuperRuntime.AttachStatus = status;
         AttachStatusStore.Set(context.WorkflowInstanceId, status);
-        switch (status.State)
+        if (status.State == SuperAttachState.Failed)
         {
-            case SuperAttachState.Failed:
-                SuperRuntime.Log(
-                    $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +
-                    "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.",
-                    TraceEventType.Warning);
-                break;
-            case SuperAttachState.Degraded:
-                SuperRuntime.Log($"attached, but {status.Reason}", TraceEventType.Warning);
-                break;
+            SuperRuntime.Log(
+                failJob
+                    ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
+                      "Super Initialize throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
+                    : $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +
+                      "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.",
+                TraceEventType.Warning);
         }
-        return (status, error, SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
+        return (status, error, failJob);
     }
 
     /// <summary>

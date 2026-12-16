@@ -55,8 +55,21 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     /// <summary>Failure counts and circuit-breaker state for this run.</summary>
     internal ExtensionFailureTracker Failures { get; }
 
+    private volatile bool _stopped;
+
+    /// <summary>
+    /// Makes the participant ignore every record from now on. Used when the attach fails after the
+    /// participant may already sit in a tracking provider, so a failed attach delivers nothing.
+    /// </summary>
+    internal void Stop() => _stopped = true;
+
     protected override void Track(TrackingRecord record, TimeSpan timeout)
     {
+        if (_stopped)
+        {
+            return;
+        }
+
         try
         {
             Dispatch(record);

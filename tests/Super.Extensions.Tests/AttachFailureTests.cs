@@ -1,10 +1,12 @@
 using System.Activities;
+using System.Activities.Hosting;
 using System.Activities.Statements;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Super.Activities;
 using UiPath.Robot.Activities.Api;
 using Xunit;
+using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions.Tests;
 
@@ -38,11 +40,31 @@ public sealed class AttachFailureTests : IDisposable
         SuperRuntime.AttachStatus = null;
     }
 
-    private List<string> Log => ((RecordingExecutorRuntime)(object)_host).Messages;
+    private RecordingExecutorRuntime Host => (RecordingExecutorRuntime)(object)_host;
+
+    private List<string> Log => Host.Messages;
+
+    /// <summary>Warnings, minus the one discovery logs for a test double whose constructor throws.</summary>
+    private List<string> Warnings => Host.Entries
+        .Where(e => e.Level == TraceEventType.Warning && !e.Message.Contains("failed to create extension"))
+        .Select(e => e.Message)
+        .ToList();
 
     private static Sequence Workflow(Activity first) => new()
     {
         Activities = { first, new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") } },
+    };
+
+    /// <summary>Super Initialize, a probe of the host's tracking provider, a greeting and a marker.</summary>
+    private static Sequence ProbedWorkflow() => new()
+    {
+        Activities =
+        {
+            new SuperInitialize(),
+            new ProbeTrackingProvider(),
+            new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") },
+            new Mark { Label = "after" },
+        },
     };
 
     private void Run(Activity root)
@@ -52,29 +74,40 @@ public sealed class AttachFailureTests : IDisposable
         invoker.Invoke(TimeSpan.FromSeconds(30));
     }
 
-    private static void FailTheJob() => SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object>
+    private static DictionarySettingsReader Settings(string key, object value) => new(new Dictionary<string, object> { [key] = value });
+
+    /// <summary>
+    /// Turns on Fail the job the way the Robot does, through this run's runtime. The process-wide value
+    /// says the opposite, to prove that the run's own settings decide.
+    /// </summary>
+    private void FailTheJob()
     {
-        [SuperExtensionsSettingKeys.FailJobOnAttachFailure] = true,
-    });
+        Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
+        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, false);
+    }
 
     [Theory]
-    [InlineData("_executor", "ActivityContext._executor")]
-    [InlineData("_host", "ActivityExecutor._host")]
-    [InlineData("WorkflowDefinition", "WorkflowInstance.WorkflowDefinition")]
-    [InlineData("_trackingProvider", "WorkflowInstance._trackingProvider")]
-    [InlineData("AddParticipant", "TrackingProvider.AddParticipant")]
-    public void MissingRuntimeMember_WorkflowCompletes_WithOneWarningNamingIt(string missing, string member)
+    [InlineData("_executor", "ActivityContext._executor", "reach the workflow executor")]
+    [InlineData("_host", "ActivityExecutor._host", "reach the workflow executor")]
+    [InlineData("WorkflowDefinition", "WorkflowInstance.WorkflowDefinition", "resolve the root activity")]
+    [InlineData("_trackingProvider", "WorkflowInstance._trackingProvider", "find the tracking provider")]
+    [InlineData("AddParticipant", "TrackingProvider.AddParticipant", "add the tracking participant")]
+    [InlineData("HasTrackingParticipant", "WorkflowInstance.HasTrackingParticipant", "turn on tracking")]
+    public void MissingRuntimeMember_WorkflowCompletes_WithOneWarningNamingIt(string missing, string member, string step)
     {
         LiveExecutionHook.Resolver = new FaultyResolver(missing);
 
         Run(Workflow(new SuperInitialize()));
 
-        var warning = Assert.Single(Log, m => m.Contains(AttachWarning));
+        var warning = Assert.Single(Warnings);
+        Assert.Contains(AttachWarning + ", so it runs without extensions", warning);
+        Assert.Contains($"Could not {step}: ", warning);
         Assert.Contains(member, warning);
         Assert.Contains(RuntimeInformation.FrameworkDescription, warning);
         Assert.Empty(_recording.Events);
         var status = SuperRuntime.AttachStatus!;
         Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal(step, status.Step);
         Assert.Equal(member, status.Member);
     }
 
@@ -89,7 +122,7 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("TrackingProvider.AddParticipant", status.Member);
         Assert.Contains("rejected the participant", status.Reason);
-        Assert.Single(Log, m => m.Contains(AttachWarning));
+        Assert.Contains(AttachWarning, Assert.Single(Warnings));
         Assert.Empty(_recording.Events);
     }
 
@@ -111,35 +144,84 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
-    public void MissingTrackingFlag_IsDegraded_AndTheWorkflowCompletes()
+    public void MissingTrackingFlag_LeavesTheHostUntouched()
     {
+        // CoreWF tracks nothing while HasTrackingParticipant is false, so a provider installed without it
+        // would only look attached.
         LiveExecutionHook.Resolver = new FaultyResolver("HasTrackingParticipant");
-        var root = new Sequence { Activities = { new SuperInitialize(), new ProbeTrackingProvider(), new Mark { Label = "after" } } };
 
-        Run(root);
+        Run(ProbedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
-        Assert.Equal(SuperAttachState.Degraded, status.State);
-        Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
-        Assert.Single(Log, m => m.Contains("HasTrackingParticipant"));
-        Assert.DoesNotContain(Log, m => m.Contains(AttachWarning));
-        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed); // installed, with the participant in it
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
     }
 
     [Fact]
     public void ThrowingTrackingFlag_RollsBackTheProvider_AndTheWorkflowCompletes()
     {
         LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: typeof(RejectingTrackingFlag).GetProperty(nameof(RejectingTrackingFlag.HasTrackingParticipant)));
-        var root = new Sequence { Activities = { new SuperInitialize(), new ProbeTrackingProvider(), new Mark { Label = "after" } } };
 
-        Run(root);
+        Run(ProbedWorkflow());
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal("turn on tracking", status.Step);
+        Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
+        Assert.Contains("cannot be set", status.Reason);
+        Assert.Single(Warnings);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed); // the host is left as it was
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void FailureAfterTrackingWasTurnedOn_TurnsItOffBeforeRemovingTheProvider()
+    {
+        // CoreWF reads the provider whenever tracking is on, so removing the provider first would abort
+        // the run. Here the real flag is set and then reading it back fails.
+        var realFlag = ReflectionHookMemberResolver.Instance.FindProperty(typeof(WorkflowInstance), "HasTrackingParticipant")!;
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new UnreadableTrackingFlag(realFlag));
+
+        Run(ProbedWorkflow());
+
+        var status = SuperRuntime.AttachStatus!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Contains("cannot be read", status.Reason);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void RollbackThatCannotTurnTrackingOff_KeepsTheProvider_AndDeliversNothing()
+    {
+        // Removing the provider while tracking is on would abort the run, so it stays, with the
+        // dispatcher in it stopped.
+        var realFlag = ReflectionHookMemberResolver.Instance.FindProperty(typeof(WorkflowInstance), "HasTrackingParticipant")!;
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: new UnreadableTrackingFlag(realFlag, cannotTurnOff: true));
+
+        Run(ProbedWorkflow());
+
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void TrackingFlagThatDoesNotTakeEffect_RollsBackTheProvider()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver(trackingFlag: typeof(IgnoredTrackingFlag).GetProperty(nameof(IgnoredTrackingFlag.HasTrackingParticipant)));
+
+        Run(ProbedWorkflow());
 
         var status = SuperRuntime.AttachStatus!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
-        Assert.Single(Log, m => m.Contains(AttachWarning));
-        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed); // the host is left as it was
+        Assert.Contains("stayed false", status.Reason);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { "after" }, Mark.Marks);
         Assert.Empty(_recording.Events);
     }
@@ -175,17 +257,67 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Null(SuperRuntime.GetAttachStatus(Guid.NewGuid()));
     }
 
-    [Fact]
-    public void FailTheJob_FaultsWithAnExceptionNamingTheMember()
+    [Theory]
+    [InlineData("_trackingProvider", "WorkflowInstance._trackingProvider")]
+    [InlineData("HasTrackingParticipant", "WorkflowInstance.HasTrackingParticipant")]
+    public void FailTheJob_FaultsWithAnExceptionNamingTheMember(string missing, string member)
     {
         FailTheJob();
-        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
+        LiveExecutionHook.Resolver = new FaultyResolver(missing);
 
         var thrown = Assert.ThrowsAny<Exception>(() => Run(Workflow(new SuperInitialize())));
 
         var attach = Assert.IsType<SuperAttachException>(thrown);
-        Assert.Equal("WorkflowInstance._trackingProvider", attach.Member);
-        Assert.Contains("_trackingProvider", attach.Message);
+        Assert.Equal(member, attach.Member);
+        Assert.Contains(member, attach.Message);
+        var warning = Assert.Single(Warnings);
+        Assert.Contains("Super Initialize throws", warning);
+        Assert.DoesNotContain("runs without extensions", warning);
+        Assert.DoesNotContain("To stop the job instead", warning);
+    }
+
+    [Fact]
+    public void RunWithoutSettings_DoesNotInheritAnEarlierRunsPolicy()
+    {
+        Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
+        Run(Workflow(new SuperInitialize()));
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+
+        // The next run's runtime has no settings: it continues, although the first run's settings are
+        // still the process-wide ones.
+        Host.Settings = null;
+        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
+        Run(Workflow(new SuperInitialize()));
+
+        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Contains("runs without extensions", Assert.Single(Warnings));
+    }
+
+    [Fact]
+    public void RunWithoutSettings_UsesTheDefaultThreshold_NotAnEarlierRunsSettings()
+    {
+        Host.Settings = null;
+        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2); // left by an earlier run
+        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
+        var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
+
+        Run(new Sequence { Activities = { new SuperInitialize(), greeting(), greeting(), greeting() } });
+
+        Assert.Equal(3, Log.Count(m => m.Contains("extension 'Breaks' threw")));
+        Assert.DoesNotContain(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute") && m.Contains("is disabled"));
+    }
+
+    [Fact]
+    public void FailureThreshold_IsReadFromTheRunsSettings()
+    {
+        Host.Settings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2);
+        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 100);
+        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
+        var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
+
+        Run(new Sequence { Activities = { new SuperInitialize(), greeting(), greeting(), greeting() } });
+
+        Assert.Contains(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute 2 times in a row and is disabled"));
     }
 
     [Fact]
@@ -212,13 +344,30 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
-    public void SuccessfulAttach_LogsNoAttachWarning()
+    public void SuccessfulAttach_LogsNoWarning()
     {
         Run(Workflow(new SuperInitialize()));
 
         Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
-        Assert.DoesNotContain(Log, m => m.Contains(AttachWarning));
+        Assert.Empty(Warnings);
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
+    }
+
+    [Fact]
+    public void SuccessfulAttach_WithHostTracking_BothReceiveEvents()
+    {
+        // The Robot always tracks, so this is the path a job takes: Super joins the host's provider.
+        var hostParticipant = new CountingTrackingParticipant();
+        var invoker = new WorkflowInvoker(Workflow(new SuperInitialize()));
+        invoker.Extensions.Add(_host);
+        invoker.Extensions.Add(hostParticipant);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.True(hostParticipant.Records > 0);
+        Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
+        Assert.Empty(Warnings);
     }
 
     [Fact]
@@ -234,12 +383,15 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
-    public void RuntimeFingerprint_NamesWorkflowRuntimeDotNetAndSuper()
+    public void RuntimeFingerprint_NamesWorkflowBuildDotNetOsAndSuper()
     {
         var fingerprint = SuperAttacher.RuntimeFingerprint();
 
-        Assert.Contains("System.Activities", fingerprint);
+        var workflowBuild = typeof(Activity).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        Assert.Contains($"System.Activities {typeof(Activity).Assembly.GetName().Version}", fingerprint);
+        Assert.Contains(workflowBuild, fingerprint); // identifies the UiPath.Workflow build after a Robot update
         Assert.Contains(RuntimeInformation.FrameworkDescription, fingerprint);
+        Assert.Contains(RuntimeInformation.OSDescription, fingerprint);
         Assert.Contains("Super.Extensions", fingerprint);
     }
 

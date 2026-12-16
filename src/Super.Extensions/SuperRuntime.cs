@@ -18,8 +18,8 @@ public static class SuperRuntime
     public static IExecutorRuntime? Host { get; set; }
 
     /// <summary>
-    /// Outcome of the last Super Initialize in this process: Attached, Degraded or Failed, with the step,
-    /// member and reason. Null until Super Initialize has run. With several workflows in one process, use
+    /// Outcome of the last Super Initialize in this process: Attached, or Failed with the step, member and
+    /// reason. Null until Super Initialize has run. With several workflows in one process, use
     /// <see cref="GetAttachStatus(Guid)"/> for a specific run.
     /// </summary>
     public static SuperAttachStatus? AttachStatus { get; internal set; }

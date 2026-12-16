@@ -176,11 +176,23 @@ public class RecordingExecutorRuntime : DispatchProxy
 {
     public List<string> Messages { get; } = new();
 
+    /// <summary>Every logged line with its level.</summary>
+    public List<(System.Diagnostics.TraceEventType Level, string Message)> Entries { get; } = new();
+
+    /// <summary>What the runtime returns as the run's project settings, as the Robot does.</summary>
+    public IActivitiesSettingsReader? Settings { get; set; }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
         {
             Messages.Add(message.Message);
+            Entries.Add((message.EventType, message.Message));
+        }
+
+        if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))
+        {
+            return Settings;
         }
 
         var returnType = targetMethod?.ReturnType;
@@ -254,6 +266,16 @@ public sealed class CountingTrackingParticipant : System.Activities.Tracking.Tra
     protected override void Track(System.Activities.Tracking.TrackingRecord record, TimeSpan timeout) => Records++;
 }
 
+/// <summary>Stands in for a HasTrackingParticipant whose setter has no effect.</summary>
+public static class IgnoredTrackingFlag
+{
+    public static bool HasTrackingParticipant
+    {
+        get => false;
+        set { }
+    }
+}
+
 /// <summary>Stands in for a WorkflowInstance whose HasTrackingParticipant setter throws.</summary>
 public static class RejectingTrackingFlag
 {
@@ -284,4 +306,72 @@ public sealed class RecordInstanceId : CodeActivity
     public static readonly List<Guid> Ids = new();
 
     protected override void Execute(CodeActivityContext context) => Ids.Add(context.WorkflowInstanceId);
+}
+
+/// <summary>
+/// HasTrackingParticipant with the real setter but a getter that throws, so the attach fails after
+/// tracking was turned on.
+/// </summary>
+internal sealed class UnreadableTrackingFlag : PropertyInfo
+{
+    private readonly PropertyInfo _real;
+    private readonly bool _cannotTurnOff;
+
+    /// <param name="cannotTurnOff">Make setting the flag back to false throw as well.</param>
+    public UnreadableTrackingFlag(PropertyInfo real, bool cannotTurnOff = false)
+    {
+        _real = real;
+        _cannotTurnOff = cannotTurnOff;
+    }
+
+    public static bool ThrowingGetter() => throw new InvalidOperationException("the tracking flag cannot be read");
+
+    public override MethodInfo? GetSetMethod(bool nonPublic)
+    {
+        var setter = _real.GetSetMethod(nonPublic);
+        return _cannotTurnOff && setter is not null ? new OneWaySetter(setter) : setter;
+    }
+
+    public override MethodInfo? GetGetMethod(bool nonPublic) => typeof(UnreadableTrackingFlag).GetMethod(nameof(ThrowingGetter));
+
+    public override PropertyAttributes Attributes => _real.Attributes;
+    public override bool CanRead => true;
+    public override bool CanWrite => true;
+    public override Type PropertyType => typeof(bool);
+    public override Type? DeclaringType => _real.DeclaringType;
+    public override string Name => _real.Name;
+    public override Type? ReflectedType => _real.ReflectedType;
+    public override MethodInfo[] GetAccessors(bool nonPublic) => _real.GetAccessors(nonPublic);
+    public override ParameterInfo[] GetIndexParameters() => Array.Empty<ParameterInfo>();
+    public override object? GetValue(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
+    public override void SetValue(object? obj, object? value, BindingFlags invokeAttr, Binder? binder, object?[]? index, System.Globalization.CultureInfo? culture) => throw new NotSupportedException();
+    public override object[] GetCustomAttributes(bool inherit) => Array.Empty<object>();
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) => Array.Empty<object>();
+    public override bool IsDefined(Type attributeType, bool inherit) => false;
+}
+
+/// <summary>The real HasTrackingParticipant setter, except that setting it to false throws.</summary>
+internal sealed class OneWaySetter : MethodInfo
+{
+    private readonly MethodInfo _real;
+
+    public OneWaySetter(MethodInfo real) => _real = real;
+
+    public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
+        => parameters?.Length == 1 && parameters[0] is false
+            ? throw new TargetInvocationException(new InvalidOperationException("tracking cannot be turned off"))
+            : _real.Invoke(obj, invokeAttr, binder, parameters, culture);
+
+    public override ICustomAttributeProvider ReturnTypeCustomAttributes => _real.ReturnTypeCustomAttributes;
+    public override MethodInfo GetBaseDefinition() => _real.GetBaseDefinition();
+    public override MethodImplAttributes GetMethodImplementationFlags() => _real.GetMethodImplementationFlags();
+    public override ParameterInfo[] GetParameters() => _real.GetParameters();
+    public override RuntimeMethodHandle MethodHandle => _real.MethodHandle;
+    public override MethodAttributes Attributes => _real.Attributes;
+    public override Type? DeclaringType => _real.DeclaringType;
+    public override string Name => _real.Name;
+    public override Type? ReflectedType => _real.ReflectedType;
+    public override object[] GetCustomAttributes(bool inherit) => _real.GetCustomAttributes(inherit);
+    public override object[] GetCustomAttributes(Type attributeType, bool inherit) => _real.GetCustomAttributes(attributeType, inherit);
+    public override bool IsDefined(Type attributeType, bool inherit) => _real.IsDefined(attributeType, inherit);
 }

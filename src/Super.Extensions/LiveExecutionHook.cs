@@ -14,7 +14,7 @@ namespace Super.Extensions;
 /// Internals used (UiPath.Workflow 6.0.x): ActivityContext._executor -> ActivityExecutor._host ->
 /// WorkflowInstance.{WorkflowDefinition, _trackingProvider, HasTrackingParticipant} and
 /// TrackingProvider.AddParticipant. If a host runs with no tracking participant, we create the provider
-/// and flip HasTrackingParticipant so records start flowing.
+/// and turn HasTrackingParticipant on so records start flowing.
 ///
 /// A Robot update can rename any of these. Every failure is reported as a <see cref="SuperAttachException"/>
 /// that names the step and the member, so <see cref="SuperInitialize"/> can decide whether to continue.
@@ -35,11 +35,10 @@ internal static class LiveExecutionHook
     }
 
     /// <summary>
-    /// Adds the participant to the workflow's tracking provider, creating the provider when the host
-    /// configured no tracking. Returns a reason when the participant was added but events may still not
-    /// arrive (the tracking flag could not be set), otherwise null. On failure the host is left as it was.
+    /// Adds the participant to the workflow's tracking provider. When the host configured no tracking,
+    /// creates a provider for it and turns tracking on. On failure the host is left as it was.
     /// </summary>
-    public static string? AddTrackingParticipant(ActivityContext context, TrackingParticipant participant)
+    public static void AddTrackingParticipant(ActivityContext context, TrackingParticipant participant)
     {
         var host = GetHost(context);
         var hostType = host.GetType();
@@ -51,49 +50,85 @@ internal static class LiveExecutionHook
         var provider = Invoke("find the tracking provider", providerMember, () => providerField.GetValue(host));
         if (provider is not null)
         {
+            // The host tracks already, as the Robot does. CoreWF turned tracking on when it created this
+            // provider, so adding the participant is enough.
             AddParticipant(provider, participant);
-            return null;
+            return;
         }
 
-        // The host configured no tracking: create a provider and add the participant to it before
-        // installing it. CoreWF flushes an installed provider after every work item, and a provider without
-        // participants fails that flush and aborts the run, so nothing may be installed until the
-        // participant is in.
+        // The host configured no tracking. CoreWF tracks only while WorkflowInstance.HasTrackingParticipant
+        // is true, so without a way to turn it on the participant would never get a record: give up before
+        // touching the host.
+        const string flagStep = "turn on tracking";
+        const string flagMember = "WorkflowInstance.HasTrackingParticipant";
+        var flag = Resolver.FindProperty(hostType, "HasTrackingParticipant")
+            ?? throw Missing(flagStep, flagMember);
+        var setFlag = flag.GetSetMethod(nonPublic: true)
+            ?? throw new SuperAttachException(flagStep, flagMember, $"{flagMember} has no setter in this UiPath.Workflow build.");
+        var getFlag = flag.GetGetMethod(nonPublic: true);
+
+        // Add the participant before installing the provider: CoreWF flushes an installed provider after
+        // every work item, and a provider without participants fails that flush and aborts the run.
         const string createStep = "create the tracking provider";
         var root = GetRootActivity(context);
         var created = Invoke(createStep, "TrackingProvider(Activity)", () => Activator.CreateInstance(providerField.FieldType, root))
             ?? throw new SuperAttachException(createStep, "TrackingProvider(Activity)", "Could not construct TrackingProvider.");
         AddParticipant(created, participant);
 
-        var setFlag = Resolver.FindProperty(hostType, "HasTrackingParticipant")?.GetSetMethod(nonPublic: true);
         Invoke(createStep, providerMember, () =>
         {
             providerField.SetValue(host, created);
             return null;
         });
-        if (setFlag is null)
-        {
-            return "WorkflowInstance.HasTrackingParticipant could not be set, so activity events may not arrive.";
-        }
 
         try
         {
-            Invoke(createStep, "WorkflowInstance.HasTrackingParticipant", () => setFlag.Invoke(host, new object[] { true }));
+            Invoke(flagStep, flagMember, () => setFlag.Invoke(host, new object[] { true }));
+
+            // A setter that has no effect would leave tracking off without an error.
+            if (getFlag is not null && Invoke(flagStep, flagMember, () => getFlag.Invoke(host, null)) is false)
+            {
+                throw new SuperAttachException(flagStep, flagMember, $"{flagMember} stayed false after it was set, so CoreWF would not track.");
+            }
         }
         catch
         {
-            // Leave the host as we found it.
-            try
+            // Leave the host as we found it: tracking off and no provider. Tracking must be off before the
+            // provider goes, because CoreWF reads the provider whenever tracking is on and a missing one
+            // aborts the run. If tracking can't be turned off, the provider stays, and the caller stops the
+            // participant in it.
+            if (TrackingIsOff(host, getFlag) || TryRun(() => setFlag.Invoke(host, new object[] { false })))
             {
-                providerField.SetValue(host, null);
-            }
-            catch (Exception rollback) when (!ExceptionGuard.IsFatal(rollback))
-            {
-                // Best effort: the original failure is the one to report.
+                TryRun(() => providerField.SetValue(host, null));
             }
             throw;
         }
-        return null;
+    }
+
+    private static bool TrackingIsOff(object host, MethodInfo? getFlag)
+    {
+        try
+        {
+            return getFlag is not null && getFlag.Invoke(host, null) is false;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Best-effort rollback step; the original failure is the one to report.</summary>
+    private static bool TryRun(Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return false;
+        }
     }
 
     private static void AddParticipant(object provider, TrackingParticipant participant)

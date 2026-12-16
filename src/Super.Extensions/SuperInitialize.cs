@@ -32,7 +32,7 @@ public sealed class SuperInitialize : CodeActivity
     protected override void Execute(CodeActivityContext context)
     {
         var (status, error, failJob) = SuperAttacher.Attach(context);
-        if (status.State == SuperAttachState.Failed && failJob)
+        if (failJob)
         {
             throw new SuperAttachException(
                 status.Step ?? "attach",
