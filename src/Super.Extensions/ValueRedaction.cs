@@ -263,7 +263,11 @@ public sealed class ValueRedaction
             case Kind.Members:
                 return SerializeObject(value, type);
             case Kind.Tuple:
-                return $"{GenericName(type)}({string.Join(", ", type.GetGenericArguments().Select(a => a.Name))})";
+                // A tuple with an item that names a secret can't say what it labels: its marker, so a pair's value
+                // or a dictionary key's value is withheld with it.
+                return TupleMayHideName((ITuple)value, 0)
+                    ? Marker(type)
+                    : $"{GenericName(type)}({string.Join(", ", type.GetGenericArguments().Select(a => a.Name))})";
             case Kind.Opaque:
                 return Unformattable(type);
         }
@@ -304,6 +308,13 @@ public sealed class ValueRedaction
         if (TooDeep(token, 0))
         {
             // Copying or writing it would overflow the stack, and JSON that deep can't be read back anyway.
+            return Unformattable(type);
+        }
+        long room = Math.Max(4_000_000L, 8L * MaxLength);
+        if (!FitsIn(token, ref room))
+        {
+            // Its text would be far longer than anything sent (one long string shared by many values), and
+            // writing it could exhaust memory.
             return Unformattable(type);
         }
 
@@ -403,6 +414,46 @@ public sealed class ValueRedaction
     }
 
     private static TokenMembers TokenMembersOf(Type type) => _tokenMembers.GetOrAdd(type, t => new TokenMembers(t));
+
+    /// <summary>
+    /// Takes the length of a Newtonsoft token's strings and property names from <paramref name="room"/>.
+    /// </summary>
+    /// <returns>False once there is no room left; the token isn't written then.</returns>
+    private static bool FitsIn(object token, ref long room)
+    {
+        var members = TokenMembersOf(token.GetType());
+        if (members.Value is { } valueProperty)
+        {
+            room -= valueProperty.GetValue(token) switch
+            {
+                string text => text.Length + 2L,
+                Uri uri => uri.OriginalString.Length + 2L,
+                BigInteger number => 3L * number.GetByteCount() + 2, // about 2.41 digits a byte
+                _ => 32,
+            };
+            return room >= 0;
+        }
+        if (members.Name?.GetValue(token) is string name)
+        {
+            room -= name.Length;
+        }
+        room -= 2;
+        if (room < 0)
+        {
+            return false;
+        }
+        if (members.Children?.Invoke(token, null) is IEnumerable children)
+        {
+            foreach (var child in children)
+            {
+                if (child is not null && !FitsIn(child, ref room))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     /// <returns>Whether a Newtonsoft token nests deeper than <see cref="MaxTokenDepth"/>.</returns>
     private static bool TooDeep(object token, int depth)
@@ -611,6 +662,11 @@ public sealed class ValueRedaction
             var obj = new JsonObject();
             foreach (var (name, property) in PropertiesOf(type))
             {
+                if (!walk.Take(name.Length))
+                {
+                    obj[TruncatedValue] = TruncatedValue;
+                    break;
+                }
                 if (!string.Equals(name, property.Name, StringComparison.Ordinal) && IsSensitiveName(property.Name))
                 {
                     // Renamed for JSON ([JsonPropertyName("value")] Password): its name in code counts too.
@@ -671,6 +727,11 @@ public sealed class ValueRedaction
                 var copy = new JsonObject();
                 foreach (var pair in obj)
                 {
+                    if (!walk.Take(pair.Key.Length))
+                    {
+                        copy[TruncatedValue] = TruncatedValue;
+                        break;
+                    }
                     copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
                     if (walk.Budget < 0)
                     {
@@ -721,29 +782,36 @@ public sealed class ValueRedaction
         {
             null => false,
             string original => !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original),
-            _ => KeyMayHideName(key, name),
+            _ => IsUnreadable(name) || name == "{}", // a key Super withheld, or an object key with nothing readable
         };
         obj[name] = hidden ? RedactedValue : ToNode(value, depth + 1, walk);
     }
 
     /// <summary>
-    /// Whether a key that isn't text could name a secret in a way its written name doesn't show: a tuple, which
-    /// is written as its types, with an item that names one, or an object key that wrote nothing readable.
+    /// Whether a tuple has an item, at any depth, that is text naming a secret. A tuple too deep or too long to
+    /// read, or one that can't be read, counts as one.
     /// </summary>
-    private bool KeyMayHideName(object key, string name)
+    private bool TupleMayHideName(ITuple tuple, int depth)
     {
-        if (key is ITuple tuple)
+        try
         {
+            if (depth > 8 || tuple.Length > 64)
+            {
+                return true;
+            }
             for (int i = 0; i < tuple.Length; i++)
             {
-                if ((tuple[i] is string item && MayHideSensitiveName(item)) || (tuple[i] is ITuple inner && KeyMayHideName(inner, name)))
+                if ((tuple[i] is string item && MayHideSensitiveName(item)) || (tuple[i] is ITuple inner && TupleMayHideName(inner, depth + 1)))
                 {
                     return true;
                 }
             }
             return false;
         }
-        return name == "{}";
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return true;
+        }
     }
 
     /// <summary>The <c>Key</c> of <c>IGrouping&lt;TKey, TElement&gt;</c> when a type is a group; else null.</summary>
@@ -1008,17 +1076,13 @@ public sealed class ValueRedaction
     /// <returns>Whether the object was such a pair.</returns>
     private bool RedactEntry(JsonObject obj, int nesting, ref bool changed)
     {
-        string? valueKey = null;
+        var valueKeys = new List<string>(1);
         var labels = new List<(string Key, string Text)>(2);
         foreach (var pair in obj)
         {
             if (pair.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
             {
-                if (valueKey is not null)
-                {
-                    return false; // "Value" and "value": not one pair
-                }
-                valueKey = pair.Key;
+                valueKeys.Add(pair.Key); // "Value" and "value" alike
             }
             else if ((pair.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
                 && pair.Value is JsonValue label)
@@ -1028,15 +1092,16 @@ public sealed class ValueRedaction
         }
 
         bool cut = obj.ContainsKey(TruncatedValue);
-        if (valueKey is null || (labels.Count == 0 && !cut))
+        if (valueKeys.Count == 0 || (labels.Count == 0 && !cut))
         {
             return false;
         }
 
-        bool redact = cut || IsSensitiveName(valueKey) || labels.Any(l => IsSensitiveName(l.Text) || IsUnreadable(l.Text));
+        // A label that is JSON with an escaped name (\u0070assword) counts as naming a secret.
+        bool redact = cut || valueKeys.Any(IsSensitiveName) || labels.Any(l => MayHideSensitiveName(l.Text) || IsUnreadable(l.Text));
         foreach (var key in obj.Select(pair => pair.Key).ToList())
         {
-            if (key == valueKey)
+            if (valueKeys.Contains(key))
             {
                 if (redact)
                 {
@@ -1106,8 +1171,8 @@ public sealed class ValueRedaction
         if (typeof(Task).IsAssignableFrom(type)
             || typeof(IAsyncResult).IsAssignableFrom(type)
             || type == typeof(ValueTask)
-            || (type.IsGenericType && type.GetGenericTypeDefinition() is var definition
-                && (definition == typeof(ValueTask<>) || definition == typeof(Lazy<>)))
+            || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>))
+            || DerivesFromGeneric(type, typeof(Lazy<>))
             || typeof(TextReader).IsAssignableFrom(type)
             || typeof(TextWriter).IsAssignableFrom(type)
             || typeof(WaitHandle).IsAssignableFrom(type)
@@ -1150,6 +1215,18 @@ public sealed class ValueRedaction
             return Kind.Members;
         }
         return Kind.Other;
+    }
+
+    private static bool DerivesFromGeneric(Type type, Type definition)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            if (t.IsGenericType && t.GetGenericTypeDefinition() == definition)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool DerivesFrom(Type type, string fullName)
@@ -1215,6 +1292,7 @@ public sealed class ValueRedaction
             Children = type.GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "Children" && !m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
             DeepClone = type.GetMethod("DeepClone", BindingFlags.Instance | BindingFlags.Public, binder: null, Type.EmptyTypes, modifiers: null);
+            Name = DerivesFrom(type, "Newtonsoft.Json.Linq.JProperty") ? type.GetProperty("Name", typeof(string)) : null;
             Replace = type.GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "Replace" && m.GetParameters().Length == 1);
             MarkerValue = type.Assembly.GetType("Newtonsoft.Json.Linq.JValue")?.GetConstructor(new[] { typeof(string) });
@@ -1226,6 +1304,9 @@ public sealed class ValueRedaction
         public MethodInfo? Children { get; }
 
         public MethodInfo? DeepClone { get; }
+
+        /// <summary>A JProperty's <c>Name</c>; null for other tokens.</summary>
+        public PropertyInfo? Name { get; }
 
         /// <summary><c>JToken.Replace</c>, which puts another token in this one's place.</summary>
         public MethodInfo? Replace { get; }

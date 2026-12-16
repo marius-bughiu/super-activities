@@ -433,8 +433,8 @@ public sealed class SafeCaptureTests : IDisposable
     {
         var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(BadgeId).FullName! });
 
-        Assert.Equal("{\"[redacted:BadgeId]\":1}", redaction.Serialize(new Dictionary<BadgeId, int> { [new BadgeId()] = 1 }));
-        Assert.Equal("{\"[redacted:Byte[]]\":\"x\"}", redaction.Serialize(new Hashtable { [new byte[] { 1 }] = "x" }));
+        Assert.Equal("{\"[redacted:BadgeId]\":\"[redacted]\"}", redaction.Serialize(new Dictionary<BadgeId, int> { [new BadgeId()] = 1 }));
+        Assert.Equal("{\"[redacted:Byte[]]\":\"[redacted]\"}", redaction.Serialize(new Hashtable { [new byte[] { 1 }] = "x" }));
         string jsonKey = redaction.Serialize(new Dictionary<string, int> { [$"{{\"token\":\"{Secret}\"}}"] = 1 });
         Assert.Equal("{\"{\\\"token\\\":\\\"[redacted]\\\"}\":\"[redacted]\"}", jsonKey); // the key names a token, so its value goes too
     }
@@ -644,8 +644,13 @@ public sealed class SafeCaptureTests : IDisposable
         var byTuple = new Dictionary<(string, string), string> { [("db", "password")] = Secret };
         var byOldTuple = new Dictionary<Tuple<string, string>, string> { [Tuple.Create("api", "token")] = Secret };
 
-        Assert.Equal("{\"ValueTuple(String, String)\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byTuple));
-        Assert.Equal("{\"Tuple(String, String)\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byOldTuple));
+        Assert.Equal("{\"[redacted:ValueTuple`2]\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byTuple));
+        Assert.Equal("{\"[redacted:Tuple`2]\":\"[redacted]\"}", ValueRedaction.Default.Serialize(byOldTuple));
+        Assert.Equal("{\"Key\":\"[redacted:ValueTuple`2]\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format(new KeyValuePair<(string, string), string>(("db", "password"), Secret)));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new[] { (Field: ("db", "password"), Value: Secret) }.GroupBy(x => x.Field, x => x.Value)));
+        Assert.Equal("{\"[redacted:SelfTuple]\":\"[redacted]\"}", ValueRedaction.Default.Serialize(new Dictionary<object, string> { [new SelfTuple()] = Secret }));
+        Assert.Equal("ValueTuple(String, Int32)", ValueRedaction.Default.Format(("ana", 1)));
     }
 
     [Fact]
@@ -709,7 +714,7 @@ public sealed class SafeCaptureTests : IDisposable
     [Fact]
     public void Serialize_StopsReadingOnceTheTextWouldFarPassTheLimit()
     {
-        var items = new CountingStrings(new string('x', 3_000));
+        var items = new Counting<string>(new string('x', 3_000));
 
         string text = new ValueRedaction(maxLength: 10_000).Serialize(new { Items = items });
 
@@ -770,6 +775,60 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.True(thread.Join(TimeSpan.FromSeconds(10)), "the call didn't return");
         Assert.Null(error);
         return result!;
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdJsonWhoseTextWouldBeFarLongerThanWhatIsSent()
+    {
+        string chunk = new('x', 50_000);
+        var shared = new JArray(Enumerable.Range(0, 200).Select(_ => new JValue(chunk)));
+        string longName = new('n', 20_000);
+        var names = new JsonArray();
+        var keys = new Dictionary<string, object?>();
+        for (int i = 0; i < 1_000; i++)
+        {
+            names.Add(new JsonObject { [longName] = null });
+            keys[longName + i] = null;
+        }
+
+        var link = new Uri("https://example.com/" + new string('u', 60_000));
+        var sharedLinks = new JArray(Enumerable.Range(0, 100).Select(_ => new JValue(link)));
+
+        Assert.Equal("[unformattable:JArray]", ValueRedaction.Default.Format(shared));
+        Assert.Equal("[unformattable:JArray]", ValueRedaction.Default.Format(sharedLinks));
+        Assert.Equal("[unformattable:JObject]", ValueRedaction.Default.Format(new JObject(Enumerable.Range(0, 200).Select(i => new JProperty("p" + i, chunk)))));
+        Assert.Equal("[unformattable:JObject]", ValueRedaction.Default.Format(new JObject(Enumerable.Range(0, 300).Select(i => new JProperty(longName + i, JValue.CreateNull())))));
+        Assert.DoesNotContain(new string('n', 10), ValueRedaction.Default.Format(names));
+        Assert.DoesNotContain(new string('n', 10), ValueRedaction.Default.Serialize(keys));
+    }
+
+    [Fact]
+    public void Serialize_CountsPropertyNamesAgainstTheTextLimit()
+    {
+        var items = new Counting<LongNamed>(new LongNamed());
+
+        ValueRedaction.Default.Serialize(new { Items = items });
+
+        Assert.InRange(items.Read, 1, 60); // room for about 6,000 characters of 200-character names
+    }
+
+    [Fact]
+    public void Format_RedactsEveryValueField_AndLabelsWithEscapedNames()
+    {
+        Assert.Equal("{\"name\":\"Authorization\",\"value\":\"[redacted]\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format($"{{\"name\":\"Authorization\",\"value\":\"Bearer {Secret}\",\"Value\":\"metadata\"}}"));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(new JsonObject { ["Name"] = "{\"\\u0070assword\":\"x\"}", ["Value"] = Secret }));
+    }
+
+    [Fact]
+    public void Serialize_NeverRunsTheFactoryOfALazySubclass()
+    {
+        int created = 0;
+
+        string text = ValueRedaction.Default.Serialize(new { Later = new Deferred(() => { created++; return Secret; }) });
+
+        Assert.Equal("{\"Later\":\"[unformattable:Deferred]\"}", text);
+        Assert.Equal(0, created);
     }
 
     // ---------- excludedLoggedData
@@ -1036,16 +1095,41 @@ public sealed class SafeCaptureTests : IDisposable
         public object? Owner { get; init; }
     }
 
-    /// <summary>The same text without end; reading far past the limit fails the test rather than hanging it.</summary>
-    private sealed class CountingStrings : IEnumerable<string>
+    private sealed class LongNamed
     {
-        private readonly string _item;
+        private const string Ten = "nnnnnnnnnn";
+        private const string Hundred = Ten + Ten + Ten + Ten + Ten + Ten + Ten + Ten + Ten + Ten;
 
-        public CountingStrings(string item) => _item = item;
+        [JsonPropertyName(Hundred + Hundred)]
+        public object? Field { get; set; }
+    }
+
+    private sealed class Deferred : Lazy<string>
+    {
+        public Deferred(Func<string> factory)
+            : base(factory)
+        {
+        }
+    }
+
+    /// <summary>A tuple that holds itself.</summary>
+    private sealed class SelfTuple : System.Runtime.CompilerServices.ITuple
+    {
+        public int Length => 1;
+
+        public object? this[int index] => this;
+    }
+
+    /// <summary>The same text without end; reading far past the limit fails the test rather than hanging it.</summary>
+    private sealed class Counting<T> : IEnumerable<T>
+    {
+        private readonly T _item;
+
+        public Counting(T item) => _item = item;
 
         public int Read { get; private set; }
 
-        public IEnumerator<string> GetEnumerator()
+        public IEnumerator<T> GetEnumerator()
         {
             while (true)
             {
