@@ -1174,6 +1174,25 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void FormatAndSerialize_WithholdASensitiveJsonElement_HeldInANodeOrAProperty()
+    {
+        var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(System.Text.Json.JsonElement).FullName! });
+        string json = "{\"note\":\"" + Secret + "\"}";
+        var parsed = JsonNode.Parse(json)!;
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+
+        Assert.Equal("[redacted:JsonElement]", redaction.Format(document.RootElement));
+        Assert.Equal("{\"note\":\"[redacted:JsonElement]\"}", redaction.Format(parsed));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Body = parsed }));
+        Assert.Equal("\"[redacted:JsonElement]\"", redaction.Format(JsonValue.Create(document.RootElement.GetProperty("note"))));
+        Assert.Equal("{\"note\":\"[redacted:JsonElement]\"}", redaction.Format(document.RootElement.EnumerateObject().Single()));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new { Property = document.RootElement.EnumerateObject().Single() }));
+
+        // Not configured, the same element is written, its names checked.
+        Assert.Equal(json, ValueRedaction.Default.Format(JsonNode.Parse(json)));
+    }
+
+    [Fact]
     public void Format_WithholdsASensitiveTokenSubclass_ThatCopyingWouldTurnIntoItsBase()
     {
         var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(SecretJObject).FullName! });

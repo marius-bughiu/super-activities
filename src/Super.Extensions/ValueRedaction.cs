@@ -374,8 +374,11 @@ public sealed class ValueRedaction
             case JsonElement element:
                 return RedactJsonText(element.GetRawText(), strictFor: type, nesting: 0);
             case JsonProperty property:
-                // "name": value isn't JSON on its own.
-                return RedactJsonText($"{{{JsonSerializer.Serialize(property.Name)}:{property.Value.GetRawText()}}}", strictFor: type, nesting: 0);
+                // "name": value isn't JSON on its own. Its value is a JsonElement: withheld as one when that type is sensitive.
+                string propertyValue = KindOf(typeof(JsonElement)) == Kind.Sensitive
+                    ? JsonSerializer.Serialize(Marker(typeof(JsonElement)))
+                    : property.Value.GetRawText();
+                return RedactJsonText($"{{{JsonSerializer.Serialize(property.Name)}:{propertyValue}}}", strictFor: type, nesting: 0);
             case JsonNode node:
                 // A node can hold objects (JsonValue.Create(bytes)), which its own text would write unchecked.
                 return WriteNode(CopyNode(node, 0, NewWalk()));
@@ -699,8 +702,7 @@ public sealed class ValueRedaction
             case sbyte or byte or short or ushort or int or uint or long or ulong:
                 return JsonValue.Create(Convert.ToDecimal(value, CultureInfo.InvariantCulture));
             case JsonElement element:
-                string raw = element.GetRawText();
-                return walk.Take(raw.Length) ? JsonNode.Parse(raw, documentOptions: ParseOptions) : JsonValue.Create(TruncatedValue);
+                return ElementNode(element, walk);
             case JsonNode node:
                 return CopyNode(node, depth, walk);
         }
@@ -892,13 +894,26 @@ public sealed class ValueRedaction
                 }
                 return items;
             case JsonValue value when value.TryGetValue(out JsonElement element):
-                string raw = element.GetRawText();
-                return walk.Take(raw.Length) ? JsonNode.Parse(raw, documentOptions: ParseOptions) : JsonValue.Create(TruncatedValue);
+                return ElementNode(element, walk); // a parsed node's leaves hold elements
             case JsonValue value when value.TryGetValue(out object? held):
                 return ToNode(held, depth, walk);
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// A System.Text.Json element as a node, on its own or held in a <see cref="JsonValue"/>: its marker when
+    /// <see cref="JsonElement"/> is a configured sensitive type.
+    /// </summary>
+    private JsonNode? ElementNode(JsonElement element, Walk walk)
+    {
+        if (KindOf(typeof(JsonElement)) == Kind.Sensitive)
+        {
+            return JsonValue.Create(Marker(typeof(JsonElement)));
+        }
+        string raw = element.GetRawText();
+        return walk.Take(raw.Length) ? JsonNode.Parse(raw, documentOptions: ParseOptions) : JsonValue.Create(TruncatedValue);
     }
 
     /// <summary>A member's value, read by its getter. A getter that throws gives only the member's type.</summary>
