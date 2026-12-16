@@ -651,6 +651,15 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new[] { (Field: ("db", "password"), Value: Secret) }.GroupBy(x => x.Field, x => x.Value)));
         Assert.Equal("{\"[redacted:SelfTuple]\":\"[redacted]\"}", ValueRedaction.Default.Serialize(new Dictionary<object, string> { [new SelfTuple()] = Secret }));
         Assert.Equal("ValueTuple(String, Int32)", ValueRedaction.Default.Format(("ana", 1)));
+
+        // Items that aren't text: an enum and characters are read as text; an object whose members aren't read fails closed.
+        Assert.Equal("{\"Key\":\"[redacted:ValueTuple`2]\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format(new KeyValuePair<(System.Net.HttpRequestHeader, int), string>((System.Net.HttpRequestHeader.Authorization, 0), "Bearer " + Secret)));
+        Assert.Equal("ValueTuple(HttpRequestHeader, Int32)", ValueRedaction.Default.Format((System.Net.HttpRequestHeader.Accept, 0)));
+        Assert.Equal("{\"[redacted:ValueTuple`2]\":\"[redacted]\"}", ValueRedaction.Default.Serialize(new Dictionary<(string, char[]), string> { [("db", "password".ToCharArray())] = Secret }));
+        Assert.Equal("ValueTuple(String, Char[])", ValueRedaction.Default.Format(("db", "name".ToCharArray())));
+        Assert.Equal("[redacted:ValueTuple`2]", ValueRedaction.Default.Format(((object)new { Header = "Authorization" }, 1)));
+        Assert.Equal("ValueTuple(Decimal, DateTime, Guid)", ValueRedaction.Default.Format((1m, DateTime.UnixEpoch, Guid.Empty)));
     }
 
     [Fact]
@@ -800,6 +809,106 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("[unformattable:JObject]", ValueRedaction.Default.Format(new JObject(Enumerable.Range(0, 300).Select(i => new JProperty(longName + i, JValue.CreateNull())))));
         Assert.DoesNotContain(new string('n', 10), ValueRedaction.Default.Format(names));
         Assert.DoesNotContain(new string('n', 10), ValueRedaction.Default.Serialize(keys));
+    }
+
+    [Fact]
+    public void Format_StopsReadingATupleWhoseItemsAreSharedOrLong()
+    {
+        // Tuples that share their items: 7^8 items, each read once per path to it.
+        static object Seven(object item) => Tuple.Create(item, item, item, item, item, item, item);
+        var numbers = Seven(Seven(Seven(Seven(Seven(Seven(Seven(Seven(1))))))));
+        var texts = Seven(Seven(Seven(Seven(Seven(Seven(Seven(Seven(new string('x', 10_000)))))))));
+
+        Assert.Equal("[redacted:Tuple`7]", Finishes(() => ValueRedaction.Default.Format(numbers)));
+        Assert.Equal("[redacted:Tuple`7]", Finishes(() => ValueRedaction.Default.Format(texts)));
+        Assert.Equal("[redacted:Tuple`2]", ValueRedaction.Default.Format(Tuple.Create("note", new string('x', 7_000))));
+        Assert.Equal("Tuple(String, String)", ValueRedaction.Default.Format(Tuple.Create("note", new string('x', 1_000))));
+    }
+
+    [Fact]
+    public void Format_WithholdsJsonTextTooLongToRead_AndUnreadTextWithAMarker()
+    {
+        string arrays = string.Concat(Enumerable.Repeat(",[]", 400_000));
+        string plain = "[{\"user\":\"ana\"}" + arrays + "]";
+        string named = "[{\"password\":\"" + Secret + "\"}" + arrays + "]";
+        using var document = System.Text.Json.JsonDocument.Parse(plain);
+
+        Assert.Equal("[unformattable:String]", ValueRedaction.Default.Format(named));
+        Assert.Equal("[unformattable:JsonElement]", ValueRedaction.Default.Format(document.RootElement));
+        Assert.Equal("[unformattable:String]", ValueRedaction.Default.Format(plain));
+        // Cut-off JSON can't be read, so the pair rule can't see that its label was cut.
+        Assert.Equal("[unformattable:String]", ValueRedaction.Default.Format("[{\"Name\":\"[truncated]\",\"Value\":\"" + Secret + "\""));
+        Assert.Equal("[unformattable:JArray]", ValueRedaction.Default.Format(new JArray(Enumerable.Range(0, 150_000).Select(_ => new JArray()))));
+    }
+
+    [Fact]
+    public void Format_RedactsJsonHeldInAMembersName_AndWithholdsItsValue()
+    {
+        string name = "{\"password\":\"" + Secret + "\"}";
+        string escaped = "{\"\\u0070assword\":\"" + Secret + "\"}";
+        string text = "{\"{\\\"password\\\":\\\"" + Secret + "\\\"}\":0,\"user\":\"ana\"}";
+        string pair = "{\"Key\":\"Accept\",\"Value\":\"json\",\"{\\\"token\\\":\\\"" + Secret + "\\\"}\":1}";
+
+        Assert.Equal("{\"{\\\"password\\\":\\\"[redacted]\\\"}\":\"[redacted]\",\"user\":\"ana\"}", ValueRedaction.Default.Format(text));
+        Assert.Equal("{\"Key\":\"Accept\",\"Value\":\"json\",\"{\\\"token\\\":\\\"[redacted]\\\"}\":\"[redacted]\"}", ValueRedaction.Default.Format(pair));
+        Assert.Equal("{\"{\\\"password\\\":\\\"[redacted]\\\"}\":\"[redacted]\"}", ValueRedaction.Default.Format(new JsonObject { [escaped] = 0 }));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format(new JObject { [name] = 0 }));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new { Body = new JsonObject { [escaped] = new JsonObject { [name] = 1 } } }));
+        Assert.Equal("{\"[0]\":1,\"{id}\":2}", ValueRedaction.Default.Format(new JsonObject { ["[0]"] = 1, ["{id}"] = 2 }));
+    }
+
+    [Fact]
+    public void FormatAndSerialize_WithholdThePairValue_WhenAnObjectLabelNamesASecret()
+    {
+        // An object under "Key" is a sensitive name's value, withheld whole as ever; what it holds decides the value.
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format(new KeyValuePair<object, string>(new { Name = "Authorization" }, "Bearer " + Secret)));
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":42}", ValueRedaction.Default.Format(new KeyValuePair<object, int>(new { Id = 5 }, 42)));
+        Assert.Equal("{\"key\":\"[redacted]\",\"value\":\"HS256\"}",
+            ValueRedaction.Default.Format("{\"key\":{\"kty\":\"oct\",\"k\":\"" + Secret + "\"},\"value\":\"HS256\"}"));
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}",
+            ValueRedaction.Default.Format(new KeyValuePair<object, string>(new object(), "Bearer " + Secret))); // nothing readable
+        Assert.Equal("{\"Name\":{\"First\":\"Ana\"},\"Value\":42}", ValueRedaction.Default.Format("{\"Name\":{\"First\":\"Ana\"},\"Value\":42}"));
+
+        // Its decoded text is judged: a narrow space or an emoji isn't an escape.
+        var orders = new[] { new { Region = "EU", Time = "3:45 PM", Team = "Sales \U0001F680", Amount = 10 } };
+        Assert.Contains("\"Value\":[10]", ValueRedaction.Default.Serialize(orders.GroupBy(o => new { o.Region, o.Time, o.Team }, o => o.Amount)));
+        Assert.EndsWith("},\"Value\":1}", ValueRedaction.Default.Format(new JsonObject { ["Name"] = new JsonObject { ["Team"] = "Sales \U0001F680" }, ["Value"] = 1 }));
+
+        // A dictionary key that is an object is judged the same way.
+        Assert.Equal("{\"{\\\"Field\\\":\\\"[redacted:ValueTuple`2]\\\"}\":\"[redacted]\"}",
+            ValueRedaction.Default.Serialize(new Dictionary<object, string> { [new { Field = ("db", "password") }] = Secret }));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Serialize(new[] { (Header: "Authorization", Value: "Bearer " + Secret) }
+            .GroupBy(h => new { h.Header }, h => h.Value)));
+        Assert.DoesNotContain(Secret, ValueRedaction.Default.Format("{\"name\":[\"api\",\"token\"],\"value\":\"" + Secret + "\"}"));
+
+        // A label the depth limit cut, or one holding a value Super withheld, can't show what it names.
+        object deep = new { Header = "Authorization" };
+        for (int i = 0; i < 40; i++)
+        {
+            deep = new { Inner = deep };
+        }
+        Assert.StartsWith("{\"Value\":\"[redacted]\",\"Name\":{\"Inner\":", ValueRedaction.Default.Serialize(new { Value = "Bearer " + Secret, Name = deep }));
+        Assert.Equal("{\"Value\":\"[redacted]\",\"Name\":{\"Data\":\"[redacted:Byte[]]\"}}",
+            ValueRedaction.Default.Serialize(new { Value = "Bearer " + Secret, Name = new { Data = new byte[] { 1 } } }));
+    }
+
+    [Fact]
+    public void Format_JudgesAChainOfPairLabels_WithoutReadingTheChainAtEveryLevel()
+    {
+        // Each pair is the label of the one around it, so every label holds the rest of the chain.
+        string text = "\"" + new string('a', 900_000) + "\"";
+        for (int i = 0; i < 60; i++)
+        {
+            text = "{\"Name\":" + text + ",\"Value\":0}";
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string formatted = ValueRedaction.Default.Format(text);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0L, 50_000_000L); // a few copies of the 1.8 MB text, not one for each of 60 levels
+        Assert.StartsWith("{\"Name\":{\"Name\":", formatted);
     }
 
     [Fact]

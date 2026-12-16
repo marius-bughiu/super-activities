@@ -65,6 +65,9 @@ public sealed class ValueRedaction
     /// <summary>How many values of one object graph are written; the rest are left out and marked.</summary>
     private const int MaxObjectValues = 10_000;
 
+    /// <summary>The longest JSON text that is read to be redacted, unless <see cref="MaxLength"/> is longer.</summary>
+    private const int MaxJsonTextLength = 1_000_000;
+
     /// <summary>Written instead of the values of an object graph past <see cref="MaxObjectValues"/>.</summary>
     private const string TruncatedValue = "[truncated]";
 
@@ -265,7 +268,7 @@ public sealed class ValueRedaction
             case Kind.Tuple:
                 // A tuple with an item that names a secret can't say what it labels: its marker, so a pair's value
                 // or a dictionary key's value is withheld with it.
-                return TupleMayHideName((ITuple)value, 0)
+                return TupleMayHideName((ITuple)value)
                     ? Marker(type)
                     : $"{GenericName(type)}({string.Join(", ", type.GetGenericArguments().Select(a => a.Name))})";
             case Kind.Opaque:
@@ -313,8 +316,8 @@ public sealed class ValueRedaction
         long room = Math.Max(4_000_000L, 8L * MaxLength);
         if (!FitsIn(token, ref room))
         {
-            // Its text would be far longer than anything sent (one long string shared by many values), and
-            // writing it could exhaust memory.
+            // Its text would be far longer than anything sent (one long string shared by many values), or it has
+            // too many tokens to copy: writing it could exhaust memory.
             return Unformattable(type);
         }
 
@@ -416,20 +419,22 @@ public sealed class ValueRedaction
     private static TokenMembers TokenMembersOf(Type type) => _tokenMembers.GetOrAdd(type, t => new TokenMembers(t));
 
     /// <summary>
-    /// Takes the length of a Newtonsoft token's strings and property names from <paramref name="room"/>.
+    /// Takes 32 for each of a Newtonsoft token's tokens, which writing it copies, and the length of its strings and
+    /// property names from <paramref name="room"/>.
     /// </summary>
     /// <returns>False once there is no room left; the token isn't written then.</returns>
     private static bool FitsIn(object token, ref long room)
     {
         var members = TokenMembersOf(token.GetType());
+        room -= 32; // the token itself, which writing copies
         if (members.Value is { } valueProperty)
         {
             room -= valueProperty.GetValue(token) switch
             {
-                string text => text.Length + 2L,
-                Uri uri => uri.OriginalString.Length + 2L,
-                BigInteger number => 3L * number.GetByteCount() + 2, // about 2.41 digits a byte
-                _ => 32,
+                string text => text.Length,
+                Uri uri => uri.OriginalString.Length,
+                BigInteger number => 3L * number.GetByteCount(), // about 2.41 digits a byte
+                _ => 0,
             };
             return room >= 0;
         }
@@ -437,7 +442,6 @@ public sealed class ValueRedaction
         {
             room -= name.Length;
         }
-        room -= 2;
         if (room < 0)
         {
             return false;
@@ -782,16 +786,25 @@ public sealed class ValueRedaction
         {
             null => false,
             string original => !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original),
-            _ => IsUnreadable(name) || name == "{}", // a key Super withheld, or an object key with nothing readable
+            // A key Super withheld, or an object or list key that could name a secret or hide what it names.
+            _ => keyNode is JsonObject or JsonArray ? LabelMayHideName(keyNode) : IsUnreadable(name),
         };
         obj[name] = hidden ? RedactedValue : ToNode(value, depth + 1, walk);
     }
 
     /// <summary>
-    /// Whether a tuple has an item, at any depth, that is text naming a secret. A tuple too deep or too long to
-    /// read, or one that can't be read, counts as one.
+    /// Whether a tuple has an item, at any depth, that is text naming a secret. A tuple that would take more than
+    /// 256 items or the length of the walk's text to read (tuples can share items, so their size can grow
+    /// exponentially with depth), or one that can't be read, counts as one.
     /// </summary>
-    private bool TupleMayHideName(ITuple tuple, int depth)
+    private bool TupleMayHideName(ITuple tuple)
+    {
+        int items = 256;
+        long characters = 2L * MaxLength + 4096;
+        return TupleMayHideName(tuple, 0, ref items, ref characters);
+    }
+
+    private bool TupleMayHideName(ITuple tuple, int depth, ref int items, ref long characters)
     {
         try
         {
@@ -801,7 +814,37 @@ public sealed class ValueRedaction
             }
             for (int i = 0; i < tuple.Length; i++)
             {
-                if ((tuple[i] is string item && MayHideSensitiveName(item)) || (tuple[i] is ITuple inner && TupleMayHideName(inner, depth + 1)))
+                if (--items < 0)
+                {
+                    return true;
+                }
+                string? text;
+                switch (tuple[i])
+                {
+                    case null:
+                        continue;
+                    case string item:
+                        text = item;
+                        break;
+                    case char[] chars:
+                        text = new string(chars);
+                        break;
+                    case Enum named:
+                        text = named.ToString(); // HttpRequestHeader.Authorization names a secret like "Authorization"
+                        break;
+                    case ITuple inner:
+                        if (TupleMayHideName(inner, depth + 1, ref items, ref characters))
+                        {
+                            return true;
+                        }
+                        continue;
+                    case var item when IsPlainValue(item.GetType()):
+                        continue;
+                    default:
+                        return true; // an object whose members aren't read here could name a secret
+                }
+                characters -= text.Length;
+                if (characters < 0 || MayHideSensitiveName(text))
                 {
                     return true;
                 }
@@ -813,6 +856,12 @@ public sealed class ValueRedaction
             return true;
         }
     }
+
+    /// <summary>Whether a value is a number, a truth value, a character, a date or time, or a GUID: nothing it can name.</summary>
+    private static bool IsPlainValue(Type type)
+        => type.IsPrimitive || type == typeof(decimal) || type == typeof(BigInteger) || type == typeof(Guid)
+            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan)
+            || type == typeof(DateOnly) || type == typeof(TimeOnly);
 
     /// <summary>The <c>Key</c> of <c>IGrouping&lt;TKey, TElement&gt;</c> when a type is a group; else null.</summary>
     private static PropertyInfo? GroupKey(Type type)
@@ -960,12 +1009,20 @@ public sealed class ValueRedaction
     /// <param name="text">The JSON text.</param>
     /// <param name="strictFor">
     /// The type the text came from when it must be JSON: if it can't be read, a marker is written instead of the
-    /// text. Null for text that may or may not be JSON: if it can't be read, it is sent as it is unless it contains
-    /// a sensitive name, which reading it would have looked for.
+    /// text. Null for text that may or may not be JSON: if it can't be read, it is sent as it is unless it holds
+    /// something reading it would have looked for (a sensitive name, a <c>\u</c> escape, a marker). Text longer than
+    /// <see cref="MaxJsonText"/> is withheld either way.
     /// </param>
     /// <param name="nesting">How many levels of JSON held in strings this text is inside.</param>
     private string RedactJsonText(string text, Type? strictFor, int nesting)
     {
+        if (text.Length > MaxJsonText)
+        {
+            // Reading it takes many times its own size (a node for every "[]"), and sending it unread would skip
+            // the rules that need it read: withheld.
+            return Unformattable(strictFor ?? typeof(string));
+        }
+
         JsonNode? node;
         try
         {
@@ -983,7 +1040,7 @@ public sealed class ValueRedaction
             {
                 return Unformattable(strictFor);
             }
-            return MayHideSensitiveName(text) ? Unformattable(typeof(string)) : text;
+            return MayHideSecret(text) ? Unformattable(typeof(string)) : text;
         }
 
         if (node is null)
@@ -1012,22 +1069,22 @@ public sealed class ValueRedaction
         switch (node)
         {
             case JsonObject obj:
-                if (RedactEntry(obj, nesting, ref changed))
+                if (!RedactEntry(obj, nesting, ref changed))
                 {
-                    return obj;
-                }
-                foreach (var key in obj.Select(pair => pair.Key).ToList())
-                {
-                    if (IsSensitiveName(key))
+                    foreach (var key in obj.Select(pair => pair.Key).ToList())
                     {
-                        obj[key] = RedactedValue;
-                        changed = true;
-                    }
-                    else
-                    {
-                        RedactMember(obj, key, nesting, ref changed);
+                        if (IsSensitiveName(key))
+                        {
+                            obj[key] = RedactedValue;
+                            changed = true;
+                        }
+                        else
+                        {
+                            RedactMember(obj, key, nesting, ref changed);
+                        }
                     }
                 }
+                RedactNames(obj, nesting, ref changed);
                 return obj;
             case JsonArray array:
                 for (int i = 0; i < array.Count; i++)
@@ -1043,7 +1100,7 @@ public sealed class ValueRedaction
             case JsonValue value when value.TryGetValue(out string? text) && LooksLikeJson(text):
                 // JSON text held in a string, such as a request body: its names are checked too.
                 string redactedText = nesting >= MaxNestedJson
-                    ? (MayHideSensitiveName(text!) ? Unformattable(typeof(string)) : text!)
+                    ? (MayHideSecret(text!) ? Unformattable(typeof(string)) : text!)
                     : RedactJsonText(text!, strictFor: null, nesting + 1);
                 if (ReferenceEquals(redactedText, text))
                 {
@@ -1053,6 +1110,48 @@ public sealed class ValueRedaction
                 return JsonValue.Create(redactedText);
             default:
                 return node;
+        }
+    }
+
+    /// <summary>
+    /// Redacts JSON held in the members' names (<c>{"{\"password\":\"…\"}": 0}</c>), keeping their order. A member
+    /// whose name changed and could name a secret has its value withheld too, as a dictionary key's would.
+    /// </summary>
+    private void RedactNames(JsonObject obj, int nesting, ref bool changed)
+    {
+        Dictionary<string, string>? renamed = null;
+        foreach (var pair in obj)
+        {
+            if (!LooksLikeJson(pair.Key))
+            {
+                continue;
+            }
+            string name = nesting >= MaxNestedJson
+                ? (MayHideSecret(pair.Key) ? Unformattable(typeof(string)) : pair.Key)
+                : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
+            if (!string.Equals(name, pair.Key, StringComparison.Ordinal))
+            {
+                (renamed ??= new Dictionary<string, string>(StringComparer.Ordinal))[pair.Key] = name;
+            }
+        }
+        if (renamed is null)
+        {
+            return;
+        }
+
+        changed = true;
+        var members = obj.ToList();
+        obj.Clear();
+        foreach (var (key, value) in members)
+        {
+            if (renamed.TryGetValue(key, out var name))
+            {
+                obj[name] = MayHideSensitiveName(key) ? RedactedValue : value;
+            }
+            else
+            {
+                obj[key] = value;
+            }
         }
     }
 
@@ -1077,7 +1176,7 @@ public sealed class ValueRedaction
     private bool RedactEntry(JsonObject obj, int nesting, ref bool changed)
     {
         var valueKeys = new List<string>(1);
-        var labels = new List<(string Key, string Text)>(2);
+        var labels = new List<(string Key, bool Hides)>(2);
         foreach (var pair in obj)
         {
             if (pair.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
@@ -1085,9 +1184,12 @@ public sealed class ValueRedaction
                 valueKeys.Add(pair.Key); // "Value" and "value" alike
             }
             else if ((pair.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
-                && pair.Value is JsonValue label)
+                && pair.Value is not null)
             {
-                labels.Add((pair.Key, label.TryGetValue(out string? text) ? text : label.ToJsonString()));
+                // A label that is an object or a list ({"Name": "Authorization"} as a key) is judged by what it holds.
+                labels.Add((pair.Key, pair.Value is JsonValue label
+                    ? label.TryGetValue(out string? text) && (MayHideSensitiveName(text) || IsUnreadable(text))
+                    : LabelMayHideName(pair.Value)));
             }
         }
 
@@ -1098,7 +1200,7 @@ public sealed class ValueRedaction
         }
 
         // A label that is JSON with an escaped name (\u0070assword) counts as naming a secret.
-        bool redact = cut || valueKeys.Any(IsSensitiveName) || labels.Any(l => MayHideSensitiveName(l.Text) || IsUnreadable(l.Text));
+        bool redact = cut || valueKeys.Any(IsSensitiveName) || labels.Any(l => l.Hides);
         foreach (var key in obj.Select(pair => pair.Key).ToList())
         {
             if (valueKeys.Contains(key))
@@ -1114,10 +1216,12 @@ public sealed class ValueRedaction
                 }
             }
             else if (labels.Any(l => l.Key == key)
-                ? !key.Equals("Key", StringComparison.OrdinalIgnoreCase) && IsSensitiveName(key) // "Key" labels every pair
+                ? !(key.Equals("Key", StringComparison.OrdinalIgnoreCase) && obj[key] is JsonValue) && IsSensitiveName(key)
                 : IsSensitiveName(key))
             {
-                // A label under a configured name such as "name" is that field's value.
+                // Text under "Key" labels every pair, but an object or list under it (a JSON Web Key, say) is a
+                // sensitive name's value, withheld whole. A label under a configured name such as "name" is that
+                // field's value.
                 obj[key] = RedactedValue;
                 changed = true;
             }
@@ -1130,11 +1234,89 @@ public sealed class ValueRedaction
         return true;
     }
 
+    /// <summary>
+    /// Whether a label or key that is an object or a list could name a secret, or hide what it names: a member name
+    /// or a string in it that may hide a sensitive name or holds a marker Super wrote (cut off or withheld), nothing
+    /// readable in it at all (<c>{}</c>, <c>[]</c>), or more in it than 8 levels, 256 items or the walk's text to
+    /// read (the label of each pair in a chain of pairs holds the rest of the chain). Its decoded text is judged, so
+    /// characters that writing JSON escapes don't count as escapes.
+    /// </summary>
+    private bool LabelMayHideName(JsonNode label)
+    {
+        int items = 256;
+        long characters = 2L * MaxLength + 4096;
+        bool readable = false;
+        try
+        {
+            return Hides(label, 0) || !readable;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return true;
+        }
+
+        bool Hides(JsonNode? node, int depth)
+        {
+            if (--items < 0 || depth > 8)
+            {
+                return true;
+            }
+            switch (node)
+            {
+                case JsonObject obj:
+                    foreach (var pair in obj)
+                    {
+                        characters -= pair.Key.Length;
+                        if (characters < 0 || MayHideSecret(pair.Key) || Hides(pair.Value, depth + 1))
+                        {
+                            return true;
+                        }
+                        readable = true;
+                    }
+                    return false;
+                case JsonArray array:
+                    foreach (var item in array)
+                    {
+                        if (Hides(item, depth + 1))
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                case JsonValue value:
+                    readable = true;
+                    if (value.TryGetValue(out string? text))
+                    {
+                        characters -= text.Length;
+                        return characters < 0 || MayHideSecret(text);
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether text that isn't read as JSON could hold what reading it would redact: a sensitive name, a <c>\u</c>
+    /// escape that could spell one, or a marker Super wrote (a pair's cut-off label, a cut object).
+    /// </summary>
+    private bool MayHideSecret(string text) => MayHideSensitiveName(text) || HoldsMarker(text);
+
+    /// <summary>Whether JSON text holds a marker Super wrote for a value it cut off, withheld or redacted.</summary>
+    private static bool HoldsMarker(string json)
+        => json.IndexOf(TruncatedValue, StringComparison.Ordinal) >= 0
+            || json.IndexOf("[unformattable:", StringComparison.Ordinal) >= 0
+            || json.IndexOf("[redacted", StringComparison.Ordinal) >= 0;
+
     /// <summary>Whether a label is one Super didn't write whole: cut off, withheld or redacted.</summary>
     private static bool IsUnreadable(string label)
         => label == TruncatedValue
             || label.StartsWith("[unformattable:", StringComparison.Ordinal)
             || label.StartsWith("[redacted", StringComparison.Ordinal);
+
+    /// <summary>The longest JSON text that is read: <see cref="MaxJsonTextLength"/>, or 8 x <see cref="MaxLength"/>.</summary>
+    private long MaxJsonText => Math.Max(MaxJsonTextLength, 8L * MaxLength);
 
     private string Limit(string text)
     {
