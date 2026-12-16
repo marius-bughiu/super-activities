@@ -225,7 +225,8 @@ public sealed class ValueRedaction
     /// JSON that redacting changes), is left out with its value.</item>
     /// <item>When the names include a <c>Key</c> or <c>Name</c> label and a <c>Value</c>, as an Add To Dictionary
     /// activity's arguments do, each <c>Value</c> becomes <c>[redacted]</c> when a label names a secret or can't be
-    /// read, as in a <c>{Key, Value}</c> object.</item>
+    /// read, as in a <c>{Key, Value}</c> object. Only a label that is text, an enum or a plain value is read to judge
+    /// it; any other withholds the <c>Value</c> unread.</item>
     /// <item>Every other value is written by <paramref name="write"/>: <see cref="Format"/> or
     /// <see cref="Serialize"/>.</item>
     /// </list>
@@ -235,23 +236,9 @@ public sealed class ValueRedaction
     {
         var entries = values as IReadOnlyList<KeyValuePair<string, object?>> ?? values.ToList();
 
-        // With a Value to withhold, each label is read once, then judged and written from that reading: read again,
-        // a label could say something else (a sequence computed anew), judged harmless but sent naming a secret.
-        var labels = new object?[entries.Count];
-        bool withhold = false;
-        if (entries.Any(entry => entry.Key is not null && IsValueName(entry.Key)))
-        {
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-                if (entry.Key is not null && entry.Value is not null && IsLabelName(entry.Key))
-                {
-                    var (written, hides) = ReadLabel(entry.Value);
-                    labels[i] = written;
-                    withhold |= hides;
-                }
-            }
-        }
+        // A label is judged by its own value alone, which can't change when read again (text, an enum, a number); any
+        // other label withholds the Value unread, so judging never reads more of a label than writing it does.
+        bool withhold = PairWithholdsValue(entries);
 
         var result = new List<KeyValuePair<string, string>>(entries.Count);
         for (int i = 0; i < entries.Count; i++)
@@ -261,31 +248,10 @@ public sealed class ValueRedaction
             {
                 continue;
             }
-            string text = withhold && IsValueName(entry.Key) ? RedactedValue : write(labels[i] ?? entry.Value);
+            string text = withhold && IsValueName(entry.Key) ? RedactedValue : write(entry.Value);
             result.Add(new KeyValuePair<string, string>(entry.Key, text));
         }
         return result;
-    }
-
-    /// <summary>
-    /// A label read once: what to write for it (itself when it can't change, as text or a number can't, else what was
-    /// read), and whether it names a secret or can't be read.
-    /// </summary>
-    private (object Written, bool Hides) ReadLabel(object label)
-    {
-        if (label is string || label is Enum || IsPlainValue(label.GetType()))
-        {
-            return (label, LabelValueHides(label));
-        }
-        try
-        {
-            var node = ToNode(label, 0, NewWalk());
-            return ((object?)node ?? label, LabelHides(node));
-        }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-        {
-            return (Unformattable(label.GetType()), true);
-        }
     }
 
     /// <summary>Whether a name sent on its own (a property's) could be or hide a sensitive name.</summary>
@@ -309,7 +275,7 @@ public sealed class ValueRedaction
     /// </summary>
     internal bool PairWithholdsValue(IEnumerable<KeyValuePair<string, object?>> entries)
     {
-        // Labels are read only when there is a Value to withhold: reading one can run getters or enumerate.
+        // Labels are judged only when there is a Value to withhold, and only plain ones are read (LabelValueHides).
         var list = entries as IReadOnlyCollection<KeyValuePair<string, object?>> ?? entries.ToList();
         if (!list.Any(entry => entry.Key is not null && IsValueName(entry.Key)))
         {
@@ -318,9 +284,17 @@ public sealed class ValueRedaction
         return list.Any(entry => entry.Key is not null && entry.Value is not null && IsLabelName(entry.Key) && LabelValueHides(entry.Value));
     }
 
-    /// <summary>Whether a label, written by the same walk as a value, names a secret or can't be read.</summary>
+    /// <summary>
+    /// Whether a named value's label names a secret or can't be read. Only text, an enum or a plain value is read to
+    /// judge it. Any other label (an object, a sequence) hides unread: reading it could run its getters, block, or use up
+    /// a sequence the workflow reads once, and a label that isn't sent (every <c>Key</c>) would be read for nothing.
+    /// </summary>
     private bool LabelValueHides(object label)
     {
+        if (label is not (string or Enum) && !IsPlainValue(label.GetType()))
+        {
+            return true;
+        }
         try
         {
             return LabelHides(ToNode(label, 0, NewWalk()));

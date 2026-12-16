@@ -1055,20 +1055,32 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
-    public void WriteProperties_WritesALabelFromTheReadingItJudged()
+    public void WritePropertiesAndCapture_NeverReadALabelToJudgeIt_UnlessItIsPlain()
     {
         var redaction = ValueRedaction.Default;
         int reads = 0;
         IEnumerable<string> Label()
         {
-            yield return reads++ == 0 ? "Accept" : "Authorization"; // says something else when read again
+            reads++; // a sequence the workflow can read once, or whose reading blocks, such as a queue's
+            yield return "Accept";
         }
+        static KeyValuePair<string, object?>[] Pair(string label, object? value) => new[] { new KeyValuePair<string, object?>(label, value), new KeyValuePair<string, object?>("Value", "v") };
 
-        var written = redaction.WriteProperties(
-            new[] { new KeyValuePair<string, object?>("Name", Label()), new KeyValuePair<string, object?>("Value", "v") }, redaction.Serialize);
-
-        Assert.Equal(new[] { KeyValuePair.Create("Name", "[\"Accept\"]"), KeyValuePair.Create("Value", "v") }, written);
+        // A label that isn't plain withholds the Value unread; one that is sent is read once, by its writer.
+        Assert.Equal(new[] { KeyValuePair.Create("Name", "[\"Accept\"]"), KeyValuePair.Create("Value", "[redacted]") }, redaction.WriteProperties(Pair("Name", Label()), redaction.Serialize));
         Assert.Equal(1, reads);
+
+        // One that isn't sent (every Key) is never read, here or before extensions receive captured arguments.
+        reads = 0;
+        Assert.Equal(new[] { KeyValuePair.Create("Value", "[redacted]") }, redaction.WriteProperties(Pair("Key", Label()), redaction.Serialize));
+        Assert.True(redaction.PairWithholdsValue(Pair("Key", Label())));
+        Assert.Equal(0, reads);
+
+        // Text, an enum or a plain value is still judged by what it says.
+        Assert.Contains(KeyValuePair.Create("Value", "v"), redaction.WriteProperties(Pair("Name", DayOfWeek.Monday), redaction.Format));
+        Assert.Contains(KeyValuePair.Create("Value", "v"), redaction.WriteProperties(Pair("Name", 42), redaction.Format));
+        Assert.Contains(KeyValuePair.Create("Value", "v"), redaction.WriteProperties(Pair("Key", "Accept"), redaction.Format));
+        Assert.Contains(KeyValuePair.Create("Value", "[redacted]"), redaction.WriteProperties(Pair("Name", HttpRequestHeader.Authorization), redaction.Format));
     }
 
     [Fact]
