@@ -231,19 +231,59 @@ public sealed class ValueRedaction
     public IReadOnlyList<KeyValuePair<string, string>> WriteProperties(
         IEnumerable<KeyValuePair<string, object?>> values, Func<object?, string> write)
     {
-        var entries = values as IReadOnlyCollection<KeyValuePair<string, object?>> ?? values.ToList();
-        bool withhold = PairWithholdsValue(entries);
-        var result = new List<KeyValuePair<string, string>>(entries.Count);
-        foreach (var entry in entries)
+        var entries = values as IReadOnlyList<KeyValuePair<string, object?>> ?? values.ToList();
+
+        // With a Value to withhold, each label is read once, then judged and written from that reading: read again,
+        // a label could say something else (a sequence computed anew), judged harmless but sent naming a secret.
+        var labels = new object?[entries.Count];
+        bool withhold = false;
+        if (entries.Any(entry => entry.Key is not null && IsValueName(entry.Key)))
         {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry.Key is not null && entry.Value is not null && IsLabelName(entry.Key))
+                {
+                    var (written, hides) = ReadLabel(entry.Value);
+                    labels[i] = written;
+                    withhold |= hides;
+                }
+            }
+        }
+
+        var result = new List<KeyValuePair<string, string>>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
             if (entry.Key is null || NameMayHideSecret(entry.Key))
             {
                 continue;
             }
-            bool isValue = entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase);
-            result.Add(new KeyValuePair<string, string>(entry.Key, isValue && withhold ? RedactedValue : write(entry.Value)));
+            string text = withhold && IsValueName(entry.Key) ? RedactedValue : write(labels[i] ?? entry.Value);
+            result.Add(new KeyValuePair<string, string>(entry.Key, text));
         }
         return result;
+    }
+
+    /// <summary>
+    /// A label read once: what to write for it (itself when it can't change, as text or a number can't, else what was
+    /// read), and whether it names a secret or can't be read.
+    /// </summary>
+    private (object Written, bool Hides) ReadLabel(object label)
+    {
+        if (label is string || label is Enum || IsPlainValue(label.GetType()))
+        {
+            return (label, LabelValueHides(label));
+        }
+        try
+        {
+            var node = ToNode(label, 0, NewWalk());
+            return ((object?)node ?? label, LabelHides(node));
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return (Unformattable(label.GetType()), true);
+        }
     }
 
     /// <summary>Whether a name sent on its own (a property's) could be or hide a sensitive name.</summary>
@@ -269,13 +309,11 @@ public sealed class ValueRedaction
     {
         // Labels are read only when there is a Value to withhold: reading one can run getters or enumerate.
         var list = entries as IReadOnlyCollection<KeyValuePair<string, object?>> ?? entries.ToList();
-        if (!list.Any(entry => entry.Key is not null && entry.Key.Equals("Value", StringComparison.OrdinalIgnoreCase)))
+        if (!list.Any(entry => entry.Key is not null && IsValueName(entry.Key)))
         {
             return false;
         }
-        return list.Any(entry => entry.Key is not null && entry.Value is not null
-            && (entry.Key.Equals("Key", StringComparison.OrdinalIgnoreCase) || entry.Key.Equals("Name", StringComparison.OrdinalIgnoreCase))
-            && LabelValueHides(entry.Value));
+        return list.Any(entry => entry.Key is not null && entry.Value is not null && IsLabelName(entry.Key) && LabelValueHides(entry.Value));
     }
 
     /// <summary>Whether a label, written by the same walk as a value, names a secret or can't be read.</summary>
@@ -283,13 +321,7 @@ public sealed class ValueRedaction
     {
         try
         {
-            var node = ToNode(label, 0, NewWalk());
-            return node switch
-            {
-                JsonValue text => text.TryGetValue(out string? s) && (MayHideSensitiveName(s) || IsUnreadable(s)),
-                JsonObject or JsonArray => LabelMayHideName(node),
-                _ => false,
-            };
+            return LabelHides(ToNode(label, 0, NewWalk()));
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -706,8 +738,14 @@ public sealed class ValueRedaction
         {
             if (GroupKey(type) is { } groupKey)
             {
-                // A group from GroupBy or ToLookup: its key labels its values, as a pair's label does.
+                // A group from GroupBy or ToLookup: its key labels its values, as a pair's label does, so values the
+                // key withholds aren't read.
                 var group = new JsonObject { ["Key"] = ToNode(groupKey.GetValue(value), depth + 1, walk) };
+                if (LabelsHide(group))
+                {
+                    group["Value"] = RedactedValue;
+                    return group;
+                }
                 var members = new JsonArray();
                 foreach (var item in (IEnumerable)value)
                 {
@@ -724,29 +762,9 @@ public sealed class ValueRedaction
             switch (value)
             {
                 case IDictionary dictionary:
-                    var fromDictionary = new JsonObject();
-                    foreach (DictionaryEntry entry in dictionary)
-                    {
-                        AddEntry(fromDictionary, entry.Key, entry.Value, depth, walk);
-                        if (walk.Budget < 0)
-                        {
-                            fromDictionary[TruncatedValue] = TruncatedValue; // cut here, see CutMarker
-                            break;
-                        }
-                    }
-                    return fromDictionary;
+                    return WriteEntries(EntriesOf(dictionary), depth, walk);
                 case IEnumerable<KeyValuePair<string, object?>> pairs:
-                    var fromPairs = new JsonObject();
-                    foreach (var pair in pairs)
-                    {
-                        AddEntry(fromPairs, pair.Key, pair.Value, depth, walk);
-                        if (walk.Budget < 0)
-                        {
-                            fromPairs[TruncatedValue] = TruncatedValue;
-                            break;
-                        }
-                    }
-                    return fromPairs;
+                    return WriteEntries(pairs.Select(entry => ((object?)entry.Key, entry.Value)), depth, walk);
                 case IEnumerable items:
                     var array = new JsonArray();
                     foreach (var item in items)
@@ -760,38 +778,40 @@ public sealed class ValueRedaction
                     return array;
             }
 
+            // A member withheld whatever it holds isn't read: its getter could block, or enumerating what it returns
+            // could. A Value is read last, once the labels beside it are, and only if they let it be sent.
             var obj = new JsonObject();
-            foreach (var (name, property) in PropertiesOf(type))
+            var properties = PropertiesOf(type);
+            bool pairShaped = properties.Any(p => IsValueName(p.Name) && !IsSensitiveName(p.Name) && !WithheldByName(p.Name, p.Property));
+            bool labelHides = false;
+            List<(string Name, PropertyInfo Source)>? values = null;
+            foreach (var (name, property) in properties)
             {
                 if (!walk.Take(name.Length))
                 {
                     obj[TruncatedValue] = TruncatedValue;
                     break;
                 }
-                if (!string.Equals(name, property.Name, StringComparison.Ordinal) && IsSensitiveName(property.Name))
+                if (IsValueName(name) && !IsSensitiveName(name) && !WithheldByName(name, property))
                 {
-                    // Renamed for JSON ([JsonPropertyName("value")] Password): its name in code counts too.
-                    obj[name] = RedactedValue;
+                    obj[name] = null; // its place, filled in once the labels are read
+                    (values ??= new()).Add((name, property));
                     continue;
                 }
 
-                object? member;
-                try
-                {
-                    member = property.GetValue(value);
-                }
-                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-                {
-                    obj[name] = Unformattable(property.PropertyType); // a getter that throws: nothing about it
-                    continue;
-                }
-                obj[name] = ToNode(member, depth + 1, walk);
+                JsonNode? node = WithheldByName(name, property) || WithheldUnread(name, mayBeLabel: pairShaped)
+                    ? JsonValue.Create(RedactedValue)
+                    : ReadMember(value, property, depth, walk);
+                obj[name] = node;
+                // Each label is judged as it is written: a later member under the same JSON name replaces it.
+                labelHides |= IsLabelName(name) && LabelHides(node);
                 if (walk.Budget < 0)
                 {
                     obj[TruncatedValue] = TruncatedValue;
                     break;
                 }
             }
+            WriteValues(obj, values, property => ReadMember(value, property, depth, walk), walk, labelHides);
             return obj;
         }
         finally
@@ -825,13 +845,28 @@ public sealed class ValueRedaction
         switch (node)
         {
             case JsonObject obj:
+                // As an object's members: what is withheld whatever it holds isn't read (a node can hold a live
+                // object), and a Value is read once the labels beside it are.
                 var copy = new JsonObject();
+                bool pairShaped = obj.Any(member => IsValueName(member.Key));
+                List<(string Name, JsonNode? Source)>? values = null;
                 foreach (var pair in obj)
                 {
                     if (!walk.Take(pair.Key.Length))
                     {
                         copy[TruncatedValue] = TruncatedValue;
                         break;
+                    }
+                    if (WithheldUnread(pair.Key, mayBeLabel: pairShaped) || JsonNameWithholds(pair.Key))
+                    {
+                        copy[pair.Key] = RedactedValue;
+                        continue;
+                    }
+                    if (IsValueName(pair.Key))
+                    {
+                        copy[pair.Key] = null; // its place, filled in once the labels are read
+                        (values ??= new()).Add((pair.Key, pair.Value));
+                        continue;
                     }
                     copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
                     if (walk.Budget < 0)
@@ -840,6 +875,7 @@ public sealed class ValueRedaction
                         break;
                     }
                 }
+                WriteValues(copy, values, source => CopyNode(source, depth + 1, walk), walk, labelHides: false); // names are unique
                 return copy;
             case JsonArray array:
                 var items = new JsonArray();
@@ -862,13 +898,142 @@ public sealed class ValueRedaction
         }
     }
 
+    /// <summary>A member's value, read by its getter. A getter that throws gives only the member's type.</summary>
+    private JsonNode? ReadMember(object owner, PropertyInfo property, int depth, Walk walk)
+    {
+        object? member;
+        try
+        {
+            member = property.GetValue(owner);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return JsonValue.Create(Unformattable(property.PropertyType)); // a getter that throws: nothing about it
+        }
+        return ToNode(member, depth + 1, walk);
+    }
+
     /// <summary>
-    /// A dictionary entry. Its key is written in the same walk as a value, so a cycle through it ends: a key of a
-    /// sensitive type becomes its marker, an object key JSON, and JSON text in a key has its names checked. When
-    /// that changes a string key that named a secret, or couldn't be read, the value is redacted here, as the
-    /// written name may no longer say so.
+    /// A dictionary's entries, as an object's members. Each key is written in the same walk as a value, so a cycle
+    /// through it ends: a key of a sensitive type becomes its marker, an object key JSON, and JSON text in a key has
+    /// its names checked. An entry withheld whatever it holds isn't read: one under a sensitive name, or under a key
+    /// that couldn't be read or whose JSON changed from text that could name a secret (the written name may no
+    /// longer say so). A Value is read last, once the labels beside it are, and only if they let it be sent.
     /// </summary>
-    private void AddEntry(JsonObject obj, object? key, object? value, int depth, Walk walk)
+    private JsonObject WriteEntries(IEnumerable<(object? Key, object? Value)> entries, int depth, Walk walk)
+    {
+        var obj = new JsonObject();
+        bool labelHides = false;
+        List<(string Name, object? Source)>? values = null;
+        foreach (var (key, value) in entries)
+        {
+            var (name, hidden) = EntryName(key, depth, walk);
+            if (!hidden && IsValueName(name) && !IsSensitiveName(name))
+            {
+                obj[name] = null; // its place, filled in once the labels are read
+                (values ??= new()).Add((name, value));
+            }
+            else
+            {
+                JsonNode? node = hidden || WithheldUnread(name, mayBeLabel: true)
+                    ? JsonValue.Create(RedactedValue)
+                    : ToNode(value, depth + 1, walk);
+                obj[name] = node;
+                // Each label is judged as it is written: a later key written the same way (an enum's name, the same
+                // characters) replaces it.
+                labelHides |= IsLabelName(name) && LabelHides(node);
+            }
+            if (walk.Budget < 0)
+            {
+                obj[TruncatedValue] = TruncatedValue; // cut here, see CutMarker
+                break;
+            }
+        }
+        WriteValues(obj, values, source => ToNode(source, depth + 1, walk), walk, labelHides);
+        return obj;
+    }
+
+    private static IEnumerable<(object? Key, object? Value)> EntriesOf(IDictionary dictionary)
+    {
+        foreach (DictionaryEntry entry in dictionary)
+        {
+            yield return (entry.Key, entry.Value);
+        }
+    }
+
+    /// <summary>
+    /// Whether a member is withheld whatever it holds, so it isn't read at all: a sensitive name, unless it may be a
+    /// label (<c>Key</c>, <c>Name</c>) that a <c>Value</c> beside it needs read.
+    /// </summary>
+    private bool WithheldUnread(string name, bool mayBeLabel) => IsSensitiveName(name) && !(mayBeLabel && IsLabelName(name));
+
+    /// <summary>
+    /// Fills in the Values an object's walk left for last, once the labels beside them are read: withheld unread
+    /// when a label names a secret or can't be read, or the object was cut (the cut could have taken a label).
+    /// </summary>
+    private void WriteValues<T>(JsonObject obj, List<(string Name, T Source)>? values, Func<T, JsonNode?> read, Walk walk, bool labelHides)
+    {
+        if (values is null)
+        {
+            return;
+        }
+
+        bool withhold = labelHides || obj.ContainsKey(TruncatedValue) || LabelsHide(obj);
+        foreach (var (name, source) in values)
+        {
+            if (withhold)
+            {
+                obj[name] = RedactedValue;
+                continue;
+            }
+            obj[name] = read(source);
+            if (walk.Budget < 0)
+            {
+                obj[TruncatedValue] = TruncatedValue; // cut here: the Values after this one are withheld
+                withhold = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a member is withheld by its names alone: renamed for JSON from a sensitive name in code
+    /// (<c>[JsonPropertyName("value")] Password</c>), or under a JSON name that withholds its value.
+    /// </summary>
+    private bool WithheldByName(string name, PropertyInfo property)
+        => (!string.Equals(name, property.Name, StringComparison.Ordinal) && IsSensitiveName(property.Name)) || JsonNameWithholds(name);
+
+    /// <summary>
+    /// Whether a member's name withholds its value whatever it holds: JSON in the name that, redacted, can't be read,
+    /// or no longer says what could have named a secret (as <see cref="RedactNames"/> judges it afterwards).
+    /// </summary>
+    private bool JsonNameWithholds(string name)
+    {
+        if (!LooksLikeJson(name))
+        {
+            return false;
+        }
+        string written = RedactJsonText(name, strictFor: null, nesting: 1);
+        return !string.Equals(written, name, StringComparison.Ordinal) && (MayHideSensitiveName(name) || IsUnreadable(written));
+    }
+
+    private static bool IsValueName(string name) => name.Equals("Value", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLabelName(string name)
+        => name.Equals("Key", StringComparison.OrdinalIgnoreCase) || name.Equals("Name", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a pair's label, as the walk wrote it, names a secret or can't be read.</summary>
+    private bool LabelHides(JsonNode? label) => label switch
+    {
+        null => false,
+        JsonValue text => text.TryGetValue(out string? s) && (MayHideSensitiveName(s) || IsUnreadable(s)),
+        _ => LabelMayHideName(label),
+    };
+
+    /// <summary>Whether a <c>Key</c> or <c>Name</c> label among an object's members names a secret or can't be read.</summary>
+    private bool LabelsHide(JsonObject obj) => obj.Any(member => IsLabelName(member.Key) && LabelHides(member.Value));
+
+    /// <summary>A dictionary key's name as written, and whether it withholds its value.</summary>
+    private (string Name, bool Hidden) EntryName(object? key, int depth, Walk walk)
     {
         var keyNode = ToNode(key, depth + 1, walk);
         string name = keyNode is JsonValue keyValue && keyValue.TryGetValue(out string? text)
@@ -882,11 +1047,14 @@ public sealed class ValueRedaction
         bool hidden = key switch
         {
             null => false,
-            string original => !string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original),
+            // A string key that couldn't be read (JSON that couldn't be checked), or whose JSON changed from text
+            // that could name a secret.
+            string original => IsUnreadable(name)
+                || (!string.Equals(original, name, StringComparison.Ordinal) && MayHideSensitiveName(original)),
             // A key Super withheld, or an object or list key that could name a secret or hide what it names.
             _ => keyNode is JsonObject or JsonArray ? LabelMayHideName(keyNode) : IsUnreadable(name),
         };
-        obj[name] = hidden ? RedactedValue : ToNode(value, depth + 1, walk);
+        return (name, hidden);
     }
 
     /// <summary>
@@ -1292,9 +1460,7 @@ public sealed class ValueRedaction
                 && pair.Value is not null)
             {
                 // A label that is an object or a list ({"Name": "Authorization"} as a key) is judged by what it holds.
-                labels.Add((pair.Key, pair.Value is JsonValue label
-                    ? label.TryGetValue(out string? text) && (MayHideSensitiveName(text) || IsUnreadable(text))
-                    : LabelMayHideName(pair.Value)));
+                labels.Add((pair.Key, LabelHides(pair.Value)));
             }
         }
 

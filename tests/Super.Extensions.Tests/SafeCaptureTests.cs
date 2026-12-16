@@ -1005,6 +1005,99 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void Serialize_NeverReadsWhatItWithholds_InMembersEntriesGroupsAndJson()
+    {
+        var redaction = ValueRedaction.Default;
+
+        // A sensitive member: its getter isn't run (it could block, as a consuming enumerable does).
+        var login = new GuardedLogin();
+        Assert.Equal("{\"User\":\"ana\",\"Password\":\"[redacted]\"}", redaction.Serialize(login));
+        Assert.Equal(0, login.Reads());
+
+        // A Value its label withholds isn't read, though it comes first; one its label lets through is.
+        var header = new GuardedPair("Authorization");
+        var counter = new GuardedPair("Counter");
+        Assert.Equal("{\"Value\":\"[redacted]\",\"Name\":\"Authorization\"}", redaction.Serialize(header));
+        Assert.Equal("{\"Value\":[\"x\"],\"Name\":\"Counter\"}", redaction.Serialize(counter));
+        Assert.Equal(0, header.Reads());
+        Assert.Equal(1, counter.Reads());
+
+        // The same in a dictionary, a group, and JSON holding live objects.
+        var entry = new Counting<string>("x");
+        var value = new Counting<string>("x");
+        var grouped = new Counting<string>("x");
+        var held = new Counting<string>("x");
+        var heldValue = new Counting<string>("x");
+        Assert.Equal("{\"user\":\"ana\",\"password\":\"[redacted]\"}",
+            redaction.Serialize(new Dictionary<string, object> { ["user"] = "ana", ["password"] = entry }));
+        Assert.Equal("{\"Value\":\"[redacted]\",\"Name\":\"Authorization\"}",
+            redaction.Serialize(new Dictionary<string, object> { ["Value"] = value, ["Name"] = "Authorization" }));
+        Assert.Equal("{\"Key\":\"token\",\"Value\":\"[redacted]\"}", redaction.Serialize(new Group("token", grouped)));
+        Assert.Equal("{\"secret\":\"[redacted]\",\"Value\":\"[redacted]\",\"Name\":\"Authorization\"}",
+            redaction.Serialize(new System.Text.Json.Nodes.JsonObject
+            {
+                ["secret"] = System.Text.Json.Nodes.JsonValue.Create(held),
+                ["Value"] = System.Text.Json.Nodes.JsonValue.Create(heldValue),
+                ["Name"] = "Authorization",
+            }));
+        Assert.Equal(0, entry.Read + value.Read + grouped.Read + held.Read + heldValue.Read);
+    }
+
+    [Fact]
+    public void Serialize_JudgesEveryLabel_EvenOneALaterMemberOfTheSameNameReplaces()
+    {
+        var redaction = ValueRedaction.Default;
+        var pairs = new List<KeyValuePair<string, object?>> { new("Name", "password"), new("Value", Secret), new("Name", "Counter") };
+
+        Assert.Equal("{\"Name\":\"Counter\",\"Value\":\"[redacted]\"}", redaction.Serialize(pairs));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new Dictionary<object, object> { ["Name"] = "token", [LabelField.Name] = "Counter", ["Value"] = Secret }));
+        Assert.DoesNotContain(Secret, redaction.Serialize(new RenamedLabel())); // two members written as "Name"
+    }
+
+    [Fact]
+    public void WriteProperties_WritesALabelFromTheReadingItJudged()
+    {
+        var redaction = ValueRedaction.Default;
+        int reads = 0;
+        IEnumerable<string> Label()
+        {
+            yield return reads++ == 0 ? "Accept" : "Authorization"; // says something else when read again
+        }
+
+        var written = redaction.WriteProperties(
+            new[] { new KeyValuePair<string, object?>("Name", Label()), new KeyValuePair<string, object?>("Value", "v") }, redaction.Serialize);
+
+        Assert.Equal(new[] { KeyValuePair.Create("Name", "[\"Accept\"]"), KeyValuePair.Create("Value", "v") }, written);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public void Serialize_NeverReadsAMemberItsJsonNameWithholds_NorAKeyWithNoValueToLabel()
+    {
+        var redaction = ValueRedaction.Default;
+        var duplicate = new Counting<string>("x");
+        var escaped = new Counting<string>("x");
+        var lone = new Counting<string>("x");
+        var named = new JsonNamedData();
+        var renamed = new RenamedValue();
+
+        Assert.Equal("{\"[unformattable:String]\":\"[redacted]\"}", redaction.Serialize(new JsonObject { ["{\"a\":1,\"a\":2}"] = JsonValue.Create(duplicate) }));
+        redaction.Serialize(new JsonObject { ["{\"\\u0070assword\":1}"] = JsonValue.Create(escaped) });
+        Assert.Equal("{\"Key\":\"[redacted]\"}", redaction.Serialize(new JsonObject { ["Key"] = JsonValue.Create(lone) }));
+        redaction.Serialize(named);
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}", redaction.Serialize(renamed)); // its only Value is withheld by name
+        Assert.Equal(0, duplicate.Read + escaped.Read + lone.Read + named.Reads() + renamed.Reads());
+    }
+
+    [Fact]
+    public void Serialize_WithholdsTheValueOfAKeyThatCantBeRead()
+    {
+        // JSON with a name twice can be parsed but not checked: the key is withheld, and its value with it.
+        Assert.Equal("{\"[unformattable:String]\":\"[redacted]\"}",
+            ValueRedaction.Default.Serialize(new Dictionary<string, string> { ["{\"a\":1,\"a\":2}"] = Secret }));
+    }
+
+    [Fact]
     public void Serialize_CountsPropertyNamesAgainstTheTextLimit()
     {
         var items = new Counting<LongNamed>(new LongNamed());
@@ -1295,6 +1388,99 @@ public sealed class SafeCaptureTests : IDisposable
     public sealed record KeyHolder
     {
         public object? Owner { get; init; }
+    }
+
+    private enum LabelField
+    {
+        Name,
+    }
+
+    private sealed class RenamedLabel
+    {
+        [JsonPropertyName("Name")]
+        public string Label => "password";
+
+        public string Name => "Counter";
+
+        public string Value => Secret;
+    }
+
+    private sealed class JsonNamedData
+    {
+        private readonly Counting<string> _data = new("x");
+
+        [JsonPropertyName("{\"a\":1,\"a\":2}")]
+        public IEnumerable<string> Data => _data;
+
+        public int Reads() => _data.Read;
+    }
+
+    private sealed class RenamedValue
+    {
+        private readonly Counting<string> _key = new("x");
+
+        public IEnumerable<string> Key => _key;
+
+        [JsonPropertyName("Value")]
+        public string Password => Secret;
+
+        public int Reads() => _key.Read;
+    }
+
+    private sealed class GuardedLogin
+    {
+        private int _reads;
+
+        public string User => "ana";
+
+        public IEnumerable<string> Password
+        {
+            get
+            {
+                _reads++;
+                return new[] { Secret };
+            }
+        }
+
+        public int Reads() => _reads;
+    }
+
+    private sealed class GuardedPair
+    {
+        private readonly string _name;
+        private int _reads;
+
+        public GuardedPair(string name) => _name = name;
+
+        public IEnumerable<string> Value
+        {
+            get
+            {
+                _reads++;
+                return new[] { "x" };
+            }
+        }
+
+        public string Name => _name;
+
+        public int Reads() => _reads;
+    }
+
+    private sealed class Group : IGrouping<string, string>
+    {
+        private readonly IEnumerable<string> _items;
+
+        public Group(string key, IEnumerable<string> items)
+        {
+            Key = key;
+            _items = items;
+        }
+
+        public string Key { get; }
+
+        public IEnumerator<string> GetEnumerator() => _items.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class CountingLabel

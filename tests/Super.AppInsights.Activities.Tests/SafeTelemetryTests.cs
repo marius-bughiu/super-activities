@@ -151,6 +151,25 @@ public sealed class SafeTelemetryTests : IDisposable
     }
 
     [Fact]
+    public void CapturedArguments_JudgeTheValueByEveryLabel_EvenOneThatIsntCaptured()
+    {
+        var channel = Register(captureArguments: true);
+        var key = new Variable<string>("key", "password");
+
+        // An InOut Key isn't captured while outputs aren't, but it still labels the Value.
+        Run(new Sequence
+        {
+            Variables = { key },
+            Activities = { new InOutKeyProbe { DisplayName = "Set", Key = new InOutArgument<string>(key), Value = new InArgument<string>(Secret) } },
+        }, captureArguments: true);
+
+        var properties = EventFor(channel, "Set").Properties;
+        Assert.False(properties.ContainsKey("Arg.Key"));
+        Assert.Equal("[redacted]", properties["Arg.Value"]);
+        AssertNoSecretAnywhere(channel);
+    }
+
+    [Fact]
     public void TrackEvent_LeavesOutTheProjectsOwnSensitiveNames()
     {
         SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>
@@ -294,6 +313,18 @@ public sealed class SafeTelemetryTests : IDisposable
     }
 
     /// <summary>An activity whose arguments hold secrets and the types DP-01 formats.</summary>
+    /// <summary>An activity whose Key argument is InOut, and so isn't captured unless outputs are.</summary>
+    public sealed class InOutKeyProbe : CodeActivity
+    {
+        public InOutArgument<string> Key { get; set; } = new();
+
+        public InArgument<string> Value { get; set; } = new();
+
+        protected override void Execute(CodeActivityContext context)
+        {
+        }
+    }
+
     /// <summary>An activity shaped like Add To Dictionary: a Key argument and a Value argument.</summary>
     public sealed class AddToDictionaryProbe : CodeActivity
     {

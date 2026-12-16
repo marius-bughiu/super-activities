@@ -76,8 +76,10 @@ internal sealed class CapturePolicy
         }
 
         // The arguments are one object: a Key or Name argument that names a secret (an Add To Dictionary's Key, say)
-        // withholds the Value argument, as in a {Key, Value} pair, though the Key argument itself is left out.
-        bool withholdValue = Redaction.PairWithholdsValue(arguments.Where(pair => CaptureOutputs || plan.Inputs.Contains(pair.Key)));
+        // withholds the Value argument, as in a {Key, Value} pair, though the Key argument itself is left out. Any
+        // argument labels the Value, even one that isn't captured (an InOut Key while outputs aren't).
+        bool withholdValue = arguments.Keys.Any(name => name.Equals("Value", StringComparison.OrdinalIgnoreCase) && (CaptureOutputs || plan.Inputs.Contains(name)))
+            && Redaction.PairWithholdsValue(arguments);
 
         var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in arguments)
