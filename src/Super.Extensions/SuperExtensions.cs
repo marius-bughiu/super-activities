@@ -25,6 +25,38 @@ public static partial class SuperExtensions
         }
     }
 
+    /// <summary>Whether an instance of exactly this type is registered.</summary>
+    internal static bool IsTypeRegistered(Type type)
+    {
+        lock (_gate)
+        {
+            return _extensions.Any(e => e.GetType() == type);
+        }
+    }
+
+    /// <summary>
+    /// The registered extension with this name, if any. One whose <see cref="IActivityExtension.Name"/> throws
+    /// can't be matched; that is logged once. Names are read outside the registry lock, as they are extension code.
+    /// </summary>
+    internal static IActivityExtension? FindByName(string name)
+    {
+        foreach (var extension in All)
+        {
+            try
+            {
+                if (string.Equals(extension.Name, name, StringComparison.Ordinal))
+                {
+                    return extension;
+                }
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                LogFailureOnce(extension, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
+            }
+        }
+        return null;
+    }
+
     public static void Register(IActivityExtension extension)
     {
         ArgumentNullException.ThrowIfNull(extension);

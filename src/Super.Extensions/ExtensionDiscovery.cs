@@ -24,10 +24,12 @@ internal static class ExtensionDiscovery
 
     /// <summary>
     /// Registers one instance of every installed extension type that isn't registered yet, from the
-    /// assemblies not scanned since the registry was last cleared. A type that is registered already is not
-    /// created again, an instance that can't be registered is disposed, and a type whose constructor failed
-    /// is not tried again until the registry is cleared. Callers are serialized, so two workflows starting at
-    /// once create each type once.
+    /// assemblies not scanned since the registry was last cleared. A type that is registered already, even by
+    /// another extension's constructor during this pass, is not created again; an instance that can't be
+    /// registered is disposed; and a type whose constructor failed is not tried again until the registry is
+    /// cleared. An assembly counts as scanned once the pass reaches it, so one that a fatal exception kept the
+    /// pass from reaching is scanned next time. Callers are serialized, so two workflows starting at once
+    /// create each type once.
     /// </summary>
     public static void RegisterDiscovered()
     {
@@ -36,40 +38,28 @@ internal static class ExtensionDiscovery
             EnsureCandidateAssembliesLoaded();
 
             int generation = SuperExtensions.Generation;
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(a => MarkScanned(a, generation)).ToList();
-            if (assemblies.Count == 0)
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
-                return;
-            }
-
-            var registered = SuperExtensions.All;
-            var registeredTypes = new HashSet<Type>(registered.Select(e => e.GetType()));
-            var names = new Dictionary<string, Type>(StringComparer.Ordinal);
-            foreach (var extension in registered)
-            {
-                try
-                {
-                    names.TryAdd(extension.Name, extension.GetType());
-                }
-                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-                {
-                    SuperExtensions.LogFailureOnce(extension, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
-                }
-            }
-
-            foreach (var type in assemblies.SelectMany(ExtensionTypes))
-            {
-                // One instance per type: another would only be thrown away (for App Insights, a telemetry
-                // configuration and channel on every Super Initialize).
-                if (registeredTypes.Contains(type))
+                if (!MarkScanned(assembly, generation))
                 {
                     continue;
                 }
 
-                // One broken extension (constructor or Name) must not keep the others from registering.
-                if (TryCreate(type) is IActivityExtension extension && !TryRegister(type, extension, names))
+                foreach (var type in ExtensionTypes(assembly))
                 {
-                    DisposeRejected(type, extension);
+                    // One instance per type: another would only be thrown away (for App Insights, a telemetry
+                    // configuration and channel on every Super Initialize). Checked against the registry as it
+                    // is now, since an extension's constructor may have registered others.
+                    if (SuperExtensions.IsTypeRegistered(type))
+                    {
+                        continue;
+                    }
+
+                    // One broken extension (constructor or Name) must not keep the others from registering.
+                    if (TryCreate(type) is IActivityExtension extension && !TryRegister(type, extension))
+                    {
+                        DisposeRejected(type, extension);
+                    }
                 }
             }
         }
@@ -88,7 +78,7 @@ internal static class ExtensionDiscovery
     }
 
     /// <summary>Registers a discovered extension unless its name is taken; false when it isn't registered.</summary>
-    private static bool TryRegister(Type type, IActivityExtension extension, Dictionary<string, Type> names)
+    private static bool TryRegister(Type type, IActivityExtension extension)
     {
         try
         {
@@ -99,8 +89,9 @@ internal static class ExtensionDiscovery
             }
 
             var name = extension.Name;
-            if (names.TryGetValue(name, out var owner))
+            if (SuperExtensions.FindByName(name) is { } registered)
             {
+                var owner = registered.GetType();
                 SuperRuntime.Log(
                     $"skipped extension {type.FullName} ({type.Assembly.GetName().Name}): its name '{name}' is already used by {owner.FullName} ({owner.Assembly.GetName().Name}), which stays registered.",
                     System.Diagnostics.TraceEventType.Warning);
@@ -108,7 +99,6 @@ internal static class ExtensionDiscovery
             }
 
             SuperExtensions.Register(extension);
-            names[name] = type;
             return true;
         }
         catch (Exception ex)

@@ -433,6 +433,49 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
+    public void Discovery_AfterAFatalFailure_ScansTheAssembliesItHadNotReachedNextTime()
+    {
+        SuperRuntime.Host = _host;
+        var failing = LateExtensionBase.Emit("Failing")[0];
+        var after = LateExtensionBase.Emit("After")[0]; // loaded later, so reached after the failing one
+        ExtensionDiscovery.GetTypes = assembly => assembly == failing.Assembly
+            ? throw new OutOfMemoryException("test: out of memory")
+            : assembly.GetTypes();
+        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
+        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == after);
+
+        // The next call, in the same registry generation, still reaches the assembly after it.
+        ExtensionDiscovery.GetTypes = assembly => assembly.GetTypes();
+        ExtensionDiscovery.RegisterDiscovered();
+        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
+    }
+
+    [Fact]
+    public void Discovery_DoesNotCreateATypeThatAnotherExtensionRegisteredDuringThePass()
+    {
+        // The first extension's constructor creates the second, which registers itself. Creating the second
+        // again would throw on its duplicate registration and lose whatever it had allocated.
+        SuperRuntime.Host = _host;
+        var types = LateExtensionBase.EmitTypes(("Outer", typeof(CreatesPartnerBase)), ("Inner", typeof(RegistersItselfBase)));
+        var (outer, inner) = (types[0], types[1]);
+        CreatesPartnerBase.Partners[outer] = inner;
+        ExtensionDiscovery.GetTypes = assembly => assembly == outer.Assembly ? new Type?[] { outer, inner } : assembly.GetTypes();
+        try
+        {
+            ExtensionDiscovery.RegisterDiscovered();
+        }
+        finally
+        {
+            CreatesPartnerBase.Partners.TryRemove(outer, out _);
+        }
+
+        Assert.Equal(1, RegistersItselfBase.Constructed[inner]);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == outer);
+        Assert.Single(SuperExtensions.All, e => e.GetType() == inner);
+        Assert.DoesNotContain(Host.Messages, m => m.Contains($"failed to create extension {inner.FullName}:"));
+    }
+
+    [Fact]
     public void Discovery_AfterTheRegistryIsCleared_LoadsTypesThatWereMissingADependency()
     {
         // A package whose dependency is missing: GetTypes returns only some of its types.
@@ -853,14 +896,18 @@ public abstract class LateExtensionBase : IActivityExtension
 
     /// <summary>Emits a new assembly with one concrete extension type per name.</summary>
     public static Type[] Emit(params string[] typeNames)
+        => EmitTypes(typeNames.Select(name => (name, typeof(LateExtensionBase))).ToArray());
+
+    /// <summary>Emits a new assembly with one concrete type per name, each deriving from its given base.</summary>
+    public static Type[] EmitTypes(params (string Name, Type Base)[] types)
     {
         var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
             new AssemblyName("Super.Extensions.Tests.Late" + Guid.NewGuid().ToString("N")),
             System.Reflection.Emit.AssemblyBuilderAccess.Run);
         var module = assembly.DefineDynamicModule("Late");
-        return typeNames.Select(name =>
+        return types.Select(t =>
         {
-            var type = module.DefineType(name, TypeAttributes.Public | TypeAttributes.Sealed, typeof(LateExtensionBase));
+            var type = module.DefineType(t.Name, TypeAttributes.Public | TypeAttributes.Sealed, t.Base);
             type.DefineDefaultConstructor(MethodAttributes.Public);
             return type.CreateType()!;
         }).ToArray();
@@ -882,6 +929,32 @@ public abstract class LateExtensionBase : IActivityExtension
     public void OnBeforeExecute(ExtensionExecutionContext context) => States.Add(context.State);
 
     public void OnAfterExecute(ExtensionExecutionContext context) => States.Add(context.State);
+}
+
+/// <summary>Base for an emitted extension whose constructor creates its partner extension, if it has one.</summary>
+public abstract class CreatesPartnerBase : LateExtensionBase
+{
+    public static readonly ConcurrentDictionary<Type, Type> Partners = new();
+
+    protected CreatesPartnerBase()
+    {
+        if (Partners.TryGetValue(GetType(), out var partner))
+        {
+            Activator.CreateInstance(partner);
+        }
+    }
+}
+
+/// <summary>Base for an emitted extension whose constructor registers it; counts instances per type.</summary>
+public abstract class RegistersItselfBase : LateExtensionBase
+{
+    public static readonly ConcurrentDictionary<Type, int> Constructed = new();
+
+    protected RegistersItselfBase()
+    {
+        Constructed.AddOrUpdate(GetType(), 1, (_, count) => count + 1);
+        SuperExtensions.Register(this);
+    }
 }
 
 /// <summary>
