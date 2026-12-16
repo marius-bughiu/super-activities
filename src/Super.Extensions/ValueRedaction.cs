@@ -631,6 +631,12 @@ public sealed class ValueRedaction
 
         public int Budget { get; set; } = MaxObjectValues;
 
+        /// <summary>
+        /// While a label that isn't sent (every <c>Key</c>) is copied from a node: a live object a node in it holds is
+        /// read only when it is text or another value <see cref="SensitiveLabelNode"/> writes, else withheld unread.
+        /// </summary>
+        public bool LiveUnread { get; set; }
+
         /// <summary>How many more characters of text fit: the JSON built stays near the length that is sent.</summary>
         public long Characters { get; private set; }
 
@@ -873,7 +879,9 @@ public sealed class ValueRedaction
                         (values ??= new()).Add((pair.Key, pair.Value));
                         continue;
                     }
-                    copy[pair.Key] = CopyNode(pair.Value, depth + 1, walk);
+                    copy[pair.Key] = IsLabelName(pair.Key) && IsSensitiveName(pair.Key)
+                        ? CopyUnread(pair.Value, depth + 1, walk)
+                        : CopyNode(pair.Value, depth + 1, walk);
                     if (walk.Budget < 0)
                     {
                         copy[TruncatedValue] = TruncatedValue;
@@ -896,9 +904,27 @@ public sealed class ValueRedaction
             case JsonValue value when value.TryGetValue(out JsonElement element):
                 return ElementNode(element, walk); // a parsed node's leaves hold elements
             case JsonValue value when value.TryGetValue(out object? held):
-                return ToNode(held, depth, walk);
+                return walk.LiveUnread ? SensitiveLabelNode(held, depth, walk) : ToNode(held, depth, walk);
             default:
                 return null;
+        }
+    }
+
+    /// <summary>
+    /// A label under a sensitive name (every <c>Key</c>) in a live node, which is sent only as text: its JSON is copied
+    /// and judged, but a live object a node in it holds isn't read unless it is text or a plain value, as a member's.
+    /// </summary>
+    private JsonNode? CopyUnread(JsonNode? label, int depth, Walk walk)
+    {
+        bool outer = walk.LiveUnread;
+        walk.LiveUnread = true;
+        try
+        {
+            return CopyNode(label, depth, walk);
+        }
+        finally
+        {
+            walk.LiveUnread = outer;
         }
     }
 

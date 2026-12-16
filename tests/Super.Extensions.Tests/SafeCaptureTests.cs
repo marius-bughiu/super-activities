@@ -1200,6 +1200,30 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void FormatAndSerialize_NeverReadALiveObjectANodeHoldsUnderKey()
+    {
+        var redaction = ValueRedaction.Default;
+        int reads = 0;
+        IEnumerable<string> Once()
+        {
+            reads++; // a sequence the workflow reads once, or whose reading blocks
+            yield return "Accept";
+        }
+
+        Assert.Equal("{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}", redaction.Format(new JsonObject { ["Key"] = JsonValue.Create(Once()), ["Value"] = "v" }));
+        Assert.Equal("{\"Body\":{\"Key\":\"[redacted]\",\"Value\":\"[redacted]\"}}",
+            redaction.Serialize(new { Body = new JsonObject { ["Key"] = new JsonArray(JsonValue.Create(Once())), ["Value"] = "v" } }));
+        Assert.Equal(0, reads);
+
+        // Text under Key is still a label, judged by what it says, and the members after it are read as ever; under
+        // Name, which is sent, a live sequence is read once, to write it.
+        Assert.Equal("{\"Key\":\"Accept\",\"Note\":[1],\"Value\":\"v\"}",
+            redaction.Format(new JsonObject { ["Key"] = "Accept", ["Note"] = JsonValue.Create(new List<int> { 1 }), ["Value"] = "v" }));
+        Assert.Equal("{\"Name\":[\"Accept\"],\"Value\":\"v\"}", redaction.Format(new JsonObject { ["Name"] = JsonValue.Create(Once()), ["Value"] = "v" }));
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
     public void FormatAndSerialize_WithholdASensitiveJsonElement_HeldInANodeOrAProperty()
     {
         var redaction = new ValueRedaction(sensitiveTypeNames: new[] { typeof(System.Text.Json.JsonElement).FullName! });
