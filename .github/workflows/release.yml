@@ -30,6 +30,10 @@ on:
           - M.Super.Extensions
           - M.Super.AppInsights.Activities
 
+# Read-only by default; only publish (OIDC) and github-release (contents) get more.
+permissions:
+  contents: read
+
 env:
   NuGetDirectory: ${{ github.workspace }}/nuget
 
@@ -40,47 +44,76 @@ defaults:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # <major>.<minor>.<patch>[-<prerelease>] by SemVer 2.0's rules: no leading zeroes in numbers (prerelease ones
+      # included), no empty identifiers. No build metadata: NuGet drops it from the package's file name. Used by the
+      # tag check and the dependency pin.
+      SEMVER_PATTERN: '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
     outputs:
       package: ${{ steps.resolve.outputs.package }}
       version: ${{ steps.resolve.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      # Before anything else runs: the tag must be exactly <PackageId>-v<SEMVER_PATTERN> (or the dry run's input one
+      # of the packages). Values reach scripts only through env:, never as expressions inside run blocks.
+      - name: Validate the tag and resolve the package
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PACKAGE: ${{ inputs.package }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          packages='M\.Super\.Activities|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities'
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [[ ! "$INPUT_PACKAGE" =~ ^($packages)$ ]]; then
+              echo "::error::Unknown package '$INPUT_PACKAGE'." >&2
+              exit 1
+            fi
+            pkg="$INPUT_PACKAGE"
+            ver=""   # dry run: MinVer computes a prerelease from history
+          else
+            # e.g. M.Super.AppInsights.Activities-v1.2.0 -> M.Super.AppInsights.Activities, 1.2.0
+            if [[ ! "$REF_NAME" =~ ^($packages)-v($SEMVER_PATTERN)$ ]]; then
+              echo "::error::Tag '$REF_NAME' is not <PackageId>-v<major>.<minor>.<patch>[-<prerelease>], for example M.Super.Extensions-v1.2.0 or M.Super.Extensions-v1.2.0-rc.1." >&2
+              exit 1
+            fi
+            pkg="${BASH_REMATCH[1]}"
+            ver="${BASH_REMATCH[2]}"
+          fi
+          {
+            echo "package=$pkg"
+            echo "version=$ver"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved package=$pkg version=${ver:-<minver>}"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # MinVer needs full history + tags to map the pushed tag to a version.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             6.0.x
             8.0.x
 
-      - name: Resolve target package
-        id: resolve
+      - name: Resolve the project
+        id: project
+        env:
+          PACKAGE: ${{ steps.resolve.outputs.package }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            pkg="${{ inputs.package }}"
-            ver=""   # dry run: MinVer computes a prerelease from history
-          else
-            tag="${GITHUB_REF_NAME}"      # e.g. M.Super.AppInsights.Activities-v1.2.0
-            pkg="${tag%-v*}"              # -> M.Super.AppInsights.Activities
-            ver="${tag##*-v}"            # -> 1.2.0
-          fi
           # PackageId carries an "M." prefix; the project folder/assembly does not.
-          name="${pkg#M.}"
+          name="${PACKAGE#M.}"
           proj="src/${name}/${name}.csproj"
           if [ ! -f "$proj" ]; then
-            echo "::error::No project found for package '$pkg' (looked for '$proj')." >&2
+            echo "::error::No project found for package '$PACKAGE' (looked for '$proj')." >&2
             exit 1
           fi
-          {
-            echo "package=$pkg"
-            echo "version=$ver"
-            echo "project=$proj"
-          } >> "$GITHUB_OUTPUT"
-          echo "Resolved package=$pkg version=${ver:-<minver>} project=$proj"
+          echo "project=$proj" >> "$GITHUB_OUTPUT"
+          echo "Resolved project=$proj"
 
       - name: Restore
         run: dotnet restore
@@ -93,45 +126,59 @@ jobs:
 
       - name: Compute cross-package dependency pin
         id: pin
+        env:
+          PACKAGE: ${{ steps.resolve.outputs.package }}
         run: |
           set -euo pipefail
-          args=""
+          ext_ver=""
           # M.Super.AppInsights.Activities ProjectReferences M.Super.Extensions. Pin the emitted package
           # dependency to the last PUBLISHED M.Super.Extensions version (its latest tag) so consumers
           # restore a real version, not MinVer's in-between prerelease. See Super.Extensions.csproj.
-          if [ "${{ steps.resolve.outputs.package }}" = "M.Super.AppInsights.Activities" ]; then
-            ext_tag="$(git tag --list 'M.Super.Extensions-v*' --sort=-v:refname | head -n1 || true)"
+          if [ "$PACKAGE" = "M.Super.AppInsights.Activities" ]; then
+            # versionsort.suffix=- ranks a prerelease below its release (1.2.0-rc.1 < 1.2.0); plain version sort doesn't.
+            ext_tag="$(git -c versionsort.suffix=- tag --list 'M.Super.Extensions-v*' --sort=-v:refname | head -n1 || true)"
             if [ -z "$ext_tag" ]; then
               echo "::error::M.Super.AppInsights.Activities depends on M.Super.Extensions, but no 'M.Super.Extensions-v*' tag exists. Release M.Super.Extensions first." >&2
               exit 1
             fi
             ext_ver="${ext_tag#M.Super.Extensions-v}"
+            if [[ ! "$ext_ver" =~ ^($SEMVER_PATTERN)$ ]]; then
+              echo "::error::The newest M.Super.Extensions tag, '$ext_tag', does not end in a valid version (this workflow rejects such tags, so it was never published). Delete that tag, then re-run this workflow." >&2
+              exit 1
+            fi
             echo "Pinning M.Super.Extensions dependency to $ext_ver (from tag $ext_tag)."
-            args="-p:SuperExtensionsPackageVersion=$ext_ver"
           fi
-          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "extensions-version=$ext_ver" >> "$GITHUB_OUTPUT"
 
       - name: Pack
-        run: >-
-          dotnet pack ${{ steps.resolve.outputs.project }}
-          --no-restore --configuration Release
-          --output "${{ env.NuGetDirectory }}"
-          ${{ steps.pin.outputs.args }}
+        env:
+          PROJECT: ${{ steps.project.outputs.project }}
+          EXTENSIONS_VERSION: ${{ steps.pin.outputs.extensions-version }}
+        run: |
+          set -euo pipefail
+          args=(--no-restore --configuration Release --output "$NuGetDirectory")
+          if [ -n "$EXTENSIONS_VERSION" ]; then
+            args+=("-p:SuperExtensionsPackageVersion=$EXTENSIONS_VERSION")
+          fi
+          dotnet pack "$PROJECT" "${args[@]}"
 
       - name: Verify packed version matches the tag
         if: github.event_name == 'push'
+        env:
+          PACKAGE: ${{ steps.resolve.outputs.package }}
+          VERSION: ${{ steps.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          expected="${{ steps.resolve.outputs.package }}.${{ steps.resolve.outputs.version }}.nupkg"
-          if [ ! -f "${{ env.NuGetDirectory }}/$expected" ]; then
+          expected="$PACKAGE.$VERSION.nupkg"
+          if [ ! -f "$NuGetDirectory/$expected" ]; then
             echo "::error::Expected '$expected' was not produced — the MinVer version does not match the tag. Is the tag on the commit you intend to release?" >&2
             echo "Produced:" >&2
-            ls -1 "${{ env.NuGetDirectory }}" >&2
+            ls -1 "$NuGetDirectory" >&2
             exit 1
           fi
           echo "OK: produced $expected"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget
           if-no-files-found: error
@@ -148,28 +195,40 @@ jobs:
       id-token: write   # required for NuGet trusted publishing (OIDC)
       contents: read
     steps:
-      - uses: actions/download-artifact@v4
+      # NuGet's trusted publishing guide keeps the nuget.org profile name in a secret.
+      - name: Check the NuGet user secret
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::Add a repository secret NUGET_USER holding the nuget.org profile name of the trusted publishing policy." >&2
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nuget
           path: ${{ env.NuGetDirectory }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.x
 
       - name: Authenticate to NuGet.org via trusted publishing
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
-          user: marius.bughiu
+          user: ${{ secrets.NUGET_USER }}
 
       - name: Publish to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
-          for pkg in "${{ env.NuGetDirectory }}"/*.nupkg; do
+          for pkg in "$NuGetDirectory"/*.nupkg; do
             dotnet nuget push "$pkg" \
-              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
+              --api-key "$NUGET_API_KEY" \
               --source https://api.nuget.org/v3/index.json \
               --skip-duplicate
           done
@@ -181,11 +240,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nuget
           path: ${{ env.NuGetDirectory }}
@@ -199,4 +259,4 @@ jobs:
             --title "${GITHUB_REF_NAME}" \
             --verify-tag \
             --generate-notes \
-            "${{ env.NuGetDirectory }}"/*.nupkg
+            "$NuGetDirectory"/*.nupkg

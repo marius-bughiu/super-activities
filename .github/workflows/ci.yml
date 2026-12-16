@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# Read-only by default; no job here needs to write.
+permissions:
+  contents: read
+
 # Cancel an in-progress run when a newer commit is pushed to the same branch/PR.
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,13 +22,14 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # MinVer derives the version from git history + tags, so the full history is required.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # 6.0 runtime to execute the net6.0 tests; a modern SDK to build (LangVersion=latest).
           dotnet-version: |
@@ -41,13 +46,94 @@ jobs:
         run: >-
           dotnet test --no-build --configuration Release --verbosity normal
           --logger "trx;LogFileName=test-results.trx"
-          --results-directory ${{ github.workspace }}/TestResults
+          --results-directory "$env:GITHUB_WORKSPACE/TestResults"
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: ${{ github.workspace }}/TestResults/*.trx
           if-no-files-found: warn
           retention-days: 7
+
+  lint-workflows:
+    # Keeps the workflows safe to change: actionlint, no expression expanded inside a run block (values reach
+    # scripts through env:), and every action pinned to a full commit SHA (Dependabot keeps the pins current).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: No expressions in run blocks, every action pinned
+        run: |
+          set -euo pipefail
+          shopt -s nullglob inherit_errexit
+          # Prints an ::error line for each problem in the given workflow or action files.
+          check() {
+            local file runs uses ref
+            for file in "$@"; do
+              # Every string-valued run:, wherever it is (defaults.run is a map, not a script).
+              runs="$(yq '.. | select(tag == "!!map") | select(has("run")) | .run | select(tag == "!!str")' "$file")"
+              if grep -qE '\$[{][{]' <<< "$runs"; then
+                echo "::error file=$file::A run block expands an expression. Pass the value through env: and quote it."
+              fi
+              # Every uses:, in steps and in jobs that call a reusable workflow. Local ones (./...) carry no ref.
+              uses="$(yq '.. | select(tag == "!!map") | select(has("uses")) | .uses' "$file")"
+              while IFS= read -r ref; do
+                case "$ref" in
+                  '' | ./*) ;;
+                  *) [[ "$ref" =~ @[0-9a-f]{40}$ ]] || echo "::error file=$file::$ref is not pinned to a full commit SHA." ;;
+                esac
+              done <<< "$uses"
+            done
+          }
+
+          # The check must catch each kind of problem, or a query that matched nothing would pass every file.
+          open='$''{{'
+          fixture="$RUNNER_TEMP/fixture.yaml"
+          {
+            echo 'on: push'
+            echo 'defaults: { run: { shell: bash } }'
+            echo 'jobs:'
+            echo '  call:'
+            echo '    uses: octo/repo/.github/workflows/w.yml@v1'
+            echo '  build:'
+            echo '    runs-on: ubuntu-latest'
+            echo '    steps:'
+            echo '      - uses: actions/checkout@v4'
+            echo '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
+            echo '      - uses: ./local-action'
+            echo "      - run: echo $open github.ref }}"
+          } > "$fixture"
+          found="$(check "$fixture" | grep -c '^::error' || true)"
+          if [ "$found" -ne 3 ]; then
+            echo "::error::The check found $found of the 3 problems in its self-test fixture."
+            exit 1
+          fi
+
+          # GitHub runs .yml and .yaml workflows; composite actions run steps too.
+          files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No workflow files found."
+            exit 1
+          fi
+          report="$(check "${files[@]}")"
+          if [ -n "$report" ]; then
+            echo "$report"
+            exit 1
+          fi
+          echo "Checked ${#files[@]} file(s): no expression in a run block, every uses: pinned."
