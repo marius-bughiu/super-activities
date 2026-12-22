@@ -78,6 +78,10 @@ an isolated project with `dotnet list package --deprecated`.
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
+- **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
+  every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
+  also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
+  locally after editing the dispatcher. Timing alerts are advisory on shared runners.
 - **`.github/workflows/release.yml`** runs on the package tags above.
   1. `resolve` checks the tag or manual choice before checkout. A push of a reserved tag stops here.
   2. `test` calls the CI workflow at the same commit. Every matrix leg must pass.
@@ -337,7 +341,8 @@ A prerelease dependency on a stable package is an error (NU5104).
 ### Dependency review
 
 [Dependabot](.github/dependabot.yml) groups weekly NuGet version updates separately from
-security updates. Keep the dependency graph, automatic dependency submission, alerts and
+security updates. The [benchmark tool and compiler](bench/README.md) have a separate version
+group so a compiler mismatch will not delay other updates. Keep the dependency graph, automatic dependency submission, alerts and
 security updates enabled in repository settings. Handle alerts for the ignored UiPath
 Workflow, Activities API, ViewModels and test metadata packages manually. These must match
 Studio. Follow the [compatibility checks](docs/robot-compatibility.md) when changing them.

@@ -11,6 +11,10 @@ jq -e '
   length == 1 and (.[0] |
     .registries == ["uipath-official"] and
     .directory == "/" and .schedule.interval == "weekly" and
+    (.groups | keys_unsorted | index("benchmark") < index("nuget")) and
+    .groups.benchmark == {
+      "applies-to": "version-updates", "patterns": ["BenchmarkDotNet", "Microsoft.CodeAnalysis.CSharp"]
+    } and
     ([.groups[] | select(.patterns == ["*"]) | ."applies-to"] | sort)
       == ["security-updates", "version-updates"] and
     ([.ignore[] | select(keys == ["dependency-name"]) | ."dependency-name"] | sort)
