@@ -50,7 +50,7 @@ internal static class ExtensionDiscovery
 
     private static IEnumerable<Assembly> Resolve(IEnumerable<string> packages)
     {
-        var context = AssemblyLoadContext.GetLoadContext(typeof(SuperExtensionAttribute).Assembly)!;
+        var context = AssemblyLoadContext.GetLoadContext(typeof(ExtensionDiscovery).Assembly)!;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var package in packages)
         {
@@ -115,14 +115,14 @@ internal static class ExtensionDiscovery
                 try
                 {
                     if (!type.IsVisible || !type.IsClass || type.IsAbstract || type.ContainsGenericParameters ||
-                        !typeof(IActivityExtension).IsAssignableFrom(type) ||
+                        !IsExtension(type) ||
                         !type.GetConstructors().Any(IsParameterless))
                     {
                         RuntimeScope.Log($"Invalid extension declaration for {type.FullName} in {assembly.GetName().Name}.",
                             TraceEventType.Warning);
                         continue;
                     }
-                    if (TryCreate(type) is IActivityExtension instance) registry.AddOwned(instance);
+                    if (TryCreate(type) is { } instance) registry.AddOwned(instance);
                 }
                 catch (Exception ex)
                 {
@@ -133,6 +133,15 @@ internal static class ExtensionDiscovery
         }
         return registry.Seal();
     }
+
+#pragma warning disable SUPEREXP001
+    private static bool IsExtension(Type type) =>
+        typeof(IActivityExtension).IsAssignableFrom(type) || typeof(IActivityObserver).IsAssignableFrom(type);
+
+    internal static Type ImplementationType(IActivityExtension instance) =>
+        instance is ObserverAdapter adapter ? adapter.Observer.GetType() : instance.GetType();
+
+#pragma warning restore SUPEREXP001
 
     private static bool IsParameterless(ConstructorInfo constructor)
     {
@@ -155,7 +164,7 @@ internal static class ExtensionDiscovery
 
     internal static string Describe(IActivityExtension instance)
     {
-        var type = instance.GetType();
+        var type = ImplementationType(instance);
         var identity = Identities.GetValue(type.Assembly, a => new Lazy<string>(() =>
         {
             var name = a.GetName();

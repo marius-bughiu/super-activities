@@ -24,12 +24,31 @@ safe migration in the release notes. For a deprecated NuGet package, keep it lis
 identify the replacement and verify the deprecation on the Gallery and during restore.
 Follow [SECURITY.md](../SECURITY.md) for private reports and supported releases.
 
+## Observer and sink compatibility
+
+[M.Super.Extensions.Abstractions](extension-contracts.md) targets `net6.0` and uses only .NET
+runtime libraries. The Extensions 2.x migration starts with Abstractions 1.x. Keep the existing
+`IActivityExtension` slots and the observer adapter available through at least the first stable
+minor after 2.0. Any future removal of a stable interface follows the major-release rule above.
+The runtime forwards the five moved types. Deploy the contract DLL alongside the runtime.
+
+The observer APIs carry [Experimental](https://learn.microsoft.com/en-us/dotnet/fundamentals/runtime-libraries/system-diagnostics-codeanalysis-experimentalattribute)
+with diagnostic `SUPEREXP001`. Changes to this marked surface can ship in a minor release while
+it is experimental. Document any migration in the package changelog and update the API ledger.
+Keep patches compatible. After the marker is removed, the normal deprecation window applies.
+The existing sink contract and forwarded types remain outside this opt-in.
+
+CI exercises the runtime on .NET 8 and 10. The .NET 6 target supports older hosts, but .NET 6
+itself is out of support. See the [Robot matrix](robot-compatibility.md) for what has actually
+run in Studio, on a Robot or in a portable test host. Project restore and host tests do not
+establish support for a particular licensed executor.
+
 ## Transition from 1.0.1
 
 The current development line introduces this policy while preparing existing breaking
 changes for 2.0. The compatibility exceptions below predate the deprecation window.
-Each library has an explicit 2.0 release floor. Release Extensions before App Insights
-and test the pair together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
+The three existing libraries have an explicit 2.0 release floor. Release Abstractions
+first, then Extensions and finally App Insights. Test the three together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
 separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |

@@ -18,7 +18,7 @@
 
   <PropertyGroup>
     <!-- Versioning is driven by MinVer (see Directory.Build.targets). Each packable project sets its
-         own <MinVerTagPrefix> so the three packages version and release INDEPENDENTLY from their own
+         own <MinVerTagPrefix> so the packages version and release INDEPENDENTLY from their own
          git tags, e.g. `M.Super.Activities-v2.0.0`, `M.Super.Extensions-v1.1.0`. On a tagged commit the
          version is exactly the tag; in between it auto-increments to the next patch -alpha.0.<height>.
          New packages default to a 1.0 floor. Existing projects set their own major release floor.

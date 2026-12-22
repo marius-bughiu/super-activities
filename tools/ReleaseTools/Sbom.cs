@@ -11,16 +11,14 @@ namespace ReleaseTools;
 
 internal static class Sbom
 {
-    internal static void Generate(string package, string assets, string output)
+    internal static void Generate(string package, string assets, string output, string? siblings = null)
     {
         using var stream = File.OpenRead(package);
         var digest = SHA256.HashData(stream);
         stream.Position = 0;
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        using var spec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
-        var xml = XElement.Load(spec);
-        var ns = xml.Name.Namespace;
-        var metadata = xml.Element(ns + "metadata") ?? throw new InvalidDataException("Missing package metadata.");
+        var metadata = Metadata(archive);
+        var ns = metadata.Name.Namespace;
         var name = metadata.Element(ns + "id")!.Value;
         var root = Library(name, metadata.Element(ns + "version")!.Value);
         root.Hashes = [Checksum(digest)];
@@ -34,12 +32,7 @@ internal static class Sbom
         // Shipping libraries target a single framework. Fail if that changes rather than losing a group.
         var framework = project.GetProperty("frameworks").EnumerateObject().Single().Name;
         var target = restore.RootElement.GetProperty("targets").GetProperty(framework);
-        var deps = metadata.Element(ns + "dependencies");
-        var group = deps?.Elements(ns + "group").SingleOrDefault() ?? deps;
-        if (group?.Attribute("targetFramework") is { } tfm && tfm.Value != framework)
-            throw new InvalidDataException($"Expected dependencies for {framework} in {name}.");
-        var direct = (group?.Elements(ns + "dependency") ?? []).ToDictionary(
-            d => d.Attribute("id")!.Value, d => d.Attribute("version")!.Value, StringComparer.OrdinalIgnoreCase);
+        var direct = Dependencies(metadata, framework);
 
         var bom = new Bom
         {
@@ -50,7 +43,7 @@ internal static class Sbom
             Components = [],
             Dependencies = []
         };
-        var children = AddLibraries(bom, target, direct);
+        var children = AddLibraries(bom, target, direct, framework, siblings ?? Path.GetDirectoryName(Path.GetFullPath(package))!);
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in archive.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
         {
@@ -77,12 +70,46 @@ internal static class Sbom
         File.WriteAllText(output, json);
     }
 
-    private static List<Dependency> AddLibraries(Bom bom, JsonElement target, Dictionary<string, string> direct)
+    private static XElement Metadata(ZipArchive archive)
+    {
+        using var spec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
+        var xml = XElement.Load(spec);
+        return xml.Element(xml.Name.Namespace + "metadata") ?? throw new InvalidDataException("Missing package metadata.");
+    }
+
+    private static Dictionary<string, string> Dependencies(XElement metadata, string framework)
+    {
+        var ns = metadata.Name.Namespace;
+        var deps = metadata.Element(ns + "dependencies");
+        var group = deps?.Elements(ns + "group").SingleOrDefault() ?? deps;
+        if (group?.Attribute("targetFramework") is { } tfm && tfm.Value != framework)
+            throw new InvalidDataException($"Expected dependencies for {framework} in {metadata.Element(ns + "id")?.Value}.");
+        return (group?.Elements(ns + "dependency") ?? []).ToDictionary(
+            d => d.Attribute("id")!.Value, d => d.Attribute("version")!.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    // Transitive project nodes have placeholder versions too. Read the actual minimum
+    // from the packed parent rather than the newest tag or the current project version.
+    private static string? SiblingPin(string directory, Component parent, string framework, string id)
+    {
+        var file = $"{parent.Name}.{parent.Version}.nupkg";
+        if (file.Contains('/') || file.Contains('\\') || file.Contains(':'))
+            throw new InvalidDataException($"Invalid sibling file name {file}.");
+        using var archive = ZipFile.OpenRead(Path.Combine(directory, file));
+        var metadata = Metadata(archive);
+        var ns = metadata.Name.Namespace;
+        if ((string?)metadata.Element(ns + "id") != parent.Name || (string?)metadata.Element(ns + "version") != parent.Version)
+            throw new InvalidDataException($"Wrong package identity for {file}.");
+        return Dependencies(metadata, framework).GetValueOrDefault(id);
+    }
+
+    private static List<Dependency> AddLibraries(Bom bom, JsonElement target, Dictionary<string, string> direct,
+        string framework, string siblings)
     {
         // Start at the packed dependencies. Restore also includes host assemblies and build-only tools.
         var nodes = target.EnumerateObject().ToDictionary(p => p.Name.Split('/')[0], StringComparer.OrdinalIgnoreCase);
         var visited = new Dictionary<string, Component>(StringComparer.OrdinalIgnoreCase);
-        Dependency Visit(string id)
+        Dependency Visit(string id, Component? parent)
         {
             if (visited.TryGetValue(id, out var seen)) return new Dependency { Ref = seen.BomRef };
             if (!nodes.TryGetValue(id, out var node))
@@ -91,8 +118,8 @@ internal static class Sbom
             var version = parts[1];
             if (node.Value.GetProperty("type").GetString() == "project")
             {
-                // A project node in the restore graph carries an MSBuild placeholder.
-                if (!direct.TryGetValue(id, out version) || !NuGetVersion.TryParse(version, out _))
+                version = direct.GetValueOrDefault(id) ?? (parent == null ? null : SiblingPin(siblings, parent, framework, id));
+                if (version == null || !NuGetVersion.TryParse(version, out _))
                     throw new InvalidDataException($"Missing release version for sibling {id}.");
             }
             else if (direct.TryGetValue(id, out var requirement) &&
@@ -102,12 +129,12 @@ internal static class Sbom
             visited.Add(id, component);
             bom.Components.Add(component);
             var dependencies = node.Value.TryGetProperty("dependencies", out var inner)
-                ? inner.EnumerateObject().Select(d => d.Name).Order(StringComparer.Ordinal).Select(Visit).ToList()
+                ? inner.EnumerateObject().Select(d => d.Name).Order(StringComparer.Ordinal).Select(child => Visit(child, component)).ToList()
                 : [];
             bom.Dependencies.Add(new Dependency { Ref = component.BomRef, Dependencies = dependencies });
             return new Dependency { Ref = component.BomRef };
         }
-        return direct.Keys.Order(StringComparer.Ordinal).Select(Visit).ToList();
+        return direct.Keys.Order(StringComparer.Ordinal).Select(id => Visit(id, null)).ToList();
     }
 
     private static Component Library(string id, string version)

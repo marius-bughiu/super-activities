@@ -14,7 +14,7 @@ On nuget.org, check both the exact package ID and the owner
 The [`M.Super.*` naming convention](https://github.com/marius-bughiu/super-activities/blob/main/docs/package-identity.md)
 alone cannot establish who published a package.
 
-Development builds include Markdown reference pages under `content/docs/`.
+Development builds of packages with activities include Markdown reference pages under `content/docs/`.
 After package restore, [Studio Desktop 2025.10.16](https://docs.uipath.com/studio/standalone/2025.10/release-notes/2025-10-16)
 and [2026.10](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-automation-projects)
 document a local copy at `.local/docs/packages/<PackageId>/overview.md`. Follow its links
@@ -28,6 +28,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
 | **M.Super.Extensions** | **Super Initialize**, extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
+| **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
 
 ## Quick start
@@ -36,8 +37,9 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 [registration changes](#how-super-finds-extensions) before upgrading.
 
 1. Enable the **Official** source in Studio and install **M.Super.AppInsights.Activities**
-   from your NuGet feed. It brings **M.Super.Extensions** with it. Published 1.0.1 builds
-   require *Include Prerelease* for their designer dependency.
+   from your NuGet feed. NuGet restores **M.Super.Extensions** automatically. For builds
+   from this revision, include **M.Super.Extensions.Abstractions** in the feed as well.
+   Published 1.0.1 builds require *Include Prerelease* for their designer dependency.
 2. For automatic monitoring, place **Super Initialize** first in every XAML entry point, including test cases.
    In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
    For named events alone, follow [Track Event without automatic monitoring](#track-event-without-automatic-monitoring).
@@ -259,8 +261,12 @@ The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activiti
 separates CLI checks from live verification. Look for `path=Provider binding=initial` in the
 runtime fingerprint and `binding=reload` after a persisted workflow loads again.
 
-Extension authors should declare each public, concrete implementation in its own assembly.
-It needs a public parameterless constructor.
+To build a portable observer or sink, reference **M.Super.Extensions.Abstractions** alone.
+See the [extension contracts and migration guide](docs/extension-contracts.md) for runtime
+registration and the [versioning policy](docs/versioning.md) for experimental APIs.
+
+For discovery, declare each public, concrete `IActivityObserver` or `IActivityExtension`
+implementation in its own assembly. It needs a public parameterless constructor.
 
 ```csharp
 using Super.Extensions;

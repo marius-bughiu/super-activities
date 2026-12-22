@@ -19,13 +19,13 @@ Super.Extensions.SinkPipeline.RetryCount.get -> long
 Super.Extensions.SinkPipeline.SinkPipeline(Super.Extensions.ISink! sink, Super.Extensions.SinkOptions? options = null) -> void
 Super.Extensions.SinkPipeline.TryEnqueue(Super.Extensions.SinkEvent! item) -> bool
 Super.Extensions.IStaticActivityFilter
-Super.Extensions.ISink
-Super.Extensions.ISink.ExportAsync(System.Collections.Generic.IReadOnlyList<Super.Extensions.SinkEvent!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Super.Extensions.SinkEvent
-Super.Extensions.SinkEvent.EventTime.get -> System.DateTime?
-Super.Extensions.SinkEvent.Name.get -> string!
-Super.Extensions.SinkEvent.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Super.Extensions.SinkEvent.SinkEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.DateTime? eventTime = null) -> void
+Super.Extensions.ISink (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ISink.ExportAsync(System.Collections.Generic.IReadOnlyList<Super.Extensions.SinkEvent!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SinkEvent (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SinkEvent.EventTime.get -> System.DateTime? (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SinkEvent.Name.get -> string! (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SinkEvent.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>! (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SinkEvent.SinkEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.DateTime? eventTime = null) -> void (forwarded, contained in Super.Extensions.Abstractions)
 Super.Extensions.SinkOptions
 Super.Extensions.SinkOptions.SinkOptions() -> void
 Super.Extensions.SinkOptions.BatchDelay.get -> System.TimeSpan
@@ -75,12 +75,12 @@ Super.Extensions.ActivitySettings.Level.get -> Super.Extensions.ActivityTelemetr
 Super.Extensions.ActivitySettings.Milestone.get -> string?
 Super.Extensions.ActivitySettings.ScreenshotRequested.get -> bool
 Super.Extensions.ActivitySettings.ShouldEmit(string! state) -> bool
-Super.Extensions.ActivityState
-Super.Extensions.ActivityState.Canceled = 4 -> Super.Extensions.ActivityState
-Super.Extensions.ActivityState.Closed = 2 -> Super.Extensions.ActivityState
-Super.Extensions.ActivityState.Executing = 1 -> Super.Extensions.ActivityState
-Super.Extensions.ActivityState.Faulted = 3 -> Super.Extensions.ActivityState
-Super.Extensions.ActivityState.Unknown = 0 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ActivityState.Canceled = 4 -> Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ActivityState.Closed = 2 -> Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ActivityState.Executing = 1 -> Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ActivityState.Faulted = 3 -> Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.ActivityState.Unknown = 0 -> Super.Extensions.ActivityState (forwarded, contained in Super.Extensions.Abstractions)
 Super.Extensions.ActivityTelemetryLevel
 Super.Extensions.ActivityTelemetryLevel.Errors = 3 -> Super.Extensions.ActivityTelemetryLevel
 Super.Extensions.ActivityTelemetryLevel.Inherit = 0 -> Super.Extensions.ActivityTelemetryLevel
@@ -168,12 +168,12 @@ Super.Extensions.RunContext.UserName.get -> string?
 Super.Extensions.RunContext.WorkflowFilePath.get -> string?
 Super.Extensions.RunContext.WorkflowInstanceId.get -> System.Guid
 Super.Extensions.RunContext.WorkflowVersion.get -> string?
-Super.Extensions.RunOutcome
-Super.Extensions.RunOutcome.Aborted = 3 -> Super.Extensions.RunOutcome
-Super.Extensions.RunOutcome.Canceled = 2 -> Super.Extensions.RunOutcome
-Super.Extensions.RunOutcome.Closed = 0 -> Super.Extensions.RunOutcome
-Super.Extensions.RunOutcome.Faulted = 1 -> Super.Extensions.RunOutcome
-Super.Extensions.RunOutcome.Terminated = 4 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.RunOutcome.Aborted = 3 -> Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.RunOutcome.Canceled = 2 -> Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.RunOutcome.Closed = 0 -> Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.RunOutcome.Faulted = 1 -> Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.RunOutcome.Terminated = 4 -> Super.Extensions.RunOutcome (forwarded, contained in Super.Extensions.Abstractions)
 Super.Extensions.SuperAttachException
 Super.Extensions.SuperAttachException.Member.get -> string?
 Super.Extensions.SuperAttachException.Step.get -> string!
@@ -200,9 +200,9 @@ Super.Extensions.SuperAttachStatus.State.init -> void
 Super.Extensions.SuperAttachStatus.Step.get -> string?
 Super.Extensions.SuperAttachStatus.Step.init -> void
 Super.Extensions.SuperAttachStatus.SuperAttachStatus(Super.Extensions.SuperAttachState State, string? Step = null, string? Member = null, string? Reason = null) -> void
-Super.Extensions.SuperExtensionAttribute
-Super.Extensions.SuperExtensionAttribute.ExtensionType.get -> System.Type!
-Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! extensionType) -> void
+Super.Extensions.SuperExtensionAttribute (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SuperExtensionAttribute.ExtensionType.get -> System.Type! (forwarded, contained in Super.Extensions.Abstractions)
+Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! extensionType) -> void (forwarded, contained in Super.Extensions.Abstractions)
 Super.Extensions.SuperExtensionsDesignRegistration
 Super.Extensions.SuperExtensionsDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
 Super.Extensions.SuperExtensionsDesignRegistration.SuperExtensionsDesignRegistration() -> void
@@ -381,3 +381,4 @@ virtual Super.Extensions.WorkflowEvent.<Clone>$() -> Super.Extensions.WorkflowEv
 virtual Super.Extensions.WorkflowEvent.EqualityContract.get -> System.Type!
 virtual Super.Extensions.WorkflowEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
 virtual Super.Extensions.WorkflowEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
+[SUPEREXP001]static Super.Extensions.SuperExtensions.Adapt(Super.Extensions.IActivityObserver! observer) -> Super.Extensions.IActivityExtension!

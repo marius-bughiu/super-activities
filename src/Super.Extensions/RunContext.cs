@@ -12,7 +12,9 @@ namespace Super.Extensions;
 /// Super Initialize accepts optional Robot, folder, tenant and organization labels from the workflow.
 /// These labels are absent after reload. Never use workflow-supplied values to authorize access.
 /// </remarks>
-public sealed class RunContext
+#pragma warning disable SUPEREXP001
+public sealed class RunContext : IRunContext
+#pragma warning restore SUPEREXP001
 {
     private readonly JobInformation _job;
 

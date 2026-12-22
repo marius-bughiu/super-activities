@@ -42,7 +42,7 @@ sealed class CountSink : ISink
 In an activity callback, first check `context.Settings.ShouldEmit(context.State)`. Use
 `context.EventTime` for the event time. Format mutable objects and apply the run's
 [redaction rules](telemetry-capture.md) on the workflow thread before calling
-`TryEnqueue`. [SinkEvent](../src/Super.Extensions/ISink.cs) copies the string dictionary
+`TryEnqueue`. [SinkEvent](../src/Super.Extensions.Abstractions/ISink.cs) copies the string dictionary
 and accepts an optional UTC timestamp. It cannot determine whether a string contains a
 secret. Keep event names fixed, omit sensitive values and never capture a workflow
 context in the sink. The worker starts without the producer's execution context.

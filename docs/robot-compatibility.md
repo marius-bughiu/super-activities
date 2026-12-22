@@ -16,7 +16,8 @@ On 2026-12-22 [Windows and Linux runners](https://github.com/marius-bughiu/super
 
 The [in-process tests](https://github.com/marius-bughiu/super-activities/actions/runs/51033709682) ran on Windows and Linux. In a separate macOS check, six concurrent CoreWF hosts per runtime loaded Main.xaml from the packed Portable probes with a Robot API double and distinct local HTTP receivers. Each run on .NET 8.0.34 and .NET 10.0.10 produced one inventory, one runtime fingerprint and 24 completed activity events including all 20 numbered steps exactly once. These counts apply to that test host.
 
-The CLI checks above predate the Azure Monitor migration. Its [binding experiment](app-insights-exporter.md#binding-experiment)
+The CLI checks above predate the Abstractions package and the Azure Monitor migration.
+The [binding experiment](app-insights-exporter.md#binding-experiment)
 found a runtime conflict when the host had already loaded DiagnosticSource 6 or 8. Record the
 actual assembly versions and exporter behavior on each live Robot.
 
@@ -66,6 +67,15 @@ python3 -B -m unittest discover tools/robot-checks
 python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
   --platform Portable --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
 ```
+
+Both the hosted and licensed checks inspect the CLI's `.local/AllDependencies.json`
+after restore. Probe references only `M.Super.AppInsights.Activities`. It must pull in
+`M.Super.Extensions`, which in turn supplies the dependency-free
+`M.Super.Extensions.Abstractions`. Each resolved Super package must match its local
+archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
+target. Control restores no Super packages and Retry restores only `M.Super.Activities`.
+These checks establish what NuGet resolved. The licensed job separately checks
+the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 

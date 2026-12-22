@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 import check
 import nightly
+from test_check import restore_assets
 import test_evidence as logs
 
 
@@ -26,6 +27,8 @@ class NightlyTests(unittest.TestCase):
         self.observer.write_bytes(b"observer")
         with ZipFile(self.folder / f"{check.SINK}.{VERSION}.nupkg", "x") as package:
             package.writestr("lib/net6.0/Super.AppInsights.Activities.dll", b"sink")
+        for package in (check.EXTENSIONS, check.ABSTRACTIONS, check.ACTIVITIES):
+            (self.folder / f"{package}.{VERSION}.nupkg").write_bytes(b"fixture")
         self.inventory = (logs.INVENTORY.replace("A" * 64, hashlib.sha256(b"observer").hexdigest())
                           .replace("B" * 64, hashlib.sha256(b"sink").hexdigest()))
         self.start = []
@@ -38,6 +41,11 @@ class NightlyTests(unittest.TestCase):
         elif args[2] == "restore":
             self.assertIn("--exclude-configured-sources", args)
             self.assertTrue(Path(args[args.index("--nuget-sources-config-path") + 1]).is_file())
+            path = restore_assets(folder, self.folder, VERSION)
+            if self.failure == "stale-contracts" and "Evidence" in folder.name:
+                assets = json.loads(path.read_text())
+                assets["libraries"][f"{check.ABSTRACTIONS}/{VERSION}"]["sha512"] = logs.PRIVATE
+                path.write_text(json.dumps(assets))
             result = json.dumps({"Result": "Success", "Data": {"Success": self.failure != "restore"}})
         else:
             self.assertEqual(args[2], "run")
@@ -95,6 +103,13 @@ class NightlyTests(unittest.TestCase):
         self.failure = "timeout"
         self.assertEqual([case["status"] for case in self.generate(False)], ["timeout"])
         self.assertEqual(self.start, ["SuperControlWindows8"])
+
+    def test_stale_contracts_prevent_execution_after_successful_restore(self):
+        self.failure = "stale-contracts"
+        cases = self.generate(False)
+        self.assertEqual([case["fixture"] for case in cases if case["status"] == "invalid-evidence"],
+                         ["Evidence", "Evidence"])
+        self.assertFalse(any("Evidence" in name for name in self.start))
 
     def test_unsuccessful_restore_never_executes(self):
         self.failure = "restore"

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Extensions.Abstractions</PackageId>
+    <MinVerMinimumMajorMinor>1.0</MinVerMinimumMajorMinor>
+    <MinVerTagPrefix>M.Super.Extensions.Abstractions-v</MinVerTagPrefix>
+    <GenerateStudioDocs>false</GenerateStudioDocs>
+    <Description>Contracts for Super activity observers and batch sinks. No workflow engine, designer or Robot dependency.</Description>
+    <PackageTags>Super UiPath observability workflow telemetry contracts extensions</PackageTags>
+  </PropertyGroup>
+
+</Project>

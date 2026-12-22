@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import manifest
+import verify
 from package_history import ROOT, git
 
 CHECKS = ROOT / "tools/release-checks"
@@ -96,27 +98,59 @@ def subjects(archive, inventory):
         (archive.parent / f"{kind}.sha256").write_text(checksums, encoding="utf-8")
 
 
-def pack(package, version, pins, publish, target, commit):
-    assembly = package.removeprefix("M.")
-    project = ROOT / "src" / assembly / f"{assembly}.csproj"
-    target.mkdir()
-    with tempfile.TemporaryDirectory() as folder:
-        overrides = pins.copy()
-        if version and not publish:  # Rehearse planned versions before their tags exist.
-            overrides[package] = version
-        for name, value in overrides.items():
-            (Path(folder) / f"{name}.txt").write_text(value, encoding="utf-8")
-        subprocess.run(["dotnet", "pack", project, "--no-restore", "-c", "Release", "-o", target,
-                        f"-p:SuperReleasePins={folder}"], check=True)
-
-    archive, = target.glob("*.nupkg")
+def package_metadata(archive, package, version):
     with ZipFile(archive) as content:
         spec, = (name for name in content.namelist() if name.endswith(".nuspec"))
         metadata = ElementTree.fromstring(content.read(spec)).find("{*}metadata")
-        actual = metadata.findtext("{*}version", "")
-        if (metadata.findtext("{*}id") != package or not manifest.VERSION.fullmatch(actual)
-                or (version and actual != version) or archive.name != f"{package}.{actual}.nupkg"):
-            raise ValueError(f"Expected {package} {version or 'from MinVer'}, got {archive.name} ({actual})")
+    actual = metadata.findtext("{*}version", "")
+    if (metadata.findtext("{*}id") != package or not manifest.VERSION.fullmatch(actual)
+            or (version and actual != version) or archive.name != f"{package}.{actual}.nupkg"):
+        raise ValueError(f"Expected {package} {version or 'from MinVer'}, got {archive.name} ({actual})")
+    return metadata
+
+
+def stage_siblings(packages, pins, output, folder):
+    """Resolve indirect pins from the exact parent archives used by the SBOM."""
+    resolved = pins.copy()
+    for package in reversed(manifest.order(packages)):
+        if package not in resolved or not packages[package]:
+            continue
+        version = resolved[package]
+        archive = folder / f"{package}.{version}.nupkg"
+        local = output / package / archive.name
+        from_train = local.is_file()
+        if from_train:
+            shutil.copyfile(local, archive)
+        else:
+            verify.download(package, version, archive)
+            subprocess.run(["dotnet", "nuget", "verify", "--all", archive], check=True)
+        metadata = package_metadata(archive, package, version)
+        children = manifest.distinct((dep.attrib["id"], dep.attrib["version"])
+                                     for dep in metadata.findall(".//{*}dependency")
+                                     if dep.attrib["id"].lower().startswith("m.super."))
+        if children.keys() != set(packages[package]):
+            raise ValueError(f"{archive.name} has unexpected sibling dependencies")
+        for child, pin in children.items():
+            if (not manifest.VERSION.fullmatch(pin) or ("-" not in version and "-" in pin)
+                    or resolved.setdefault(child, pin) != pin):
+                raise ValueError(f"Ineligible or conflicting {child} version {pin} in {archive.name}")
+            if not from_train:
+                tag = f"{child}-v{pin}"
+                if git(ROOT, "tag", "--merged=HEAD", "--list", tag) != tag:
+                    raise ValueError(f"Cannot resolve {tag} in the release history.")
+                if git(ROOT, "diff", "--name-only", f"refs/tags/{tag}", "HEAD", "--", "src/" + child.removeprefix("M.")):
+                    raise ValueError(f"{child} changed since {pin}. Release {package} with the updated dependency first.")
+    return resolved
+
+
+def pack(package, version, pins, publish, target, commit, folder):
+    assembly = package.removeprefix("M.")
+    project = ROOT / "src" / assembly / f"{assembly}.csproj"
+    target.mkdir()
+    subprocess.run(["dotnet", "pack", project, "--no-restore", "-c", "Release", "-o", target,
+                    f"-p:SuperReleasePins={folder}"], check=True)
+    archive, = target.glob("*.nupkg")
+    actual = package_metadata(archive, package, version).findtext("{*}version")
     pairs = [value for pair in pins.items() for value in pair]
     subprocess.run([*TOOLS, "verify-pins", archive, *pairs], check=True)
     subprocess.run([*TOOLS, "verify-symbols", archive, commit], check=True)
@@ -131,7 +165,8 @@ def pack(package, version, pins, publish, target, commit):
     ]:
         subprocess.run([sys.executable, "-B", CHECKS / check, *args], check=True)
     inventory = archive.with_suffix(".cdx.json")
-    subprocess.run([*TOOLS, "sbom", archive, project.parent / "obj/project.assets.json", inventory], check=True)
+    subprocess.run([*TOOLS, "sbom", archive, project.parent / "obj/project.assets.json", inventory,
+                    "--siblings", folder], check=True)
     subjects(archive, inventory)
     return actual
 
@@ -148,7 +183,14 @@ def build(packages, selected, publish, output, commit):
         version = selected[package]
         pins = pins_for(packages[package], version, built)
         print(f"Packing {package} with sibling dependencies {pins}", flush=True)
-        built[package] = pack(package, version, pins, publish, output / package, commit)
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            overrides = stage_siblings(packages, pins, output, folder)
+            if version and not publish:  # Rehearse planned versions before their tags exist.
+                overrides[package] = version
+            for name, value in overrides.items():
+                (folder / f"{name}.txt").write_text(value, encoding="utf-8")
+            built[package] = pack(package, version, pins, publish, output / package, commit, folder)
         plan.append({"id": package, "version": built[package], "dependencies": pins})
     summary = json.dumps(plan, indent=2)
     print(summary)

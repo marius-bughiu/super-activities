@@ -46,16 +46,16 @@
   </ItemGroup>
 
   <!-- Build the generator with the SDK, keeping it outside the Robot runtime and package dependencies. -->
-  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+  <PropertyGroup Condition="'$(IsPackable)' != 'false' and '$(GenerateStudioDocs)' != 'false'">
     <PackageDocsProjectDir>$(MSBuildThisFileDirectory)tools/PackageDocs</PackageDocsProjectDir>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);GeneratePackageDocs</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
-  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+  <ItemGroup Condition="'$(IsPackable)' != 'false' and '$(GenerateStudioDocs)' != 'false'">
     <ProjectReference Include="$(PackageDocsProjectDir)/PackageDocs.csproj" ReferenceOutputAssembly="false"
                       Private="false" PrivateAssets="all" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
-  <Target Name="GeneratePackageDocs">
+  <Target Name="GeneratePackageDocs" Condition="'$(IsPackable)' != 'false' and '$(GenerateStudioDocs)' != 'false'">
     <!-- Resolve the tool's actual output for custom configurations and artifact paths. -->
     <MSBuild Projects="$(PackageDocsProjectDir)/PackageDocs.csproj" Targets="GetTargetPath"
              RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">

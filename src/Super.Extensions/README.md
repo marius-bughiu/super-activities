@@ -8,6 +8,9 @@ matching start was recorded, and selected workflow events. For Azure telemetry,
 install [M.Super.AppInsights.Activities](https://www.nuget.org/packages/M.Super.AppInsights.Activities)
 directly. It brings this package with it.
 
+For plugin authors, [M.Super.Extensions.Abstractions](https://github.com/marius-bughiu/super-activities/blob/main/docs/extension-contracts.md)
+supplies the sink and observer contracts. NuGet brings the contract assembly with this runtime.
+
 ## Set up a workflow
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)

@@ -130,7 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet "$BASE_SHA" HEAD -- src/Super.Extensions/ bench/ Directory.Build.props \
+          if git diff --quiet "$BASE_SHA" HEAD -- src/Super.Extensions/ src/Super.Extensions.Abstractions/ bench/ Directory.Build.props \
             Directory.Build.targets Directory.Packages.props nuget.config .github/workflows/ci.yml; then
             exit 0
           fi

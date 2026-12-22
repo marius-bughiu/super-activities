@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -7,6 +9,29 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 import check
+
+
+def restore_assets(folder, feed, version):
+    """Create the subset of CLI 1.208.0's NuGet assets file used by the verifier."""
+    project = json.loads((folder / "project.json").read_text())
+    target = project["dotNetVersion"]
+    packages = {}
+    if check.SINK in project["dependencies"]:
+        packages = {"M.Super.AppInsights.Activities": {"M.Super.Extensions": version},
+                    "M.Super.Extensions": {"M.Super.Extensions.Abstractions": version},
+                    "M.Super.Extensions.Abstractions": {}}
+    elif check.ACTIVITIES in project["dependencies"]:
+        packages = {"M.Super.Activities": {}}
+    libraries, resolved = {}, {}
+    for package, dependencies in packages.items():
+        key = f"{package}/{version}"
+        archive = feed / f"{package}.{version}.nupkg"
+        libraries[key] = {"sha512": base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()}
+        resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
+    path = folder / ".local/AllDependencies.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"libraries": libraries, "targets": {target: resolved, target + "/win-x64": resolved}}))
+    return path
 
 
 class RobotCheckTests(unittest.TestCase):
@@ -80,7 +105,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (check.SINK, "M.Super.Extensions", check.ACTIVITIES):
+        for package in (check.SINK, check.EXTENSIONS, check.ABSTRACTIONS, check.ACTIVITIES):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -101,6 +126,8 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertNotIn("--ignored-rules", options)
                 if folder.name.startswith("SuperRetry"):
                     retry[target].append(verb)
+            if verb == "restore":
+                restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":
                 errors = check.PLACEMENT_ERRORS if folder.name.startswith("SuperPlacement") else ()
                 if folder.name.startswith(("SuperMissing", "SuperStandalone")):
@@ -122,6 +149,42 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(retry[target], ["restore", "analyze", "pack"])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
+
+    def test_restore_requires_local_transitive_contracts_on_each_target(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Probe", "net8.0", "Windows", version)
+        for package in (check.SINK, check.EXTENSIONS, check.ACTIVITIES):
+            (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        with self.assertRaises(FileNotFoundError):
+            check.package_hashes(self.root, version)
+        (self.root / f"{check.ABSTRACTIONS}.{version}.nupkg").write_bytes(b"contracts")
+        hashes = check.package_hashes(self.root, version)
+        with self.assertRaises(ValueError):
+            check.check_restore(folder, "Probe", hashes)
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Probe", hashes)
+        for standalone in ("Control", "Retry"):
+            with self.assertRaises(ValueError):
+                check.check_restore(folder, standalone, hashes)
+        original = path.read_text()
+        for failure in ("missing", "stale", "runtime", "edge", "host"):
+            with self.subTest(failure=failure):
+                assets = json.loads(original)
+                contracts = f"{check.ABSTRACTIONS}/{version}"
+                target = assets["targets"]["net8.0/win-x64"]
+                if failure == "missing":
+                    del assets["libraries"][contracts]
+                elif failure == "stale":
+                    assets["libraries"][contracts]["sha512"] = "different"
+                elif failure == "runtime":
+                    del target[contracts]["runtime"]
+                elif failure == "edge":
+                    del target[f"{check.EXTENSIONS}/{version}"]["dependencies"]
+                else:
+                    target[contracts]["dependencies"] = {"UiPath.Workflow": "1.0.0"}
+                path.write_text(json.dumps(assets))
+                with self.assertRaises(ValueError):
+                    check.check_restore(folder, "Probe", hashes)
 
     def test_placement_project_declares_fixtures_and_excludes_same_named_child(self):
         project = check.project(self.root, "Placement", "net8.0", "Portable", "2.0.0")

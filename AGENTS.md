@@ -29,6 +29,8 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 ## Add an extension
 
 - Follow the [extension authoring guide](CONTRIBUTING.md#add-an-extension).
+  Keep portable [observer and sink contracts](docs/extension-contracts.md) in
+  [Abstractions](src/Super.Extensions.Abstractions) free of UiPath and designer dependencies.
   The [Extensions framework](src/Super.Extensions/SuperAttacher.cs) attaches a dispatcher per workflow.
   [Discovery](src/Super.Extensions/ExtensionDiscovery.cs) resolves direct project dependencies through
   the host. Self-hosted callers
@@ -45,14 +47,15 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 
 ## Add a package
 
-Use the [package identity rules](docs/package-identity.md) and add the ID to the
-[roadmap package map](ROADMAP.md#package-map). Run `python3 tools/release-checks/test-package-ids.py`
+Use the [package identity rules](docs/package-identity.md) and mark the ID as Existing in the
+[roadmap package map](ROADMAP.md#package-map) when the project becomes packable. Update the counts.
+Run `python3 tools/release-checks/test-package-ids.py`
 after restore to check the evaluated project names and tag prefixes.
 
 1. Follow [Super.Activities.csproj](src/Super.Activities/Super.Activities.csproj). For ID
    `M.Super.X.Activities`, use `src/Super.X.Activities/Super.X.Activities.csproj`, target `net6.0`
    and set `MinVerTagPrefix` to `M.Super.X.Activities-v`. Keep [nullable enabled](Directory.Build.props)
-   and host runtime references private. Add the [runtime and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj).
+   and host runtime references private. For activity packages, add the [runtime and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj).
    Embed `Resources/ActivitiesMetadata.json` and a distinct SVG under `Resources/Icons` for each activity.
    Match its filename in `IconKey` and document every property in the CLR description and designer tooltip.
    [Shared targets](Directory.Build.targets) supply MinVer and the NuGet icon. Follow the
@@ -60,7 +63,7 @@ after restore to check the evaluated project names and tag prefixes.
    changelog, notices and validation baseline. Omit the baseline version for an unpublished package.
 2. Add projects to [super-activities.slnx](super-activities.slnx). Update [central versions](Directory.Packages.props)
    and [feed mappings](nuget.config) as needed. [Regenerate and commit affected packages.lock.json files](CLAUDE.md#restoring-and-updating-dependencies).
-3. Follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)
+3. For activity packages, follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)
    for both test targets and direct host dependencies. Include `System.Activities.Metadata` in the
    test project for designer initialization. Add each assembly to the
    [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) with a project reference.

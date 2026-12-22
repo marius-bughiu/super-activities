@@ -40,7 +40,6 @@ class PackageIdentityTests(unittest.TestCase):
     def test_map_and_packable_projects(self):
         rows = list(package_rows())
         check_ids(package for package, _ in rows)
-        listed = dict(rows)
         projects = []
         for path in sorted((ROOT / "src").glob("*/*.csproj")):
             result = subprocess.check_output([
@@ -53,16 +52,13 @@ class PackageIdentityTests(unittest.TestCase):
             package = props["PackageId"]
             projects.append(package)
             with self.subTest(project=path.name):
-                self.assertIn(package, listed)
                 self.assertEqual(package + "-v", props["MinVerTagPrefix"])
                 assembly = package.removeprefix("M.")
                 self.assertEqual(assembly, props["AssemblyName"])
                 self.assertEqual(ROOT / "src" / assembly / f"{assembly}.csproj", path)
         check_ids(projects)
         self.assertTrue(projects)
-        for package, status in rows:
-            if status == "Existing":
-                self.assertIn(package, projects)
+        self.assertCountEqual(projects, [package for package, status in rows if status == "Existing"])
 
     def test_provider_and_registry_limits(self):
         check_ids(["M.Super.Messaging.Kafka.Activities", "M.Super.Data.SqlServer.Activities"])

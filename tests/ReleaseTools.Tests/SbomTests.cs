@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace ReleaseTools.Tests;
@@ -78,6 +79,63 @@ public sealed class SbomTests : IDisposable
         var file = Assert.Single(Generate().GetProperty("components").EnumerateArray());
         Assert.Equal(Dll, file.GetProperty("name").GetString());
         Assert.Equal("file", file.GetProperty("type").GetString());
+    }
+
+    [Theory]
+    [InlineData("1.2.3", false)]
+    [InlineData("1.3.0-rc.2", true)]
+    public void ReadsTransitiveProjectVersionFromThePackedParent(string pin, bool separateDirectory)
+    {
+        Create([Dll]);
+        AddTransitiveProject();
+        var folder = separateDirectory ? _directory.CreateSubdirectory("siblings").FullName : _directory.FullName;
+        CreateParent(folder, "M.Super.Extensions", "2.1.3", pin);
+        Sbom.Generate(Package, Assets, Output, separateDirectory ? folder : null);
+        var bom = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Output));
+        var child = Assert.Single(bom.GetProperty("components").EnumerateArray(),
+            item => item.GetProperty("name").GetString() == "M.Super.Extensions.Abstractions");
+        Assert.Equal(pin, child.GetProperty("version").GetString());
+        var edges = bom.GetProperty("dependencies").EnumerateArray().ToDictionary(item => item.GetProperty("ref").GetString()!);
+        IEnumerable<string?> Children(string id) =>
+            edges[id].GetProperty("dependsOn").EnumerateArray().Select(c => c.GetString());
+        var reference = child.GetProperty("bom-ref").GetString();
+        Assert.Contains(reference, Children("pkg:nuget/M.Super.Extensions@2.1.3"));
+        Assert.DoesNotContain(reference, Children($"pkg:nuget/{Id}@2.2.0"));
+    }
+
+    [Theory]
+    [InlineData("M.Super.Other", "2.1.3", "1.2.3")]
+    [InlineData("M.Super.Extensions", "2.1.4", "1.2.3")]
+    [InlineData("M.Super.Extensions", "2.1.3", null)]
+    [InlineData("M.Super.Extensions", "2.1.3", "[1.2.3, )")]
+    public void RejectsWrongParentAndMissingOrInvalidPins(string id, string version, string? pin)
+    {
+        Create([Dll]);
+        AddTransitiveProject();
+        Assert.Throws<FileNotFoundException>(() => Generate());
+        CreateParent(_directory.FullName, id, version, pin);
+        Assert.Throws<InvalidDataException>(() => Generate());
+    }
+
+    private void AddTransitiveProject()
+    {
+        var assets = JsonNode.Parse(File.ReadAllText(Assets))!;
+        var target = assets["targets"]!["net6.0"]!;
+        target["M.Super.Extensions.Abstractions/1.0.0"] = new JsonObject { ["type"] = "project" };
+        target["M.Super.Extensions/1.0.0"]!["dependencies"]!["M.Super.Extensions.Abstractions"] = "1.0.0";
+        File.WriteAllText(Assets, assets.ToJsonString());
+    }
+
+    private static void CreateParent(string folder, string id, string version, string? pin)
+    {
+        using var zip = ZipFile.Open(Path.Combine(folder, "M.Super.Extensions.2.1.3.nupkg"), ZipArchiveMode.Create);
+        using var spec = new StreamWriter(zip.CreateEntry("M.Super.Extensions.nuspec").Open());
+        var dep = pin == null ? "" : $"""<dependency id="M.Super.Extensions.Abstractions" version="{pin}"/>""";
+        spec.Write($"""
+            <package xmlns="urn:test"><metadata><id>{id}</id><version>{version}</version>
+            <dependencies><group targetFramework="net6.0">{dep}</group></dependencies>
+            </metadata></package>
+            """);
     }
 
     [Theory]

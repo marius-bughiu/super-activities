@@ -1,0 +1,112 @@
+Super.Extensions.ISink
+Super.Extensions.ISink.ExportAsync(System.Collections.Generic.IReadOnlyList<Super.Extensions.SinkEvent!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Super.Extensions.SinkEvent
+Super.Extensions.SinkEvent.EventTime.get -> System.DateTime?
+Super.Extensions.SinkEvent.Name.get -> string!
+Super.Extensions.SinkEvent.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Super.Extensions.SinkEvent.SinkEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.DateTime? eventTime = null) -> void
+Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Canceled = 4 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Closed = 2 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Executing = 1 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Faulted = 3 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Unknown = 0 -> Super.Extensions.ActivityState
+Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Aborted = 3 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Canceled = 2 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Closed = 0 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Faulted = 1 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Terminated = 4 -> Super.Extensions.RunOutcome
+Super.Extensions.SuperExtensionAttribute
+Super.Extensions.SuperExtensionAttribute.ExtensionType.get -> System.Type!
+Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! extensionType) -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation
+[SUPEREXP001]Super.Extensions.ActivityObservation.<Clone>$() -> Super.Extensions.ActivityObservation!
+[SUPEREXP001]Super.Extensions.ActivityObservation.ActivityObservation(Super.Extensions.IRunContext! Run, System.DateTime EventTime, long RecordNumber, string! Id, string! InstanceId, string! TypeName, string! DisplayName, Super.Extensions.ActivityState State, string! RawState, bool IsRoot, System.TimeSpan? Duration, string? ParentInstanceId, int? Depth, string? Milestone, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Arguments) -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Arguments.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+[SUPEREXP001]Super.Extensions.ActivityObservation.Arguments.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Deconstruct(out Super.Extensions.IRunContext! Run, out System.DateTime EventTime, out long RecordNumber, out string! Id, out string! InstanceId, out string! TypeName, out string! DisplayName, out Super.Extensions.ActivityState State, out string! RawState, out bool IsRoot, out System.TimeSpan? Duration, out string? ParentInstanceId, out int? Depth, out string? Milestone, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Arguments) -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Depth.get -> int?
+[SUPEREXP001]Super.Extensions.ActivityObservation.Depth.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.DisplayName.get -> string!
+[SUPEREXP001]Super.Extensions.ActivityObservation.DisplayName.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Duration.get -> System.TimeSpan?
+[SUPEREXP001]Super.Extensions.ActivityObservation.Duration.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Equals(Super.Extensions.ActivityObservation? other) -> bool
+[SUPEREXP001]Super.Extensions.ActivityObservation.EventTime.get -> System.DateTime
+[SUPEREXP001]Super.Extensions.ActivityObservation.EventTime.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Id.get -> string!
+[SUPEREXP001]Super.Extensions.ActivityObservation.Id.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.InstanceId.get -> string!
+[SUPEREXP001]Super.Extensions.ActivityObservation.InstanceId.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.IsRoot.get -> bool
+[SUPEREXP001]Super.Extensions.ActivityObservation.IsRoot.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Milestone.get -> string?
+[SUPEREXP001]Super.Extensions.ActivityObservation.Milestone.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.ParentInstanceId.get -> string?
+[SUPEREXP001]Super.Extensions.ActivityObservation.ParentInstanceId.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.RawState.get -> string!
+[SUPEREXP001]Super.Extensions.ActivityObservation.RawState.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.RecordNumber.get -> long
+[SUPEREXP001]Super.Extensions.ActivityObservation.RecordNumber.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.Run.get -> Super.Extensions.IRunContext!
+[SUPEREXP001]Super.Extensions.ActivityObservation.Run.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.State.get -> Super.Extensions.ActivityState
+[SUPEREXP001]Super.Extensions.ActivityObservation.State.init -> void
+[SUPEREXP001]Super.Extensions.ActivityObservation.TypeName.get -> string!
+[SUPEREXP001]Super.Extensions.ActivityObservation.TypeName.init -> void
+[SUPEREXP001]Super.Extensions.IActivityObserver
+[SUPEREXP001]Super.Extensions.IActivityObserver.Capabilities.get -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.IActivityObserver.Name.get -> string!
+[SUPEREXP001]Super.Extensions.IActivityObserver.OnActivityClosed(Super.Extensions.ActivityObservation! activity) -> void
+[SUPEREXP001]Super.Extensions.IActivityObserver.OnActivityStarted(Super.Extensions.ActivityObservation! activity) -> void
+[SUPEREXP001]Super.Extensions.IActivityObserver.OnRun(Super.Extensions.RunObservation! observation) -> void
+[SUPEREXP001]Super.Extensions.IActivityObserver.Order.get -> int
+[SUPEREXP001]Super.Extensions.IEventEnricher
+[SUPEREXP001]Super.Extensions.IEventEnricher.Enrich(Super.Extensions.IRunContext! run, Super.Extensions.SinkEvent! item) -> Super.Extensions.SinkEvent!
+[SUPEREXP001]Super.Extensions.IEventRedactor
+[SUPEREXP001]Super.Extensions.IEventRedactor.Redact(Super.Extensions.IRunContext! run, Super.Extensions.SinkEvent! item) -> Super.Extensions.SinkEvent?
+[SUPEREXP001]Super.Extensions.IRunContext
+[SUPEREXP001]Super.Extensions.IRunContext.JobId.get -> System.Guid?
+[SUPEREXP001]Super.Extensions.IRunContext.ProcessName.get -> string?
+[SUPEREXP001]Super.Extensions.IRunContext.ProcessVersion.get -> string?
+[SUPEREXP001]Super.Extensions.IRunContext.ProjectId.get -> string?
+[SUPEREXP001]Super.Extensions.IRunContext.TraceId.get -> string!
+[SUPEREXP001]Super.Extensions.IRunContext.WorkflowInstanceId.get -> System.Guid
+[SUPEREXP001]Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.ObserverCapabilities.Activities = 1 -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.ObserverCapabilities.Arguments = 8 -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.ObserverCapabilities.Hierarchy = 4 -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.ObserverCapabilities.Lifecycle = 2 -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.ObserverCapabilities.None = 0 -> Super.Extensions.ObserverCapabilities
+[SUPEREXP001]Super.Extensions.RunObservation
+[SUPEREXP001]Super.Extensions.RunObservation.<Clone>$() -> Super.Extensions.RunObservation!
+[SUPEREXP001]Super.Extensions.RunObservation.Deconstruct(out Super.Extensions.IRunContext! Run, out System.DateTime EventTime, out long RecordNumber, out Super.Extensions.RunStage Stage, out Super.Extensions.RunOutcome? Outcome) -> void
+[SUPEREXP001]Super.Extensions.RunObservation.Equals(Super.Extensions.RunObservation? other) -> bool
+[SUPEREXP001]Super.Extensions.RunObservation.EventTime.get -> System.DateTime
+[SUPEREXP001]Super.Extensions.RunObservation.EventTime.init -> void
+[SUPEREXP001]Super.Extensions.RunObservation.Outcome.get -> Super.Extensions.RunOutcome?
+[SUPEREXP001]Super.Extensions.RunObservation.Outcome.init -> void
+[SUPEREXP001]Super.Extensions.RunObservation.RecordNumber.get -> long
+[SUPEREXP001]Super.Extensions.RunObservation.RecordNumber.init -> void
+[SUPEREXP001]Super.Extensions.RunObservation.Run.get -> Super.Extensions.IRunContext!
+[SUPEREXP001]Super.Extensions.RunObservation.Run.init -> void
+[SUPEREXP001]Super.Extensions.RunObservation.RunObservation(Super.Extensions.IRunContext! Run, System.DateTime EventTime, long RecordNumber, Super.Extensions.RunStage Stage, Super.Extensions.RunOutcome? Outcome) -> void
+[SUPEREXP001]Super.Extensions.RunObservation.Stage.get -> Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunObservation.Stage.init -> void
+[SUPEREXP001]Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunStage.Completed = 4 -> Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunStage.Persisted = 1 -> Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunStage.Resumed = 3 -> Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunStage.Started = 0 -> Super.Extensions.RunStage
+[SUPEREXP001]Super.Extensions.RunStage.Unloaded = 2 -> Super.Extensions.RunStage
+[SUPEREXP001]override Super.Extensions.ActivityObservation.Equals(object? obj) -> bool
+[SUPEREXP001]override Super.Extensions.ActivityObservation.GetHashCode() -> int
+[SUPEREXP001]override Super.Extensions.ActivityObservation.ToString() -> string!
+[SUPEREXP001]override Super.Extensions.RunObservation.Equals(object? obj) -> bool
+[SUPEREXP001]override Super.Extensions.RunObservation.GetHashCode() -> int
+[SUPEREXP001]override Super.Extensions.RunObservation.ToString() -> string!
+[SUPEREXP001]static Super.Extensions.ActivityObservation.operator !=(Super.Extensions.ActivityObservation? left, Super.Extensions.ActivityObservation? right) -> bool
+[SUPEREXP001]static Super.Extensions.ActivityObservation.operator ==(Super.Extensions.ActivityObservation? left, Super.Extensions.ActivityObservation? right) -> bool
+[SUPEREXP001]static Super.Extensions.RunObservation.operator !=(Super.Extensions.RunObservation? left, Super.Extensions.RunObservation? right) -> bool
+[SUPEREXP001]static Super.Extensions.RunObservation.operator ==(Super.Extensions.RunObservation? left, Super.Extensions.RunObservation? right) -> bool

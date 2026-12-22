@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- NuGet now restores M.Super.Extensions.Abstractions through M.Super.Extensions.
+  Deploy all three assemblies together. The batch contract move preserves the event format.
 - Upgrade M.Super.Extensions first. Replace global registration with the per-workflow
   AppInsights.Create API in custom hosts. The Azure Monitor OpenTelemetry exporter replaces
   the classic SDK. Implement IAppInsightsEventSink in place of supplying TelemetryConfiguration.
