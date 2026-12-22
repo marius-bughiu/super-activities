@@ -168,6 +168,46 @@ public sealed class SafeTelemetryTests
     }
 
     [Fact]
+    public void TrackEventHonorsTheSameRulesAsCallbacksOnAReflectionHostWithoutARobot()
+    {
+        using var sink = new RecordingSink();
+        using var client = AppInsights.Create(new AppInsightsSettings { CaptureArguments = true }, sink);
+        SuperExtensions.Clear();
+        try
+        {
+            SuperExtensions.Register(client);
+            var root = new Sequence
+            {
+                Activities =
+                {
+                    new CompatibilityInitializer(),
+                    SecretsProbe.Create("Probe"),
+                    TrackEventWith(new() { ["CustomerCode"] = Secret, ["Message"] = new string('m', 5000) })
+                }
+            };
+            new WorkflowInvoker(root).Invoke(TimeSpan.FromSeconds(15));
+            client.Flush();
+            Assert.Equal(SuperAttachPath.Reflection, AttachStatusStore.Last!.Path);
+            var captured = EventFor(sink, "Probe").Properties["Arg.Message"];
+            Assert.Equal(8 + "...[truncated, 5000 chars]".Length, captured.Length);
+            var properties = Assert.Single(sink.Sent, e => e.Name == "OrderPlaced").Properties;
+            Assert.Equal(captured, properties["Message"]);
+            Assert.DoesNotContain("CustomerCode", properties.Keys);
+            AssertNoSecretAnywhere(sink);
+        }
+        finally { SuperExtensions.Clear(); }
+    }
+
+    private sealed class CompatibilityInitializer : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) => SuperInitialize.Bind(context, default, new()
+        {
+            [SuperExtensionsSettingKeys.MaxValueLength] = "8",
+            [SuperExtensionsSettingKeys.SensitiveNames] = "CustomerCode"
+        });
+    }
+
+    [Fact]
     public void TrackEvent_UsesTheRulesOfTheRunThatSendsIt()
     {
         // A caller has different settings than the nested workflow.

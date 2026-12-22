@@ -163,8 +163,10 @@ public sealed class ValueRedaction
         IActivitiesSettingsReader? settings;
         try
         {
-            if (context.GetExtension<IExecutorRuntime>() is not { } runtime)
-                return context.GetExtension<ExtensionDispatchTrackingParticipant>()?.Policy.Redaction ?? Default;
+            // A late compatibility attachment is absent from GetExtension.
+            if (context.GetExtension<IExecutorRuntime>() == null &&
+                SuperExtensions.TryDispatcherFor(context) is { } dispatcher)
+                return dispatcher.Policy.Redaction;
             settings = SuperExtensions.SettingsForRun(context);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
