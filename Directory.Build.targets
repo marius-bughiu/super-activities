@@ -40,12 +40,16 @@ Telemetry cleanup https://github.com/marius-bughiu/super-activities/blob/main/do
   </ItemGroup>
 
   <Target Name="GeneratePackageDocs">
+    <!-- Resolve the tool's actual output for custom configurations and artifact paths. -->
+    <MSBuild Projects="$(PackageDocsProjectDir)/PackageDocs.csproj" Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_DocsTool" />
+    </MSBuild>
     <PropertyGroup>
       <_DocsDir>$(IntermediateOutputPath)package-docs</_DocsDir>
-      <_DocsTool>$(PackageDocsProjectDir)/bin/$(Configuration)/net10.0/PackageDocs.dll</_DocsTool>
     </PropertyGroup>
     <RemoveDir Directories="$(_DocsDir)" />
-    <Exec Command="dotnet &quot;$(_DocsTool)&quot; &quot;$(TargetPath)&quot; &quot;$(PackageId)&quot; Documentation &quot;$(_DocsDir)&quot;" />
+    <Exec Command="dotnet &quot;@(_DocsTool)&quot; &quot;$(TargetPath)&quot; &quot;$(PackageId)&quot; Documentation &quot;$(_DocsDir)&quot;" />
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(_DocsDir)/**/*.md">
         <PackagePath>content/docs/%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
