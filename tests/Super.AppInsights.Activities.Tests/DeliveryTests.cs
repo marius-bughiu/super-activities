@@ -150,6 +150,23 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public void RepeatedPluginReloadsReuseTheSameCacheKeyWhileAnotherSenderIsActive()
+    {
+        using var active = new Plugin();
+        string? recycled = null;
+        for (var i = 0; i < 8; i++)
+        {
+            using var plugin = new Plugin();
+            Assert.NotEqual(active.CacheKey, plugin.CacheKey);
+            recycled ??= plugin.CacheKey;
+            Assert.Equal(recycled, plugin.CacheKey);
+            plugin.Unload();
+            Assert.True(plugin.SenderDisposed);
+        }
+        Assert.False(active.SenderDisposed);
+    }
+
+    [Fact]
     public async Task SharedSdkReleasesTheBatchProcessorAndHttpPolicyAfterUnload()
     {
         var references = LoadAndForgetPlugin();
@@ -336,6 +353,7 @@ public sealed class DeliveryTests : IDisposable
         public WeakReference Processor => new(Delivery.GetType().GetField("_registration", Fields)!.GetValue(Delivery));
         public WeakReference Diagnostics => new(Sender.GetType().GetField("_diagnostics", Fields)!.GetValue(Sender));
         public WeakReference Context => new(_context);
+        public string CacheKey => (string)Sender.GetType().GetField("_cacheKey", Fields)!.GetValue(Sender)!;
         public bool SenderDisposed => (int)Sender.GetType().GetField("_disposed", Fields)!.GetValue(Sender)! == 1;
 
         public void Track() => _instance.GetType().GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),

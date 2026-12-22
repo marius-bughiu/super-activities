@@ -28,7 +28,23 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     // Azure Monitor 1.10.0 caches transmitters by the literal connection string alone. An overlapping
     // workflow must not inherit another's credential, storage directory or response policy. Use
     // distinct ignored fields for active exporters, recycling slots after disposal to bound cache keys.
-    private static readonly ConcurrentBag<string> FreeSlots = new();
+    private static readonly ConcurrentStack<string> FreeSlots = SharedSlots();
+
+    private static ConcurrentStack<string> SharedSlots()
+    {
+        // The SDK can outlive every copy of this plugin. Share only framework types and
+        // opaque slot IDs across load contexts. No sender, credential or endpoint lives here.
+        const string key = "M.Super.AppInsights.Activities.AzureMonitor.SenderSlots.v1";
+        var domain = AppDomain.CurrentDomain;
+        // A plugin-local static lock cannot serialize first use by two different contexts.
+        lock (string.Intern(key))
+        {
+            if (domain.GetData(key) is ConcurrentStack<string> shared) return shared;
+            var slots = new ConcurrentStack<string>();
+            domain.SetData(key, slots);
+            return slots;
+        }
+    }
 
     internal static AzureMonitorEventSink Create(AppInsightsSettings settings, string connection)
     {
@@ -55,7 +71,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 
         _replacePipeline = credential != null || transport != null ||
             AssemblyLoadContext.GetLoadContext(typeof(AzureMonitorEventSink).Assembly)!.IsCollectible;
-        _slot = FreeSlots.TryTake(out var slot) ? slot : Guid.NewGuid().ToString("N");
+        _slot = FreeSlots.TryPop(out var slot) ? slot : Guid.NewGuid().ToString("N");
         using var flow = SuppressFlow();
         try
         {
@@ -88,7 +104,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
             else if (_processor != null) _processor.Dispose();
             else _exporter?.Dispose();
             if (_exporter != null) ReleasePipeline();
-            FreeSlots.Add(_slot);
+            FreeSlots.Push(_slot);
             throw;
         }
     }
@@ -172,7 +188,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         _factory.Dispose();
         using var flow = SuppressFlow();
         ReleasePipeline();
-        FreeSlots.Add(_slot);
+        FreeSlots.Push(_slot);
     }
 
     // The SDK keeps even a disposed transmitter until its next use. Replace the cached

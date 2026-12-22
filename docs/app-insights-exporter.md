@@ -59,7 +59,8 @@ results are independent of Studio, production Robot executors and Azure.
   workflow need not wait for the SDK network timeout. Ingestion remains best effort.
 - The [transmitter cache](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/TransmitterFactory.cs)
   keys on the literal connection alone. Reserve an ignored `SuperSender` field per active sender
-  and reuse its value after disposal. Replace cached credential and collectible-plugin pipelines
+  and reuse its value after disposal. Share only opaque slot IDs across plugin load contexts
+  so reloading the same plugin can reuse the existing cache keys. Replace cached credential and collectible-plugin pipelines
   with an empty, disposed sender. The SDK retains the cache key. Recheck isolation, memory
   release and field parsing on exporter upgrades.
 - The [SDK store](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs)
