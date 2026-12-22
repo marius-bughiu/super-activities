@@ -18,7 +18,7 @@
   <!-- MinVer derives the version from git tags. Each packable project sets its own <MinVerTagPrefix>
        so the packages version independently. Build-only dependency (no runtime/transitive footprint). -->
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
-    <PackageReference Include="MinVer" Version="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
