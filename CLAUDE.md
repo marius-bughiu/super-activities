@@ -52,19 +52,21 @@ pass), then packs and publishes **only** the tagged package.
 
 ## Workflows
 
-- **`.github/workflows/ci.yml`** — runs on push/PR to `main`. Restores, builds (`Release`), runs all
-  tests, uploads test results. Runs on `windows-latest` (these are UiPath/Studio-targeted packages).
-  A second job, `lint-workflows` (Ubuntu), runs [actionlint] and fails if a `run:` block expands a `${{ }}`
+- **`.github/workflows/ci.yml`** runs on pushes and pull requests to `main` and as a reusable
+  release check. The four combinations of Windows/Linux and .NET 8/10 run the activity tests
+  against the locked UiPath runtime. Both .NET 10 jobs also test the tools. Each job caches NuGet
+  packages by lock files and source configuration and uploads its own test results and coverage.
+  The `lint-workflows` job (Ubuntu) runs [actionlint] and fails if a `run:` block expands a `${{ }}`
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
-- **`.github/workflows/release.yml`** — triggered by the package tags above. Three jobs:
-  1. `build` — validates the tag and resolves the package before anything else runs, builds + tests the
-     solution, packs only the tagged project, and verifies the packed version equals the tag.
-  2. `publish` — pushes to NuGet.org via **trusted publishing** (`NuGet/login`, OIDC; no API key
-     secret; the nuget.org profile name comes from the `NUGET_USER` secret). Gated on a real tag push.
-  3. `github-release` — creates a GitHub release for the tag with auto-generated notes and attaches the
-     `.nupkg`.
+- **`.github/workflows/release.yml`** runs on the package tags above.
+  1. `resolve` validates the tag and resolves the package before any checkout.
+  2. `test` calls the CI workflow at the same commit. Every matrix leg must pass.
+  3. `build` packs only the tagged project and verifies the package version and dependency pin.
+  4. `publish` pushes to NuGet.org via **trusted publishing** (`NuGet/login` and OIDC).
+     It reads the nuget.org profile name from the `NUGET_USER` secret and runs only on a real tag push.
+  5. `github-release` creates a GitHub release with auto-generated notes and attaches the `.nupkg`.
 
 Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publish` (`id-token: write`) and
 `github-release` (`contents: write`) get more.
@@ -72,6 +74,36 @@ Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publis
 `release.yml` also supports **`workflow_dispatch`** as a *dry run*: pick a package, and it builds + packs
 and uploads the `.nupkg` as a workflow artifact **without publishing** (the publish/release jobs only run
 on tag pushes). Use it to exercise the pipeline safely.
+
+### Runtime compatibility and coverage
+
+The activity tests run in-process. `WorkflowContractTests` checks the private members used by
+`LiveExecutionHook` in the loaded System.Activities assembly. These checks do not establish Robot
+or Studio compatibility. Run one locally with
+`dotnet test tests/Super.Extensions.Tests -f net8.0 --filter FullyQualifiedName~WorkflowContractTests`.
+
+`canary.yml` repeats the contract tests on .NET 10 every Monday at 06:24 UTC, on manual dispatch
+and on PRs changing the canary. One run resolves the newest UiPath packages, including prereleases.
+The other substitutes System.Activities and System.Xaml built from CoreWF's `develop` branch.
+Both run read-only on separate runners. On scheduled failure, a separate job with only
+`issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
+and commit before updating any package or hook.
+
+Each CI leg reports activity line coverage in its job summary. The check merges hits from both
+activity suites by assembly, source file and line. Raise `tests/coverage-floor.txt` as all four
+legs improve. A PR cannot lower the floor from its base commit. Use a fresh results directory
+for each local measurement.
+
+```bash
+dotnet build -c Release
+results="$(mktemp -d)"
+for suite in Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
+  dotnet test "tests/$suite" -f net10.0 -c Release --no-build \
+    --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
+    --results-directory "$results/$suite"
+done
+python3 tools/coverage/check.py "$results"
+```
 
 ## Cross-package dependency (important)
 
@@ -135,8 +167,8 @@ Recommended, so that a pushed tag alone can't publish:
 ## Restoring and updating dependencies
 
 Use the .NET 10 SDK (`global.json` selects the latest installed stable 10.0 feature band)
-and C# 14. Building the activity assemblies still targets `net6.0`. Install the .NET 6 runtime
-to run those tests on their target runtime.
+and C# 14. Building the activity assemblies still targets `net6.0`. Install the .NET 8 runtime
+alongside the .NET 10 SDK to run both test targets locally.
 
 Run `dotnet restore --locked-mode --configfile nuget.config` from the repository root.
 `nuget.config` puts packages in `.nuget/packages` to avoid reusing a user-wide cache that

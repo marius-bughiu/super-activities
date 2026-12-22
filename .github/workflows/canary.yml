@@ -1,0 +1,93 @@
+name: Workflow contract canary
+
+on:
+  schedule:
+    - cron: '24 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/canary.yml
+      - tools/canary/**
+
+# Both probes consume upstream code on disposable runners. Neither can publish,
+# write to this repository or populate the CI package cache.
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [official, develop]
+    env:
+      PROJECT: tests/Super.Extensions.Tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # MinVer
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build with the newest UiPath Official packages
+        if: matrix.runtime == 'official'
+        env:
+          DirectoryPackagesPropsPath: ${{ github.workspace }}/tools/canary/latest.props
+        run: |
+          set -euo pipefail
+          dotnet restore "$PROJECT" --configfile nuget.config --force-evaluate -warnaserror:NU1603
+          jq -r '.libraries | keys[] | select(startswith("UiPath.") or startswith("System.Activities."))' \
+            "$PROJECT/obj/project.assets.json"
+          dotnet build "$PROJECT" -f net10.0 -c Release --no-restore
+
+      - name: Replace the locked runtime with CoreWF develop
+        if: matrix.runtime == 'develop'
+        run: |
+          set -euo pipefail
+          dotnet restore "$PROJECT" --configfile nuget.config --locked-mode
+          dotnet build "$PROJECT" -f net10.0 -c Release --no-restore
+
+          git clone --depth 1 --branch develop https://github.com/UiPath/CoreWF.git "$RUNNER_TEMP/CoreWF"
+          src="$RUNNER_TEMP/CoreWF/src"
+          git -C "$src" rev-parse HEAD
+          # Normalize SDK casing on Linux. CoreWF's Release post-build step requires Windows.
+          sed -i 's/Microsoft\.NET\.SDK/Microsoft.NET.Sdk/' "$src/System.Xaml/System.Xaml.csproj"
+          dotnet build "$src/UiPath.Workflow.Runtime" -c Debug -p:TargetFrameworks=net6.0 \
+            "-p:SolutionDir=$src/" --source https://api.nuget.org/v3/index.json
+          cp "$src/UiPath.Workflow.Runtime/bin/Debug/net6.0/"{System.Activities,System.Xaml}.dll \
+            "$PROJECT/bin/Release/net10.0/"
+
+      - name: Verify the runtime members used by LiveExecutionHook
+        run: |
+          dotnet test "$PROJECT" -f net10.0 -c Release --no-build \
+            --filter FullyQualifiedName~WorkflowContractTests -- RunConfiguration.TreatNoTestsAsError=true
+
+  report:
+    if: failure() && github.event_name == 'schedule'
+    needs: contract
+    runs-on: ubuntu-latest
+    concurrency: workflow-contract-failure
+    permissions:
+      issues: write
+    steps:
+      # No checkout or artifacts from the upstream builds in the write-enabled job.
+      - name: Open one issue per ongoing failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Weekly workflow contract canary failed'
+          endpoint="repos/$GITHUB_REPOSITORY/issues"
+          existing="$(gh api --paginate "$endpoint?state=open&per_page=100" |
+            jq -r --arg title "$title" '.[] | select(.pull_request == null and .title == $title) | .html_url')"
+          if [ -n "$existing" ]; then
+            echo "Already tracked in $existing"
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api --method POST "$endpoint" -f title="$title" --jq .html_url \
+            -f body="Check the [failed canary run]($url) for the affected runtime, restore or build errors, and any change to the members used by LiveExecutionHook."
