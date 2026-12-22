@@ -34,9 +34,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments,
         ExtensionRegistry? supplied = null, IActivitiesSettingsReader? settings = null)
-        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings)))
+        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings)), supplied: supplied)
     {
-        Extensions = supplied ?? SuperExtensions.Defaults;
         HostSettings = settings;
         _settings = settings;
     }
@@ -64,28 +63,28 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
         _runtime = runtime;
         _settings = settings;
+        Subscribe(extensions);
         Extensions = extensions;
         Initialized = true;
     }
 
     /// <param name="root">The root activity of the workflow being tracked.</param>
-    /// <param name="captureArguments">Whether to request argument values in the tracking profile.</param>
+    /// <param name="captureArguments">Whether to read live arguments for applicable activities.</param>
     /// <param name="failures">Failure accounting for this run.</param>
     /// <param name="getChildren">Child enumeration for the activity map; tests replace it to inject failures.</param>
+    /// <param name="supplied">The host registry, if already available.</param>
     internal ExtensionDispatchTrackingParticipant(
         Activity root,
         bool captureArguments,
         ExtensionFailureTracker failures,
-        Func<Activity, IEnumerable<Activity>>? getChildren = null)
+        Func<Activity, IEnumerable<Activity>>? getChildren = null, ExtensionRegistry? supplied = null)
     {
         _root = root ?? throw new ArgumentNullException(nameof(root));
         _captureArguments = captureArguments;
         Failures = failures ?? throw new ArgumentNullException(nameof(failures));
         _getChildren = getChildren ?? WorkflowInspectionServices.GetActivities;
-        if (captureArguments)
-        {
-            TrackingProfile = BuildCaptureProfile();
-        }
+        Extensions = supplied ?? SuperExtensions.Defaults;
+        Subscribe(Extensions);
     }
 
     /// <summary>Failure counts and circuit-breaker state for this run.</summary>
@@ -122,6 +121,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void Stop() => _stopped = true;
 
     protected override void Track(TrackingRecord record, TimeSpan timeout)
+        => TrackSafely(record, record.EventTime);
+
+    private void TrackSafely(object record, DateTime time)
     {
         if (_stopped)
         {
@@ -131,19 +133,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
-            if (record is WorkflowInstanceRecord instance)
+            if (record is WorkflowInstanceRecord instance && _persistence != null)
+                _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
+            if (!Ready && record is TrackingRecord early)
             {
-                if (_persistence != null)
-                    _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
-                if (instance.State == WorkflowInstanceStates.Aborted) Dispose();
+                Buffer(early);
                 return;
             }
-            if (!Ready)
-            {
-                if (record is ActivityStateRecord early) Buffer(early);
-                return;
-            }
-            Dispatch(record);
+            Deliver(record, time);
         }
         catch (Exception ex)
         {
@@ -159,13 +156,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
     }
 
-    private void Dispatch(TrackingRecord record)
+    private void Dispatch(ActivityStateRecord asr)
     {
-        if (record is not ActivityStateRecord asr)
+        var key = asr.Activity.InstanceId;
+        var position = _positions?.GetValueOrDefault(key) ?? default;
+        if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
         {
-            return;
+            _positions?.Remove(key);
+            if (asr.State == ActivityStates.Closed) HandlerFinished(key);
         }
-
         var map = EnsureMap();
         if (!map.TryGetValue(asr.Activity.Id, out var activity))
         {
@@ -198,7 +197,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 settings ??= policy.Rules.For(activity);
                 arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
-                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings);
+                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
+                    parentInstanceId: position.Parent, depth: position.Depth);
                 if (isBefore)
                 {
                     callback = nameof(IActivityExtension.OnBeforeExecute);
@@ -218,7 +218,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
         }
 
-        if (ReferenceEquals(activity, _root) && asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
+        // The workflow outcome and even the root's fault can arrive after root activity completion.
+        if (!Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults) && ReferenceEquals(activity, _root) &&
+            asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
             Extensions.ReleaseOwned();
         }
@@ -237,7 +239,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         try
         {
-            return policy.Filter(activity, asr.Arguments);
+            // An explicit query with no argument names gets an empty dictionary. The public
+            // constructor preserves the live ActivityInfo and computes values on first read.
+            // Replayed identities never enter this path. Variables are never requested.
+            var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
+            return policy.Filter(activity, live.Arguments);
         }
         catch (Exception ex)
         {
@@ -294,18 +300,5 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             BuildMap(child, map, visited);
         }
-    }
-
-    private static TrackingProfile BuildCaptureProfile()
-    {
-        // Arguments only: variables are never captured.
-        var query = new ActivityStateQuery { ActivityName = "*" };
-        query.States.Add("*");
-        query.Arguments.Add("*");
-        var lifetime = new WorkflowInstanceQuery
-        {
-            States = { WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded, WorkflowInstanceStates.Aborted }
-        };
-        return new TrackingProfile { Queries = { query, lifetime } };
     }
 }

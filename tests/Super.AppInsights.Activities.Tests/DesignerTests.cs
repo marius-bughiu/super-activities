@@ -6,6 +6,7 @@ using System.Activities.ViewModels.Widgets;
 using System.ComponentModel;
 using Super.AppInsights.Activities.ViewModels;
 using Super.Extensions;
+using Super.Extensions.ViewModels;
 using Super.TestFixtures;
 using Xunit;
 
@@ -90,6 +91,39 @@ public sealed class DesignerTests
             Assert.False(property.IsRequired);
             Assert.Same(input.Value, property.Value);
         }
+    }
+
+    [Fact]
+    public async Task SuperInitializeBindsMultipleEventCategoriesAsOneLiteral()
+    {
+        var activity = new SuperInitialize { AdditionalEvents = WorkflowEvents.Lifecycle | WorkflowEvents.Faults };
+        using var model = Assert.IsType<SuperInitializeViewModel>(CreateDesigner(typeof(SuperInitialize)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue
+            {
+                Name = nameof(SuperInitialize.AdditionalEvents), Value = activity.AdditionalEvents, IsVisible = true
+            }
+        ]);
+        var events = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == nameof(SuperInitialize.AdditionalEvents));
+        Assert.Equal("Additional events", events.DisplayName);
+        Assert.Contains("before the first activity", events.Tooltip);
+        Assert.False(events.SupportsExpressions);
+        Assert.False(events.IsRequired);
+        Assert.Equal(ViewModelWidgetType.MultiSelect, events.Widget.Type);
+        var source = events.DataSource;
+        Assert.True(source.IsMultipleChoice);
+        Assert.Equal(["Run lifecycle", "Activity faults"], source.CurrentSelection(events.Value).Select(x => x.Label));
+
+        model.AdditionalEvents.Value = Assert.IsType<WorkflowEvents>(source.FindMultipleSelection(["Hierarchy", "Bookmarks"]));
+        Assert.Contains(nameof(SuperInitialize.AdditionalEvents), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+        activity.AdditionalEvents = Assert.IsType<WorkflowEvents>(events.Value);
+        Assert.Equal(WorkflowEvents.Hierarchy | WorkflowEvents.Bookmarks, activity.AdditionalEvents);
+
+        Assert.Equal(5, source.Items.Count);
+        Assert.Equal(WorkflowEvents.All, source.FindMultipleSelection(source.Items.Select(item => item.Id).ToArray()));
+        ((DesignProperty)model.AdditionalEvents).Value = source.FindMultipleSelection([]);
+        Assert.Equal(WorkflowEvents.None, model.AdditionalEvents.Value);
+        Assert.Equal(new SuperInitialize().AdditionalEvents, model.AdditionalEvents.Value);
     }
 
     [Fact]

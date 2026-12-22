@@ -9,6 +9,7 @@ on:
       - .github/workflows/canary.yml
       - tools/canary/**
       - src/Super.Extensions/ExtensionDispatchTrackingParticipant*.cs
+      - src/Super.Extensions/IWorkflowEventExtension.cs
       - src/Super.Extensions/LiveExecutionHook.cs
       - src/Super.Extensions/SuperInitialize.cs
       - src/Super.Extensions/SuperAttacher.cs
@@ -17,6 +18,9 @@ on:
       - tests/Super.Extensions.Tests/WorkflowContractTests.cs
       - tests/Super.Extensions.Tests/WorkflowProviderTests.cs
       - tests/Super.Extensions.Tests/WorkflowReloadTests.cs
+      - tests/Super.Extensions.Tests/WorkflowProfileTests.cs
+      - tests/Super.Extensions.Tests/WorkflowLifecycleTests.cs
+      - tests/Super.Extensions.Tests/WorkflowFaultTests.cs
 
 # Both probes consume upstream code on disposable runners. Neither can publish,
 # write to this repository or populate the CI package cache.
@@ -70,10 +74,10 @@ jobs:
           cp "$src/UiPath.Workflow.Runtime/bin/Debug/net6.0/"{System.Activities,System.Xaml}.dll \
             "$PROJECT/bin/Release/net10.0/"
 
-      - name: Verify registration, reload and the private compatibility contracts
+      - name: Verify registration, event delivery, reload and private contracts
         run: |
           dotnet test "$PROJECT" -f net10.0 -c Release --no-build \
-            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests' \
+            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
   report:

@@ -1,4 +1,5 @@
 using System.Activities.DesignViewModels;
+using System.Activities.ViewModels;
 
 namespace Super.Extensions.ViewModels;
 
@@ -18,6 +19,7 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
     public DesignInArgument<string> FolderName { get; set; } = new();
     public DesignInArgument<string> TenantName { get; set; } = new();
     public DesignInArgument<string> OrganizationId { get; set; } = new();
+    public DesignProperty<WorkflowEvents> AdditionalEvents { get; set; } = new();
 
     protected override void InitializeModel()
     {
@@ -36,5 +38,26 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
         FolderName.DisplayName = "Folder name";
         TenantName.DisplayName = "Tenant name";
         OrganizationId.DisplayName = "Organization ID";
+
+        AdditionalEvents.DisplayName = "Additional events";
+        AdditionalEvents.Tooltip = "Select the event categories your project extensions need. " +
+                                   "The workflow sets up tracking before the first activity runs.";
+        AdditionalEvents.Widget = new DefaultWidget { Type = ViewModelWidgetType.MultiSelect };
+        // The workflow stores one literal flags value. Empty and full selections represent None and All.
+        var choices = new Dictionary<WorkflowEvents, string>
+        {
+            [WorkflowEvents.Lifecycle] = "Run lifecycle",
+            [WorkflowEvents.Faults] = "Activity faults",
+            [WorkflowEvents.Hierarchy] = "Activity hierarchy",
+            [WorkflowEvents.Bookmarks] = "Bookmark resumptions",
+            [WorkflowEvents.Cancellation] = "Cancellation requests"
+        };
+        AdditionalEvents.ConfigureDataSource(source => source
+            .WithId(category => category.ToString())
+            .WithLabel(category => choices[category])
+            .WithData(choices.Keys.ToArray())
+            .WithMultipleSelection<WorkflowEvents>(
+                selected => selected.Aggregate(WorkflowEvents.None, (events, category) => events | category),
+                events => choices.Keys.Where(category => events.HasFlag(category)).ToArray()));
     }
 }

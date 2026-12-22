@@ -17,7 +17,12 @@ If capture was already enabled, [review stored events, restrict access and rotat
 
 The default provider reads arguments lazily if any selected extension opts in at binding.
 [Buffered records](workflow-attachment.md) carry identity and state only. The provider never
-reads arguments during replay. A host that creates the dispatcher chooses capture explicitly. Inputs are eligible by default. **Capture output arguments** also permits Output and In/Out values. The workflow profile requests no variables.
+reads arguments during replay. A host that creates the dispatcher chooses capture explicitly. Inputs are eligible by default. **Capture output arguments** also permits Output and In/Out values. The workflow profile requests no variables. All capture modes now use the same activity visibility.
+Review nested implementation activities when upgrading from a build with narrower capture visibility.
+
+[Workflow observers](workflow-events.md#faults) can subscribe to fault summaries without argument
+capture. Messages use the run's formatting rules. They can still contain personal or confidential
+text. The bundled App Insights extension does not subscribe to these fault summaries.
 
 A nonempty list of [Activity rules](activity-rules.md) restricts delivery to explicitly listed argument names on the first matching rule. An omitted or empty list of names allows no values. Label checks still consider the original arguments, including labels omitted from the list.
 

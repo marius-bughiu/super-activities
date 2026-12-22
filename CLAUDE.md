@@ -97,11 +97,13 @@ on tag pushes). Use it to exercise the pipeline safely.
 
 The activity tests run in-process. `WorkflowContractTests` checks the private members used by
 `LiveExecutionHook` and `WorkflowReload` in the loaded System.Activities assembly.
-`WorkflowProviderTests` and `WorkflowReloadTests` exercise [registration and persistence](docs/workflow-attachment.md). These checks do not establish Robot
+`WorkflowProviderTests` and `WorkflowReloadTests` exercise [registration and persistence](docs/workflow-attachment.md).
+`WorkflowProfileTests`, `WorkflowLifecycleTests` and `WorkflowFaultTests` check
+[subscriptions and delivery](docs/workflow-events.md). These checks do not establish Robot
 or Studio compatibility. Run one locally with
 `dotnet test tests/Super.Extensions.Tests -f net8.0 --filter FullyQualifiedName~WorkflowContractTests`.
 
-`canary.yml` repeats these three suites on .NET 10 every Monday at 06:24 UTC, on manual dispatch
+`canary.yml` repeats these six suites on .NET 10 every Monday at 06:24 UTC, on manual dispatch
 and on PRs changing the canary, attachment or reload implementation or those tests. One run resolves the newest UiPath packages, including prereleases.
 The other substitutes System.Activities and System.Xaml built from CoreWF's `develop` branch.
 Both run read-only on separate runners. On scheduled failure, a separate job with only
