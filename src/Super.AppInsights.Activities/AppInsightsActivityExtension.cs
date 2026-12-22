@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Tracking;
 using System.Globalization;
 using Super.Extensions;
+using Names = Super.Extensions.TelemetryConventions;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.AppInsights.Activities;
@@ -10,7 +11,7 @@ namespace Super.AppInsights.Activities;
 /// Sends an Application Insights custom event (named per <see cref="AppInsightsSettings.EventName"/>,
 /// "Activity" by default) for activity completions selected by the project's activity rules
 /// when telemetry is enabled and configured. The timestamp is the terminal record time.
-/// DurationMs is present when the dispatcher observed a matching start and a valid interval.
+/// Duration (legacy DurationMs) requires a matching start and a valid interval.
 /// </summary>
 public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
 {
@@ -49,6 +50,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     internal const string Dormant = "App Insights is dormant. Check Connection string in Project Settings.";
     internal const string EmptyNameError = "Track Event requires a nonempty Event Name. No event was sent.";
     internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
+    internal AppInsightsDimensions Dimensions => new(_settings.UseVersionedDimensions);
 
     internal static TelemetryDelivery? CreateDelivery(AppInsightsSettings settings, Action<string, TraceEventType> log,
         bool shared = false)
@@ -145,22 +147,24 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     private Dictionary<string, string> ActivityProperties(ExtensionExecutionContext context)
     {
+        var names = Dimensions;
         var properties = new Dictionary<string, string>
         {
-            ["ActivityName"] = context.Activity.Name,
-            ["ActivityId"] = context.Activity.Id,
-            ["ActivityType"] = context.Activity.TypeName,
-            ["ActivityInstanceId"] = context.Activity.InstanceId,
-            ["State"] = context.State,
-            ["WorkflowInstanceId"] = context.WorkflowInstanceId.ToString(),
+            [names.Key(Names.ActivityDisplayName)] = context.Activity.Name,
+            [names.Key(Names.ActivityId)] = context.Activity.Id,
+            [names.Key(Names.ActivityClrType)] = context.Activity.TypeName,
+            [names.Key(Names.ActivityInstanceId)] = context.Activity.InstanceId,
+            [names.Key(Names.ActivityState)] = context.State,
         };
+        names.AddIdentity(properties, context.WorkflowInstanceId, context.Run, automatic: true);
+        if (names.Versioned) properties[Names.ActivityType] = ShortName(context.Activity.TypeName);
 
         if (context.Duration is { } duration)
-            properties["DurationMs"] = duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
+            properties[names.Key(Names.ActivityDurationMs)] = duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
 
         if (context.Settings.Milestone is { } milestone && !context.Redaction.IsSensitiveName("Milestone"))
         {
-            properties["Milestone"] = context.Redaction.Format(milestone);
+            properties[names.Key(Names.Milestone)] = context.Redaction.Format(milestone);
         }
 
         if (_settings.CaptureArguments)
@@ -170,11 +174,22 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             // Value argument), redact inside values (JSON keys) and cut long ones.
             foreach (var argument in context.Redaction.WriteProperties(context.Arguments, context.Redaction.Format))
             {
-                properties["Arg." + argument.Key] = argument.Value;
+                properties[names.Key(Names.ArgumentPrefix) + argument.Key] = argument.Value;
             }
         }
 
         return properties;
+    }
+
+    private static string ShortName(string clrType)
+    {
+        // Ignore generic argument assembly names before looking for the innermost type.
+        var type = clrType.AsSpan();
+        int arguments = type.IndexOf('[');
+        if (arguments >= 0) type = type[..arguments];
+        type = type[(type.LastIndexOfAny('.', '+') + 1)..];
+        int arity = type.IndexOf('`');
+        return (arity >= 0 ? type[..arity] : type).ToString();
     }
 
     /// <summary>
@@ -196,8 +211,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             SuperExtensions.CaptureLogger().Invoke(EmptyNameError, TraceEventType.Error);
             return;
         }
-        if (InactiveReason == null)
-            _delivery!.Track(eventName, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
+        if (InactiveReason != null) return;
+        var names = Dimensions;
+        var dimensions = SerializeProperties(properties, redaction ?? ValueRedaction.Default, names: names);
+        if (names.Versioned) (dimensions ??= new())[Names.SchemaVersion] = TelemetrySchema.Version;
+        _delivery!.Track(eventName, dimensions);
     }
 
     internal void TrackFromActivity(string name, Dictionary<string, string> dimensions) => _delivery!.Track(name, dimensions);
@@ -211,7 +229,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// JSON-serialized with sensitive keys redacted. Long values are cut.
     /// </summary>
     internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties,
-        ValueRedaction redaction, ActivityContext? context = null)
+        ValueRedaction redaction, ActivityContext? context = null, AppInsightsDimensions names = default)
     {
         if (properties is null || properties.Count == 0)
         {
@@ -224,7 +242,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         foreach (var pair in redaction.WriteProperties(named,
             context == null ? redaction.Serialize : value => redaction.SerializeForRun(context, value)))
         {
-            result[pair.Key] = pair.Value;
+            result[names.Property(pair.Key)] = pair.Value;
         }
         return result;
     }

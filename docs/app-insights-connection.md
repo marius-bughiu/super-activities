@@ -114,7 +114,7 @@ new TrackEvent
 ```
 
 The [redaction rules](telemetry-capture.md) apply to explicit properties even with automatic
-capture disabled. Super reserves `WorkflowInstanceId` for the workflow GUID and `OperationId`
+capture disabled. The default format reserves `WorkflowInstanceId` for the workflow GUID and `OperationId`
 for the [run's TraceId](run-context.md). The latter is omitted when no dispatcher exists.
 These are custom dimensions. This version does not set Azure's native `operation_Id` from them.
 A Track Event step never generates a second automatic event for itself.
@@ -141,7 +141,7 @@ before publishing. Keep the default error for workflows that depend on automatic
 
 ## Legacy events
 
-The default and only event format keeps the existing [customEvents query](../README.md#quick-start).
+With **Use versioned dimensions** off, keep the existing [customEvents query](../README.md#quick-start).
 Each observed completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
 `State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Its timestamp comes
 from the terminal tracking record, even on replay. The optional `DurationMs` dimension
@@ -149,13 +149,21 @@ is a string in invariant culture and can include fractional milliseconds. Use `t
 when [querying durations](../README.md#activity-duration). Activities already running before
 a reload have no matching start in the new dispatcher.
 
+Enable **Use versioned dimensions** to switch to [telemetry conventions 1.0.0](telemetry/1.0.0.md).
+This changes keys in `customDimensions` and sends the job GUID when the dispatcher has one.
+For programmatic use, set `AppInsightsSettings.UseVersionedDimensions` to `true`.
+The table, event names and timestamps stay the same. Track Event chooses the format for
+each call even when several workflows share a standalone sender.
+
 For a custom [event sink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs),
 implement the three-argument `TrackEvent` overload to receive the original UTC `eventTime`.
 The default implementation forwards the name and dimensions to the existing two-argument
 method. Explicit Track Event calls still use that method and the SDK clock.
 
-Explicit names and ordinary dimensions continue to work. To keep caller values from changing event names,
-identity or routing, Super prefixes reserved dimension names with `super.property.`. This applies
+In either format, caller keys beginning with `uipath.` or `io.github.marius_bughiu.super.`
+gain the prefix `io.github.marius_bughiu.super.property.`. Versioned events use that prefix for
+all caller keys. In legacy events, Super also prefixes reserved routing and identity keys with
+`super.property.`. This applies
 to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
 and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion
 limits still apply. The exporter uses sampling ratio 1.0 and keeps logs from unsampled traces.

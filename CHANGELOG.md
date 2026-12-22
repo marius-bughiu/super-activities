@@ -6,6 +6,11 @@ for affected and patched versions.
 
 ## Unreleased
 
+- **M.Super.Extensions and M.Super.AppInsights.Activities** add
+  [telemetry conventions 1.0.0](docs/telemetry/1.0.0.md). **Use versioned dimensions**
+  changes custom dimension names and includes the job GUID when available. It defaults
+  to off. In both formats, update queries for caller properties beginning with `uipath.`
+  or `io.github.marius_bughiu.super.` to include the new `io.github.marius_bughiu.super.property.` prefix.
 - **M.Super.Activities 2.0.0** will remove the Write Message sample and its designer.
   [Replace the sample](src/Super.Activities/README.md) while 1.0.1 is still installed.
   The first standalone activity must be ready before this package ships.

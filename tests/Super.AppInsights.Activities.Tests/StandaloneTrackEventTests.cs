@@ -143,7 +143,8 @@ public sealed class StandaloneTrackEventTests
     private static Task<JsonElement[]> Invoke(Activity root, params string[] perJobSensitiveNames)
         => InvokeWithResponse(root, reject: false, perJobSensitiveNames);
 
-    private static async Task<JsonElement[]> InvokeWithResponse(Activity root, bool reject, string[] perJobSensitiveNames)
+    internal static async Task<JsonElement[]> InvokeWithResponse(Activity root, bool reject, string[] perJobSensitiveNames,
+        bool versioned = false, Guid jobId = default)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -156,7 +157,7 @@ public sealed class StandaloneTrackEventTests
         {
             // A job can block at the barrier or during flush. Keep the receiver's worker free.
             var jobs = perJobSensitiveNames.DefaultIfEmpty("").Select(sensitive => Task.Factory.StartNew(
-                () => RunJob(root, connection, sensitive, reject), deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                () => RunJob(root, connection, sensitive, reject, versioned, jobId), deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
             await Task.WhenAll(jobs).WaitAsync(deadline.Token);
         }
         finally
@@ -174,14 +175,15 @@ public sealed class StandaloneTrackEventTests
         }).ToArray();
     }
 
-    private static void RunJob(Activity root, string connection, string sensitive, bool reject)
+    private static void RunJob(Activity root, string connection, string sensitive, bool reject, bool versioned, Guid jobId)
     {
         var robot = TestRobot.Create(WorkflowTestHost.Folder, new Settings(new Dictionary<string, object>
         {
             [AppInsightsSettingKeys.InstrumentationKey] = connection,
             [AppInsightsSettingKeys.EventName] = "Step",
+            [AppInsightsSettingKeys.UseVersionedDimensions] = versioned,
             [SuperExtensionsSettingKeys.SensitiveNames] = sensitive,
-        }));
+        }), jobId);
         var invoker = new WorkflowInvoker(root);
         invoker.Extensions.Add(robot);
         invoker.Invoke(WorkflowTestHost.Timeout);

@@ -23,6 +23,9 @@ public static class AppInsightsSettingKeys
     /// <summary>Whether to include each activity's argument values in the telemetry events.</summary>
     public const string CaptureArguments = "Super.AppInsights.CaptureArguments";
 
+    /// <summary>Whether to use versioned dimension names and include the job ID when available.</summary>
+    public const string UseVersionedDimensions = "Super.AppInsights.UseVersionedDimensions";
+
     /// <summary>Whether telemetry is sent at all. Defaults to <c>true</c>.</summary>
     public const string Enabled = "Super.AppInsights.Enabled";
 

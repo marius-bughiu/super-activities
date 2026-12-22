@@ -17,6 +17,8 @@ public void OnActivityClosed(ExtensionExecutionContext context)
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
 extensions.** The bundled App Insights client correlates events with workflow and operation
 IDs. It does not automatically export account names, machine names, paths or optional labels.
+With [versioned dimensions](telemetry/1.0.0.md) enabled, the client also includes the
+executor job GUID in `io.github.marius_bughiu.super.job.key` when available.
 
 ## What is available
 
@@ -47,7 +49,9 @@ see these labels through `RunContext`. Use non-sensitive values.
 
 Check populated fields on the [target Robot](robot-compatibility.md#live-robot-matrix).
 UiPath's [Get Current Job Info](https://docs.uipath.com/activities/other/latest/workflow/get-current-job-info)
-is a useful comparison. We have no live evidence for undocumented executor fields.
+is a useful comparison. The SDK declares folder, Robot and tenant fields on V3 and
+organization ID on V5. Super leaves these getters unread. Their population on live
+executors has yet to be verified.
 
 ## Trace identity and lifetime
 

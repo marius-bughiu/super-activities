@@ -34,6 +34,9 @@ public sealed class AppInsightsSettings
     /// <summary>Include each activity's argument values in the telemetry events.</summary>
     public bool CaptureArguments { get; set; }
 
+    /// <summary>Use versioned custom dimension names and include the job ID when available. Defaults to legacy names.</summary>
+    public bool UseVersionedDimensions { get; set; }
+
     /// <summary>Name of the custom event emitted per activity. Defaults to "Activity".</summary>
     public string EventName { get; set; } = "Activity";
 
@@ -64,6 +67,7 @@ public sealed class AppInsightsSettings
             OfflineStorage = ReadBool(reader, AppInsightsSettingKeys.OfflineStorage, defaultValue: false),
             Enabled = ReadBool(reader, AppInsightsSettingKeys.Enabled, defaultValue: true),
             CaptureArguments = ReadBool(reader, AppInsightsSettingKeys.CaptureArguments, defaultValue: false),
+            UseVersionedDimensions = ReadBool(reader, AppInsightsSettingKeys.UseVersionedDimensions, defaultValue: false),
         };
 
         if (reader.TryGetValue(AppInsightsSettingKeys.EventName, out string eventName) && !string.IsNullOrWhiteSpace(eventName))

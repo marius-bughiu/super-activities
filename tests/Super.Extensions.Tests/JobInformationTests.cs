@@ -82,6 +82,26 @@ public sealed class JobInformationTests
     }
 
     [Fact]
+    public void IdentityLabelsAreExplicitEvenWhenTheSdkAdvertisesTheCorrespondingFields()
+    {
+        var host = JobRuntime.Create(RunningJobInformation, RunningJobInformationV3, RunningJobInformationV5);
+        JobInformation.Read(host.Executor);
+        foreach (var (name, feature) in new[]
+        {
+            (nameof(IRunningJobInformation.FolderId), RunningJobInformationV3),
+            (nameof(IRunningJobInformation.FolderName), RunningJobInformationV3),
+            (nameof(IRunningJobInformation.RobotName), RunningJobInformationV3),
+            (nameof(IRunningJobInformation.TenantName), RunningJobInformationV3),
+            (nameof(IRunningJobInformation.OrganizationId), RunningJobInformationV5)
+        })
+        {
+            var member = typeof(IRunningJobInformation).GetProperty(name)!;
+            Assert.Equal(feature, member.GetCustomAttribute<FeatureRequirementAttribute>()?.FeatureKey);
+            Assert.DoesNotContain(name, host.Reads);
+        }
+    }
+
+    [Fact]
     public void AFailingProbeOrGetterLeavesOtherFieldsIntact()
     {
         var host = JobRuntime.Create(RunningJobInformation, RunningJobInformationV2, RunningJobInformationV9);

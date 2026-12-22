@@ -50,6 +50,13 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 Look for one completion event per tracked activity instance. Delivery is best effort. The
 packages supply event data. You can build queries, dashboards and alerts in Azure using that data.
 
+All queries in this README use the default legacy dimensions. For the
+[versioned names and query](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md),
+enable **Use versioned dimensions** in App Insights settings or set
+`AppInsightsSettings.UseVersionedDimensions` to `true`. This includes the executor job GUID
+when available. In either mode, Track Event moves caller keys starting with `uipath.` or
+`io.github.marius_bughiu.super.` under `io.github.marius_bughiu.super.property.`.
+
 ### Activity duration
 
 For automatic events, `timestamp` is the UTC time CoreWF recorded Closed, Faulted or Canceled.

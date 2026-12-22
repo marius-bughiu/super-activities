@@ -78,6 +78,14 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
             DefaultValue = false,
         });
 
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = AppInsightsSettingKeys.UseVersionedDimensions,
+            Label = "Use versioned dimensions",
+            Description = "Change custom dimension names and include the job ID when available. Update queries that use the legacy names.",
+            DefaultValue = false,
+        });
+
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
             Key = AppInsightsSettingKeys.EventName,

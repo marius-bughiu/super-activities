@@ -49,6 +49,7 @@ public sealed class AzureMonitorEventSinkTests
             ["microsoft.instrumentation_key"] = Guid.NewGuid().ToString(),
             ["super.property.microsoft.custom_event.name"] = "existing",
             ["ai.device.id"] = "123",
+            ["uipath.fake"] = "fake",
             ["{OriginalFormat}"] = "format",
         };
         sender.TrackEvent("OrderPlaced", properties);
