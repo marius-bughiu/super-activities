@@ -28,6 +28,12 @@ public static class SuperExtensionsSettingKeys
     /// <summary>Ordered JSON rules for individual activity definitions. Blank keeps the run defaults.</summary>
     public const string ActivityRules = "Super.Extensions.ActivityRules";
 
+    /// <summary>JSON policy with a public id, mask/drop/hmac mode and optional allow-lists and patterns.</summary>
+    public const string RedactionPolicy = "Super.Extensions.RedactionPolicy";
+
+    /// <summary>Reference to a credential asset holding a base64-encoded 32-byte HMAC key.</summary>
+    public const string RedactionHmacKey = "Super.Extensions.RedactionHmacKey";
+
     /// <summary>
     /// More name fragments that mark an argument or property as secret, separated by commas or semicolons, in
     /// addition to password, pwd, secret, token, key, credential, authorization and cookie.
@@ -79,8 +85,8 @@ internal static class SuperExtensionsSettings
     }
 
     /// <summary>
-    /// The redaction rules: the default sensitive names and types plus the configured ones, and the longest value.
-    /// The defaults when the settings are missing or unreadable; the built-in names and types always apply.
+    /// Read the policy, sensitive names and types and longest value. Invalid policies block delivery.
+    /// The built-in names and types always apply.
     /// </summary>
     public static ValueRedaction ReadRedaction(IActivitiesSettingsReader? reader)
     {
@@ -92,9 +98,7 @@ internal static class SuperExtensionsSettings
         var names = ReadList(reader, SuperExtensionsSettingKeys.SensitiveNames, typeNames: false);
         var types = ReadList(reader, SuperExtensionsSettingKeys.SensitiveTypes, typeNames: true);
         int maxLength = ReadPositiveInt(reader, SuperExtensionsSettingKeys.MaxValueLength, ValueRedaction.DefaultMaxLength);
-        return names.Count == 0 && types.Count == 0 && maxLength == ValueRedaction.DefaultMaxLength
-            ? ValueRedaction.Default
-            : new ValueRedaction(names, types, maxLength);
+        return ValueRedaction.Create(reader, names, types, maxLength);
     }
 
     /// <summary>Whether captured values include outputs. False when the setting is missing or unreadable.</summary>

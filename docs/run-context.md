@@ -45,7 +45,9 @@ For robots that need extra labels, set **Robot name**, **Folder name**, **Tenant
 or **Organization ID** explicitly on the first Super Initialize. Blank inputs give nulls.
 These are workflow-supplied values. Do not use them to grant access. The dispatcher
 excludes Super Initialize's arguments from automatic capture, but extensions can always
-see these labels through `RunContext`. Use non-sensitive values.
+see these labels through `RunContext`. The [redaction policy](redaction-policy.md)
+filters workflow labels and Robot text fields. Values can be masked, tokenized or absent.
+Use non-sensitive values. Keep authorization and file access independent of telemetry fields.
 
 Check populated fields on the [target Robot](robot-compatibility.md#live-robot-matrix).
 UiPath's [Get Current Job Info](https://docs.uipath.com/activities/other/latest/workflow/get-current-job-info)

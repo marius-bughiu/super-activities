@@ -18,6 +18,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 {
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
+    private readonly ValueRedaction? _manualRedaction;
 
     /// <summary>
     /// Discovery reads the connection string from <see cref="SuperExtensions.CurrentSettings"/>.
@@ -38,9 +39,10 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         : this(settings, sink, null) { }
 
     internal AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink,
-        IActivitiesSettingsReader? configuration)
+        IActivitiesSettingsReader? configuration, ValueRedaction? manualRedaction = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _manualRedaction = manualRedaction;
         if (sink != null)
         {
             _delivery = new TelemetryDelivery(settings, sink);
@@ -107,7 +109,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     /// <summary>Extension name shown in diagnostics.</summary>
     public string Name => "AppInsights";
 
-    /// <summary>Events this sender rejected because its queue was full or closing.</summary>
+    /// <summary>Events rejected at queue admission by the final policy check, a full queue or shutdown.</summary>
     public long DroppedEventCount => _delivery?.DroppedCount ?? 0;
 
     /// <summary>
@@ -158,9 +160,10 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         }
 
         // Observe root completion for flushing even if Track Event itself is the root.
-        if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State))
+        if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State)
+            && context.Redaction.Redact(_settings.EventName) is { } eventName)
         {
-            _delivery.Track(_settings.EventName, ActivityProperties(context), context.EventTime);
+            _delivery.Track(eventName, ActivityProperties(context), context.EventTime);
         }
 
         // Even a filtered root can have pending child or explicit Track Event telemetry.
@@ -189,17 +192,16 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         if (context.Settings.Milestone is { } milestone && !context.Redaction.IsSensitiveName("Milestone"))
         {
-            properties[names.Key(Names.Milestone)] = context.Redaction.Format(milestone);
+            properties[names.Key(Names.Milestone)] = milestone;
         }
 
         if (_settings.CaptureArguments)
         {
-            // The dispatcher already left out excluded activities, outputs, sensitive names and types; the
-            // run's rules also treat the arguments as one object (a Key argument that names a secret withholds the
-            // Value argument), redact inside values (JSON keys) and cut long ones.
-            foreach (var argument in context.Redaction.WriteProperties(context.Arguments, context.Redaction.Format))
+            // The dispatcher already applied the argument rules, detectors and value limit.
+            // Reformatting those strings would truncate markers or tokenize a second time.
+            foreach (var (key, value) in context.Arguments)
             {
-                properties[names.Key(Names.ArgumentPrefix) + argument.Key] = argument.Value;
+                properties[names.Key(Names.ArgumentPrefix) + key] = value as string ?? context.Redaction.Format(value);
             }
         }
 
@@ -217,14 +219,17 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         return (arity >= 0 ? type[..arity] : type).ToString();
     }
 
+    private ValueRedaction DefaultRedaction => SuperExtensions.CurrentSettings is { } current
+        ? ValueRedaction.FromSettings(current) : _manualRedaction ?? ValueRedaction.Default;
+
     /// <summary>
-    /// Sends a custom event with an explicit name and caller-supplied properties, written under the rules of
-    /// the active callback settings (<see cref="SuperExtensions.CurrentSettings"/>). Inside a workflow, pass
-    /// the run's own rules instead (<see cref="ValueRedaction.ForRun"/>), as the <see cref="TrackEvent"/>
-    /// activity does.
+    /// Sends a custom event under the active callback settings (<see cref="SuperExtensions.CurrentSettings"/>).
+    /// Outside a callback, uses the rules from <see cref="AppInsights.CreateFromProjectSettings"/> or the
+    /// default policy. Inside an activity pass the run's rules (<see cref="ValueRedaction.ForRun"/>), as
+    /// the <see cref="TrackEvent"/> activity does.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties)
-        => TrackCustomEvent(eventName, properties, ValueRedaction.FromSettings(SuperExtensions.CurrentSettings));
+        => TrackCustomEvent(eventName, properties, DefaultRedaction);
 
     /// <summary>
     /// Sends an explicitly named event under the supplied redaction rules. Empty names are rejected.
@@ -237,17 +242,19 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             return;
         }
         if (InactiveReason != null) return;
+        redaction ??= DefaultRedaction;
+        if (redaction.Redact(eventName) is not { } safeName) return;
         var names = Dimensions;
-        var dimensions = SerializeProperties(properties, redaction ?? ValueRedaction.Default, names: names);
+        var dimensions = SerializeProperties(properties, redaction, names: names);
         if (names.Versioned) (dimensions ??= new())[Names.SchemaVersion] = TelemetrySchema.Version;
-        _delivery!.Track(eventName, dimensions);
+        _delivery!.Track(safeName, dimensions);
     }
 
     internal void TrackFromActivity(string name, Dictionary<string, string> dimensions) => _delivery!.Track(name, dimensions);
 
     /// <summary>
     /// Converts caller-supplied property values to the string form App Insights stores, under
-    /// <paramref name="redaction"/>'s rules for named values (<see cref="ValueRedaction.WriteProperties"/>): a
+    /// <paramref name="redaction"/>'s rules for named values (<see cref="ValueRedaction.SerializeProperties"/>). A
     /// property whose name is sensitive or could hide one is dropped, a <c>Value</c> property is withheld when a
     /// <c>Key</c> or <c>Name</c> property names a secret, sensitive types are redacted at any depth, strings and value
     /// types use their invariant string form (dates ISO 8601), tables their shape, and other reference types are
@@ -264,8 +271,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         var result = new Dictionary<string, string>(properties.Count);
         var named = properties.Select(pair => new KeyValuePair<string, object?>(pair.Key, pair.Value));
         // Never retain an ActivityContext in the sender. Only the synchronous serializer needs it.
-        foreach (var pair in redaction.WriteProperties(named,
-            context == null ? redaction.Serialize : value => redaction.SerializeForRun(context, value)))
+        foreach (var pair in redaction.SerializeProperties(named, context))
         {
             result[names.Property(pair.Key)] = pair.Value;
         }

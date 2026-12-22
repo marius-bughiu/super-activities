@@ -10,12 +10,13 @@ namespace Super.AppInsights.Activities;
 /// <summary>
 /// Sends an explicit business event through the workflow's App Insights extension or, when
 /// absent, a standalone sender configured from the workflow's effective settings. Automatic argument
-/// capture and activity rules do not control these properties. <see cref="ValueRedaction"/>
-/// filters recognized sensitive names and types. Keep sensitive data out of names and free text.
+/// capture skips this activity and its input expressions, even with output capture enabled.
+/// The explicit event uses the run's policy independently of activity rules. <see cref="ValueRedaction"/>
+/// filters recognized sensitive names, types and values. Keep sensitive data out of names and free text.
 /// </summary>
 [DisplayName("Track Event")]
 [Description("Sends a custom Application Insights event with the given name and properties.")]
-public sealed class TrackEvent : CodeActivity
+public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
 {
     internal const string EventNameDescription = "Required name of the custom event in Application Insights. Use a nonblank name without sensitive data.";
     internal const string EventPropertiesDescription = "Optional custom dimensions. Each row has a fixed key and a value expression. Keep sensitive data out of both.";
@@ -82,8 +83,9 @@ public sealed class TrackEvent : CodeActivity
                 else
                 {
                     var rules = ValueRedaction.ForRun(context);
-                    if (!SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context))
-                        extension.TrackFromActivity(name, Dimensions(context, rules, extension.Dimensions));
+                    if (!SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)
+                        && rules.Redact(name) is { } safeName)
+                        extension.TrackFromActivity(safeName, Dimensions(context, rules, extension.Dimensions));
                 }
                 return;
             }
@@ -105,7 +107,8 @@ public sealed class TrackEvent : CodeActivity
             // Some project redaction settings fall back to defaults on a read error.
             // An unresolved asset or denied policy must still prevent delivery.
             var redaction = ValueRedaction.FromSettings(reader);
-            if (SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)) return;
+            if (SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)
+                || redaction.Redact(name) is not { } standaloneName) return;
             using var lease = warnings.SenderFor(settings, reader).Acquire(settings, (message, level) =>
                 warnings.Configuration(context, message, level), reader);
             if (lease == null)
@@ -114,7 +117,7 @@ public sealed class TrackEvent : CodeActivity
                 return;
             }
             // Without a dispatcher there is no root completion callback.
-            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, redaction,
+            var failure = lease.Delivery.TrackAndFlush(standaloneName, Dimensions(context, redaction,
                 new AppInsightsDimensions(settings.UseVersionedDimensions)));
             if (failure != null) warnings.Delivery(context, failure);
         }

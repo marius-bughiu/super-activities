@@ -29,11 +29,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
         string? message = null;
         if (Ready && EnsureMap().TryGetValue(source.Id, out var activity) &&
-            !IsInitializationInput(activity) && !Policy.Excludes(activity) &&
+            !SuppressesCapture(activity) && !Policy.Excludes(activity) &&
             !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.
-            try { message = Policy.Redaction.Format(error.Message); }
+            try { message = Policy.Redaction.TryWrite(error.Message); }
             catch (Exception) { }
         }
         return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind,
@@ -81,7 +81,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
-        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, fault.Source,
+        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, fault.Exception)
         {
             FirstPropagationRecordNumber = fault.Number,

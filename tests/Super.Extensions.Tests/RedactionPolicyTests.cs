@@ -1,0 +1,332 @@
+using System.Activities;
+using System.Activities.Statements;
+using System.Activities.Tracking;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Super.TestFixtures;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+#pragma warning disable SUPEREXP001
+public sealed class RedactionPolicyTests
+{
+    private const string Policy = SuperExtensionsSettingKeys.RedactionPolicy;
+    private const string Key = SuperExtensionsSettingKeys.RedactionHmacKey;
+    private const string Address = "buyer@example.org";
+    private const string Card = "4111111111111111";
+    private const string Masked = "411111******1111";
+    private const string Hmac = """{"id":"orders-v2","mode":"hmac","patterns":["[0-9]+"]}""";
+    private static readonly byte[] Sample = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
+    private static readonly string Encoded = Convert.ToBase64String(Sample);
+
+    private sealed class Asset(string value) : IConfigurationAssetProvider
+    {
+        public int Calls;
+        public string? GetValue(string name) { Calls++; return name == "Billing" ? value : null; }
+    }
+
+    private static ValueRedaction Create(string policy, string? credential = null) =>
+        ValueRedaction.FromSettings(new RunConfiguration(new DictionarySettingsReader(new()
+        {
+            [Policy] = policy, [Key] = "asset:Billing"
+        }), provider: credential == null ? null : new Asset(credential)));
+
+    [Fact]
+    public void DetectBeforeTruncationAndOnDecodedJsonInsideNamesAndValues()
+    {
+        var policy = new ValueRedaction(maxLength: 10);
+        Assert.StartsWith("411111****", policy.Format(Card));
+        Assert.False(policy.Counts.ContainsKey("email"));
+        var text = ValueRedaction.Default.Serialize("""
+            {"id":4111111111111111,"who":"buyer\u0040example.org","nested":"{\"ref\":\"buyer@example.org\"}",
+             "{\"password\":\"private-text\",\"ref\":\"buyer@example.org\"}":"private-value"}
+            """);
+        using var data = JsonDocument.Parse(text);
+        Assert.Equal(Masked, data.RootElement.GetProperty("id").GetString());
+        Assert.Equal("[redacted]", data.RootElement.GetProperty("who").GetString());
+        Assert.DoesNotContain("private-", text);
+        Assert.DoesNotContain("buyer", text);
+        Assert.DoesNotContain(Card, text);
+        Assert.Empty(ValueRedaction.Default.Counts);
+    }
+
+    [Fact]
+    public void TokenExpansionNeverExceedsTheTableBudget()
+    {
+        var policy = Create(Hmac, Encoded);
+        using var table = new System.Data.DataTable();
+        for (int i = 0; i < 32; i++) table.Columns.Add($"Item{i}");
+        Assert.Equal("[truncated]", policy.Format(table));
+    }
+
+    [Fact]
+    public void KeyedOutputUsesTheMatchedUtf8TextAndIsStableThroughQueueAdmission()
+    {
+        string expected = "[hmac:" + Convert.ToHexString(
+            HMACSHA256.HashData(Sample, Encoding.UTF8.GetBytes(Address))).ToLowerInvariant() + "]";
+        var policy = Create(Hmac, Encoded);
+        IRedactionPolicy contract = policy;
+        var token = Assert.IsType<string>(contract.Redact(Address));
+        Assert.Equal(expected, token);
+        Assert.Equal(token, Create(Hmac, Encoded).Redact(Address));
+        Assert.NotEqual(token, Create(Hmac, Convert.ToBase64String(new byte[32])).Redact(Address));
+        Assert.Same(token, policy.Redact(token));
+        var json = policy.Serialize(new { Contact = Address });
+        var item = new SinkEvent(token, new Dictionary<string, string> { ["Contact"] = json });
+        Assert.Same(item, policy.Prepare(item));
+        Assert.Same(item, ValueRedaction.Default.Prepare(item));
+        Assert.Equal(expected, JsonDocument.Parse(json).RootElement.GetProperty("Contact").GetString());
+        Assert.Equal(2, contract.Counts["email"]);
+        // A look-alike from the caller has none of the provenance of a prepared result.
+        Assert.NotEqual(token, policy.Redact(new string(token.ToCharArray())));
+        Assert.DoesNotContain(Card, policy.Redact("[hmac:" + Card + "]"));
+        Assert.NotEqual(token, Create(Hmac, Encoded).Redact(token));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{")]
+    [InlineData("""{"id":"billing\nprivate"}""")]
+    [InlineData("""{"mode":"allow"}""")]
+    [InlineData("""{"allowListOnly":"true"}""")]
+    [InlineData("""{"mode":"mask","mode":"drop"}""")]
+    [InlineData("""{"patterns":["private("]}""")]
+    [InlineData("""{"properties":["a","a"]}""")]
+    [InlineData("""{"properties":[""]}""")]
+    [InlineData("""{"unknown":true}""")]
+    public void InvalidPoliciesBlockEveryEventAndNeverEchoInput(string json)
+    {
+        Assert.NotEmpty(RedactionSettings.Validate(json));
+        Assert.DoesNotContain("private", RedactionSettings.Validate(json));
+        var run = new RunConfiguration(inputs: new() { [Policy] = json });
+        var policy = ValueRedaction.FromSettings(run);
+        Assert.True(run.Failed);
+        Assert.True(policy.AllowListOnly);
+        Assert.Null(policy.Redact("safe"));
+        Assert.Null(policy.Prepare(new SinkEvent("safe")));
+        Assert.Equal(ValueRedaction.RedactedValue, policy.Serialize("plain"));
+        Assert.DoesNotContain("private", Assert.Throws<ConfigurationFailure>(run.EnsureValid).Message);
+    }
+
+    [Fact]
+    public void PolicyMayComeFromAnAssetAndIsBoundOnce()
+    {
+        Assert.Empty(RedactionSettings.Validate("  "));
+        Assert.Empty(RedactionSettings.Validate("asset:Billing"));
+        Assert.Empty(RedactionSettings.Validate(Hmac));
+        Assert.NotEmpty(RedactionSettings.Validate("asset: "));
+        Assert.NotEmpty(RedactionSettings.Validate(new string(' ', 16384) + "{}"));
+        var asset = new Asset("""{"id":"sample-v1","patterns":["ORDER-[0-9]+"]}""");
+        var run = new RunConfiguration(inputs: new() { [Policy] = "asset:Billing" }, provider: asset);
+        var policy = ValueRedaction.FromSettings(run);
+        Assert.Equal("sample-v1", policy.Id);
+        Assert.Equal("Paid [redacted]", policy.Redact("Paid ORDER-123"));
+        Assert.Equal(1, policy.Counts["regex-1"]);
+        Assert.Same(policy, CapturePolicy.Create(run, null).Redaction);
+        Assert.Equal(1, asset.Calls);
+    }
+
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("input")]
+    [InlineData("machine")]
+    [InlineData("project")]
+    [InlineData("missing")]
+    [InlineData("short")]
+    [InlineData("malformed")]
+    public void HmacRequiresACredentialAssetWithExactly32Bytes(string kind)
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var reference = kind is "short" or "missing" or "malformed";
+        var project = new DictionarySettingsReader(new() { [Policy] = Hmac, [Key] = reference ? "asset:Billing" : Encoded });
+        var resolver = new RunConfiguration(project, runtime,
+            inputs: kind == "input" ? new() { [Key] = Encoded } : null,
+            provider: kind == "short" ? new Asset("YQ==") : kind == "malformed" ? new Asset("private-text") : null,
+            environment: name => kind == "environment" && name == "SUPER_EXTENSIONS_REDACTION_HMAC_KEY" ? Encoded : null,
+            machine: () => kind == "machine" ? new Dictionary<string, string> { [Key] = Encoded } : new Dictionary<string, string>());
+        var policy = ValueRedaction.FromSettings(resolver);
+        Assert.Null(policy.Redact(Address));
+        Assert.True(resolver.Failed);
+        ValueRedaction.Report(resolver);
+        Assert.All(((RecordingExecutorRuntime)runtime).Messages, text =>
+        {
+            Assert.DoesNotContain(Encoded, text);
+            Assert.DoesNotContain("private-text", text);
+            Assert.DoesNotContain("Billing", text);
+        });
+    }
+
+    [Fact]
+    public void DropModeOmitsScalarFieldsAndKeepsNestedJsonValid()
+    {
+        var policy = Create("""{"mode":"drop"}""");
+        KeyValuePair<string, object?>[] rows = [new("Message", Address), new("Count", 4)];
+        Assert.Equal("Count", Assert.Single(policy.SerializeProperties(rows)).Key);
+        Assert.Equal("Count", Assert.Single(policy.WriteProperties(rows, policy.Format)).Key);
+        Assert.Equal("Count", Assert.Single(policy.WriteProperties(rows, policy.Serialize)).Key);
+        Assert.Equal("Count", Assert.Single(policy.WriteProperties(rows, item => item!.ToString()!)).Key);
+        Assert.Equal("""{"Contact":null}""", policy.Serialize(new { Contact = Address }));
+        Assert.Equal("""[null,1]""", policy.Serialize("""["buyer@example.org",1]"""));
+        Assert.Null(policy.Prepare(new SinkEvent(Address)));
+        Assert.Throws<ArgumentNullException>(() => policy.Redact(null!));
+        Assert.Equal("[redacted]", ValueRedaction.Default.Redact(new string('x', 1_000_001)));
+    }
+
+    [Theory]
+    [InlineData(true, "[]", false)]
+    [InlineData(false, "[]", false)]
+    [InlineData(true, """[{"type":"Super.TestFixtures.WriteMessage","displayName":"Send *","arguments":["Message"]}]""", true)]
+    [InlineData(true, """[{"displayName":"Elsewhere","arguments":["Message"]}]""", false)]
+    public void CaptureIsReadOnlyAndTheActivityIdentityCannotRecoverLiveInputs(bool capture, string rules, bool listed)
+    {
+        var settings = new DictionarySettingsReader(new()
+        {
+            [Policy] = """{"allowListOnly":true}""", [SuperExtensionsSettingKeys.ActivityRules] = rules
+        });
+        var step = new WriteMessage { DisplayName = "Send " + Address, Message = Card };
+        var observer = new Observer();
+        new WorkflowInvoker(step).UseSuperExtensions(step, [observer], capture, settings).Invoke();
+        var context = Assert.Single(observer.Seen);
+        Assert.Equal("Send [redacted]", context.Activity.Name);
+        Assert.Same(context.Activity, context.Activity);
+        Assert.Empty(new ActivityStateRecord(context.WorkflowInstanceId, context.RecordNumber,
+            context.Activity, context.State).Arguments);
+        var dictionary = Assert.IsAssignableFrom<IDictionary<string, object?>>(context.Arguments);
+        Assert.Throws<NotSupportedException>(() => dictionary.Add("Extra", Card));
+        if (listed) Assert.Equal(Masked, Assert.Single(context.Arguments).Value);
+        else Assert.Empty(context.Arguments);
+        if (capture && !listed) Assert.True(context.Redaction.Counts["allow-list"] > 0);
+    }
+
+    [Fact]
+    public void HostSettingsSurviveAJobWithoutStudioSettingsAndBindTheWorkflowCredentialProvider()
+    {
+        var settings = new DictionarySettingsReader(new() { [Policy] = Hmac, [Key] = "asset:Billing" });
+        var asset = new Asset(Encoded);
+        var observer = new Observer();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize { RobotName = Address, TenantName = "North" },
+                new WriteMessage { Message = Address }
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer], true, settings);
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        invoker.Extensions.Add(runtime);
+        invoker.Extensions.Add(asset);
+        invoker.Invoke();
+        var context = Assert.Single(observer.Seen);
+        Assert.Equal(1, asset.Calls);
+        Assert.Equal("orders-v2", context.Redaction.Id);
+        Assert.Equal("North", context.Run.TenantName);
+        Assert.Equal(context.Run.RobotName, context.Arguments["Message"]);
+        Assert.StartsWith("[hmac:", context.Run.RobotName);
+        var log = ((RecordingExecutorRuntime)runtime).Messages;
+        Assert.Single(log, line => line.Contains("redaction policy=orders-v2 counts=email="));
+        Assert.All(log, line =>
+        {
+            Assert.DoesNotContain(Address, line);
+            Assert.DoesNotContain(Encoded, line);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingKeyPreventsAttachmentAndCallbacksUnderEitherFailureMode(bool failJob)
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        ((RecordingExecutorRuntime)runtime).Settings = new DictionarySettingsReader(new()
+        {
+            [Policy] = Hmac, [SuperExtensionsSettingKeys.FailJobOnAttachFailure] = failJob
+        });
+        var observer = new Observer();
+        var root = new Sequence { Activities = { new SuperInitialize(), new WriteMessage { Message = Address } } };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer], true);
+        invoker.Extensions.Add(runtime);
+        if (failJob) Assert.Throws<SuperAttachException>(() => invoker.Invoke());
+        else invoker.Invoke();
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
+        Assert.Empty(observer.Seen);
+    }
+
+    [Fact]
+    public void QueueAppliesThePolicyToTheEntireEventBeforeEitherSinkSeesIt()
+    {
+        var run = new RunConfiguration(inputs: new() { [Policy] = """{"id":"orders"}""" });
+        using var scope = new RuntimeScope(null, run);
+        var id = Guid.Empty.ToString("D");
+        var item = new SinkEvent("Buy " + Card, new Dictionary<string, string>
+        {
+            ["Details"] = "Charge " + Card, ["Password"] = "hidden", ["Contact"] = Address,
+            ["Name"] = "password", ["Value"] = "hidden", [Address] = "hidden",
+            ["WorkflowInstanceId"] = id, ["OperationId"] = Guid.Empty.ToString("N")
+        }, DateTime.UtcNow);
+        for (int i = 0; i < 2; i++)
+        {
+            var sink = new RecordingSink();
+            using var pipeline = new SinkPipeline(sink);
+            SinkEvent? prepared = null;
+            Assert.Equal(SinkDrainResult.Drained, pipeline.EnqueueAndFlush(item, safe => prepared = safe));
+            var safe = Assert.Single(sink.Events);
+            Assert.Same(safe, prepared);
+            Assert.Equal("Buy " + Masked, safe.Name);
+            Assert.Equal(item.EventTime, safe.EventTime);
+            Assert.Equal("Charge " + Masked, safe.Properties["Details"]);
+            Assert.Equal("[redacted]", safe.Properties["Contact"]);
+            Assert.Equal("[redacted]", safe.Properties["Value"]);
+            Assert.Equal(id, safe.Properties["WorkflowInstanceId"]);
+            Assert.DoesNotContain("hidden", safe.Properties.Values);
+            Assert.DoesNotContain(Address, safe.Properties.Keys);
+        }
+        Assert.Equal("Buy " + Card, item.Name);
+        Assert.Equal(4, ValueRedaction.FromSettings(run).Counts["card"]);
+    }
+
+    [Fact]
+    public void RejectedEventsHaveNoReceiptAndTheNextBindingHasSeparateCounters()
+    {
+        var sink = new RecordingSink();
+        using var pipeline = new SinkPipeline(sink);
+        var settings = new RunConfiguration(inputs: new() { [Policy] = """{"mode":"drop"}""" });
+        using (new RuntimeScope(null, settings))
+        {
+            Assert.False(pipeline.TryEnqueue(new SinkEvent(Address)));
+            Assert.Equal(SinkDrainResult.Rejected, pipeline.EnqueueAndFlush(new SinkEvent(Address), _ => Assert.Fail()));
+            Assert.True(pipeline.TryEnqueue(new SinkEvent("OK", new Dictionary<string, string> { ["Contact"] = Address })));
+        }
+        using (new RuntimeScope(null, new RunConfiguration()))
+        {
+            Assert.Equal(SinkDrainResult.Drained, pipeline.EnqueueAndFlush(new SinkEvent(Address)));
+        }
+        Assert.Equal(2, pipeline.DroppedCount);
+        Assert.Empty(sink.Events[0].Properties);
+        Assert.Equal("[redacted]", sink.Events[1].Name);
+        Assert.Equal(3, ValueRedaction.FromSettings(settings).Counts["email"]);
+    }
+
+    private sealed class RecordingSink : ISink
+    {
+        public readonly List<SinkEvent> Events = [];
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+        {
+            Events.AddRange(batch);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class Observer : IActivityExtension
+    {
+        public string Name => "Observer";
+        public List<ExtensionExecutionContext> Seen { get; } = [];
+        public bool AppliesTo(Activity activity) => activity is WriteMessage;
+        public void OnActivityClosed(ExtensionExecutionContext context) => Seen.Add(context);
+    }
+}
+#pragma warning restore SUPEREXP001

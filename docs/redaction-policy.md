@@ -1,0 +1,117 @@
+# Redact workflow telemetry
+
+Keep capture off unless you need specific inputs. For regulated workloads, require
+an allow-list and review representative output with synthetic values. Detectors can
+miss personal information and can flag ordinary identifiers. They run offline.
+
+## Permit a small set of fields
+
+In **Project Settings → Super Extensions**, set **Redaction policy** in the relevant
+Debug and Run profiles. This example drops fields containing detected values.
+It also limits explicit Track Event properties to `Region` and `OrderRef`.
+
+```json
+{
+  "id": "orders-v1",
+  "mode": "drop",
+  "allowListOnly": true,
+  "properties": ["Region", "OrderRef"],
+  "patterns": ["CUSTOMER-[0-9]{6,12}"]
+}
+```
+
+Set **Activity rules** separately to permit captured arguments. For example, permit
+only `Text` on a Write Line named `Public status`.
+
+```json
+[
+  {"type":"System.Activities.Statements.WriteLine","displayName":"Public status","arguments":["Text"]}
+]
+```
+
+The first matching [activity rule](activity-rules.md) wins. It can also use a retained
+`idRef`. Under `allowListOnly`, missing lists allow no arguments or explicit properties.
+A nonempty property list restricts explicit properties even without `allowListOnly`.
+Names are case-sensitive. Permission never overrides [sensitive names, types, Private,
+project exclusions or the capture switch](telemetry-capture.md). Activity identity,
+state and workflow correlation fields remain available. Exclude `ExceptionMessage` in
+**More sensitive names** to suppress [fault text](workflow-events.md#faults) entirely.
+
+## Select the replacement
+
+A blank policy selects `super-v1`, `mask`, with `allowListOnly` off. All fields are optional.
+Use a public policy ID starting with an ASCII letter followed by up to 62 letters,
+digits, dots, underscores or hyphens. Change it when you change the rules or rotate keys.
+
+| Mode | Result for a detected value |
+| --- | --- |
+| `mask` | `Pay 4111 1111 1111 1111` becomes `Pay 411111******1111`. Other matches become `[redacted]`. |
+| `drop` | Omit the argument, explicit property or fault message. A rejected event name suppresses the event. A detected JSON leaf becomes `null`. Required activity labels use a marker. |
+| `hmac` | Replace each match with `[hmac:<64 lowercase hex characters>]`. Identical matched UTF-8 bytes and the same credential give the same token. Spacing and case matter. |
+
+The policy is a JSON object of at most 16,384 UTF-16 code units. Unknown fields,
+duplicate fields, invalid patterns and missing HMAC credentials block delivery.
+Super Initialize follows the configured attachment failure behavior. A standalone
+Track Event also skips delivery on invalid settings. A later successful initialization
+can replace a failed binding. See [configuration sources and precedence](configuration.md).
+
+### Bind an HMAC credential
+
+1. Store the Base64 encoding of 32 random bytes in the password of a credential asset.
+   Limit readers to the jobs that need to join records.
+2. Set **Redaction policy** to `{"id":"orders-v2","mode":"hmac","allowListOnly":true}`.
+   Supply the reviewed lists for your use case.
+3. Set **Redaction credential asset** to `asset:BillingKey`. Pass the retrieved
+   SecureString under `BillingKey` in **Credentials** on Super Initialize, or register
+   an `IConfigurationAssetProvider` that fetches that credential. The provider is trusted
+   to return only approved values. Super does not contact Orchestrator itself.
+4. Verify the policy ID in Verbose diagnostics. Rotate the key and ID together.
+   Old tokens cannot be joined to the new series using token equality alone.
+
+The resolver requires an asset reference even in an environment variable. Keep literal
+keys out of packages, XAML, settings, logs and the plain Configuration dictionary.
+The runtime uses [.NET HMACSHA256](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.hmacsha256.hashdata?view=net-6.0)
+and clears temporary byte buffers. Managed strings can live until collection.
+Treat tokens as sensitive. Anyone holding the key can test guesses about predictable
+values such as short PINs. See [Microsoft's redaction guidance](https://learn.microsoft.com/en-us/dotnet/core/extensions/data-redaction).
+
+## Check what ran
+
+A bound Robot logs a Verbose summary at disposal or when a later initializer replaces
+the binding. A sample line is `[SuperExtensions] redaction policy=orders-v1 counts=card=2, email=1`.
+No matches produces `counts=none`. Use `context.Redaction.Id` and `Counts` in a host.
+Counts cover detector matches and exclusions, including `name`, `type`, `pair` and
+`allow-list`. They count decisions, so two observed states can count the same value
+twice. The shared out-of-run default keeps no totals. A process killed before disposal
+can lose the summary.
+
+| Detector ID | Recognition |
+| --- | --- |
+| `card` | 12–19 decimal digits with optional spaces or hyphens and a valid Luhn checksum. The canonical all-zero GUID is excluded. |
+| `iban` | Two letters, two check digits and an alphanumeric body, 15–34 characters ignoring spaces, with a valid MOD 97 remainder. No national registry lookup. |
+| `email` | Common address forms with a dotted domain. |
+| `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |
+| `cloud-key`, `github`, `sas` | Recognized AWS and Google prefixes, labeled account or AWS secrets, GitHub token prefixes and Azure signature parameters. |
+| `regex-1` through `regex-8` | Additional culture-invariant .NET regular expressions in configuration order. Each must consume the text to protect, with at most 512 characters per pattern. |
+| `overlap` | Intersecting matches coalesce. A partial card mask cannot expose an overlapping match. |
+| `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match or a regex timeout. |
+
+Regex operations have a [50 ms timeout](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex).
+Use patterns from a trusted source. See [table, JSON and output limits](telemetry-capture.md#limits).
+Check [Studio's own controls](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information)
+separately. Super only controls data passed through its own APIs.
+
+## Build an extension
+
+The experimental `IRedactionPolicy` and `RedactionDetectors` live in
+[M.Super.Extensions.Abstractions](extension-contracts.md). Use `RedactionDetectors.Default.Find(text)`
+to inspect ranges or add a shared recognizer in [the detector library](../src/Super.Extensions.Abstractions/RedactionDetectors.cs).
+Ranges refer to the original UTF-16 input. Never log matched text.
+
+Use the string snapshots in `context.Arguments` directly. Format any extra named data
+with `context.Redaction.SerializeProperties` before calling [SinkPipeline](sink-delivery.md).
+The pipeline checks the event name and dimensions again before queueing.
+Only the producer knows whether a dimension is an explicit property, a permitted argument
+or framework metadata. A direct call outside a callback must apply the run policy first.
+Install only trusted extensions. They execute inside the workflow and can access
+definitions or send data through other APIs.

@@ -24,7 +24,10 @@
 A disabled or dormant registered extension skips Track Event. The activity
 cannot bypass the allowed extension list. A missing **Event Name** fails
 validation. An expression returning a blank name logs an error and skips the send.
-Review the first skipped-event warning in the Robot log.
+Review the first skipped-event warning in the Robot log. Also check the
+Verbose `redaction policy=` summary for detector counts. In `drop` mode, a
+match in an automatic or explicit event name skips that event before queueing.
+Choose a fixed business name without sensitive data.
 
 ## Delivery warnings
 

@@ -31,8 +31,8 @@ public interface IActivityExtension
     /// <summary>
     /// Return true if this extension needs each activity's argument values captured (extra overhead).
     /// When any selected extension opts in, <see cref="SuperInitialize"/> enables reading arguments
-    /// after binding. Buffered activity records have no values. Every applicable extension can see the same filtered live values in
-    /// <see cref="ExtensionExecutionContext.Arguments"/>. Apply the run's redaction rules before export.
+    /// after binding. Buffered activity records have no values. Every applicable extension receives
+    /// the same redacted string snapshots in <see cref="ExtensionExecutionContext.Arguments"/>.
     /// A dispatcher that was in place before (registered by the host with UseSuperExtensions, or attached
     /// earlier without capture) keeps its own setting; Super Initialize then logs a warning naming the
     /// extensions that get no values.

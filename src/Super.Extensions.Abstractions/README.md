@@ -36,6 +36,14 @@ Implement [configuration and asset providers](https://github.com/marius-bughiu/s
 for a host or accept an `IConfigurationResolver` from the runtime. These interfaces
 use the same experimental diagnostic as observers.
 
+## Detect sensitive text
+
+Use the experimental `RedactionDetectors.Default.Find(text)` to locate common patterns offline.
+Each result describes a range in the original text. Use `IRedactionPolicy.Redact` for the
+run's configured replacement or omission. Review the
+[detectors and limits](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)
+before enabling capture. Keep credentials and personal information out of free text.
+
 ## Observe a workflow
 
 Opt into `SUPEREXP001` only around code that uses the experimental observer,

@@ -42,7 +42,7 @@ namespace Super.Extensions;
 /// <item>A value longer than <see cref="MaxLength"/> is cut there and marked <c>...[truncated, N chars]</c>.</item>
 /// </list>
 /// </summary>
-public sealed class ValueRedaction
+public sealed partial class ValueRedaction
 {
     /// <summary>The default for <see cref="MaxLength"/>.</summary>
     public const int DefaultMaxLength = 1024;
@@ -50,14 +50,17 @@ public sealed class ValueRedaction
     /// <summary>Written instead of a value whose name marks it as secret, inside JSON.</summary>
     public const string RedactedValue = "[redacted]";
 
-    /// <summary>How deep JSON text held in strings inside JSON is read; deeper text is checked by name only.</summary>
+    /// <summary>How deep JSON text held in strings inside JSON is read. Deeper text is withheld.</summary>
     private const int MaxNestedJson = 4;
 
-    /// <summary>
-    /// How deep a Newtonsoft token is searched for values of a sensitive type. Each JSON level is two token
-    /// levels (an object, then its property), so anything deeper is also too deep to read as JSON, and is withheld.
-    /// </summary>
-    private const int MaxTokenDepth = 256;
+    /// <summary>The System.Text.Json depth limit, also applied before copying live nodes.</summary>
+    private const int MaxJsonDepth = 64;
+
+    /// <summary>Each JSON object level can be two Newtonsoft token levels (an object and its property).</summary>
+    private const int MaxTokenDepth = 2 * MaxJsonDepth;
+
+    private const int MaxSchemaEntries = 64;
+    private const int MaxSchemaNameLength = 128;
 
     /// <summary>How deep an object graph is written; a deeper object is written as its type.</summary>
     private const int MaxObjectDepth = 32;
@@ -65,7 +68,7 @@ public sealed class ValueRedaction
     /// <summary>How many values of one object graph are written; the rest are left out and marked.</summary>
     private const int MaxObjectValues = 10_000;
 
-    /// <summary>The longest JSON text that is read to be redacted, unless <see cref="MaxLength"/> is longer.</summary>
+    /// <summary>The longest JSON text inspected, independent of the configured output length.</summary>
     private const int MaxJsonTextLength = 1_000_000;
 
     /// <summary>Written instead of the values of an object graph past <see cref="MaxObjectValues"/>.</summary>
@@ -80,6 +83,7 @@ public sealed class ValueRedaction
     /// <summary>Reads JSON as people write it: a trailing comma or a comment doesn't make it unreadable.</summary>
     private static readonly JsonDocumentOptions ParseOptions = new()
     {
+        MaxDepth = MaxJsonDepth,
         AllowTrailingCommas = true,
         CommentHandling = JsonCommentHandling.Skip,
     };
@@ -97,7 +101,7 @@ public sealed class ValueRedaction
         new[] { "password", "pwd", "secret", "token", "key", "credential", "authorization", "cookie" };
 
     /// <summary>The default rules, with no names or types added.</summary>
-    public static ValueRedaction Default { get; } = new();
+    public static ValueRedaction Default { get; } = new() { Totals = null };
 
     private enum Kind
     {
@@ -147,8 +151,8 @@ public sealed class ValueRedaction
     }
 
     /// <summary>
-    /// The rules configured in these Super Extensions project settings (more sensitive names and types, the
-    /// longest value), or the defaults when there are none or they can't be read.
+    /// The configured policy, sensitive names and types and longest value for this reader.
+    /// Missing policies use built-in masking. Invalid policies block delivery.
     /// </summary>
     public static ValueRedaction FromSettings(IActivitiesSettingsReader? settings)
         => settings is null ? Default : _forSettings.GetValue(settings, reader => SuperExtensionsSettings.ReadRedaction(reader));
@@ -245,6 +249,22 @@ public sealed class ValueRedaction
     public IReadOnlyList<KeyValuePair<string, string>> WriteProperties(
         IEnumerable<KeyValuePair<string, object?>> values, Func<object?, string> write)
     {
+        if (write == Format) return Properties(values, value => TryWrite(value));
+        if (write == Serialize) return SerializeProperties(values);
+        return Properties(values, value => Redact(write(value)));
+    }
+
+    /// <summary>
+    /// Serialize explicit properties, omitting unlisted names and values rejected by the policy.
+    /// Supply the calling activity's context to route serialization warnings to its Robot.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, string>> SerializeProperties(
+        IEnumerable<KeyValuePair<string, object?>> values, ActivityContext? context = null)
+        => Properties(values, value => TryWrite(value, serializeObjects: true, context));
+
+    private IReadOnlyList<KeyValuePair<string, string>> Properties(
+        IEnumerable<KeyValuePair<string, object?>> values, Func<object?, string?> write)
+    {
         var entries = values as IReadOnlyList<KeyValuePair<string, object?>> ?? values.ToList();
 
         // A label is judged by its own value alone, which can't change when read again (text, an enum, a number); any
@@ -255,14 +275,28 @@ public sealed class ValueRedaction
         for (int i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
-            if (entry.Key is null || NameMayHideSecret(entry.Key))
+            if (entry.Key is null || ExcludeName(entry.Key))
             {
                 continue;
             }
-            string text = withhold && IsValueName(entry.Key) ? RedactedValue : write(entry.Value);
-            result.Add(new KeyValuePair<string, string>(entry.Key, text));
+            if ((AllowListOnly || Rules.Properties.Count > 0) && !Rules.Properties.Contains(entry.Key))
+            {
+                Count("allow-list");
+                continue;
+            }
+            bool hide = withhold && IsValueName(entry.Key);
+            if (hide) Count("pair");
+            string? text = hide ? RedactedValue : write(entry.Value);
+            if (text != null) result.Add(new KeyValuePair<string, string>(entry.Key, text));
         }
         return result;
+    }
+
+    internal bool ExcludeName(string name)
+    {
+        if (!NameMayHideSecret(name)) return Redact(name) != name;
+        Count("name");
+        return true;
     }
 
     /// <summary>Whether a name sent on its own (a property's) could be or hide a sensitive name.</summary>
@@ -317,6 +351,9 @@ public sealed class ValueRedaction
     }
 
     private string Write(object? value, bool serializeObjects, ActivityContext? context = null)
+        => TryWrite(value, serializeObjects, context) ?? RedactedValue;
+
+    internal string? TryWrite(object? value, bool serializeObjects = false, ActivityContext? context = null)
     {
         string text;
         try
@@ -328,7 +365,14 @@ public sealed class ValueRedaction
             // A value's own ToString, or reading a table's shape, can throw. Nothing about the value is written.
             text = value is null ? string.Empty : Unformattable(value.GetType());
         }
-        return Limit(text);
+        // Inspect the entire value. Truncation can turn a valid card or a
+        // recognizable credential into a fragment that no detector can verify.
+        if (RedactPlain(text) is not { } safe) return null;
+        // A replacement such as a token can be longer than the original schema name.
+        if (value is DataTable or DataRow or DataSet && safe.Length > Math.Min(MaxLength, DefaultMaxLength))
+            return MaxLength >= TruncatedValue.Length ? TruncatedValue : string.Empty;
+        string limited = Limit(safe);
+        return ReferenceEquals(safe, limited) ? safe : PreparedResult(limited);
     }
 
     private string Render(object? value, bool serializeObjects, ActivityContext? context = null)
@@ -342,6 +386,7 @@ public sealed class ValueRedaction
         var kind = KindOf(type);
         if (kind == Kind.Sensitive)
         {
+            Count("type");
             return Marker(type); // a configured type can be any type, string included
         }
         if (value is string s)
@@ -353,12 +398,11 @@ public sealed class ValueRedaction
         {
             case Kind.DataTable:
                 var table = (DataTable)value;
-                return $"DataTable(rows: {table.Rows.Count}; columns: {Columns(table)})";
+                return Columns($"DataTable(rows: {table.Rows.Count}; columns: ", table);
             case Kind.DataRow:
-                return $"DataRow(columns: {Columns(((DataRow)value).Table)})";
+                return Columns("DataRow(columns: ", ((DataRow)value).Table);
             case Kind.DataSet:
-                var set = (DataSet)value;
-                return $"DataSet(tables: {string.Join(", ", set.Tables.Cast<DataTable>().Select(t => $"{t.TableName}(rows: {t.Rows.Count})"))})";
+                return Tables((DataSet)value);
             case Kind.Exception:
                 // Its message as any text, checked before the type goes in front: it can hold a response body.
                 return $"{type.FullName}: {RenderText(((Exception)value).Message ?? string.Empty)}";
@@ -419,16 +463,10 @@ public sealed class ValueRedaction
     /// </summary>
     private string RenderJToken(object token, Type type)
     {
-        if (TooDeep(token, 0))
+        long room = 4_000_000;
+        if (!FitsIn(token, 0, ref room))
         {
-            // Copying or writing it would overflow the stack, and JSON that deep can't be read back anyway.
-            return Unformattable(type);
-        }
-        long room = Math.Max(4_000_000L, 8L * MaxLength);
-        if (!FitsIn(token, ref room))
-        {
-            // Its text would be far longer than anything sent (one long string shared by many values), or it has
-            // too many tokens to copy: writing it could exhaust memory.
+            // Check depth and size in one bounded walk before cloning or writing anything.
             return Unformattable(type);
         }
 
@@ -552,8 +590,10 @@ public sealed class ValueRedaction
     /// property names from <paramref name="room"/>.
     /// </summary>
     /// <returns>False once there is no room left; the token isn't written then.</returns>
-    private static bool FitsIn(object token, ref long room)
+    private static bool FitsIn(object token, int depth, ref long room)
     {
+        if (depth > MaxTokenDepth)
+            return false;
         var members = TokenMembersOf(token.GetType());
         room -= 32; // the token itself, which writing copies
         if (members.Value is { } valueProperty)
@@ -579,33 +619,13 @@ public sealed class ValueRedaction
         {
             foreach (var child in children)
             {
-                if (child is not null && !FitsIn(child, ref room))
+                if (child is not null && !FitsIn(child, depth + 1, ref room))
                 {
                     return false;
                 }
             }
         }
         return true;
-    }
-
-    /// <returns>Whether a Newtonsoft token nests deeper than <see cref="MaxTokenDepth"/>.</returns>
-    private static bool TooDeep(object token, int depth)
-    {
-        if (depth > MaxTokenDepth)
-        {
-            return true;
-        }
-        if (TokenMembersOf(token.GetType()).Children?.Invoke(token, null) is IEnumerable children)
-        {
-            foreach (var child in children)
-            {
-                if (child is not null && TooDeep(child, depth + 1))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private string SerializeObject(object value, Type type, ActivityContext? context)
@@ -632,7 +652,8 @@ public sealed class ValueRedaction
         }
 
         bool changed = false;
-        return Redact(node, 0, ref changed)!.ToJsonString(TextOptions);
+        string output = Redact(node, 0, ref changed)?.ToJsonString(TextOptions) ?? "null";
+        return changed && output != "null" ? PreparedResult(output) : output;
     }
 
     /// <summary>Where a walk over an object graph is: the objects being written, and how many more values fit.</summary>
@@ -666,8 +687,8 @@ public sealed class ValueRedaction
         }
     }
 
-    /// <summary>A new walk, with room for twice the text that is sent, and more.</summary>
-    private Walk NewWalk() => new(2L * MaxLength + 4096);
+    /// <summary>Allow some extra text for checking labels, up to the JSON input budget.</summary>
+    private Walk NewWalk() => new(Math.Min(MaxJsonTextLength, 2L * MaxLength + 4096));
 
     /// <summary>
     /// A value as JSON, judged by its runtime type before anything about it is written, whatever type it was
@@ -690,6 +711,7 @@ public sealed class ValueRedaction
         var kind = KindOf(type);
         if (kind == Kind.Sensitive)
         {
+            Count("type");
             return JsonValue.Create(Marker(type));
         }
 
@@ -859,7 +881,11 @@ public sealed class ValueRedaction
     /// </summary>
     private JsonNode? CopyNode(JsonNode? node, int depth, Walk walk)
     {
-        if (depth > MaxTokenDepth)
+        if (--walk.Budget < 0)
+        {
+            return JsonValue.Create(TruncatedValue);
+        }
+        if (depth > MaxJsonDepth || (depth == MaxJsonDepth && node is JsonObject or JsonArray))
         {
             return JsonValue.Create(Unformattable(typeof(JsonNode)));
         }
@@ -867,16 +893,13 @@ public sealed class ValueRedaction
         {
             return JsonValue.Create(Marker(node.GetType())); // a node of a configured sensitive type, at any depth
         }
-        if (--walk.Budget < 0)
-        {
-            return JsonValue.Create(TruncatedValue);
-        }
-
         switch (node)
         {
             case JsonObject obj:
                 // As an object's members: what is withheld whatever it holds isn't read (a node can hold a live
                 // object), and a Value is read once the labels beside it are.
+                if (obj.Count > MaxObjectValues)
+                    return JsonValue.Create(Unformattable(typeof(JsonObject)));
                 var copy = new JsonObject();
                 bool pairShaped = obj.Any(member => IsValueName(member.Key));
                 List<(string Name, JsonNode? Source)>? values = null;
@@ -1303,10 +1326,46 @@ public sealed class ValueRedaction
     private static bool IsFrameworkValue(Type type)
         => type.Assembly == typeof(object).Assembly || type.Assembly == typeof(BigInteger).Assembly;
 
-    private static string Columns(DataTable? table)
-        => table is null
-            ? string.Empty
-            : string.Join(", ", table.Columns.Cast<DataColumn>().Select(c => $"{c.ColumnName}:{c.DataType.Name}"));
+    private string Columns(string prefix, DataTable table)
+        => Schema(prefix, table.Columns.Count, i =>
+        {
+            var column = table.Columns[i];
+            return $"{SchemaName(column.ColumnName)}:{SchemaName(column.DataType.Name)}";
+        });
+
+    private string Tables(DataSet set)
+        => Schema("DataSet(tables: ", set.Tables.Count, i =>
+        {
+            var table = set.Tables[i];
+            return $"{SchemaName(table.TableName)}(rows: {table.Rows.Count})";
+        });
+
+    private static string SchemaName(string name) => name.Length > MaxSchemaNameLength ? TruncatedValue : name;
+
+    // Keep complete entries only. Never read cells, concatenate an unbounded schema or send a partial name.
+    private string Schema(string prefix, int count, Func<int, string> entry)
+    {
+        int limit = Math.Min(MaxLength, DefaultMaxLength);
+        if (prefix.Length + 1 + (count > 0 ? TruncatedValue.Length : 0) > limit)
+            return limit >= TruncatedValue.Length ? TruncatedValue : string.Empty;
+
+        var result = new StringBuilder(prefix);
+        for (int i = 0; i < count; i++)
+        {
+            if (i > 0)
+                result.Append(", ");
+            string? item = i < MaxSchemaEntries ? entry(i) : null;
+            // Leave room for the closing parenthesis and, when needed, the next separator and cut marker.
+            int reserved = 1 + (i + 1 < count ? 2 + TruncatedValue.Length : 0);
+            if (item is null || result.Length + item.Length + reserved > limit)
+            {
+                result.Append(TruncatedValue);
+                break;
+            }
+            result.Append(item);
+        }
+        return result.Append(')').ToString();
+    }
 
     private static string GenericName(Type type)
     {
@@ -1435,12 +1494,12 @@ public sealed class ValueRedaction
     /// The type the text came from when it must be JSON: if it can't be read, a marker is written instead of the
     /// text. Null for text that may or may not be JSON: if it can't be read, it is sent as it is unless it holds
     /// something reading it would have looked for (a sensitive name, a <c>\u</c> escape, a marker). Text longer than
-    /// <see cref="MaxJsonText"/> is withheld either way.
+    /// <see cref="MaxJsonTextLength"/> or potentially over-depth is withheld either way.
     /// </param>
     /// <param name="nesting">How many levels of JSON held in strings this text is inside.</param>
     private string RedactJsonText(string text, Type? strictFor, int nesting)
     {
-        if (text.Length > MaxJsonText)
+        if (text.Length > MaxJsonTextLength)
         {
             // Reading it takes many times its own size (a node for every "[]"), and sending it unread would skip
             // the rules that need it read: withheld.
@@ -1464,6 +1523,14 @@ public sealed class ValueRedaction
             {
                 return Unformattable(strictFor);
             }
+            // A depth error looks like any other parse failure. Allow shallow log prefixes and GUIDs,
+            // but withhold text with enough opening brackets to have exceeded the parser's limit.
+            int openings = 0;
+            foreach (char c in text)
+            {
+                if (c is '[' or '{' && ++openings > MaxJsonDepth)
+                    return Unformattable(typeof(string));
+            }
             return MayHideSecret(text) ? Unformattable(typeof(string)) : text;
         }
 
@@ -1479,7 +1546,9 @@ public sealed class ValueRedaction
 
             // Text that may not be JSON stays as it was unless something in it was redacted, or it could hide a
             // sensitive name where reading it doesn't look, such as in a comment: then it is written as read.
-            return strictFor is null && !changed && !MayHideSensitiveName(text) ? text : node.ToJsonString(TextOptions);
+            if (strictFor is null && !changed && !MayHideSensitiveName(text)) return text;
+            string output = node?.ToJsonString(TextOptions) ?? "null";
+            return changed && node != null ? PreparedResult(output) : output;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -1507,6 +1576,7 @@ public sealed class ValueRedaction
                     {
                         if (IsSensitiveName(key))
                         {
+                            Count("name");
                             obj[key] = RedactedValue;
                             changed = true;
                         }
@@ -1529,15 +1599,17 @@ public sealed class ValueRedaction
                     }
                 }
                 return array;
-            case JsonValue value when value.TryGetValue(out string? text) && LooksLikeJson(text):
-                // JSON text held in a string, such as a request body: its names are checked too.
-                string redactedText = nesting >= MaxNestedJson
-                    ? Unformattable(typeof(string)) // too deep to read, so rules that need it read can't be applied
-                    : RedactJsonText(text!, strictFor: null, nesting + 1);
-                if (ReferenceEquals(redactedText, text))
-                {
-                    return value;
-                }
+            case JsonValue value:
+                // Inspect decoded strings (including Unicode escapes) and numeric
+                // literals. Replacing a numeric match with a string keeps JSON valid.
+                bool isString = value.TryGetValue(out string? decoded);
+                var text = isString ? decoded! : value.ToJsonString(TextOptions);
+                string? redactedText = text;
+                if (isString && LooksLikeJson(text))
+                    redactedText = nesting >= MaxNestedJson ? Unformattable(typeof(string))
+                        : RedactJsonText(text, strictFor: null, nesting + 1);
+                redactedText = RedactPlain(redactedText);
+                if (redactedText == text) return value;
                 changed = true;
                 return JsonValue.Create(redactedText);
             default:
@@ -1555,22 +1627,16 @@ public sealed class ValueRedaction
         Dictionary<string, string>? renamed = null;
         foreach (var pair in obj)
         {
-            string name;
+            string name = pair.Key;
             if (LooksLikeJson(pair.Key))
             {
                 name = nesting >= MaxNestedJson
                     ? Unformattable(typeof(string))
                     : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
             }
-            else if (HoldsMarker(pair.Key) && !IsCutMarker(pair.Key, pair.Value))
-            {
-                name = pair.Key; // a plain name holding a marker: its value is withheld below
-            }
-            else
-            {
-                continue;
-            }
-            if (!string.Equals(name, pair.Key, StringComparison.Ordinal) || HoldsMarker(name))
+            name = RedactPlain(name) ?? RedactedValue;
+            if (!string.Equals(name, pair.Key, StringComparison.Ordinal) ||
+                (HoldsMarker(name) && !IsCutMarker(pair.Key, pair.Value)))
             {
                 // Renamed, or written as it was but holding a marker (a cut-off or withheld part): judged below.
                 (renamed ??= new Dictionary<string, string>(StringComparer.Ordinal))[pair.Key] = name;
@@ -1647,6 +1713,7 @@ public sealed class ValueRedaction
             {
                 if (redact)
                 {
+                    Count("pair");
                     obj[key] = RedactedValue;
                     changed = true;
                 }
@@ -1662,6 +1729,7 @@ public sealed class ValueRedaction
                 // Text under "Key" labels every pair, but an object or list under it (a JSON Web Key, say) is a
                 // sensitive name's value, withheld whole. A label under a configured name such as "name" is that
                 // field's value.
+                Count("name");
                 obj[key] = RedactedValue;
                 changed = true;
             }
@@ -1748,9 +1816,6 @@ public sealed class ValueRedaction
         => json.IndexOf(TruncatedValue, StringComparison.Ordinal) >= 0
             || json.IndexOf("[unformattable:", StringComparison.Ordinal) >= 0
             || json.IndexOf("[redacted", StringComparison.Ordinal) >= 0;
-
-    /// <summary>The longest JSON text that is read: <see cref="MaxJsonTextLength"/>, or 8 x <see cref="MaxLength"/>.</summary>
-    private long MaxJsonText => Math.Max(MaxJsonTextLength, 8L * MaxLength);
 
     private string Limit(string text)
     {

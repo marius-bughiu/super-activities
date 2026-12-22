@@ -39,9 +39,9 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
   Keep state per run. [OnActivityStarted can follow the activity body](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
   The [dispatcher](src/Super.Extensions/ExtensionDispatchTrackingParticipant.cs) isolates exceptions
   from `AppliesTo` and both callbacks. Keep callbacks bounded.
-- One capture opt-in can expose [filtered live values](src/Super.Extensions/IActivityExtension.cs)
-  to every applicable extension. Apply the run's [redaction rules](docs/telemetry-capture.md) before
-  export. Test [discovery and concurrent runs](tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs),
+- One capture opt-in can expose [redacted string snapshots](src/Super.Extensions/IActivityExtension.cs)
+  to every applicable extension. Apply the run's [redaction rules](docs/telemetry-capture.md) to
+  additional data before export. Test [discovery and concurrent runs](tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs),
   [callback failures](tests/Super.Extensions.Tests/FailureIsolationTests.cs) and
   [telemetry filtering](tests/Super.AppInsights.Activities.Tests/SafeTelemetryTests.cs).
 

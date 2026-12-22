@@ -13,7 +13,7 @@ namespace Super.Extensions;
 /// </summary>
 [DisplayName(DefaultDisplayName)]
 [Description("Starts workflow tracking for the project's extensions. Place it first in each entry point.")]
-public sealed class SuperInitialize : CodeActivity
+public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
 {
     internal const string DefaultDisplayName = "Super Initialize";
 

@@ -19,9 +19,11 @@ public static class AppInsights
     /// <summary>
     /// Creates a client using UiPath Project Settings. Pass it to <c>UseSuperExtensions</c>
     /// and dispose it after its last workflow. The caller owns any supplied sink.
+    /// Direct calls to TrackCustomEvent outside a callback use this reader's redaction rules.
+    /// Pass the reader to UseSuperExtensions too for workflow-wide filtering.
     /// </summary>
     public static AppInsightsActivityExtension CreateFromProjectSettings(
         IActivitiesSettingsReader reader,
         IAppInsightsEventSink? sink = null)
-        => new(AppInsightsSettings.FromProjectSettings(reader), sink, reader);
+        => new(AppInsightsSettings.FromProjectSettings(reader), sink, reader, ValueRedaction.FromSettings(reader));
 }

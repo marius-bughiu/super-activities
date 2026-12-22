@@ -1,6 +1,6 @@
 namespace Super.Extensions;
 
-/// <summary>Outcome of a single <see cref="SinkPipeline.EnqueueAndFlush"/> request.</summary>
+/// <summary>Outcome of a single <see cref="SinkPipeline.EnqueueAndFlush(SinkEvent)"/> request.</summary>
 public enum SinkDrainResult
 {
     /// <summary>The queue is full or closing. The event was discarded.</summary>

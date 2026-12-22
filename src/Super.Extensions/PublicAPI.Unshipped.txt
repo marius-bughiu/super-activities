@@ -396,3 +396,12 @@ Super.Extensions.ViewModels.SuperInitializeViewModel.Credentials.set -> void
 static Super.Extensions.SuperExtensions.IsDisabled<T>(System.Activities.ActivityContext! context) -> bool
 static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.CodeActivityMetadata metadata) -> void
 static Super.Extensions.SuperExtensions.SettingsForRun(System.Activities.ActivityContext! context) -> UiPath.Activities.Api.Base.IActivitiesSettingsReader!
+Super.Extensions.SinkPipeline.EnqueueAndFlush(Super.Extensions.SinkEvent! item, System.Action<Super.Extensions.SinkEvent!>? onPrepared) -> Super.Extensions.SinkDrainResult
+Super.Extensions.ValueRedaction.AllowListOnly.get -> bool
+Super.Extensions.ValueRedaction.Counts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, long>!
+Super.Extensions.ValueRedaction.Id.get -> string!
+Super.Extensions.ValueRedaction.Redact(string! text) -> string?
+Super.Extensions.ValueRedaction.SerializeProperties(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, object?>>! values, System.Activities.ActivityContext? context = null) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+const Super.Extensions.SuperExtensionsSettingKeys.RedactionHmacKey = "Super.Extensions.RedactionHmacKey" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.RedactionPolicy = "Super.Extensions.RedactionPolicy" -> string!
+Super.Extensions.ISuppressArgumentCapture

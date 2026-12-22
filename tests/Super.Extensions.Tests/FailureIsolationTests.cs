@@ -492,6 +492,15 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.ActivityRules].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveNames].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveTypes].DefaultValue);
-        Assert.Equal(8, settings.Settings.Count);
+        var policy = strings[SuperExtensionsSettingKeys.RedactionPolicy];
+        Assert.Equal(string.Empty, policy.DefaultValue);
+        Assert.Empty(policy.Validate("""{"mode":"mask","allowListOnly":true}"""));
+        Assert.NotEmpty(policy.Validate("""{"mode":"plaintext"}"""));
+        Assert.Empty(policy.Validate("asset:Rules"));
+        var key = strings[SuperExtensionsSettingKeys.RedactionHmacKey];
+        Assert.Empty(key.Validate("asset:Key"));
+        Assert.NotEmpty(key.Validate("literal"));
+        Assert.NotEmpty(key.Validate("asset: "));
+        Assert.Equal(10, settings.Settings.Count);
     }
 }

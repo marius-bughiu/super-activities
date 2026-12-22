@@ -7,6 +7,9 @@ namespace Super.AppInsights.Activities;
 /// <summary>Adapts the existing Application Insights client to one ordered sink pipeline.</summary>
 internal sealed class TelemetryDelivery : IDisposable
 {
+    private const string QueueRejection =
+        "could not queue an event. Check for a full queue, shutdown or rejection by the redaction policy.";
+
     // Azure's batch processor can remain rooted independently of the extension. Keep its
     // shutdown registration alive until the owned sender finishes its final send and disposal.
     private static readonly ConditionalWeakTable<object, TelemetryDelivery> Live = new();
@@ -17,7 +20,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private readonly SinkPipeline _pipeline;
     private readonly ConditionalWeakTable<SinkEvent, Receipt>? _receipts;
     private readonly int _seconds;
-    private int _recordFailureReported, _overflowReported;
+    private int _recordFailureReported, _admissionFailureReported;
     private long _timeoutThrough, _submitted;
 
     internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false,
@@ -52,8 +55,8 @@ internal sealed class TelemetryDelivery : IDisposable
     internal void Track(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime = null)
     {
         if (!_pipeline.TryEnqueue(Snapshot(name, properties, eventTime)) && !_pipeline.IsClosing &&
-            Interlocked.Exchange(ref _overflowReported, 1) == 0)
-            Warn("could not queue an event. The sender is full or shutting down.");
+            Interlocked.Exchange(ref _admissionFailureReported, 1) == 0)
+            Warn(QueueRejection);
     }
 
     internal void Flush()
@@ -76,10 +79,11 @@ internal sealed class TelemetryDelivery : IDisposable
     {
         var item = Snapshot(name, properties, null);
         var receipt = new Receipt();
-        _receipts!.Add(item, receipt);
-        return _pipeline.EnqueueAndFlush(item) switch
+        // The mandatory queue filter can replace a snapshot. The worker must find
+        // the receipt on the final event, even when it starts before this call returns.
+        return _pipeline.EnqueueAndFlush(item, prepared => _receipts!.Add(prepared, receipt)) switch
         {
-            SinkDrainResult.Rejected => "could not record an event. The standalone queue is full or closing.",
+            SinkDrainResult.Rejected => QueueRejection,
             SinkDrainResult.TimedOut => TimeoutMessage,
             _ => receipt.Warning,
         };

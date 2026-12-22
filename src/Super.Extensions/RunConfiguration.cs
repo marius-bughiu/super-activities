@@ -36,6 +36,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private volatile ConfigurationFailure? _failure;
     private int _announced;
 
+    private readonly IActivitiesSettingsReader? _hostPrivacy;
     internal IActivitiesSettingsReader? Project { get; }
     internal IExecutorRuntime? Runtime { get; }
     internal bool Bound { get; set; }
@@ -92,8 +93,11 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             try
             {
                 Project = getProject();
-                _provider ??= Project as IConfigurationAssetProvider;
-                _policy ??= Project as IConfigurationPolicy;
+                // Keep host privacy restrictions if the Robot has no settings reader.
+                // Don't import host routing, opt-ins or failure thresholds into a Robot job.
+                if (Project == null) _hostPrivacy = state?.HostDefaults;
+                _provider ??= (Project ?? _hostPrivacy) as IConfigurationAssetProvider;
+                _policy ??= (Project ?? _hostPrivacy) as IConfigurationPolicy;
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
@@ -121,6 +125,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (_failure != null) throw _failure;
     }
 
+    internal void RejectRedaction()
+    {
+        lock (_gate) _failure ??= new ConfigurationFailure(
+            "Invalid redaction policy or credential asset. Check the Super Extensions settings.");
+    }
+
     internal static string Variable(string key)
     {
         if (key == Connection) return "SUPER_APPINSIGHTS_CONNECTION_STRING";
@@ -137,7 +147,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))
             throw new ArgumentException("Supply a logical setting key and an optional environment variable name.");
         if (key == Connection) environmentVariable = "APPLICATIONINSIGHTS_CONNECTION_STRING";
-        if (key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase)) secret = true;
+        if (key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(SuperExtensionsSettingKeys.RedactionHmacKey, StringComparison.OrdinalIgnoreCase)) secret = true;
         lock (_gate)
         {
             var request = (key, secret, environmentVariable);
@@ -182,21 +193,25 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         _machine.Value.TryGetValue(key, out var machine);
         if (IsReference(machine)) return Expand(machine!, ConfigurationSource.Machine, secret);
         string? text = null;
-        if (Project != null && Project.TryGetValue(key, out string setting)) text = setting;
+        var reader = Project ?? (key is SuperExtensionsSettingKeys.RedactionPolicy or
+            SuperExtensionsSettingKeys.RedactionHmacKey or SuperExtensionsSettingKeys.ActivityRules or
+            SuperExtensionsSettingKeys.SensitiveNames or SuperExtensionsSettingKeys.SensitiveTypes or
+            SuperExtensionsSettingKeys.MaxValueLength ? _hostPrivacy : null);
+        if (reader != null && reader.TryGetValue(key, out string setting)) text = setting;
         if (IsReference(text)) return Expand(text!, ConfigurationSource.Project, secret);
         if (secret) return null;
         if (machine != null) return new(machine, ConfigurationSource.Machine);
         if (text != null) return new(text, ConfigurationSource.Project);
-        if (Project == null) return null;
-        if (Project.TryGetValue(key, out bool boolean)) return new(boolean.ToString(), ConfigurationSource.Project);
-        if (Project.TryGetValue(key, out int number)) return new(number.ToString(CultureInfo.InvariantCulture), ConfigurationSource.Project);
-        if (Project.TryGetValue(key, out double real)) return new(real.ToString("R", CultureInfo.InvariantCulture), ConfigurationSource.Project);
+        if (reader == null) return null;
+        if (reader.TryGetValue(key, out bool boolean)) return new(boolean.ToString(), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out int number)) return new(number.ToString(CultureInfo.InvariantCulture), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out double real)) return new(real.ToString("R", CultureInfo.InvariantCulture), ConfigurationSource.Project);
         // Studio also supports arrays of each scalar type. Serialize a private snapshot
         // and give each caller a new array rather than sharing a mutable project value.
-        if (Project.TryGetValue(key, out string[] strings)) return new(JsonSerializer.Serialize(strings), ConfigurationSource.Project);
-        if (Project.TryGetValue(key, out int[] integers)) return new(JsonSerializer.Serialize(integers), ConfigurationSource.Project);
-        if (Project.TryGetValue(key, out bool[] flags)) return new(JsonSerializer.Serialize(flags), ConfigurationSource.Project);
-        if (Project.TryGetValue(key, out double[] doubles)) return new(JsonSerializer.Serialize(doubles), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out string[] strings)) return new(JsonSerializer.Serialize(strings), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out int[] integers)) return new(JsonSerializer.Serialize(integers), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out bool[] flags)) return new(JsonSerializer.Serialize(flags), ConfigurationSource.Project);
+        if (reader.TryGetValue(key, out double[] doubles)) return new(JsonSerializer.Serialize(doubles), ConfigurationSource.Project);
         return null;
     }
 
@@ -220,10 +235,11 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         // Cache absence and provider failures too, without storing exception text.
         lock (_assets)
         {
-            if (!_assets.TryGetValue(name, out var value))
+            // A host can supply settings before the workflow provider is available.
+            if (!_assets.TryGetValue(name, out var value) && _provider != null)
             {
                 _assets.Add(name, null);
-                value = _provider?.GetValue(name);
+                value = _provider.GetValue(name);
                 _assets[name] = value;
             }
             if (value == null) throw new ConfigurationFailure("A referenced configuration asset is unavailable.");

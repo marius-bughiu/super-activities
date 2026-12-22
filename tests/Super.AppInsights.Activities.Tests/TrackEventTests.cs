@@ -64,14 +64,14 @@ public sealed class TrackEventTests
         invoker.Extensions.Add(runtime);
         invoker.Invoke();
         Assert.Empty(sink.Sent);
-        var error = Assert.Single(((TestRobot)runtime).Log);
+        var error = Assert.Single(((TestRobot)runtime).Log, line => line.EventType != TraceEventType.Verbose);
         Assert.Equal(TraceEventType.Error, error.EventType);
         Assert.Contains("Event Name", error.Message);
 
         using var scope = new RuntimeScope(runtime);
         client.TrackCustomEvent(name, null);
         Assert.Empty(sink.Sent);
-        Assert.Equal(2, ((TestRobot)runtime).Log.Count);
+        Assert.Equal(2, ((TestRobot)runtime).Log.Count(line => line.EventType != TraceEventType.Verbose));
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class TrackEventTests
         invoker.Extensions.Add(runtime);
         invoker.Invoke();
 
-        var warning = Assert.Single(((TestRobot)runtime).Log);
+        var warning = Assert.Single(((TestRobot)runtime).Log, line => line.EventType != TraceEventType.Verbose);
         Assert.Equal(TraceEventType.Warning, warning.EventType);
         Assert.Contains("dormant", warning.Message);
     }
@@ -279,7 +279,9 @@ public sealed class TrackEventTests
         using var host = new TelemetryHost(new AppInsightsSettings { Enabled = false });
         var runtime = TestRobot.Create();
         host.Run(new TrackEvent { EventName = "OrderPlaced" }, runtime);
-        Assert.Contains("disabled", Assert.Single(((TestRobot)runtime).Log).Message);
+        var warning = Assert.Single(((TestRobot)runtime).Log, line => line.EventType != TraceEventType.Verbose);
+        Assert.Equal(TraceEventType.Warning, warning.EventType);
+        Assert.Contains("disabled", warning.Message);
         Assert.Empty(host.Sink.Sent);
     }
 

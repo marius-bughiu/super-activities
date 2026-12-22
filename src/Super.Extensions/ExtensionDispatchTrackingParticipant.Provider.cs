@@ -90,6 +90,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _positions = null;
         _faults = null;
         using var scope = new RuntimeScope(_runtime, _settings);
-        Extensions.ReleaseOwned();
+        try { Extensions.ReleaseOwned(); }
+        finally { ValueRedaction.Report(Configuration); }
     }
 }

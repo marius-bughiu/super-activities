@@ -54,7 +54,14 @@ public sealed class ActivitySettings
         _ => true,
     };
 
-    internal bool AllowsArgument(string name) =>
+    internal bool AllowsArgument(string name, bool requireList = false) =>
         Level is ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments &&
-        (_arguments == null || _arguments.Contains(name));
+        (_arguments?.Contains(name) ?? !requireList);
+
+    internal ActivitySettings SafeFor(ValueRedaction policy)
+    {
+        if (Milestone == null) return this;
+        var text = policy.IsSensitiveName("Milestone") ? null : policy.TryWrite(Milestone);
+        return text == Milestone ? this : new(Level, _arguments, text, ScreenshotRequested);
+    }
 }

@@ -19,18 +19,20 @@ public sealed class RunContext : IRunContext
     private readonly JobInformation _job;
 
     internal RunContext(Guid workflowInstanceId, JobInformation job, string? existingTrace = null,
-        RunLabels labels = default)
+        RunLabels labels = default, ValueRedaction? policy = null)
     {
         WorkflowInstanceId = workflowInstanceId;
-        _job = job;
-        RobotName = labels.RobotName;
-        FolderName = labels.FolderName;
-        TenantName = labels.TenantName;
-        OrganizationId = labels.OrganizationId;
+        policy ??= ValueRedaction.Default;
+        string? Safe(string? value) => value == null ? null : policy.Redact(value);
+        _job = job.Filter(Safe);
+        RobotName = Safe(labels.RobotName);
+        FolderName = Safe(labels.FolderName);
+        TenantName = Safe(labels.TenantName);
+        OrganizationId = Safe(labels.OrganizationId);
         // GUID text preserves the displayed order. Guid.ToByteArray would reorder several fields.
         TraceId = job.JobId?.ToString("N") ?? existingTrace ?? ActivityTraceId.CreateRandom().ToHexString();
-        MachineName = TryRead(() => Environment.MachineName);
-        UserName = TryRead(() => Environment.UserName);
+        MachineName = Safe(TryRead(() => Environment.MachineName));
+        UserName = Safe(TryRead(() => Environment.UserName));
         SuperVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(RunContext).Assembly));
         WorkflowVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(Activity).Assembly));
     }

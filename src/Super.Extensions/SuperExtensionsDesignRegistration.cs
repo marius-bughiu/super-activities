@@ -66,6 +66,25 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
+            Key = SuperExtensionsSettingKeys.RedactionPolicy,
+            Label = "Redaction policy",
+            Description = "JSON privacy policy or asset:Name. Use allowListOnly with Activity rules for regulated arguments. Leave blank for built-in masking.",
+            DefaultValue = string.Empty,
+            Validate = RedactionSettings.Validate,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.RedactionHmacKey,
+            Label = "Redaction credential asset",
+            Description = "For hmac mode enter only asset:Name. Supply the actual key through a credential provider or the Credentials input.",
+            DefaultValue = string.Empty,
+            Validate = value => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
+                ? string.Empty : "Enter only asset:Name.",
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
             Key = SuperExtensionsSettingKeys.SensitiveNames,
             Label = "More sensitive names",
             Description = "Comma-separated name fragments to treat as secrets, in addition to password, pwd, secret, token, key, credential, authorization and cookie. An argument or property whose name contains one is never sent.",

@@ -86,8 +86,20 @@ and Azure ingestion checks are pending. Windows-Legacy is unsupported.
 Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
 and [compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md).
 
-Track Event sends explicit properties even with automatic capture off. Keep
-sensitive data out of names, properties and free text. Read the
+Track Event sends explicit properties even with automatic capture off. Super
+excludes Track Event inputs and nested expression results from automatic
+argument capture. The run's redaction policy checks event names and values
+before export, including standalone calls. In `drop` mode a match in the event
+name skips the event. A match in a text property omits that property.
+
+To restrict explicit properties to the `ItemCount` row in the example, set
+`Super.Extensions.RedactionPolicy` to
+`{"id":"orders","mode":"mask","allowListOnly":true,"properties":["ItemCount"]}`.
+This also requires explicit argument lists in activity rules for automatic
+capture. Workflow correlation fields remain available.
+
+Detectors can miss sensitive data. Keep it out of names, properties and free
+text. Read the
 [capture rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md)
 before enabling argument capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

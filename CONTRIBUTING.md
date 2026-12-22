@@ -101,7 +101,7 @@ call `SuperExtensions.CaptureLogger()` in the extension constructor
 during discovery. Keep the returned delegate with that run. It writes to the activating
 Robot while available and cannot redirect late warnings to another job.
 If any extension requests argument capture, every applicable extension on that dispatcher can
-see filtered live values. Follow the [capture and redaction rules](docs/telemetry-capture.md)
+see redacted string snapshots. Follow the [capture and redaction rules](docs/telemetry-capture.md)
 and test what leaves the process using synthetic data.
 Use [activity rules](docs/activity-rules.md) for per-activity settings. Read `context.Settings`
 and check `ShouldEmit(context.State)` before exporting an individual activity event.
