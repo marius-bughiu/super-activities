@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Net;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Super.TestFixtures;
 using UiPath.Robot.Activities.Api;
@@ -238,6 +239,131 @@ public sealed class RunConfigurationTests
         Assert.Equal(0, provider.Calls);
         Assert.All(Host.Messages, message => Assert.DoesNotContain(Secret, message));
         Assert.Contains(Host.Messages, message => message.Contains("withheld"));
+    }
+
+    [Fact]
+    public void RebindingKeepsResolvedCredentialsOutOfOldAndNewDiagnostics()
+    {
+        var state = new RunConfigurationState();
+        var previous = new RunConfiguration(runtime: _runtime, state: state,
+            environment: key => key == Variable ? Secret : null);
+        Action<string, TraceEventType> worker;
+        using (new RuntimeScope(_runtime, previous))
+        {
+            previous.Resolve(Key, secret: true);
+            worker = SuperExtensions.CaptureLogger();
+        }
+        var next = new string('X', 350);
+        var replacement = new RunConfiguration(runtime: _runtime, state: state,
+            environment: key => key == Variable ? next : null);
+        using (new RuntimeScope(_runtime, replacement))
+        {
+            replacement.Resolve(Key, secret: true);
+            RuntimeScope.Log(Secret);
+            new ExtensionFailureTracker().RecordDispatcherFailure("worker", new Exception(next));
+        }
+        worker(next, TraceEventType.Error);
+        GC.KeepAlive(previous);
+        Assert.All(Host.Messages, message =>
+        {
+            Assert.DoesNotContain(Secret, message);
+            Assert.DoesNotContain("XXXXXXXX", message);
+        });
+    }
+
+    [Fact]
+    public void ActivityLoggerUsesItsWorkflowsResolvedCredentials()
+    {
+        using var bind = new Override(Variable, Secret);
+        var root = new Sequence { Activities = { new SuperInitialize(), new LogInActivity() } };
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(_runtime);
+        invoker.Invoke();
+        Assert.Contains(Host.Messages, line => line.Contains("withheld"));
+        Assert.All(Host.Messages, line => Assert.DoesNotContain(Secret, line));
+    }
+
+    private sealed class LogInActivity : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+            var value = SuperExtensions.ConfigurationForRun(context).Resolve(Key, secret: true)!;
+            SuperExtensions.Log(context, value.GetValue());
+        }
+    }
+
+    [Fact]
+    public void BackgroundLoggerStopsWhenItsOriginalResolverHasBeenCollected()
+    {
+        var (log, previous) = CaptureAndReplace(_runtime);
+        for (int attempt = 0; attempt < 5 && previous.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        Assert.False(previous.IsAlive);
+        int before = Host.Entries.Count;
+        log(Secret, TraceEventType.Error);
+        Assert.Equal(before, Host.Entries.Count);
+        GC.KeepAlive(_runtime);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Action<string, TraceEventType>, WeakReference) CaptureAndReplace(IExecutorRuntime runtime)
+    {
+        var state = new RunConfigurationState();
+        var original = state.Current = new RunConfiguration(runtime: runtime, state: state,
+            environment: key => key == Variable ? Secret : null);
+        using var scope = new RuntimeScope(runtime, original);
+        Assert.Equal(Secret, original.Resolve(Key, secret: true)?.GetValue());
+        var log = SuperExtensions.CaptureLogger();
+        state.Current = new RunConfiguration(runtime: runtime, state: state);
+        return (log, new WeakReference(original));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingAssetDuringBufferedReplayFollowsTheAttachPolicy(bool failJob)
+    {
+        Host.Settings = new DictionarySettingsReader(new()
+        {
+            [Key] = "asset:Missing",
+            [SuperExtensionsSettingKeys.FailJobOnAttachFailure] = failJob
+        });
+        var extension = new ReplayLookup();
+        SuperExtensions.Clear();
+        try
+        {
+            SuperExtensions.Register(extension);
+            var root = new Sequence
+            {
+                Activities = { new WriteMessage { Message = "before" }, new SuperInitialize(), new WriteMessage { Message = "after" } }
+            };
+            var invoker = new WorkflowInvoker(root);
+            invoker.Extensions.Add(_runtime);
+            if (failJob) Assert.Throws<SuperAttachException>(() => invoker.Invoke());
+            else invoker.Invoke();
+            Assert.Equal(1, extension.Calls);
+            Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
+            Assert.Equal("resolve configuration", AttachStatusStore.Last.Step);
+            Assert.DoesNotContain(Host.Messages, line => line.Contains("Super attached on"));
+        }
+        finally { SuperExtensions.Clear(); }
+    }
+
+    private sealed class ReplayLookup : IActivityExtension
+    {
+        public string Name => "Replay lookup";
+        public int Calls { get; private set; }
+        public bool AppliesTo(Activity activity) => activity is WriteMessage;
+        public void OnActivityStarted(ExtensionExecutionContext context)
+        {
+            Calls++;
+            try { SuperExtensions.CurrentConfiguration!.Resolve(Key); }
+            catch (ConfigurationFailure) { }
+        }
     }
 
     [Fact]

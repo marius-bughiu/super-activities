@@ -146,6 +146,10 @@ var name = service?.GetValue();
 ```
 
 Set `secret: true` for credentials. Do not log the return value of `GetValue()`.
+Super withholds diagnostics containing a resolved credential even after a
+configuration retry in the same run. A worker's captured logger stops writing
+if its original resolver is collected. Do not rely on exact-value filtering to
+recognize a modified or partial credential.
 The compatibility reader `SuperExtensions.CurrentSettings` supplies effective
 string, Boolean, integer and double values and arrays of those types. For a
 non-project override of an array, supply its JSON representation as a string.

@@ -40,8 +40,13 @@ internal readonly ref struct RuntimeScope
         var configuration = Settings is RunConfiguration resolver ? new WeakReference<RunConfiguration>(resolver) : null;
         return (message, level) =>
         {
-            if (configuration != null && configuration.TryGetTarget(out var current))
+            if (configuration != null)
+            {
+                // A background worker may outlive its binding. Never log without
+                // the rules that protected its original settings.
+                if (!configuration.TryGetTarget(out var current)) return;
                 message = current.Scrub(message);
+            }
             if (host.TryGetTarget(out var target)) LogTo(target, message, level);
         };
     }

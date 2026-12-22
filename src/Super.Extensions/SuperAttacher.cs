@@ -169,17 +169,19 @@ internal static class SuperAttacher
             // Replacing a failed resolver also replaces the dispatcher's capture
             // policy. Keep the sealed registry and any open circuit breakers.
             if (policy != null)
-            {
                 record.Dispatcher.ApplyConfiguration(resolver, policy, threshold);
-                if (record.FirstRunSettings() && runtime != null)
-                {
-                    var binding = resumed == null ? "initial" : "reload";
-                    RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
-                }
-            }
 
             // Replay only after the registry, settings, failure threshold and policy are final.
             record.Dispatcher.BindProvider(capturing.Count > 0);
+            // Buffered callbacks can request more settings. An observer or the
+            // dispatcher's exception guard can catch the resulting failure.
+            step = "resolve configuration";
+            resolver.EnsureValid();
+            if (record.FirstRunSettings() && runtime != null)
+            {
+                var binding = resumed == null ? "initial" : "reload";
+                RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
+            }
             // Earlier explicit or host registrations keep their original capture choice.
             if (capturing.Count > 0 && !record.Dispatcher.CapturesArguments && record.FirstCaptureWarning())
             {

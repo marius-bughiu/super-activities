@@ -30,7 +30,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly Lazy<IReadOnlyDictionary<string, string>> _machine;
     private readonly IConfigurationAssetProvider? _provider;
     private readonly IConfigurationPolicy? _policy;
-    private readonly HashSet<string> _sensitive = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _sensitive;
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
     private volatile ConfigurationFailure? _failure;
@@ -50,6 +50,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         RunConfigurationState? state = null, Func<IActivitiesSettingsReader?>? getProject = null)
     {
         _assets = state?.ProviderAssets ?? new(StringComparer.Ordinal);
+        _sensitive = state?.SensitiveValues ?? new(StringComparer.Ordinal);
         Project = project;
         Runtime = runtime;
         _environment = environment ?? Environment.GetEnvironmentVariable;
@@ -149,7 +150,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                 {
                     if ((secret || key == Connection || result.Source == ConfigurationSource.Asset ||
                          _credentials.ContainsKey(key)) && result.GetValue().Length > 0)
-                        _sensitive.Add(result.GetValue());
+                    {
+                        lock (_sensitive) _sensitive.Add(result.GetValue());
+                    }
                     if (_policy?.Allows(key, result) == false)
                         throw new ConfigurationFailure("Configuration policy rejected a setting.");
                     Report(key, result.Source);
@@ -270,7 +273,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
 
     internal string Scrub(string message)
     {
-        lock (_gate)
+        lock (_sensitive)
         {
             foreach (var value in _sensitive)
                 if (message.Contains(value, StringComparison.Ordinal)) return "Configuration details withheld.";

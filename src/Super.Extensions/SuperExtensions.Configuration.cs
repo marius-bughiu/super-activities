@@ -12,6 +12,9 @@ internal sealed class RunConfigurationState
     internal RunConfiguration? Current { get; set; }
     internal bool HostOnly { get; set; }
     internal Dictionary<string, string?> ProviderAssets { get; } = new(StringComparer.Ordinal);
+    // An extension worker can survive an explicit configuration retry. All
+    // bindings of this workflow must protect each other's resolved credentials.
+    internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
 }
 
 public static partial class SuperExtensions
