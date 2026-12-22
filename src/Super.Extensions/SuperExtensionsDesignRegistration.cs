@@ -25,7 +25,7 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.FailureThreshold,
             Label = "Extension failure threshold",
-            Description = "An extension whose check or callback fails this many times in a row is disabled for the rest of the run. Extension failures never stop the workflow.",
+            Description = "An extension whose check or callback fails this many times in a row is disabled for the rest of the run. Super logs callback errors and continues with the other extensions.",
             DefaultValue = ExtensionFailureTracker.DefaultThreshold,
             Validate = value => value >= 1 ? string.Empty : "Enter 1 or more.",
         });

@@ -24,9 +24,11 @@ def check(package):
             raise SystemExit(f"{package.name} icon differs from {asset}")
         markdown = archive.read(readme).decode("utf-8-sig")
         # NuGet Gallery disables HTML and requires an absolute URL on an allowed host.
-        logo = r"^!\[[^\]\r\n]+\]\(" + re.escape(RAW + asset) + r"\)\s*$"
-        if not re.search(logo, markdown, re.MULTILINE):
-            raise SystemExit(f"{package.name} needs a Markdown logo pointing to {RAW + asset}")
+        # Check the first line so an example inside a code fence cannot satisfy this test.
+        logo = r"!\[([^\]\r\n]+)\]\(" + re.escape(RAW + asset) + r"\)"
+        match = re.fullmatch(logo, markdown.partition("\n")[0].rstrip())
+        if not match or not match[1].strip():
+            raise SystemExit(f"{package.name} must start with a Markdown logo pointing to {RAW + asset}")
         print(f"Checked {readme} in {package.name}")
 
 

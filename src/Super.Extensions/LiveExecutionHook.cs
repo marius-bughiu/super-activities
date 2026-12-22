@@ -7,8 +7,8 @@ namespace Super.Extensions;
 /// <summary>
 /// Reaches into the live CoreWF executor (via reflection over UiPath.Workflow internals) from inside a
 /// running activity, and attaches a <see cref="TrackingParticipant"/> to the workflow instance's tracking
-/// pipeline. This lets the framework instrument every subsequent activity even in hosts (e.g. the UiPath
-/// Robot) that never call our public wire-up, because the Robot still runs on CoreWF.
+/// pipeline. This lets the framework receive tracking records in hosts that do not call the
+/// public registration API, provided the workflow runtime supports the members below.
 ///
 /// Internals used (UiPath.Workflow 6.0.x): ActivityContext._executor -> ActivityExecutor._host ->
 /// WorkflowInstance.{WorkflowDefinition, _trackingProvider, HasTrackingParticipant} and

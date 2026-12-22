@@ -106,7 +106,7 @@ and `*password*`.
 
 **Track Event** sends the event name and explicit properties you supply, even with argument
 capture off. Automatic capture exclusions do not suppress those properties. Keep sensitive data
-out of display names, event names, free text and exception messages.
+out of display names, event names, property names, free text and exception messages.
 
 Both paths filter sensitive property names and replace recognized sensitive types with markers.
 You can add name fragments and type names and change the default 1,024-character length limit in

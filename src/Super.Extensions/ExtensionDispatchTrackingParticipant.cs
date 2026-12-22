@@ -5,7 +5,7 @@ using UiPath.Activities.Api.Base;
 namespace Super.Extensions;
 
 /// <summary>
-/// Observes every activity state transition and dispatches before/after hooks to the registered
+/// Observes delivered activity state records and dispatches before/after hooks to the registered
 /// extensions that apply to each activity. Records carry only activity identity (the activity
 /// definition reference is internal to the runtime), so we map <c>record.Activity.Id</c> back to the
 /// <see cref="Activity"/> using a tree map built from <see cref="WorkflowInspectionServices"/>.
