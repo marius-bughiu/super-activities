@@ -31,7 +31,33 @@ public sealed class SymbolsTests : IDisposable
         var package = Create(document: document);
         var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
         Assert.Contains("embedded", error.Message);
-        Symbols.Verify(Create(document: document, embed: true), Commit);
+        Symbols.Verify(Create(document: document, embedded: [0, 0, 0, 0, 47, 47]), Commit);
+    }
+
+    [Fact]
+    public void CompressedSourceMustDecodeToExactlyItsDeclaredSize()
+    {
+        var source = new byte[16385];
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, System.Text.Encoding.UTF8, leaveOpen: true))
+            writer.Write(source.Length);
+        using (var compressor = new DeflateStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+            compressor.Write(source);
+        var valid = buffer.ToArray();
+        Symbols.Verify(Create(embedded: valid), Commit);
+
+        foreach (byte[] invalid in new byte[][]
+        {
+            [1, 0, 0, 0, 7], // reserved DEFLATE block type
+            valid[..(valid.Length / 2)],
+            valid[..^1],
+            [.. BitConverter.GetBytes(source.Length - 1), .. valid[4..]],
+            [.. BitConverter.GetBytes(source.Length + 1), .. valid[4..]],
+            [.. BitConverter.GetBytes(int.MaxValue), .. valid[4..]],
+            [255, 255, 255, 255, 0],
+            [0, 0, 0, 0]
+        })
+            Assert.Throws<InvalidDataException>(() => Symbols.Verify(Create(embedded: invalid), Commit));
     }
 
     [Theory]
@@ -77,15 +103,15 @@ public sealed class SymbolsTests : IDisposable
 
     // Generate a matched portable PDB and PE entirely in memory. Cases differ by one input.
     private string Create(string root = "/_/", string? url = Url, string document = "/_/src/Probe/Probe.cs",
-        bool embed = false, string? mismatch = null, string pdbPath = "lib/net6.0/Probe.pdb")
+        byte[]? embedded = null, string? mismatch = null, string pdbPath = "lib/net6.0/Probe.pdb")
     {
         var metadata = new MetadataBuilder();
         var module = metadata.AddModule(0, metadata.GetOrAddString("Probe.dll"), default, default, default);
         var symbols = new MetadataBuilder();
         var source = symbols.AddDocument(symbols.GetOrAddDocumentName(document), default, default, default);
-        if (embed)
+        if (embedded != null)
             symbols.AddCustomDebugInformation(source, symbols.GetOrAddGuid(new Guid("0E8A571B-6926-466E-B4AD-8AB04611F5FE")),
-                symbols.GetOrAddBlob(new byte[] { 0, 0, 0, 0, 47, 47 }));
+                symbols.GetOrAddBlob(embedded));
         if (url != null)
         {
             var link = new { documents = new Dictionary<string, string> { [root + "*"] = url } };

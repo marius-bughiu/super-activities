@@ -113,9 +113,7 @@ internal static class Symbols
             var path = pdb.GetString(pdb.GetDocument(handle).Name).Replace('\\', '/');
             if (!embedded.IsNil)
             {
-                var blob = pdb.GetBlobReader(embedded);
-                if (blob.Length <= sizeof(int) || blob.ReadInt32() < 0)
-                    throw new InvalidDataException($"Invalid embedded source for {path} in {name}.");
+                VerifyEmbedded(pdb.GetBlobReader(embedded), path, name);
                 continue;
             }
 
@@ -125,6 +123,42 @@ internal static class Symbols
                 path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Source must be embedded for {path} in {name}.");
         }
+    }
+
+    private static void VerifyEmbedded(BlobReader blob, string path, string name)
+    {
+        var error = $"Invalid embedded source for {path} in {name}.";
+        if (blob.Length <= sizeof(int)) throw new InvalidDataException(error);
+        var remaining = blob.ReadInt32();
+        if (remaining < 0) throw new InvalidDataException(error);
+        if (remaining == 0) return; // A zero header indicates plain source bytes.
+
+        // The size in the header describes the uncompressed document. Keep memory usage
+        // independent of that size and read at most one byte beyond the expected end.
+        using var input = new EmbeddedInput(blob.ReadBytes(blob.RemainingBytes));
+        using var decoder = new DeflateStream(input, CompressionMode.Decompress);
+        Span<byte> chunk = stackalloc byte[4096];
+        while (remaining > 0)
+        {
+            int count = decoder.Read(chunk[..Math.Min(chunk.Length, remaining)]);
+            if (count == 0) throw new InvalidDataException(error);
+            remaining -= count;
+        }
+        if (decoder.ReadByte() != -1) throw new InvalidDataException(error);
+    }
+
+    // DeflateStream can treat input EOF as success even when the final block is incomplete.
+    // A complete stream signals its own end without asking for more compressed bytes.
+    private sealed class EmbeddedInput(byte[] bytes) : MemoryStream(bytes, writable: false)
+    {
+        public override int Read(byte[] buffer, int offset, int count) =>
+            RequireData(base.Read(buffer, offset, count), count);
+
+        public override int Read(Span<byte> buffer) => RequireData(base.Read(buffer), buffer.Length);
+
+        private static int RequireData(int read, int requested) => read == 0 && requested > 0
+            ? throw new InvalidDataException("Unexpected end of compressed embedded source.")
+            : read;
     }
 
     private static BlobHandle Information(MetadataReader reader, EntityHandle parent, Guid kind) =>
