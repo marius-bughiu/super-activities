@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- Automatic events and Track Event use per-run settings and operational disable switches.
+  SUPER_APPINSIGHTS_CONNECTION_STRING and APPLICATIONINSIGHTS_CONNECTION_STRING take
+  precedence over the existing Studio setting. Supply service principal secrets through
+  the job environment or the Credentials input on Super Initialize.
 - NuGet now restores M.Super.Extensions.Abstractions through M.Super.Extensions.
   Deploy all three assemblies together. The batch contract move preserves the event format.
 - Upgrade M.Super.Extensions first. Replace global registration with the per-workflow

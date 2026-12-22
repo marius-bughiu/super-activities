@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Per-environment configuration](docs/configuration.md) supports job variables, named
+  assets, workflow inputs and protected machine defaults. Operations can disable
+  all tracking or individual extension types without republishing.
+
 - [M.Super.Extensions.Abstractions](docs/extension-contracts.md) supplies workflow-neutral
   contracts for batch sinks and observers. Existing extension binaries can resolve the moved
   types through the runtime.

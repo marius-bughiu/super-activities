@@ -1,9 +1,29 @@
 # Connect a Robot to Application Insights
 
 Open the Application Insights resource in the Azure portal and copy **Connection string**
-from **Overview**. In Studio, paste it into **Project Settings → App Insights → Connection string**.
-Check both Debug and Runtime. Use separate resources if test data must stay out of production.
+from **Overview**. Supply it to the job as `SUPER_APPINSIGHTS_CONNECTION_STRING`.
+Super also reads `APPLICATIONINSIGHTS_CONNECTION_STRING` when the Super variable is absent.
+Use separate resources if test data must stay out of production.
 Keep argument capture off until you have reviewed the [capture rules](telemetry-capture.md).
+
+## Choose the destination per deployment
+
+The [configuration resolver](configuration.md) supplies settings for automatic events and
+standalone **Track Event** calls. Environment values take precedence over workflow inputs,
+the machine file and project defaults. The Robot log identifies each source without
+printing the setting's value. Check the log at Verbose level when a deployment uses an
+unexpected resource.
+
+- You can leave **Project Settings → App Insights → Connection string** blank and supply
+  the value at deployment. The existing Studio setting remains available as a routing
+  default for Debug and Runtime. It cannot authenticate an Entra-protected destination.
+- To use an asset, enter a reference such as `asset:Monitoring`. Supply the retrieved
+  text under `Monitoring` in the **Configuration** input of **Super Initialize**, or use
+  a host that provides the asset. Run the initializer first when using workflow inputs.
+  An unavailable asset follows the [attach failure policy](configuration.md).
+- To disable all Super monitoring, set `SUPER_DISABLED=true`. To stop only this extension,
+  add `Super.AppInsights.Activities.AppInsightsActivityExtension` to
+  `SUPER_DISABLED_EXTENSIONS`. Both switches apply even without an initializer.
 
 ## What changed since 1.0.1
 
@@ -78,7 +98,16 @@ Studio modes, using a distinct identity and destination for testing where possib
 | --- | --- | --- |
 | `ConnectionString` (default) | Local authentication is permitted | No identity. An Entra-only resource rejects these events. |
 | `ManagedIdentity` | Azure assigns an identity to the host, for example an Azure VM | Leave **Client ID** blank for the system-assigned identity or enter the user-assigned identity's client GUID. |
-| `ServicePrincipal` | Other hosts with access to Microsoft Entra | Set **Tenant ID** and **Client ID** to the directory and application GUIDs. Inject the client secret into the Robot process as `SUPER_APPINSIGHTS_CLIENT_SECRET` from your deployment secret store. |
+| `ServicePrincipal` | Other hosts with access to Microsoft Entra | Set **Tenant ID** and **Client ID** to the directory and application GUIDs. Inject `SUPER_APPINSIGHTS_CLIENT_SECRET` from your deployment secret store or supply a secure workflow credential. |
+
+For a workflow credential, use a variable populated by **Get Credential**. Map the
+`SecureString` to `Super.AppInsights.ClientSecret` in the **Credentials** input of
+**Super Initialize**. Alternatively, set `SUPER_APPINSIGHTS_CLIENT_SECRET` to a
+reference such as `asset:MonitorCredential` and map the secure value to
+`MonitorCredential`. The client reads a secret only for service principal authentication.
+It ignores plaintext credential defaults in Studio or the machine file. Each workflow
+uses its own service principal sender. The Azure credential needs the secret as text in
+process memory.
 
 Keep tokens and secrets out of project settings, connection strings, XAML, logs and packages.
 Isolate the Robot account and process from untrusted workflows, which can read its environment.
@@ -130,10 +159,12 @@ A Track Event step never generates a second automatic event for itself.
 - Otherwise, the activity reads this Robot's settings and respects **Allowed extension types**.
   It creates a standalone sender on demand and flushes **once per call** within the configured
   wait budget. A late Super Initialize affects subsequent events only.
-- Each loaded copy of the package shares one standalone sender in the Robot process. A change
+- Connection string and managed identity modes share one standalone sender per loaded
+  copy of the package. Service principal mode keeps a separate sender per workflow and
+  replaces it when a late initializer binds new configuration. A change
   in connection, authentication mode, client or tenant ID, storage choice or timeout replaces it.
   In-flight calls finish on their original sender. A workflow never uses another workflow's
-  redaction rules. Restart the Robot when rotating environment credentials.
+  redaction rules. Restart the Robot after changing machine environment variables.
 - Standalone sends wait behind an in-flight batch. Up to 512 events can wait in the queue.
   If the queue is full, the sender drops the new event and warns. A wait timeout leaves queued
   work eligible for delivery. Each workflow logs its first standalone delivery failure.
@@ -215,6 +246,8 @@ routing switch off. Super uses one destination per workflow.
 
 Review the [exporter decision and release checks](app-insights-exporter.md) before rollout.
 
+[Configuration tests](../tests/Super.AppInsights.Activities.Tests/ConfigurationTests.cs)
+cover environment precedence, credential isolation, asset failures and operational switches.
 [Registration tests](../tests/Super.AppInsights.Activities.Tests/RegistrationTests.cs) send to
 a local receiver using the original settings key. [Delivery tests](../tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs)
 check the SDK's selected destinations and capture events in memory. [Validation tests](../tests/Super.AppInsights.Activities.Tests/ConnectionTests.cs)

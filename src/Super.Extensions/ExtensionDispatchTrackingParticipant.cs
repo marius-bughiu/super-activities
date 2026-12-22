@@ -36,9 +36,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments,
         ExtensionRegistry? supplied = null, IActivitiesSettingsReader? settings = null)
-        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings)), supplied: supplied)
+        : this(root, captureArguments, new ExtensionFailureTracker(settings is RunConfiguration { Disabled: true }
+            ? ExtensionFailureTracker.DefaultThreshold : SuperExtensionsSettings.ReadFailureThreshold(settings)), supplied: supplied)
     {
-        HostSettings = settings;
+        HostSettings = settings is RunConfiguration configuration ? configuration.Project : settings;
         _settings = settings;
     }
 
@@ -50,9 +51,45 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         lock (_gate) return _run ??= new RunContext(instanceId, JobInformation.Empty);
     }
 
+    internal static ExtensionDispatchTrackingParticipant ForHost(Activity root, bool captureArguments,
+        ExtensionRegistry registry, IActivitiesSettingsReader? projectSettings)
+    {
+        // A host may never run Super Initialize. Apply process and machine controls before
+        // the first callback, independently for each invocation of a reused definition.
+        var state = new RunConfigurationState { HostOnly = true };
+        var settings = state.Current = new RunConfiguration(projectSettings, state: state);
+        var selected = settings.Disabled ? ExtensionRegistry.ForHost([]) :
+            settings.HasExclusions ? ExtensionRegistry.ForHost(registry.Where(e =>
+                !settings.IsDisabled(ExtensionDiscovery.ImplementationType(e)))) : registry;
+        var dispatcher = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings)
+            { HostConfiguration = state };
+        // Even AppliesTo and lifecycle callbacks must wait for a valid capture policy.
+        // Keep the host instances so an initializer can correct a missing binding.
+        if (!settings.Disabled && !settings.Failed) _ = dispatcher.Policy;
+        if (settings.Failed) dispatcher.Suspend();
+        return dispatcher;
+    }
+
     internal IActivitiesSettingsReader? HostSettings { get; }
+    internal RunConfigurationState? HostConfiguration { get; private init; }
+    internal RunConfiguration? Configuration => _settings as RunConfiguration;
     internal ExtensionRegistry Extensions { get; private set; } = SuperExtensions.Defaults;
     internal bool Initialized { get; private set; }
+
+    internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
+    {
+        settings.EnsureValid();
+        _runtime = settings.Runtime;
+        _settings = settings;
+        Policy = policy;
+        Failures.Threshold = threshold;
+        _matches = null;
+        _suspended = false;
+    }
+
+    private bool Skip(IActivityExtension extension) =>
+        Failures.IsDisabled(extension) || Configuration is { } config &&
+        (config.Failed || config.HasExclusions && config.IsDisabled(ExtensionDiscovery.ImplementationType(extension)));
 
     internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
         IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default)
@@ -68,6 +105,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         Subscribe(extensions);
         Extensions = extensions;
         _matches = null; // Earlier host records may have used a different registry and settings.
+        _suspended = false;
         Initialized = true;
     }
 
@@ -112,33 +150,51 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private CapturePolicy CreateDefaultPolicy()
     {
-        var created = CapturePolicy.Create(HostSettings, CapturePolicy.SelfHostedProjectDirectory());
+        var created = CapturePolicy.Create(_settings, CapturePolicy.SelfHostedProjectDirectory());
         return Interlocked.CompareExchange(ref _policy, created, null) ?? created;
     }
 
     private volatile bool _stopped;
+    private volatile bool _suspended;
+
+    // Pause existing host listeners after a failed configuration. An explicit retry
+    // can still bind the same provider. Never replay data from the failed interval.
+    internal void Suspend()
+    {
+        _suspended = true;
+        _early = null;
+    }
 
     /// <summary>
     /// Makes the participant ignore every record from now on. Used when the attach fails after the
     /// participant may already sit in a tracking provider, so a failed attach delivers nothing.
     /// </summary>
-    internal void Stop() => _stopped = true;
+    internal void Stop()
+    {
+        _stopped = true;
+        _early = null;
+    }
 
     protected override void Track(TrackingRecord record, TimeSpan timeout)
         => TrackSafely(record, record.EventTime);
 
     private void TrackSafely(object record, DateTime time)
     {
-        if (_stopped)
-        {
-            return;
-        }
-
         using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
+            // A paused dispatcher still owns its extensions. Let the persistence
+            // participant release them only after a successful unload or commit.
             if (record is WorkflowInstanceRecord instance && _persistence != null)
                 _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
+            if (_stopped || _suspended || Configuration?.Failed == true)
+            {
+                // Disposal runs extension code and needs the same containment as callbacks.
+                if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
+                    WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
+                    Dispose();
+                return;
+            }
             if (!Ready && record is TrackingRecord early)
             {
                 Buffer(early);
@@ -191,7 +247,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             var candidate = candidates[i];
             var ext = candidate.Extension;
-            if (Failures.IsDisabled(ext))
+            if (Skip(ext))
             {
                 continue;
             }
@@ -210,7 +266,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                         revised[i] = candidate with { Match = applies };
                         excluded |= !applies;
                     }
-                    if (!applies) continue;
+                    if (!applies || Configuration?.Failed == true) continue;
                 }
 
                 policy ??= Policy;
@@ -262,7 +318,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     /// </summary>
     private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy)
     {
-        if (!_captureArguments)
+        if (!_captureArguments || IsInitializationInput(activity))
         {
             return EmptyArguments;
         }
@@ -301,7 +357,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         return _byId;
     }
 
-    private void BuildMap(Activity activity, Dictionary<string, Activity> map, HashSet<Activity> visited)
+    // An input expression is itself a tracked activity. It can expose both its
+    // operands and its Result even though Super Initialize excludes its inputs.
+    private HashSet<Activity>? _initializationInputs;
+
+    private bool IsInitializationInput(Activity activity) =>
+        activity is SuperInitialize || _initializationInputs?.Contains(activity) == true;
+
+    private void BuildMap(Activity activity, Dictionary<string, Activity> map, HashSet<Activity> visited,
+        bool initializationInput = false)
     {
         if (activity is null || !visited.Add(activity))
         {
@@ -311,6 +375,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = activity;
+            if (initializationInput)
+                (_initializationInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
         }
 
         List<Activity> children;
@@ -328,7 +394,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         foreach (var child in children)
         {
-            BuildMap(child, map, visited);
+            BuildMap(child, map, visited, initializationInput || activity is SuperInitialize);
         }
     }
 }

@@ -30,6 +30,12 @@ Honor cancellation and handle duplicates when retries are enabled. Format and
 redact all dimensions before submission. See the [queue and shutdown guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sink-delivery.md)
 and [complete sample](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.ContractSample).
 
+## Read settings
+
+Implement [configuration and asset providers](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md)
+for a host or accept an `IConfigurationResolver` from the runtime. These interfaces
+use the same experimental diagnostic as observers.
+
 ## Observe a workflow
 
 Opt into `SUPEREXP001` only around code that uses the experimental observer,

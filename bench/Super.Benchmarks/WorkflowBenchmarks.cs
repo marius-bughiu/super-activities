@@ -28,6 +28,14 @@ public class WorkflowBenchmarks
     [GlobalSetup]
     public void Setup()
     {
+        // Validate delivery against known defaults in this benchmark process.
+        MachineConfiguration.Source = MachineConfiguration.EmptySource;
+        Environment.SetEnvironmentVariable("SUPER_DISABLED", null);
+        Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", null);
+        foreach (var field in typeof(SuperExtensionsSettingKeys).GetFields())
+            if (field.IsLiteral && field.GetRawConstantValue() is string key)
+                Environment.SetEnvironmentVariable(RunConfiguration.Variable(key), null);
+
         var root = new Sequence();
         for (int i = 0; i < Steps; i++)
             root.Activities.Add(new Step { DisplayName = nameof(Step), Input = "sample" });

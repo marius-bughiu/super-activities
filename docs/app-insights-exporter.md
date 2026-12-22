@@ -5,8 +5,9 @@
 Use the Azure Monitor OpenTelemetry **log exporter** directly for
 [the classic SDK migration](https://github.com/marius-bughiu/super-activities/issues/103).
 Microsoft [retires the classic .NET 2.x SDK on 2027-03-31](https://learn.microsoft.com/en-us/azure/azure-monitor/app/telemetry-channels).
-Preserve the existing event schema and give each workflow its own sender. A Robot operator can
-keep local authentication, use a managed identity or inject a service principal secret.
+Preserve the existing event schema and give each registered workflow extension its own sender.
+A Robot operator can keep local authentication, use a managed identity or supply a service
+principal secret through the [run configuration](configuration.md).
 See the [migration guide](app-insights-connection.md).
 
 ## Alternatives
@@ -62,6 +63,12 @@ results are independent of Studio, production Robot executors and Azure.
 
 ## Delivery contract
 
+- Read the job's configuration before creating an exporter. A disabled extension cannot
+  send explicit events by falling through to standalone mode. For service principals,
+  resolve the credential only after validating the destination, tenant and client.
+  Keep standalone service principal senders within one workflow binding so equal client IDs
+  cannot cause separate jobs to share a secret. Other standalone calls can reuse a matching
+  sender in the same loaded package.
 - Set the sampling ratio to 1.0, clear the rate limit and disable trace-based log filtering.
   Keep the legacy event format. An unsampled parent trace must still yield its completion event.
 - The [OpenTelemetry batch worker](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.18.0/src/OpenTelemetry/Internal/BatchExportThreadWorker.cs)
@@ -92,7 +99,9 @@ Complete these checks before publishing the migration. Record the results in
    for 1.0.1 and the new package, grouping each run by its own workflow ID. Check the same
    activity names, states, counts and explicit Track Event dimensions.
 3. With local authentication disabled, confirm rows from both a managed identity and a service
-   principal. Check one warning for a rejected connection-string batch and no rows for it.
+   principal. Test a service principal with a job environment secret and again with a credential
+   supplied by the workflow. Verify the source in Verbose logs and check that no values appear.
+   Check one warning for a rejected connection-string batch and no rows for it.
    Repeat the outage and recovery check on a persistent test profile. Remove the test backlog.
 4. Inspect the packed dependency graph and test a clean upgrade using matched packages.
    Publish Abstractions first, then the new major Extensions, then App Insights. Verify the

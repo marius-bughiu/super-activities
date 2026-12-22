@@ -2,14 +2,14 @@ using System.Activities;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using Super.Extensions;
-using UiPath.Robot.Activities.Api;
+using UiPath.Activities.Api.Base;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Sends an explicit business event through the workflow's App Insights extension or, when
-/// absent, a shared sender configured from this Robot's project settings. Automatic argument
+/// absent, a standalone sender configured from the workflow's effective settings. Automatic argument
 /// capture and activity rules do not control these properties. <see cref="ValueRedaction"/>
 /// filters recognized sensitive names and types. Keep sensitive data out of names and free text.
 /// </summary>
@@ -55,61 +55,72 @@ public sealed class TrackEvent : CodeActivity
             metadata.AddArgument(row);
         }
         metadata.AddDefaultExtensionProvider(static () => new RunWarnings());
+        SuperExtensions.RegisterConfiguration(metadata);
     }
 
-    /// <summary>Sends the event using the registered extension or this Robot's project settings.</summary>
+    /// <summary>Sends the event using the registered extension or the current run's settings.</summary>
     protected override void Execute(CodeActivityContext context)
     {
-        var name = context.GetValue(EventName);
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            SuperExtensions.Log(context, AppInsightsActivityExtension.EmptyNameError, TraceEventType.Error);
-            return;
-        }
-
         var warnings = context.GetExtension<RunWarnings>();
-        var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
-        if (extension != null)
-        {
-            if (extension.InactiveReason is { } reason)
-                warnings.Skip(context, reason);
-            else
-                extension.TrackFromActivity(name, Dimensions(context, ValueRedaction.ForRun(context), extension.Dimensions));
-            return;
-        }
-
         try
         {
-            var runtime = context.GetExtension<IExecutorRuntime>();
-            var reader = runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true ? runtime.Settings : null;
+            // Disabled discovery must never fall through to a standalone sender.
+            if (SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)) return;
+
+            var name = context.GetValue(EventName);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                SuperExtensions.Log(context, AppInsightsActivityExtension.EmptyNameError, TraceEventType.Error);
+                return;
+            }
+
+            var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
+            if (extension != null)
+            {
+                if (extension.InactiveReason is { } reason)
+                    warnings.Skip(context, reason);
+                else
+                {
+                    var rules = ValueRedaction.ForRun(context);
+                    if (!SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context))
+                        extension.TrackFromActivity(name, Dimensions(context, rules, extension.Dimensions));
+                }
+                return;
+            }
+
+            var reader = SuperExtensions.SettingsForRun(context);
             if (!SuperExtensions.IsExtensionAllowed<AppInsightsActivityExtension>(reader))
             {
                 warnings.Skip(context, "App Insights is excluded by Allowed extension types.");
                 return;
             }
 
-            var settings = reader == null ? new AppInsightsSettings() : AppInsightsSettings.FromProjectSettings(reader);
+            var settings = AppInsightsSettings.FromProjectSettings(reader);
             if (!settings.Enabled || string.IsNullOrWhiteSpace(settings.InstrumentationKey))
             {
                 warnings.Skip(context, settings.Enabled ? AppInsightsActivityExtension.Dormant : AppInsightsActivityExtension.Disabled);
                 return;
             }
 
-            using var lease = StandaloneSender.Shared.Acquire(settings, (message, level) =>
-                warnings.Configuration(context, message, level));
+            // Some project redaction settings fall back to defaults on a read error.
+            // An unresolved asset or denied policy must still prevent delivery.
+            var redaction = ValueRedaction.FromSettings(reader);
+            if (SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)) return;
+            using var lease = warnings.SenderFor(settings, reader).Acquire(settings, (message, level) =>
+                warnings.Configuration(context, message, level), reader);
             if (lease == null)
             {
                 warnings.Skip(context, AppInsightsActivityExtension.Dormant);
                 return;
             }
             // Without a dispatcher there is no root completion callback.
-            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, ValueRedaction.FromSettings(reader),
+            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, redaction,
                 new AppInsightsDimensions(settings.UseVersionedDimensions)));
             if (failure != null) warnings.Delivery(context, failure);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
         {
-            warnings.Skip(context, "Check the Robot's App Insights project settings.");
+            warnings.Skip(context, "Check the Robot's App Insights configuration.");
         }
     }
 
@@ -122,11 +133,33 @@ public sealed class TrackEvent : CodeActivity
     }
 
     // WF supplies a fresh instance per workflow, shared by every Track Event in that workflow.
-    internal sealed class RunWarnings
+    internal sealed class RunWarnings : IDisposable
     {
         private int _skipped;
         private int _configuration;
         private int _delivery;
+        private StandaloneSender? _principal;
+        private IActivitiesSettingsReader? _owner;
+
+        // Two workflows can reference the same application ID and obtain different secrets.
+        // Never allow one workflow to use a cached credential from the other.
+        internal StandaloneSender SenderFor(AppInsightsSettings settings, IActivitiesSettingsReader? reader)
+        {
+            if (!string.Equals(settings.Authentication?.Trim(), "ServicePrincipal", StringComparison.OrdinalIgnoreCase))
+                return StandaloneSender.Shared;
+            // A late Super Initialize can bind new workflow inputs and a fresh resolver.
+            if (ReferenceEquals(_owner, reader) && _principal != null) return _principal;
+            _principal?.Retire();
+            _owner = reader;
+            return _principal = new StandaloneSender();
+        }
+
+        public void Dispose()
+        {
+            _principal?.Retire();
+            _principal = null;
+            _owner = null;
+        }
 
         internal bool FirstSkip() => Interlocked.Exchange(ref _skipped, 1) == 0;
 

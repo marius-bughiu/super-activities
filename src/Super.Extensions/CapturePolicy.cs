@@ -12,6 +12,7 @@ namespace Super.Extensions;
 /// Which captured argument values a run hands to extensions. Applied by the dispatcher before any extension sees
 /// a value:
 /// <list type="bullet">
+/// <item>All inputs on <see cref="SuperInitialize"/> are excluded, including settings, named assets and credentials.</item>
 /// <item>An activity whose display name matches one of the project's <c>excludedLoggedData</c> patterns
 /// (<c>project.json</c>, <c>runtimeOptions</c>; UiPath's defaults <c>Private:*</c> and <c>*password*</c> when it
 /// can't be read), or whose <c>Private</c> property is true, has no argument values at all.</item>

@@ -13,11 +13,18 @@ for a specific milestone, such as an order submission. Both appear in
    for the designer dependency. Install **M.Super.AppInsights.Activities** as a
    direct project dependency. It includes **M.Super.Extensions**.
 2. In the Azure portal, copy the resource's connection string from **Overview**.
-   In Studio, set **Project Settings → App Insights → Connection string** for
-   both Debug and Runtime. Leave **Capture arguments** off for your first run.
+   Supply it as `SUPER_APPINSIGHTS_CONNECTION_STRING` or
+   `APPLICATIONINSIGHTS_CONNECTION_STRING` in the job environment. Both override
+   the **Project Settings → App Insights → Connection string** default for Debug
+   and Runtime. Leave **Capture arguments** off for your first run.
 3. Place **Super Initialize** first in every XAML entry point, including test
    cases. Run the workflow and check the Robot's `extension inventory` for
    `Super.AppInsights.Activities.AppInsightsActivityExtension`.
+
+Use the [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md)
+to supply asset references, isolate credentials and disable monitoring per deployment.
+Both automatic events and standalone Track Event calls honor `SUPER_DISABLED` and
+`SUPER_DISABLED_EXTENSIONS`.
 
 With the default event name and dimensions, run this query to see recent
 completions. `DurationMs` includes waits and is absent without a valid matching

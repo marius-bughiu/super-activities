@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.Tracking;
 using System.ComponentModel;
 using System.Reflection;
 using Super.TestFixtures;
@@ -280,6 +281,42 @@ public sealed class FailureIsolationTests : IDisposable
         // The map is built once, so the failure is logged once rather than on every record.
         Assert.Contains("'Broken'", Assert.Single(_warnings));
         Assert.Equal(1, participant.Failures.DispatcherFailures);
+    }
+
+    [Fact]
+    public void TerminalRecordContainsDisposalFailureAfterConfigurationFails()
+    {
+        var owned = new ThrowOnRelease();
+        var registry = new ExtensionRegistry.Builder([]);
+        registry.AddOwned(owned);
+        var settings = new RunConfiguration(new DictionarySettingsReader(new() { ["Super.Test"] = "asset:Missing" }));
+        var id = Guid.NewGuid();
+        var participant = Participant(Workflow(1));
+        participant.Initialize(registry.Seal(), id, JobInformation.Empty, null, settings);
+        Assert.Throws<ConfigurationFailure>(() => settings.TryGetValue("Super.Test", out string _));
+
+        // Call Track directly so a regression reports the escaping exception
+        // without leaving a CoreWF tracking flush waiting forever.
+        var track = participant.GetType().GetMethod("Track", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .CreateDelegate<Action<TrackingRecord, TimeSpan>>(participant);
+        var completed = new WorkflowInstanceRecord(id, 1, "test", WorkflowInstanceStates.Completed);
+        track(completed, TimeSpan.FromSeconds(1));
+        track(completed, TimeSpan.FromSeconds(1));
+        Assert.Equal(1, owned.Disposals);
+        Assert.Equal(1, participant.Failures.DispatcherFailures);
+        Assert.Contains(nameof(OutOfMemoryException), Assert.Single(_warnings));
+    }
+
+    private sealed class ThrowOnRelease : IActivityExtension, IDisposable
+    {
+        public string Name => "Throw on release";
+        public bool AppliesTo(Activity activity) => false;
+        public int Disposals { get; private set; }
+        public void Dispose()
+        {
+            Disposals++;
+            throw new OutOfMemoryException("simulated");
+        }
     }
 
     [Fact]

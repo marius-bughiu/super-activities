@@ -382,3 +382,17 @@ virtual Super.Extensions.WorkflowEvent.EqualityContract.get -> System.Type!
 virtual Super.Extensions.WorkflowEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
 virtual Super.Extensions.WorkflowEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
 [SUPEREXP001]static Super.Extensions.SuperExtensions.Adapt(Super.Extensions.IActivityObserver! observer) -> Super.Extensions.IActivityExtension!
+Super.Extensions.SuperAttachState.Disabled = 2 -> Super.Extensions.SuperAttachState
+Super.Extensions.SuperInitialize.Configuration.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Extensions.SuperInitialize.Configuration.set -> void
+Super.Extensions.SuperInitialize.Credentials.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>?
+Super.Extensions.SuperInitialize.Credentials.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.Configuration.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.Configuration.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.Credentials.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.Credentials.set -> void
+[SUPEREXP001]static Super.Extensions.SuperExtensions.ConfigurationForRun(System.Activities.ActivityContext! context) -> Super.Extensions.IConfigurationResolver!
+[SUPEREXP001]static Super.Extensions.SuperExtensions.CurrentConfiguration.get -> Super.Extensions.IConfigurationResolver?
+static Super.Extensions.SuperExtensions.IsDisabled<T>(System.Activities.ActivityContext! context) -> bool
+static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.CodeActivityMetadata metadata) -> void
+static Super.Extensions.SuperExtensions.SettingsForRun(System.Activities.ActivityContext! context) -> UiPath.Activities.Api.Base.IActivitiesSettingsReader!

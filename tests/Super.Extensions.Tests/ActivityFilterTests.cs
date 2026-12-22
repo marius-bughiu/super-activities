@@ -49,7 +49,7 @@ public sealed class ActivityFilterTests
         var filter = new StaticFilter("root", activity =>
         {
             if (activity != root) return false;
-            bool bound = ReferenceEquals(SuperExtensions.CurrentSettings, job.Settings);
+            bool bound = ReferenceEquals((SuperExtensions.CurrentSettings as RunConfiguration)?.Project, job.Settings);
             checks.Add(bound);
             return bound;
         }, context => calls.Add(context.State));

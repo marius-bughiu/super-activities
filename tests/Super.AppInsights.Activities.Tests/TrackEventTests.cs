@@ -160,8 +160,8 @@ public sealed class TrackEventTests
             [AppInsightsSettingKeys.InstrumentationKey] = "invalid",
         }));
         InvokeEvent(runtime);
-        var warning = Assert.Single(((TestRobot)runtime).Log);
-        Assert.Equal(TraceEventType.Warning, warning.EventType);
+        var warning = Assert.Single(((TestRobot)runtime).Log, line => line.EventType == TraceEventType.Warning);
+        Assert.DoesNotContain(((TestRobot)runtime).Log, line => line.EventType == TraceEventType.Error);
         Assert.Contains("Allowed extension types", warning.Message);
     }
 

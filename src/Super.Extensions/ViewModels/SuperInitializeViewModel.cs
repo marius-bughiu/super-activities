@@ -1,5 +1,6 @@
 using System.Activities.DesignViewModels;
 using System.Activities.ViewModels;
+using System.Security;
 
 namespace Super.Extensions.ViewModels;
 
@@ -24,10 +25,14 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
     public DesignInArgument<string> TenantName { get; set; } = new();
     /// <inheritdoc cref="SuperInitialize.OrganizationId"/>
     public DesignInArgument<string> OrganizationId { get; set; } = new();
+    /// <inheritdoc cref="SuperInitialize.Configuration"/>
+    public DesignInArgument<Dictionary<string, string>> Configuration { get; set; } = new();
+    /// <inheritdoc cref="SuperInitialize.Credentials"/>
+    public DesignInArgument<Dictionary<string, SecureString>> Credentials { get; set; } = new();
     /// <inheritdoc cref="SuperInitialize.AdditionalEvents"/>
     public DesignProperty<WorkflowEvents> AdditionalEvents { get; set; } = new();
 
-    /// <summary>Configures the placement note, label editors and additional event choices.</summary>
+    /// <summary>Configures the placement note, optional inputs and additional event choices.</summary>
     protected override void InitializeModel()
     {
         base.InitializeModel();
@@ -51,6 +56,10 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
         TenantName.Tooltip = SuperInitialize.TenantNameDescription;
         OrganizationId.DisplayName = "Organization ID";
         OrganizationId.Tooltip = SuperInitialize.OrganizationIdDescription;
+        Configuration.DisplayName = "Configuration";
+        Configuration.Tooltip = SuperInitialize.ConfigurationDescription;
+        Credentials.DisplayName = "Credentials";
+        Credentials.Tooltip = SuperInitialize.CredentialsDescription;
 
         AdditionalEvents.DisplayName = "Additional events";
         AdditionalEvents.Tooltip = SuperInitialize.AdditionalEventsDescription;

@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- Super Initialize accepts Configuration and Credentials. Environment and asset bindings
+  override defaults. Use SUPER_DISABLED or SUPER_DISABLED_EXTENSIONS to suspend tracking.
 - Install M.Super.Extensions.Abstractions with this runtime. NuGet restores it automatically.
   Existing IActivityExtension plugins continue to work. New observers can opt into SUPEREXP001.
   ISink, SinkEvent, SuperExtensionAttribute, ActivityState and RunOutcome keep their namespace

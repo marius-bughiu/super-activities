@@ -37,8 +37,16 @@ internal readonly ref struct RuntimeScope
     {
         if (Host is not { } runtime) return static (_, _) => { };
         var host = new WeakReference<IExecutorRuntime>(runtime);
+        var configuration = Settings is RunConfiguration resolver ? new WeakReference<RunConfiguration>(resolver) : null;
         return (message, level) =>
         {
+            if (configuration != null)
+            {
+                // A background worker may outlive its binding. Never log without
+                // the rules that protected its original settings.
+                if (!configuration.TryGetTarget(out var current)) return;
+                message = current.Scrub(message);
+            }
             if (host.TryGetTarget(out var target)) LogTo(target, message, level);
         };
     }
@@ -47,6 +55,8 @@ internal readonly ref struct RuntimeScope
     {
         try
         {
+            if (Settings is RunConfiguration resolver && ReferenceEquals(runtime, Host))
+                message = resolver.Scrub(message);
             runtime?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
         }
         catch

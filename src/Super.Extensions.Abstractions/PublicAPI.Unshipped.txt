@@ -110,3 +110,20 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]static Super.Extensions.ActivityObservation.operator ==(Super.Extensions.ActivityObservation? left, Super.Extensions.ActivityObservation? right) -> bool
 [SUPEREXP001]static Super.Extensions.RunObservation.operator !=(Super.Extensions.RunObservation? left, Super.Extensions.RunObservation? right) -> bool
 [SUPEREXP001]static Super.Extensions.RunObservation.operator ==(Super.Extensions.RunObservation? left, Super.Extensions.RunObservation? right) -> bool
+[SUPEREXP001]Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Asset = 2 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Environment = 0 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Machine = 3 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Project = 4 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Workflow = 1 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationValue
+[SUPEREXP001]Super.Extensions.ConfigurationValue.ConfigurationValue(string! value, Super.Extensions.ConfigurationSource source) -> void
+[SUPEREXP001]Super.Extensions.ConfigurationValue.GetValue() -> string!
+[SUPEREXP001]Super.Extensions.ConfigurationValue.Source.get -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.IConfigurationAssetProvider
+[SUPEREXP001]Super.Extensions.IConfigurationAssetProvider.GetValue(string! name) -> string?
+[SUPEREXP001]Super.Extensions.IConfigurationPolicy
+[SUPEREXP001]Super.Extensions.IConfigurationPolicy.Allows(string! key, Super.Extensions.ConfigurationValue! value) -> bool
+[SUPEREXP001]Super.Extensions.IConfigurationResolver
+[SUPEREXP001]Super.Extensions.IConfigurationResolver.Resolve(string! key, bool secret = false, string? environmentVariable = null) -> Super.Extensions.ConfigurationValue?
+[SUPEREXP001]override Super.Extensions.ConfigurationValue.ToString() -> string!

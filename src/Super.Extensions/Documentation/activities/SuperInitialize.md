@@ -19,6 +19,24 @@ All selected extensions can see supplied labels. Leave **Additional events**
 at `None` for ordinary activity monitoring. Extensions that observe workflow
 events require the relevant categories as literal selections.
 
+## Supply settings from the workflow
+
+Leave both dictionaries unset when the deployment supplies all settings. For
+values the workflow already has, bind a dictionary variable to the corresponding
+input. Use the full setting key for a direct value. To resolve a reference such as
+`asset:Reporting`, use the asset name `Reporting` as the dictionary key.
+
+- **Configuration** accepts text. For example, use the key
+  `Super.AppInsights.EventName` to supply a non-secret event name.
+- **Credentials** accepts `SecureString` values such as the password output of
+  Get Credential. Keep credentials out of literal expressions, labels, project
+  settings and log messages.
+
+Use deployment variables when inserting a credential lookup before initialization
+would violate **SUPER-001**. A process environment variable for the same key takes
+precedence. Super excludes the initializer's inputs and their expressions from
+argument capture. Review how the workflow handles those values in other steps.
+
 ## Minimal XAML
 
 ```xml

@@ -26,9 +26,16 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.InstrumentationKey,
             Label = "Connection string",
-            Description = "Copy the connection string from the resource Overview in the Azure portal. A bare instrumentation key uses the legacy global endpoint.",
+            Description = "Use an asset:Name reference or the connection string from the Azure resource Overview. Leave blank for a deployment override. A bare key uses the legacy global endpoint.",
             DefaultValue = string.Empty,
-            Validate = value => string.IsNullOrWhiteSpace(value) ? string.Empty : AppInsightsConnection.Parse(value).Error ?? string.Empty,
+            Validate = value =>
+            {
+                if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+                var text = value.Trim();
+                if (text.StartsWith("asset:", StringComparison.OrdinalIgnoreCase))
+                    return text.Length == "asset:".Length ? "Enter a nonempty asset name." : string.Empty;
+                return AppInsightsConnection.Parse(value).Error ?? string.Empty;
+            },
         });
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
@@ -43,7 +50,7 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.TenantId,
             Label = "Tenant ID",
-            Description = "Directory tenant GUID for ServicePrincipal. Supply the secret through SUPER_APPINSIGHTS_CLIENT_SECRET on the Robot.",
+            Description = "Directory tenant GUID for ServicePrincipal. Supply the secret through SUPER_APPINSIGHTS_CLIENT_SECRET or the Credentials input on Super Initialize.",
             DefaultValue = string.Empty,
         });
 

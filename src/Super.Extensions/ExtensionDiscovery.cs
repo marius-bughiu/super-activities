@@ -85,9 +85,11 @@ internal static class ExtensionDiscovery
         >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '-' or '_';
 
     internal static ExtensionRegistry Discover(IEnumerable<Assembly> assemblies, IReadOnlySet<string>? allowed = null,
-        IReadOnlyList<IActivityExtension>? supplied = null)
+        IReadOnlyList<IActivityExtension>? supplied = null, RunConfiguration? configuration = null)
     {
-        var registry = new ExtensionRegistry.Builder(supplied ?? SuperExtensions.Defaults);
+        var existing = supplied ?? SuperExtensions.Defaults;
+        var registry = new ExtensionRegistry.Builder(configuration?.HasExclusions == true
+            ? existing.Where(e => !configuration.IsDisabled(ImplementationType(e))) : existing);
         if (allowed is { Count: 0 }) return registry.Seal();
         var seen = new HashSet<Type>();
         foreach (var assembly in assemblies)
@@ -110,7 +112,7 @@ internal static class ExtensionDiscovery
 
             foreach (var type in types)
             {
-                if (type.Assembly != assembly || !seen.Add(type) ||
+                if (type.Assembly != assembly || !seen.Add(type) || configuration?.IsDisabled(type) == true ||
                     (allowed != null && !allowed.Contains(type.FullName!)) || registry.Contains(type)) continue;
                 try
                 {

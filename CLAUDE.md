@@ -154,6 +154,14 @@ done
 python3 tools/coverage/check.py "$results"
 ```
 
+## Per-run configuration
+
+Use [the shared resolver](docs/configuration.md) for all settings. Keep secrets out of
+project defaults and diagnostics. Pass credentials with the Credentials input or a
+job binding. New sink activities must honor the disable switches on standalone and
+registered paths. Test named asset failure under both attach policies, isolated
+settings on concurrent jobs, synthetic endpoints and the absence of values in logs.
+
 ## Cross-package dependency (important)
 
 The extension registration change is breaking. Publish **M.Super.Extensions.Abstractions**

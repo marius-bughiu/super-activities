@@ -226,6 +226,9 @@ internal sealed class ExtensionFailureTracker
             message = "(message unavailable)";
         }
 
+        // Check the whole message before a length limit can split a credential.
+        if (RuntimeScope.Settings is RunConfiguration configuration)
+            message = configuration.Scrub(message);
         if (message.Length > MaxMessageLength)
         {
             message = message[..MaxMessageLength] + "...";
