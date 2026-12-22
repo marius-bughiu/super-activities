@@ -5,8 +5,9 @@ set -euo pipefail
 workflow=.github/workflows/release.yml
 # Job order in YAML has no effect. Every other job must wait for the sole entry point.
 yq -e '
-  ([.jobs[] | select((.needs | length) == 0)] | length) == 1 and
+  ([.jobs[] | select((.needs // [] | length) == 0)] | length) == 1 and
   (.jobs.resolve.needs == null) and
+  (.jobs.resolve.if == null) and
   (.jobs.resolve.steps[0].id == "resolve") and
   (.jobs.resolve.steps[0].if == null)
 ' "$workflow" >/dev/null || { echo "Tag validation must run first, before checkout." >&2; exit 1; }
