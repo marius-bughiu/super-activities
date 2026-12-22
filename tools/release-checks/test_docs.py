@@ -15,6 +15,26 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_retry_page_uses_literal_argument_defaults(self):
+        project = ROOT / "src/Super.Activities"
+        tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
+        assembly = project / "bin/Release/net6.0/Super.Activities.dll"
+        with tempfile.TemporaryDirectory() as temp:
+            result = subprocess.run(["dotnet", tool, assembly, "M.Super.Activities",
+                                     project / "Documentation", temp], text=True, capture_output=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            page = (Path(temp) / "activities/RetryWithBackoff.md").read_text(encoding="utf-8")
+            for row in [
+                "`Body` | `ActivityAction` | Yes | `unset` |",
+                "`MaxAttempts` | `InArgument<Int32>` | No | `3` |",
+                "`InitialDelay` | `InArgument<TimeSpan>` | No | `00:00:01` |",
+                "`MaxDelay` | `InArgument<TimeSpan>` | No | `00:00:30` |",
+                "`Deadline` | `InArgument<TimeSpan>` | No | `00:00:00` |",
+                "`StopOnBusinessException` | `InArgument<Boolean>` | No | `True` |",
+                "`ContinueOnError` | `InArgument<Boolean>` | No | `False` |",
+            ]:
+                self.assertIn(row, page)
+
     def test_examples_are_validated_as_steps_with_required_inputs(self):
         project = ROOT / "src/Super.AppInsights.Activities"
         tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
@@ -50,7 +70,7 @@ class PackageDocsTests(unittest.TestCase):
     def verify(self, *, extra_file=None, dependency=""):
         project = self.src / self.assembly
         (project / "Resources").mkdir(parents=True, exist_ok=True)
-        empty = self.assembly == "Super.Activities"
+        empty = self.assembly == "Super.Empty"
         activities = [] if empty else [{"FullName": "Demo.Probe"}]
         (project / "Resources/ActivitiesMetadata.json").write_text(json.dumps({"Activities": activities}))
         if not empty:
@@ -74,7 +94,7 @@ class PackageDocsTests(unittest.TestCase):
         self.verify()
 
     def test_empty_package_still_needs_overview_and_settings(self):
-        self.assembly = "Super.Activities"
+        self.assembly = "Super.Empty"
         self.pages = {"overview.md": "# Standalone", "settings.md": "No settings."}
         self.verify()
         with self.assertRaisesRegex(ValueError, "OldSample"):

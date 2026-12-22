@@ -21,11 +21,14 @@ Use synthetic examples. Exclude credentials, connection strings and instructions
    [PackageDocs](../tools/PackageDocs/ActivityCatalog.cs) checks the embedded metadata against
    the compiled assembly, initializes the registered view model and adds property names,
    types, required flags and defaults. Display-only widgets do not bind to activity properties.
+   For input argument defaults, use literals of type `int`, `TimeSpan` or `bool`, as in
+   [Retry With Backoff](../src/Super.Activities/RetryWithBackoff.cs). The generator prints
+   durations in the invariant `c` format and rejects expressions that need evaluation.
 4. Keep public settings keys and [Studio registration](../src/Super.AppInsights.Activities/AppInsightsDesignRegistration.cs)
    in sync. [The collector](../tools/PackageDocs/SettingsCatalog.cs) supplies a settings service to
    the public design entry point. Its `settings.md` uses each editor's label, type, default,
    key and description. Only empty or public defaults belong here. The standalone package
-   currently has no settings or activities.
+   has no project settings.
 5. Keep [telemetry-schema.md](../src/Super.AppInsights.Activities/Documentation/telemetry-schema.md)
    and [troubleshooting.md](../src/Super.AppInsights.Activities/Documentation/troubleshooting.md)
    aligned with the exporter. [The event tests](../tests/Super.AppInsights.Activities.Tests/TelemetryConventionTests.cs)
@@ -53,10 +56,10 @@ its dependencies are added to the Robot's package graph.
 2. Reload the project. Compare the package IDs and versions in `.local/docs/manifest.json`
    to the installed versions. Under `.local/docs/packages/<PackageId>/`, compare each
    Markdown file with its `content/docs/` counterpart in the archive. Follow the overview
-   links, including both activity pages, and check property defaults against the designer.
+   links, including each activity page, and check property defaults against the designer.
 3. Record the Studio build, project compatibility, versions, page counts and result in
    [#116](https://github.com/marius-bughiu/super-activities/issues/116).
 
-The local UiPath CLI 1.208.0 restored, analyzed and packed both XAML examples together
-in Portable projects targeting .NET 6, 8 and 10. It did not create the Studio cache.
+The local UiPath CLI 1.208.0 restored, analyzed and packed the Super Initialize and Track
+Event examples together in Portable projects targeting .NET 6, 8 and 10. It did not create the Studio cache.
 The desktop restore check remains pending.

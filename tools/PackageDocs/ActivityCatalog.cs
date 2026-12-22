@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
+using System.Activities.Expressions;
 using System.Activities.Statements;
 using System.Activities.Validation;
 using System.Activities.XamlIntegration;
@@ -94,6 +95,10 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
         private static string Default(object? value) => value switch
         {
             null or Argument { Expression: null } => "unset",
+            // Read only literal expressions. Generating docs must never run workflow code.
+            InArgument<int> { Expression: Literal<int> number } => number.Value.ToString(CultureInfo.InvariantCulture),
+            InArgument<TimeSpan> { Expression: Literal<TimeSpan> duration } => duration.Value.ToString("c", CultureInfo.InvariantCulture),
+            InArgument<bool> { Expression: Literal<bool> flag } => flag.Value.ToString(),
             ICollection { Count: 0 } => "empty",
             Enum or string or IConvertible => Convert.ToString(value, CultureInfo.InvariantCulture)!,
             _ => throw new InvalidDataException($"Unsupported activity property default of type {value.GetType()}.")

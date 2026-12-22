@@ -69,6 +69,14 @@ The test first requires SUPER-001 on Main.xaml. Only for this project's pack ste
 `--ignored-rules SUPER-001` to CLI 1.208.0 and verifies the compiled package. This is a local
 fixture with no tenant policy. In a governed project follow the organization's analyzer policy.
 
+**Retry** depends only on M.Super.Activities. The [Robot procedure](../tools/robot-checks/retry/README.md)
+checks cancellation, failures, recovery, cleanup and elapsed times. In a macOS CoreWF
+host with a Robot API double, Main.xaml from each CLI 1.208.0 Portable package passed
+both scopes. On .NET 6, 8 and 10 the observed waits were within 25 ms of 1, 2, 4,
+8 and 10 seconds. A separate test with UiPath.System.Activities 24.10.11 and
+26.10.2 preserved the original business exception on all three runtimes and stopped
+after one or three attempts according to the toggle. Live execution remains unverified.
+
 ## Workflow Analyzer
 
 When Studio loads M.Super.Extensions, **SUPER-001** checks each XAML entry point independently.

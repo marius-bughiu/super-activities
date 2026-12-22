@@ -43,7 +43,7 @@ fresh Windows and Linux checkouts.
 
 | Directory | What to change here |
 | --- | --- |
-| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md) |
+| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |

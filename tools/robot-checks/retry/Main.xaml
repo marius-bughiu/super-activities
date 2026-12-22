@@ -1,0 +1,82 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <Sequence DisplayName="Retry checks">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Int32" Name="bodyCalls" />
+      <Variable x:TypeArguments="x:Int32" Name="cleanupCalls" />
+      <Variable x:TypeArguments="x:Int32" Name="reportedAttempts" />
+      <Variable x:TypeArguments="s:Exception" Name="lastError" />
+      <Variable x:TypeArguments="s:InvalidOperationException" Name="transientError"
+          Default="[New System.InvalidOperationException(&quot;transient&quot;)]" />
+      <Variable x:TypeArguments="x:Int32" Name="failedCalls" />
+      <Variable x:TypeArguments="s:InvalidOperationException" Name="terminalError"
+          Default="[New System.InvalidOperationException(&quot;terminal&quot;)]" />
+      <Variable x:TypeArguments="x:Boolean" Name="caughtFailure" />
+    </Sequence.Variables>
+    <super:RetryWithBackoff DisplayName="Recover on attempt six" MaxAttempts="6"
+        Strategy="Exponential" InitialDelay="00:00:01" MaxDelay="00:00:10"
+        RetryOn="System.InvalidOperationException" Attempts="[reportedAttempts]" LastException="[lastError]">
+      <super:RetryWithBackoff.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Count attempts and fail once">
+            <Assign DisplayName="Count body calls" x:TypeArguments="x:Int32" To="[bodyCalls]" Value="[bodyCalls + 1]" />
+            <WriteLine DisplayName="Report attempt" Text="[&quot;Exponential attempt &quot; &amp; bodyCalls.ToString()]" />
+            <If DisplayName="Check for first attempt" Condition="[bodyCalls = 1]">
+              <If.Then>
+                <Throw DisplayName="Simulate transient failure" Exception="[transientError]" />
+              </If.Then>
+            </If>
+          </Sequence>
+        </ActivityAction>
+      </super:RetryWithBackoff.Body>
+      <super:RetryWithBackoff.Condition>
+        <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="bodyCalls = 6" />
+      </super:RetryWithBackoff.Condition>
+      <super:RetryWithBackoff.BeforeRetry>
+        <ActivityAction>
+          <Assign DisplayName="Count cleanup calls" x:TypeArguments="x:Int32" To="[cleanupCalls]" Value="[cleanupCalls + 1]" />
+        </ActivityAction>
+      </super:RetryWithBackoff.BeforeRetry>
+    </super:RetryWithBackoff>
+    <If DisplayName="Verify retries and outputs"
+        Condition="[bodyCalls &lt;&gt; 6 OrElse reportedAttempts &lt;&gt; 6 OrElse cleanupCalls &lt;&gt; 5 OrElse lastError IsNot transientError]">
+      <If.Then>
+        <Throw DisplayName="Report incorrect retry result" Exception="[New System.Exception(&quot;Unexpected retry counts or outputs&quot;)]" />
+      </If.Then>
+    </If>
+    <TryCatch DisplayName="Check the final failure">
+      <TryCatch.Try>
+        <super:RetryWithBackoff DisplayName="Exhaust two attempts" MaxAttempts="2" InitialDelay="00:00:00.100">
+          <super:RetryWithBackoff.Body>
+            <ActivityAction>
+              <Sequence DisplayName="Count failures and throw">
+                <Assign DisplayName="Count failed calls" x:TypeArguments="x:Int32" To="[failedCalls]" Value="[failedCalls + 1]" />
+                <Throw DisplayName="Simulate persistent failure" Exception="[terminalError]" />
+              </Sequence>
+            </ActivityAction>
+          </super:RetryWithBackoff.Body>
+        </super:RetryWithBackoff>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:InvalidOperationException">
+          <ActivityAction x:TypeArguments="s:InvalidOperationException">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:InvalidOperationException" Name="failure" />
+            </ActivityAction.Argument>
+            <Assign DisplayName="Check original exception and stack" x:TypeArguments="x:Boolean" To="[caughtFailure]"
+                Value="[failure Is terminalError AndAlso Not String.IsNullOrEmpty(failure.StackTrace)]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <If DisplayName="Verify typed catch and attempt count" Condition="[failedCalls &lt;&gt; 2 OrElse Not caughtFailure]">
+      <If.Then>
+        <Throw DisplayName="Report incorrect final failure" Exception="[New System.Exception(&quot;Unexpected final failure&quot;)]" />
+      </If.Then>
+    </If>
+    <WriteLine DisplayName="Report successful checks" Text="Retry checks passed" />
+  </Sequence>
+</Activity>

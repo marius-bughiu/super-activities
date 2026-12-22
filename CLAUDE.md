@@ -11,7 +11,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
-| `M.Super.Activities` | `src/Super.Activities` | [Standalone activity charter](docs/activities-charter.md). Empty until the first activity is ready. |
+| `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework + `Super Initialize`. |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 
@@ -57,10 +57,8 @@ The tag prefix selects the package. Except for [reserved train versions](#releas
 
 ### First standalone release
 
-Keep [Write Message and its designer](tests/Super.TestFixtures) in tests. For the first real
-activity restore the [host and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj),
-add tests against the production project, register the activity and update the
-[package README](src/Super.Activities/README.md), description and repository package table.
+Keep [Write Message and its designer](tests/Super.TestFixtures) in tests. Run the
+[Retry With Backoff checks](tools/robot-checks/retry/README.md) before releasing 2.0.0.
 The release tool reads the packed assembly without loading it. CI rejects the sample, a fixture
 DLL and references to other Super packages. For every publication, the additional `--publish` check
 requires a public, concrete workflow activity and major version 2 or above.
@@ -126,7 +124,7 @@ Both run read-only on separate runners. On scheduled failure, a separate job wit
 and commit before updating any package or hook.
 
 Each CI leg reports activity line coverage in its job summary. The check excludes test fixtures
-and merges hits from both activity suites by assembly, source root plus file path and line.
+and merges hits from all activity suites by assembly, source root plus file path and line.
 Raise `tests/coverage-floor.txt` as all four
 legs improve. A PR cannot lower the floor from its base commit. Use a fresh results directory
 for each local measurement.
@@ -134,7 +132,7 @@ for each local measurement.
 ```bash
 dotnet build -c Release
 results="$(mktemp -d)"
-for suite in Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
+for suite in Super.Activities.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
   dotnet test "tests/$suite" -f net10.0 -c Release --no-build \
     --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
     --results-directory "$results/$suite"
@@ -205,7 +203,7 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    versions of the changed packages to ship. Include changes from shared files as needed.
    For example, use `{"M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
    for the matched migration **after** the [exporter checks](docs/app-insights-exporter.md#release-checks).
-   Omit the empty standalone library. Preview again on the intended commit. A planned preview
+   Plan the standalone package independently. Preview again on the intended commit. A planned preview
    uses the requested versions before their tags exist. Inspect the artifact and each pin.
 3. For an approved release, tag the exact reviewed commit with all planned versions. Each matching
    push defers publication. Dispatch once on a member tag. For the example above, from a clean

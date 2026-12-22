@@ -8,3 +8,67 @@
 *REMOVED*Super.Activities.WriteMessage.Message.set -> void
 *REMOVED*Super.Activities.WriteMessage.WriteMessage() -> void
 *REMOVED*override Super.Activities.ViewModels.WriteMessageViewModel.InitializeModel() -> void
+Super.Activities.BackoffStrategy
+Super.Activities.BackoffStrategy.DecorrelatedJitter = 2 -> Super.Activities.BackoffStrategy
+Super.Activities.BackoffStrategy.Exponential = 1 -> Super.Activities.BackoffStrategy
+Super.Activities.BackoffStrategy.Fixed = 0 -> Super.Activities.BackoffStrategy
+Super.Activities.RetryWithBackoff
+Super.Activities.RetryWithBackoff.Attempts.get -> System.Activities.OutArgument<int>!
+Super.Activities.RetryWithBackoff.Attempts.set -> void
+Super.Activities.RetryWithBackoff.BeforeRetry.get -> System.Activities.ActivityAction?
+Super.Activities.RetryWithBackoff.BeforeRetry.set -> void
+Super.Activities.RetryWithBackoff.Body.get -> System.Activities.ActivityAction?
+Super.Activities.RetryWithBackoff.Body.set -> void
+Super.Activities.RetryWithBackoff.Condition.get -> System.Activities.Activity<bool>?
+Super.Activities.RetryWithBackoff.Condition.set -> void
+Super.Activities.RetryWithBackoff.ContinueOnError.get -> System.Activities.InArgument<bool>!
+Super.Activities.RetryWithBackoff.ContinueOnError.set -> void
+Super.Activities.RetryWithBackoff.Deadline.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.RetryWithBackoff.Deadline.set -> void
+Super.Activities.RetryWithBackoff.InitialDelay.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.RetryWithBackoff.InitialDelay.set -> void
+Super.Activities.RetryWithBackoff.LastException.get -> System.Activities.OutArgument<System.Exception?>!
+Super.Activities.RetryWithBackoff.LastException.set -> void
+Super.Activities.RetryWithBackoff.MaxAttempts.get -> System.Activities.InArgument<int>!
+Super.Activities.RetryWithBackoff.MaxAttempts.set -> void
+Super.Activities.RetryWithBackoff.MaxDelay.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.RetryWithBackoff.MaxDelay.set -> void
+Super.Activities.RetryWithBackoff.NeverRetryOn.get -> System.Activities.InArgument<string!>!
+Super.Activities.RetryWithBackoff.NeverRetryOn.set -> void
+Super.Activities.RetryWithBackoff.RetryOn.get -> System.Activities.InArgument<string!>!
+Super.Activities.RetryWithBackoff.RetryOn.set -> void
+Super.Activities.RetryWithBackoff.RetryWithBackoff() -> void
+Super.Activities.RetryWithBackoff.StopOnBusinessException.get -> System.Activities.InArgument<bool>!
+Super.Activities.RetryWithBackoff.StopOnBusinessException.set -> void
+Super.Activities.RetryWithBackoff.Strategy.get -> Super.Activities.BackoffStrategy
+Super.Activities.RetryWithBackoff.Strategy.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.BeforeRetry.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.BeforeRetry.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Body.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Condition.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.Activity<bool>!>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Condition.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.ContinueOnError.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.ContinueOnError.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Deadline.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Deadline.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.InitialDelay.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.InitialDelay.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.LastException.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Exception?>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.LastException.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.MaxAttempts.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.MaxAttempts.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.MaxDelay.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.MaxDelay.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.NeverRetryOn.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.NeverRetryOn.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.RetryOn.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.RetryOn.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.RetryWithBackoffViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.StopOnBusinessException.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.StopOnBusinessException.set -> void
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Strategy.get -> System.Activities.DesignViewModels.DesignProperty<Super.Activities.BackoffStrategy>!
+Super.Activities.ViewModels.RetryWithBackoffViewModel.Strategy.set -> void

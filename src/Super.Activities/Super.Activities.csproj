@@ -5,17 +5,23 @@
     <PackageId>M.Super.Activities</PackageId>
     <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
     <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
-    <Description>Standalone UiPath activities project. This development build contains no activities. The Write Message sample from 1.0.1 has moved to the test suite.</Description>
-    <PackageTags>UiPathActivities UiPath RPA workflow</PackageTags>
+    <Description>Standalone UiPath workflow activities. Retry With Backoff retries a body with bounded delays, exception filters, a condition, cleanup and an optional deadline.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow retry backoff jitter resilience</PackageTags>
     <MinVerTagPrefix>M.Super.Activities-v</MinVerTagPrefix>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <InternalsVisibleTo Include="Super.Activities.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Tells the modern UiPath Studio Activities panel which activities this package contributes. -->
     <None Remove="Resources\ActivitiesMetadata.json" />
     <EmbeddedResource Include="Resources\ActivitiesMetadata.json" />
-    <!-- Shared brand icon used as the toolbox activity icon (referenced by IconKey). -->
-    <EmbeddedResource Include="$(RepoAssetsDir)super-activities.png" Link="Resources\Icons\super-activities.png" />
+    <EmbeddedResource Include="Resources\Icons\*.svg" />
   </ItemGroup>
 
 </Project>

@@ -18,7 +18,8 @@ for affected and patched versions.
   or `io.github.marius_bughiu.super.` to include the new `io.github.marius_bughiu.super.property.` prefix.
 - **M.Super.Activities 2.0.0** will remove the Write Message sample and its designer.
   [Replace the sample](src/Super.Activities/README.md) while 1.0.1 is still installed.
-  The first standalone activity must be ready before this package ships.
+  [Retry With Backoff](src/Super.Activities/Documentation/activities/RetryWithBackoff.md)
+  adds bounded retry delays, exception filters, a condition and cleanup.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.

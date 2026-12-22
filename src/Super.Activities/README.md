@@ -2,9 +2,26 @@
 
 # M.Super.Activities
 
-This development build contains no activities. The first standalone activity will ship
-in 2.0.0. See the [package charter](https://github.com/marius-bughiu/super-activities/blob/main/docs/activities-charter.md)
-for the scope of this package.
+**Retry With Backoff** repeats a safe workflow step with a fixed, doubling or
+randomized wait. It works independently of Super Initialize and the telemetry packages.
+This activity is new in the 2.0 development line.
+
+## Retry a file read
+
+1. In a Windows or cross-platform project, add **Retry With Backoff** and place a
+   file read in **Body**. Keep the read's own **Continue on error** off.
+2. Set **Retry on** to `System.IO.IOException`, **Maximum attempts** to 4
+   and **Deadline** to 30 seconds. The default exponential waits are 1, 2 and
+   4 seconds. The deadline also counts time spent reading the file.
+3. Use **Condition** for an optional Boolean check after the read and **Before
+   retry** for cleanup. Catch the final failure with Try Catch. Keep **Last
+   exception** private as it can contain file paths and data.
+
+Avoid repeating operations that could duplicate a payment or message. For HTTP calls
+use [HTTP Request's retry policy](https://docs.uipath.com/activities/other/latest/developer/http-request).
+In the Main of an Orchestration Process, wrap this activity in **No Persist Scope**.
+Read the [activity guide](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md)
+for filters, business exceptions, cooperative cancellation and diagnostics.
 
 ## Migrating from 1.0.1
 
@@ -19,13 +36,10 @@ Workflows that still reference the sample cannot load it from 2.0.0.
 3. Save, validate and test every entry point. Remove the dependency if the sample was
    your only reason to install this package.
 
-The test fixtures are for contributors only. This package works independently of
-Super Initialize and the telemetry packages.
-
 ## Package reference
 
 Open `content/docs/overview.md` in the package for its version of the migration
-guide. Studio versions that mirror package docs also expose this file at
+guide and links to the activity reference. Studio versions that mirror package docs also expose this file at
 `.local/docs/packages/M.Super.Activities/overview.md`. See the
 [package compatibility checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
 for the distinction between CLI packaging and live Robot testing.

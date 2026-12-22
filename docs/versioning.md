@@ -29,7 +29,8 @@ Follow [SECURITY.md](../SECURITY.md) for private reports and supported releases.
 The current development line introduces this policy while preparing existing breaking
 changes for 2.0. The compatibility exceptions below predate the deprecation window.
 Each library has an explicit 2.0 release floor. Release Extensions before App Insights
-and test the pair together. The standalone package still needs a first activity.
+and test the pair together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
+separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |

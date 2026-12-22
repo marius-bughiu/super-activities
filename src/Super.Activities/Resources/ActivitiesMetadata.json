@@ -1,4 +1,14 @@
 {
   "AssemblyRelativePath": "Super.Activities.dll",
-  "Activities": []
+  "Activities": [
+    {
+      "FullName": "Super.Activities.RetryWithBackoff",
+      "ShortName": "RetryWithBackoff",
+      "DisplayNameKey": "Retry With Backoff",
+      "DescriptionKey": "Retries a workflow step with a bounded delay until it succeeds and its optional condition is met.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "RetryWithBackoff.svg",
+      "ViewModelType": "Super.Activities.ViewModels.RetryWithBackoffViewModel"
+    }
+  ]
 }

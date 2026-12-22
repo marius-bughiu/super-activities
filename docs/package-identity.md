@@ -107,11 +107,11 @@ under its current name unless UiPath grants an exception.
 | Check | M.Super.Extensions | M.Super.AppInsights.Activities | M.Super.Activities |
 | --- | --- | --- | --- |
 | ID, owner and listing | Document the runtime dependency and individual publisher ID exception. | ID ends in `.Activities`. Verify authority to use third-party names in listing text. | ID fits. Defer listing until the first real activity ships. |
-| Version, author, tags, description and icon | Package summary and PNG present. Fix author and the Super Initialize placeholder. | Summary and PNG present. Fix author and add project links. | Replace the empty-build summary, set author and review tags with the first activity. |
+| Version, author, tags, description and icon | Verify publisher, links, summary and PNG. | Verify publisher, links, summary and PNG. | Verify Retry With Backoff description, author and tags. |
 | Activity and property help | Shared icon present. Describe optional identity inputs and placement. | Shared icon and two property tooltips present. Test expression and dictionary editing. | Supply descriptions, tooltips and icons for every new activity and argument. |
-| At least one output per activity | None today. Assess an optional attachment result. | None today. Assess an optional local submission result without promising delivery. | Design a useful output with each activity. |
+| At least one output per activity | None today. Assess an optional attachment result. | None today. Assess an optional local submission result without promising delivery. | Check Attempts and Last Exception after recovery. |
 | License and acceptance | MIT expression present. Acceptance off. Review ViewModels terms. | MIT expression present. Acceptance off. Review SDK and ViewModels terms. | MIT expression present. Acceptance off. Review new dependencies. |
-| Exact dependencies | Verify ViewModels restore from Official. | Verify Extensions and all six external dependencies together. | Currently empty. Recheck the first shipping manifest. |
+| Exact dependencies | Verify ViewModels restore from Official. | Verify Extensions and all six external dependencies together. | Verify ViewModels and the absence of other Super packages. |
 | Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
 | Security evidence | Document discovery, capture defaults, redaction limits and tests. | Include destination, identity, retry storage, filtering and cleanup evidence. | Include a dependency inventory and the activity's data handling. |
 | Functionality on current stable Studio | Verify designer, analyzer, run, debug and reload. | Verify designer, Robot SDK binding and Azure ingestion. | Verify designer and execution without Extensions. |
