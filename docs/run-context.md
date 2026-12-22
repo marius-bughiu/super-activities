@@ -96,6 +96,7 @@ The legacy facade is obsolete. There is no process-wide last Robot or settings r
 | Read settings in an extension constructor or callback | `SuperExtensions.CurrentSettings` during that synchronous call only |
 | Share a workflow service with an activity | `SuperExtensions.GetActivationExtension<T>()` during synchronous discovery at initialization or reload. The activity supplies it through a default WF extension provider. |
 | Log asynchronously | Save the delegate from `SuperExtensions.CaptureLogger()` during construction or a callback. It references only that job's executor, weakly. |
+| Read [diagnostics](diagnostics.md) for the current workflow | `SuperExtensions.StatusForRun(context)` inside an activity or `SuperExtensions.CurrentStatus` in a synchronous extension callback |
 | Check recent initialization status | `SuperExtensions.GetAttachStatus(workflowInstanceId)` |
 
 The activity logging helper checks for the executor's LogMessage feature and tolerates

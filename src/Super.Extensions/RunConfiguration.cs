@@ -34,7 +34,16 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
     private volatile ConfigurationFailure? _failure;
-    private int _announced;
+    internal RunHealth Health { get; }
+    internal IReadOnlyList<string> Sources()
+    {
+        lock (_gate)
+        {
+            if (DisabledBy is { } source) return Array.AsReadOnly(new[] { source.ToString() });
+            return Array.AsReadOnly(_reported.Select(pair => pair.Source.ToString())
+                .Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+        }
+    }
 
     private readonly IActivitiesSettingsReader? _hostPrivacy;
     internal IActivitiesSettingsReader? Project { get; }
@@ -50,6 +59,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         Func<string, string?>? environment = null, Func<IReadOnlyDictionary<string, string>>? machine = null,
         RunConfigurationState? state = null, Func<IActivitiesSettingsReader?>? getProject = null)
     {
+        Health = state?.Health ?? new();
         _assets = state?.ProviderAssets ?? new(StringComparer.Ordinal);
         _sensitive = state?.SensitiveValues ?? new(StringComparer.Ordinal);
         Project = project;
@@ -114,8 +124,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
 
     internal void AnnounceDisabled(IExecutorRuntime? runtime)
     {
-        if (Interlocked.Exchange(ref _announced, 1) == 0)
-            RuntimeScope.LogTo(runtime, $"Super disabled by SUPER_DISABLED ({DisabledBy}). Tracking skipped.");
+        Health.Start(new(SuperAttachState.Disabled, "resolve configuration", Reason: "SUPER_DISABLED"), runtime, this);
     }
 
     internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
@@ -142,6 +151,21 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     }
 
     public ConfigurationValue? Resolve(string key, bool secret = false, string? environmentVariable = null)
+    {
+        try { return ResolveCore(key, secret, environmentVariable); }
+        catch (ConfigurationFailure)
+        {
+            // A late lookup can fail after a successful attach. Report outside the
+            // resolver lock and never include the key, asset name or provider error.
+            if (Bound && Health.Allow("SUPER-D004", 1))
+                DiagnosticLog.Write(Runtime, "SUPER-D004",
+                    "Super configuration lookup failed. Check the source and retry initialization.",
+                    TraceEventType.Warning);
+            throw;
+        }
+    }
+
+    private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable)
     {
         if (key is null || !MachineConfiguration.ValidKey(key) ||
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))

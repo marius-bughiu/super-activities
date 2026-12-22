@@ -46,7 +46,7 @@ fresh Windows and Linux checkouts.
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
-| [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and Workflow Analyzer rules |
+| [Super.Extensions](src/Super.Extensions) | Super Initialize, Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |
@@ -109,7 +109,9 @@ For network or disk delivery, follow the [bounded sink guide](docs/sink-delivery
 Format and redact before calling `SinkPipeline.TryEnqueue` inside `OnActivityClosed`.
 All sinks then share one [volume decision](docs/volume-control.md) per activity. At the
 root, request `context.FlushOnCompletion` even if the root event is hidden. Dispose
-the pipeline with the extension.
+the pipeline with the extension. Choose a stable, public `SinkOptions.DiagnosticName`.
+Use [Get Super Status](docs/diagnostics.md) to verify each run's counts for successful
+exports, queue drops and failed batches.
 
 ## Submit a pull request
 

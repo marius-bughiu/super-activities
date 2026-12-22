@@ -18,8 +18,9 @@ for a specific milestone, such as an order submission. Both appear in
    the **Project Settings → App Insights → Connection string** default for Debug
    and Runtime. Leave **Capture arguments** off for your first run.
 3. Place **Super Initialize** first in every XAML entry point, including test
-   cases. Run the workflow and check the Robot's `extension inventory` for
-   `Super.AppInsights.Activities.AppInsightsActivityExtension`.
+   cases. On the Robot startup line, look for `AppInsights` in `sinks` and
+   `Super.AppInsights.Activities.AppInsightsActivityExtension` in `extension inventory`.
+   A dormant extension can still appear in the inventory.
 
 Use the [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md)
 to supply asset references, isolate credentials and disable monitoring per deployment.
@@ -90,10 +91,14 @@ rules, rate limits and queue capacity still apply.
 Delivery is best effort. A worker exports up to 64 events per batch. The queue
 holds 4,096 pending events for a registered extension or 512 for standalone
 Track Event. A full queue drops new events. Custom hosts can check `DroppedEventCount`.
-At run completion the default flush wait is five seconds. Check the Robot log
-for warnings. An executor that preloads
-DiagnosticSource 6 or 8 may fail to load the Azure Monitor exporter. Live Robot
-and Azure ingestion checks are pending. Windows-Legacy is unsupported.
+At run completion the default flush wait is five seconds. Check `AppInsights` in
+`Super run summary` for dropped, failed and pending events. During a run, use
+**Get Super Status** from **M.Super.Extensions** to read the same counters.
+The [diagnostics guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md)
+explains the codes. Verify ingestion in Application Insights Logs.
+
+An executor that preloads DiagnosticSource 6 or 8 may fail to load the Azure Monitor
+exporter. Live Robot and Azure ingestion checks are pending. Windows-Legacy is unsupported.
 Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
 and [compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md).
 

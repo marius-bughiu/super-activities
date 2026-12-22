@@ -13,6 +13,7 @@ internal static class TestEnvironment
         // Test hosts must never inherit production switches or capture preferences.
         MachineConfiguration.Source = MachineConfiguration.EmptySource;
         Environment.SetEnvironmentVariable("SUPER_DISABLED", null);
+        Environment.SetEnvironmentVariable("SUPER_DIAGNOSTICS", null);
         Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", null);
         foreach (var field in typeof(SuperExtensionsSettingKeys).GetFields())
             if (field.IsLiteral && field.GetRawConstantValue() is string key)

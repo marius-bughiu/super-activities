@@ -6,15 +6,16 @@
    Without initialization the project sends no automatic events. A successful
    standalone [Track Event](activities/TrackEvent.md) only verifies the explicit path.
 2. Check the job environment and machine settings for `SUPER_DISABLED` and
-   `SUPER_DISABLED_EXTENSIONS`. Check the Robot log for the `extension inventory` entry.
+   `SUPER_DISABLED_EXTENSIONS`. Check `extension inventory` on the Robot startup line.
    If App Insights is missing, check the direct dependency in `project.json` and **Allowed extension
    types** in Super Extensions settings. A restricted list must include
    `Super.AppInsights.Activities.AppInsightsActivityExtension` with that exact case.
 3. Check which source supplied **Enabled** and **Connection string** in the
    Verbose log. Deployment overrides take precedence over the
    [Studio defaults](settings.md). A blank or invalid connection leaves
-   the extension dormant even if the inventory lists it. A bare instrumentation
-   key uses global ingestion. Use the complete string from the resource's Overview.
+   the extension dormant even if the inventory lists it. Look for `AppInsights`
+   in `sinks` on the same startup line. A bare instrumentation key uses global
+   ingestion. Use the complete string from the resource's Overview.
 4. Check **Activity rules** and **Volume policy** in Super Extensions. Invalid
    policy JSON disables automatic events. The default policy can hold events
    until workflow completion. For immediate submission including nested sequences,
@@ -32,7 +33,20 @@ Verbose `redaction policy=` summary for detector counts. In `drop` mode, a
 match in an automatic or explicit event name skips that event before queueing.
 Choose a fixed business name without sensitive data.
 
-## Delivery warnings
+## Delivery counters and warnings
+
+After **Super Initialize**, use **Get Super Status** from **M.Super.Extensions**
+to read the `AppInsights` entry in `Status.Sinks`. Automatic events awaiting
+selection have yet to enter the queue. Check `Super run summary` after the run.
+
+- `dropped` counts rejected submissions. For `SUPER-D008`, check redaction,
+  queue capacity and shutdown timing.
+- `failed` counts events in failed batches. For `SUPER-D009`, check the send
+  warnings and the destination.
+- `pending` counts queued or in-flight events. They can finish after the summary.
+
+For extra detail, set `SUPER_DIAGNOSTICS=1` in the job environment and enable
+Verbose logging on a test run.
 
 For HTTP 401 or 403, check the resource's authentication policy. An Entra-only
 resource requires **ManagedIdentity** or **ServicePrincipal** and the

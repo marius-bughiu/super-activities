@@ -65,6 +65,7 @@ internal static class SuperAttacher
         SuperAttachPath? path = resumed == null ? null : resumed.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
         SuperAttachStatus status;
         Exception? error = null;
+        RunConfigurationState? state = null;
         IActivitiesSettingsReader? settings = null;
         IExecutorRuntime? runtime = null;
         ExtensionRegistry? pending = null;
@@ -74,7 +75,7 @@ internal static class SuperAttacher
             step = "resolve configuration";
             T? Service<T>() where T : class => context != null
                 ? context.GetExtension<T>() : reload!(typeof(T)) as T;
-            var state = context != null ? SuperExtensions.StateFor(context)
+            state = context != null ? SuperExtensions.StateFor(context)
                 : resumed?.HostConfiguration ?? Service<RunConfigurationState>() ?? new RunConfigurationState();
             var resolver = state.Current;
             // A host can receive callbacks before any workflow services are available.
@@ -138,13 +139,11 @@ internal static class SuperAttacher
                 ? SuperExtensions.AttachCore(context!, capturing.Count > 0, settings, pending)
                 : SuperExtensions.ConfirmRegistration(resumed);
             path = record.Path;
+            resolver.Health.Observe(record.Dispatcher);
             if (pending != null)
             {
                 record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels);
                 pending = null;
-                var extensions = record.Dispatcher.Extensions;
-                var inventory = extensions.Count == 0 ? "none" : string.Join(", ", extensions.Select(ExtensionDiscovery.Describe));
-                RuntimeScope.LogTo(runtime, $"extension inventory: {inventory}");
             }
             if (outcome == AttachOutcome.RegisteredByHost)
             {
@@ -173,16 +172,11 @@ internal static class SuperAttacher
             // dispatcher's exception guard can catch the resulting failure.
             step = "resolve configuration";
             resolver.EnsureValid();
-            if (record.FirstRunSettings() && runtime != null)
-            {
-                var binding = resumed == null ? "initial" : "reload";
-                RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
-            }
             // Earlier explicit or host registrations keep their original capture choice.
             if (capturing.Count > 0 && !record.Dispatcher.CapturesArguments && record.FirstCaptureWarning())
             {
-                RuntimeScope.LogTo(
-                    runtime,
+                DiagnosticLog.Write(
+                    runtime, "SUPER-D015",
                     $"extension(s) {string.Join(", ", capturing.Select(n => $"'{n}'"))} ask for argument values, but the dispatcher attached to this workflow does not capture them, so they receive none. " +
                     (record.Path == SuperAttachPath.Host
                         ? "Pass captureArguments: true to UseSuperExtensions."
@@ -219,19 +213,19 @@ internal static class SuperAttacher
                 SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
         status = status with { Path = path };
         AttachStatusStore.Set(id, status);
+        string? failure = null;
         if (status.State == SuperAttachState.Failed)
         {
-            RuntimeScope.LogTo(
-                runtime,
-                resumed != null
+            failure = resumed != null
                     ? $"could not attach to this resumed workflow. Could not {status.Step}: {status.Reason}"
                     : failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
                       "Super Initialize throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
                     : $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +
-                      "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.",
-                TraceEventType.Warning);
+                      "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.";
         }
+        (state?.Health ?? new RunHealth()).Start(status, runtime, state?.Current, resumed != null,
+            failure, error is ConfigurationFailure);
         return (status, error, failJob);
     }
 

@@ -71,7 +71,7 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
             var name = context.GetValue(EventName);
             if (string.IsNullOrWhiteSpace(name))
             {
-                SuperExtensions.Log(context, AppInsightsActivityExtension.EmptyNameError, TraceEventType.Error);
+                SuperExtensions.LogDiagnostic(context, "SUPER-D020", AppInsightsActivityExtension.EmptyNameError, TraceEventType.Error);
                 return;
             }
 
@@ -169,18 +169,18 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
         internal void Skip(ActivityContext context, string reason)
         {
             if (FirstSkip())
-                SuperExtensions.Log(context, $"Track Event skipped. {reason}", TraceEventType.Warning);
+                SuperExtensions.LogDiagnostic(context, "SUPER-D020", $"Track Event skipped. {reason}", TraceEventType.Warning);
         }
 
         internal void Configuration(ActivityContext context, string message, TraceEventType level)
         {
-            if (Interlocked.Exchange(ref _configuration, 1) == 0) SuperExtensions.Log(context, message, level);
+            if (Interlocked.Exchange(ref _configuration, 1) == 0) SuperExtensions.LogDiagnostic(context, "SUPER-D020", message, level);
         }
 
         internal void Delivery(ActivityContext context, string failure)
         {
             if (Interlocked.Exchange(ref _delivery, 1) == 0)
-                SuperExtensions.Log(context, "App Insights " + failure, TraceEventType.Warning);
+                SuperExtensions.LogDiagnostic(context, "SUPER-D009", "App Insights " + failure, TraceEventType.Warning);
         }
     }
 }

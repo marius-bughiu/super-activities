@@ -10,6 +10,7 @@ namespace Super.Extensions;
 // Never key a cache of credentials by process, project or a persisted workflow ID.
 internal sealed class RunConfigurationState : IDisposable
 {
+    internal RunHealth Health { get; } = new();
     private RunConfiguration? _current;
     internal RunConfiguration? Current
     {
@@ -28,7 +29,11 @@ internal sealed class RunConfigurationState : IDisposable
     // bindings of this workflow must protect each other's resolved credentials.
     internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
 
-    public void Dispose() => ValueRedaction.Report(Current);
+    public void Dispose()
+    {
+        Health.Finish(Current);
+        ValueRedaction.Report(Current);
+    }
 }
 
 public static partial class SuperExtensions

@@ -74,7 +74,7 @@ internal sealed class VolumePolicy
                 Interlocked.Exchange(ref Warnings.GetValue(settings, static _ => new()).Reported, 1) == 0)
             {
                 var host = settings is RunConfiguration run ? run.Runtime : RuntimeScope.Host;
-                RuntimeScope.LogTo(host, "Cannot read Volume policy. Automatic activity telemetry is off for this run.",
+                DiagnosticLog.Write(host, "SUPER-D013", "Cannot read Volume policy. Automatic activity telemetry is off for this run.",
                     TraceEventType.Warning);
             }
             return Blocked;

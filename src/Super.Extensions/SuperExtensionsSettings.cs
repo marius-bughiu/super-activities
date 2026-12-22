@@ -81,7 +81,7 @@ internal static class SuperExtensionsSettings
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            RuntimeScope.Log("Could not read Allowed extension types. Super will skip extension discovery for this run.",
+            RunHealth.Warn("SUPER-D013", "Could not read Allowed extension types. Super will skip extension discovery for this run.",
                 System.Diagnostics.TraceEventType.Warning);
             return new HashSet<string>(StringComparer.Ordinal);
         }

@@ -1,0 +1,66 @@
+using System.Activities;
+
+namespace Super.Extensions;
+
+/// <summary>
+/// Optional identity for a host-supplied extension whose sink already exists before
+/// Super Initialize runs. Discovered pipelines register their diagnostic names at creation.
+/// </summary>
+public interface ISinkExtension
+{
+    /// <summary>A fixed public sink label matching <see cref="SinkOptions.DiagnosticName"/>, or null when inactive.</summary>
+    string? SinkName { get; }
+}
+
+/// <summary>
+/// Detached diagnostic snapshot for the current workflow activation. Contains no executor,
+/// workflow definition, exception messages or configuration values.
+/// </summary>
+public sealed class SuperStatus
+{
+    internal SuperStatus() { }
+
+    /// <summary>Latest initialization result, or null before the first attempt. The reason is omitted.</summary>
+    public SuperAttachStatus? Attach { get; internal init; }
+    /// <summary>Whether the active binding stopped after an invalid setting, denied policy or failed lookup.</summary>
+    public bool ConfigurationFailed { get; internal init; }
+    /// <summary>Workflow engine, .NET, OS and Super versions.</summary>
+    public string RuntimeFingerprint { get; } = SuperAttacher.RuntimeFingerprint();
+    /// <summary>Loaded extension implementation types in registration order.</summary>
+    public IReadOnlyList<string> Extensions { get; internal init; } = Array.Empty<string>();
+    /// <summary>Current delivery counters grouped by public sink name.</summary>
+    public IReadOnlyList<SuperSinkStatus> Sinks { get; internal init; } = Array.Empty<SuperSinkStatus>();
+    /// <summary>Distinct source kinds used by this binding. Contains neither keys nor values.</summary>
+    public IReadOnlyList<string> ConfigurationSources { get; internal init; } = Array.Empty<string>();
+    /// <summary>Public identifier of the active redaction policy when bound.</summary>
+    public string? RedactionPolicyId { get; internal init; }
+    /// <summary>Implementation types disabled by this dispatcher's circuit breakers.</summary>
+    public IReadOnlyList<string> DisabledExtensions { get; internal init; } = Array.Empty<string>();
+    /// <summary>Total extension callback failures, including failures after warnings were suppressed.</summary>
+    public long ExtensionErrors { get; internal init; }
+    /// <summary>Failures in the dispatcher itself.</summary>
+    public long DispatcherErrors { get; internal init; }
+    /// <summary>Activity state records without a match in the tracked definition tree.</summary>
+    public long UnmappedActivities { get; internal init; }
+    /// <summary>Automatic activity selection counters at the time of this snapshot.</summary>
+    public ActivityVolumeStatistics Volume { get; internal init; } = new();
+}
+
+public static partial class SuperExtensions
+{
+    /// <summary>
+    /// Read the current workflow's status without starting tracking, opening a connection or
+    /// resolving settings. Before initialization the attach outcome is absent.
+    /// </summary>
+    public static SuperStatus StatusForRun(ActivityContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var state = context.GetExtension<ExtensionDispatchTrackingParticipant>()?.HostConfiguration
+            ?? context.GetExtension<RunConfigurationState>();
+        return state?.Health.Snapshot(state.Current) ?? new();
+    }
+
+    /// <summary>The current binding's status in a synchronous extension callback, or null outside a binding.</summary>
+    public static SuperStatus? CurrentStatus =>
+        RuntimeScope.Settings is RunConfiguration run ? run.Health.Snapshot(run) : null;
+}

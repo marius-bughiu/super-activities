@@ -8,6 +8,7 @@ namespace Super.Extensions;
 public sealed class ActivityVolumeStatistics
 {
     internal ActivityVolumeStatistics() { }
+    internal ActivityVolumeStatistics Snapshot() => (ActivityVolumeStatistics)MemberwiseClone();
 
     internal long Selections, Filters, Samples, Limits, Overflows, Partials, Discards;
     internal volatile bool UsedFallback;

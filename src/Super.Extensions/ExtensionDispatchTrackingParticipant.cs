@@ -65,6 +65,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 !settings.IsDisabled(ExtensionDiscovery.ImplementationType(e)))) : registry;
         var dispatcher = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings)
             { HostConfiguration = state };
+        if (!settings.Disabled) settings.Health.Observe(dispatcher);
         // Even AppliesTo and lifecycle callbacks must wait for a valid capture policy.
         // Keep the host instances so an initializer can correct a missing binding.
         if (!settings.Disabled && !settings.Failed) _ = dispatcher.Policy;
@@ -77,6 +78,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunConfiguration? Configuration => _settings as RunConfiguration;
     internal ExtensionRegistry Extensions { get; private set; } = SuperExtensions.Defaults;
     internal bool Initialized { get; private set; }
+    internal string? ActivePolicyId => _policy?.Redaction.Id;
+    internal ActivityVolumeStatistics VolumeSnapshot() => _run?.Volume.Snapshot() ?? new();
 
     internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
     {
@@ -253,6 +256,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         var map = EnsureMap();
         if (!map.TryGetValue(asr.Activity.Id, out var definition))
         {
+            Configuration?.Health.Unmapped();
             return;
         }
 

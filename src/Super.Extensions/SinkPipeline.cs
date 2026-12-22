@@ -10,10 +10,14 @@ namespace Super.Extensions;
 /// </summary>
 public sealed class SinkPipeline : IDisposable
 {
+    // The same event instance can be submitted by several runs to one shared pipeline.
+    private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
+
     private readonly ISink _sink;
     private readonly SinkOptions _options;
+    private readonly string _name;
     private readonly int _batchSize;
-    private readonly Channel<SinkEvent> _channel;
+    private readonly Channel<Submission> _channel;
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _gate = new();
@@ -33,9 +37,13 @@ public sealed class SinkPipeline : IDisposable
         _sink = sink ?? throw new ArgumentNullException(nameof(sink));
         _options = options ?? new();
         _options.Validate();
+        _name = _options.DiagnosticName ?? SinkOptions.DefaultName(sink);
+        // Include activated sinks in startup diagnostics before their first submission.
+        // A shared pipeline resolves its current producer again on every call.
+        CurrentCounters();
         _batchSize = Math.Min(_options.Capacity, _options.BatchSize);
-        if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger();
-        _channel = Channel.CreateBounded<SinkEvent>(new BoundedChannelOptions(_options.Capacity)
+        if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger("SUPER-D019");
+        _channel = Channel.CreateBounded<Submission>(new BoundedChannelOptions(_options.Capacity)
         {
             SingleReader = true,
             // DropWrite reports success even when the item is discarded. TryWrite in Wait
@@ -75,7 +83,7 @@ public sealed class SinkPipeline : IDisposable
         ArgumentNullException.ThrowIfNull(item);
         if (Prepare(item) is not { } safe) return false;
         if (RuntimeScope.Terminal is { } terminal && !IsClosing)
-            return RuntimeScope.Dispatcher!.Stage(terminal, this, safe);
+            return RuntimeScope.Dispatcher!.Stage(terminal, this, safe.Item);
         return AdmitPrepared(safe);
     }
 
@@ -91,34 +99,48 @@ public sealed class SinkPipeline : IDisposable
 
     internal void AdmitDeferred(SinkEvent item)
     {
-        if (!AdmitPrepared(item) && Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
-            RuntimeScope.Log("Selected activity telemetry could not enter a full or closed sink queue.",
-                TraceEventType.Warning);
+        var counters = CurrentCounters();
+        if (AdmitPrepared(new Submission(item, counters))) return;
+        if (counters?.FirstDeferredDrop() ?? Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
+            DiagnosticLog.Write(RuntimeScope.Host, "SUPER-D008",
+                "Selected activity telemetry could not enter a full or closed sink queue.", TraceEventType.Warning);
     }
 
-    internal bool AdmitPrepared(SinkEvent item)
+    private SinkDiagnostics.Counters? CurrentCounters() =>
+        (RuntimeScope.Settings as RunConfiguration)?.Health.Sinks.Register(_name);
+
+    // The dispatcher releases selected events under their original run's scope.
+    // Selection may discard others without ever attempting a queue write.
+    internal bool AdmitPrepared(SinkEvent item) => AdmitPrepared(new Submission(item, CurrentCounters()));
+
+    private bool AdmitPrepared(Submission submission)
     {
-        lock (_gate) return Admit(item);
+        lock (_gate) return Admit(submission);
     }
 
-    private SinkEvent? Prepare(SinkEvent item, ActivityContext? context = null)
+    private Submission? Prepare(SinkEvent item, ActivityContext? context = null)
     {
         // A shared sender can serve different bindings. Never cache the first
         // producer's policy on the worker or delay redaction until export.
         var settings = context == null ? RuntimeScope.Settings : SuperExtensions.SettingsForRun(context);
+        var counters = (settings as RunConfiguration)?.Health.Sinks.Register(_name);
         var policy = context == null ? ValueRedaction.FromSettings(settings) : ValueRedaction.ForRun(context);
-        if (settings is not RunConfiguration { Failed: true } && policy.Prepare(item) is { } safe) return safe;
+        if (settings is not RunConfiguration { Failed: true } && policy.Prepare(item) is { } safe)
+            return new Submission(safe, counters);
+        counters?.Drop();
         Interlocked.Increment(ref _dropped);
         return null;
     }
 
-    private bool Admit(SinkEvent item)
+    private bool Admit(Submission submission)
     {
-        if (_closing || !_channel.Writer.TryWrite(item))
+        if (_closing || !_channel.Writer.TryWrite(submission))
         {
+            submission.Counters?.Drop();
             Interlocked.Increment(ref _dropped);
             return false;
         }
+        submission.Counters?.Accept();
         Interlocked.Increment(ref _accepted);
         if (!_running) StartWorker();
         else if (_accepted - _processed == 1 || _accepted - _processed == _batchSize)
@@ -149,7 +171,7 @@ public sealed class SinkPipeline : IDisposable
     {
         ArgumentNullException.ThrowIfNull(item);
         if (Prepare(item, context) is not { } safe) return SinkDrainResult.Rejected;
-        onPrepared?.Invoke(safe);
+        onPrepared?.Invoke(safe.Item);
         long start = Environment.TickCount64;
         lock (_gate)
         {
@@ -254,6 +276,7 @@ public sealed class SinkPipeline : IDisposable
 
     private void Work()
     {
+        SinkDiagnostics.Counters?[]? owners = null;
         while (true)
         {
             int count;
@@ -279,9 +302,25 @@ public sealed class SinkPipeline : IDisposable
 
             var batch = new SinkEvent[count];
             // A single reader and the admission count guarantee these items are available.
-            for (int i = 0; i < count; i++) _channel.Reader.TryRead(out batch[i]!);
-            if (Export(Array.AsReadOnly(batch))) Interlocked.Add(ref _exported, count);
+            for (int i = 0; i < count; i++)
+            {
+                _channel.Reader.TryRead(out var submission);
+                batch[i] = submission.Item;
+                if (submission.Counters != null)
+                    (owners ??= new SinkDiagnostics.Counters?[_batchSize])[i] = submission.Counters;
+            }
+            bool exported = Export(Array.AsReadOnly(batch));
+            if (exported) Interlocked.Add(ref _exported, count);
             else Interlocked.Add(ref _failed, count);
+            // Report the final batch outcome exactly once, before releasing flush waiters.
+            if (owners != null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    owners[i]?.Complete(exported);
+                    owners[i] = null;
+                }
+            }
             lock (_gate)
             {
                 _processed += count;

@@ -42,6 +42,8 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 - Submit automatic events with `SinkPipeline.TryEnqueue` in `OnActivityClosed` for
   [shared volume controls](docs/volume-control.md). Request `context.FlushOnCompletion`
   even on hidden roots. Test both default selection and immediate submission.
+- Use a stable public `SinkOptions.DiagnosticName` for [per-run counters](docs/sink-delivery.md#identify-a-sink-in-diagnostics).
+  Check [diagnostics](docs/diagnostics.md) for cross-run leakage and repeated warnings.
 - One capture opt-in can expose [redacted string snapshots](src/Super.Extensions/IActivityExtension.cs)
   to every applicable extension. Apply the run's [redaction rules](docs/telemetry-capture.md) to
   additional data before export. Test [discovery and concurrent runs](tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs),

@@ -59,7 +59,7 @@ class NightlyTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, args, stderr=logs.PRIVATE)
             lines = logs.CHECKPOINTS
             if "Evidence" in folder.name:
-                lines = lines + [logs.ATTACH, self.inventory] + logs.EVENTS
+                lines = lines + [logs.startup(self.inventory)] + logs.EVENTS
             elif "Retry" in folder.name:
                 lines = logs.ATTEMPTS + logs.WARNINGS
             result = "\n".join([*lines, logs.response()])

@@ -311,7 +311,7 @@ internal sealed class CapturePolicy
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            RuntimeScope.Log(
+            RunHealth.Warn("SUPER-D012",
                 $"could not read excludedLoggedData from {path} ({ex.GetType().Name}: {ExceptionGuard.SafeMessage(ex)}), so UiPath's defaults apply: {string.Join(", ", DefaultExclusions)}.",
                 TraceEventType.Warning);
             return DefaultExclusions;

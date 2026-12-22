@@ -69,7 +69,7 @@ internal sealed class ActivityRules
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Never disclose user-supplied JSON or exception text in a Robot log.
-            RuntimeScope.LogTo(runtime, "Cannot read Activity rules. Automatic activity telemetry and argument " +
+            DiagnosticLog.Write(runtime, "SUPER-D013", "Cannot read Activity rules. Automatic activity telemetry and argument " +
                 "delivery are off for this run. Check the rules in Super Extensions project settings.", TraceEventType.Warning);
             return Invalid;
         }

@@ -13,7 +13,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | --- | --- | --- |
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
-| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework and `Super Initialize`. **Depends on `M.Super.Extensions.Abstractions`.** |
+| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 
 ## Versioning (MinVer)
@@ -178,8 +178,9 @@ assemblies have no registration attribute. The package README describes host and
 For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),
 install App Insights directly, check its entry in the published process's `project.json`
 and run two Super Initialize activities without any App Insights activity. Check for one
-`extension inventory` entry naming the type, version and digest. Repeat with an allow-list
-excluding that type and check that the inventory is empty.
+[startup line](docs/diagnostics.md) with `status=Attached` and an `extension inventory`
+naming the type, version and digest. Repeat with an allow-list excluding that type and
+check that the inventory is empty.
 
 Before tagging the App Insights migration, record the [exporter release checks](docs/app-insights-exporter.md#release-checks)
 on the intended executors and test resource. The legacy query, authentication and runtime checks
@@ -408,9 +409,11 @@ void methods and missing or duplicate workflow names. Default security queries a
 
 For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10
 and 2026.10, enable the local and Official feeds, install that AppInsights build in a Windows
-project, and drag **Super Initialize** and **Track Event** into Main. Check that the initialization
-note, event name, both SVG icons, property tooltips and **Event Properties** dictionary editor render. Set an event name and add
-an integer row with key `ItemCount`. Save, reopen, validate and check the exported dimension.
+project, and drag **Super Initialize**, **Get Super Status** and **Track Event** into Main.
+Check the initialization note, event name, all three SVG icons, property tooltips and
+**Event Properties** dictionary editor. Bind **Status** to a `Super.Extensions.SuperStatus`
+variable. Set an event name and add an integer row with key `ItemCount`. Save, reopen,
+validate and check the status binding and exported dimension.
 Record the Studio build and result for each run. Desktop rendering with `1.20251103.2` remains
 unverified on all three versions. The automated tests run without the Studio designer.
 

@@ -108,6 +108,8 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Contains($"Could not {step}: ", warning);
         Assert.Contains(member, warning);
         Assert.Contains(RuntimeInformation.FrameworkDescription, warning);
+        Assert.EndsWith("[SUPER-D003]", warning);
+        Assert.Contains("binding=initial status=Failed", warning);
         Assert.Empty(_recording.Events);
         var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
@@ -285,6 +287,8 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Contains("can't be confirmed", status.Reason);
         Assert.Equal(2, Warnings.Count); // one per failed attach
+        Assert.Single(Log, line => line.Contains("binding=initial status=Failed"));
+        Assert.All(Warnings, line => Assert.EndsWith("[SUPER-D003]", line));
         Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
@@ -487,6 +491,9 @@ public sealed class AttachFailureTests : IDisposable
         Run(Workflow(new FallbackInitialize()));
         Assert.Equal(SuperAttachPath.Reflection, AttachStatusStore.Last!.Path);
         Assert.Single(Log, line => line.Contains("path=Reflection"));
+        var startup = Assert.Single(Log, line => line.Contains("binding=initial status=Attached"));
+        Assert.Contains("path=Reflection", startup);
+        Assert.EndsWith("[SUPER-D002]", startup);
         Assert.Single(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
 
@@ -518,6 +525,8 @@ public sealed class AttachFailureTests : IDisposable
 
             var entry = Assert.Single(Host.Entries, e => e.Message.Contains(fingerprint));
             Assert.Equal(TraceEventType.Information, entry.Level);
+            Assert.EndsWith("[SUPER-D001]", entry.Message);
+            Assert.Contains($"path={(registeredByHost ? "Host" : "Provider")} binding=initial status=Attached", entry.Message);
             Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         }
     }

@@ -9,6 +9,15 @@
       "CategoryKey": "Super",
       "IconKey": "SuperInitialize.svg",
       "ViewModelType": "Super.Extensions.ViewModels.SuperInitializeViewModel"
+    },
+    {
+      "FullName": "Super.Extensions.GetSuperStatus",
+      "ShortName": "GetSuperStatus",
+      "DisplayNameKey": "Get Super Status",
+      "DescriptionKey": "Reads the current workflow's attach status, loaded extensions and delivery counters.",
+      "CategoryKey": "Super",
+      "IconKey": "GetSuperStatus.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.GetSuperStatusViewModel"
     }
   ]
 }

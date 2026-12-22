@@ -70,7 +70,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         if (Ready) return;
         _bound = true;
         if (_dropped > 0)
-            RuntimeScope.Log($"Super pre-binding buffer full. Dropped {_dropped} tracking records. Move Super Initialize first.",
+            RunHealth.Warn("SUPER-D010", $"Super pre-binding buffer full. Dropped {_dropped} tracking records. Move Super Initialize first.",
                 TraceEventType.Warning);
 
         // Route replay through the same failure guards. No arguments are available before binding.
@@ -93,6 +93,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _positions = null;
         _faults = null;
         try { Extensions.ReleaseOwned(); }
-        finally { ValueRedaction.Report(Configuration); }
+        finally
+        {
+            Configuration?.Health.Finish(Configuration, fromDispatcher: true);
+            ValueRedaction.Report(Configuration);
+        }
     }
 }

@@ -8,6 +8,7 @@ namespace Super.AppInsights.Activities;
 /// <summary>Adapts the existing Application Insights client to one ordered sink pipeline.</summary>
 internal sealed class TelemetryDelivery : IDisposable
 {
+    internal const string SinkName = "AppInsights";
     private const string QueueRejection =
         "could not queue an event. Check for a full queue, shutdown or rejection by the redaction policy.";
 
@@ -28,7 +29,7 @@ internal sealed class TelemetryDelivery : IDisposable
         bool shared = false)
     {
         // A shared sender must never retain the first job's logger or send its warnings to another job.
-        _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger();
+        _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger("SUPER-D009");
         if (shared) _receipts = new();
         _client = sink;
         _seconds = settings.FlushTimeoutSeconds;
@@ -39,6 +40,7 @@ internal sealed class TelemetryDelivery : IDisposable
         {
             // A standalone sender sees only explicit calls. A run can release the
             // entire default tail at once, even while the worker is in an SDK call.
+            DiagnosticName = SinkName,
             Capacity = shared ? 512 : new SinkOptions().Capacity,
             BatchSize = 64,
             DrainTimeout = TimeSpan.FromSeconds(_seconds),

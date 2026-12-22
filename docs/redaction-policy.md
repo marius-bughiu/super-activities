@@ -65,7 +65,8 @@ can replace a failed binding. See [configuration sources and precedence](configu
    SecureString under `BillingKey` in **Credentials** on Super Initialize, or register
    an `IConfigurationAssetProvider` that fetches that credential. The provider is trusted
    to return only approved values. Super does not contact Orchestrator itself.
-4. Verify the policy ID in Verbose diagnostics. Rotate the key and ID together.
+4. Verify `redactionId` on the [startup line](diagnostics.md) or inspect
+   `RedactionPolicyId` with **Get Super Status**. Rotate the key and ID together.
    Old tokens cannot be joined to the new series using token equality alone.
 
 The resolver requires an asset reference even in an environment variable. Keep literal

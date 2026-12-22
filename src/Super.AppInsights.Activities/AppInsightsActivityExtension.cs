@@ -14,8 +14,10 @@ namespace Super.AppInsights.Activities;
 /// when telemetry is enabled and configured. The timestamp is the terminal record time.
 /// Duration (legacy DurationMs) requires a matching start and a valid interval.
 /// </summary>
-public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable
+public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension
 {
+    string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
+
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
     private readonly ValueRedaction? _manualRedaction;
@@ -31,7 +33,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         // present its WF service shares this warning with calls before or after discovery.
         if (_settings.Enabled && string.IsNullOrWhiteSpace(_settings.InstrumentationKey) &&
             (SuperExtensions.GetActivationExtension<TrackEvent.RunWarnings>()?.FirstSkip() ?? true))
-            SuperExtensions.CaptureLogger().Invoke(Dormant, TraceEventType.Warning);
+            SuperExtensions.CaptureLogger("SUPER-D020").Invoke(Dormant, TraceEventType.Warning);
     }
 
     /// <summary>Uses the given settings and an optional caller-owned event sink for this run.</summary>
@@ -51,7 +53,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         // A disabled exporter must not start a sender or drain previously stored data.
         if (settings.Enabled && !string.IsNullOrWhiteSpace(settings.InstrumentationKey))
-            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger(), configuration: configuration);
+            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger("SUPER-D020"), configuration: configuration);
     }
 
     internal const string Disabled = "App Insights is disabled for this run.";
@@ -239,7 +241,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     {
         if (string.IsNullOrWhiteSpace(eventName))
         {
-            SuperExtensions.CaptureLogger().Invoke(EmptyNameError, TraceEventType.Error);
+            SuperExtensions.CaptureLogger("SUPER-D020").Invoke(EmptyNameError, TraceEventType.Error);
             return;
         }
         if (InactiveReason != null) return;

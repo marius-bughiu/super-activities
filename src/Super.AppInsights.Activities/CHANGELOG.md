@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- Workflow submissions now contribute to the `AppInsights` delivery counters in
+  [Get Super Status and the run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md).
 - Short successful runs now keep the root and up to ten of the slowest other activities.
   Track Event can arrive first. To submit all eligible completions immediately, set
   [Volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)

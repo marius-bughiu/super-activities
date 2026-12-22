@@ -112,6 +112,8 @@ destination's aggregate limit.
 Read `context.Run.Volume` in `OnRunCompleted` for `Selected`, `Filtered`, `SampledOut`,
 `Limited`, `OverflowDropped`, `Discarded`, `PartialFlushes` and `Fallback`. Only records
 submitted for selection count. A producer can suppress an event before submission.
+In [Get Super Status](diagnostics.md), compare `Volume` with `Sinks` to distinguish
+selection from delivery. A sampled-out activity never counts as a sink drop.
 Check each pipeline's `DroppedCount` and `FailedCount` separately. A full, closed or
 failing queue can still lose selected events. The default queue holds one 4,096-event
 tail when empty. Size custom queues for larger bursts. Process exit drains admitted
