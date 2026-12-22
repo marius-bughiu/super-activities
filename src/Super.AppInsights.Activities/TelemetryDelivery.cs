@@ -42,7 +42,16 @@ internal sealed class TelemetryDelivery : IDisposable
         {
             var key = settings.InstrumentationKey!;
             var connection = key.Contains('=') ? key : $"InstrumentationKey={key}";
-            _owned = configuration = _diagnostics.Observe(() => new TelemetryConfiguration { ConnectionString = connection });
+            // The SDK starts process-wide self diagnostics in its static constructor. Run that
+            // outside our AsyncLocal scope or the first plugin to use the SDK cannot unload.
+            RuntimeHelpers.RunClassConstructor(typeof(TelemetryConfiguration).TypeHandle);
+            _owned = configuration = _diagnostics.Observe(() => new TelemetryConfiguration());
+            try { configuration.ConnectionString = connection; }
+            catch
+            {
+                configuration.Dispose();
+                throw;
+            }
         }
         _client = new TelemetryClient(configuration);
         Live.Add(_diagnostics, this);

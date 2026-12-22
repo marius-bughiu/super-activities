@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text;
 using Microsoft.ApplicationInsights.Extensibility;
@@ -124,6 +125,29 @@ public sealed class DeliveryTests : IDisposable
         Assert.False((bool)disposed.GetValue(channel)!);
         plugin.Unload();
         Assert.True((bool)disposed.GetValue(channel)!);
+    }
+
+    [Fact]
+    public async Task SharedSdkDoesNotRetainThePluginsDiagnosticsAfterUnload()
+    {
+        var diagnostics = LoadAndForgetPlugin();
+        // The channel's sender may take another scheduling turn to leave its wait loop.
+        for (var attempt = 0; attempt < 20 && diagnostics.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            if (diagnostics.IsAlive) await Task.Delay(50);
+        }
+        Assert.False(diagnostics.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LoadAndForgetPlugin()
+    {
+        using var plugin = new Plugin();
+        var diagnostics = plugin.Diagnostics;
+        plugin.Unload();
+        return diagnostics;
     }
 
     [Fact]
@@ -270,15 +294,11 @@ public sealed class DeliveryTests : IDisposable
             _instance = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
         }
 
-        public TelemetryConfiguration OwnedConfiguration
-        {
-            get
-            {
-                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                var delivery = _instance.GetType().GetField("_delivery", flags)!.GetValue(_instance)!;
-                return (TelemetryConfiguration)delivery.GetType().GetField("_owned", flags)!.GetValue(delivery)!;
-            }
-        }
+        private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        private object Delivery => _instance.GetType().GetField("_delivery", Fields)!.GetValue(_instance)!;
+        public WeakReference Diagnostics => new(Delivery.GetType().GetField("_diagnostics", Fields)!.GetValue(Delivery));
+        public TelemetryConfiguration OwnedConfiguration =>
+            (TelemetryConfiguration)Delivery.GetType().GetField("_owned", Fields)!.GetValue(Delivery)!;
 
         public void Track() => _instance.GetType().GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),
             [typeof(string), typeof(IDictionary<string, object>)])!.Invoke(_instance, ["before unload", null]);
