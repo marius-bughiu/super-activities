@@ -89,14 +89,22 @@ an isolated project with `dotnet list package --deprecated`.
   4. `publish` requires a protected tag and approval in `nuget-publish`. It reads `NUGET_USER`,
      uses **trusted publishing** (`NuGet/login` and OIDC), checks NuGet listings and uploads
      each package with its symbols.
-  5. `github-release` creates one release per tag using its own changelog via `--notes-file`
-     and attaches the `.nupkg` and `.snupkg`.
+  5. `attest` runs once per published package without a source checkout. It writes GitHub
+     provenance and CycloneDX attestations, then saves both Sigstore bundles.
+  6. `verify` [checks the bundles](SECURITY.md#verify-a-release), the NuGet.org repository
+     signature and every DLL from the Gallery. If verification fails, investigate before
+     rerunning the failed job. Preserve the original artifacts and published versions.
+  7. `github-release` creates one release per tag using its own changelog via `--notes-file`
+     and attaches the archives, inventory and two bundles.
 
-Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publish` (`id-token: write`) and
-`github-release` (`contents: write`) get more.
+Both workflows give `GITHUB_TOKEN` read-only `contents` by default. Only `publish` and
+`attest` get OIDC. Attestation and artifact metadata writes belong to `attest` alone.
+Only `github-release` gets `contents: write`.
 
 Manual runs default to a preview. Leave **Publish** unchecked. Choose one package to exercise
-its independent release guards or `train` to preview coordinated changes.
+its independent release guards or `train` to preview coordinated changes. Inspect the
+`.cdx.json` inventory and the two `.sha256` subject lists in the artifact. Previews never
+create public attestations.
 
 ### Runtime compatibility and coverage
 

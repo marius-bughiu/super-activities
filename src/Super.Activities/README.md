@@ -29,3 +29,10 @@ guide. Studio versions that mirror package docs also expose this file at
 `.local/docs/packages/M.Super.Activities/overview.md`. See the
 [package compatibility checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
 for the distinction between CLI packaging and live Robot testing.
+
+## Verify the package
+
+Use the [release verification guide](https://github.com/marius-bughiu/super-activities/blob/main/SECURITY.md#verify-a-release)
+to check the original GitHub archive and CycloneDX inventory with `gh attestation verify`.
+For NuGet.org downloads, run `dotnet nuget verify --all` on the package, then verify the
+extracted `lib/net6.0/Super.Activities.dll` against the release workflow and commit.
