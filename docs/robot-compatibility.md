@@ -8,11 +8,13 @@ Keep the single `lib/net6.0` asset in the Super packages. It compiled into proce
 
 | Minimum Robot | Project target | Cross-platform CLI pack | Windows CLI pack | In-process activity tests |
 | --- | --- | --- | --- | --- |
-| 22.4 | .NET 6 | Passed | Unverified | Unverified |
-| 24.10 | .NET 8 | Passed | Unverified | Passed |
-| 26.10 | .NET 10 | Passed | Unverified | Passed |
+| 22.4 | .NET 6 | Passed | Passed | Unverified |
+| 24.10 | .NET 8 | Passed | Passed | Passed |
+| 26.10 | .NET 10 | Passed | Passed | Passed |
 
-The cross-platform CLI results above are from 2026-12-22 on macOS arm64 with UiPath CLI and RPA tool 1.208.0 and local Super builds. `uip rpa restore`, `analyze` and `pack` succeeded for the control and monitored workflows. The compiled package retained the direct App Insights dependency. For each target, analyzing the negative fixture reported the **SUPER-001** error against Main.xaml. The CLI returned a successful command result even for that error, so the checks read the findings. The separate `analyzer-rules list` and execution commands required sign-in.
+On 2026-12-22 [Windows and Linux runners](https://github.com/marius-bughiu/super-activities/actions/runs/51033710165) used UiPath CLI and RPA tool 1.208.0 with local Super builds at commit `1fdb94c`. Windows projects ran through the Windows compiler. Cross-platform projects passed on Linux and on a separate macOS arm64 host. `uip rpa restore`, `analyze` and `pack` succeeded for the control and monitored workflows. The compiled package retained the direct App Insights dependency. For each target, analyzing the negative fixture reported the **SUPER-001** error against Main.xaml. The CLI returned a successful command result even for that error, so the checks read the findings. The separate `analyzer-rules list` and execution commands required sign-in on macOS.
+
+The [in-process tests](https://github.com/marius-bughiu/super-activities/actions/runs/51033709682) ran on Windows and Linux. In a separate macOS check, six concurrent CoreWF hosts per runtime loaded Main.xaml from the packed Portable probes with a Robot API double and distinct local HTTP receivers. Each run on .NET 8.0.34 and .NET 10.0.10 produced one inventory, one runtime fingerprint and 24 completed activity events including all 20 numbered steps exactly once. These counts apply to that test host.
 
 ## Live Robot matrix
 
