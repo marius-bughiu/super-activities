@@ -23,5 +23,5 @@ public static class AppInsights
     public static AppInsightsActivityExtension CreateFromProjectSettings(
         IActivitiesSettingsReader reader,
         IAppInsightsEventSink? sink = null)
-        => Create(AppInsightsSettings.FromProjectSettings(reader), sink);
+        => new(AppInsightsSettings.FromProjectSettings(reader), sink, reader);
 }

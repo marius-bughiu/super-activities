@@ -5,12 +5,14 @@
 1. Check that **Super Initialize** runs first in the active XAML entry point.
    Without initialization the project sends no automatic events. A successful
    standalone [Track Event](activities/TrackEvent.md) only verifies the explicit path.
-2. Check the Robot log for the `extension inventory` entry. If App Insights is
-   missing, check the direct dependency in `project.json` and **Allowed extension
+2. Check the job environment and machine settings for `SUPER_DISABLED` and
+   `SUPER_DISABLED_EXTENSIONS`. Check the Robot log for the `extension inventory` entry.
+   If App Insights is missing, check the direct dependency in `project.json` and **Allowed extension
    types** in Super Extensions settings. A restricted list must include
    `Super.AppInsights.Activities.AppInsightsActivityExtension` with that exact case.
-3. Check **Enabled** and **Connection string** for the execution mode in
-   [App Insights settings](settings.md). A blank or invalid connection leaves
+3. Check which source supplied **Enabled** and **Connection string** in the
+   Verbose log. Deployment overrides take precedence over the
+   [Studio defaults](settings.md). A blank or invalid connection leaves
    the extension dormant even if the inventory lists it. A bare instrumentation
    key uses global ingestion. Use the complete string from the resource's Overview.
 4. Check **Activity rules** for exclusions. In the destination resource, use

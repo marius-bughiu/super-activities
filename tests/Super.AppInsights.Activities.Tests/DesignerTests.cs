@@ -4,6 +4,7 @@ using System.Activities.Statements;
 using System.Activities.ViewModels;
 using System.Activities.ViewModels.Widgets;
 using System.ComponentModel;
+using System.Security;
 using Super.Activities;
 using Super.Activities.ViewModels;
 using Super.AppInsights.Activities.ViewModels;
@@ -124,6 +125,33 @@ public sealed class DesignerTests
             Assert.False(property.IsRequired);
             Assert.Same(input.Value, property.Value);
         }
+    }
+
+    [Fact]
+    public async Task SuperInitializeAcceptsOptionalConfigurationAndCredentialExpressions()
+    {
+        var activity = new SuperInitialize
+        {
+            Configuration = new InArgument<Dictionary<string, string>>(_ => new Dictionary<string, string>()),
+            Credentials = new InArgument<Dictionary<string, SecureString>>(_ => new Dictionary<string, SecureString>())
+        };
+        using var model = Assert.IsType<SuperInitializeViewModel>(CreateDesigner(typeof(SuperInitialize)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(activity.Configuration), Value = activity.Configuration, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.Credentials), Value = activity.Credentials, IsVisible = true }
+        ]);
+        var properties = await model.GetBrowsablePropertiesAsync();
+        foreach (var name in new[] { nameof(activity.Configuration), nameof(activity.Credentials) })
+        {
+            var input = Assert.Single(properties, property => property.Name == name);
+            Assert.False(input.IsRequired);
+            Assert.True(input.SupportsExpressions);
+            Assert.Equal(name, input.DisplayName);
+            Assert.Contains("setting or asset name", input.Tooltip);
+        }
+        Assert.Same(activity.Configuration, model.Configuration.Value);
+        Assert.Same(activity.Credentials, model.Credentials.Value);
+        Assert.Contains("SecureString", model.Credentials.Tooltip);
     }
 
     [Fact]

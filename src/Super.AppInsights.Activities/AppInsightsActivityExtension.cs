@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Tracking;
 using System.Globalization;
 using Super.Extensions;
+using UiPath.Activities.Api.Base;
 using Names = Super.Extensions.TelemetryConventions;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
@@ -23,7 +24,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     /// Missing or invalid settings leave the extension registered and dormant.
     /// </summary>
     public AppInsightsActivityExtension()
-        : this(ResolveActivationSettings())
+        : this(ResolveActivationSettings(), null, SuperExtensions.CurrentSettings)
     {
         // Automatic-only workflows need the original diagnostic too. When Track Event is
         // present its WF service shares this warning with calls before or after discovery.
@@ -34,6 +35,10 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
     /// <summary>Uses the given settings and an optional caller-owned event sink for this run.</summary>
     public AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
+        : this(settings, sink, null) { }
+
+    internal AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink,
+        IActivitiesSettingsReader? configuration)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         if (sink != null)
@@ -44,17 +49,17 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         // A disabled exporter must not start a sender or drain previously stored data.
         if (settings.Enabled && !string.IsNullOrWhiteSpace(settings.InstrumentationKey))
-            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger());
+            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger(), configuration: configuration);
     }
 
-    internal const string Disabled = "App Insights is disabled in Project Settings.";
-    internal const string Dormant = "App Insights is dormant. Check Connection string in Project Settings.";
+    internal const string Disabled = "App Insights is disabled for this run.";
+    internal const string Dormant = "App Insights is dormant. Check Connection string for this run.";
     internal const string EmptyNameError = "Track Event requires a nonempty Event Name. No event was sent.";
     internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
     internal AppInsightsDimensions Dimensions => new(_settings.UseVersionedDimensions);
 
     internal static TelemetryDelivery? CreateDelivery(AppInsightsSettings settings, Action<string, TraceEventType> log,
-        bool shared = false)
+        bool shared = false, IActivitiesSettingsReader? configuration = null)
     {
         TelemetryDelivery delivery;
         var connection = AppInsightsConnection.Parse(settings.InstrumentationKey!);
@@ -66,7 +71,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         try
         {
-            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!),
+            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!, configuration),
                 ownsSink: true, shared: shared);
         }
         catch (AppInsightsIdentityException ex)
@@ -90,7 +95,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         if (connection.UsesGlobalEndpoint)
             log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
-                "from the Application Insights resource Overview in the Azure portal into Project Settings.", TraceEventType.Warning);
+                "from the Application Insights resource Overview in the Azure portal.", TraceEventType.Warning);
         return delivery;
     }
 

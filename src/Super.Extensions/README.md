@@ -11,6 +11,14 @@ directly. It brings this package with it.
 For plugin authors, [M.Super.Extensions.Abstractions](https://github.com/marius-bughiu/super-activities/blob/main/docs/extension-contracts.md)
 supplies the sink and observer contracts. NuGet brings the contract assembly with this runtime.
 
+## Select the environment
+
+Use [per-run configuration](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md)
+to override project defaults with job variables, named assets, Super Initialize inputs
+or a protected machine file. Keep credentials out of project files. Set
+`SUPER_DISABLED=true` to suspend tracking or `SUPER_DISABLED_EXTENSIONS` to exclude
+specific extension types. The startup log identifies configuration sources.
+
 ## Set up a workflow
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)

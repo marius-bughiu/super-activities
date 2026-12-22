@@ -69,7 +69,7 @@ public static partial class SuperExtensions
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
         var registry = ExtensionRegistry.ForHost(extensions);
-        app.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments, registry, projectSettings));
+        app.Extensions.Add(() => ExtensionDispatchTrackingParticipant.ForHost(root, captureArguments, registry, projectSettings));
         return app;
     }
 
@@ -88,7 +88,7 @@ public static partial class SuperExtensions
         ArgumentNullException.ThrowIfNull(invoker);
         ArgumentNullException.ThrowIfNull(root);
         var registry = ExtensionRegistry.ForHost(extensions);
-        invoker.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments, registry, projectSettings));
+        invoker.Extensions.Add(() => ExtensionDispatchTrackingParticipant.ForHost(root, captureArguments, registry, projectSettings));
         return invoker;
     }
 

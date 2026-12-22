@@ -1,0 +1,155 @@
+# Configure Super per environment
+
+Deploy one automation to multiple environments by setting values on the job or
+Robot. Start a new job after a change. Each invocation gets its own settings
+reader and cache.
+
+## Start with the two operations switches
+
+| Process variable or machine file key | Effect |
+| --- | --- |
+| `SUPER_DISABLED=true` | Skip initialization and discovery. Super Initialize reports `Disabled` and logs the reason once. Track Event also skips standalone delivery. |
+| `SUPER_DISABLED_EXTENSIONS=Super.AppInsights.Activities.AppInsightsActivityExtension` | Skip only the App Insights extension, including standalone Track Event. Other extensions continue. |
+
+Use `true` or `false` for the global switch. For individual extensions, list
+case-sensitive, fully qualified implementation type names separated by commas or
+semicolons. Use the names in the extension inventory, including the original
+type of an adapted observer. Only the environment and the protected machine file
+supply these switches. A process setting wins over the corresponding machine
+setting. Project settings and workflow inputs cannot turn tracking back on.
+
+The workflow engine can prepare a provider during validation. A disabled run
+never binds it or replays buffered records. A host that installs its own dispatcher
+gets the same switches before the first callback. Super's standalone activities,
+such as Retry With Backoff, continue to execute their workflow logic.
+
+## Choose a source
+
+For each requested logical key the resolver uses the first applicable source.
+
+1. **Process environment.** The Super variable wins over a sink's standard
+   variable. The Robot process sees the effective job environment. Super cannot
+   distinguish whether a variable came from the job or its parent process.
+2. **Workflow values and named assets.** Supply the exact setting name in
+   **Credentials** or **Configuration** on Super Initialize. A string such as
+   `asset:Monitoring` requests a value by name. An asset binding takes priority
+   over a literal machine or project default. If both store a reference, the
+   machine binding wins. Credentials take precedence over plain inputs.
+3. **Machine defaults.** Administrators can install a small JSON file on
+   [Windows or Linux](machine-configuration.md). A missing file is fine.
+   Invalid permissions or contents fail initialization.
+4. **Studio defaults.** Keep non-secret project defaults in
+   [Activity Project Settings](https://docs.uipath.com/studio/standalone/2025.10/user-guide/configuring-activity-project-settings).
+   Studio selects the Debug or Run value for the current execution.
+
+An explicitly empty string overrides a lower default where the source supports
+empty strings. A rejected setting or missing asset never selects a lower value.
+The resolver caches requested values. A later Super Initialize with new inputs
+can replace a standalone reader created before binding. Subsequent initializers
+after a successful binding keep the original selection. A reload obtains fresh
+settings from the new host. Workflow-supplied dictionaries are not persisted by
+Super. Use job variables or a provider for values required after reload.
+
+## Map keys to environment variables
+
+Use the original logical setting key in JSON and input dictionaries. Environment
+names start with `SUPER_`, use underscores between components and words, and
+preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts.
+
+| Logical key | Environment name |
+| --- | --- |
+| `Super.AppInsights.InstrumentationKey` | `SUPER_APPINSIGHTS_CONNECTION_STRING`, then `APPLICATIONINSIGHTS_CONNECTION_STRING` |
+| `Super.AppInsights.ClientSecret` | `SUPER_APPINSIGHTS_CLIENT_SECRET` |
+| `Super.AppInsights.Authentication` | `SUPER_APPINSIGHTS_AUTHENTICATION` |
+| `Super.AppInsights.CaptureArguments` | `SUPER_APPINSIGHTS_CAPTURE_ARGUMENTS` |
+| `Super.AppInsights.Enabled` | `SUPER_APPINSIGHTS_ENABLED` |
+| `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
+| `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
+| `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
+
+The [connection guide](app-insights-connection.md) explains the original 1.0.1
+routing key. Existing projects keep working. Treat the destination as sensitive
+and prefer an environment variable or an asset reference. A service principal
+credential is separate. Use a protected job variable, a credential input or an
+asset provider for it. Literal client secrets in Studio, JSON or the plain
+Configuration dictionary are ignored.
+
+## Supply assets from the workflow
+
+For a project with an `asset:Monitoring` reference, read the approved asset
+in the workflow and pass its value under `Monitoring` in the Configuration
+dictionary. Pass passwords from Get Credential as `SecureString` values in
+the Credentials dictionary. A password for the App Insights service principal
+can also be supplied directly under `Super.AppInsights.ClientSecret`. Keep
+credential acquisition private in the workflow. When an asset fetch has to
+run first, use a parent workflow to load inputs and pass them to an entry point
+that begins with Super Initialize, or use a job environment binding.
+
+The resolver looks for the named credential, then a plain input for non-secret
+settings, then the host's `IConfigurationAssetProvider`. It reads each provider
+asset at most once per execution, including failed reads. The host chooses the
+authorized folder and identity. The built-in Orchestrator API client is tracked
+in [#130](https://github.com/marius-bughiu/super-activities/issues/130).
+There is no automatic Robot-token request in this version.
+
+Super excludes the initializer and its nested argument expressions from argument
+capture and fault text. Do not copy secrets into activity names, other argument
+values, event properties, workflow logs or persisted workflow variables. A
+credential must become a managed string for consumers that require one. Keep it
+in scope only for the operation that uses it.
+
+## Set variables in Orchestrator
+
+- In Public Sector, [the October 2026 release](https://docs.uipath.com/orchestrator/automation-cloud/latest/release-notes/public-sector-october-2026)
+  documents **Environment Configuration** when creating or editing an RPA process.
+  Use Robot 25.10 or later. Select a secret asset in the same folder when available.
+  Process environment configuration can travel in a solution export.
+- Dedicated supports [job environment configuration for RPA processes](https://docs.uipath.com/orchestrator/automation-cloud/latest/release-notes/dedicated-january-2026).
+  Check the deployment's available fields before relying on a job override.
+- [Automation Cloud](https://docs.uipath.com/orchestrator/automation-cloud/latest/release-notes/september-2025)
+  can return just the key for raw environment variables. A masked response does
+  not prove which value a process used. Verify the source in a synthetic run.
+- For machine variables, [restart the Robot Service](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/configuration-files)
+  after updating the environment. Availability of process-level fields on
+  standalone Orchestrator 2026.10 has not been verified.
+
+## Integrate an extension
+
+The experimental interfaces live in Abstractions. A custom host can register one
+`IConfigurationAssetProvider` and one `IConfigurationPolicy` as workflow services.
+Before Super Initialize, custom host callbacks do not yet have a workflow activity
+context. For callbacks that run early or without an initializer, implement these
+interfaces on the project's settings reader passed to `UseSuperExtensions`.
+A policy can veto the winning setting. It cannot replace values, enable disabled
+extensions or request a lower-priority source. Use trusted providers and keep
+lookups bounded. During synchronous activation or dispatch, use the current
+resolver. An activity uses `SuperExtensions.ConfigurationForRun(context)` and
+calls `SuperExtensions.RegisterConfiguration(metadata)` in CacheMetadata if it
+also runs without Super Initialize.
+
+```csharp
+#pragma warning disable SUPEREXP001
+var resolver = SuperExtensions.CurrentConfiguration;
+var service = resolver?.Resolve("Super.Tracing.ServiceName",
+    environmentVariable: "OTEL_SERVICE_NAME");
+var name = service?.GetValue();
+#pragma warning restore SUPEREXP001
+```
+
+Set `secret: true` for credentials. Do not log the return value of `GetValue()`.
+The compatibility reader `SuperExtensions.CurrentSettings` supplies effective
+string, Boolean, integer and double values and arrays of those types. For a
+non-project override of an array, supply its JSON representation as a string.
+The effective reader can differ from the original Studio reader.
+
+## Verify the deployment
+
+Run a synthetic job with verbose logging. A line such as
+`configuration Super.AppInsights.Enabled from Environment.` identifies the
+source without exposing the selected value, asset name or path. The global
+disable switch produces a single explanation in place of startup diagnostics.
+For a missing asset, the default [attach policy](../src/Super.Extensions/README.md)
+warns and continues without binding. Turn on **Fail the job if Super can't attach**
+to throw a catchable `SuperAttachException`. A standalone Track Event skips
+delivery on configuration failure. Reload failures leave the resumed workflow
+running without a new binding.

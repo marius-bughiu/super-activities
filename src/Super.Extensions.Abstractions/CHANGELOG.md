@@ -2,6 +2,7 @@
 
 ## Initial release
 
+- Opt into the shared resolver, asset provider and veto-only configuration policy with SUPEREXP001.
 - Build batch sinks and declare extensions without installing a workflow runtime.
 - Opt into experimental activity and lifecycle observations, run context, ordering,
   enrichment and redaction with the SUPEREXP001 diagnostic.

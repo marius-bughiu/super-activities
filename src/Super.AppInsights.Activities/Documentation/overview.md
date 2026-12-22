@@ -6,9 +6,11 @@ at a business step, with or without automatic monitoring.
 
 1. Install **M.Super.AppInsights.Activities** as a direct project dependency.
    It includes **M.Super.Extensions** as a dependency.
-2. Copy the resource's connection string from **Overview** in the Azure portal
-   to **Project Settings → App Insights → Connection string**. Check both Debug
-   and Runtime. Keep **Capture arguments** off until you review the data.
+2. Copy the resource's connection string from **Overview** in the Azure portal.
+   Supply it as `SUPER_APPINSIGHTS_CONNECTION_STRING` or
+   `APPLICATIONINSIGHTS_CONNECTION_STRING` in the job environment. Both override
+   the Studio **Connection string** setting. Check both Debug and Runtime.
+   Keep **Capture arguments** off until you review the data.
 3. For automatic monitoring, place **Super Initialize** first in every XAML entry
    point, including test cases. The default event name is `Activity`.
 4. Check the Robot log for connection warnings and query `customEvents` in

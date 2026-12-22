@@ -8,6 +8,7 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
+using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
@@ -46,10 +47,11 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         }
     }
 
-    internal static AzureMonitorEventSink Create(AppInsightsSettings settings, string connection)
+    internal static AzureMonitorEventSink Create(AppInsightsSettings settings, string connection,
+        IActivitiesSettingsReader? configuration = null)
     {
         var normalized = AppInsightsIdentity.NormalizeAudience(settings, connection);
-        var credential = AppInsightsIdentity.Create(settings, normalized);
+        var credential = AppInsightsIdentity.Create(settings, normalized, configuration);
         var storage = settings.OfflineStorage ? StorageDirectory(settings, normalized) : null;
         return new AzureMonitorEventSink(normalized, credential, storage);
     }

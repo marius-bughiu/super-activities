@@ -119,6 +119,12 @@ The workflow ID is always present. An initialized dispatcher also supplies the o
 Without an App Insights extension, **each call** waits up to the configured flush timeout.
 See [sender lifetime and property rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md#track-event).
 
+### Configure each environment
+
+[Choose a source per setting](docs/configuration.md) without republishing the workflow.
+Set `SUPER_DISABLED=true` to skip tracking, or use `SUPER_DISABLED_EXTENSIONS` for
+a list of full extension type names. Super logs the source of each selected setting.
+
 ### Connection settings
 
 The **Instrumentation Key** field from 1.0.1 is now called **Connection string**. Existing
@@ -130,7 +136,8 @@ See the [connection guide](https://github.com/marius-bughiu/super-activities/blo
 for validation, firewall destinations, sovereign clouds and Microsoft Entra requirements.
 For a resource with local authentication disabled, set **Authentication** to **ManagedIdentity**
 or **ServicePrincipal** and grant the identity **Monitoring Metrics Publisher** on the resource.
-Supply a service principal secret only through the Robot environment. The default **ConnectionString**
+Supply a service principal secret through a protected job variable, named asset or the
+**Credentials** input. The default **ConnectionString**
 mode uses local authentication.
 
 This revision uses the Azure Monitor OpenTelemetry exporter and keeps the `customEvents` query above.

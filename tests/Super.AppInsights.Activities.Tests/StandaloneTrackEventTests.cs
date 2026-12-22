@@ -190,8 +190,8 @@ public sealed class StandaloneTrackEventTests
         var log = ((TestRobot)robot).Log;
         if (reject)
         {
-            var warning = Assert.Single(log);
-            Assert.Equal(TraceEventType.Warning, warning.EventType);
+            var warning = Assert.Single(log, line => line.EventType == TraceEventType.Warning);
+            Assert.DoesNotContain(log, line => line.EventType == TraceEventType.Error);
             Assert.Contains("HTTP 403", warning.Message);
         }
         else Assert.DoesNotContain(log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);

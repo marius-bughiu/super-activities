@@ -25,7 +25,9 @@ public static partial class SuperExtensions
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var (_, record) = AttachCore(context, captureArguments, settings: null);
+        var configuration = Configuration(context);
+        if (configuration.Disabled || configuration.Failed) return;
+        var (_, record) = AttachCore(context, captureArguments, configuration);
         record.Dispatcher.BindProvider(captureArguments);
     }
 
@@ -44,7 +46,10 @@ public static partial class SuperExtensions
 
         var root = LiveExecutionHook.GetRootActivity(context);
         var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings));
-        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures);
+        var selected = settings is RunConfiguration { HasExclusions: true } config
+            ? ExtensionRegistry.ForHost(Defaults.Where(e => !config.IsDisabled(ExtensionDiscovery.ImplementationType(e))))
+            : Defaults;
+        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures, supplied: selected);
         try
         {
             if (pending != null) participant.Subscribe(pending);

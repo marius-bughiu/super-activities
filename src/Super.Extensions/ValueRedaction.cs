@@ -165,7 +165,7 @@ public sealed class ValueRedaction
         {
             if (context.GetExtension<IExecutorRuntime>() is not { } runtime)
                 return context.GetExtension<ExtensionDispatchTrackingParticipant>()?.Policy.Redaction ?? Default;
-            settings = runtime.Settings;
+            settings = SuperExtensions.SettingsForRun(context);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {

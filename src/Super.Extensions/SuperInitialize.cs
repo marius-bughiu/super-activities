@@ -1,5 +1,6 @@
 using System.Activities;
 using System.ComponentModel;
+using System.Security;
 
 namespace Super.Extensions;
 
@@ -23,6 +24,10 @@ public sealed class SuperInitialize : CodeActivity
     internal const string FolderNameDescription = "Optional Orchestrator folder name shared with extensions for this run.";
     internal const string TenantNameDescription = "Optional tenant name shared with extensions for this workflow run.";
     internal const string OrganizationIdDescription = "Optional organization ID shared with extensions for this workflow run.";
+    internal const string ConfigurationDescription = "Optional text values keyed by setting or asset name. " +
+        "Use Credentials for secrets.";
+    internal const string CredentialsDescription = "Optional SecureString values keyed by setting or asset name. " +
+        "Bind a workflow variable and keep secrets out of XAML.";
     internal const string AdditionalEventsDescription = "Select the event categories your project extensions need. " +
         "The workflow sets up tracking before the first activity runs.";
 
@@ -48,6 +53,14 @@ public sealed class SuperInitialize : CodeActivity
     [Description(OrganizationIdDescription)]
     public InArgument<string>? OrganizationId { get; set; }
 
+    /// <summary>Optional non-secret settings or named asset values supplied by the workflow.</summary>
+    [Description(ConfigurationDescription)]
+    public InArgument<Dictionary<string, string>>? Configuration { get; set; }
+
+    /// <summary>Optional credentials supplied by the workflow, keyed by setting or asset name.</summary>
+    [Description(CredentialsDescription)]
+    public InArgument<Dictionary<string, SecureString>>? Credentials { get; set; }
+
     /// <summary>
     /// Additional record categories needed by project extensions. CoreWF builds the profile before
     /// execution, so this must be a literal on the workflow definition.
@@ -69,9 +82,12 @@ public sealed class SuperInitialize : CodeActivity
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void RegisterProvider(CodeActivityMetadata metadata)
-        => metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
+    {
+        metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
+        SuperExtensions.RegisterConfiguration(metadata);
+    }
 
-    /// <summary>Initializes the workflow's selected extensions and supplies any optional job labels.</summary>
+    /// <summary>Initializes the workflow's selected extensions with optional settings, credentials and job labels.</summary>
     /// <remarks>
     /// The fallback uses CoreWF internals that a Robot update can change. If attachment fails, the workflow
     /// continues without extensions and one warning is logged, unless the project setting "Fail the job if
@@ -87,12 +103,13 @@ public sealed class SuperInitialize : CodeActivity
         }
         var labels = new RunLabels(Read(context, RobotName), Read(context, FolderName),
             Read(context, TenantName), Read(context, OrganizationId));
-        Bind(context, labels);
+        Bind(context, labels, Configuration?.Get(context), Credentials?.Get(context));
     }
 
-    internal static void Bind(CodeActivityContext context, RunLabels labels)
+    internal static void Bind(CodeActivityContext context, RunLabels labels,
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null)
     {
-        var (status, error, failJob) = SuperAttacher.Attach(context, labels);
+        var (status, error, failJob) = SuperAttacher.Attach(context, labels, configuration, credentials);
         if (failJob)
         {
             throw new SuperAttachException(

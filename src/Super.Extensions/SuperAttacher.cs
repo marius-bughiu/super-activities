@@ -2,6 +2,7 @@ using System.Activities;
 using TraceEventType = System.Diagnostics.TraceEventType;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
@@ -43,8 +44,9 @@ internal static class SuperAttacher
     /// The outcome, the exception behind a failure, and whether to fail the job: true only for a failed
     /// attach when this run's project settings ask for it.
     /// </returns>
-    public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context, RunLabels labels)
-        => Bind(context.WorkflowInstanceId, labels, context);
+    public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context, RunLabels labels,
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null)
+        => Bind(context.WorkflowInstanceId, labels, context, inputs: configuration, credentials: credentials);
 
     // Publishing the persistence values happens before bookmark callbacks. Bind only the new
     // workflow instance's services. A load must not fail because tracking is unavailable.
@@ -56,7 +58,8 @@ internal static class SuperAttacher
 
     private static (SuperAttachStatus Status, Exception? Error, bool FailJob) Bind(
         Guid id, RunLabels labels, CodeActivityContext? context = null,
-        ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null)
+        ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null,
+        Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null)
     {
         string step = "read the Robot runtime";
         SuperAttachPath? path = resumed == null ? null : resumed.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
@@ -68,9 +71,35 @@ internal static class SuperAttacher
         try
         {
             runtime = context != null ? context.GetExtension<IExecutorRuntime>() : (IExecutorRuntime?)reload!(typeof(IExecutorRuntime));
-            settings = runtime == null
-                ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
-                : runtime.Settings;
+            step = "resolve configuration";
+            T? Service<T>() where T : class => context != null
+                ? context.GetExtension<T>() : reload!(typeof(T)) as T;
+            var registered = resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>();
+            var state = registered?.HostConfiguration ?? Service<RunConfigurationState>();
+            var resolver = state?.Current;
+            if (resolver == null || resolver.Failed ||
+                (!resolver.Disabled && !resolver.Bound &&
+                    (inputs != null || credentials != null)))
+            {
+#pragma warning disable SUPEREXP001
+                resolver = new RunConfiguration(null, runtime, inputs, credentials,
+                    Service<IConfigurationAssetProvider>(), Service<IConfigurationPolicy>(), state: state,
+                    getProject: () => runtime == null
+                        ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
+                        : runtime.Settings);
+#pragma warning restore SUPEREXP001
+                if (state != null) state.Current = resolver;
+            }
+            if (resolver.Disabled)
+            {
+                registered?.Stop();
+                resolver.AnnounceDisabled(runtime);
+                var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED");
+                AttachStatusStore.Set(id, disabled);
+                return (disabled, null, false);
+            }
+            settings = resolver;
+            resolver.EnsureValid();
             using var scope = new RuntimeScope(runtime, settings, context, reload);
 
             step = "attach the dispatcher";
@@ -85,9 +114,17 @@ internal static class SuperAttacher
                 pending = ExtensionDiscovery.Discover(
                     runtime == null ? Array.Empty<Assembly>() : ExtensionDiscovery.Dependencies(directory),
                     SuperExtensionsSettings.ReadAllowedExtensionTypes(settings),
-                    previous?.Extensions);
+                    previous?.Extensions, resolver);
+                // A plugin can catch configuration errors during its constructor. Never
+                // activate a partially configured registry or silently fall back to defaults.
+                step = "resolve configuration";
+                resolver.EnsureValid();
             }
 
+            var policy = pending == null ? null : CapturePolicy.Create(settings, runtime == null
+                ? CapturePolicy.SelfHostedProjectDirectory() : directory ?? Environment.CurrentDirectory, runtime);
+            var threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
+            resolver.EnsureValid();
             step = "attach the dispatcher";
             var capturing = ExtensionsCapturingArguments(pending ?? previous!.Extensions);
             var (outcome, record) = resumed == null
@@ -122,12 +159,15 @@ internal static class SuperAttacher
             // however it was attached: the host built its own (UseSuperExtensions) before the run's settings were
             // known, and AttachToCurrentWorkflow had only defaults. Self-hosted dispatchers
             // already have their own settings.
-            if (runtime is not null && record.FirstRunSettings())
+            if (policy != null && record.FirstRunSettings())
             {
-                record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
-                record.Dispatcher.Policy = CapturePolicy.Create(settings, directory ?? Environment.CurrentDirectory, runtime);
-                var binding = resumed == null ? "initial" : "reload";
-                RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
+                record.Dispatcher.Failures.Threshold = threshold;
+                record.Dispatcher.Policy = policy;
+                if (runtime != null)
+                {
+                    var binding = resumed == null ? "initial" : "reload";
+                    RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
+                }
             }
 
             // Replay only after the registry, settings, failure threshold and policy are final.
@@ -144,10 +184,13 @@ internal static class SuperAttacher
                     TraceEventType.Warning);
             }
 
+            resolver.Bound = true;
             status = new SuperAttachStatus(SuperAttachState.Attached);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
+            if (ex is ConfigurationFailure)
+                (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.Suspend();
             error = ex;
             var attach = ex as SuperAttachException;
             status = new SuperAttachStatus(
@@ -165,7 +208,9 @@ internal static class SuperAttacher
             }
         }
 
-        bool failJob = context != null && status.State == SuperAttachState.Failed && SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings);
+        bool failJob = context != null && status.State == SuperAttachState.Failed &&
+            (settings is RunConfiguration configuration ? configuration.FailJob() :
+                SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
         status = status with { Path = path };
         AttachStatusStore.Set(id, status);
         if (status.State == SuperAttachState.Failed)

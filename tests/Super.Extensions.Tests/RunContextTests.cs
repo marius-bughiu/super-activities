@@ -197,7 +197,7 @@ public sealed class RunContextTests
             var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
             invoker.Extensions.Add(job.Executor);
             invoker.Invoke(TimeSpan.FromSeconds(10));
-            Assert.Same(job.Settings, observer.Settings);
+            Assert.Same(job.Settings, Assert.IsType<RunConfiguration>(observer.Settings).Project);
             Assert.Null(SuperExtensions.CurrentSettings);
             return job;
         }

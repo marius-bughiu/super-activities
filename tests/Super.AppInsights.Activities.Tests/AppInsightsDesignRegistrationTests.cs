@@ -21,6 +21,8 @@ public sealed class AppInsightsDesignRegistrationTests
             Assert.Single(settings.Settings, s => s.Key == "Super.AppInsights.InstrumentationKey"));
         Assert.Equal("Connection string", connection.Label);
         Assert.Empty(connection.Validate(string.Empty));
+        Assert.Empty(connection.Validate("asset:Monitoring"));
+        Assert.NotEmpty(connection.Validate("asset: "));
         Assert.Empty(connection.Validate(Guid.Empty.ToString()));
         Assert.Empty(connection.Validate($"  'InstrumentationKey={Guid.Empty};EndpointSuffix=applicationinsights.us' "));
         Assert.Contains("InstrumentationKey", connection.Validate("EndpointSuffix=applicationinsights.us"));

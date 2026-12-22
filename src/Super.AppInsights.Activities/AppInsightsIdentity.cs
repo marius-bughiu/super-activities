@@ -1,5 +1,7 @@
 using Azure.Core;
 using Azure.Identity;
+using Super.Extensions;
+using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
@@ -9,6 +11,7 @@ internal sealed class AppInsightsIdentityException(string message) : ArgumentExc
 internal static class AppInsightsIdentity
 {
     internal const string SecretVariable = "SUPER_APPINSIGHTS_CLIENT_SECRET";
+    internal const string SecretKey = "Super.AppInsights.ClientSecret";
 
     private enum Authentication { ConnectionString, ManagedIdentity, ServicePrincipal }
     private sealed record Cloud(string Suffix, string Monitor, Uri Authority);
@@ -31,8 +34,18 @@ internal static class AppInsightsIdentity
         return $"{connection.TrimEnd(';')};AADAudience=https://{cloud.Monitor}";
     }
 
-    internal static TokenCredential? Create(AppInsightsSettings settings, string connection)
-        => Create(settings, connection, Environment.GetEnvironmentVariable);
+    internal static TokenCredential? Create(AppInsightsSettings settings, string connection,
+        IActivitiesSettingsReader? configuration = null)
+    {
+        // Ask only the run resolver for secrets. Raw Studio readers can supply non-secret
+        // defaults but cannot opt themselves into credential reads. Explicit hosts without
+        // a resolver retain the process environment convention.
+#pragma warning disable SUPEREXP001
+        if (configuration is IConfigurationResolver resolver)
+            return Create(settings, connection, _ => resolver.Resolve(SecretKey, secret: true)?.GetValue());
+#pragma warning restore SUPEREXP001
+        return Create(settings, connection, Environment.GetEnvironmentVariable);
+    }
 
     internal static TokenCredential? Create(AppInsightsSettings settings, string connection, Func<string, string?> readVariable)
     {
@@ -51,8 +64,8 @@ internal static class AppInsightsIdentity
             throw new AppInsightsIdentityException("Set Tenant ID to the directory tenant GUID for ServicePrincipal.");
         var clientId = ClientId(settings.ClientId);
         var secret = readVariable(SecretVariable);
-        if (string.IsNullOrWhiteSpace(secret))
-            throw new AppInsightsIdentityException($"Set {SecretVariable} in the Robot process environment for ServicePrincipal.");
+        if (string.IsNullOrWhiteSpace(secret) || secret.TrimStart().StartsWith("asset:", StringComparison.OrdinalIgnoreCase))
+            throw new AppInsightsIdentityException($"Supply {SecretVariable} or a client secret through Super Initialize for ServicePrincipal.");
 
         return new ClientSecretCredential(tenant.ToString(), clientId, secret,
             new ClientSecretCredentialOptions { AuthorityHost = cloud.Authority });

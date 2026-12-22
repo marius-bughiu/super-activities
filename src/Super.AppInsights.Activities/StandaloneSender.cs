@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
 /// <summary>
-/// Keep one reusable standalone sender per loaded package. A different destination, credential
-/// or delivery policy retires the old sender after the last in-flight event has finished.
+/// Keep one reusable sender for a pool. Service principal pools belong to a single workflow.
+/// A different destination or delivery policy retires the sender after its last in-flight event.
 /// The shared sender holds neither a settings reader nor a reference to a Robot.
 /// </summary>
 internal sealed class StandaloneSender
@@ -14,7 +15,8 @@ internal sealed class StandaloneSender
     private readonly object _gate = new();
     private Entry? _current;
 
-    internal Lease? Acquire(AppInsightsSettings settings, Action<string, TraceEventType> report)
+    internal Lease? Acquire(AppInsightsSettings settings, Action<string, TraceEventType> report,
+        IActivitiesSettingsReader? configuration = null)
     {
         Entry? retire = null;
         Lease? lease = null;
@@ -25,7 +27,7 @@ internal sealed class StandaloneSender
             if (entry == null || !entry.Matches(settings))
             {
                 var delivery = AppInsightsActivityExtension.CreateDelivery(settings,
-                    (message, level) => diagnostic = (message, level), shared: true);
+                    (message, level) => diagnostic = (message, level), shared: true, configuration: configuration);
                 if (delivery != null)
                 {
                     if (entry is { Users: 0 }) retire = entry;
@@ -54,6 +56,17 @@ internal sealed class StandaloneSender
         return lease;
     }
 
+    internal void Retire()
+    {
+        Entry? retire;
+        lock (_gate)
+        {
+            retire = _current is { Users: 0 } ? _current : null;
+            _current = null;
+        }
+        retire?.Delivery.Dispose();
+    }
+
     private void Release(Entry entry)
     {
         lock (_gate)
@@ -69,7 +82,7 @@ internal sealed class StandaloneSender
         internal readonly string? Warning = warning;
         internal int Users;
 
-        // Secrets come from the process environment. Restart the Robot when rotating credentials.
+        // The workflow scopes service principal credentials before reaching this cache.
         internal bool Matches(AppInsightsSettings other) =>
             settings.InstrumentationKey == other.InstrumentationKey &&
             settings.Authentication == other.Authentication &&
