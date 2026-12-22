@@ -30,6 +30,38 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
             Validate = value => string.IsNullOrWhiteSpace(value) ? string.Empty : AppInsightsConnection.Parse(value).Error ?? string.Empty,
         });
 
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = AppInsightsSettingKeys.Authentication,
+            Label = "Authentication",
+            Description = "Enter ConnectionString, ManagedIdentity or ServicePrincipal. The last two use Microsoft Entra ID.",
+            DefaultValue = "ConnectionString",
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = AppInsightsSettingKeys.TenantId,
+            Label = "Tenant ID",
+            Description = "Directory tenant GUID for ServicePrincipal. Supply the secret through SUPER_APPINSIGHTS_CLIENT_SECRET on the Robot.",
+            DefaultValue = string.Empty,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = AppInsightsSettingKeys.ClientId,
+            Label = "Client ID",
+            Description = "Application client GUID for ServicePrincipal or a user-assigned managed identity. Leave blank for system-assigned identity.",
+            DefaultValue = string.Empty,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = AppInsightsSettingKeys.OfflineStorage,
+            Label = "Allow offline storage",
+            Description = "Allow unsent events to be stored as readable files under the Robot account for retry. Requires persistent local storage.",
+            DefaultValue = false,
+        });
+
         settings.AddSetting(category, new SingleValueEditorDescription<bool>
         {
             Key = AppInsightsSettingKeys.Enabled,

@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
-using Microsoft.ApplicationInsights;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 
 namespace Super.AppInsights.Activities;
@@ -10,17 +8,17 @@ namespace Super.AppInsights.Activities;
 /// <summary>Serializes flushes without ever waiting on the SDK's own send lock on the workflow thread.</summary>
 internal sealed class TelemetryDelivery : IDisposable
 {
-    // The SDK sender retains its diagnostic context. Keep the corresponding owned configuration
-    // reachable for shutdown even when the host has already released its extension instance.
-    private static readonly ConditionalWeakTable<DeliveryDiagnostics, TelemetryDelivery> Live = new();
-    private static readonly DeliveryDiagnostics.Listener Listener = new();
+    // Register by instance, since two callers may share a sink. A live exporter retains
+    // its registration until the final send and disposal have finished.
+    private static readonly ConditionalWeakTable<object, TelemetryDelivery> Live = new();
+    private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
     private static int _stopping;
 
     private readonly object _gate = new();
     private readonly AppInsightsSettings _settings;
-    private readonly TelemetryConfiguration? _owned;
-    private readonly TelemetryClient _client;
-    private readonly DeliveryDiagnostics _diagnostics = new();
+    private readonly IDisposable? _owned;
+    private readonly IAppInsightsEventSink _client;
+    private readonly object _registration;
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Batch? _current;
     private Batch? _next;
@@ -31,39 +29,29 @@ internal sealed class TelemetryDelivery : IDisposable
 
     static TelemetryDelivery()
     {
-        AppDomain.CurrentDomain.ProcessExit += OnExit;
-        AssemblyLoadContext.GetLoadContext(typeof(TelemetryDelivery).Assembly)!.Unloading += OnUnload;
+        var context = AssemblyLoadContext.GetLoadContext(typeof(TelemetryDelivery).Assembly)!;
+        if (!context.IsCollectible) AppDomain.CurrentDomain.ProcessExit += OnExit;
+        context.Unloading += OnUnload;
     }
 
-    internal TelemetryDelivery(AppInsightsSettings settings, TelemetryConfiguration? configuration, string? connection = null)
+    internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false)
     {
         _settings = settings;
-        if (configuration == null)
-        {
-            ArgumentNullException.ThrowIfNull(connection);
-            // The SDK starts process-wide self diagnostics in its static constructor. Run that
-            // outside our AsyncLocal scope or the first plugin to use the SDK cannot unload.
-            RuntimeHelpers.RunClassConstructor(typeof(TelemetryConfiguration).TypeHandle);
-            _owned = configuration = _diagnostics.Observe(() => new TelemetryConfiguration());
-            try { configuration.ConnectionString = connection; }
-            catch
-            {
-                configuration.Dispose();
-                throw;
-            }
-        }
-        _client = new TelemetryClient(configuration);
-        Live.Add(_diagnostics, this);
+        _client = sink;
+        _owned = ownsSink ? (IDisposable)sink : null;
+        _registration = ownsSink ? ((AzureMonitorEventSink)sink).Lifetime : new object();
+        Live.Add(_registration, this);
+        if (Volatile.Read(ref _stopping) != 0) RequestFlush(disposing: true);
     }
 
-    internal void Track(string name, IDictionary<string, string>? properties)
+    internal void Track(string name, IReadOnlyDictionary<string, string>? properties)
     {
         lock (_gate)
         {
             if (_disposed) return;
             _tracking++;
         }
-        try { _client.TrackEvent(name, properties); }
+        try { _client.TrackEvent(name, properties ?? Empty); }
         finally
         {
             lock (_gate)
@@ -107,7 +95,7 @@ internal sealed class TelemetryDelivery : IDisposable
             if (!_pending)
             {
                 if (disposing && _current == null)
-                    _ = Task.Run(DisposeConfiguration);
+                    _ = Task.Run(DisposeSink);
                 return null;
             }
             _pending = false;
@@ -151,26 +139,18 @@ internal sealed class TelemetryDelivery : IDisposable
             }
             if (tracking != null) await tracking.ConfigureAwait(false);
 
-            int failure;
             try
             {
-                // FlushAsync on InMemoryChannel always reports success. Its cancellation token
-                // cannot interrupt an in-flight HTTP send. Only this worker may block on Flush.
-                failure = _diagnostics.Observe(() =>
-                {
-                    _client.Flush();
-                    return _diagnostics.TakeFailure();
-                });
+                _client.Flush();
+            }
+            catch (IngestionException ex)
+            {
+                batch.WarnOnce($"ingestion returned HTTP {ex.Status}. Some telemetry may be lost.");
             }
             catch (Exception)
             {
-                failure = _diagnostics.TakeFailure() is > 0 and var status ? status : -1;
-            }
-            // Report here so shutdown-only sends receive the same diagnostics as root sends.
-            if (failure > 0)
-                batch.WarnOnce($"ingestion returned HTTP {failure}. Some telemetry may be lost.");
-            else if (failure != 0)
                 batch.WarnOnce("could not send telemetry.");
+            }
             lock (_gate)
             {
                 batch.Completed.SetResult();
@@ -179,7 +159,7 @@ internal sealed class TelemetryDelivery : IDisposable
                 if (_current != null) continue;
                 if (!_disposed) return;
             }
-            DisposeConfiguration();
+            DisposeSink();
             return;
         }
     }
@@ -187,14 +167,14 @@ internal sealed class TelemetryDelivery : IDisposable
     private static void Warn(string message) =>
         SuperRuntime.Log("App Insights " + message, TraceEventType.Warning);
 
-    private void DisposeConfiguration()
+    private void DisposeSink()
     {
-        // Disposing the owned channel itself can do synchronous network I/O.
+        // Disposing the owned sink itself can do synchronous network I/O.
         try { _owned?.Dispose(); }
-        catch (Exception) { Warn("could not dispose the telemetry channel."); }
+        catch (Exception) { Warn("could not dispose the telemetry sink."); }
         finally
         {
-            Live.Remove(_diagnostics);
+            Live.Remove(_registration);
             _closed.TrySetResult();
         }
     }
@@ -204,7 +184,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private Task CloseForShutdown()
     {
         // Even when a workflow has already timed out, allow the existing worker to finish its
-        // current and queued sends and release the owned SDK channel during the shutdown window.
+        // current and queued sends and release the owned sink during the shutdown window.
         RequestFlush(disposing: true);
         return _closed.Task;
     }
@@ -220,7 +200,7 @@ internal sealed class TelemetryDelivery : IDisposable
         if (batch != null)
             batch.WarnOnce("shutdown flush timed out. Unsent telemetry may be lost.");
         else
-            Warn("shutdown timed out while closing the telemetry channel.");
+            Warn("shutdown timed out while closing the telemetry sink.");
     }
 
     private static void OnExit(object? sender, EventArgs args) => Shutdown();
@@ -242,6 +222,5 @@ internal sealed class TelemetryDelivery : IDisposable
             }
         }
         catch (Exception) { Warn("could not finish the shutdown flush."); }
-        finally { Listener.Dispose(); }
     }
 }

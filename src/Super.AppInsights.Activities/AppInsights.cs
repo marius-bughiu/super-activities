@@ -1,4 +1,3 @@
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.AppInsights.Activities;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
@@ -12,17 +11,17 @@ public static class AppInsights
 {
     /// <summary>
     /// Creates a client for the host to pass to <c>UseSuperExtensions</c>. Dispose the client after
-    /// its last workflow. The caller retains ownership of a supplied <paramref name="configuration"/>.
+    /// its last workflow. The caller retains ownership of a supplied <paramref name="sink"/>.
     /// </summary>
-    public static AppInsightsActivityExtension Create(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
-        => new(settings, configuration);
+    public static AppInsightsActivityExtension Create(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
+        => new(settings, sink);
 
     /// <summary>
     /// Creates a client using UiPath Project Settings. Pass it to <c>UseSuperExtensions</c>
-    /// and dispose it after its last workflow. The caller owns any supplied configuration.
+    /// and dispose it after its last workflow. The caller owns any supplied sink.
     /// </summary>
     public static AppInsightsActivityExtension CreateFromProjectSettings(
         IActivitiesSettingsReader reader,
-        TelemetryConfiguration? configuration = null)
-        => Create(AppInsightsSettings.FromProjectSettings(reader), configuration);
+        IAppInsightsEventSink? sink = null)
+        => Create(AppInsightsSettings.FromProjectSettings(reader), sink);
 }

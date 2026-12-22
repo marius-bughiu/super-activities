@@ -51,8 +51,16 @@ to select its regional endpoint. An empty or invalid setting leaves App Insights
 
 See the [connection guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md)
 for validation, firewall destinations, sovereign clouds and Microsoft Entra requirements.
-Resources that disable local authentication require a credential. This version only supports
-instrumentation-key authentication.
+For a resource with local authentication disabled, set **Authentication** to **ManagedIdentity**
+or **ServicePrincipal** and grant the identity **Monitoring Metrics Publisher** on the resource.
+Supply a service principal secret only through the Robot environment. The default **ConnectionString**
+mode uses local authentication.
+
+This revision uses the Azure Monitor OpenTelemetry exporter and keeps the `customEvents` query above.
+An executor that has already loaded DiagnosticSource 6 or 8 may fail to load the exporter.
+See the [migration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md)
+and [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
+before deploying. Live Robot and Azure ingestion checks are pending.
 
 ### Studio dependencies
 
@@ -94,18 +102,19 @@ setting falls back to 5. A slow send can continue in the background after the wo
 
 When the Robot logger is available, a timed-out batch or observed send failure produces one warning.
 An observed HTTP rejection includes the status code. Delivery warnings omit response bodies and
-exception text. A successful flush cannot confirm that every event was ingested. The in-memory channel has
-no durable queue. During a graceful process exit or plugin unload, Super stops accepting events,
-lets calls already in progress finish, sends the last batch and releases the channels it owns.
+exception text. A successful flush cannot confirm that every event was ingested. The default queue
+is in memory. **Allow offline storage** lets Azure Monitor retry unsent events from readable files
+on the Robot. Enable it only on a protected, persistent profile.
+During a graceful process exit or plugin unload, Super stops accepting events,
+lets calls already in progress finish, sends the last batch and releases the senders it owns.
 All clients share one shutdown window capped at the longest configured timeout. The Robot log
 reports failures or timeouts during shutdown without repeating a warning for the same batch.
 Events can be lost when that window expires or the process is killed. An aborted job may never
 emit a terminal root record.
 
 Self-hosted clients can call `AppInsightsActivityExtension.Flush()` after sending custom events.
-It uses the same timeout. If you supply your own `TelemetryConfiguration`, you own its lifetime.
-Super can observe SDK diagnostics from explicit sends and the background sender it creates.
-Independent background sends from a caller-owned channel may have separate diagnostics.
+It uses the same timeout. Replace the old `TelemetryConfiguration` argument with an optional
+caller-owned `IAppInsightsEventSink`. A custom sink handles its own delivery and diagnostics.
 [RootFlushTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/RootFlushTests.cs)
 and [DeliveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs)
 cover final states, timeout behavior, HTTP rejection and shutdown.

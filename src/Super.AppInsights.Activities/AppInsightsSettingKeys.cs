@@ -15,6 +15,11 @@ public static class AppInsightsSettingKeys
     /// </summary>
     public const string InstrumentationKey = "Super.AppInsights.InstrumentationKey";
 
+    public const string Authentication = "Super.AppInsights.Authentication";
+    public const string TenantId = "Super.AppInsights.TenantId";
+    public const string ClientId = "Super.AppInsights.ClientId";
+    public const string OfflineStorage = "Super.AppInsights.OfflineStorage";
+
     /// <summary>Whether to include each activity's argument values in the telemetry events.</summary>
     public const string CaptureArguments = "Super.AppInsights.CaptureArguments";
 

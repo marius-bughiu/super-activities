@@ -1,28 +1,21 @@
 using System.Activities;
 using System.Activities.Statements;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
 namespace Super.AppInsights.Activities.Tests;
 
-/// <summary>A self-hosted client whose workflow calls all write to one test channel.</summary>
+/// <summary>A self-hosted client whose workflow calls all write to one recording sink.</summary>
 internal sealed class TelemetryHost : IDisposable
 {
-    private readonly TelemetryConfiguration _configuration;
     private readonly AppInsightsActivityExtension _extension;
 
-    public StubTelemetryChannel Channel { get; } = new();
+    public RecordingSink Sink { get; } = new();
 
     public TelemetryHost(AppInsightsSettings? settings = null)
     {
-        _configuration = new TelemetryConfiguration
-        {
-            ConnectionString = $"InstrumentationKey={Guid.Empty}",
-            TelemetryChannel = Channel,
-        };
-        _extension = AppInsights.Create(settings ?? new AppInsightsSettings(), _configuration);
+        _extension = AppInsights.Create(settings ?? new AppInsightsSettings(), Sink);
     }
 
     public void Run(Activity activity, IExecutorRuntime? runtime = null, IActivitiesSettingsReader? projectSettings = null)
@@ -36,6 +29,6 @@ internal sealed class TelemetryHost : IDisposable
     public void Dispose()
     {
         _extension.Dispose();
-        _configuration.Dispose();
+        Sink.Dispose();
     }
 }

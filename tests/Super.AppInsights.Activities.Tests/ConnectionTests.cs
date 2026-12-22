@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 using Xunit;
 
@@ -67,6 +66,18 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void OversizeIngestionFieldsFailBeforeTheSdkCanChooseAnEndpoint()
+    {
+        var value = (Pair + ";IngestionEndpoint=https://private.example/").PadRight(4095, 'a') + "/";
+        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value, CaptureArguments = true });
+        Assert.False(extension.CapturesArguments);
+        var error = Assert.Single(_robot.Log);
+        Assert.Equal(TraceEventType.Error, error.EventType);
+        Assert.Contains("too long", error.Message);
+        Assert.DoesNotContain("private", error.Message);
+    }
+
+    [Fact]
     public void RetainsPortalFieldsWhenNormalizing()
     {
         var connection = AppInsightsConnection.Parse(
@@ -77,21 +88,40 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void InvalidIdentityLeavesTheExtensionDormantWithoutFallingBackToKeyAuthentication()
+    {
+        using var extension = AppInsights.Create(new AppInsightsSettings
+        {
+            InstrumentationKey = Pair,
+            Authentication = "secret",
+            CaptureArguments = true,
+        });
+        Assert.False(extension.CapturesArguments);
+        extension.TrackCustomEvent("ignored", null);
+        extension.Flush();
+        var error = Assert.Single(_robot.Log);
+        Assert.Equal(TraceEventType.Error, error.EventType);
+        Assert.Contains("Authentication", error.Message);
+        Assert.DoesNotContain("secret", error.Message);
+    }
+
+    [Fact]
     public void DisabledClientDoesNotRequestSharedCapture()
     {
-        using var configuration = new TelemetryConfiguration { ConnectionString = Pair, TelemetryChannel = new StubTelemetryChannel() };
-        using var extension = AppInsights.Create(new AppInsightsSettings { Enabled = false, CaptureArguments = true }, configuration);
+        using var sink = new RecordingSink();
+        using var extension = AppInsights.Create(new AppInsightsSettings { Enabled = false, CaptureArguments = true }, sink);
         Assert.False(extension.CapturesArguments);
     }
 
     [Fact]
-    public void CallerConfigurationTakesPrecedenceOverProjectText()
+    public void CallerSinkTakesPrecedenceOverProjectText()
     {
-        var channel = new StubTelemetryChannel();
-        using var configuration = new TelemetryConfiguration { ConnectionString = Pair, TelemetryChannel = channel };
-        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = "invalid" }, configuration);
+        using var sink = new RecordingSink();
+        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = "invalid" }, sink);
         extension.TrackCustomEvent("test", null);
-        Assert.Single(channel.Sent);
+        var item = Assert.Single(sink.Sent);
+        Assert.Equal("test", item.Name);
+        Assert.Empty(item.Properties);
         Assert.Empty(_robot.Log);
     }
 }

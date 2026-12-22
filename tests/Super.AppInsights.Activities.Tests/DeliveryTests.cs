@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 using UiPath.Robot.Activities.Api;
 using Xunit;
@@ -42,19 +41,17 @@ public sealed class DeliveryTests : IDisposable
     public void ConnectionChoosesTheSdkDestinationAndWarnsOnceForLegacyIngestion(string format, string host, bool warn)
     {
         var key = Guid.NewGuid().ToString();
-        using var plugin = new Plugin(setting: string.Format(format, key));
-        var configuration = plugin.OwnedConfiguration;
-        using var original = configuration.TelemetryChannel;
-        Assert.Equal(host, new Uri(original.EndpointAddress).Host);
-
-        // Verify events carry the original key without sending anything to the selected host.
-        var channel = new StubTelemetryChannel();
-        configuration.TelemetryChannel = channel;
-        plugin.Track();
-        plugin.Track();
-        plugin.Flush();
-        Assert.Equal(2, channel.Sent.Count);
-        Assert.All(channel.Sent, item => Assert.Equal(key, item.Context.InstrumentationKey));
+        var value = string.Format(format, key);
+        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value });
+        var connection = AppInsightsConnection.Parse(value);
+        using var receiver = new TestIngestion();
+        using var sender = new AzureMonitorEventSink(connection.Value!, null, null, receiver.Transport);
+        sender.TrackEvent("one", new Dictionary<string, string>());
+        sender.TrackEvent("two", new Dictionary<string, string>());
+        sender.Flush();
+        Assert.Equal(2, receiver.Events.Count);
+        Assert.All(receiver.Events, item => Assert.Equal(key, item.GetProperty("iKey").GetString()));
+        Assert.All(receiver.Destinations, uri => Assert.Equal(host, uri.Host));
         if (warn)
         {
             var message = Assert.Single(_log.Warnings);
@@ -82,12 +79,11 @@ public sealed class DeliveryTests : IDisposable
     [Fact]
     public void FailingChannelAndRobotLoggerCannotInterruptTheCaller()
     {
-        var channel = new StubTelemetryChannel
+        var channel = new RecordingSink
         {
             OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
         };
-        using var configuration = Configuration(channel);
-        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), configuration);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), channel);
         _log.ThrowAfterRecording = true;
         extension.TrackCustomEvent("test", null);
         extension.Flush();
@@ -103,7 +99,7 @@ public sealed class DeliveryTests : IDisposable
         using var release = new ManualResetEventSlim();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        var channel = new StubTelemetryChannel
+        var channel = new RecordingSink
         {
             OnFlush = () =>
             {
@@ -111,9 +107,8 @@ public sealed class DeliveryTests : IDisposable
                 else finished.TrySetResult();
             },
         };
-        using var configuration = Configuration(channel);
         using var extension = new AppInsightsActivityExtension(
-            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, configuration);
+            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, channel);
         try
         {
             extension.TrackCustomEvent("first", null);
@@ -136,9 +131,8 @@ public sealed class DeliveryTests : IDisposable
     public void UnloadingAPluginFlushesPendingCustomEvents()
     {
         var calls = 0;
-        var channel = new StubTelemetryChannel { OnFlush = () => Interlocked.Increment(ref calls) };
-        using var configuration = Configuration(channel);
-        using var plugin = new Plugin(configuration);
+        var channel = new RecordingSink { OnFlush = () => Interlocked.Increment(ref calls) };
+        using var plugin = new Plugin(channel);
         plugin.Track();
         Assert.Equal(0, calls);
         plugin.Unload();
@@ -150,34 +144,37 @@ public sealed class DeliveryTests : IDisposable
     public void UnloadingAPluginStopsItsOwnedSenderEvenWithNoPendingEvents()
     {
         using var plugin = new Plugin();
-        var channel = plugin.OwnedConfiguration.TelemetryChannel;
-        var disposed = channel.GetType().GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Assert.False((bool)disposed.GetValue(channel)!);
+        Assert.False(plugin.SenderDisposed);
         plugin.Unload();
-        Assert.True((bool)disposed.GetValue(channel)!);
+        Assert.True(plugin.SenderDisposed);
     }
 
     [Fact]
-    public async Task SharedSdkDoesNotRetainThePluginsDiagnosticsAfterUnload()
+    public async Task SharedSdkReleasesTheBatchProcessorAndHttpPolicyAfterUnload()
     {
-        var diagnostics = LoadAndForgetPlugin();
-        // The channel's sender may take another scheduling turn to leave its wait loop.
-        for (var attempt = 0; attempt < 20 && diagnostics.IsAlive; attempt++)
+        var references = LoadAndForgetPlugin();
+        for (var attempt = 0; attempt < 20 && references.Any(r => r.IsAlive); attempt++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            if (diagnostics.IsAlive) await Task.Delay(50);
+            if (references.Any(r => r.IsAlive)) await Task.Delay(50);
         }
-        Assert.False(diagnostics.IsAlive);
+        Assert.All(references, r => Assert.False(r.IsAlive));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference LoadAndForgetPlugin()
+    private static WeakReference[] LoadAndForgetPlugin()
     {
         using var plugin = new Plugin();
-        var diagnostics = plugin.Diagnostics;
+        // Coverlet injects its own ProcessExit handler into each instrumented copy of
+        // the assembly. Always verify our references, plus the context in ordinary runs.
+        var instrumented = typeof(AppInsightsActivityExtension).Assembly.DefinedTypes
+            .Any(type => type.Namespace == "Coverlet.Core.Instrumentation.Tracker");
+        WeakReference[] references = instrumented
+            ? [plugin.Processor, plugin.Diagnostics]
+            : [plugin.Processor, plugin.Diagnostics, plugin.Context];
         plugin.Unload();
-        return diagnostics;
+        return references;
     }
 
     [Fact]
@@ -186,7 +183,7 @@ public sealed class DeliveryTests : IDisposable
         using var release = new ManualResetEventSlim();
         var tracking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var flushed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var channel = new StubTelemetryChannel
+        var channel = new RecordingSink
         {
             OnSend = () =>
             {
@@ -195,8 +192,7 @@ public sealed class DeliveryTests : IDisposable
             },
         };
         channel.OnFlush = () => flushed.TrySetResult(channel.Sent.Count);
-        using var configuration = Configuration(channel);
-        using var plugin = new Plugin(configuration);
+        using var plugin = new Plugin(channel);
         var track = Task.Factory.StartNew(plugin.Track, CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
@@ -222,11 +218,11 @@ public sealed class DeliveryTests : IDisposable
     [Fact]
     public void UnloadReportsFinalFlushFailureWithoutExceptionDetails()
     {
-        using var configuration = Configuration(new StubTelemetryChannel
+        using var channel = new RecordingSink
         {
             OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
-        });
-        using var plugin = new Plugin(configuration);
+        };
+        using var plugin = new Plugin(channel);
         plugin.Track();
         plugin.Unload();
         var warning = Assert.Single(_log.Warnings);
@@ -242,7 +238,7 @@ public sealed class DeliveryTests : IDisposable
         using var release = new ManualResetEventSlim();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        using var configuration = Configuration(new StubTelemetryChannel
+        using var channel = new RecordingSink
         {
             OnFlush = () =>
             {
@@ -250,8 +246,8 @@ public sealed class DeliveryTests : IDisposable
                 release.Wait(TimeSpan.FromSeconds(10));
                 finished.TrySetResult();
             },
-        });
-        using var plugin = new Plugin(configuration);
+        };
+        using var plugin = new Plugin(channel);
         plugin.Track();
         if (alreadyTimedOut) plugin.Flush();
         try
@@ -275,15 +271,15 @@ public sealed class DeliveryTests : IDisposable
     {
         using var release = new ManualResetEventSlim();
         var calls = 0;
-        using var configuration = Configuration(new StubTelemetryChannel
+        using var channel = new RecordingSink
         {
             OnFlush = () =>
             {
                 Interlocked.Increment(ref calls);
                 release.Wait(TimeSpan.FromSeconds(10));
             },
-        });
-        using var plugin = new Plugin(configuration);
+        };
+        using var plugin = new Plugin(channel);
         plugin.Track();
         plugin.Flush();
         Assert.Contains("timed out", Assert.Single(_log.Warnings));
@@ -312,23 +308,35 @@ public sealed class DeliveryTests : IDisposable
         private readonly IDisposable _instance;
         public TaskCompletionSource Unloading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Plugin(TelemetryConfiguration? configuration = null, string? setting = null)
+        public Plugin(RecordingSink? sink = null)
         {
             _context.Unloading += _ => Unloading.TrySetResult();
             var assembly = _context.LoadFromAssemblyPath(typeof(AppInsightsActivityExtension).Assembly.Location);
             var type = assembly.GetType(typeof(AppInsightsActivityExtension).FullName!, throwOnError: true)!;
             var settingsType = assembly.GetType(typeof(AppInsightsSettings).FullName!, throwOnError: true)!;
             var settings = Activator.CreateInstance(settingsType);
-            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, setting ?? Guid.Empty.ToString());
+            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, Guid.Empty.ToString());
             settingsType.GetProperty(nameof(AppInsightsSettings.FlushTimeoutSeconds))!.SetValue(settings, BudgetSeconds);
-            _instance = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
+            // Instantiate the test adapter in the same collectible context as its interface.
+            // Only framework delegates cross the boundary.
+            object? proxy = null;
+            if (sink != null)
+            {
+                var testAssembly = _context.LoadFromAssemblyPath(typeof(DeliveryTests).Assembly.Location);
+                var proxyType = testAssembly.GetType(typeof(SinkProxy).FullName!, throwOnError: true)!;
+                Action<string, IReadOnlyDictionary<string, string>> track = sink.TrackEvent;
+                proxy = Activator.CreateInstance(proxyType, track, (Action)sink.Flush);
+            }
+            _instance = (IDisposable)Activator.CreateInstance(type, settings, proxy)!;
         }
 
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
         private object Delivery => _instance.GetType().GetField("_delivery", Fields)!.GetValue(_instance)!;
-        public WeakReference Diagnostics => new(Delivery.GetType().GetField("_diagnostics", Fields)!.GetValue(Delivery));
-        public TelemetryConfiguration OwnedConfiguration =>
-            (TelemetryConfiguration)Delivery.GetType().GetField("_owned", Fields)!.GetValue(Delivery)!;
+        private object Sender => Delivery.GetType().GetField("_client", Fields)!.GetValue(Delivery)!;
+        public WeakReference Processor => new(Delivery.GetType().GetField("_registration", Fields)!.GetValue(Delivery));
+        public WeakReference Diagnostics => new(Sender.GetType().GetField("_diagnostics", Fields)!.GetValue(Sender));
+        public WeakReference Context => new(_context);
+        public bool SenderDisposed => (int)Sender.GetType().GetField("_disposed", Fields)!.GetValue(Sender)! == 1;
 
         public void Track() => _instance.GetType().GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),
             [typeof(string), typeof(IDictionary<string, object>)])!.Invoke(_instance, ["before unload", null]);
@@ -342,11 +350,11 @@ public sealed class DeliveryTests : IDisposable
         }
     }
 
-    private static TelemetryConfiguration Configuration(StubTelemetryChannel channel) => new()
+    public sealed class SinkProxy(Action<string, IReadOnlyDictionary<string, string>> track, Action flush) : IAppInsightsEventSink
     {
-        ConnectionString = $"InstrumentationKey={Guid.Empty}",
-        TelemetryChannel = channel,
-    };
+        public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties) => track(name, properties);
+        public void Flush() => flush();
+    }
 
     private static async Task<TimeSpan> RunAgainstEndpointAsync(bool reject)
     {
