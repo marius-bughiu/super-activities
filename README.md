@@ -104,8 +104,8 @@ host's [.NET load context](https://learn.microsoft.com/en-us/dotnet/core/depende
 for an assembly with the package ID as its simple name. For `M.Super.*` it drops the `M.` prefix.
 It skips design assemblies and never searches folders. The host resolves the version.
 If the host cannot resolve the package assembly, check the installed version and the run log.
-The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/issues/101)
-tracks live verification. In-process tests cover .NET 8 and 10 with a Robot API test double.
+The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
+separates CLI checks from live verification. Successful attachment logs the runtime versions and OS. In-process tests cover .NET 8 and 10 with a Robot API test double.
 
 Extension authors should declare each public, concrete implementation in its own assembly.
 It needs a public parameterless constructor.
