@@ -124,9 +124,11 @@ public sealed class FailureIsolationTests : IDisposable
     {
         SuperExtensions.Register(_recording);
 
-        new WorkflowInvoker(Workflow(messages: 1, withSuperInitialize: true)).Invoke(TimeSpan.FromSeconds(30));
+        var extensions = ExtensionDiscovery.Discover([typeof(ThrowingConstructorExtension).Assembly]);
+        var root = Workflow(messages: 1, withSuperInitialize: true);
+        new WorkflowInvoker(root).UseSuperExtensions(root, extensions).Invoke(TimeSpan.FromSeconds(30));
 
-        Assert.DoesNotContain(SuperExtensions.All, e => e.Name == "ThrowingConstructor");
+        Assert.DoesNotContain(extensions, e => e.Name == "ThrowingConstructor");
         Assert.Equal(1, RecordedEvents("Closed"));
     }
 
@@ -354,15 +356,14 @@ public sealed class FailureIsolationTests : IDisposable
     [Fact]
     public void ConfiguredThreshold_ReachesTheBreaker()
     {
-        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object>
+        var settings = new DictionarySettingsReader(new Dictionary<string, object>
         {
             [SuperExtensionsSettingKeys.FailureThreshold] = 3,
         });
         var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
-        SuperExtensions.Register(bad);
         var root = Workflow(messages: 10);
 
-        new WorkflowInvoker(root).UseSuperExtensions(root).Invoke(TimeSpan.FromSeconds(30));
+        new WorkflowInvoker(root).UseSuperExtensions(root, [bad], projectSettings: settings).Invoke(TimeSpan.FromSeconds(30));
 
         Assert.Equal(3, bad.Calls);
     }
@@ -451,8 +452,9 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.False(bools[SuperExtensionsSettingKeys.FailJobOnAttachFailure].DefaultValue);
         Assert.False(bools[SuperExtensionsSettingKeys.CaptureOutputArguments].DefaultValue);
         var strings = settings.Settings.OfType<SingleValueEditorDescription<string>>().ToDictionary(s => s.Key);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.AllowedExtensionTypes].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveNames].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveTypes].DefaultValue);
-        Assert.Equal(6, settings.Settings.Count);
+        Assert.Equal(7, settings.Settings.Count);
     }
 }

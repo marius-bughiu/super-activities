@@ -21,6 +21,9 @@ public static class SuperExtensionsSettingKeys
     /// </summary>
     public const string FailJobOnAttachFailure = "Super.Extensions.FailJobOnAttachFailure";
 
+    /// <summary>Full names of extension types the project allows. Blank allows all declared extensions.</summary>
+    public const string AllowedExtensionTypes = "Super.Extensions.AllowedExtensionTypes";
+
     /// <summary>
     /// More name fragments that mark an argument or property as secret, separated by commas or semicolons, in
     /// addition to password, pwd, secret, token, key, credential, authorization and cookie.
@@ -46,6 +49,30 @@ internal static class SuperExtensionsSettings
     /// </summary>
     public static int ReadFailureThreshold(IActivitiesSettingsReader? reader)
         => ReadPositiveInt(reader, SuperExtensionsSettingKeys.FailureThreshold, ExtensionFailureTracker.DefaultThreshold);
+
+    /// <summary>
+    /// Null means the project has no allow-list. A supplied list must match a type's full name exactly.
+    /// An unreadable setting or a nonblank list containing no names allows no extensions.
+    /// </summary>
+    internal static IReadOnlySet<string>? ReadAllowedExtensionTypes(IActivitiesSettingsReader? reader)
+    {
+        try
+        {
+            if (reader is null || !reader.TryGetValue(SuperExtensionsSettingKeys.AllowedExtensionTypes, out string text)
+                || string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            return SplitList(text, typeNames: true).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            SuperRuntime.Log("Could not read Allowed extension types. Super will skip extension discovery for this run.",
+                System.Diagnostics.TraceEventType.Warning);
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+    }
 
     /// <summary>
     /// The redaction rules: the default sensitive names and types plus the configured ones, and the longest value.

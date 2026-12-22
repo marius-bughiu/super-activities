@@ -29,7 +29,7 @@ public static partial class SuperExtensions
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        AttachCore(context, captureArguments, SuperRuntime.ProjectSettings);
+        AttachCore(context, captureArguments, settings: null);
     }
 
     /// <summary>Attaches the dispatcher to the running workflow, unless it has one already.</summary>

@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Tracking;
+using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
 
@@ -27,9 +28,23 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     private readonly object _gate = new();
     private Dictionary<string, Activity>? _byId;
 
-    public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments)
-        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(SuperRuntime.ProjectSettings)))
+    public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments,
+        ExtensionRegistry? supplied = null, IActivitiesSettingsReader? settings = null)
+        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings)))
     {
+        Extensions = supplied ?? SuperExtensions.Defaults;
+        HostSettings = settings;
+    }
+
+    internal IActivitiesSettingsReader? HostSettings { get; }
+    internal ExtensionRegistry Extensions { get; private set; } = SuperExtensions.Defaults;
+    internal bool Initialized { get; private set; }
+
+    internal void Initialize(ExtensionRegistry extensions)
+    {
+        if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
+        Extensions = extensions;
+        Initialized = true;
     }
 
     /// <param name="root">The root activity of the workflow being tracked.</param>
@@ -62,7 +77,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
     /// <summary>
     /// Which captured values reach extensions, and the redaction rules they get. Until a run's Super Initialize
-    /// sets its own, the process-wide project settings apply, with <c>project.json</c> from
+    /// sets its own, the host-provided project settings apply, with <c>project.json</c> from
     /// <see cref="CapturePolicy.SelfHostedProjectDirectory"/>.
     /// </summary>
     internal CapturePolicy Policy
@@ -73,7 +88,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
     private CapturePolicy CreateDefaultPolicy()
     {
-        var created = CapturePolicy.Create(SuperRuntime.ProjectSettings, CapturePolicy.SelfHostedProjectDirectory());
+        var created = CapturePolicy.Create(HostSettings, CapturePolicy.SelfHostedProjectDirectory());
         return Interlocked.CompareExchange(ref _policy, created, null) ?? created;
     }
 
@@ -127,7 +142,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         IReadOnlyDictionary<string, object?>? arguments = null;
         CapturePolicy? policy = null;
 
-        foreach (var ext in SuperExtensions.All)
+        foreach (var ext in Extensions)
         {
             if (Failures.IsDisabled(ext))
             {
@@ -165,6 +180,11 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
             {
                 Failures.RecordFailure(ext, callback, asr.Activity.Name, ex);
             }
+        }
+
+        if (ReferenceEquals(activity, _root) && asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
+        {
+            Extensions.ReleaseOwned();
         }
     }
 

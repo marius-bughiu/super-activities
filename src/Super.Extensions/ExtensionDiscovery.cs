@@ -1,310 +1,177 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Super.Extensions;
 
-/// <summary>
-/// Finds and registers <see cref="IActivityExtension"/> implementations automatically, so a no-code
-/// host (UiPath) only needs the single <see cref="SuperInitialize"/> activity. It scans loaded
-/// assemblies and (once) the application base directory for <c>Super.Extensions.*.dll</c> so installed
-/// extension packages are picked up even if none of their types were referenced directly.
-/// </summary>
+/// <summary>Resolves direct package dependencies using the host's normal assembly resolver.</summary>
 internal static class ExtensionDiscovery
 {
-    private static readonly object _gate = new();
-    private static bool _diskScanned;
+    // Do not share settings, instances or an allow-list between jobs. Only assembly metadata is
+    // stable across runs. Lazy prevents competing jobs from doing the same reflection or file IO.
+    private static readonly ConditionalWeakTable<Assembly, Lazy<Type[]>> Declarations = new();
+    private static readonly ConditionalWeakTable<Assembly, Lazy<string>> Identities = new();
 
-    // Each assembly is scanned once per registry generation (SuperExtensions.Clear starts a new one), so a
-    // repeated call only looks at assemblies loaded since. Weak keys: a collectible assembly can still unload.
-    private static readonly ConditionalWeakTable<Assembly, StrongBox<int>> _scannedInGeneration = new();
-    private static readonly ConditionalWeakTable<Assembly, Type[]> _extensionTypes = new();
-
-    /// <summary>Loads an assembly's types; tests replace it to simulate a missing dependency.</summary>
-    internal static Func<Assembly, Type?[]> GetTypes { get; set; } = assembly => assembly.GetTypes();
-
-    /// <summary>
-    /// Registers one instance of every installed extension type that isn't registered yet, from the
-    /// assemblies not scanned since the registry was last cleared. A type that is registered already, even by
-    /// another extension's constructor during this pass, is not created again; an instance that can't be
-    /// registered is disposed; and a type whose constructor failed is not tried again until the registry is
-    /// cleared. An assembly counts as scanned once the pass reaches it, so one that a fatal exception kept the
-    /// pass from reaching is scanned next time. Callers are serialized, so two workflows starting at once
-    /// create each type once.
-    /// </summary>
-    public static void RegisterDiscovered()
+    internal static IEnumerable<Assembly> Dependencies(string? projectDirectory)
     {
-        lock (_gate)
+        if (string.IsNullOrWhiteSpace(projectDirectory) || !Path.IsPathFullyQualified(projectDirectory))
         {
-            EnsureCandidateAssembliesLoaded();
+            SuperRuntime.Log("No Robot project directory. Extension discovery skipped.", TraceEventType.Verbose);
+            return Array.Empty<Assembly>();
+        }
 
-            int generation = SuperExtensions.Generation;
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        string[] packages;
+        try
+        {
+            using var stream = File.OpenRead(Path.Combine(projectDirectory, "project.json"));
+            using var project = JsonDocument.Parse(stream, new JsonDocumentOptions
             {
-                if (!MarkScanned(assembly, generation))
-                {
-                    continue;
-                }
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip,
+            });
+            var dependencies = project.RootElement.GetProperty("dependencies");
+            packages = dependencies.EnumerateObject()
+                .Where(p => p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString()))
+                .Select(p => p.Name)
+                .ToArray();
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            SuperRuntime.Log($"Could not read dependencies in project.json ({ex.GetType().Name}). Extension discovery skipped.",
+                TraceEventType.Warning);
+            return Array.Empty<Assembly>();
+        }
 
-                foreach (var type in ExtensionTypes(assembly))
+        return Resolve(packages);
+    }
+
+    private static IEnumerable<Assembly> Resolve(IEnumerable<string> packages)
+    {
+        var context = AssemblyLoadContext.GetLoadContext(typeof(SuperExtensionAttribute).Assembly)!;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in packages)
+        {
+            // Super's NuGet IDs have an M. prefix that its runtime assemblies omit.
+            string name = package.StartsWith("M.Super.", StringComparison.OrdinalIgnoreCase) ? package[2..] : package;
+            // Accept simple names only. A dependency is never a path or an assembly display name.
+            if (name.Length is 0 or > 100 || name[0] == '.' || name.EndsWith('.') ||
+                name.Any(c => !IsPackageCharacter(c)) ||
+                name.EndsWith(".Design", StringComparison.OrdinalIgnoreCase) || !seen.Add(name))
+            {
+                continue;
+            }
+
+            Assembly assembly;
+            try
+            {
+                assembly = context.LoadFromAssemblyName(new AssemblyName { Name = name });
+                if (!string.Equals(assembly.GetName().Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                // A package can be a metapackage or supply only design-time assets.
+                SuperRuntime.Log($"Could not resolve dependency assembly {name} ({ex.GetType().Name}).",
+                    package.StartsWith("M.Super.", StringComparison.OrdinalIgnoreCase) ? TraceEventType.Warning : TraceEventType.Verbose);
+                continue;
+            }
+            yield return assembly;
+        }
+    }
+
+    private static bool IsPackageCharacter(char c) => c is
+        >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '-' or '_';
+
+    internal static ExtensionRegistry Discover(IEnumerable<Assembly> assemblies, IReadOnlySet<string>? allowed = null,
+        IReadOnlyList<IActivityExtension>? supplied = null)
+    {
+        var registry = new ExtensionRegistry.Builder(supplied ?? SuperExtensions.Defaults);
+        if (allowed is { Count: 0 }) return registry.Seal();
+        var seen = new HashSet<Type>();
+        foreach (var assembly in assemblies)
+        {
+            Type[] types;
+            try
+            {
+                types = Declarations.GetValue(assembly, a => new Lazy<Type[]>(() =>
+                    a.GetCustomAttributes<SuperExtensionAttribute>().Select(d => d.ExtensionType).ToArray())).Value;
+            }
+            catch (Exception ex)
+            {
+                // A missing dependency can become available on a later job.
+                Declarations.Remove(assembly);
+                ExceptionGuard.ThrowIfFatal(ex);
+                SuperRuntime.Log($"Could not read extension declarations in {assembly.GetName().Name} ({ex.GetType().Name}).",
+                    TraceEventType.Warning);
+                continue;
+            }
+
+            foreach (var type in types)
+            {
+                if (type.Assembly != assembly || !seen.Add(type) ||
+                    (allowed != null && !allowed.Contains(type.FullName!)) || registry.Contains(type)) continue;
+                try
                 {
-                    // One instance per type: another would only be thrown away (for App Insights, a telemetry
-                    // configuration and channel on every Super Initialize). Checked against the registry as it
-                    // is now, since an extension's constructor may have registered others.
-                    if (SuperExtensions.IsTypeRegistered(type))
+                    if (!type.IsVisible || !type.IsClass || type.IsAbstract || type.ContainsGenericParameters ||
+                        !typeof(IActivityExtension).IsAssignableFrom(type) ||
+                        !type.GetConstructors().Any(IsParameterless))
                     {
+                        SuperRuntime.Log($"Invalid extension declaration for {type.FullName} in {assembly.GetName().Name}.",
+                            TraceEventType.Warning);
                         continue;
                     }
-
-                    // One broken extension (constructor or Name) must not keep the others from registering.
-                    if (TryCreate(type) is IActivityExtension extension && !TryRegister(type, extension))
-                    {
-                        DisposeRejected(type, extension);
-                    }
+                    if (TryCreate(type) is IActivityExtension instance) registry.AddOwned(instance);
+                }
+                catch (Exception ex)
+                {
+                    ExceptionGuard.ThrowIfFatal(ex);
+                    SuperRuntime.Log($"Could not inspect extension {type.FullName} ({ex.GetType().Name}).", TraceEventType.Warning);
                 }
             }
         }
+        return registry.Seal();
     }
 
-    /// <summary>True when the assembly still needs scanning in this generation; marks it scanned.</summary>
-    private static bool MarkScanned(Assembly assembly, int generation)
+    private static bool IsParameterless(ConstructorInfo constructor)
     {
-        var scanned = _scannedInGeneration.GetValue(assembly, _ => new StrongBox<int>(generation - 1));
-        if (scanned.Value == generation)
-        {
-            return false;
-        }
-        scanned.Value = generation;
-        return true;
+        try { return constructor.GetParameters().Length == 0; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
-    /// <summary>Registers a discovered extension unless its name is taken; false when it isn't registered.</summary>
-    private static bool TryRegister(Type type, IActivityExtension extension)
-    {
-        try
-        {
-            // An extension whose constructor registered itself is registered already.
-            if (SuperExtensions.IsRegistered(extension))
-            {
-                return true;
-            }
-
-            var name = extension.Name;
-            if (SuperExtensions.FindByName(name) is { } registered)
-            {
-                var owner = registered.GetType();
-                SuperRuntime.Log(
-                    $"skipped extension {type.FullName} ({type.Assembly.GetName().Name}): its name '{name}' is already used by {owner.FullName} ({owner.Assembly.GetName().Name}), which stays registered.",
-                    System.Diagnostics.TraceEventType.Warning);
-                return false;
-            }
-
-            SuperExtensions.Register(extension);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            ExceptionGuard.ThrowIfFatal(ex);
-            SuperRuntime.Log($"failed to register extension {type.FullName}: {ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
-            return false;
-        }
-    }
-
-    /// <summary>Disposes an extension instance that discovery created but that is not registered.</summary>
-    private static void DisposeRejected(Type type, IActivityExtension extension)
-    {
-        if (extension is not IDisposable disposable || SuperExtensions.IsRegistered(extension))
-        {
-            return;
-        }
-
-        try
-        {
-            disposable.Dispose();
-        }
-        catch (Exception ex)
-        {
-            ExceptionGuard.ThrowIfFatal(ex);
-            SuperRuntime.Log($"failed to dispose extension {type.FullName}, which was not registered: {ex.GetType().FullName}: {ExceptionGuard.SafeMessage(ex)}", System.Diagnostics.TraceEventType.Warning);
-        }
-    }
-
-    /// <summary>
-    /// Creates an instance of the type, or logs why it can't and returns null. Reflection wraps the
-    /// exceptions of an instance or static constructor; a fatal one propagates as itself.
-    /// </summary>
     internal static object? TryCreate(Type type)
     {
-        try
-        {
-            return Activator.CreateInstance(type);
-        }
+        try { return Activator.CreateInstance(type); }
         catch (Exception ex)
         {
             ExceptionGuard.ThrowIfFatal(ex);
             var cause = ExceptionGuard.Unwrap(ex);
-            SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}", System.Diagnostics.TraceEventType.Warning);
+            SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}",
+                TraceEventType.Warning);
             return null;
         }
     }
 
-    /// <summary>
-    /// The creatable extension types of an assembly. A complete list is computed once per assembly. When some
-    /// of its types can't be loaded or inspected (a missing dependency), the partial list is not cached, so the
-    /// next scan of the assembly, after the registry is cleared, looks at its types again; the gap is logged.
-    /// </summary>
-    private static Type[] ExtensionTypes(Assembly assembly)
+    internal static string Describe(IActivityExtension instance)
     {
-        if (_extensionTypes.TryGetValue(assembly, out var cached))
+        var type = instance.GetType();
+        var identity = Identities.GetValue(type.Assembly, a => new Lazy<string>(() =>
         {
-            return cached;
-        }
-
-        Type?[] types;
-        Exception? failure = null;
-        try
-        {
-            types = GetTypes(assembly);
-        }
-        catch (ReflectionTypeLoadException ex)
-        {
-            types = ex.Types ?? Array.Empty<Type>();
-            failure = ex.LoaderExceptions?.FirstOrDefault(e => e is not null) ?? ex;
-        }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-        {
-            types = Array.Empty<Type>();
-            failure = ex;
-        }
-
-        var extensionTypes = new List<Type>();
-        foreach (var type in types)
-        {
-            if (type is null)
-            {
-                continue; // one that couldn't be loaded; the ReflectionTypeLoadException said why
-            }
-
+            var name = a.GetName();
+            string sha = "unavailable";
             try
             {
-                if (!type.IsAbstract
-                    && !type.IsInterface
-                    && typeof(IActivityExtension).IsAssignableFrom(type)
-                    && HasParameterlessConstructor(type))
+                if (!a.IsDynamic && a.Location.Length > 0)
                 {
-                    extensionTypes.Add(type);
+                    using var stream = File.OpenRead(a.Location);
+                    using var algorithm = SHA256.Create();
+                    sha = Convert.ToHexString(algorithm.ComputeHash(stream));
                 }
             }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-            {
-                // A type that can't be inspected must not keep the others from registering.
-                failure ??= ex;
-            }
-        }
-
-        if (failure is null)
-        {
-            _extensionTypes.AddOrUpdate(assembly, extensionTypes.ToArray());
-        }
-        else
-        {
-            // An extension package gets a warning; other assemblies with optional dependencies only a
-            // verbose line, so they don't fill the Robot log.
-            bool extensionPackage = extensionTypes.Count > 0 || ReferencesSuperExtensions(assembly);
-            SuperRuntime.Log(
-                $"could not load all types of {assembly.GetName().Name} ({failure.GetType().FullName}: {ExceptionGuard.SafeMessage(failure)}), so extensions among them are not registered.",
-                extensionPackage ? System.Diagnostics.TraceEventType.Warning : System.Diagnostics.TraceEventType.Verbose);
-        }
-        return extensionTypes.ToArray();
-    }
-
-    /// <summary>
-    /// Whether the type has a public parameterless constructor. Each constructor is checked on its own:
-    /// <see cref="Type.GetConstructor(Type[])"/> reads every constructor's signature, so an overload that takes
-    /// a type from a missing assembly would hide a parameterless constructor that works.
-    /// </summary>
-    private static bool HasParameterlessConstructor(Type type)
-    {
-        foreach (var constructor in type.GetConstructors())
-        {
-            try
-            {
-                if (constructor.GetParameters().Length == 0)
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-            {
-                // This overload takes a type that can't be loaded, so it isn't the parameterless one.
-            }
-        }
-        return false;
-    }
-
-    private static bool ReferencesSuperExtensions(Assembly assembly)
-    {
-        try
-        {
-            string? self = typeof(IActivityExtension).Assembly.GetName().Name;
-            return assembly.GetReferencedAssemblies().Any(r => string.Equals(r.Name, self, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-        {
-            return false;
-        }
-    }
-
-    private static void EnsureCandidateAssembliesLoaded()
-    {
-        if (_diskScanned)
-        {
-            return;
-        }
-        _diskScanned = true;
-
-        // Scan both the app base directory and the folder this assembly was loaded from (UiPath places a
-        // package's DLLs together), so installed extension packages are found even if unreferenced.
-        foreach (var dir in CandidateDirectories())
-        {
-            try
-            {
-                foreach (var dll in Directory.EnumerateFiles(dir, "Super.*.dll"))
-                {
-                    // Skip design-time WPF assemblies: they have no runtime extensions and may not load
-                    // outside Studio (e.g. on a Linux robot).
-                    if (dll.EndsWith(".Design.dll", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        var name = AssemblyName.GetAssemblyName(dll).Name;
-                        if (!AppDomain.CurrentDomain.GetAssemblies().Any(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            Assembly.LoadFrom(dll);
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore individual files that can't be loaded.
-                    }
-                }
-            }
-            catch
-            {
-                // Directory not enumerable; loaded-assembly scan still applies.
-            }
-        }
-    }
-
-    private static IEnumerable<string> CandidateDirectories()
-    {
-        var dirs = new List<string?>
-        {
-            AppContext.BaseDirectory,
-            Path.GetDirectoryName(typeof(ExtensionDiscovery).Assembly.Location),
-        };
-        return dirs.Where(d => !string.IsNullOrEmpty(d)).Distinct(StringComparer.OrdinalIgnoreCase)!;
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { /* in-memory or inaccessible assembly */ }
+            return $"{name.Name}, Version={name.Version}, SHA-256={sha}";
+        })).Value;
+        return $"{type.FullName} ({identity})";
     }
 }

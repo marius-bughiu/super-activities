@@ -1,29 +1,28 @@
 using Microsoft.ApplicationInsights.Extensibility;
+using Super.AppInsights.Activities;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
 
+[assembly: SuperExtension(typeof(AppInsightsActivityExtension))]
+
 namespace Super.AppInsights.Activities;
 
-/// <summary>Entry point for wiring up Application Insights activity telemetry.</summary>
+/// <summary>Creates Application Insights extensions for self-hosted workflows.</summary>
 public static class AppInsights
 {
     /// <summary>
-    /// Creates and registers the App Insights activity extension. Returns the instance so the caller
-    /// can <see cref="AppInsightsActivityExtension.Flush"/> / dispose it (important for short-lived runs).
+    /// Creates a client for the host to pass to <c>UseSuperExtensions</c>. Dispose the client after
+    /// its last workflow. The caller retains ownership of a supplied <paramref name="configuration"/>.
     /// </summary>
-    public static AppInsightsActivityExtension Register(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
-    {
-        var extension = new AppInsightsActivityExtension(settings, configuration);
-        SuperExtensions.Register(extension);
-        return extension;
-    }
+    public static AppInsightsActivityExtension Create(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
+        => new(settings, configuration);
 
     /// <summary>
-    /// Registers the extension using the instrumentation key configured in UiPath Project Settings,
-    /// read through the host-provided <see cref="IActivitiesSettingsReader"/>.
+    /// Creates a client using UiPath Project Settings. Pass it to <c>UseSuperExtensions</c>
+    /// and dispose it after its last workflow. The caller owns any supplied configuration.
     /// </summary>
-    public static AppInsightsActivityExtension RegisterFromProjectSettings(
+    public static AppInsightsActivityExtension CreateFromProjectSettings(
         IActivitiesSettingsReader reader,
         TelemetryConfiguration? configuration = null)
-        => Register(AppInsightsSettings.FromProjectSettings(reader), configuration);
+        => Create(AppInsightsSettings.FromProjectSettings(reader), configuration);
 }

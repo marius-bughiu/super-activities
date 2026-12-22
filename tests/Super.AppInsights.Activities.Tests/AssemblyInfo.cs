@@ -1,4 +1,4 @@
 using Xunit;
 
-// The extension registry is process-global static state, so tests must not run in parallel.
+// Tests that simulate a Robot replace the ambient host and project settings.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]

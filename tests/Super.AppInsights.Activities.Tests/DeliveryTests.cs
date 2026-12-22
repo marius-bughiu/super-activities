@@ -23,7 +23,6 @@ public sealed class DeliveryTests : IDisposable
 
     public DeliveryTests()
     {
-        SuperExtensions.Clear();
         SuperRuntime.Host = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
         _log = (RobotLog)SuperRuntime.Host;
     }
@@ -31,7 +30,6 @@ public sealed class DeliveryTests : IDisposable
     public void Dispose()
     {
         SuperRuntime.Host = _previousHost;
-        SuperExtensions.Clear();
     }
 
     [Fact]
@@ -322,7 +320,7 @@ public sealed class DeliveryTests : IDisposable
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var extension = AppInsights.Register(new AppInsightsSettings
+        using var extension = AppInsights.Create(new AppInsightsSettings
         {
             InstrumentationKey = $"InstrumentationKey={Guid.Empty};IngestionEndpoint=http://{listener.LocalEndpoint}/",
             FlushTimeoutSeconds = BudgetSeconds,
@@ -331,7 +329,7 @@ public sealed class DeliveryTests : IDisposable
         // Emit exactly one event. The SDK's initial background dequeue and the root's
         // explicit flush can race, but only one can take that event for the single POST.
         var root = new Sequence();
-        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [extension]);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var workflow = Task.Factory.StartNew(() =>
         {

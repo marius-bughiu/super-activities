@@ -1395,13 +1395,13 @@ public sealed class SafeCaptureTests : IDisposable
     [Fact]
     public void Capture_IncludesOutputs_OnlyWhenTheProjectAsksForThem()
     {
-        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object>
+        var settings = new DictionarySettingsReader(new Dictionary<string, object>
         {
             [SuperExtensionsSettingKeys.CaptureOutputArguments] = true,
         });
-        var recorder = Register();
-
-        Run(Probe.Create("Probe"));
+        var recorder = new ArgumentRecorder();
+        var root = Probe.Create("Probe");
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true, projectSettings: settings).Invoke();
 
         var closed = recorder.At("Closed");
         Assert.Equal("fetched", closed["Fetched"]);

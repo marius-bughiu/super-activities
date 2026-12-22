@@ -2,14 +2,10 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Data;
 using System.Net;
-using System.Reflection;
 using System.Security;
 using Microsoft.ApplicationInsights.DataContracts;
-using Microsoft.ApplicationInsights.Extensibility;
 using Newtonsoft.Json.Linq;
 using Super.Extensions;
-using UiPath.Activities.Api.Base;
-using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -24,24 +20,22 @@ public sealed class SafeTelemetryTests : IDisposable
 
     public SafeTelemetryTests()
     {
-        SuperExtensions.Clear();
         SuperRuntime.ProjectSettings = null;
     }
 
     public void Dispose()
     {
-        SuperExtensions.Clear();
         SuperRuntime.ProjectSettings = null;
     }
 
     [Fact]
     public void CapturedArguments_NeverCarrySecrets_AndUseTheSafeForms()
     {
-        var channel = Register(captureArguments: true);
+        using var host = new TelemetryHost(new AppInsightsSettings { CaptureArguments = true });
 
-        Run(SecretsProbe.Create("Probe"), captureArguments: true);
+        host.Run(SecretsProbe.Create("Probe"));
 
-        var properties = EventFor(channel, "Probe").Properties;
+        var properties = EventFor(host.Channel, "Probe").Properties;
         Assert.False(properties.ContainsKey("Arg.Password"));
         Assert.False(properties.ContainsKey("Arg.Fetched")); // an output
         Assert.Equal("[redacted:NetworkCredential]", properties["Arg.Login"]);
@@ -56,25 +50,25 @@ public sealed class SafeTelemetryTests : IDisposable
         Assert.Equal("{\"ClientId\":\"app\",\"ClientSecret\":\"[redacted]\"}", properties["Arg.Auth"]);
         Assert.EndsWith("...[truncated, 5000 chars]", properties["Arg.Message"]);
         Assert.Equal(ValueRedaction.DefaultMaxLength + "...[truncated, 5000 chars]".Length, properties["Arg.Message"].Length);
-        AssertNoSecretAnywhere(channel);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void CapturedArguments_AreLeftOut_ForAnActivityTheProjectExcludes()
     {
-        var channel = Register(captureArguments: true);
+        using var host = new TelemetryHost(new AppInsightsSettings { CaptureArguments = true });
 
-        Run(SecretsProbe.Create("Private: read the vault"), captureArguments: true);
+        host.Run(SecretsProbe.Create("Private: read the vault"));
 
-        var properties = EventFor(channel, "Private: read the vault").Properties;
+        var properties = EventFor(host.Channel, "Private: read the vault").Properties;
         Assert.DoesNotContain(properties.Keys, k => k.StartsWith("Arg.", StringComparison.Ordinal));
-        AssertNoSecretAnywhere(channel);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void TrackEvent_NeverSendsSecrets_AndUsesTheSafeForms()
     {
-        var channel = Register(captureArguments: false);
+        using var host = new TelemetryHost();
         var orders = Orders();
         var props = new Dictionary<string, object>
         {
@@ -94,9 +88,9 @@ public sealed class SafeTelemetryTests : IDisposable
             ["Auth"] = new ApiAuth("app", Secret),
         };
 
-        Run(TrackEventWith(props), captureArguments: false);
+        host.Run(TrackEventWith(props));
 
-        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
         Assert.Equal("42", properties["OrderId"]);
         Assert.False(properties.ContainsKey("Password"));
         Assert.Equal("[redacted:NetworkCredential]", properties["Login"]);
@@ -111,76 +105,76 @@ public sealed class SafeTelemetryTests : IDisposable
         Assert.Equal("{\"access_token\":\"[redacted]\",\"expires_in\":3600}", properties["Response"]);
         Assert.Equal("[{\"Key\":\"Authorization\",\"Value\":\"[redacted]\"},{\"Key\":\"Accept\",\"Value\":\"application/json\"}]", properties["Headers"]);
         Assert.Equal("{\"ClientId\":\"app\",\"ClientSecret\":\"[redacted]\"}", properties["Auth"]);
-        AssertNoSecretAnywhere(channel);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void TrackEvent_JudgesItsPropertiesAsOneObject_AndChecksTheirNames()
     {
-        var channel = Register(captureArguments: false);
+        using var host = new TelemetryHost();
 
-        Run(TrackEventWith(new Dictionary<string, object>
+        host.Run(TrackEventWith(new Dictionary<string, object>
         {
             ["Name"] = "Authorization",
             ["Value"] = "Bearer " + Secret,
             ["{\"\\u0070assword\":\"" + Secret + "\"}"] = 1,
             ["Customer"] = "Acme",
-        }), captureArguments: false);
+        }));
 
-        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
         Assert.Equal("Authorization", properties["Name"]);
         Assert.Equal("[redacted]", properties["Value"]);
         Assert.Equal("Acme", properties["Customer"]);
         Assert.DoesNotContain(properties.Keys, name => name.Contains("u0070", StringComparison.Ordinal));
-        AssertNoSecretAnywhere(channel);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void CapturedArguments_AreOneObject_SoAKeyArgumentNamingASecretWithholdsTheValue()
     {
-        var channel = Register(captureArguments: true);
+        using var host = new TelemetryHost(new AppInsightsSettings { CaptureArguments = true });
 
-        Run(new AddToDictionaryProbe { DisplayName = "Add", Key = new InArgument<string>("password"), Value = new InArgument<string>(Secret) }, captureArguments: true);
-        Run(new AddToDictionaryProbe { DisplayName = "Add count", Key = new InArgument<string>("count"), Value = new InArgument<string>("5") }, captureArguments: true);
+        host.Run(new AddToDictionaryProbe { DisplayName = "Add", Key = new InArgument<string>("password"), Value = new InArgument<string>(Secret) });
+        host.Run(new AddToDictionaryProbe { DisplayName = "Add count", Key = new InArgument<string>("count"), Value = new InArgument<string>("5") });
 
-        var withheld = EventFor(channel, "Add").Properties;
+        var withheld = EventFor(host.Channel, "Add").Properties;
         Assert.False(withheld.ContainsKey("Arg.Key")); // a sensitive name
         Assert.Equal("[redacted]", withheld["Arg.Value"]);
-        Assert.Equal("5", EventFor(channel, "Add count").Properties["Arg.Value"]);
-        AssertNoSecretAnywhere(channel);
+        Assert.Equal("5", EventFor(host.Channel, "Add count").Properties["Arg.Value"]);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void CapturedArguments_JudgeTheValueByEveryLabel_EvenOneThatIsntCaptured()
     {
-        var channel = Register(captureArguments: true);
+        using var host = new TelemetryHost(new AppInsightsSettings { CaptureArguments = true });
         var key = new Variable<string>("key", "password");
 
         // An InOut Key isn't captured while outputs aren't, but it still labels the Value.
-        Run(new Sequence
+        host.Run(new Sequence
         {
             Variables = { key },
             Activities = { new InOutKeyProbe { DisplayName = "Set", Key = new InOutArgument<string>(key), Value = new InArgument<string>(Secret) } },
-        }, captureArguments: true);
+        });
 
-        var properties = EventFor(channel, "Set").Properties;
+        var properties = EventFor(host.Channel, "Set").Properties;
         Assert.False(properties.ContainsKey("Arg.Key"));
         Assert.Equal("[redacted]", properties["Arg.Value"]);
-        AssertNoSecretAnywhere(channel);
+        AssertNoSecretAnywhere(host.Channel);
     }
 
     [Fact]
     public void TrackEvent_LeavesOutTheProjectsOwnSensitiveNames()
     {
-        SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>
+        var settings = new Settings(new Dictionary<string, object>
         {
             [SuperExtensionsSettingKeys.SensitiveNames] = "iban",
         });
-        var channel = Register(captureArguments: false);
+        using var host = new TelemetryHost();
 
-        Run(TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }), captureArguments: false);
+        host.Run(TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }), projectSettings: settings);
 
-        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
         Assert.False(properties.ContainsKey("CustomerIban"));
         Assert.Equal("Acme", properties["Customer"]);
     }
@@ -190,44 +184,16 @@ public sealed class SafeTelemetryTests : IDisposable
     {
         // Another workflow in this process initialized last, without the "iban" name its project adds.
         SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>());
-        var runtime = DispatchProxy.Create<IExecutorRuntime, RunRuntime>();
-        ((RunRuntime)(object)runtime).RunSettings = new Settings(new Dictionary<string, object>
+        var runtime = TestRobot.Create(settings: new Settings(new Dictionary<string, object>
         {
             [SuperExtensionsSettingKeys.SensitiveNames] = "iban",
-        });
-        var channel = Register(captureArguments: false);
-        var invoker = new WorkflowInvoker(new Sequence
-        {
-            Activities = { TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }) },
-        });
-        invoker.Extensions.Add(runtime); // the Robot provides IExecutorRuntime, with this run's settings
+        }));
+        using var host = new TelemetryHost();
+        host.Run(TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }), runtime);
 
-        invoker.Invoke();
-
-        var properties = Assert.Single(channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
         Assert.False(properties.ContainsKey("CustomerIban"));
         Assert.Equal("Acme", properties["Customer"]);
-    }
-
-    private static StubTelemetryChannel Register(bool captureArguments)
-    {
-        var channel = new StubTelemetryChannel();
-        AppInsights.Register(
-            new AppInsightsSettings { InstrumentationKey = "x", CaptureArguments = captureArguments },
-            new TelemetryConfiguration
-            {
-                ConnectionString = "InstrumentationKey=00000000-0000-0000-0000-000000000000",
-                TelemetryChannel = channel,
-            });
-        return channel;
-    }
-
-    private static void Run(Activity activity, bool captureArguments)
-    {
-        var root = new Sequence { Activities = { activity } };
-        var invoker = new WorkflowInvoker(root);
-        invoker.UseSuperExtensions(root, captureArguments);
-        invoker.Invoke();
     }
 
     private static TrackEvent TrackEventWith(Dictionary<string, object> props) => new()
@@ -275,44 +241,6 @@ public sealed class SafeTelemetryTests : IDisposable
 
     public sealed record ApiAuth(string ClientId, string ClientSecret);
 
-    /// <summary>A Robot runtime that returns this run's project settings.</summary>
-    public class RunRuntime : DispatchProxy
-    {
-        public IActivitiesSettingsReader? RunSettings { get; set; }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))
-            {
-                return RunSettings;
-            }
-
-            var returnType = targetMethod?.ReturnType;
-            return returnType is not null && returnType.IsValueType && returnType != typeof(void)
-                ? Activator.CreateInstance(returnType)
-                : null;
-        }
-    }
-
-    private sealed class Settings : IActivitiesSettingsReader
-    {
-        private readonly Dictionary<string, object> _values;
-
-        public Settings(Dictionary<string, object> values) => _values = values;
-
-        public bool TryGetValue<T>(string key, out T value)
-        {
-            if (_values.TryGetValue(key, out var raw) && raw is T typed)
-            {
-                value = typed;
-                return true;
-            }
-            value = default!;
-            return false;
-        }
-    }
-
-    /// <summary>An activity whose arguments hold secrets and the types DP-01 formats.</summary>
     /// <summary>An activity whose Key argument is InOut, and so isn't captured unless outputs are.</summary>
     public sealed class InOutKeyProbe : CodeActivity
     {

@@ -16,14 +16,13 @@ public sealed class RootFlushTests : IDisposable
 
     public RootFlushTests()
     {
-        SuperExtensions.Clear();
         _channel.OnFlush = () => _flushes.Add(_channel.Sent.Count);
         _configuration = new TelemetryConfiguration
         {
             ConnectionString = "InstrumentationKey=00000000-0000-0000-0000-000000000000",
             TelemetryChannel = _channel
         };
-        _extension = AppInsights.Register(new AppInsightsSettings(), _configuration);
+        _extension = AppInsights.Create(new AppInsightsSettings(), _configuration);
     }
 
     [Fact]
@@ -31,7 +30,7 @@ public sealed class RootFlushTests : IDisposable
     {
         var tracked = new Sequence { Activities = { new Sequence() } };
         var outer = new Sequence { Activities = { tracked } };
-        new WorkflowInvoker(outer).UseSuperExtensions(tracked).Invoke();
+        new WorkflowInvoker(outer).UseSuperExtensions(tracked, [_extension]).Invoke();
 
         Assert.NotEqual("1", tracked.Id);
         Assert.True(_channel.Sent.Count >= 2);
@@ -55,7 +54,7 @@ public sealed class RootFlushTests : IDisposable
                 Action = new ActivityAction<InvalidOperationException> { Handler = new Sequence() }
             } }
         };
-        new WorkflowInvoker(outer).UseSuperExtensions(tracked).Invoke();
+        new WorkflowInvoker(outer).UseSuperExtensions(tracked, [_extension]).Invoke();
 
         AssertRootFlush(tracked, "Faulted");
     }
@@ -66,7 +65,7 @@ public sealed class RootFlushTests : IDisposable
         var root = new Sequence { Activities = { new Delay { Duration = TimeSpan.FromMinutes(1) } } };
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var done = new TaskCompletionSource<ActivityInstanceState>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var app = new WorkflowApplication(root).UseSuperExtensions(root);
+        var app = new WorkflowApplication(root).UseSuperExtensions(root, [_extension]);
         app.Idle = _ => idle.TrySetResult();
         app.Completed = e => done.TrySetResult(e.CompletionState);
         app.Aborted = e => done.TrySetException(e.Reason);
@@ -87,7 +86,7 @@ public sealed class RootFlushTests : IDisposable
             throw new InvalidOperationException("Channel unavailable");
         };
         var root = new Sequence { Activities = { new Sequence() } };
-        new WorkflowInvoker(root).UseSuperExtensions(root).Invoke();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [_extension]).Invoke();
 
         AssertRootFlush(root, "Closed");
     }
@@ -104,7 +103,6 @@ public sealed class RootFlushTests : IDisposable
 
     public void Dispose()
     {
-        SuperExtensions.Clear();
         _channel.OnFlush = null;
         _extension.Dispose();
         _configuration.Dispose();

@@ -40,20 +40,19 @@ public sealed class ExtensionFrameworkTests : IDisposable
     }
 
     [Fact]
-    public void SuperInitialize_AutoDiscovers_Extensions()
+    public void HostRegistrationSnapshotsTheExtensionList()
     {
-        // No explicit registration: discovery must find RecordingExtension (parameterless ctor) and the
-        // discovered instance must receive events.
         SuperExtensions.Clear();
-
-        var greet = new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") };
-        var root = new Sequence { Activities = { new SuperInitialize(), greet } };
-
-        new WorkflowInvoker(root).Invoke();
-
-        var discovered = SuperExtensions.All.OfType<RecordingExtension>().FirstOrDefault();
-        Assert.NotNull(discovered);
-        Assert.Contains(discovered!.Events, e => e.Name == "Greet" && e.State == "Closed");
+        var list = new List<IActivityExtension> { _ext };
+        var root = new Sequence
+        {
+            Activities = { new SuperInitialize(), new WriteMessage { DisplayName = "Greet", Message = "hi" } }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, list);
+        list.Clear();
+        invoker.Invoke();
+        Assert.Contains(_ext.Events, e => e.Name == "Greet" && e.State == "Closed");
+        Assert.Empty(SuperExtensions.All);
     }
 
     [Fact]

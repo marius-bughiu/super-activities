@@ -4,73 +4,35 @@ using System.Runtime.CompilerServices;
 namespace Super.Extensions;
 
 /// <summary>
-/// Central registry and entry point for the extension framework. Plugins register an
-/// <see cref="IActivityExtension"/> here; design-time and runtime wiring live in the partial files.
+/// Wires extensions into host dispatchers, the property grid and XAML. Each running
+/// workflow has its own immutable registry, accessible through <see cref="ForRun"/>.
 /// </summary>
 public static partial class SuperExtensions
 {
-    private static readonly List<IActivityExtension> _extensions = new();
     private static readonly object _gate = new();
-    private static int _generation;
+    private static ExtensionRegistry _defaults = ExtensionRegistry.ForHost(Array.Empty<IActivityExtension>());
+    private static ExtensionRegistry? _designExtensions;
 
-    /// <summary>Changes whenever the registry is cleared, so discovery knows to scan everything again.</summary>
-    internal static int Generation => Volatile.Read(ref _generation);
+    // Internal bootstrap hooks used by the framework tests. A running dispatcher never
+    // observes later changes. Public host registration is scoped to an invoker or application.
+    internal static ExtensionRegistry Defaults => Volatile.Read(ref _defaults);
 
-    /// <summary>Whether this very instance is registered.</summary>
-    internal static bool IsRegistered(IActivityExtension extension)
+    internal static void Register(IActivityExtension extension)
+    {
+        lock (_gate) _defaults = ExtensionRegistry.ForHost(Defaults.Append(extension));
+    }
+
+    internal static void Clear()
     {
         lock (_gate)
         {
-            return _extensions.Any(e => ReferenceEquals(e, extension));
+            _defaults = ExtensionRegistry.ForHost(Array.Empty<IActivityExtension>());
+            _designExtensions = null;
         }
     }
 
-    /// <summary>Whether an instance of exactly this type is registered.</summary>
-    internal static bool IsTypeRegistered(Type type)
-    {
-        lock (_gate)
-        {
-            return _extensions.Any(e => e.GetType() == type);
-        }
-    }
-
-    /// <summary>
-    /// The registered extension with this name, if any. One whose <see cref="IActivityExtension.Name"/> throws
-    /// can't be matched; that is logged once. Names are read outside the registry lock, as they are extension code.
-    /// </summary>
-    internal static IActivityExtension? FindByName(string name)
-    {
-        foreach (var extension in All)
-        {
-            try
-            {
-                if (string.Equals(extension.Name, name, StringComparison.Ordinal))
-                {
-                    return extension;
-                }
-            }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
-            {
-                LogFailureOnce(extension, nameof(IActivityExtension.Name), ex, "it can't be matched against discovered extensions");
-            }
-        }
-        return null;
-    }
-
-    public static void Register(IActivityExtension extension)
-    {
-        ArgumentNullException.ThrowIfNull(extension);
-        string name = extension.Name;
-        lock (_gate)
-        {
-            // An extension already registered whose Name now throws must not block registering others.
-            if (_extensions.Any(e => TryGetName(e, out var existing) && existing == name))
-            {
-                throw new InvalidOperationException($"An extension named '{name}' is already registered.");
-            }
-            _extensions.Add(extension);
-        }
-    }
+    /// <summary>Design-time and XAML extensions. Robot registrations are private to the run.</summary>
+    public static IReadOnlyList<IActivityExtension> All => Volatile.Read(ref _designExtensions) ?? Defaults;
 
     /// <summary>Reads an extension's name; false when the getter throws.</summary>
     internal static bool TryGetName(IActivityExtension extension, out string? name)
@@ -84,26 +46,6 @@ public static partial class SuperExtensions
         {
             name = null;
             return false;
-        }
-    }
-
-    public static void Clear()
-    {
-        lock (_gate)
-        {
-            _extensions.Clear();
-            Interlocked.Increment(ref _generation);
-        }
-    }
-
-    public static IReadOnlyList<IActivityExtension> All
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _extensions.ToArray();
-            }
         }
     }
 

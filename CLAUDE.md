@@ -107,6 +107,16 @@ python3 tools/coverage/check.py "$results"
 
 ## Cross-package dependency (important)
 
+The extension registration change is breaking. Publish a new major **M.Super.Extensions**
+with `SuperExtensionAttribute`, `ForRun` and `IsRoot` before the corresponding
+**M.Super.AppInsights.Activities** release. Test upgrades with the pair. Old App Insights
+assemblies have no registration attribute. The package README describes host and plugin migration.
+For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),
+install App Insights directly, check its entry in the published process's `project.json`
+and run two Super Initialize activities without any App Insights activity. Check for one
+`extension inventory` entry naming the type, version and digest. Repeat with an allow-list
+excluding that type and check that the inventory is empty.
+
 `M.Super.AppInsights.Activities` has a `ProjectReference` to `Super.Extensions`. Left to MinVer, the
 emitted package dependency would float to Extensions' *in-between* prerelease version (e.g.
 `1.1.1-alpha.0.3`), which is never published and would break consumers' restore.
@@ -115,9 +125,8 @@ emitted package dependency would float to Extensions' *in-between* prerelease ve
 AppInsights. The workflow checks Git history and package metadata only. A tag alone cannot prove
 publication or tell you whether the Extensions source has changed since that tag.
 
-The bounded AppInsights flush uses `ExtensionExecutionContext.IsRoot`. Release the Extensions
-build containing that property before shipping the corresponding AppInsights build. The dispatcher
-sets it by matching the tracked activity definition, including when a host tracks a subtree.
+The bounded AppInsights flush uses `ExtensionExecutionContext.IsRoot`. The dispatcher sets it by
+matching the tracked activity definition, including when a host tracks a subtree.
 
 The release build runs `tools/ReleaseTools` with the full Git history. It considers only valid
 `M.Super.Extensions-v*` tags [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).

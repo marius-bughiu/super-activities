@@ -17,7 +17,7 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.Category,
             Header = "Super Extensions",
-            Description = "How Super Initialize runs the installed extensions.",
+            Description = "How Super Initialize selects and runs the project's extensions.",
         };
         settings.AddCategory(category);
 
@@ -36,6 +36,14 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
             Label = "Fail the job if Super can't attach",
             Description = "Off: the workflow runs without extensions and Super logs one warning. On: Super Initialize throws, so the job fails unless a Try Catch handles it.",
             DefaultValue = false,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.AllowedExtensionTypes,
+            Label = "Allowed extension types",
+            Description = "Enter full extension type names, including the namespace and matching the case exactly. Separate names with commas or semicolons. Leave blank to allow all extensions declared by project dependencies.",
+            DefaultValue = string.Empty,
         });
 
         settings.AddSetting(category, new SingleValueEditorDescription<bool>
