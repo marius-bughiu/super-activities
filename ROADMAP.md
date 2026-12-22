@@ -615,7 +615,7 @@ Tracking issue: [#179](https://github.com/marius-bughiu/super-activities/issues/
 ### Building blocks in M.Super.Activities
 
 <!-- GEN:EPIC:BLD -->
-Give `M.Super.Activities` a written charter (dependency-light, general-purpose activities that UiPath's catalog lacks and that work with or without Super Initialize) and fill it with a first set of resilience, validation and templating activities. Every activity works in Windows and cross-platform projects and avoids UiPath's activity names.
+All BLD items follow the [standalone activity charter](docs/activities-charter.md). The first proposals cover resilience, validation and templating. Every activity works in Windows and cross-platform projects, with or without Super Initialize, and avoids UiPath's activity names.
 
 Tracking issue: [#180](https://github.com/marius-bughiu/super-activities/issues/180)
 

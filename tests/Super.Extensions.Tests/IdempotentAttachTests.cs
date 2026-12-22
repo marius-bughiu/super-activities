@@ -5,7 +5,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
-using Super.Activities;
+using Super.TestFixtures;
 using UiPath.Robot.Activities.Api;
 using Xunit;
 using TraceEventType = System.Diagnostics.TraceEventType;

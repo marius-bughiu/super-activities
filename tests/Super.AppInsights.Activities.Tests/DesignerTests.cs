@@ -2,12 +2,29 @@ using System.Activities;
 using System.Activities.DesignViewModels;
 using System.Text.Json;
 using Super.Extensions;
+using Super.TestFixtures;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
 
 public sealed class DesignerTests
 {
+    [Fact]
+    public async Task SampleIsAvailableFromTheTestFixtureWithItsDesigner()
+    {
+        Assert.Equal("Super.TestFixtures", typeof(WriteMessage).Assembly.GetName().Name);
+        var activity = new WriteMessage { Message = "hello" };
+        using var model = CreateDesigner(typeof(WriteMessage));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(WriteMessage.Message), Value = activity.Message, IsVisible = true }
+        ]);
+
+        var message = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == nameof(WriteMessage.Message));
+        Assert.True(message.IsRequired);
+        Assert.True(message.IsPrincipal);
+        Assert.Same(activity.Message, message.Value);
+    }
+
     [Fact]
     public async Task SuperInitializeExposesItsInformationNote()
     {

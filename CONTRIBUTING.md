@@ -35,7 +35,8 @@ fresh Windows and Linux checkouts.
 
 | Directory | What to change here |
 | --- | --- |
-| [Super.Activities](src/Super.Activities) | Standalone activities, starting with the Write Message sample |
+| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md) |
+| [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and the SUPER-001 analyzer |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
@@ -43,12 +44,12 @@ fresh Windows and Linux checkouts.
 
 ### Add an activity
 
-1. Follow [Write Message](src/Super.Activities/WriteMessage.cs) for a simple activity. Choose a
+1. Follow the [Write Message test fixture](tests/Super.TestFixtures/WriteMessage.cs) for a simple activity. Choose a
    distinct type and display name. Avoid UiPath activity names and the `uip` namespace. Give
    Workflow Analyzer rules a unique [`SUPER-` ID](src/Super.Extensions/SuperInitializeAnalyzerRule.cs).
 2. Match each argument's name, direction and type in the
-   [designer view model](src/Super.Activities/ViewModels/WriteMessageViewModel.cs). Register the
-   activity and view model in the package's [ActivitiesMetadata.json](src/Super.Activities/Resources/ActivitiesMetadata.json),
+   [designer view model](tests/Super.TestFixtures/ViewModels/WriteMessageViewModel.cs). Register the
+   activity and view model in the package's [ActivitiesMetadata.json](tests/Super.TestFixtures/Resources/ActivitiesMetadata.json),
    including the display name, category and icon.
 3. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
    For a new package, follow the [package checklist](AGENTS.md#add-a-package).

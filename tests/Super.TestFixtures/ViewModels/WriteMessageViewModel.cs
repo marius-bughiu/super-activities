@@ -1,6 +1,6 @@
 using System.Activities.DesignViewModels;
 
-namespace Super.Activities.ViewModels;
+namespace Super.TestFixtures.ViewModels;
 
 /// <summary>
 /// Modern Studio designer view-model for <see cref="WriteMessage"/>. Property names/types must match

@@ -5,7 +5,7 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[Super.*]*</Include>
-          <Exclude>[*.Tests]*</Exclude>
+          <Exclude>[*.Tests]*,[Super.TestFixtures]*</Exclude>
         </Configuration>
       </DataCollector>
     </DataCollectors>

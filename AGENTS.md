@@ -15,6 +15,8 @@ results from [live Robot evidence](docs/robot-compatibility.md).
 ## Add an activity
 
 Follow [activity and analyzer naming, registration and designer conventions](CONTRIBUTING.md#add-an-activity).
+For standalone activities, follow the [package charter](docs/activities-charter.md).
+Keep test activities in [Super.TestFixtures](tests/Super.TestFixtures).
 Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 [designer activation and binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
 
@@ -40,7 +42,8 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 1. Follow [Super.Activities.csproj](src/Super.Activities/Super.Activities.csproj). For ID
    `M.Super.X.Activities`, use `src/Super.X.Activities/Super.X.Activities.csproj`, target `net6.0`
    and set `MinVerTagPrefix` to `M.Super.X.Activities-v`. Keep [nullable enabled](Directory.Build.props)
-   and host runtime references private. Embed `Resources/ActivitiesMetadata.json` and link the
+   and host runtime references private. Add the [runtime and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj).
+   Embed `Resources/ActivitiesMetadata.json` and link the
    embedded [icon](assets/super-activities.png) under `Resources/Icons`. Match its filename in `IconKey`.
    [Shared targets](Directory.Build.targets) supply MinVer and NuGet assets.
 2. Add projects to [super-activities.slnx](super-activities.slnx). Update [central versions](Directory.Packages.props)

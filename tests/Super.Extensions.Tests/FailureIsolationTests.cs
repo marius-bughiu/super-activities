@@ -2,7 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using System.ComponentModel;
 using System.Reflection;
-using Super.Activities;
+using Super.TestFixtures;
 using UiPath.Robot.Activities.Api;
 using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
