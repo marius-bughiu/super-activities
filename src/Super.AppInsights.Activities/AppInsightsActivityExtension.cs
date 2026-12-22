@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Tracking;
 using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
+using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.AppInsights.Activities;
 
@@ -15,9 +16,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     private readonly TelemetryDelivery? _delivery;
 
     /// <summary>
-    /// Parameterless ctor for auto-discovery: reads the instrumentation key from the ambient project
-    /// settings (<see cref="SuperRuntime.ProjectSettings"/>). If no key is configured, the extension is
-    /// dormant (registers but emits nothing) rather than throwing.
+    /// Discovery reads the connection string from <see cref="SuperRuntime.ProjectSettings"/>.
+    /// Missing or invalid settings leave the extension registered and dormant.
     /// </summary>
     public AppInsightsActivityExtension()
         : this(ResolveAmbientSettings())
@@ -27,14 +27,44 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     public AppInsightsActivityExtension(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        if (configuration == null && string.IsNullOrWhiteSpace(settings.InstrumentationKey))
+        if (configuration != null)
         {
-            SuperRuntime.Log("App Insights extension is DORMANT - no instrumentation key in Project Settings.", System.Diagnostics.TraceEventType.Warning);
+            // The caller already configured this client and owns its channel.
+            _delivery = new TelemetryDelivery(settings, configuration);
             return;
         }
 
-        _delivery = new TelemetryDelivery(settings, configuration);
+        if (string.IsNullOrWhiteSpace(settings.InstrumentationKey))
+        {
+            SuperRuntime.Log("App Insights is dormant. Set Connection string in Project Settings.", TraceEventType.Warning);
+            return;
+        }
+
+        var connection = AppInsightsConnection.Parse(settings.InstrumentationKey);
+        if (connection.Error != null)
+        {
+            InvalidConnection(connection.Error);
+            return;
+        }
+
+        try
+        {
+            _delivery = new TelemetryDelivery(settings, null, connection.Value);
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        {
+            // The SDK may include the input in its exception message.
+            InvalidConnection("The SDK rejected the connection string. Copy it from the resource Overview in Azure.");
+            return;
+        }
+
+        if (connection.UsesGlobalEndpoint)
+            SuperRuntime.Log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
+                "from the Application Insights resource Overview in the Azure portal into Project Settings.", TraceEventType.Warning);
     }
+
+    private static void InvalidConnection(string reason)
+        => SuperRuntime.Log($"App Insights is dormant. Invalid connection string. {reason}", TraceEventType.Error);
 
     private static AppInsightsSettings ResolveAmbientSettings()
         => SuperRuntime.ProjectSettings is { } reader
@@ -51,7 +81,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = Array.Empty<ExtensionPropertyDefinition>();
 
-    public bool CapturesArguments => _settings.CaptureArguments;
+    // A dormant client must not enable workflow-wide capture for other extensions.
+    public bool CapturesArguments => _delivery != null && _settings.Enabled && _settings.CaptureArguments;
 
     public void OnBeforeExecute(ExtensionExecutionContext context)
     {

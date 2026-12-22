@@ -5,7 +5,7 @@ namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Discovered by UiPath Studio, which calls <see cref="Initialize"/>. Adds an "App Insights" category
-/// to Project Settings with the debug and runtime instrumentation key fields.
+/// to Project Settings with separate debug and runtime connection strings.
 /// </summary>
 public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
 {
@@ -24,9 +24,10 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
             Key = AppInsightsSettingKeys.InstrumentationKey,
-            Label = "Instrumentation Key",
-            Description = "Application Insights instrumentation key (or full connection string).",
+            Label = "Connection string",
+            Description = "Copy the connection string from the resource Overview in the Azure portal. A bare instrumentation key uses the legacy global endpoint.",
             DefaultValue = string.Empty,
+            Validate = value => string.IsNullOrWhiteSpace(value) ? string.Empty : AppInsightsConnection.Parse(value).Error ?? string.Empty,
         });
 
         settings.AddSetting(category, new SingleValueEditorDescription<bool>

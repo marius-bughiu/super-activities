@@ -23,10 +23,11 @@ These instructions describe this source revision. If you use published 1.0.1 pac
    from your NuGet feed. It brings **M.Super.Extensions** with it. Published 1.0.1 builds
    require *Include Prerelease* for their designer dependency.
 2. Place **Super Initialize** first in the main workflow.
-3. In **Project Settings → App Insights**, set **Instrumentation Key** to the key or full
-   connection string for your resource. Leave **Capture arguments** off for a first run.
-4. Check the Robot log for the runtime version and extension inventory. A missing key leaves
-   App Insights dormant. Run this query in Application Insights Logs using the default event name.
+3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
+   **Connection string** into **Project Settings → App Insights → Connection string** for
+   each execution mode. Leave **Capture arguments** off for a first run.
+4. Check the Robot log for the runtime version, extension inventory and connection diagnostics.
+   Run this query in Application Insights Logs using the default event name.
 
    ```kusto
    customEvents
@@ -40,6 +41,20 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 
 Look for one completion event per tracked activity instance. Delivery is best effort. The
 packages supply event data. You can build queries, dashboards and alerts in Azure using that data.
+
+### Connection settings
+
+The **Instrumentation Key** field from 1.0.1 is now called **Connection string**. Existing
+projects keep their saved debug and runtime values. A bare instrumentation key still works
+with a warning about the legacy global endpoint. Use the full string from the resource
+to select its regional endpoint. An empty or invalid setting leaves App Insights dormant.
+
+See the [connection guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md)
+for validation, firewall destinations, sovereign clouds and Microsoft Entra requirements.
+Resources that disable local authentication require a credential. This version only supports
+instrumentation-key authentication.
+
+### Studio dependencies
 
 The Studio designers depend on `System.Activities.ViewModels` from the [UiPath Official feed](https://pkgs.uipath.com/official/index.json).
 The package lists the [UiPath MSSA](https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf) as its license.

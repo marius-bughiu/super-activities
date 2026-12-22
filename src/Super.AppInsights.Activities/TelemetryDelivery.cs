@@ -35,13 +35,12 @@ internal sealed class TelemetryDelivery : IDisposable
         AssemblyLoadContext.GetLoadContext(typeof(TelemetryDelivery).Assembly)!.Unloading += OnUnload;
     }
 
-    internal TelemetryDelivery(AppInsightsSettings settings, TelemetryConfiguration? configuration)
+    internal TelemetryDelivery(AppInsightsSettings settings, TelemetryConfiguration? configuration, string? connection = null)
     {
         _settings = settings;
         if (configuration == null)
         {
-            var key = settings.InstrumentationKey!;
-            var connection = key.Contains('=') ? key : $"InstrumentationKey={key}";
+            ArgumentNullException.ThrowIfNull(connection);
             // The SDK starts process-wide self diagnostics in its static constructor. Run that
             // outside our AsyncLocal scope or the first plugin to use the SDK cannot unload.
             RuntimeHelpers.RunClassConstructor(typeof(TelemetryConfiguration).TypeHandle);

@@ -9,7 +9,7 @@ public static class AppInsightsSettingKeys
     public const string Category = "Super.AppInsights";
 
     /// <summary>
-    /// The instrumentation key. UiPath project settings already track separate debug and runtime
+    /// The connection string uses the original 1.0.1 key. UiPath tracks separate debug and runtime
     /// values per key, so this is a single setting; the runtime reader returns the value for the
     /// current execution mode.
     /// </summary>

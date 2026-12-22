@@ -4,7 +4,7 @@ using UiPath.Activities.Api.Base;
 namespace Super.AppInsights.Activities;
 
 /// <summary>
-/// App Insights configuration. The instrumentation key is a single value; UiPath project settings
+/// App Insights configuration. The connection string is a single setting. UiPath project settings
 /// already track separate debug/runtime values for it, and the runtime reader returns the value for
 /// the current execution mode.
 /// </summary>
@@ -13,7 +13,7 @@ public sealed class AppInsightsSettings
     internal const int DefaultFlushTimeoutSeconds = 5;
     private int _flushTimeoutSeconds = DefaultFlushTimeoutSeconds;
 
-    /// <summary>Application Insights instrumentation key.</summary>
+    /// <summary>Application Insights connection string or legacy instrumentation key. The 1.0.1 property name is retained.</summary>
     public string? InstrumentationKey { get; set; }
 
     /// <summary>Whether telemetry is sent at all. Defaults to <c>true</c>.</summary>
