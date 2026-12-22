@@ -21,3 +21,11 @@ Workflows that still reference the sample cannot load it from 2.0.0.
 
 The test fixtures are for contributors only. This package works independently of
 Super Initialize and the telemetry packages.
+
+## Package reference
+
+Open `content/docs/overview.md` in the package for its version of the migration
+guide. Studio versions that mirror package docs also expose this file at
+`.local/docs/packages/M.Super.Activities/overview.md`. See the
+[package compatibility checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
+for the distinction between CLI packaging and live Robot testing.

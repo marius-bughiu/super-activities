@@ -7,6 +7,7 @@ namespace Super.Extensions;
 /// </summary>
 public sealed class SuperAttachException : InvalidOperationException
 {
+    /// <summary>Identifies the failed attachment step and optional runtime member and cause.</summary>
     public SuperAttachException(string step, string? member, string message, Exception? innerException = null)
         : base(message, innerException)
     {

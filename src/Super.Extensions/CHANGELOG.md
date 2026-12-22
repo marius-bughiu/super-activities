@@ -1,0 +1,16 @@
+# M.Super.Extensions
+
+## Migration from 1.0.1
+
+- Declare extensions with SuperExtensionAttribute and install them as direct dependencies.
+  Custom hosts replace global Register and Clear calls with UseSuperExtensions per workflow.
+  Legacy SuperRuntime setters are gone. Use context.Run and SuperExtensions.ContextForRun.
+- Place Super Initialize first in every XAML entry point for SUPER-001. Check the attachment
+  path at startup and after reload. Buffered records omit argument values.
+- Prefer OnActivityStarted and OnActivityClosed for timestamped callbacks. OnBeforeExecute,
+  OnAfterExecute, SuperRuntime and the legacy attached-property APIs are obsolete.
+- Select Additional events for workflow observers. Use Activity rules and context.Settings
+  for per-activity configuration. Review capture filters for implementation activities.
+- The package adds telemetry conventions 1.0.0 and local Studio reference pages.
+
+[Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

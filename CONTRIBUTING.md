@@ -58,7 +58,8 @@ fresh Windows and Linux checkouts.
 2. Match each argument's name, direction and type in the
    [designer view model](tests/Super.TestFixtures/ViewModels/WriteMessageViewModel.cs). Register the
    activity and view model in the package's [ActivitiesMetadata.json](tests/Super.TestFixtures/Resources/ActivitiesMetadata.json),
-   including the display name, category and icon.
+   including the display name, category and a distinct SVG icon. Describe each activity
+   and property and set designer tooltips for all inputs and outputs.
 3. Add a [package reference page](docs/package-docs.md) with placement, analyzer rules
    and a minimal XAML example. Pack and check the archive.
 4. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
@@ -100,6 +101,10 @@ checks activity tests and the [coverage floor](tests/coverage-floor.txt) on Wind
 with .NET 8 and 10. Identify any [Studio or Robot checks](docs/robot-compatibility.md) separately.
 
 Update the relevant docs and include a short changelog entry in the pull request for users.
+Follow the [versioning and deprecation policy](docs/versioning.md) for public APIs.
+Each package has its own `README.md`, `CHANGELOG.md` and `THIRD-PARTY-NOTICES` in its project
+directory. Refresh dependency notices after a locked restore with
+`python3 -B tools/release-checks/notices.py --write`. Review the diff before committing it.
 For breaking changes, describe the migration and update the affected project's
 [`PackageReleaseNotes`](src/Super.AppInsights.Activities/Super.AppInsights.Activities.csproj).
 

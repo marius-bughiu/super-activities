@@ -51,9 +51,11 @@ after restore to check the evaluated project names and tag prefixes.
    `M.Super.X.Activities`, use `src/Super.X.Activities/Super.X.Activities.csproj`, target `net6.0`
    and set `MinVerTagPrefix` to `M.Super.X.Activities-v`. Keep [nullable enabled](Directory.Build.props)
    and host runtime references private. Add the [runtime and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj).
-   Embed `Resources/ActivitiesMetadata.json` and link the
-   embedded [icon](assets/super-activities.png) under `Resources/Icons`. Match its filename in `IconKey`.
-   [Shared targets](Directory.Build.targets) supply MinVer and NuGet assets.
+   Embed `Resources/ActivitiesMetadata.json` and a distinct SVG under `Resources/Icons` for each activity.
+   Match its filename in `IconKey` and document every property in the CLR description and designer tooltip.
+   [Shared targets](Directory.Build.targets) supply MinVer and the NuGet icon. Follow the
+   [API and release policy](docs/versioning.md) for the public API files, project README,
+   changelog, notices and validation baseline. Omit the baseline version for an unpublished package.
 2. Add projects to [super-activities.slnx](super-activities.slnx). Update [central versions](Directory.Packages.props)
    and [feed mappings](nuget.config) as needed. [Regenerate and commit affected packages.lock.json files](CLAUDE.md#restoring-and-updating-dependencies).
 3. Follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)

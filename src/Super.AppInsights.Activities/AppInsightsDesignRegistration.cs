@@ -9,6 +9,7 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
 {
+    /// <summary>Registers the Application Insights project settings in Studio.</summary>
     public void Initialize(IWorkflowDesignApi api) => Register(api.Settings);
 
     internal static void Register(IActivitiesSettingsService settings)

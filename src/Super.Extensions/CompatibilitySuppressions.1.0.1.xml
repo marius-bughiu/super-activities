@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.0.1 to 2.0 only. See CHANGELOG.md for the required migration. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.Extensions.SuperExtensions.Clear</Target>
+    <Left>lib/net6.0/Super.Extensions.dll</Left>
+    <Right>lib/net6.0/Super.Extensions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.Extensions.SuperExtensions.Register(Super.Extensions.IActivityExtension)</Target>
+    <Left>lib/net6.0/Super.Extensions.dll</Left>
+    <Right>lib/net6.0/Super.Extensions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.Extensions.SuperRuntime.set_Host(UiPath.Robot.Activities.Api.IExecutorRuntime)</Target>
+    <Left>lib/net6.0/Super.Extensions.dll</Left>
+    <Right>lib/net6.0/Super.Extensions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.Extensions.SuperRuntime.set_ProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader)</Target>
+    <Left>lib/net6.0/Super.Extensions.dll</Left>
+    <Right>lib/net6.0/Super.Extensions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

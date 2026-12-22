@@ -17,19 +17,26 @@ namespace Super.AppInsights.Activities;
 [Description("Sends a custom Application Insights event with the given name and properties.")]
 public sealed class TrackEvent : CodeActivity
 {
+    internal const string EventNameDescription = "Required name of the custom event in Application Insights. Use a nonblank name without sensitive data.";
+    internal const string EventPropertiesDescription = "Optional custom dimensions. Each row has a fixed key and a value expression. Keep sensitive data out of both.";
+
+    /// <summary>Creates a Track Event activity with no custom dimensions.</summary>
     public TrackEvent()
     {
         DisplayName = "Track Event";
     }
 
     /// <summary>Required name of the business event. An empty result logs an error and skips the event.</summary>
+    [Description(EventNameDescription)]
     [RequiredArgument]
     public InArgument<string> EventName { get; set; } = new();
 
     /// <summary>Custom dimensions. Each row has a fixed name and its own typed input expression.</summary>
+    [Description(EventPropertiesDescription)]
     [AllowNull]
     public Dictionary<string, InArgument> EventProperties { get; set => field = value ?? new(); } = new();
 
+    /// <summary>Binds the required event name and the input expression for each custom dimension.</summary>
     protected override void CacheMetadata(CodeActivityMetadata metadata)
     {
         var name = new RuntimeArgument(nameof(EventName), typeof(string), ArgumentDirection.In, isRequired: true);
@@ -50,6 +57,7 @@ public sealed class TrackEvent : CodeActivity
         metadata.AddDefaultExtensionProvider(static () => new RunWarnings());
     }
 
+    /// <summary>Sends the event using the registered extension or this Robot's project settings.</summary>
     protected override void Execute(CodeActivityContext context)
     {
         var name = context.GetValue(EventName);

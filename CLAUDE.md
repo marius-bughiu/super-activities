@@ -24,8 +24,9 @@ Versions come from **git tags**, computed by [MinVer]. There is no hand-edited v
   - `M.Super.Activities-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
-- Untagged/CI builds use a minimum of `1.0` (`<MinVerMinimumMajorMinor>` in `Directory.Build.props`).
-  The standalone project overrides this to `2.0` because it removes the public 1.0.1 sample.
+- The three shipping projects set a `2.0` floor for their breaking changes.
+  Follow the [versioning and deprecation policy](docs/versioning.md) when updating
+  the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
   next patch as `-alpha.0.<height>`.
 - MinVer is added once for all packable projects in `Directory.Build.targets`
@@ -81,16 +82,18 @@ an isolated project with `dotnet list package --deprecated`.
 - **`.github/workflows/release.yml`** runs on the package tags above.
   1. `resolve` validates the tag and resolves the package before any checkout.
   2. `test` calls the CI workflow at the same commit. Every matrix leg must pass.
-  3. `build` packs only the tagged project and verifies the package version and dependency pin.
-  4. `publish` pushes to NuGet.org via **trusted publishing** (`NuGet/login` and OIDC).
+  3. `build` computes the previous stable versions before restore. It packs only the tagged
+     project and verifies version, pin, documentation, notices, Source Link and symbols.
+  4. `publish` pushes the package and matching symbols to NuGet.org via **trusted publishing** (`NuGet/login` and OIDC).
      It reads the nuget.org profile name from the `NUGET_USER` secret and runs only on a real tag push.
-  5. `github-release` creates a GitHub release with auto-generated notes and attaches the `.nupkg`.
+  5. `github-release` uses the selected package's changelog via `--notes-file` and attaches
+     the `.nupkg` and `.snupkg`.
 
 Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publish` (`id-token: write`) and
 `github-release` (`contents: write`) get more.
 
 `release.yml` also supports **`workflow_dispatch`** as a *dry run*: pick a package, and it builds + packs
-and uploads the `.nupkg` as a workflow artifact **without publishing** (the publish/release jobs only run
+and uploads both package files and the notes **without publishing** (the publish/release jobs only run
 on tag pushes). Use it to exercise the pipeline safely.
 
 ### Runtime compatibility and coverage
@@ -182,7 +185,7 @@ In the last command, substitute the actual package path and the version printed 
 ## Local packing
 
 `pack.ps1` builds all three packages to `./artifacts` with a **single shared** version
-(`1.0.1-alpha.<seconds-since-2020>`) via `-p:MinVerVersionOverride`, so every package and the inter-package
+(`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`, so every package and the inter-package
 dependency get the exact same version — handy for a local feed. This bypasses MinVer's tag logic on
 purpose; it is for local iteration only. CI/release derive the real version from tags.
 
@@ -323,7 +326,7 @@ void methods and missing or duplicate workflow names. Default security queries a
 For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10
 and 2026.10, enable the local and Official feeds, install that AppInsights build in a Windows
 project, and drag **Super Initialize** and **Track Event** into Main. Check that the initialization
-note, event name and **Event Properties** dictionary editor render. Set an event name and add
+note, event name, both SVG icons, property tooltips and **Event Properties** dictionary editor render. Set an event name and add
 an integer row with key `ItemCount`. Save, reopen, validate and check the exported dimension.
 Record the Studio build and result for each run. Desktop rendering with `1.20251103.2` remains
 unverified on all three versions. The automated tests run without the Studio designer.

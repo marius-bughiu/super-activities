@@ -32,6 +32,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             SuperExtensions.CaptureLogger().Invoke(Dormant, TraceEventType.Warning);
     }
 
+    /// <summary>Uses the given settings and an optional caller-owned event sink for this run.</summary>
     public AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -98,33 +99,43 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             ? AppInsightsSettings.FromProjectSettings(reader)
             : new AppInsightsSettings();
 
+    /// <summary>Extension name shown in diagnostics.</summary>
     public string Name => "AppInsights";
 
+    /// <summary>Owner of the legacy attached members.</summary>
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public Type DeclaringType => typeof(AppInsightsActivityExtension);
 
+    /// <summary>Legacy XAML namespace for the extension.</summary>
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public string XmlNamespace => "clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities";
 
+    /// <summary>Accepts every activity. Activity rules filter the emitted events.</summary>
     public bool AppliesTo(Activity activity) => true;
 
+    /// <summary>No legacy properties are exposed by this extension.</summary>
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = Array.Empty<ExtensionPropertyDefinition>();
 
     // A dormant client must not enable workflow-wide capture for other extensions.
+    /// <summary>Requests capture only when a configured, enabled sink needs arguments.</summary>
     public bool CapturesArguments => _delivery != null && _settings.Enabled && _settings.CaptureArguments;
 
+    /// <summary>Forwards legacy Executing callbacks to OnActivityStarted.</summary>
     [Obsolete("Use OnActivityStarted.")]
     public void OnBeforeExecute(ExtensionExecutionContext context) => OnActivityStarted(context);
 
+    /// <summary>Forwards legacy terminal callbacks to OnActivityClosed.</summary>
     [Obsolete("Use OnActivityClosed.")]
     public void OnAfterExecute(ExtensionExecutionContext context) => OnActivityClosed(context);
 
+    /// <summary>Observes the start without sending a separate event.</summary>
     public void OnActivityStarted(ExtensionExecutionContext context)
     {
         // One event per activity run, emitted on completion so the final state is included.
     }
 
+    /// <summary>Sends the selected completion event and requests a flush at the workflow root.</summary>
     public void OnActivityClosed(ExtensionExecutionContext context)
     {
         if (_delivery is null || !_settings.Enabled)
@@ -250,5 +261,6 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// <summary>Waits up to the configured timeout for pending telemetry. Delivery is best effort.</summary>
     public void Flush() => _delivery?.Flush();
 
+    /// <summary>Releases this extension’s delivery resources. The caller retains ownership of a supplied sink.</summary>
     public void Dispose() => _delivery?.Dispose();
 }

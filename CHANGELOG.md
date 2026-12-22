@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- All three packages now have [independent API and release checks](docs/versioning.md),
+  package-specific READMEs and changelogs, XML documentation, dependency notices and
+  portable symbols. Super Initialize and Track Event have distinct icons and property help.
 - All three packages include [Studio reference pages](docs/package-docs.md) under
   `content/docs/`. App Insights also includes troubleshooting and queries for both event formats.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** add

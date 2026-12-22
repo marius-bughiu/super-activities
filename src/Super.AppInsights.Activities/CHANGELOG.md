@@ -1,0 +1,17 @@
+# M.Super.AppInsights.Activities
+
+## Migration from 1.0.1
+
+- Upgrade M.Super.Extensions first. Replace global registration with the per-workflow
+  AppInsights.Create API in custom hosts. The Azure Monitor OpenTelemetry exporter replaces
+  the classic SDK. Implement IAppInsightsEventSink in place of supplying TelemetryConfiguration.
+- The Connection string setting now validates its value. Authentication supports Microsoft Entra ID.
+  Keep capture off until you review the new filtering and redaction rules.
+- Automatic events use the completion time and include DurationMs with a matching start.
+  Use OnActivityStarted and OnActivityClosed for direct calls to the extension.
+- Track Event supports standalone use. Move Properties from earlier development builds
+  to typed EventProperties rows. Check reserved caller keys in both dimension formats.
+- Use versioned dimensions to opt into namespaced keys and job GUIDs when available.
+  See the local Studio reference for both query formats and troubleshooting.
+
+[Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

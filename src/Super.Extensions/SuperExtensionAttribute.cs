@@ -7,5 +7,6 @@ namespace Super.Extensions;
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
 public sealed class SuperExtensionAttribute(Type extensionType) : Attribute
 {
+    /// <summary>Implementation type to activate for each workflow instance.</summary>
     public Type ExtensionType { get; } = extensionType ?? throw new ArgumentNullException(nameof(extensionType));
 }

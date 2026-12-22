@@ -1,0 +1,141 @@
+"""Check notice generation and release verification with a miniature restored graph."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+from notices import NOTICES, check, dependencies, license_row
+
+
+class NoticeTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.cache = self.root / "NuGet packages"
+        self.src = self.root / "src/Super.Example"
+        self.notice = self.src / NOTICES
+        self.manifest("Api", '<license type="expression">MIT OR Apache-2.0</license>')
+        self.manifest("Shared", '<licenseUrl>https://example.test/terms</licenseUrl>')
+        public = {"target": "Package"}
+        private = {"target": "Package", "suppressParent": "All"}
+        self.refs = {"Api": public, "Host": private, "Tool": private}
+        self.graph = {
+            "Api/1.0.0": self.node("shared", "BuildOnly"),
+            "BuildOnly/1.0.0": {"type": "package", "build": {"tool.props": {}}},
+            "Host/1.0.0": self.node("HostOnly", "Shared"),
+            "HostOnly/1.0.0": self.node(),
+            "Tool/1.0.0": self.node(),
+            "Shared/1.0.0": self.node(),
+            "M.Super.Other/1.0.0": {"type": "project", "dependencies": {"OtherOnly": "1.0.0"}},
+            "OtherOnly/1.0.0": self.node(),
+        }
+        self.assets = {
+            "packageFolders": {str(self.cache): {}},
+            "project": {
+                "restore": {"projectName": "M.Super.Example"},
+                "frameworks": {"net6.0": {"dependencies": self.refs}},
+            },
+            "targets": {"net6.0": self.graph},
+        }
+        self.save(self.src, self.assets)
+
+    @staticmethod
+    def node(*children):
+        return {"type": "package", "runtime": {"lib/library.dll": {}},
+                "dependencies": {child: "1.0.0" for child in children}}
+
+    @staticmethod
+    def save(project, assets):
+        (project / "obj").mkdir(parents=True, exist_ok=True)
+        (project / (project.name + ".csproj")).touch()
+        (project / "obj/project.assets.json").write_text(json.dumps(assets))
+
+    def manifest(self, name, license_xml):
+        folder = self.cache / name.lower() / "1.0.0"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / (name.lower() + ".nuspec")).write_text(
+            f'<package xmlns="urn:nuget"><metadata><id>{name}</id><version>1.0.0</version>'
+            f'<authors>Example</authors>{license_xml}</metadata></package>')
+
+    def verify(self, **args):
+        with redirect_stdout(StringIO()):
+            check(self.root, **args)
+
+    def test_only_public_runtime_closure_with_shared_transitive(self):
+        self.verify(write=True)
+        original = self.notice.read_bytes()
+        rows = [row for row in original.decode().splitlines() if " | 1.0.0 | " in row]
+        self.assertEqual(["Api | 1.0.0 | MIT OR Apache-2.0 | Example",
+                          "Shared | 1.0.0 | https://example.test/terms | Example"], rows)
+        self.assets["targets"]["net6.0"] = dict(reversed(self.graph.items()))
+        self.save(self.src, self.assets)
+        self.verify(write=True)
+        self.assertEqual(original, self.notice.read_bytes())
+
+    def test_assets_and_private_edges_are_filtered_per_reference(self):
+        self.refs["Api"]["include"] = "Build, Compile"
+        self.assertEqual((set(), []), dependencies(self.assets))
+        self.refs["Api"]["include"] = "Compile, Runtime"
+        self.refs["Api"]["suppressParent"] = "Runtime, Build"
+        self.assertEqual((set(), []), dependencies(self.assets))
+        self.save(self.src, self.assets)
+        self.verify(write=True)
+        self.assertIn("No third-party", self.notice.read_text())
+
+    def test_missing_and_stale_notices_fail_until_regenerated(self):
+        with self.assertRaisesRegex(ValueError, "--write"):
+            self.verify()
+        self.verify(write=True)
+        self.manifest("Api", '<license type="file">COPYING</license>')
+        with self.assertRaisesRegex(ValueError, "--write"):
+            self.verify()
+        self.verify(write=True)
+        self.assertIn("COPYING in the dependency package", self.notice.read_text())
+        self.verify()
+
+    def test_wrong_identity_and_missing_license_fail(self):
+        self.manifest("Api", "")
+        with self.assertRaisesRegex(ValueError, "Missing license"):
+            self.verify(write=True)
+        self.manifest("Api", '<license type="bad">terms</license>')
+        with self.assertRaisesRegex(ValueError, "Invalid license"):
+            self.verify(write=True)
+        path = self.cache / "api/1.0.0/api.nuspec"
+        path.write_text(path.read_text().replace("1.0.0", "2.0.0"))
+        with self.assertRaisesRegex(ValueError, "identity"):
+            self.verify(write=True)
+        with self.assertRaises(FileNotFoundError):
+            license_row("Missing/1.0.0", [self.cache])
+
+    def test_release_can_check_one_package_but_rejects_missing_or_changed_notice_and_edges(self):
+        self.save(self.src.with_name("Super.Other"), {
+            "project": {"restore": {"projectName": "M.Super.Other"}, "frameworks": {"net6.0": {}}},
+            "targets": {"net6.0": {}}})
+        self.verify(write=True)
+        with self.assertRaisesRegex(ValueError, "No packages"):
+            self.verify(packages=self.root)
+        for notice, name in [(None, "Api"), (b"stale", "Api"), (self.notice.read_bytes(), "Wrong"),
+                             (self.notice.read_bytes(), "Api")]:
+            with ZipFile(self.root / "Example.nupkg", "w") as archive:
+                archive.writestr("Example.nuspec", '<package xmlns="urn:test"><metadata><id>M.Super.Example</id>'
+                                 f'<dependencies><group><dependency id="{name}" exclude="Build,Analyzers" />'
+                                 '<dependency id="M.Super.Other"/></group></dependencies></metadata></package>')
+                if notice is not None:
+                    archive.writestr(NOTICES, notice)
+            if name != "Api":
+                with self.assertRaisesRegex(ValueError, "dependency mismatch"):
+                    self.verify(packages=self.root)
+            elif notice != self.notice.read_bytes():
+                with self.assertRaisesRegex(ValueError, NOTICES):
+                    self.verify(packages=self.root)
+            else:
+                self.verify(packages=self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

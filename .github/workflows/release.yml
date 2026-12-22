@@ -94,6 +94,8 @@ jobs:
   build:
     needs: [resolve, test]
     runs-on: windows-latest
+    env:
+      SuperPackageHistory: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,6 +123,9 @@ jobs:
           fi
           echo "project=$proj" >> "$GITHUB_OUTPUT"
           echo "Resolved project=$proj"
+
+      - name: Select stable baselines and generate per-package changelogs
+        run: python -B tools/release-checks/package_history.py
 
       - name: Restore locked dependencies
         run: dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
@@ -151,8 +156,13 @@ jobs:
           fi
           dotnet pack "$PROJECT" "${args[@]}"
 
-      - name: Verify README and release notes in the release artifact
-        run: python tools/release-checks/check-readmes.py "$NuGetDirectory"
+      - name: Verify release metadata, documentation, notices and symbols
+        run: |
+          set -euo pipefail
+          python -B tools/release-checks/check-readmes.py "$NuGetDirectory"
+          python -B tools/release-checks/notices.py --packages "$NuGetDirectory"
+          python -B tools/release-checks/package_history.py --check "$NuGetDirectory" --notes-file "$NuGetDirectory/RELEASE-NOTES.md"
+          dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-symbols "$NuGetDirectory"/*.nupkg "$GITHUB_SHA"
 
       - name: Verify Studio reference pages in the release artifact
         run: python -B tools/release-checks/check-docs.py "$NuGetDirectory"
@@ -197,7 +207,10 @@ jobs:
           name: nuget
           if-no-files-found: error
           retention-days: 7
-          path: ${{ env.NuGetDirectory }}/*.nupkg
+          path: |
+            ${{ env.NuGetDirectory }}/*.nupkg
+            ${{ env.NuGetDirectory }}/*.snupkg
+            ${{ env.NuGetDirectory }}/RELEASE-NOTES.md
 
   publish:
     # Publish to NuGet.org only for real tag pushes (workflow_dispatch stays a dry run).
@@ -241,6 +254,8 @@ jobs:
         run: |
           set -euo pipefail
           for pkg in "$NuGetDirectory"/*.nupkg; do
+            # The NuGet v3 client sends the adjacent symbol package automatically.
+            test -s "${pkg%.nupkg}.snupkg"
             dotnet nuget push "$pkg" \
               --api-key "$NUGET_API_KEY" \
               --source https://api.nuget.org/v3/index.json \
@@ -272,6 +287,5 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
             --verify-tag \
-            --notes '[Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)' \
-            --generate-notes \
-            "$NuGetDirectory"/*.nupkg
+            --notes-file "$NuGetDirectory/RELEASE-NOTES.md" \
+            "$NuGetDirectory"/*.nupkg "$NuGetDirectory"/*.snupkg

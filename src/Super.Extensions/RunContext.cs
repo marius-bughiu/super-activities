@@ -8,6 +8,10 @@ namespace Super.Extensions;
 /// Identity of one workflow instance. Robot fields are optional. User names, machine names
 /// and paths can be sensitive. This snapshot does not contain a reference to the executor.
 /// </summary>
+/// <remarks>
+/// Super Initialize accepts optional Robot, folder, tenant and organization labels from the workflow.
+/// These labels are absent after reload. Never use workflow-supplied values to authorize access.
+/// </remarks>
 public sealed class RunContext
 {
     private readonly JobInformation _job;
@@ -29,31 +33,52 @@ public sealed class RunContext
         WorkflowVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(Activity).Assembly));
     }
 
+    /// <summary>CoreWF identifier retained across persistence and reload of this workflow instance.</summary>
     public Guid WorkflowInstanceId { get; }
     /// <summary>32 lowercase hex digits. The executor job GUID when available, otherwise a random trace ID.</summary>
     public string TraceId { get; }
+    /// <summary>Nonempty job GUID reported by the executor, or null when unavailable.</summary>
     public Guid? JobId => _job.JobId;
+    /// <summary>Name of the automation process running on the Robot, when available.</summary>
     public string? ProcessName => _job.ProcessName;
+    /// <summary>Deployed automation process version reported by the executor, when available.</summary>
     public string? ProcessVersion => _job.ProcessVersion;
+    /// <summary>Full path of the executing workflow file at initialization, when available.</summary>
     public string? WorkflowFilePath => _job.WorkflowFilePath;
+    /// <summary>Project directory reported by the executor, when available.</summary>
     public string? ProjectDirectory => _job.ProjectDirectory;
+    /// <summary>Application that initiated the job, such as Studio or Orchestrator, when known.</summary>
     public string? InitiatedBy => _job.InitiatedBy;
+    /// <summary>UiPath project compatibility, such as Windows or Portable, when available.</summary>
     public string? TargetFramework => _job.TargetFramework;
+    /// <summary>Opaque process key from the executor, when available. Preserve its original text.</summary>
     public string? ProcessKey => _job.ProcessKey;
+    /// <summary>Identifier of the workflow project reported by the executor, when available.</summary>
     public string? ProjectId => _job.ProjectId;
+    /// <summary>Whether the job resumed after suspension, or null if the executor did not report this flag.</summary>
     public bool? ResumeSuspended => _job.ResumeSuspended;
+    /// <summary>Whether this is a child executor, or null if the executor did not report this flag.</summary>
     public bool? IsChildExecutor => _job.IsChildExecutor;
 
     // Supplied by the workflow. Leave the corresponding V3 and V5 Robot getters unread.
+    /// <summary>Optional Robot label supplied to Super Initialize.</summary>
     public string? RobotName { get; }
+    /// <summary>Optional folder label supplied to Super Initialize.</summary>
     public string? FolderName { get; }
+    /// <summary>Optional tenant label supplied to Super Initialize.</summary>
     public string? TenantName { get; }
+    /// <summary>Optional organization identifier supplied to Super Initialize.</summary>
     public string? OrganizationId { get; }
 
+    /// <summary>Local machine name when the process can read it.</summary>
     public string? MachineName { get; }
+    /// <summary>Local account name when available. Unattended jobs can run under a service account.</summary>
     public string? UserName { get; }
+    /// <summary>Version of the loaded Super.Extensions assembly, when available.</summary>
     public string? SuperVersion { get; }
+    /// <summary>Version of the loaded workflow runtime assembly containing <see cref="Activity"/>, when available.</summary>
     public string? WorkflowVersion { get; }
+    /// <summary>.NET runtime description from <see cref="RuntimeInformation.FrameworkDescription"/>.</summary>
     public string DotNetVersion { get; } = RuntimeInformation.FrameworkDescription;
 
     private static string? TryRead(Func<string> read)

@@ -1,0 +1,127 @@
+using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Xunit;
+
+namespace ReleaseTools.Tests;
+
+public sealed class SymbolsTests : IDisposable
+{
+    private const string Commit = "aabbccddeeff0011223344556677889900aabbcc";
+    private const string Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/" + Commit + "/*";
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
+
+    [Theory]
+    [InlineData("/_/")]
+    [InlineData("/Users/example/project/")]
+    [InlineData(@"D:\a\super-activities\super-activities\")]
+    public void AcceptsCiAndLocalSourceRoots(string root) =>
+        Symbols.Verify(Create(root: root, document: root + "src/Probe/Probe.cs"), Commit);
+
+    [Theory]
+    [InlineData("/_/src/Probe/obj/Release/Probe.AssemblyInfo.cs")]
+    [InlineData("/_/src/Probe/Generated.g.cs")]
+    [InlineData("/_/src/../other/Outside.cs")]
+    [InlineData("/external/Bindings.cs")]
+    public void GeneratedOrUnmappedFilesNeedEmbeddedSource(string document)
+    {
+        var package = Create(document: document);
+        var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains("embedded", error.Message);
+        Symbols.Verify(Create(document: document, embed: true), Commit);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://raw.githubusercontent.com/marius-bughiu/super-activities/main/*")]
+    [InlineData("https://raw.githubusercontent.com/other/super-activities/" + Commit + "/*")]
+    public void RequiresSourceLinkToThisRepositoryAndCommit(string? url)
+    {
+        var package = Create(url: url);
+        var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains("Source Link", error.Message);
+    }
+
+    [Fact]
+    public void RejectsWrongCommitAndAbbreviatedCommit()
+    {
+        var package = Create();
+        Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, new string('b', 40)));
+        Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit[..7]));
+    }
+
+    [Theory]
+    [InlineData("CodeView")]
+    [InlineData("checksum")]
+    [InlineData("version")]
+    public void IdentityAndContentsMustBothMatch(string mismatch)
+    {
+        var package = Create(mismatch: mismatch);
+        var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains(mismatch, error.Message);
+    }
+
+    [Fact]
+    public void RequiresTheCompanionAndTheMatchingFrameworkPath()
+    {
+        var package = Create(pdbPath: "lib/net8.0/Probe.pdb");
+        var missing = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains("lib/net6.0/Probe.pdb", missing.Message);
+        File.Delete(Path.ChangeExtension(package, ".snupkg"));
+        var absent = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains("symbol package", absent.Message);
+    }
+
+    // Generate a matched portable PDB and PE entirely in memory. Cases differ by one input.
+    private string Create(string root = "/_/", string? url = Url, string document = "/_/src/Probe/Probe.cs",
+        bool embed = false, string? mismatch = null, string pdbPath = "lib/net6.0/Probe.pdb")
+    {
+        var metadata = new MetadataBuilder();
+        var module = metadata.AddModule(0, metadata.GetOrAddString("Probe.dll"), default, default, default);
+        var symbols = new MetadataBuilder();
+        var source = symbols.AddDocument(symbols.GetOrAddDocumentName(document), default, default, default);
+        if (embed)
+            symbols.AddCustomDebugInformation(source, symbols.GetOrAddGuid(new Guid("0E8A571B-6926-466E-B4AD-8AB04611F5FE")),
+                symbols.GetOrAddBlob(new byte[] { 0, 0, 0, 0, 47, 47 }));
+        if (url != null)
+        {
+            var link = new { documents = new Dictionary<string, string> { [root + "*"] = url } };
+            symbols.AddCustomDebugInformation(module, symbols.GetOrAddGuid(new Guid("CC110556-A091-4D38-9FEC-25AB9A351A6A")),
+                symbols.GetOrAddBlob(JsonSerializer.SerializeToUtf8Bytes(link)));
+        }
+
+        var pdb = new BlobBuilder();
+        byte[] checksum = [];
+        var id = new PortablePdbBuilder(symbols, metadata.GetRowCounts(), default, blobs =>
+        {
+            checksum = SHA256.HashData(blobs.SelectMany(blob => blob.GetBytes()).ToArray());
+            return BlobContentId.FromHash(checksum);
+        }).Serialize(pdb);
+        var debug = new DebugDirectoryBuilder();
+        if (mismatch == "CodeView") id = new BlobContentId(id.Guid, id.Stamp + 1);
+        if (mismatch == "checksum") checksum[0] ^= 1;
+        debug.AddCodeViewEntry(@"C:\build\Probe.pdb", id, 0x0100);
+        debug.AddPdbChecksumEntry("SHA256", [.. checksum]);
+        var dll = new BlobBuilder();
+        new ManagedPEBuilder(new PEHeaderBuilder(), new MetadataRootBuilder(metadata), new BlobBuilder(),
+            debugDirectoryBuilder: debug).Serialize(dll);
+        var path = Path.Combine(_directory.FullName, Guid.NewGuid() + ".nupkg");
+        Write(path, "lib/net6.0/Probe.dll", dll);
+        Write(Path.ChangeExtension(path, ".snupkg"), pdbPath, pdb, mismatch == "version" ? "2.0.0" : "1.0.0");
+        return path;
+    }
+
+    private static void Write(string path, string entry, BlobBuilder content, string version = "1.0.0")
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        using (var spec = new StreamWriter(archive.CreateEntry("Probe.nuspec").Open()))
+            spec.Write($"<package><metadata><id>Probe</id><version>{version}</version></metadata></package>");
+        using var stream = archive.CreateEntry(entry).Open();
+        content.WriteContentTo(stream);
+    }
+
+    public void Dispose() => _directory.Delete(recursive: true);
+}

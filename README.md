@@ -20,6 +20,9 @@ and [2026.10](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about
 document a local copy at `.local/docs/packages/<PackageId>/overview.md`. Follow its links
 to the settings, activity examples and, for App Insights, queries and troubleshooting.
 Published 1.0.1 packages predate these pages.
+Read the [versioning and deprecation policy](docs/versioning.md) before upgrading.
+Each package includes its own changelog, XML reference and dependency notices.
+Matching portable symbols are built separately for Source Link debugging.
 
 | Package | Contents | Verification |
 | --- | --- | --- |

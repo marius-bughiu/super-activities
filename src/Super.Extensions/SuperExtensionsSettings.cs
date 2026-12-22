@@ -8,6 +8,7 @@ namespace Super.Extensions;
 /// </summary>
 public static class SuperExtensionsSettingKeys
 {
+    /// <summary>Studio category for shared extension and capture settings.</summary>
     public const string Category = "Super.Extensions";
 
     /// <summary>

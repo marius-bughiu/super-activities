@@ -21,7 +21,7 @@
          own <MinVerTagPrefix> so the three packages version and release INDEPENDENTLY from their own
          git tags, e.g. `M.Super.Activities-v2.0.0`, `M.Super.Extensions-v1.1.0`. On a tagged commit the
          version is exactly the tag; in between it auto-increments to the next patch -alpha.0.<height>.
-         Floor untagged/CI builds at 1.0 so a pre-tag build never appears to go backwards to 0.x.
+         New packages default to a 1.0 floor. Existing projects set their own major release floor.
          For a quick local feed pack with a single shared version, pack.ps1 passes -p:MinVerVersionOverride. -->
     <MinVerMinimumMajorMinor>1.0</MinVerMinimumMajorMinor>
   </PropertyGroup>

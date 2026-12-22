@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.0.1 to 2.0 only. See CHANGELOG.md for the required migration. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.AppInsights.Activities.AppInsights.Register(Super.AppInsights.Activities.AppInsightsSettings,Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration)</Target>
+    <Left>lib/net6.0/Super.AppInsights.Activities.dll</Left>
+    <Right>lib/net6.0/Super.AppInsights.Activities.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.AppInsights.Activities.AppInsights.RegisterFromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader,Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration)</Target>
+    <Left>lib/net6.0/Super.AppInsights.Activities.dll</Left>
+    <Right>lib/net6.0/Super.AppInsights.Activities.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Super.AppInsights.Activities.AppInsightsActivityExtension.#ctor(Super.AppInsights.Activities.AppInsightsSettings,Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration)</Target>
+    <Left>lib/net6.0/Super.AppInsights.Activities.dll</Left>
+    <Right>lib/net6.0/Super.AppInsights.Activities.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

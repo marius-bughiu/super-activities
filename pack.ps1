@@ -9,10 +9,11 @@
 $ErrorActionPreference = 'Stop'
 
 $revision = [int]([DateTime]::UtcNow - [DateTime]::new(2020, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
-$version  = "1.0.1-alpha.$revision"   # e.g. 1.0.1-alpha.201640000
+$version  = "2.0.0-local.$revision"
 
 Write-Host "Packing local version $version (MinVerVersionOverride) ..."
 dotnet pack -c Debug -o artifacts -p:MinVerVersionOverride=$version
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host ''
 Write-Host 'Packed:'

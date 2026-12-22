@@ -7,7 +7,7 @@
       "DisplayNameKey": "Track Event",
       "DescriptionKey": "Sends a custom Application Insights event with the given name and properties.",
       "CategoryKey": "App Insights",
-      "IconKey": "super-activities.png",
+      "IconKey": "TrackEvent.svg",
       "ViewModelType": "Super.AppInsights.Activities.ViewModels.TrackEventViewModel"
     }
   ]

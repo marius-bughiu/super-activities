@@ -51,9 +51,11 @@ public interface IActivityExtension
     void OnActivityClosed(ExtensionExecutionContext context) => OnAfterExecute(context);
 #pragma warning restore CS0618
 
+    /// <summary>Compatibility entry point for an Executing tracking record.</summary>
     [Obsolete("Use OnActivityStarted. The Executing record may arrive after the activity body runs.")]
     void OnBeforeExecute(ExtensionExecutionContext context) => Forward(OnActivityStarted, context);
 
+    /// <summary>Compatibility entry point for a terminal activity record.</summary>
     [Obsolete("Use OnActivityClosed for Closed, Faulted and Canceled records.")]
     void OnAfterExecute(ExtensionExecutionContext context) => Forward(OnActivityClosed, context);
 

@@ -1,4 +1,4 @@
-"""Check the packed logo, README and telemetry support links selected by each manifest."""
+"""Check each package's own README, Gallery image and telemetry support links."""
 
 import re
 import sys
@@ -13,34 +13,44 @@ REPO = "https://github.com/marius-bughiu/super-activities"
 SUPPORT = (REPO + "/security/advisories", REPO + "/blob/main/docs/telemetry-remediation.md")
 
 
-def check(package):
+def check(package, root=ROOT):
     with ZipFile(package) as archive:
         manifest, = (name for name in archive.namelist() if name.endswith(".nuspec"))
         metadata = ElementTree.fromstring(archive.read(manifest)).find("{*}metadata")
+        package_id = metadata.findtext("{*}id") or ""
+        if not re.fullmatch(r"M\.Super\.[\w.]+", package_id):
+            raise SystemExit(f"{package.name} has an unexpected package ID {package_id!r}")
         readme = metadata.findtext("{*}readme")
         icon = metadata.findtext("{*}icon")
-        if not readme or not icon:
-            raise SystemExit(f"{package.name} needs a readme and icon in its manifest")
+        if readme != "README.md" or not icon or readme not in archive.namelist() or icon not in archive.namelist():
+            raise SystemExit(f"{package.name} needs a packed README.md and icon matching its manifest")
         asset = "assets/" + Path(icon).name
-        if archive.read(icon) != (ROOT / asset).read_bytes():
+        if archive.read(icon) != (root / asset).read_bytes():
             raise SystemExit(f"{package.name} icon differs from {asset}")
-        markdown = archive.read(readme).decode("utf-8-sig")
+        expected = root / "src" / package_id.removeprefix("M.") / "README.md"
+        content = archive.read(readme)
+        if not expected.is_file() or content != expected.read_bytes():
+            raise SystemExit(f"{package.name} needs its own README from {expected}")
+        markdown = content.decode("utf-8-sig")
         # NuGet Gallery disables HTML and requires an absolute URL on an allowed host.
         # Check the first line so an example inside a code fence cannot satisfy this test.
         logo = r"!\[([^\]\r\n]+)\]\(" + re.escape(RAW + asset) + r"\)"
         match = re.fullmatch(logo, markdown.partition("\n")[0].rstrip())
         if not match or not match[1].strip():
             raise SystemExit(f"{package.name} must start with a Markdown logo pointing to {RAW + asset}")
-        if metadata.findtext("{*}id") == "M.Super.Activities":
-            expected = (ROOT / "src/Super.Activities/README.md").read_bytes()
-            if archive.read(readme) != expected:
-                raise SystemExit(f"{package.name} needs its own standalone activity README")
-        if metadata.findtext("{*}id") in ("M.Super.Extensions", "M.Super.AppInsights.Activities"):
-            notes = (metadata.findtext("{*}releaseNotes") or "").split()
+        prose = re.sub(r"^ *```[^\n]*\n[\s\S]*?^ *```[ \t]*\r?$", "", markdown, flags=re.MULTILINE)
+        if not re.search(r"^# " + re.escape(package_id) + r"\r?$", prose, re.MULTILINE):
+            raise SystemExit(f"{package.name} README must include the package title '# {package_id}'")
+        # A relative path on a Gallery page would resolve against nuget.org, not this repository.
+        for target in re.findall(r"\]\(([^)]+)\)", prose):
+            if not target.startswith(("https://", "#")):
+                raise SystemExit(f"{package.name} README has a relative or unsupported link to {target}")
+        if package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities"):
+            notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:
-                if f"]({url})" not in markdown:
+                if f"]({url})" not in prose:
                     raise SystemExit(f"{package.name} README must link to {url}")
-                if url not in notes:
+                if url not in notes.split() and f"]({url})" not in notes:
                     raise SystemExit(f"{package.name} release notes must link to {url}")
         print(f"Checked {readme} in {package.name}")
 
