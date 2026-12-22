@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Guidance for working in this repo. This file documents the **versioning, CI, and release process**.
+@AGENTS.md
+
+This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
@@ -9,7 +11,7 @@ folder/assembly name does **not** (e.g. PackageId `M.Super.Activities` ↔ `src/
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
-| `M.Super.Activities` | `src/Super.Activities` | Building-block activities. |
+| `M.Super.Activities` | `src/Super.Activities` | Write Message sample activity. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework + `Super Initialize`. |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 
