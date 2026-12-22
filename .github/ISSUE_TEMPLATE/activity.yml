@@ -1,0 +1,50 @@
+name: Activity request
+description: Suggest a new UiPath workflow activity with example inputs and outputs.
+labels: ["type/feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. [Report suspected vulnerabilities privately](https://github.com/marius-bughiu/super-activities/security/advisories/new).
+        Use synthetic data and enter “Unknown” if you have no target version yet.
+  - type: input
+    id: name
+    attributes:
+      label: Suggested activity name
+      description: Choose a name distinct from UiPath activities.
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: Workflow and current workaround
+      description: Explain what the activity should do and where existing activities fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example inputs, expected outputs and failure behavior
+      description: Include argument types and what should happen for missing or invalid values.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Target Studio and Robot versions
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Project type and target framework
+      placeholder: Cross-platform on .NET 10
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public request
+      options:
+        - label: I removed credentials, connection strings and private data from examples, logs and attachments.
+          required: true

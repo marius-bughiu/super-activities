@@ -192,7 +192,8 @@ Mike Farah's `yq` v4 to test the workflow's actual first step without pushing ta
 
 On the next intended release, check that the tag resolves to the expected commit, the test
 matrix passes and `publish` waits for review. Inspect the package artifact before approving
-the deployment, then check both NuGet.org and the GitHub release. A manual dry run cannot
+the deployment, then check both NuGet.org and the GitHub release. After a stable release,
+update the [supported version](SECURITY.md#supported-versions) of that package. A manual dry run cannot
 exercise the approval prompt or the NuGet trusted publishing exchange.
 
 ## Restoring and updating dependencies

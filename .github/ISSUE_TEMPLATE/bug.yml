@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a reproducible problem with a Super package or this repository.
+labels: ["type/bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. [Report suspected vulnerabilities privately](https://github.com/marius-bughiu/super-activities/security/advisories/new).
+        For a tooling or documentation bug, enter “Not applicable” where needed.
+  - type: input
+    id: package
+    attributes:
+      label: Package and exact version or commit
+      placeholder: M.Super.Extensions 1.0.1
+    validations:
+      required: true
+  - type: input
+    id: studio
+    attributes:
+      label: Studio version
+    validations:
+      required: true
+  - type: input
+    id: robot
+    attributes:
+      label: Robot version, execution mode and operating system
+      description: Include the build and whether you used Studio, an attended or unattended Robot, or serverless execution.
+    validations:
+      required: true
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project type
+      options:
+        - Windows
+        - Cross-platform
+        - Windows-Legacy
+        - Studio Web
+        - Other or not applicable
+    validations:
+      required: true
+  - type: input
+    id: framework
+    attributes:
+      label: Target framework
+      description: Include the runtime version too if you know it.
+      placeholder: .NET 8
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the shortest workflow or commands that reproduce the problem using synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized log excerpt
+      description: Include only the relevant lines. Remove keys, tokens, connection strings, tenant details and personal data.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public report
+      options:
+        - label: I removed credentials, connection strings and private data from the report and any attachments.
+          required: true

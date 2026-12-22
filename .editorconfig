@@ -1,0 +1,24 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cs,ps1,py}]
+indent_size = 4
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped
+csharp_using_directive_placement = outside_namespace
+
+# Preserve Markdown hard breaks.
+[*.md]
+trim_trailing_whitespace = false
+
+# NuGet writes its lock files without a final newline.
+[packages.lock.json]
+insert_final_newline = false

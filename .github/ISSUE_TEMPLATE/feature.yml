@@ -1,0 +1,50 @@
+name: Feature request
+description: Propose a capability, improvement or package.
+labels: ["type/feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/marius-bughiu/super-activities/blob/main/ROADMAP.md) for related proposals.
+        This issue is public. [Report suspected vulnerabilities privately](https://github.com/marius-bughiu/super-activities/security/advisories/new).
+        Use “Not applicable” for environment fields that do not apply.
+  - type: input
+    id: package
+    attributes:
+      label: Affected package or repository area
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow and what makes it hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed behavior
+      description: Give one example that would show the change works.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Target Studio and Robot versions
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Project type and target framework
+      placeholder: Windows on .NET 8
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public request
+      options:
+        - label: I removed credentials, connection strings and private data from examples, logs and attachments.
+          required: true

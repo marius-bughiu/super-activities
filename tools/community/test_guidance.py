@@ -1,0 +1,54 @@
+"""Check the contributor guide and issue forms from the repo root with Mike Farah's yq v4."""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import unittest
+
+
+REPORT = "https://github.com/marius-bughiu/super-activities/security/advisories/new"
+FORMS = Path(".github/ISSUE_TEMPLATE")
+
+
+def read_yaml(path):
+    return json.loads(subprocess.check_output(["yq", "-o=json", ".", str(path)]))
+
+
+class GuidanceTests(unittest.TestCase):
+    def test_build_instructions_match_clean_checkout_jobs(self):
+        guide = Path("CONTRIBUTING.md").read_text(encoding="utf-8")
+        block = re.search(r"^```sh\n(.+?)\n```$", guide, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(block)
+        steps = read_yaml(".github/workflows/community.yml")["jobs"]["contributor"]["steps"]
+        commands = [s["run"] for s in steps if s.get("id") in ("restore", "build", "test")]
+        self.assertEqual(commands, block[1].splitlines())
+
+    def test_private_reporting_link(self):
+        config = read_yaml(FORMS / "config.yml")
+        self.assertFalse(config["blank_issues_enabled"])
+        self.assertIn(REPORT, [link["url"] for link in config["contact_links"]])
+        self.assertIn(REPORT, Path("SECURITY.md").read_text(encoding="utf-8"))
+
+    def test_public_forms(self):
+        expected = {
+            "bug": ("type/bug", {"package", "studio", "robot", "project", "framework", "steps", "result"}),
+            "activity": ("type/feature", {"versions", "target", "name", "need", "example"}),
+            "feature": ("type/feature", {"versions", "target", "package", "problem", "outcome"}),
+        }
+        for name, (label, required) in expected.items():
+            with self.subTest(form=name):
+                form = read_yaml(FORMS / f"{name}.yml")
+                self.assertIn(label, form["labels"])
+                self.assertIn(REPORT, form["body"][0]["attributes"]["value"])
+                inputs = [f for f in form["body"] if f["type"] != "markdown"]
+                fields = {f["id"]: f for f in inputs}
+                self.assertEqual(len(fields), len(inputs), "duplicate field ID")
+                self.assertEqual(len({f["attributes"]["label"] for f in inputs}), len(inputs))
+                for key in required:
+                    self.assertIs(fields[key]["validations"]["required"], True, key)
+                self.assertIs(fields["privacy"]["attributes"]["options"][0]["required"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()
