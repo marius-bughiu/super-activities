@@ -1,0 +1,8 @@
+Step | 1.8 | First attach | Super.Extensions.SuperInitialize | Closed
+Event | Started
+Step | 1.6 | Before bookmark | Super.AppInsights.Activities.TrackEvent | Closed
+Step | 1.4 | Attach after load | Super.Extensions.SuperInitialize | Closed
+Event | Resumed
+Step | 1.2 | After bookmark | Super.AppInsights.Activities.TrackEvent | Closed
+Step | 1.1 | Durable sequence | System.Activities.Statements.Sequence | Closed
+Step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed

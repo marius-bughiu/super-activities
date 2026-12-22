@@ -1,6 +1,5 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
-using System.Text.Json;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -55,21 +54,7 @@ public sealed class DesignerTests
     // Follow the designer registration in the embedded metadata, including the constructor Studio calls.
     private static DesignPropertiesViewModel CreateDesigner(Type activity)
     {
-        var assembly = activity.Assembly;
-        var name = assembly.GetName().Name;
-        using var stream = assembly.GetManifestResourceStream($"{name}.Resources.ActivitiesMetadata.json");
-        Assert.NotNull(stream);
-        using var document = JsonDocument.Parse(stream);
-        var root = document.RootElement;
-        Assert.Equal($"{name}.dll", root.GetProperty("AssemblyRelativePath").GetString());
-        var registration = Assert.Single(root.GetProperty("Activities").EnumerateArray(),
-            entry => entry.GetProperty("FullName").GetString() == activity.FullName);
-        var type = assembly.GetType(registration.GetProperty("ViewModelType").GetString()!, throwOnError: true)!;
-        return Assert.IsAssignableFrom<DesignPropertiesViewModel>(Activator.CreateInstance(type, new DesignServices()));
-    }
-
-    private sealed class DesignServices : IDesignServices
-    {
-        public T GetService<T>() => default!;
+        var entry = Assert.Single(ActivityMetadata.Read(activity.Assembly), r => r.FullName == activity.FullName);
+        return entry.CreateDesigner(activity.Assembly);
     }
 }

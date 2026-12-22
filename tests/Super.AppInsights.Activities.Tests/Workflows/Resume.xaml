@@ -1,0 +1,14 @@
+<Activity x:Class="Resume"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fixture="clr-namespace:Super.TestFixtures;assembly=Super.TestFixtures"
+    xmlns:app="clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="Durable sequence">
+    <super:SuperInitialize DisplayName="First attach" />
+    <app:TrackEvent DisplayName="Before bookmark" EventName="Started" />
+    <fixture:WaitForSignal DisplayName="Wait for signal" />
+    <super:SuperInitialize DisplayName="Attach after load" />
+    <app:TrackEvent DisplayName="After bookmark" EventName="Resumed" />
+  </Sequence>
+</Activity>

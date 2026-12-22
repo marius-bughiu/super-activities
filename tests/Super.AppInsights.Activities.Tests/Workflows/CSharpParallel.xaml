@@ -1,0 +1,22 @@
+<Activity x:Class="CSharpParallel" mc:Ignorable="sap2010" sap2010:ExpressionActivityEditor.ExpressionActivityEditor="C#"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cs="clr-namespace:Microsoft.CSharp.Activities;assembly=UiPath.Workflow"
+    xmlns:app="clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="CSharp sequence">
+    <super:SuperInitialize DisplayName="Initialize" />
+    <Parallel DisplayName="Both branches">
+      <app:TrackEvent DisplayName="Compute CSharp">
+        <app:TrackEvent.EventName>
+          <InArgument x:TypeArguments="x:String">
+            <cs:CSharpValue x:TypeArguments="x:String">"CSharp " + (6 * 7)</cs:CSharpValue>
+          </InArgument>
+        </app:TrackEvent.EventName>
+      </app:TrackEvent>
+      <app:TrackEvent DisplayName="Sibling" EventName="Second branch" />
+    </Parallel>
+  </Sequence>
+</Activity>

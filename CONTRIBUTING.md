@@ -26,6 +26,12 @@ The activity libraries target `net6.0` for the UiPath host. The tests run in-pro
 Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
 and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
 
+For tracking or discovery changes, run the [XAML fixtures and compare expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md).
+The [analyzer tests](tests/Super.Extensions.Tests/SuperInitializeAnalyzerTests.cs) exercise
+the registered SUPER-001 rule with workflow and project models. The
+[metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) resolve activity
+and designer types, check embedded icons and match explicit designer bindings to CLR properties.
+
 For changes to these instructions or the issue forms, run `python3 tools/community/test_guidance.py`
 with [Mike Farah's yq v4](https://github.com/mikefarah/yq) on your path. The
 [contributor checks](.github/workflows/community.yml) also run the build commands above on

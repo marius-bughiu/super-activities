@@ -11,6 +11,8 @@ Keep the [coverage floor](tests/coverage-floor.txt) intact on [both runtimes and
 For changes to [private workflow hooks](src/Super.Extensions/LiveExecutionHook.cs), update
 [contract tests](tests/Super.Extensions.Tests/WorkflowContractTests.cs) and distinguish in-process
 results from [live Robot evidence](docs/robot-compatibility.md).
+Review the [workflow fixtures and expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
+when changing discovery, tracking or export.
 
 ## Add an activity
 
@@ -50,7 +52,9 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
    and [feed mappings](nuget.config) as needed. [Regenerate and commit affected packages.lock.json files](CLAUDE.md#restoring-and-updating-dependencies).
 3. Follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)
    for both test targets and direct host dependencies. Include `System.Activities.Metadata` in the
-   test project for designer initialization. Add new activity suites to [CI](.github/workflows/ci.yml),
+   test project for designer initialization. Add each assembly to the
+   [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) with a project reference.
+   Add new activity suites to [CI](.github/workflows/ci.yml),
    the [coverage checker](tools/coverage/check.py) and the [local example](CLAUDE.md#runtime-compatibility-and-coverage).
 4. Update [release.yml](.github/workflows/release.yml) push tags, manual dispatch package options
    and the escaped `packages` pattern in `resolve`. Extend [tag tests](tools/release-checks/test-tags.sh).

@@ -1,0 +1,8 @@
+<Activity x:Class="Child"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities">
+  <Sequence DisplayName="Child sequence">
+    <app:TrackEvent DisplayName="Child checkpoint" EventName="Child ran" />
+  </Sequence>
+</Activity>
