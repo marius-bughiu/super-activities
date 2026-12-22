@@ -52,5 +52,14 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
             Description = "Name of the custom event emitted per activity.",
             DefaultValue = "Activity",
         });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<int>
+        {
+            Key = AppInsightsSettingKeys.FlushTimeoutSeconds,
+            Label = "Flush timeout (seconds)",
+            Description = "How long the workflow waits for buffered telemetry at completion. Unsent events may be lost when the process exits.",
+            DefaultValue = AppInsightsSettings.DefaultFlushTimeoutSeconds,
+            Validate = value => AppInsightsSettings.IsValidFlushTimeout(value) ? string.Empty : "Enter 1 to 30 seconds.",
+        });
     }
 }

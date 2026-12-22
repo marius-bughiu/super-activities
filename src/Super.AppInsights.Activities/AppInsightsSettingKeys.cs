@@ -23,4 +23,7 @@ public static class AppInsightsSettingKeys
 
     /// <summary>Name of the custom event emitted per activity. Defaults to "Activity".</summary>
     public const string EventName = "Super.AppInsights.EventName";
+
+    /// <summary>Maximum time in seconds to wait for buffered telemetry at workflow completion.</summary>
+    public const string FlushTimeoutSeconds = "Super.AppInsights.FlushTimeoutSeconds";
 }

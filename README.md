@@ -46,6 +46,24 @@ The Studio designers depend on `System.Activities.ViewModels` from the [UiPath O
 The package lists the [UiPath MSSA](https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf) as its license.
 Source builds use stable version `1.20251103.2`. See the [build guide](https://github.com/marius-bughiu/super-activities/blob/main/CLAUDE.md#designer-compatibility) for compatibility checks.
 
+### What happens when a workflow ends
+
+When the tracked root closes, faults or is canceled, Super asks Application Insights to send
+the buffered events on a worker thread. **Project Settings → App Insights → Flush timeout (seconds)**
+limits how long the workflow waits. The default is **5 seconds**. Choose 1–30 seconds. An invalid
+setting falls back to 5. A slow send can continue in the background after the workflow returns.
+
+The Robot log reports a timeout or send failure once at the end of the run. For an HTTP rejection
+such as 403 or 429 the warning includes the status code. Super omits the response body and exception
+text. A successful flush cannot confirm that every event was ingested. The in-memory channel has
+no durable queue. A graceful process exit or plugin unload attempts a bounded flush of pending events,
+but a hard kill can lose them. An aborted job may never emit a terminal root record.
+
+Self-hosted clients can call `AppInsightsActivityExtension.Flush()` after sending custom events.
+It uses the same timeout. If you supply your own `TelemetryConfiguration`, you own its lifetime.
+Super can observe SDK diagnostics from explicit sends and the background sender it creates.
+Independent background sends from a caller-owned channel may have separate diagnostics.
+
 ### What capture and Track Event send
 
 Super keeps secrets out of telemetry by default. The same rules cover argument capture (`Arg.*`) and **Track Event** properties:

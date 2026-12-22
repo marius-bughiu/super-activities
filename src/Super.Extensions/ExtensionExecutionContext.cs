@@ -20,10 +20,12 @@ public sealed class ExtensionExecutionContext
         Activity activityDefinition,
         IActivityExtension extension,
         IReadOnlyDictionary<string, object?> arguments,
-        ValueRedaction? redaction = null)
+        ValueRedaction? redaction = null,
+        bool isRoot = false)
     {
         Activity = activity;
         State = state;
+        IsRoot = isRoot;
         WorkflowInstanceId = workflowInstanceId;
         _activity = activityDefinition;
         _extension = extension;
@@ -36,6 +38,9 @@ public sealed class ExtensionExecutionContext
 
     /// <summary>"Executing", "Closed", "Faulted", or "Canceled".</summary>
     public string State { get; }
+
+    /// <summary>Whether this record belongs to the root activity tracked by this dispatcher.</summary>
+    public bool IsRoot { get; }
 
     public Guid WorkflowInstanceId { get; }
 

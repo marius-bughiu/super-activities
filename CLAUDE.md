@@ -115,6 +115,10 @@ emitted package dependency would float to Extensions' *in-between* prerelease ve
 AppInsights. The workflow checks Git history and package metadata only. A tag alone cannot prove
 publication or tell you whether the Extensions source has changed since that tag.
 
+The bounded AppInsights flush uses `ExtensionExecutionContext.IsRoot`. Release the Extensions
+build containing that property before shipping the corresponding AppInsights build. The dispatcher
+sets it by matching the tracked activity definition, including when a host tracks a subtree.
+
 The release build runs `tools/ReleaseTools` with the full Git history. It considers only valid
 `M.Super.Extensions-v*` tags [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).
 Stable AppInsights releases and manual dry runs select the highest stable version. A prerelease

@@ -13,7 +13,9 @@ public sealed class StubTelemetryChannel : ITelemetryChannel
 
     public void Send(ITelemetry item) => Sent.Add(item);
 
-    public void Flush() { }
+    public Action? OnFlush { get; set; }
+
+    public void Flush() => OnFlush?.Invoke();
 
     public void Dispose() { }
 }
