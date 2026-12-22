@@ -13,32 +13,65 @@ public sealed class ActivityTimingTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
     [Fact]
-    public void DelayUsesTheRuntimeIntervalEvenWhenBothRecordsReplayAfterTheWait()
+    public async Task DelayUsesTheRuntimeIntervalEvenWhenBothRecordsReplayAfterTheWait()
     {
         var target = TimeSpan.FromMilliseconds(200);
         var upper = TimeSpan.FromMilliseconds(400);
-        // Check every delivered interval exactly. Allow a fresh timer sample only when
-        // CoreWF's own timestamps are outside the window on a busy or coarse-clock host.
+        // A system timer can fire just before 200 ms. Drive the real Delay bookmark
+        // from the test host after the requested interval, then check every timestamp
+        // against the independent CoreWF observer. Retry only on a slow host.
         for (int attempt = 1; ; attempt++)
         {
             var delay = new Delay { Duration = target };
             var root = new Sequence { Activities = { delay, new SuperInitialize() } };
             var observer = new Observer();
-            var invoker = new WorkflowInvoker(root);
-            invoker.Extensions.Add(observer);
+            var app = new WorkflowApplication(root);
+            var timer = new TestTimer();
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            app.Extensions.Add(timer);
+            app.Extensions.Add(observer);
+            app.Idle = _ => idle.TrySetResult();
+            app.Unloaded = _ => done.TrySetResult();
+            app.Aborted = e =>
+            {
+                idle.TrySetException(e.Reason);
+                done.TrySetException(e.Reason);
+            };
             SuperExtensions.Register(observer);
-            try { invoker.Invoke(Timeout); }
+            try
+            {
+                app.Run(Timeout);
+                await idle.Task.WaitAsync(Timeout);
+                Assert.Equal(target, timer.Requested);
+                Assert.Empty(observer.Calls);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await Task.Delay(timer.Requested);
+                while (clock.Elapsed < timer.Requested) await Task.Delay(1);
+                Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(timer.Bookmark, null, Timeout));
+                await done.Task.WaitAsync(Timeout);
+            }
             finally { SuperExtensions.Clear(); }
 
             observer.AssertTiming();
             var records = observer.Records.Where(r => r.Activity.Id == delay.Id).ToArray();
             Assert.Equal(2, records.Length);
             var elapsed = records[1].EventTime - records[0].EventTime;
-            if (attempt < 3 && (elapsed < target || elapsed > upper)) continue;
+            if (attempt < 3 && elapsed > upper) continue;
             var closed = Assert.Single(observer.Calls, c => c.Activity.Id == delay.Id && c.State == "Closed");
             Assert.InRange(closed.Duration!.Value, target, upper);
             return;
         }
+    }
+
+    private sealed class TestTimer : TimerExtension
+    {
+        internal TimeSpan Requested { get; private set; }
+        internal Bookmark Bookmark { get; private set; } = null!;
+
+        protected override void OnRegisterTimer(TimeSpan timeout, Bookmark bookmark) =>
+            (Requested, Bookmark) = (timeout, bookmark);
+        protected override void OnCancelTimer(Bookmark bookmark) { }
     }
 
     [Fact]
