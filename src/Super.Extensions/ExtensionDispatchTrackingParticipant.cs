@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Tracking;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
+using Candidate = Super.Extensions.ExtensionRegistry.Candidate;
 
 namespace Super.Extensions;
 
@@ -28,6 +29,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
     private Dictionary<string, Activity>? _byId;
+    private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
     private IExecutorRuntime? _runtime;
     private IActivitiesSettingsReader? _settings;
@@ -65,6 +67,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         _settings = settings;
         Subscribe(extensions);
         Extensions = extensions;
+        _matches = null; // Earlier host records may have used a different registry and settings.
         Initialized = true;
     }
 
@@ -178,8 +181,16 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
 
-        foreach (var ext in Extensions)
+        // Tracking is serial per dispatcher. Refine matches on the first observation of each
+        // definition, preserving the order of filter calls and callbacks. Repeated instances
+        // of a loop body share the definition. Other invocations have their own cache.
+        var candidates = _matches?.GetValueOrDefault(activity) ?? Extensions.Candidates;
+        Candidate[]? revised = null;
+        bool excluded = false;
+        for (int i = 0; i < candidates.Length; i++)
         {
+            var candidate = candidates[i];
+            var ext = candidate.Extension;
             if (Failures.IsDisabled(ext))
             {
                 continue;
@@ -188,11 +199,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             string callback = nameof(IActivityExtension.AppliesTo);
             try
             {
-                bool applies = ext.AppliesTo(activity);
-                Failures.RecordSuccess(ext, callback);
-                if (!applies)
+                // A failed check stays unresolved and is retried unless the breaker opens.
+                if (candidate.Match == null)
                 {
-                    continue;
+                    bool applies = ext.AppliesTo(activity);
+                    Failures.RecordSuccess(ext, callback);
+                    if (ext is IStaticActivityFilter)
+                    {
+                        revised ??= candidates.ToArray();
+                        revised[i] = candidate with { Match = applies };
+                        excluded |= !applies;
+                    }
+                    if (!applies) continue;
                 }
 
                 policy ??= Policy;
@@ -219,6 +237,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             {
                 Failures.RecordFailure(ext, callback, asr.Activity.Name, ex);
             }
+        }
+
+        if (revised != null)
+        {
+            _matches ??= new(ReferenceEqualityComparer.Instance);
+            _matches[activity] = excluded ? Array.FindAll(revised, static item => item.Match != false) : revised;
         }
 
         // A host can track a subtree with several live instances. Observe removes just the

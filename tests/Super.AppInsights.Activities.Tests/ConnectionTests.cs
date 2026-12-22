@@ -117,6 +117,7 @@ public sealed class ConnectionTests
         using var sink = new RecordingSink();
         using var extension = CreateForRobot(new AppInsightsSettings { InstrumentationKey = "invalid" }, sink);
         extension.TrackCustomEvent("test", null);
+        extension.Flush();
         var item = Assert.Single(sink.Sent);
         Assert.Equal("test", item.Name);
         Assert.Empty(item.Properties);

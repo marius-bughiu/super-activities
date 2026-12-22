@@ -133,6 +133,85 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public async Task BlockingRecordCannotHoldTheProducerOrObserveLaterPropertyChanges()
+    {
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ambient = new AsyncLocal<string?> { Value = "caller state" };
+        var workerContexts = new ConcurrentQueue<string?>();
+        using var sink = new RecordingSink
+        {
+            OnSend = () =>
+            {
+                workerContexts.Enqueue(ambient.Value);
+                started.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(15));
+            },
+        };
+        using var extension = Activate(() => AppInsights.Create(new AppInsightsSettings(), sink));
+        var producer = Task.Run(() => extension.TrackCustomEvent("first", null));
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await producer.WaitAsync(TimeSpan.FromSeconds(2));
+            var value = new List<string> { "original" };
+            var data = new Dictionary<string, object> { ["payload"] = value, ["password"] = "private" };
+            extension.TrackCustomEvent("snapshot", data);
+            value[0] = "later";
+            data.Clear();
+            for (int i = 1; i < 600; i++) extension.TrackCustomEvent($"queued-{i}", null);
+            Assert.Equal(88, extension.DroppedEventCount);
+            Assert.Contains("full", Assert.Single(_log.Warnings));
+            Assert.Empty(sink.Sent);
+        }
+        finally { release.Set(); }
+        extension.Flush();
+        Assert.All(workerContexts, Assert.Null);
+        Assert.Equal(513, sink.Sent.Count);
+        Assert.Equal("first", sink.Sent[0].Name);
+        Assert.Equal("snapshot", sink.Sent[1].Name);
+        Assert.Equal("[\"original\"]", sink.Sent[1].Properties["payload"]);
+        Assert.False(sink.Sent[1].Properties.ContainsKey("password"));
+        Assert.Equal(Enumerable.Range(1, 511).Select(i => $"queued-{i}"), sink.Sent.Skip(2).Select(e => e.Name));
+    }
+
+    [Fact]
+    public async Task RootAndDisposalShareOneDeadlineEvenWhenTrackEventBlocks()
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var sink = new RecordingSink
+        {
+            OnSend = () =>
+            {
+                entered.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(15));
+            },
+            OnFlush = () => finished.TrySetResult(),
+        };
+        var extension = Activate(() => AppInsights.Create(
+            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, sink));
+        var root = new Sequence();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [extension]);
+        var workflow = Task.Factory.StartNew(() =>
+        {
+            using (extension) invoker.Invoke();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await workflow.WaitAsync(TimeSpan.FromMilliseconds(1700));
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+            Assert.False(finished.Task.IsCompleted);
+        }
+        finally { release.Set(); }
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(sink.Sent);
+        Assert.False(sink.Disposed);
+    }
+
+    [Fact]
     public void FailingChannelAndRobotLoggerCannotInterruptTheCaller()
     {
         var channel = new RecordingSink

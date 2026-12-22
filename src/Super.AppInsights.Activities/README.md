@@ -70,8 +70,10 @@ custom host changes, see the [connection and migration guide](https://github.com
 
 ## Delivery and privacy
 
-Delivery is best effort. At root completion the default flush wait is five
-seconds. Check the Robot log for warnings. An executor that preloads
+Delivery is best effort. A worker exports up to 64 events per batch. A full queue
+of 512 pending events drops new events. Custom hosts can check `DroppedEventCount`.
+At root completion the default flush wait is five seconds. Check the Robot log
+for warnings. An executor that preloads
 DiagnosticSource 6 or 8 may fail to load the Azure Monitor exporter. Live Robot
 and Azure ingestion checks are pending. Windows-Legacy is unsupported.
 Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)

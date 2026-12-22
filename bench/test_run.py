@@ -14,7 +14,7 @@ def case(name):
     return {
         "FullName": "Super.Benchmarks." + name,
         "Statistics": {"N": 3, "Mean": 100.0},
-        "Memory": {"TotalOperations": 16384, "BytesAllocatedPerOperation": 216},
+        "Memory": {"TotalOperations": 16384, "BytesAllocatedPerOperation": 184},
     }
 
 
@@ -34,10 +34,23 @@ class Benchmarks(unittest.TestCase):
         self.assertEqual(run.measurements(self.root, True).keys(), run.BUDGET.keys())
         with self.assertRaises(ValueError):
             run.measurements(self.root, False)
-        self.write([case(name) for name in run.SUITE])
-        self.assertEqual(len(run.measurements(self.root, False)), 13)
+        self.cases = [case(name) for name in run.SUITE]
+        self.write(self.cases)
+        self.assertEqual(len(run.measurements(self.root, False)), 15)
         with self.assertRaises(ValueError):
             run.measurements(self.root, True)
+        self.assertEqual(self.invoke(dispatch_only=False), 0)
+
+    def test_pr_gate_requires_both_sink_paths(self):
+        self.write([row for row in self.cases if "SinkBenchmarks" not in row["FullName"]])
+        with self.assertRaisesRegex(ValueError, "SinkBenchmarks"):
+            run.measurements(self.root, True)
+        for full in (False, True):
+            name = f"SinkBenchmarks.Enqueue(Full: {full})"
+            self.assertEqual(run.BUDGET[name], (216, 250))
+            summary, messages = run.assess({name: {"ns": 250, "bytes": 217}}, {})
+            self.assertIn("one event construction", summary)
+            self.assertTrue(messages[0].startswith(f"::error::{name}"))
 
     def test_missing_duplicates_and_unexpected_cases_fail(self):
         for invalid in [[], self.cases[:1], self.cases * 2, self.cases + [case("Unknown")]]:
@@ -73,7 +86,7 @@ class Benchmarks(unittest.TestCase):
         prior.write_text(json.dumps({"measurements": {name: {"ns": 80, "bytes": 240}}}))
         self.write(self.cases)
         report, messages = run.assess(run.measurements(self.root, True), run.load_previous(prior))
-        self.assertIn("| +25.0% | -24 |", report)
+        self.assertIn("| +25.0% | -56 |", report)
         self.assertIn("| — | — |", report)
         self.assertFalse(messages)
 
@@ -95,14 +108,19 @@ class Benchmarks(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.invoke()
 
-    def invoke(self, prior=None):
+    def invoke(self, prior=None, dispatch_only=True):
         output = self.root / "out"
-        args = ["bench/run.py", "--dispatch-only", "--output", str(output)]
+        args = ["bench/run.py", "--output", str(output)]
+        if dispatch_only:
+            args.append("--dispatch-only")
         if prior:
             args.extend(["--previous", str(prior)])
 
         def fake_process(command, **kwargs):
             if command[:2] == ["dotnet", "run"]:
+                filters = command[command.index("--filter") + 1:command.index("--job")]
+                expected = ["*DispatchBenchmarks*", "*SinkBenchmarks*"] if dispatch_only else ["*"]
+                self.assertEqual(filters, expected)
                 (output / "results").mkdir()
                 self.write(self.cases, output / "results")
 

@@ -14,6 +14,9 @@ Rebuild custom hosts. Remove the `TelemetryConfiguration` argument to use the bu
 or pass an [IAppInsightsEventSink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs)
 to `AppInsights.Create` or `CreateFromProjectSettings`. A supplied sink takes precedence over
 connection, credential and storage settings. The caller owns its lifetime.
+Use one sink per extension. Both `TrackEvent` and `Flush` now run serially on a worker.
+After a manual `TrackCustomEvent`, call `Flush` before inspecting the destination.
+Allow an in-flight call to finish after a timeout before releasing a caller-owned sink.
 The [package upgrade instructions](../README.md#how-super-finds-extensions) cover the separate
 change to extension registration.
 
@@ -120,7 +123,8 @@ These are custom dimensions. This version does not set Azure's native `operation
 A Track Event step never generates a second automatic event for itself.
 
 - If the workflow has a registered App Insights extension, Track Event uses it exclusively.
-  Delivery follows the usual root flush. A disabled or dormant extension stays inactive.
+  The worker can export during a run. Root completion requests an immediate drain.
+  A disabled or dormant extension stays inactive.
 - Otherwise, the activity reads this Robot's settings and respects **Allowed extension types**.
   It creates a standalone sender on demand and flushes **once per call** within the configured
   wait budget. A late Super Initialize affects subsequent events only.
@@ -128,7 +132,7 @@ A Track Event step never generates a second automatic event for itself.
   in connection, authentication mode, client or tenant ID, storage choice or timeout replaces it.
   In-flight calls finish on their original sender. A workflow never uses another workflow's
   redaction rules. Restart the Robot when rotating environment credentials.
-- Standalone sends wait behind an in-flight batch. Up to 512 events can share the next batch.
+- Standalone sends wait behind an in-flight batch. Up to 512 events can wait in the queue.
   If the queue is full, the sender drops the new event and warns. A wait timeout leaves queued
   work eligible for delivery. Each workflow logs its first standalone delivery failure.
 - An empty, disabled or excluded configuration produces one skipped-event warning per workflow
@@ -158,7 +162,8 @@ each call even when several workflows share a standalone sender.
 For a custom [event sink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs),
 implement the three-argument `TrackEvent` overload to receive the original UTC `eventTime`.
 The default implementation forwards the name and dimensions to the existing two-argument
-method. Explicit Track Event calls still use that method and the SDK clock.
+method. Explicit Track Event calls still use that method on custom sinks. The built-in
+exporter timestamps explicit events at submission so time spent in the queue is excluded.
 
 In either format, caller keys beginning with `uipath.` or `io.github.marius_bughiu.super.`
 gain the prefix `io.github.marius_bughiu.super.property.`. Versioned events use that prefix for
@@ -169,6 +174,13 @@ and `user_agent.original`. Update queries that read those explicit properties. A
 limits still apply. The exporter uses sampling ratio 1.0 and keeps logs from unsampled traces.
 
 ## Delivery settings by Robot
+
+The [shared delivery worker](sink-delivery.md) gathers up to 64 events per batch,
+allowing up to 100 ms for a partial batch to fill. The queue holds another 512 events.
+A full queue rejects the newest event and warns. Custom hosts can inspect
+`AppInsightsActivityExtension.DroppedEventCount`. Each batch hands events to the SDK in order,
+then checks the flush result before starting the next batch. Azure Monitor owns retry
+and optional offline storage. Super does not replay a whole batch after an HTTP rejection.
 
 Choose **Flush timeout (seconds)** for the job's latency budget. The range is 1–30 and the
 default is 5. These are starting points for measurements on each host. Super does not detect

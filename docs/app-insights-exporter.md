@@ -23,8 +23,8 @@ Do not install a second Application Insights SDK or the Azure Monitor distro for
 
 ## Completion timestamps
 
-The logging API normally timestamps the send call. For automatic completions a synchronous
-processor copies CoreWF's event time into
+The logging API normally timestamps the send call. A synchronous processor copies CoreWF's
+completion time for automatic events or the original UTC submission time for explicit events into
 [`LogRecord.Timestamp`](https://github.com/open-telemetry/opentelemetry-dotnet/blob/9db92a4e978b4ae432183c790259be48a475578f/src/OpenTelemetry/Logs/LogRecord.cs#L117-L121)
 before batching. The timestamp travels with the typed log state, outside the user's properties.
 The exporter writes it to the envelope's `time` field. The elapsed time travels separately as

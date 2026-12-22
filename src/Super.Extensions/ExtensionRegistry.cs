@@ -3,13 +3,23 @@ using System.Diagnostics;
 
 namespace Super.Extensions;
 
-/// <summary>A sealed list for one dispatcher. The host retains ownership of instances it supplied.</summary>
+/// <summary>A sealed snapshot. The host retains ownership of instances it supplied.</summary>
 internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
 {
     private readonly int _hostCount;
     private int _released;
 
-    private ExtensionRegistry(IActivityExtension[] entries, int hostCount) : base(entries) => _hostCount = hostCount;
+    internal readonly record struct Candidate(IActivityExtension Extension, bool? Match = null);
+    private readonly Candidate[] _candidates;
+    internal ReadOnlySpan<Candidate> Candidates => _candidates;
+
+    private ExtensionRegistry(IActivityExtension[] entries, int hostCount) : base(entries)
+    {
+        _hostCount = hostCount;
+        // A host can reuse this registry across invocations. Each dispatcher refines a
+        // private copy only when a static filter returns a decision for a definition.
+        _candidates = Array.ConvertAll(entries, static extension => new Candidate(extension));
+    }
 
     internal static ExtensionRegistry ForHost(IEnumerable<IActivityExtension> instances)
     {

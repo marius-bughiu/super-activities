@@ -13,7 +13,7 @@ namespace Super.AppInsights.Activities;
 /// when telemetry is enabled and configured. The timestamp is the terminal record time.
 /// Duration (legacy DurationMs) requires a matching start and a valid interval.
 /// </summary>
-public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
+public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable
 {
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
@@ -101,6 +101,9 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     /// <summary>Extension name shown in diagnostics.</summary>
     public string Name => "AppInsights";
+
+    /// <summary>Events this sender rejected because its queue was full or closing.</summary>
+    public long DroppedEventCount => _delivery?.DroppedCount ?? 0;
 
     /// <summary>Owner of the legacy attached members.</summary>
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]

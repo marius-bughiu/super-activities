@@ -40,6 +40,36 @@ public sealed class ActivityTimingExportTests
     }
 
     [Fact]
+    public void QueuedExplicitEventRecordsSubmissionTimeAndPreservesLegacyOverload()
+    {
+        using var receiver = new TestIngestion();
+        using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), sender);
+        var before = DateTime.UtcNow;
+        extension.TrackCustomEvent("explicit", null);
+        var after = DateTime.UtcNow;
+        extension.Flush();
+        var submitted = Assert.Single(receiver.Events).GetProperty("time").GetDateTime();
+        Assert.InRange(submitted, before, after);
+
+        var legacy = new ExplicitSink();
+        using var custom = new AppInsightsActivityExtension(new AppInsightsSettings(), legacy);
+        custom.TrackCustomEvent("explicit", null);
+        custom.Flush();
+        Assert.Equal(1, legacy.Explicit);
+        Assert.Equal(0, legacy.Automatic);
+    }
+
+    private sealed class ExplicitSink : IAppInsightsEventSink
+    {
+        public int Explicit, Automatic;
+        public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties) => Explicit++;
+        public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime) =>
+            Automatic++;
+        public void Flush() { }
+    }
+
+    [Fact]
     public void DelayExportsTheOriginalCompletionTimeAndElapsedMilliseconds()
     {
         using var receiver = new TestIngestion();

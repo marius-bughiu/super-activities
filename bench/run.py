@@ -1,4 +1,4 @@
-"""Run the workflow benchmarks and enforce the synchronous dispatch allocation budget."""
+"""Measure workflow costs and enforce the dispatch and sink allocation budgets."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -13,8 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "bench/Super.Benchmarks"
 # (bytes per record, advisory mean nanoseconds per record)
 BUDGET = {
-    "DispatchBenchmarks.Dispatch(Capture: False)": (216, 250),
+    "DispatchBenchmarks.Dispatch(Capture: False)": (184, 250),
     "DispatchBenchmarks.Dispatch(Capture: True)": (1424, 1000),
+    "SinkBenchmarks.Enqueue(Full: False)": (216, 250),
+    "SinkBenchmarks.Enqueue(Full: True)": (216, 250),
 }
 SUITE = set(BUDGET) | {"ArgumentCaptureBenchmarks.CaptureInput"} | {
     f"WorkflowBenchmarks.{method}(Steps: 100)"
@@ -80,13 +82,14 @@ def assess(results, previous):
                 messages.append(f"::error::{name} allocated {size} B per record (budget {max_bytes} B)")
             if elapsed > max_ns:
                 messages.append(f"::warning::{name} averaged {elapsed:.2f} ns per record (target {max_ns} ns)")
-    rows.extend(["", "Dispatch counts one record. Workflow methods count one complete 100-step invocation."])
+    rows.extend(["", "Dispatch counts one record. Enqueue counts one event construction and admission attempt. "
+                     "Workflow methods count one complete 100-step invocation."])
     return "\n".join(rows), messages
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dispatch-only", action="store_true", help="Run the two PR cases")
+    parser.add_argument("--dispatch-only", action="store_true", help="Run the dispatch and sink PR cases")
     parser.add_argument("--previous", type=Path, help="Previous full run's metrics.json for comparison")
     parser.add_argument("--output", type=Path, help="Fresh artifact directory")
     args = parser.parse_args()
@@ -95,8 +98,9 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     subprocess.run(["dotnet", "restore", PROJECT, "--locked-mode", "--configfile", "nuget.config",
                     "-warnaserror:NU1603"], cwd=ROOT, check=True)
+    filters = ["*DispatchBenchmarks*", "*SinkBenchmarks*"] if args.dispatch_only else ["*"]
     subprocess.run(["dotnet", "run", "--project", PROJECT, "--no-restore", "-c", "Release", "--",
-                    "--filter", "*DispatchBenchmarks*" if args.dispatch_only else "*",
+                    "--filter", *filters,
                     "--job", "Short", "--exporters", "JSON", "--artifacts", str(output)], cwd=ROOT, check=True)
     results = measurements(output / "results", args.dispatch_only)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()

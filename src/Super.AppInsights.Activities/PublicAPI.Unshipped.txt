@@ -1,4 +1,5 @@
 #nullable enable
+Super.AppInsights.Activities.AppInsightsActivityExtension.DroppedEventCount.get -> long
 *REMOVED*Super.AppInsights.Activities.AppInsightsActivityExtension.AppInsightsActivityExtension(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> void
 *REMOVED*static Super.AppInsights.Activities.AppInsights.Register(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
 *REMOVED*static Super.AppInsights.Activities.AppInsights.RegisterFromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader! reader, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!

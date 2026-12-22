@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-activities artifacts/M.Super.Activities.*.nupkg
 
-      - name: Check dispatch allocations on framework and benchmark PRs
+      - name: Check dispatch and sink allocations on framework and benchmark PRs
         if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.tfm == 'net10.0'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
