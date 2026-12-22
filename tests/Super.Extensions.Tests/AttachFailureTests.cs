@@ -457,6 +457,55 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SuccessfulAttach_LogsTheRuntimeOncePerWorkflow(bool registeredByHost)
+    {
+        var root = new Sequence { Activities = { new SuperInitialize(), new SuperInitialize() } };
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(_host);
+        if (registeredByHost) invoker.UseSuperExtensions(root);
+
+        var fingerprint = SuperAttacher.RuntimeFingerprint();
+        for (int run = 0; run < 2; run++)
+        {
+            Host.Entries.Clear();
+            invoker.Invoke(TimeSpan.FromSeconds(30));
+
+            var entry = Assert.Single(Host.Entries, e => e.Message.Contains(fingerprint));
+            Assert.Equal(TraceEventType.Information, entry.Level);
+            Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        }
+    }
+
+    [Fact]
+    public void SuccessfulAttach_AFailingRuntimeLogCannotFailTheJob()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, ThrowingLogger>();
+        var logger = (ThrowingLogger)runtime;
+        logger.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
+        var invoker = new WorkflowInvoker(Workflow(new SuperInitialize()));
+        invoker.Extensions.Add(runtime);
+
+        invoker.Invoke(TimeSpan.FromSeconds(30));
+
+        Assert.Contains(logger.Messages, m => m.Contains(SuperAttacher.RuntimeFingerprint()));
+        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
+    }
+
+    public class ThrowingLogger : RecordingExecutorRuntime
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = base.Invoke(targetMethod, args);
+            if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage))
+                throw new InvalidOperationException("Robot log unavailable");
+            return result;
+        }
+    }
+
     [Fact]
     public void SuccessfulAttach_WithHostTracking_BothReceiveEvents()
     {

@@ -1,0 +1,129 @@
+"""Generate reference projects and verify package resolution with the UiPath CLI."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import uuid
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+SINK = "M.Super.AppInsights.Activities"
+TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
+
+
+def project(output, kind, target, platform, version):
+    name = f"Super{kind}{platform}{target.split('.')[0][3:]}"
+    folder = output / name
+    folder.mkdir()
+    manifest = {
+        "name": name, "description": "Super Robot compatibility check", "main": "Main.xaml",
+        "dependencies": {} if kind == "Control" else {SINK: f"[{version}]"},
+        "schemaVersion": "4.0", "projectVersion": "1.0.0",
+        "runtimeOptions": {
+            "isAttended": False, "requiresUserInteraction": False, "executionType": "Workflow",
+            "excludedLoggedData": ["Private:*", "*password*"],
+        },
+        "designOptions": {"projectProfile": "Development", "outputType": "Process", "modernBehavior": True},
+        "expressionLanguage": "VisualBasic",
+        "entryPoints": [{"filePath": "Main.xaml", "uniqueId": str(uuid.uuid5(uuid.NAMESPACE_URL, name)),
+                         "input": [], "output": []}],
+        "targetFramework": platform, "dotNetVersion": target,
+    }
+    (folder / "project.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    main = ET.Element("Activity", {
+        "xmlns": "http://schemas.microsoft.com/netfx/2009/xaml/activities",
+        "xmlns:x": "http://schemas.microsoft.com/winfx/2006/xaml",
+        "x:Class": "Main",
+    })
+    root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
+    if kind == "Probe":
+        main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
+        ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
+        ET.SubElement(root, "super:SuperInitialize", DisplayName="Repeat initialization")
+    for step in range(1, 21):
+        ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
+    ET.indent(main)
+    ET.ElementTree(main).write(folder / "Main.xaml", encoding="utf-8")
+    return folder
+
+
+def sources(output, feed):
+    config = ET.Element("configuration")
+    packages = ET.SubElement(config, "packageSources")
+    ET.SubElement(packages, "clear")
+    ET.SubElement(packages, "add", key="Super", value=str(feed))
+    ET.SubElement(packages, "add", key="LockedDependencies", value=str(ROOT / ".nuget/packages"))
+    path = output / "nuget.config"
+    ET.ElementTree(config).write(path, encoding="utf-8")
+    return path
+
+
+def invoke(cli, config, folder, verb, *arguments):
+    cmd = [cli, "rpa", verb, str(folder), *map(str, arguments), "--exclude-configured-sources",
+           "--nuget-sources-config-path", str(config), "--output", "json"]
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", timeout=240)
+    (folder.parent / f"{folder.name}-{verb}.json").write_text(result.stdout, encoding="utf-8")
+    response = json.loads(result.stdout)
+    if response["Result"] != "Success" or not response["Data"]["Success"]:
+        raise RuntimeError(f"{verb} failed for {folder.name}. See the saved CLI response.")
+    if verb != "analyze":
+        result.check_returncode()
+    return response["Data"]
+
+
+def check_findings(data, missing):
+    # The CLI can report a successful invocation even when the analyzer found an error.
+    errors = [f["ErrorCode"] for f in data["Findings"] if f["Level"] in ("Error", "Critical")]
+    expected = ["SUPER-001"] if missing else []
+    if errors != expected:
+        raise RuntimeError(f"Expected analyzer errors {expected}, found {errors}")
+
+
+def check_pack(data, folder, target):
+    if data["MinimumRobotVersion"] != TARGETS[target]:
+        raise RuntimeError(f"Unexpected minimum Robot version for {target}: {data['MinimumRobotVersion']}")
+    with ZipFile(data["PackagePath"]) as package:
+        dependencies = json.loads(package.read("content/project.json"))["dependencies"]
+        expected = json.loads((folder / "project.json").read_text(encoding="utf-8"))["dependencies"]
+        if dependencies != expected:
+            raise RuntimeError(f"Dependencies changed during packaging: {dependencies}")
+        if not any(path.startswith(f"lib/{target}") and path.endswith(f"/{folder.name}.dll")
+                   for path in package.namelist()):
+            raise RuntimeError(f"Missing compiled {target} workflow in {data['PackagePath']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", required=True, help="Local package version used by dotnet pack")
+    parser.add_argument("--feed", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="New directory for projects and evidence")
+    parser.add_argument("--platform", choices=["Portable", "Windows"], default="Portable")
+    parser.add_argument("--target", choices=TARGETS, action="append", help="Repeat to check multiple targets")
+    args = parser.parse_args()
+    cli = shutil.which("uip")
+    if not cli:
+        parser.error("Install UiPath CLI and add uip to PATH.")
+    for package in (SINK, "M.Super.Extensions"):
+        if not (args.feed / f"{package}.{args.version}.nupkg").is_file():
+            parser.error(f"Missing {package} {args.version} in {args.feed}")
+    output = args.output.resolve()
+    output.mkdir(parents=True)
+    config = sources(output, args.feed.resolve())
+    for target in args.target or ["net8.0", "net10.0"]:
+        for kind in ("Control", "Probe", "Missing"):
+            folder = project(output, kind, target, args.platform, args.version)
+            invoke(cli, config, folder, "restore")
+            analysis = invoke(cli, config, folder, "analyze")
+            check_findings(analysis, kind == "Missing")
+            if kind == "Missing":
+                print(f"{folder.name} reported SUPER-001")
+                continue
+            data = invoke(cli, config, folder, "pack", output / "packages")
+            check_pack(data, folder, target)
+            print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
+
+
+if __name__ == "__main__":
+    main()

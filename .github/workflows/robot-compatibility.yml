@@ -1,0 +1,70 @@
+name: UiPath project compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/robot-compatibility.yml
+      - tools/robot-checks/**
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: UiPath CLI (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: Portable
+          - os: windows-latest
+            platform: Windows
+    env:
+      UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
+      # Local packages only. Each run uses a distinct version to avoid a cached Super build.
+      PROBE_VERSION: 2.0.0-probe.${{ github.run_id }}.${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install pinned UiPath tools
+        run: |
+          npm ci --prefix tools/robot-checks --ignore-scripts --no-fund --no-audit
+          node -p "require('path').resolve('tools/robot-checks/node_modules/.bin')" >> "$GITHUB_PATH"
+      - name: Pack local activity packages
+        run: |
+          dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet pack -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride="$PROBE_VERSION"
+      - name: Check CLI output handling and project compatibility
+        env:
+          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+        run: |
+          uip --version
+          python -B -m unittest discover tools/robot-checks
+          python tools/robot-checks/check.py --feed artifacts/feed --version "$PROBE_VERSION" \
+            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
+      - name: Save CLI responses
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uip-${{ matrix.platform }}
+          path: artifacts/robot/*.json
+          retention-days: 14
+          if-no-files-found: warn

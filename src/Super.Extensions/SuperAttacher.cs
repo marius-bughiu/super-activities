@@ -118,6 +118,7 @@ internal static class SuperAttacher
             {
                 record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
                 record.Dispatcher.Policy = CapturePolicy.Create(settings, directory ?? Environment.CurrentDirectory);
+                SuperRuntime.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}.");
             }
 
             // CoreWF reads a dispatcher's tracking profile once, so one attached without argument capture

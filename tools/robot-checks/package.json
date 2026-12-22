@@ -1,0 +1,8 @@
+{
+  "name": "super-robot-checks",
+  "private": true,
+  "dependencies": {
+    "@uipath/cli": "1.208.0",
+    "@uipath/rpa-tool": "1.208.0"
+  }
+}
