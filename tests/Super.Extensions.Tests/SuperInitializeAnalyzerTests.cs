@@ -63,25 +63,132 @@ public sealed class SuperInitializeAnalyzerTests
         Assert.True(rule.Inspect(workflow, rule).HasErrors);
     }
 
-    // Capture the callback installed by the public entry point, just as Studio does.
-    private static Rule<IWorkflowModel> RegisteredRule()
+    [Theory]
+    [InlineData("Super.Extensions.SuperInitialize, Super.Extensions, Version=2.0.0.0", true)]
+    [InlineData("Super.Extensions.SuperInitialize, Other", false)]
+    [InlineData("Other.SuperInitialize", false)]
+    [InlineData("Super.Extensions.SuperInitializeLater", false)]
+    [InlineData("SuperInitialize", false)]
+    public void RequiresExactActivityIdentity(string type, bool expected) =>
+        Assert.Equal(expected, SuperInitializeAnalyzerRule.IsSuperInitialize(type));
+
+    [Fact]
+    public void FollowsOnlyUnambiguousEmptyOrDisabledSteps()
     {
-        var rules = new List<Rule<IWorkflowModel>>();
+        static IConnection Edge(Func<IFlowNodeModel> target) =>
+            AnalyzerProxy.For<IConnection>((name, _) => name == "get_Node" ? target() : throw new NotSupportedException(name));
+        static IFlowNodeModel Node(string type, IActivityModel? action, params IConnection[] edges) =>
+            AnalyzerProxy.For<IFlowNodeModel>((name, _) => name switch
+            {
+                "get_Type" => type,
+                "get_ChildActivity" => action,
+                "get_OutConnections" => edges,
+                _ => throw new NotSupportedException(name)
+            });
+        var rule = RegisteredRule();
+        bool Fails(IFlowNodeModel? node)
+        {
+            var flow = AnalyzerProxy.For<IFlowchartModel>((name, _) =>
+                name == "get_StartNode" ? node : throw new NotSupportedException(name));
+            return rule.Inspect(Workflow("Main.xaml", Project("Main.xaml"), flow), rule).HasErrors;
+        }
+
+        var step = typeof(FlowStep).FullName!;
+        var disabled = AnalyzerProxy.For<IActivityModel>((name, _) =>
+            name == "get_Type" ? "UiPath.Core.Activities.CommentOut" : throw new NotSupportedException(name));
+        var first = Edge(() => Node(step, Activity<SuperInitialize>()));
+        Assert.False(Fails(Node(step, null, Edge(() => Node(step, disabled, first)))));
+        Assert.True(Fails(Node(step, Activity<WriteLine>(), first)));
+        Assert.True(Fails(Node(step, null, first, first)));
+        Assert.True(Fails(Node(typeof(FlowDecision).FullName!, null, first)));
+        Assert.True(Fails(null));
+        IFlowNodeModel? cycle = null;
+        cycle = Node(step, null, Edge(() => cycle!));
+        Assert.True(Fails(cycle));
+    }
+
+    [Fact]
+    public void UsesManifestPathsForMainOtherEntriesAndTestCases()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "project.json");
+            File.WriteAllText(file, """
+                {
+                  "main": "Jobs\\Main.xaml",
+                  "entryPoints": [{"filePath":"./Sub/Other.xaml"}, {"filePath":"Coded.cs"}, {}],
+                  "designOptions":{"fileInfoCollection":[
+                    {"fileName":"Tests/Case.xaml","testCaseId":"abc"},
+                    {"fileName":"Template.xaml","templateType":"TestCase","testCaseId":"def"},
+                    {"fileName":"Scratch.xaml"}
+                  ]}
+                }
+                """);
+            var project = Summary("Main.xaml", [], ["Suite/Run.xaml"], directory.FullName);
+            var rule = RegisteredRule();
+            bool Fails(string path) => rule.Inspect(Workflow(path, project, null), rule).HasErrors;
+            Assert.True(Fails("Jobs/Main.xaml"));
+            Assert.True(Fails(@"Sub\Other.xaml"));
+            Assert.True(Fails(Path.Combine(directory.FullName, "Tests", "Case.xaml")));
+            Assert.True(Fails("suite/a/../Run.xaml"));
+            foreach (var child in new[] { "Main.xaml", "Other.xaml", "Other/Main.xaml", "Shared/Case.xaml",
+                "Template.xaml", "Scratch.xaml", "../Jobs/Main.xaml", "Coded.cs" })
+                Assert.False(Fails(child), child);
+
+            var coded = RegisteredRules().Coded;
+            Assert.Contains("Coded.cs", Assert.Single(coded.Inspect(project, coded).Messages));
+            File.WriteAllText(file, "{");
+            Assert.True(Fails("Main.xaml"));
+            Assert.False(Fails("Jobs/Main.xaml"));
+            Assert.False(coded.Inspect(project, coded).HasErrors);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void CodedEntriesAreInformationalAndDeduplicatedAcrossProjectAndTests()
+    {
+        var rule = RegisteredRules().Coded;
+        Assert.Equal("SUPER-007", rule.Id);
+        Assert.Equal(TraceLevel.Info, rule.DefaultErrorLevel);
+        var project = Summary("Main.cs", ["Main.cs", "Child.xaml"], ["Tests/Code.cs"]);
+        rule.ErrorLevel = TraceLevel.Info;
+        var result = rule.Inspect(project, rule);
+        Assert.True(result.HasErrors);
+        Assert.Equal(TraceLevel.Info, result.ErrorLevel);
+        Assert.Collection(result.Messages, m => Assert.Contains("Main.cs", m), m => Assert.Contains("Tests/Code.cs", m));
+        rule.ErrorLevel = TraceLevel.Warning;
+        Assert.Equal(TraceLevel.Warning, rule.Inspect(project, rule).ErrorLevel);
+    }
+
+    private static Rule<IWorkflowModel> RegisteredRule() => RegisteredRules().Workflow;
+
+    // Capture the callbacks installed by the public entry point, just as Studio does.
+    private static (Rule<IWorkflowModel> Workflow, Rule<IProjectModel> Coded) RegisteredRules()
+    {
+        var rules = new List<Rule>();
         var service = AnalyzerProxy.For<IAnalyzerConfigurationService>((name, args) =>
         {
             Assert.Equal(nameof(IAnalyzerConfigurationService.AddRule), name);
-            rules.Add(Assert.IsType<Rule<IWorkflowModel>>(Assert.Single(args!)));
+            rules.Add(Assert.IsAssignableFrom<Rule>(Assert.Single(args!)));
             return null;
         });
         new SuperInitializeAnalyzerRule().Initialize(service);
-        return Assert.Single(rules);
+        Assert.Equal(2, rules.Count);
+        return (Assert.Single(rules.OfType<Rule<IWorkflowModel>>()), Assert.Single(rules.OfType<Rule<IProjectModel>>()));
     }
 
-    private static IProjectModel Project(string main, params string[] entries) =>
+    private static IProjectModel Project(string main, params string[] entries) => Summary(main, entries, []);
+
+    private static IProjectModel Summary(string main, string[] entries, string[] cases, string? directory = null) =>
         AnalyzerProxy.For<IProjectModel>((name, _) => name switch
         {
             "get_" + nameof(IProjectModel.EntryPointName) => main,
             "get_" + nameof(IProjectModel.EntryPoints) => entries,
+            "get_" + nameof(IProjectModel.TestCases) => cases,
+            "get_" + nameof(IProjectModel.Directory) => directory,
+            "get_" + nameof(IProjectModel.ProjectFilePath) => "project.json",
             _ => throw new NotSupportedException(name)
         });
 
@@ -102,7 +209,7 @@ public sealed class SuperInitializeAnalyzerTests
             _ => throw new NotSupportedException(name)
         });
 
-    private class AnalyzerProxy : DispatchProxy
+    internal class AnalyzerProxy : DispatchProxy
     {
         private Func<string, object?[]?, object?> _invoke = null!;
 

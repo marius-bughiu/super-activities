@@ -28,7 +28,9 @@ and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependenci
 
 For tracking or discovery changes, run the [XAML fixtures and compare expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md).
 The [analyzer tests](tests/Super.Extensions.Tests/SuperInitializeAnalyzerTests.cs) exercise
-the registered SUPER-001 rule with workflow and project models. The
+the registered SUPER-001 and SUPER-007 callbacks with workflow and project models.
+Keep the [placement fixtures](tests/Super.Extensions.Tests/AnalyzerFixtures) aligned with the
+[CLI and Studio checks](docs/robot-compatibility.md#workflow-analyzer). The
 [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) resolve activity
 and designer types, check embedded icons and match explicit designer bindings to CLR properties.
 
@@ -43,7 +45,7 @@ fresh Windows and Linux checkouts.
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
-| [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and the SUPER-001 analyzer |
+| [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |

@@ -1,0 +1,30 @@
+<Activity x:Class="MachineEntry"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <StateMachine>
+    <StateMachine.InitialState>
+      <State x:Name="initial" DisplayName="Init">
+        <State.Entry>
+          <Sequence>
+            <super:SuperInitialize />
+            <WriteLine Text="Load configuration" />
+          </Sequence>
+        </State.Entry>
+        <State.Transitions>
+          <Transition>
+            <Transition.To>
+              <State x:Name="done" DisplayName="End Process" IsFinal="True">
+                <State.Entry>
+                  <WriteLine Text="Complete" />
+                </State.Entry>
+              </State>
+            </Transition.To>
+          </Transition>
+        </State.Transitions>
+      </State>
+    </StateMachine.InitialState>
+    <x:Reference>done</x:Reference>
+    <x:Reference>initial</x:Reference>
+  </StateMachine>
+</Activity>
