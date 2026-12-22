@@ -1,4 +1,5 @@
 name: super/quality-actions
 version: 0.0.1
+extractor: actions
 dependencies:
   codeql/actions-all: "*"
