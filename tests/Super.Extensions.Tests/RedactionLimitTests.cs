@@ -63,6 +63,58 @@ public sealed class RedactionLimitTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void NestedSchemas_KeepTheFixedBudgetAfterTokenExpansion()
+    {
+        using var table = new DataTable();
+        using var set = new DataSet();
+        for (int i = 0; i < 32; i++)
+        {
+            table.Columns.Add($"Item{i}");
+            set.Tables.Add($"Table{i}");
+        }
+        var row = table.Rows.Add();
+        var policy = NumberedSchemaPolicy("hmac");
+
+        string text = policy.Serialize(new { Table = table, Row = row, Set = set });
+
+        Assert.Equal("""{"Table":"[truncated]","Row":"[truncated]","Set":"[truncated]"}""", text);
+        Assert.Equal("""["[truncated]"]""", policy.Serialize(new JsonArray(JsonValue.Create(row))));
+        Assert.Equal("""{"[truncated]":"[redacted]"}""", policy.Serialize(new Dictionary<object, string> { [table] = "value" }));
+
+        // A caller-supplied string with identical content has the ordinary output budget.
+        string plain = ValueRedaction.Default.Format(table);
+        using var mixed = JsonDocument.Parse(policy.Serialize(new { Table = table, Text = plain }));
+        Assert.Equal("[truncated]", mixed.RootElement.GetProperty("Table").GetString());
+        Assert.True(mixed.RootElement.GetProperty("Text").GetString()!.Length > 1024);
+    }
+
+    [Fact]
+    public void NestedSchemas_TokenizeOnceAndPreserveDropMode()
+    {
+        using var table = new DataTable();
+        table.Columns.Add("Item1");
+        var row = table.Rows.Add();
+        var policy = NumberedSchemaPolicy("hmac");
+        string text = policy.Serialize(new { Row = row });
+
+        Assert.Contains("Item[hmac:", text);
+        Assert.Same(text, policy.Redact(text));
+        Assert.Equal(1, policy.Counts["regex-1"]);
+        Assert.Equal("""{"Row":null}""", NumberedSchemaPolicy("drop").Serialize(new { Row = row }));
+    }
+
+    private static ValueRedaction NumberedSchemaPolicy(string mode)
+    {
+        using var key = new System.Net.NetworkCredential("", Convert.ToBase64String(new byte[32])).SecurePassword;
+        return ValueRedaction.FromSettings(new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = $$"""{"mode":"{{mode}}","patterns":["[0-9]+"]}""",
+            [SuperExtensionsSettingKeys.RedactionHmacKey] = "asset:Test",
+            [SuperExtensionsSettingKeys.MaxValueLength] = "16384"
+        }, credentials: new() { ["Test"] = key }));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(12)]

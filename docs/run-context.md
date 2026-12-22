@@ -72,6 +72,12 @@ Those records have workflow identity only. Initialization can replace this preli
 snapshot with one containing job details. Earlier callbacks keep their original snapshot.
 When no job GUID becomes available the preliminary trace ID is preserved.
 
+If a host later binds Robot settings or a successful retry replaces a failed
+configuration, Super applies the new redaction policy to the original metadata.
+Subsequent callbacks receive a fresh snapshot with the same correlation IDs.
+Existing snapshots remain unchanged. A pending fault crossing this boundary
+loses its message because Super retains no original exception to filter again.
+
 The default provider replays early records with the bound snapshot. [Reloading a workflow](workflow-attachment.md#persistence)
 keeps the workflow ID. Super takes a new job snapshot and derives the trace ID again.
 The first execution's input labels are absent after a reload. They are never persisted by Super.

@@ -236,6 +236,93 @@ public sealed class RedactionPolicyTests
         });
     }
 
+    [Fact]
+    public void LateRobotBindingReplacesTheHostSnapshotWithoutChangingExistingCallbacks()
+    {
+        var host = JobRuntime.Create(ExecutorFeatureKeys.Settings);
+        host.Settings = new DictionarySettingsReader(new()
+        {
+            [Policy] = """{"mode":"drop","patterns":[".+"]}"""
+        });
+        var observer = new Observer();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new WriteMessage { Message = "before" }, new ReadSetting(), new WriteMessage { Message = "after" }
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add(host.Executor);
+        invoker.Invoke();
+        Assert.Equal(2, observer.Seen.Count);
+        var before = observer.Seen[0].Run;
+        var after = observer.Seen[1].Run;
+        Assert.NotSame(before, after);
+        Assert.Equal(before.WorkflowInstanceId, after.WorkflowInstanceId);
+        Assert.Equal(before.TraceId, after.TraceId);
+        Assert.NotNull(before.MachineName);
+        Assert.NotNull(before.UserName);
+        Assert.Null(after.MachineName);
+        Assert.Null(after.UserName);
+    }
+
+    [Fact]
+    public void RetryUsesOriginalJobAndLabelsWithoutReusingAnEarlierReplacement()
+    {
+        var host = JobRuntime.Create(ExecutorFeatureKeys.RunningJobInformation, ExecutorFeatureKeys.Settings);
+        host.ProcessName = "Billing processor";
+        host.Settings = new DictionarySettingsReader(new()
+        {
+            [Policy] = """{"patterns":["^Billing .+$"]}""",
+            ["Example.Lookup"] = "asset:Missing"
+        });
+        var inputs = new Dictionary<string, string>
+        {
+            [Policy] = """{"mode":"drop","patterns":["^Billing .+$","^Purchasing$"]}""",
+            ["Missing"] = "fixed"
+        };
+        var observer = new Observer();
+        var read = new ReadSetting();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize { RobotName = "Billing unit", FolderName = "Purchasing" },
+                new WriteMessage { Message = "before" }, read,
+                new SuperInitialize { Configuration = new InArgument<Dictionary<string, string>>(_ => inputs) },
+                new WriteMessage { Message = "after" }
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add(host.Executor);
+        invoker.Invoke();
+        Assert.True(read.Failed);
+        Assert.Equal(2, observer.Seen.Count);
+        var before = observer.Seen[0].Run;
+        var after = observer.Seen[1].Run;
+        Assert.NotSame(before, after);
+        Assert.Equal(before.WorkflowInstanceId, after.WorkflowInstanceId);
+        Assert.Equal(before.TraceId, after.TraceId);
+        Assert.Equal(host.JobId, after.JobId);
+        Assert.Equal("[redacted]", before.RobotName);
+        Assert.Equal("[redacted]", before.ProcessName);
+        Assert.Equal("Purchasing", before.FolderName);
+        Assert.Null(after.RobotName);
+        Assert.Null(after.ProcessName);
+        Assert.Null(after.FolderName);
+    }
+
+    private sealed class ReadSetting : CodeActivity
+    {
+        internal bool Failed { get; private set; }
+        protected override void Execute(CodeActivityContext context)
+        {
+            try { SuperExtensions.ConfigurationForRun(context).Resolve("Example.Lookup"); }
+            catch (ConfigurationFailure) { Failed = true; }
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

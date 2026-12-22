@@ -85,6 +85,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     public void Dispose()
     {
         _early = null;
+        _metadata = null;
         Timings.Clear();
         _matches = null;
         _positions = null;

@@ -10,6 +10,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
 
+    // A catch handler can bind new settings between propagation and delivery.
+    // Keep the outcome, but never retain the raw message to re-filter it.
+    private void ForgetPendingMessages()
+    {
+        if (_faults is not { Count: > 0 }) return;
+        foreach (var (key, pending) in _faults)
+            _faults[key] = pending with { Exception = pending.Exception with { Message = null } };
+    }
+
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
         => SnapshotFault(record, time, record.FaultSource, record.FaultHandler?.InstanceId, record.Fault);
 

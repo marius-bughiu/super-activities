@@ -18,21 +18,19 @@ public sealed class RunContext : IRunContext
 {
     private readonly JobInformation _job;
 
-    internal RunContext(Guid workflowInstanceId, JobInformation job, string? existingTrace = null,
-        RunLabels labels = default, ValueRedaction? policy = null)
+    internal RunContext(Guid workflowInstanceId, RunMetadata source, string? existingTrace, ValueRedaction policy)
     {
         WorkflowInstanceId = workflowInstanceId;
-        policy ??= ValueRedaction.Default;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
-        _job = job.Filter(Safe);
-        RobotName = Safe(labels.RobotName);
-        FolderName = Safe(labels.FolderName);
-        TenantName = Safe(labels.TenantName);
-        OrganizationId = Safe(labels.OrganizationId);
+        _job = source.Job.Filter(Safe);
+        RobotName = Safe(source.Labels.RobotName);
+        FolderName = Safe(source.Labels.FolderName);
+        TenantName = Safe(source.Labels.TenantName);
+        OrganizationId = Safe(source.Labels.OrganizationId);
         // GUID text preserves the displayed order. Guid.ToByteArray would reorder several fields.
-        TraceId = job.JobId?.ToString("N") ?? existingTrace ?? ActivityTraceId.CreateRandom().ToHexString();
-        MachineName = Safe(TryRead(() => Environment.MachineName));
-        UserName = Safe(TryRead(() => Environment.UserName));
+        TraceId = _job.JobId?.ToString("N") ?? existingTrace ?? ActivityTraceId.CreateRandom().ToHexString();
+        MachineName = Safe(source.MachineName);
+        UserName = Safe(source.UserName);
         SuperVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(RunContext).Assembly));
         WorkflowVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(Activity).Assembly));
     }
@@ -85,7 +83,7 @@ public sealed class RunContext : IRunContext
     /// <summary>.NET runtime description from <see cref="RuntimeInformation.FrameworkDescription"/>.</summary>
     public string DotNetVersion { get; } = RuntimeInformation.FrameworkDescription;
 
-    private static string? TryRead(Func<string> read)
+    internal static string? TryRead(Func<string> read)
     {
         try { return read(); }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return null; }
@@ -93,3 +91,13 @@ public sealed class RunContext : IRunContext
 }
 
 internal readonly record struct RunLabels(string? RobotName, string? FolderName, string? TenantName, string? OrganizationId);
+
+// Keep original inputs only in the dispatcher. No callback snapshot points to this
+// object, the executor or an earlier policy. Rebinding must never rehash a token.
+internal sealed class RunMetadata
+{
+    internal JobInformation Job { get; set; } = JobInformation.Empty;
+    internal RunLabels Labels { get; set; }
+    internal string? MachineName { get; } = RunContext.TryRead(() => Environment.MachineName);
+    internal string? UserName { get; } = RunContext.TryRead(() => Environment.UserName);
+}

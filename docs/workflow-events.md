@@ -141,8 +141,10 @@ with type name and optional message. `UiPath.Core.BusinessRuleException` and its
 are `Business`. Other exceptions are `System`.
 
 Fault messages are independent of argument capture and per-activity argument lists.
-Super omits them before binding, for excluded, private or unmapped sources, for Super
-Initialize input expressions and for sensitive exception types. Add `ExceptionMessage` to
+Super omits them before binding, for excluded, private or unmapped sources, for activities
+and expressions covered by `ISuppressArgumentCapture` and for sensitive exception types.
+If the catch handler binds a new configuration before delivery, the fault retains its
+type and outcome and loses the earlier message. Add `ExceptionMessage` to
 **Project Settings → Super Extensions → More sensitive names** to suppress all fault messages.
 For eligible messages, Super applies the run's [redaction policy](redaction-policy.md) before
 retaining the fault snapshot. Detectors can miss sensitive plain text. Prefer counts and type

@@ -368,9 +368,7 @@ public sealed partial class ValueRedaction
         // Inspect the entire value. Truncation can turn a valid card or a
         // recognizable credential into a fragment that no detector can verify.
         if (RedactPlain(text) is not { } safe) return null;
-        // A replacement such as a token can be longer than the original schema name.
-        if (value is DataTable or DataRow or DataSet && safe.Length > Math.Min(MaxLength, DefaultMaxLength))
-            return MaxLength >= TruncatedValue.Length ? TruncatedValue : string.Empty;
+        if (value is DataTable or DataRow or DataSet) return LimitSchema(safe);
         string limited = Limit(safe);
         return ReferenceEquals(safe, limited) ? safe : PreparedResult(limited);
     }
@@ -436,7 +434,8 @@ public sealed partial class ValueRedaction
                 return RedactJsonText($"{{{JsonSerializer.Serialize(property.Name)}:{propertyValue}}}", strictFor: type, nesting: 0);
             case JsonNode node:
                 // A node can hold objects (JsonValue.Create(bytes)), which its own text would write unchecked.
-                return WriteNode(CopyNode(node, 0, NewWalk()));
+                var walk = NewWalk();
+                return WriteNode(CopyNode(node, 0, walk), walk);
         }
 
         if (type.IsValueType && (type.IsPrimitive || type.IsEnum || (value is IFormattable && IsFrameworkValue(type))))
@@ -632,7 +631,8 @@ public sealed partial class ValueRedaction
     {
         try
         {
-            return WriteNode(ToNode(value, 0, NewWalk()));
+            var walk = NewWalk();
+            return WriteNode(ToNode(value, 0, walk), walk);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -644,7 +644,7 @@ public sealed partial class ValueRedaction
         }
     }
 
-    private string WriteNode(JsonNode? node)
+    private string WriteNode(JsonNode? node, Walk walk)
     {
         if (node is null)
         {
@@ -652,7 +652,7 @@ public sealed partial class ValueRedaction
         }
 
         bool changed = false;
-        string output = Redact(node, 0, ref changed)?.ToJsonString(TextOptions) ?? "null";
+        string output = Redact(node, 0, ref changed, walk.Schemas)?.ToJsonString(TextOptions) ?? "null";
         return changed && output != "null" ? PreparedResult(output) : output;
     }
 
@@ -662,6 +662,10 @@ public sealed partial class ValueRedaction
         public Walk(long characters) => Characters = characters;
 
         public HashSet<object> Path { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // Keep the identity of nested summaries until the normal JSON redaction pass.
+        // Redacting them earlier would change label checks and risk tokenizing twice.
+        public HashSet<string>? Schemas { get; set; }
 
         public int Budget { get; set; } = MaxObjectValues;
 
@@ -757,7 +761,10 @@ public sealed partial class ValueRedaction
             // Tables, exceptions, Newtonsoft JSON, tuples, tasks, dates, enums, Guids, ...: their safe string form. A
             // record struct that is IFormattable is walked below: Render would serialize it, which starts here again.
             string text = Render(value, serializeObjects: false);
-            return JsonValue.Create(walk.Take(text.Length) ? text : TruncatedValue);
+            if (!walk.Take(text.Length)) return JsonValue.Create(TruncatedValue);
+            if (kind is Kind.DataTable or Kind.DataRow or Kind.DataSet)
+                (walk.Schemas ??= new(ReferenceEqualityComparer.Instance)).Add(text);
+            return JsonValue.Create(text);
         }
         if (typeof(MemberInfo).IsAssignableFrom(type) || typeof(Assembly).IsAssignableFrom(type) || typeof(Module).IsAssignableFrom(type))
         {
@@ -1342,6 +1349,10 @@ public sealed partial class ValueRedaction
 
     private static string SchemaName(string name) => name.Length > MaxSchemaNameLength ? TruncatedValue : name;
 
+    // A replacement such as a token can be longer than the original schema name.
+    private string LimitSchema(string text) => text.Length <= Math.Min(MaxLength, DefaultMaxLength)
+        ? text : MaxLength >= TruncatedValue.Length ? TruncatedValue : string.Empty;
+
     // Keep complete entries only. Never read cells, concatenate an unbounded schema or send a partial name.
     private string Schema(string prefix, int count, Func<int, string> entry)
     {
@@ -1565,12 +1576,12 @@ public sealed partial class ValueRedaction
         => IsSensitiveName(text) || text.IndexOf("\\u", StringComparison.OrdinalIgnoreCase) >= 0;
 
     /// <returns>The node to use: the same one, changed in place, or a replacement.</returns>
-    private JsonNode? Redact(JsonNode? node, int nesting, ref bool changed)
+    private JsonNode? Redact(JsonNode? node, int nesting, ref bool changed, HashSet<string>? schemas = null)
     {
         switch (node)
         {
             case JsonObject obj:
-                if (!RedactEntry(obj, nesting, ref changed))
+                if (!RedactEntry(obj, nesting, ref changed, schemas))
                 {
                     foreach (var key in obj.Select(pair => pair.Key).ToList())
                     {
@@ -1582,17 +1593,17 @@ public sealed partial class ValueRedaction
                         }
                         else
                         {
-                            RedactMember(obj, key, nesting, ref changed);
+                            RedactMember(obj, key, nesting, ref changed, schemas);
                         }
                     }
                 }
-                RedactNames(obj, nesting, ref changed);
+                RedactNames(obj, nesting, ref changed, schemas);
                 return obj;
             case JsonArray array:
                 for (int i = 0; i < array.Count; i++)
                 {
                     var item = array[i];
-                    var redacted = Redact(item, nesting, ref changed);
+                    var redacted = Redact(item, nesting, ref changed, schemas);
                     if (!ReferenceEquals(item, redacted))
                     {
                         array[i] = redacted;
@@ -1610,6 +1621,8 @@ public sealed partial class ValueRedaction
                         : RedactJsonText(text, strictFor: null, nesting + 1);
                 redactedText = RedactPlain(redactedText);
                 if (redactedText == text) return value;
+                if (redactedText != null && schemas?.Contains(text) == true)
+                    redactedText = LimitSchema(redactedText);
                 changed = true;
                 return JsonValue.Create(redactedText);
             default:
@@ -1622,7 +1635,7 @@ public sealed partial class ValueRedaction
     /// whose name changed and could name a secret, or holds one of Super's markers anywhere (cut off, withheld), has
     /// its value withheld too, as a dictionary key's would.
     /// </summary>
-    private void RedactNames(JsonObject obj, int nesting, ref bool changed)
+    private void RedactNames(JsonObject obj, int nesting, ref bool changed, HashSet<string>? schemas)
     {
         Dictionary<string, string>? renamed = null;
         foreach (var pair in obj)
@@ -1635,6 +1648,7 @@ public sealed partial class ValueRedaction
                     : RedactJsonText(pair.Key, strictFor: null, nesting + 1);
             }
             name = RedactPlain(name) ?? RedactedValue;
+            if (schemas?.Contains(pair.Key) == true) name = LimitSchema(name);
             if (!string.Equals(name, pair.Key, StringComparison.Ordinal) ||
                 (HoldsMarker(name) && !IsCutMarker(pair.Key, pair.Value)))
             {
@@ -1663,10 +1677,10 @@ public sealed partial class ValueRedaction
         }
     }
 
-    private void RedactMember(JsonObject obj, string key, int nesting, ref bool changed)
+    private void RedactMember(JsonObject obj, string key, int nesting, ref bool changed, HashSet<string>? schemas)
     {
         var child = obj[key];
-        var redacted = Redact(child, nesting, ref changed);
+        var redacted = Redact(child, nesting, ref changed, schemas);
         if (!ReferenceEquals(child, redacted))
         {
             obj[key] = redacted;
@@ -1681,7 +1695,7 @@ public sealed partial class ValueRedaction
     /// which could have taken the label. The other members are checked by their own names.
     /// </summary>
     /// <returns>Whether the object was such a pair.</returns>
-    private bool RedactEntry(JsonObject obj, int nesting, ref bool changed)
+    private bool RedactEntry(JsonObject obj, int nesting, ref bool changed, HashSet<string>? schemas)
     {
         var valueKeys = new List<string>(1);
         var labels = new List<(string Key, bool Hides)>(2);
@@ -1719,7 +1733,7 @@ public sealed partial class ValueRedaction
                 }
                 else
                 {
-                    RedactMember(obj, key, nesting, ref changed);
+                    RedactMember(obj, key, nesting, ref changed, schemas);
                 }
             }
             else if (labels.Any(l => l.Key == key)
@@ -1736,7 +1750,7 @@ public sealed partial class ValueRedaction
             else
             {
                 // The labels' own text decided the pair; JSON inside a label is checked too.
-                RedactMember(obj, key, nesting, ref changed);
+                RedactMember(obj, key, nesting, ref changed, schemas);
             }
         }
         return true;

@@ -75,7 +75,8 @@ length. Truncation alone leaves sensitive prefixes visible.
 **Tables never contribute cells.** Super reads column names and types and the table's row count.
 A data row contributes only columns. A data set contributes table names and row counts.
 The summary fits within both the configured limit and 1,024 characters,
-including any `[truncated]` marker. It includes up to 64 entries and replaces names longer than
+including any `[truncated]` marker. The same cap applies to nested summaries after token
+expansion. The summary includes up to 64 entries and replaces names longer than
 128 characters with the marker. [RedactionLimitTests](../tests/Super.Extensions.Tests/RedactionLimitTests.cs)
 allows 5 ms per call under the default policy, averaged over 100 warm calls on a 10,000-row,
 two-column table. This excludes fixture setup.

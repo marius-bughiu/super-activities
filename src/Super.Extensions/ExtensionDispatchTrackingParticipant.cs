@@ -31,6 +31,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private Dictionary<string, Activity>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
+    private RunMetadata? _metadata;
     private IExecutorRuntime? _runtime;
     private IActivitiesSettingsReader? _settings;
 
@@ -48,7 +49,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunContext ContextFor(Guid instanceId)
     {
         if (Volatile.Read(ref _run) is { } current) return current;
-        lock (_gate) return _run ??= new RunContext(instanceId, JobInformation.Empty, policy: Policy.Redaction);
+        lock (_gate) return _run ??= new RunContext(instanceId, _metadata ??= new(), null, Policy.Redaction);
     }
 
     internal static ExtensionDispatchTrackingParticipant ForHost(Activity root, bool captureArguments,
@@ -79,9 +80,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
     {
         settings.EnsureValid();
-        _runtime = settings.Runtime;
-        _settings = settings;
-        Policy = policy;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_settings, settings))
+            {
+                if (_run is { } current && _metadata is { } source)
+                    Volatile.Write(ref _run, new RunContext(current.WorkflowInstanceId, source,
+                        current.TraceId, policy.Redaction));
+                ForgetPendingMessages();
+            }
+            _runtime = settings.Runtime;
+            _settings = settings;
+            Policy = policy;
+        }
         Failures.Threshold = threshold;
         _matches = null;
         _suspended = false;
@@ -97,7 +108,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
         lock (_gate)
         {
-            Volatile.Write(ref _run, new RunContext(instanceId, job, _run?.TraceId, labels,
+            _metadata ??= new();
+            _metadata.Job = job;
+            _metadata.Labels = labels;
+            if (!ReferenceEquals(_settings, settings)) ForgetPendingMessages();
+            Volatile.Write(ref _run, new RunContext(instanceId, _metadata, _run?.TraceId,
                 ValueRedaction.FromSettings(settings)));
         }
         _runtime = runtime;
