@@ -73,14 +73,21 @@ public sealed class AttachFailureTests : IDisposable
 
     private static DictionarySettingsReader Settings(string key, object value) => new(new Dictionary<string, object> { [key] = value });
 
-    /// <summary>
-    /// Turns on Fail the job the way the Robot does, through this run's runtime. The process-wide value
-    /// says the opposite, to prove that the run's own settings decide.
-    /// </summary>
-    private void FailTheJob()
+    // WorkflowInvoker can run activities on a worker. Open the competing scope inside Execute
+    // so attachment enters and returns to it on the workflow thread.
+    private sealed class AttachInScope(DictionarySettingsReader? settings, IExecutorRuntime? runtime = null) : CodeActivity
     {
-        Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
-        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, false));
+        public bool? FailJob { get; private set; }
+
+        protected override void Execute(CodeActivityContext context)
+        {
+            using var outer = new RuntimeScope(runtime, settings);
+            Assert.Same(settings, SuperExtensions.CurrentSettings);
+            Assert.Same(runtime, RuntimeScope.Host);
+            FailJob = SuperAttacher.Attach(context, default).FailJob;
+            Assert.Same(settings, SuperExtensions.CurrentSettings);
+            Assert.Same(runtime, RuntimeScope.Host);
+        }
     }
 
     [Theory]
@@ -363,7 +370,7 @@ public sealed class AttachFailureTests : IDisposable
     [InlineData("HasTrackingParticipant", "WorkflowInstance.HasTrackingParticipant")]
     public void FailTheJob_FaultsWithAnExceptionNamingTheMember(string missing, string member)
     {
-        FailTheJob();
+        Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
         LiveExecutionHook.Resolver = new FaultyResolver(missing);
 
         var thrown = Assert.ThrowsAny<Exception>(() => Run(Workflow(new SuperInitialize())));
@@ -377,6 +384,24 @@ public sealed class AttachFailureTests : IDisposable
         Assert.DoesNotContain("To stop the job instead", warning);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(null, true)]
+    public void FailTheJob_UsesTheCurrentRobotEvenInsideACompetingScope(bool? configured, bool competing)
+    {
+        const string key = SuperExtensionsSettingKeys.FailJobOnAttachFailure;
+        Host.Settings = configured.HasValue ? Settings(key, configured.Value) : null;
+        var attach = new AttachInScope(Settings(key, competing));
+        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
+
+        Run(Workflow(attach));
+
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
+        Assert.Equal(configured == true, attach.FailJob);
+        Assert.Contains(configured == true ? "Super Initialize throws" : "runs without extensions", Assert.Single(Warnings));
+    }
+
     [Fact]
     public void RunWithoutSettings_DoesNotInheritAnEarlierRunsPolicy()
     {
@@ -384,8 +409,7 @@ public sealed class AttachFailureTests : IDisposable
         Run(Workflow(new SuperInitialize()));
         Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
 
-        // The next run's runtime has no settings: it continues, although the first run's settings are
-        // still the process-wide ones.
+        // The next run has no settings and must continue despite the first run's policy.
         Host.Settings = null;
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
         Run(Workflow(new SuperInitialize()));
@@ -395,14 +419,14 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
-    public void RunWithoutSettings_UsesTheDefaultThreshold_NotAnEarlierRunsSettings()
+    public void RunWithoutSettings_UsesTheDefaultThresholdInsideACompetingScope()
     {
         Host.Settings = null;
-        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailureThreshold, 2));
+        var attach = new AttachInScope(Settings(SuperExtensionsSettingKeys.FailureThreshold, 2));
         SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
-        Run(new Sequence { Activities = { new SuperInitialize(), greeting(), greeting(), greeting() } });
+        Run(new Sequence { Activities = { attach, greeting(), greeting(), greeting() } });
 
         Assert.Equal(3, Log.Count(m => m.Contains("extension 'Breaks' threw")));
         Assert.DoesNotContain(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute") && m.Contains("is disabled"));
@@ -412,11 +436,11 @@ public sealed class AttachFailureTests : IDisposable
     public void FailureThreshold_IsReadFromTheRunsSettings()
     {
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2);
-        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailureThreshold, 100));
+        var attach = new AttachInScope(Settings(SuperExtensionsSettingKeys.FailureThreshold, 100));
         SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
-        Run(new Sequence { Activities = { new SuperInitialize(), greeting(), greeting(), greeting() } });
+        Run(new Sequence { Activities = { attach, greeting(), greeting(), greeting() } });
 
         Assert.Contains(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute 2 times in a row and is disabled"));
     }
@@ -424,7 +448,7 @@ public sealed class AttachFailureTests : IDisposable
     [Fact]
     public void FailTheJob_ExceptionCanBeCaughtByTryCatchAroundSuperInitialize()
     {
-        FailTheJob();
+        Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
         var guarded = new TryCatch
         {
@@ -536,17 +560,18 @@ public sealed class AttachFailureTests : IDisposable
     public void AttachWarning_GoesToThisRunsRuntime_EvenIfAnotherWorkflowBindsMeanwhile()
     {
         var other = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        using var outer = new RuntimeScope(other);
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider", beforeLookup: () =>
         {
             using var nested = new RuntimeScope(other);
             RuntimeScope.Log("Nested workflow");
         });
 
-        Run(Workflow(new SuperInitialize()));
+        Run(Workflow(new AttachInScope(null, other)));
 
         Assert.Contains(AttachWarning, Assert.Single(Warnings));
-        Assert.DoesNotContain(((RecordingExecutorRuntime)(object)other).Messages, m => m.Contains(AttachWarning));
+        var otherLog = ((RecordingExecutorRuntime)other).Messages;
+        Assert.Contains(otherLog, m => m.Contains("Nested workflow"));
+        Assert.DoesNotContain(otherLog, m => m.Contains(AttachWarning));
     }
 
     [Fact]

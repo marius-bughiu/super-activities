@@ -40,6 +40,7 @@ public sealed class TrackEvent : CodeActivity
         }
 
         // This run's own rules: another workflow in the process may have different project settings.
-        extension.TrackCustomEvent(context.GetValue(EventName), context.GetValue(Properties), ValueRedaction.ForRun(context));
+        extension.TrackCustomEvent(context.GetValue(EventName), context.GetValue(Properties),
+            ValueRedaction.ForRun(context), context);
     }
 }

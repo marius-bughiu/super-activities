@@ -499,7 +499,7 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void UseSuperExtensions_TakesThisRunsFailureThreshold_AfterAnEarlierAttach()
     {
-        // AttachToCurrentWorkflow had only the process-wide settings; the Super Initialize after it applies the run's.
+        // The earlier attach ran with defaults. Super Initialize applies the Robot's settings.
         Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
         var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
         SuperExtensions.Register(bad);
@@ -517,20 +517,17 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void UseSuperExtensions_RunWithoutSettings_UsesTheDefaultThreshold_NotAnEarlierRunsSettings()
+    public void UseSuperExtensions_RobotWithoutSettingsReturnsToTheDefaultThreshold()
     {
-        // An earlier run left its settings (threshold 2) process-wide, where the host's dispatcher read them; this
-        // run has none, so from Super Initialize on the default applies, as for a dispatcher Super attaches.
-        using var previous = new RuntimeScope(null, new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 }));
+        var hostSettings = new DictionarySettingsReader(new() { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
         Host.Settings = null;
         var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
-        SuperExtensions.Register(bad);
-        var root = new Sequence { Activities = { new SuperInitialize() } };
+        var root = new Sequence { Activities = { new CheckHostThreshold(), new SuperInitialize() } };
         for (int n = 0; n < 12; n++)
         {
             root.Activities.Add(Greeting($"Message {n}"));
         }
-        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [bad], projectSettings: hostSettings);
         invoker.Extensions.Add(_host);
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
@@ -538,11 +535,16 @@ public sealed class IdempotentAttachTests : IDisposable
         Assert.Equal(ExtensionFailureTracker.DefaultThreshold, bad.Calls);
     }
 
+    private sealed class CheckHostThreshold : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            Assert.Equal(2, SuperExtensions.DispatcherFor(context)!.Failures.Threshold);
+    }
+
     [Fact]
     public void UseSuperExtensions_TakesThisRunsFailureThreshold()
     {
-        // The host builds its dispatcher before the run's settings are known; the process-wide settings say
-        // nothing (default 10), this run's say 2.
+        // The dispatcher starts at the host default. The Robot asks for a threshold of two.
         Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
         var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
         SuperExtensions.Register(bad);

@@ -219,6 +219,13 @@ public sealed class ValueRedaction
     /// </summary>
     public string Serialize(object? value) => Write(value, serializeObjects: true);
 
+    /// <summary>Serialize inside an activity, routing any warning to that activity's executor.</summary>
+    public string SerializeForRun(ActivityContext context, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Write(value, serializeObjects: true, context);
+    }
+
     /// <summary>
     /// Writes named values that are sent side by side, such as an activity's arguments or Track Event's properties,
     /// under the rules for an object's members, and returns the ones that may be sent:
@@ -307,12 +314,12 @@ public sealed class ValueRedaction
         }
     }
 
-    private string Write(object? value, bool serializeObjects)
+    private string Write(object? value, bool serializeObjects, ActivityContext? context = null)
     {
         string text;
         try
         {
-            text = Render(value, serializeObjects);
+            text = Render(value, serializeObjects, context);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -322,7 +329,7 @@ public sealed class ValueRedaction
         return Limit(text);
     }
 
-    private string Render(object? value, bool serializeObjects)
+    private string Render(object? value, bool serializeObjects, ActivityContext? context = null)
     {
         if (value is null)
         {
@@ -356,7 +363,7 @@ public sealed class ValueRedaction
             case Kind.JToken:
                 return RenderJToken(value, type);
             case Kind.Members:
-                return SerializeObject(value, type);
+                return SerializeObject(value, type, context);
             case Kind.Tuple:
                 // A tuple with an item that names a secret can't say what it labels: its marker, so a pair's value
                 // or a dictionary key's value is withheld with it.
@@ -394,7 +401,7 @@ public sealed class ValueRedaction
         }
 
         // An object of other code: Track Event writes its members; a captured argument, its own string form as any text.
-        return serializeObjects ? SerializeObject(value, type) : RenderText(value.ToString() ?? string.Empty);
+        return serializeObjects ? SerializeObject(value, type, context) : RenderText(value.ToString() ?? string.Empty);
     }
 
     /// <summary>
@@ -597,7 +604,7 @@ public sealed class ValueRedaction
         return false;
     }
 
-    private string SerializeObject(object value, Type type)
+    private string SerializeObject(object value, Type type, ActivityContext? context)
     {
         try
         {
@@ -606,9 +613,9 @@ public sealed class ValueRedaction
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Only types: a message can quote the value, from a getter or an enumerator.
-            RuntimeScope.Log(
-                $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}), so only its type was sent.",
-                TraceEventType.Warning);
+            var message = $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}), so only its type was sent.";
+            if (context == null) RuntimeScope.Log(message, TraceEventType.Warning);
+            else SuperExtensions.Log(context, message, TraceEventType.Warning);
             return Unformattable(type);
         }
     }

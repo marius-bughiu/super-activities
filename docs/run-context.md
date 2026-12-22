@@ -82,5 +82,7 @@ The legacy facade is obsolete. There is no process-wide last Robot or settings r
 
 The activity logging helper checks for the executor's LogMessage feature and tolerates
 missing or failing loggers. Track Event uses it to warn the correct job if App Insights
-is missing. Tests cover [the warning](../tests/Super.AppInsights.Activities.Tests/TrackEventTests.cs)
+is missing or an explicit property fails to serialize. Inside other activities use
+`ValueRedaction.ForRun(context).SerializeForRun(context, value)` to route serialization
+warnings to the activity's executor. Tests cover [the warnings](../tests/Super.AppInsights.Activities.Tests/TrackEventTests.cs)
 and [concurrent jobs, repeated initialization and callback failures](../tests/Super.Extensions.Tests/RunContextTests.cs).

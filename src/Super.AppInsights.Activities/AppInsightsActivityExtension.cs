@@ -172,6 +172,10 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// instrumentation key) or disabled.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties, ValueRedaction redaction)
+        => TrackCustomEvent(eventName, properties, redaction, null);
+
+    internal void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties,
+        ValueRedaction redaction, ActivityContext? context)
     {
         if (_delivery is null || !_settings.Enabled)
         {
@@ -179,7 +183,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
 
         var name = string.IsNullOrWhiteSpace(eventName) ? _settings.EventName : eventName;
-        _delivery.Track(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
+        _delivery.Track(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default, context));
     }
 
     /// <summary>
@@ -190,7 +194,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// types use their invariant string form (dates ISO 8601), tables their shape, and other reference types are
     /// JSON-serialized with sensitive keys redacted. Long values are cut.
     /// </summary>
-    internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties, ValueRedaction redaction)
+    internal static Dictionary<string, string>? SerializeProperties(IDictionary<string, object>? properties,
+        ValueRedaction redaction, ActivityContext? context = null)
     {
         if (properties is null || properties.Count == 0)
         {
@@ -199,7 +204,9 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
         var result = new Dictionary<string, string>(properties.Count);
         var named = properties.Select(pair => new KeyValuePair<string, object?>(pair.Key, pair.Value));
-        foreach (var pair in redaction.WriteProperties(named, redaction.Serialize))
+        // Never retain an ActivityContext in the sender. Only the synchronous serializer needs it.
+        foreach (var pair in redaction.WriteProperties(named,
+            context == null ? redaction.Serialize : value => redaction.SerializeForRun(context, value)))
         {
             result[pair.Key] = pair.Value;
         }

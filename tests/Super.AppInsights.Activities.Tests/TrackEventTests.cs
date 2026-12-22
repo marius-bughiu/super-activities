@@ -9,6 +9,38 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class TrackEventTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SerializationFailureWarnsOnlyTheExecutingRobot(bool initialize)
+    {
+        var runtime = TestRobot.Create();
+        var other = TestRobot.Create();
+        using var outer = new RuntimeScope(other);
+        using var host = new TelemetryHost();
+        var root = new Sequence();
+        if (initialize) root.Activities.Add(new SuperInitialize());
+        root.Activities.Add(new TrackEvent
+        {
+            EventName = "OrderPlaced",
+            Properties = new InArgument<Dictionary<string, object>>(_ =>
+                new Dictionary<string, object> { { "Lines", new BrokenList() } })
+        });
+        host.Run(root, runtime);
+        var sent = Assert.Single(host.Sink.Sent, item => item.Name == "OrderPlaced");
+        Assert.Equal("[unformattable:BrokenList]", sent.Properties["Lines"]);
+        var warning = Assert.Single(((TestRobot)runtime).Log, line => line.EventType == TraceEventType.Warning);
+        Assert.Contains("could not JSON-serialize", warning.Message);
+        Assert.DoesNotContain("private details", warning.Message);
+        Assert.Empty(((TestRobot)other).Log);
+    }
+
+    private sealed class BrokenList : IEnumerable<string>
+    {
+        public IEnumerator<string> GetEnumerator() => throw new InvalidOperationException("private details");
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact]
     public async Task MissingExtensionWarnsOnlyTheCurrentJobEvenWithoutSuperInitialize()
     {
