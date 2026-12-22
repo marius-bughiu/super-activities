@@ -100,6 +100,31 @@ public sealed class TrackEventTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void MissingConnectionWarnsOnceWhetherOrNotTrackEventRuns(bool before, bool after)
+    {
+        var runtime = TestRobot.Create(WorkflowTestHost.Folder);
+        var root = new Sequence();
+        if (before) root.Activities.Add(new TrackEvent { EventName = "Before" });
+        root.Activities.Add(new SuperInitialize());
+        root.Activities.Add(new SuperInitialize());
+        if (after) root.Activities.Add(new TrackEvent { EventName = "After" });
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(runtime);
+        invoker.Invoke();
+
+        var robot = (TestRobot)runtime;
+        Assert.Single(robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
+        var warning = Assert.Single(robot.Log, m => m.EventType == TraceEventType.Warning);
+        Assert.Contains("dormant", warning.Message);
+        Assert.Contains("Connection string", warning.Message);
+        Assert.Null(SuperExtensions.GetActivationExtension<TrackEvent.RunWarnings>());
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]

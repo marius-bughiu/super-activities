@@ -116,15 +116,17 @@ public sealed class TrackEvent : CodeActivity
     }
 
     // WF supplies a fresh instance per workflow, shared by every Track Event in that workflow.
-    private sealed class RunWarnings
+    internal sealed class RunWarnings
     {
         private int _skipped;
         private int _configuration;
         private int _delivery;
 
+        internal bool FirstSkip() => Interlocked.Exchange(ref _skipped, 1) == 0;
+
         internal void Skip(ActivityContext context, string reason)
         {
-            if (Interlocked.Exchange(ref _skipped, 1) == 0)
+            if (FirstSkip())
                 SuperExtensions.Log(context, $"Track Event skipped. {reason}", TraceEventType.Warning);
         }
 

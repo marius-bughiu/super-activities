@@ -5,7 +5,7 @@ namespace Super.AppInsights.Activities.Tests;
 
 internal static class LoopbackIngestion
 {
-    internal static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
+    internal static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token, bool reject = false)
     {
         // The exporter may send some events in the background before the root flush.
         var payload = new List<string>();
@@ -24,7 +24,10 @@ internal static class LoopbackIngestion
                     : bytes);
                 while (reader.ReadLine() is { } line)
                     if (!string.IsNullOrWhiteSpace(line)) payload.Add(line);
-                await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+                var response = reject
+                    ? "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray()
+                    : "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray();
+                await stream.WriteAsync(response, token);
             }
         }
     }

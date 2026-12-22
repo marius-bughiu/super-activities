@@ -73,15 +73,12 @@ public sealed class DeliveryTests
     [Fact]
     public async Task EachStandaloneCallerObservesASharedFlushFailure()
     {
-        using var submitted = new CountdownEvent(4);
+        var caller = new AsyncLocal<string?> { Value = "ambient workflow" };
+        var observed = new ConcurrentQueue<string?>();
         using var sink = new RecordingSink
         {
-            OnSend = () => submitted.Signal(),
-            OnFlush = () =>
-            {
-                if (!submitted.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
-                throw new IngestionException(403);
-            },
+            OnSend = () => observed.Enqueue(caller.Value),
+            OnFlush = () => throw new IngestionException(403),
         };
         using var sender = Activate(() => new TelemetryDelivery(new() { FlushTimeoutSeconds = 15 }, sink, shared: true));
         var jobs = Enumerable.Range(0, 4).Select(job => Task.Factory.StartNew(
@@ -89,7 +86,35 @@ public sealed class DeliveryTests
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
         var results = await Task.WhenAll(jobs).WaitAsync(TimeSpan.FromSeconds(20));
         Assert.All(results, failure => Assert.Contains("HTTP 403", failure));
+        Assert.Equal(4, observed.Count);
+        Assert.All(observed, Assert.Null);
         Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
+    public void BlockedStandaloneFlushCannotConsumeTheFollowingJobsEvents()
+    {
+        using var release = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        var flushes = 0;
+        using var sink = new RecordingSink
+        {
+            OnFlush = () =>
+            {
+                if (Interlocked.Increment(ref flushes) == 1) release.Wait(TimeSpan.FromSeconds(15));
+                else finished.Set();
+            }
+        };
+        using var sender = new TelemetryDelivery(new() { FlushTimeoutSeconds = 1 }, sink, shared: true);
+        try
+        {
+            Assert.Contains("timed out", sender.TrackAndFlush("First", new Dictionary<string, string>()));
+            Assert.Contains("timed out", sender.TrackAndFlush("Second", new Dictionary<string, string>()));
+            Assert.Equal("First", Assert.Single(sink.Sent).Name);
+        }
+        finally { release.Set(); }
+        Assert.True(finished.Wait(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new[] { "First", "Second" }, sink.Sent.Select(e => e.Name));
     }
 
     [Fact]

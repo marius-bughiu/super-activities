@@ -77,6 +77,7 @@ The legacy facade is obsolete. There is no process-wide last Robot or settings r
 | Identify it inside an activity | `SuperExtensions.ContextForRun(context)` |
 | Log directly from an activity, even before initialization | `SuperExtensions.Log(context, message, level)` |
 | Read settings in an extension constructor or callback | `SuperExtensions.CurrentSettings` during that synchronous call only |
+| Share a workflow service with an activity | `SuperExtensions.GetActivationExtension<T>()` during synchronous Super Initialize discovery. The activity supplies it through a default WF extension provider. |
 | Log asynchronously | Save the delegate from `SuperExtensions.CaptureLogger()` during construction or a callback. It references only that job's executor, weakly. |
 | Check recent initialization status | `SuperExtensions.GetAttachStatus(workflowInstanceId)` |
 

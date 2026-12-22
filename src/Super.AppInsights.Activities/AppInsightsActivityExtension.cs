@@ -22,6 +22,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     public AppInsightsActivityExtension()
         : this(ResolveActivationSettings())
     {
+        // Automatic-only workflows need the original diagnostic too. When Track Event is
+        // present its WF service shares this warning with calls before or after discovery.
+        if (_settings.Enabled && string.IsNullOrWhiteSpace(_settings.InstrumentationKey) &&
+            (SuperExtensions.GetActivationExtension<TrackEvent.RunWarnings>()?.FirstSkip() ?? true))
+            SuperExtensions.CaptureLogger().Invoke(Dormant, TraceEventType.Warning);
     }
 
     public AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)

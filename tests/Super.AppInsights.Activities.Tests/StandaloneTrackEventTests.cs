@@ -97,6 +97,21 @@ public sealed class StandaloneTrackEventTests
     }
 
     [Fact]
+    public async Task EachWorkflowGetsOneRejectionWarningWhenTheExporterBatchesTheirCalls()
+    {
+        var root = new Sequence
+        {
+            Activities = { new TrackEvent { EventName = "First" }, new TrackEvent { EventName = "Second" } }
+        };
+        WorkflowInspectionServices.CacheMetadata(root);
+        var events = await InvokeWithResponse(root, reject: true, ["", "", "", ""]);
+        Assert.Equal(8, events.Length);
+        var jobs = events.GroupBy(e => e.GetProperty("properties").GetProperty("WorkflowInstanceId").GetGuid()).ToList();
+        Assert.Equal(4, jobs.Count);
+        Assert.All(jobs, job => Assert.Equal(new[] { "First", "Second" }, job.Select(Name)));
+    }
+
+    [Fact]
     public async Task LateInitializationSendsEachEventOnceAndTracksOnlyOtherActivities()
     {
         var events = await Invoke(new Sequence
@@ -125,20 +140,23 @@ public sealed class StandaloneTrackEventTests
 
     private static string? Name(JsonElement item) => item.GetProperty("name").GetString();
 
-    private static async Task<JsonElement[]> Invoke(Activity root, params string[] perJobSensitiveNames)
+    private static Task<JsonElement[]> Invoke(Activity root, params string[] perJobSensitiveNames)
+        => InvokeWithResponse(root, reject: false, perJobSensitiveNames);
+
+    private static async Task<JsonElement[]> InvokeWithResponse(Activity root, bool reject, string[] perJobSensitiveNames)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var key = Guid.NewGuid();
         var connection = $"InstrumentationKey={key};IngestionEndpoint=http://{listener.LocalEndpoint}/";
         using var deadline = new CancellationTokenSource(WorkflowTestHost.Timeout);
-        var receiver = LoopbackIngestion.ReceiveBatchesAsync(listener, deadline.Token);
+        var receiver = LoopbackIngestion.ReceiveBatchesAsync(listener, deadline.Token, reject);
         List<string> payload;
         try
         {
             // A job can block at the barrier or during flush. Keep the receiver's worker free.
             var jobs = perJobSensitiveNames.DefaultIfEmpty("").Select(sensitive => Task.Factory.StartNew(
-                () => RunJob(root, connection, sensitive), deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                () => RunJob(root, connection, sensitive, reject), deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
             await Task.WhenAll(jobs).WaitAsync(deadline.Token);
         }
         finally
@@ -156,7 +174,7 @@ public sealed class StandaloneTrackEventTests
         }).ToArray();
     }
 
-    private static void RunJob(Activity root, string connection, string sensitive)
+    private static void RunJob(Activity root, string connection, string sensitive, bool reject)
     {
         var robot = TestRobot.Create(WorkflowTestHost.Folder, new Settings(new Dictionary<string, object>
         {
@@ -167,6 +185,13 @@ public sealed class StandaloneTrackEventTests
         var invoker = new WorkflowInvoker(root);
         invoker.Extensions.Add(robot);
         invoker.Invoke(WorkflowTestHost.Timeout);
-        Assert.DoesNotContain(((TestRobot)robot).Log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
+        var log = ((TestRobot)robot).Log;
+        if (reject)
+        {
+            var warning = Assert.Single(log);
+            Assert.Equal(TraceEventType.Warning, warning.EventType);
+            Assert.Contains("HTTP 403", warning.Message);
+        }
+        else Assert.DoesNotContain(log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
     }
 }

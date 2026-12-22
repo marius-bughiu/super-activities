@@ -26,6 +26,13 @@ public static partial class SuperExtensions
     /// <summary>Settings for the extension currently being constructed or dispatched on this thread.</summary>
     public static IActivitiesSettingsReader? CurrentSettings => RuntimeScope.Settings;
 
+    /// <summary>
+    /// Resolve a WF service supplied by an activity's default extension provider during synchronous
+    /// Super Initialize discovery. Outside that scope returns null. Never retain a workflow service
+    /// in a shared client.
+    /// </summary>
+    public static T? GetActivationExtension<T>() where T : class => RuntimeScope.Activation?.GetExtension<T>();
+
     /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
     public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
 

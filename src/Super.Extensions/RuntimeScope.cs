@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using System.Activities;
+using TraceEventType = System.Diagnostics.TraceEventType;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
@@ -10,19 +11,21 @@ namespace Super.Extensions;
 /// </summary>
 internal readonly ref struct RuntimeScope
 {
-    [ThreadStatic] private static (IExecutorRuntime? Host, IActivitiesSettingsReader? Settings) _current;
-    private readonly (IExecutorRuntime? Host, IActivitiesSettingsReader? Settings) _previous;
+    [ThreadStatic] private static Bindings _current;
+    private readonly Bindings _previous;
+    private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings, ActivityContext? Activation);
 
-    internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null)
+    internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null, ActivityContext? activation = null)
     {
         _previous = _current;
-        _current = (host, settings);
+        _current = new(host, settings, activation);
     }
 
     public void Dispose() => _current = _previous;
 
     internal static IExecutorRuntime? Host => _current.Host;
     internal static IActivitiesSettingsReader? Settings => _current.Settings;
+    internal static ActivityContext? Activation => _current.Activation;
 
     internal static void Log(string message, TraceEventType level = TraceEventType.Information) =>
         LogTo(Host, message, level);
