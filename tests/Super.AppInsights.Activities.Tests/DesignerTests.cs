@@ -69,6 +69,26 @@ public sealed class DesignerTests
     }
 
     [Fact]
+    public async Task SuperInitializeBindsOptionalLabels()
+    {
+        using var model = CreateDesigner(typeof(SuperInitialize));
+        string[] labels = [nameof(SuperInitialize.RobotName), nameof(SuperInitialize.FolderName),
+            nameof(SuperInitialize.TenantName), nameof(SuperInitialize.OrganizationId)];
+        var inputs = labels.Select(label => new DisplayPropertyValue
+        {
+            Name = label, Value = new InArgument<string>("Example"), IsVisible = true
+        }).ToArray();
+        await model.InitializeAsync(inputs);
+        var properties = await model.GetBrowsablePropertiesAsync();
+        foreach (var input in inputs)
+        {
+            var property = Assert.Single(properties, p => p.Name == input.Name);
+            Assert.False(property.IsRequired);
+            Assert.Same(input.Value, property.Value);
+        }
+    }
+
+    [Fact]
     public async Task TrackEventBindsTheEventNameArgument()
     {
         var activity = new TrackEvent { EventName = new InArgument<string>("Invoice processed") };

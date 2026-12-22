@@ -14,21 +14,16 @@ using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
 
-public sealed class DeliveryTests : IDisposable
+public sealed class DeliveryTests
 {
     private const int BudgetSeconds = 1;
-    private readonly IExecutorRuntime? _previousHost = SuperRuntime.Host;
-    private readonly RobotLog _log;
+    private readonly RobotLog _log = (RobotLog)DispatchProxy.Create<IExecutorRuntime, RobotLog>();
 
-    public DeliveryTests()
+    // The Robot is bound while creating the sender. A different thread may perform delivery.
+    private T Activate<T>(Func<T> create)
     {
-        SuperRuntime.Host = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
-        _log = (RobotLog)SuperRuntime.Host;
-    }
-
-    public void Dispose()
-    {
-        SuperRuntime.Host = _previousHost;
+        using var scope = new RuntimeScope((IExecutorRuntime)_log);
+        return create();
     }
 
     [Theory]
@@ -42,7 +37,7 @@ public sealed class DeliveryTests : IDisposable
     {
         var key = Guid.NewGuid().ToString();
         var value = string.Format(format, key);
-        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value });
+        using var extension = Activate(() => AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value }));
         var connection = AppInsightsConnection.Parse(value);
         using var receiver = new TestIngestion();
         using var sender = new AzureMonitorEventSink(connection.Value!, null, null, receiver.Transport);
@@ -83,7 +78,7 @@ public sealed class DeliveryTests : IDisposable
         {
             OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
         };
-        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), channel);
+        using var extension = Activate(() => new AppInsightsActivityExtension(new AppInsightsSettings(), channel));
         _log.ThrowAfterRecording = true;
         extension.TrackCustomEvent("test", null);
         extension.Flush();
@@ -98,7 +93,7 @@ public sealed class DeliveryTests : IDisposable
     {
         var sends = 0;
         var flushes = 0;
-        using var host = new TelemetryHost();
+        using var host = Activate(() => new TelemetryHost());
         host.Sink.OnSend = () =>
         {
             if (++sends <= 2) throw new InvalidOperationException("sensitive exception text");
@@ -124,21 +119,21 @@ public sealed class DeliveryTests : IDisposable
     public void DeliveryFailuresGoOnlyToTheActivatingJob()
     {
         using var sink = new RecordingSink { OnFlush = () => throw new InvalidOperationException() };
-        using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
-        SuperRuntime.Host = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
+        using var extension = Activate(() => AppInsights.Create(new AppInsightsSettings(), sink));
+        var other = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
+        using var scope = new RuntimeScope(other);
         extension.TrackCustomEvent("test", null);
         extension.Flush();
         Assert.Single(_log.Warnings);
-        Assert.Empty(((RobotLog)SuperRuntime.Host).Warnings);
+        Assert.Empty(((RobotLog)other).Warnings);
     }
 
     [Fact]
     public void SenderCreatedWithoutARobotCannotLogToALaterRobot()
     {
-        SuperRuntime.Host = null;
         using var sink = new RecordingSink { OnFlush = () => throw new InvalidOperationException() };
         using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
-        SuperRuntime.Host = (IExecutorRuntime)_log;
+        using var scope = new RuntimeScope((IExecutorRuntime)_log);
         extension.TrackCustomEvent("test", null);
         extension.Flush();
         Assert.Empty(_log.Warnings);
@@ -169,8 +164,8 @@ public sealed class DeliveryTests : IDisposable
                 else finished.TrySetResult();
             },
         };
-        using var extension = new AppInsightsActivityExtension(
-            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, channel);
+        using var extension = Activate(() => new AppInsightsActivityExtension(
+            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, channel));
         try
         {
             extension.TrackCustomEvent("first", null);
@@ -194,7 +189,7 @@ public sealed class DeliveryTests : IDisposable
     {
         var calls = 0;
         var channel = new RecordingSink { OnFlush = () => Interlocked.Increment(ref calls) };
-        using var plugin = new Plugin(channel);
+        using var plugin = Activate(() => new Plugin(channel));
         plugin.Track();
         Assert.Equal(0, calls);
         plugin.Unload();
@@ -271,7 +266,7 @@ public sealed class DeliveryTests : IDisposable
             },
         };
         channel.OnFlush = () => flushed.TrySetResult(channel.Sent.Count);
-        using var plugin = new Plugin(channel);
+        using var plugin = Activate(() => new Plugin(channel));
         var track = Task.Factory.StartNew(plugin.Track, CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
@@ -301,7 +296,7 @@ public sealed class DeliveryTests : IDisposable
         {
             OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
         };
-        using var plugin = new Plugin(channel);
+        using var plugin = Activate(() => new Plugin(channel));
         plugin.Track();
         plugin.Unload();
         var warning = Assert.Single(_log.Warnings);
@@ -326,7 +321,7 @@ public sealed class DeliveryTests : IDisposable
                 finished.TrySetResult();
             },
         };
-        using var plugin = new Plugin(channel);
+        using var plugin = Activate(() => new Plugin(channel));
         plugin.Track();
         if (alreadyTimedOut) plugin.Flush();
         try
@@ -358,7 +353,7 @@ public sealed class DeliveryTests : IDisposable
                 release.Wait(TimeSpan.FromSeconds(10));
             },
         };
-        using var plugin = new Plugin(channel);
+        using var plugin = Activate(() => new Plugin(channel));
         plugin.Track();
         plugin.Flush();
         Assert.Contains("timed out", Assert.Single(_log.Warnings));
@@ -436,15 +431,15 @@ public sealed class DeliveryTests : IDisposable
         public void Flush() => flush();
     }
 
-    private static async Task<TimeSpan> RunAgainstEndpointAsync(bool reject)
+    private async Task<TimeSpan> RunAgainstEndpointAsync(bool reject)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        using var extension = AppInsights.Create(new AppInsightsSettings
+        using var extension = Activate(() => AppInsights.Create(new AppInsightsSettings
         {
             InstrumentationKey = $"InstrumentationKey={Guid.Empty};IngestionEndpoint=http://{listener.LocalEndpoint}/",
             FlushTimeoutSeconds = BudgetSeconds,
-        });
+        }));
 
         // Emit exactly one event. The SDK's initial background dequeue and the root's
         // explicit flush can race, but only one can take that event for the single POST.
@@ -495,6 +490,8 @@ public sealed class DeliveryTests : IDisposable
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
+            if (targetMethod?.Name == nameof(IExecutorRuntime.HasFeature))
+                return args is [string key] && key == ExecutorFeatureKeys.LogMessage;
             if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage)
                 && args is [LogMessage { EventType: TraceEventType.Warning } message])
             {

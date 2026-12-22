@@ -95,7 +95,7 @@ public static partial class SuperExtensions
             }
         }
 
-        SuperRuntime.Log(
+        RuntimeScope.Log(
             $"extension {extension.GetType().FullName} threw {exception.GetType().FullName} in {call}; {consequence}. Further {call} failures of this extension are not logged.",
             System.Diagnostics.TraceEventType.Warning);
     }

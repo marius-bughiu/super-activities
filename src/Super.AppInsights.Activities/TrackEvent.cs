@@ -9,7 +9,8 @@ namespace Super.AppInsights.Activities;
 /// extension attached to this workflow by <c>Super Initialize</c> or its host. Explicit properties
 /// are independent of argument capture and its activity exclusions. <see cref="ValueRedaction"/>
 /// filters recognized sensitive names and types. Keep sensitive data out of event names and free
-/// text. The activity sends nothing when telemetry is dormant or disabled.
+/// text. The activity sends nothing when telemetry is dormant or disabled. If the extension is
+/// missing, Track Event warns through this workflow's Robot when logging is available.
 /// </summary>
 [DisplayName("Track Event")]
 [Description("Sends a custom Application Insights event with the given name and properties.")]
@@ -32,7 +33,7 @@ public sealed class TrackEvent : CodeActivity
         var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
         if (extension is null)
         {
-            SuperRuntime.Log(
+            SuperExtensions.Log(context,
                 "Track Event could not find App Insights for this workflow. Check the project dependency, extension allow-list and Super Initialize.",
                 System.Diagnostics.TraceEventType.Warning);
             return;

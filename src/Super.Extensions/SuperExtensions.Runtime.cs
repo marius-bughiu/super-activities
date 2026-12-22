@@ -1,10 +1,44 @@
 using System.Activities;
+using TraceEventType = System.Diagnostics.TraceEventType;
 using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
 
 namespace Super.Extensions;
 
 public static partial class SuperExtensions
 {
+    /// <summary>Log to this activity's executor, even before Super Initialize. No-op without a Robot logger.</summary>
+    public static void Log(ActivityContext context, string message, TraceEventType level = TraceEventType.Information)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        try
+        {
+            var runtime = context.GetExtension<IExecutorRuntime>();
+            if (runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true)
+                RuntimeScope.LogTo(runtime, message, level);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // A host without the optional logging API must still run this activity.
+        }
+    }
+
+    /// <summary>Settings for the extension currently being constructed or dispatched on this thread.</summary>
+    public static IActivitiesSettingsReader? CurrentSettings => RuntimeScope.Settings;
+
+    /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
+    public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
+
+    /// <summary>Looks up the outcome of Super Initialize for a recent workflow instance.</summary>
+    public static SuperAttachStatus? GetAttachStatus(Guid workflowInstanceId) => AttachStatusStore.Get(workflowInstanceId);
+
+    /// <summary>Identity for this activity's workflow, or null until a dispatcher is installed.</summary>
+    public static RunContext? ContextForRun(ActivityContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return TryDispatcherFor(context)?.ContextFor(context.WorkflowInstanceId);
+    }
+
     /// <summary>Installs one dispatcher per instance. Pass the application's own root definition.</summary>
     public static WorkflowApplication UseSuperExtensions(this WorkflowApplication app, Activity root, bool captureArguments = false)
         => app.UseSuperExtensions(root, Defaults, captureArguments);
@@ -47,15 +81,17 @@ public static partial class SuperExtensions
     public static IReadOnlyList<IActivityExtension> ForRun(ActivityContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        try
-        {
-            if (DispatcherFor(context) is { } dispatcher) return dispatcher.Extensions;
-        }
+        return TryDispatcherFor(context)?.Extensions is { } extensions ? extensions : Array.Empty<IActivityExtension>();
+    }
+
+    internal static ExtensionDispatchTrackingParticipant? TryDispatcherFor(ActivityContext context)
+    {
+        try { return DispatcherFor(context); }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // The live hook may be unavailable on this host. Never fall back to another run.
+            return null;
         }
-        return Array.Empty<IActivityExtension>();
     }
 
     internal static ExtensionDispatchTrackingParticipant? DispatcherFor(ActivityContext context)

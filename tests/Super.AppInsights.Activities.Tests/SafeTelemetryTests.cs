@@ -12,19 +12,9 @@ namespace Super.AppInsights.Activities.Tests;
 /// <summary>
 /// Exercises filtering of captured arguments and Track Event properties at the sink boundary.
 /// </summary>
-public sealed class SafeTelemetryTests : IDisposable
+public sealed class SafeTelemetryTests
 {
     private const string Secret = "s3cret-value";
-
-    public SafeTelemetryTests()
-    {
-        SuperRuntime.ProjectSettings = null;
-    }
-
-    public void Dispose()
-    {
-        SuperRuntime.ProjectSettings = null;
-    }
 
     [Fact]
     public void CapturedArguments_NeverCarrySecrets_AndUseTheSafeForms()
@@ -180,8 +170,8 @@ public sealed class SafeTelemetryTests : IDisposable
     [Fact]
     public void TrackEvent_UsesTheRulesOfTheRunThatSendsIt()
     {
-        // Another workflow in this process initialized last, without the "iban" name its project adds.
-        SuperRuntime.ProjectSettings = new Settings(new Dictionary<string, object>());
+        // A caller has different settings than the nested workflow.
+        using var outer = new RuntimeScope(null, new Settings(new Dictionary<string, object>()));
         var runtime = TestRobot.Create(settings: new Settings(new Dictionary<string, object>
         {
             [SuperExtensionsSettingKeys.SensitiveNames] = "iban",

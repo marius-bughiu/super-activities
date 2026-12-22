@@ -30,7 +30,7 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
         catch (Exception ex)
         {
             ExceptionGuard.ThrowIfFatal(ex);
-            SuperRuntime.Log($"failed to dispose extension {extension.GetType().FullName}: {ex.GetType().FullName}.",
+            RuntimeScope.Log($"failed to dispose extension {extension.GetType().FullName}: {ex.GetType().FullName}.",
                 TraceEventType.Warning);
         }
     }
@@ -64,14 +64,14 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
             var type = instance.GetType();
             if (!SuperExtensions.TryGetName(instance, out var name) || string.IsNullOrWhiteSpace(name))
             {
-                SuperRuntime.Log($"failed to register extension {type.FullName}: its Name is missing or unreadable.",
+                RuntimeScope.Log($"failed to register extension {type.FullName}: its Name is missing or unreadable.",
                     TraceEventType.Warning);
                 return false;
             }
             if (_names.TryAdd(name, type)) return true;
 
             var owner = _names[name];
-            SuperRuntime.Log(
+            RuntimeScope.Log(
                 $"skipped extension {type.FullName} ({type.Assembly.GetName().Name}): its name '{name}' is already used by {owner.FullName} ({owner.Assembly.GetName().Name}), which stays registered.",
                 TraceEventType.Warning);
             return false;

@@ -15,7 +15,7 @@ public sealed class ExtensionExecutionContext
     internal ExtensionExecutionContext(
         ActivityInfo activity,
         string state,
-        Guid workflowInstanceId,
+        RunContext run,
         Activity activityDefinition,
         IActivityExtension extension,
         IReadOnlyDictionary<string, object?> arguments,
@@ -26,7 +26,7 @@ public sealed class ExtensionExecutionContext
         Activity = activity;
         State = state;
         IsRoot = isRoot;
-        WorkflowInstanceId = workflowInstanceId;
+        Run = run;
         _activity = activityDefinition;
         _extension = extension;
         Arguments = arguments;
@@ -43,7 +43,10 @@ public sealed class ExtensionExecutionContext
     /// <summary>Whether this record belongs to the root activity tracked by this dispatcher.</summary>
     public bool IsRoot { get; }
 
-    public Guid WorkflowInstanceId { get; }
+    /// <summary>Job, workflow and trace identity for this callback.</summary>
+    public RunContext Run { get; }
+
+    public Guid WorkflowInstanceId => Run.WorkflowInstanceId;
 
     /// <summary>The first matching project rule, or the defaults for this run.</summary>
     public ActivitySettings Settings { get; }

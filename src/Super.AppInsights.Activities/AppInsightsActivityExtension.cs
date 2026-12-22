@@ -16,11 +16,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     private readonly TelemetryDelivery? _delivery;
 
     /// <summary>
-    /// Discovery reads the connection string from <see cref="SuperRuntime.ProjectSettings"/>.
+    /// Discovery reads the connection string from <see cref="SuperExtensions.CurrentSettings"/>.
     /// Missing or invalid settings leave the extension registered and dormant.
     /// </summary>
     public AppInsightsActivityExtension()
-        : this(ResolveAmbientSettings())
+        : this(ResolveActivationSettings())
     {
     }
 
@@ -38,7 +38,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
         if (string.IsNullOrWhiteSpace(settings.InstrumentationKey))
         {
-            SuperRuntime.Log("App Insights is dormant. Set Connection string in Project Settings.", TraceEventType.Warning);
+            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. Set Connection string in Project Settings.", TraceEventType.Warning);
             return;
         }
 
@@ -55,33 +55,33 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
         catch (AppInsightsIdentityException ex)
         {
-            SuperRuntime.Log($"App Insights is dormant. {ex.Message}", TraceEventType.Error);
+            SuperExtensions.CaptureLogger().Invoke($"App Insights is dormant. {ex.Message}", TraceEventType.Error);
             return;
         }
         catch (Exception ex) when (ex is FileLoadException or FileNotFoundException or TypeLoadException or MissingMethodException)
         {
-            SuperRuntime.Log("App Insights is dormant. The Robot could not load an Azure Monitor dependency. " +
+            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. The Robot could not load an Azure Monitor dependency. " +
                 "Check the runtime and System.Diagnostics.DiagnosticSource versions.", TraceEventType.Error);
             return;
         }
         catch (Exception)
         {
             // Azure SDK and identity exceptions can include the endpoint or input.
-            SuperRuntime.Log("App Insights is dormant. Azure Monitor initialization failed. Check the connection string, " +
+            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. Azure Monitor initialization failed. Check the connection string, " +
                 "identity settings and storage permissions.", TraceEventType.Error);
             return;
         }
 
         if (connection.UsesGlobalEndpoint)
-            SuperRuntime.Log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
+            SuperExtensions.CaptureLogger().Invoke("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
                 "from the Application Insights resource Overview in the Azure portal into Project Settings.", TraceEventType.Warning);
     }
 
     private static void InvalidConnection(string reason)
-        => SuperRuntime.Log($"App Insights is dormant. Invalid connection string. {reason}", TraceEventType.Error);
+        => SuperExtensions.CaptureLogger().Invoke($"App Insights is dormant. Invalid connection string. {reason}", TraceEventType.Error);
 
-    private static AppInsightsSettings ResolveAmbientSettings()
-        => SuperRuntime.ProjectSettings is { } reader
+    private static AppInsightsSettings ResolveActivationSettings()
+        => SuperExtensions.CurrentSettings is { } reader
             ? AppInsightsSettings.FromProjectSettings(reader)
             : new AppInsightsSettings();
 
@@ -158,12 +158,12 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     /// <summary>
     /// Sends a custom event with an explicit name and caller-supplied properties, written under the rules of
-    /// the process-wide project settings (<see cref="SuperRuntime.ProjectSettings"/>). Inside a workflow, pass
+    /// the active callback settings (<see cref="SuperExtensions.CurrentSettings"/>). Inside a workflow, pass
     /// the run's own rules instead (<see cref="ValueRedaction.ForRun"/>), as the <see cref="TrackEvent"/>
     /// activity does.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties)
-        => TrackCustomEvent(eventName, properties, ValueRedaction.FromSettings(SuperRuntime.ProjectSettings));
+        => TrackCustomEvent(eventName, properties, ValueRedaction.FromSettings(SuperExtensions.CurrentSettings));
 
     /// <summary>
     /// Sends a custom event with an explicit name and caller-supplied properties. Backs the

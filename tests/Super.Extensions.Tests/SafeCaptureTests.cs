@@ -27,18 +27,14 @@ public sealed class SafeCaptureTests : IDisposable
     public SafeCaptureTests()
     {
         SuperExtensions.Clear();
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.Host = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
         CapturePolicy.SelfHostedProjectDirectory = () => null;
     }
 
     public void Dispose()
     {
         SuperExtensions.Clear();
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.Host = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
         CapturePolicy.SelfHostedProjectDirectory = () => null;
         foreach (var directory in _directories)
         {
@@ -337,7 +333,7 @@ public sealed class SafeCaptureTests : IDisposable
     public void Serialize_MarksWhatCantBeRead_AndLogsTypesButNoMessage()
     {
         var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        SuperRuntime.Host = host;
+        using var scope = new RuntimeScope(host);
 
         Assert.Equal("{\"Value\":\"[unformattable:String]\"}", ValueRedaction.Default.Serialize(new LeakyGetter()));
         Assert.Equal("[unformattable:BrokenList]", ValueRedaction.Default.Serialize(new BrokenList()));
@@ -1360,7 +1356,7 @@ public sealed class SafeCaptureTests : IDisposable
     public void ExcludedLoggedData_FallsBackToTheDefaults_AndWarns_WhenProjectJsonIsBroken()
     {
         var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        SuperRuntime.Host = host;
+        using var scope = new RuntimeScope(host);
 
         var patterns = CapturePolicy.ReadExcludedLoggedData(ProjectWith("{ not json"));
 

@@ -19,7 +19,7 @@ internal static class ExtensionDiscovery
     {
         if (string.IsNullOrWhiteSpace(projectDirectory) || !Path.IsPathFullyQualified(projectDirectory))
         {
-            SuperRuntime.Log("No Robot project directory. Extension discovery skipped.", TraceEventType.Verbose);
+            RuntimeScope.Log("No Robot project directory. Extension discovery skipped.", TraceEventType.Verbose);
             return Array.Empty<Assembly>();
         }
 
@@ -40,7 +40,7 @@ internal static class ExtensionDiscovery
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            SuperRuntime.Log($"Could not read dependencies in project.json ({ex.GetType().Name}). Extension discovery skipped.",
+            RuntimeScope.Log($"Could not read dependencies in project.json ({ex.GetType().Name}). Extension discovery skipped.",
                 TraceEventType.Warning);
             return Array.Empty<Assembly>();
         }
@@ -73,7 +73,7 @@ internal static class ExtensionDiscovery
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 // A package can be a metapackage or supply only design-time assets.
-                SuperRuntime.Log($"Could not resolve dependency assembly {name} ({ex.GetType().Name}).",
+                RuntimeScope.Log($"Could not resolve dependency assembly {name} ({ex.GetType().Name}).",
                     package.StartsWith("M.Super.", StringComparison.OrdinalIgnoreCase) ? TraceEventType.Warning : TraceEventType.Verbose);
                 continue;
             }
@@ -103,7 +103,7 @@ internal static class ExtensionDiscovery
                 // A missing dependency can become available on a later job.
                 Declarations.Remove(assembly);
                 ExceptionGuard.ThrowIfFatal(ex);
-                SuperRuntime.Log($"Could not read extension declarations in {assembly.GetName().Name} ({ex.GetType().Name}).",
+                RuntimeScope.Log($"Could not read extension declarations in {assembly.GetName().Name} ({ex.GetType().Name}).",
                     TraceEventType.Warning);
                 continue;
             }
@@ -118,7 +118,7 @@ internal static class ExtensionDiscovery
                         !typeof(IActivityExtension).IsAssignableFrom(type) ||
                         !type.GetConstructors().Any(IsParameterless))
                     {
-                        SuperRuntime.Log($"Invalid extension declaration for {type.FullName} in {assembly.GetName().Name}.",
+                        RuntimeScope.Log($"Invalid extension declaration for {type.FullName} in {assembly.GetName().Name}.",
                             TraceEventType.Warning);
                         continue;
                     }
@@ -127,7 +127,7 @@ internal static class ExtensionDiscovery
                 catch (Exception ex)
                 {
                     ExceptionGuard.ThrowIfFatal(ex);
-                    SuperRuntime.Log($"Could not inspect extension {type.FullName} ({ex.GetType().Name}).", TraceEventType.Warning);
+                    RuntimeScope.Log($"Could not inspect extension {type.FullName} ({ex.GetType().Name}).", TraceEventType.Warning);
                 }
             }
         }
@@ -147,7 +147,7 @@ internal static class ExtensionDiscovery
         {
             ExceptionGuard.ThrowIfFatal(ex);
             var cause = ExceptionGuard.Unwrap(ex);
-            SuperRuntime.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}",
+            RuntimeScope.Log($"failed to create extension {type.FullName}: {cause.GetType().FullName}: {ExceptionGuard.SafeMessage(cause)}",
                 TraceEventType.Warning);
             return null;
         }

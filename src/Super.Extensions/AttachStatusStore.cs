@@ -12,6 +12,9 @@ internal static class AttachStatusStore
     private static readonly Dictionary<Guid, SuperAttachStatus> ByRun = new();
     private static readonly Queue<Guid> Order = new();
 
+    // Kept only for callers of the legacy last-result API.
+    internal static SuperAttachStatus? Last { get; set; }
+
     public static void Set(Guid workflowInstanceId, SuperAttachStatus status)
     {
         lock (Gate)
@@ -25,6 +28,7 @@ internal static class AttachStatusStore
                 }
             }
             ByRun[workflowInstanceId] = status;
+            Last = status;
         }
     }
 

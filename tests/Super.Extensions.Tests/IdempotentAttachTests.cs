@@ -26,8 +26,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         SuperExtensions.Clear();
         SuperExtensions.Register(_recording);
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
     }
 
     public void Dispose()
@@ -35,9 +34,7 @@ public sealed class IdempotentAttachTests : IDisposable
         LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
         CollidingDisposableExtension.DisposeException = null;
         SuperExtensions.Clear();
-        SuperRuntime.Host = null;
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
     }
 
     private RecordingExecutorRuntime Host => (RecordingExecutorRuntime)(object)_host;
@@ -90,7 +87,7 @@ public sealed class IdempotentAttachTests : IDisposable
         Assert.Equal(3, Recorded("InitWork", "Executing"));
         Assert.Equal(3, Recorded("InitWork", "Closed"));
         Assert.Single(Verbose, m => m.Contains(Repeat));
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Empty(Warnings);
     }
 
@@ -145,7 +142,7 @@ public sealed class IdempotentAttachTests : IDisposable
         Assert.Empty(SuperExtensions.All);
         Assert.Single(Verbose, m => m.Contains("UseSuperExtensions"));
         Assert.Single(Verbose, m => m.Contains(Repeat));
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Empty(Warnings);
     }
 
@@ -175,9 +172,9 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), captureArguments: false);
         var registry = ExtensionDiscovery.Discover([]);
-        dispatcher.Initialize(registry);
+        dispatcher.Initialize(registry, Guid.NewGuid(), JobInformation.Empty, null, null);
 
-        Assert.Throws<InvalidOperationException>(() => dispatcher.Initialize(ExtensionRegistry.ForHost([])));
+        Assert.Throws<InvalidOperationException>(() => dispatcher.Initialize(ExtensionRegistry.ForHost([]), Guid.NewGuid(), JobInformation.Empty, null, null));
         Assert.Same(registry, dispatcher.Extensions);
         Assert.Throws<NotSupportedException>(() => ((IList<IActivityExtension>)dispatcher.Extensions).Clear());
         Assert.Same(_recording, Assert.Single(dispatcher.Extensions));
@@ -266,7 +263,7 @@ public sealed class IdempotentAttachTests : IDisposable
         Run(new Sequence { Activities = { new SuperInitialize(), new RestoreResolver(), new SuperInitialize(), Greeting("Greet") } });
 
         Assert.Equal(1, Recorded("Greet", "Closed"));
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Single(Warnings, w => w.Contains("could not attach to this workflow"));
         Assert.DoesNotContain(Verbose, m => m.Contains(Repeat));
     }
@@ -278,8 +275,8 @@ public sealed class IdempotentAttachTests : IDisposable
 
         Run(new Sequence { Activities = { new SuperInitialize(), Greeting("Greet") } });
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
-        Assert.Equal("ActivityExecutor._host", SuperRuntime.AttachStatus.Member);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
+        Assert.Equal("ActivityExecutor._host", AttachStatusStore.Last.Member);
         Assert.Same(_recording, Assert.Single(SuperExtensions.All));
         Assert.Empty(_recording.Events);
     }
@@ -427,7 +424,7 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void Discovery_ContinuesAfterUnreadableMetadataAndRethrowsFatalFailures()
     {
-        SuperRuntime.Host = _host;
+        using var scope = new RuntimeScope(_host);
         var broken = new PackageMetadata { Failure = new FileNotFoundException("missing dependency") };
         var valid = EmitPackage(typeof(CountingExtension));
 
@@ -490,7 +487,7 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void Discovery_RejectsAnInvalidDeclarationAndContinuesWithTheNextOne()
     {
-        SuperRuntime.Host = _host;
+        using var scope = new RuntimeScope(_host);
         var package = EmitPackage(typeof(object), typeof(CountingExtension));
         var extensions = ExtensionDiscovery.Discover([package]);
 
@@ -524,7 +521,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         // An earlier run left its settings (threshold 2) process-wide, where the host's dispatcher read them; this
         // run has none, so from Super Initialize on the default applies, as for a dispatcher Super attaches.
-        SuperRuntime.ProjectSettings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
+        using var previous = new RuntimeScope(null, new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 }));
         Host.Settings = null;
         var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
         SuperExtensions.Register(bad);
@@ -628,7 +625,7 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void Discovery_DisposesTheDuplicateAndNamesBothPackagesAndTheWinnerOnce()
     {
-        SuperRuntime.Host = _host;
+        using var scope = new RuntimeScope(_host);
         var first = EmitPackage(typeof(CollidingDisposableExtension));
         var second = EmitPackage(typeof(CollidingDisposableExtension));
         int disposed = CollidingDisposableExtension.Disposed;
@@ -665,7 +662,7 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void Discovery_ContainsAThrowingDispose_ButRethrowsAFatalOne()
     {
-        SuperRuntime.Host = _host;
+        using var scope = new RuntimeScope(_host);
         SuperExtensions.Register(new ThrowingExtension("Colliding", FailAt.None));
         var package = EmitPackage(typeof(CollidingDisposableExtension), typeof(CountingExtension));
 

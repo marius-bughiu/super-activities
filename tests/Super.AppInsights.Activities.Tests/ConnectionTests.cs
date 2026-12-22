@@ -1,23 +1,21 @@
 using System.Diagnostics;
 using Super.Extensions;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
 
-public sealed class ConnectionTests : IDisposable
+public sealed class ConnectionTests
 {
     private const string Key = "00000000-0000-0000-0000-000000000000";
     private const string Pair = "InstrumentationKey=" + Key;
-    private readonly UiPath.Robot.Activities.Api.IExecutorRuntime? _previous = SuperRuntime.Host;
-    private readonly TestRobot _robot;
+    private readonly TestRobot _robot = (TestRobot)TestRobot.Create();
 
-    public ConnectionTests()
+    private AppInsightsActivityExtension CreateForRobot(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
     {
-        SuperRuntime.Host = TestRobot.Create();
-        _robot = (TestRobot)SuperRuntime.Host;
+        using var scope = new RuntimeScope((IExecutorRuntime)_robot);
+        return AppInsights.Create(settings, sink);
     }
-
-    public void Dispose() => SuperRuntime.Host = _previous;
 
     [Theory]
     [InlineData("secret", "GUID")]
@@ -42,7 +40,7 @@ public sealed class ConnectionTests : IDisposable
     [InlineData(Pair + ";ProfilerEndpoint=secret", "ProfilerEndpoint")]
     public void InvalidSettingLogsOnlyOneSafeErrorAndDoesNotSend(string input, string reason)
     {
-        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = input, CaptureArguments = true });
+        using var extension = CreateForRobot(new AppInsightsSettings { InstrumentationKey = input, CaptureArguments = true });
         Assert.False(extension.CapturesArguments);
         extension.TrackCustomEvent("ignored", null);
         extension.Flush();
@@ -57,9 +55,9 @@ public sealed class ConnectionTests : IDisposable
     public void LimitAppliesToTheConnectionStringInsideTheQuotes()
     {
         var value = (Pair + ";EndpointSuffix=example.test;ApplicationId=").PadRight(4096, 'a');
-        using var valid = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = $"  \"{value}\"  " });
+        using var valid = CreateForRobot(new AppInsightsSettings { InstrumentationKey = $"  \"{value}\"  " });
         Assert.Empty(_robot.Log);
-        using var invalid = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value + "b" });
+        using var invalid = CreateForRobot(new AppInsightsSettings { InstrumentationKey = value + "b" });
         var error = Assert.Single(_robot.Log);
         Assert.Equal(TraceEventType.Error, error.EventType);
         Assert.Contains("4,096", error.Message);
@@ -69,7 +67,7 @@ public sealed class ConnectionTests : IDisposable
     public void OversizeIngestionFieldsFailBeforeTheSdkCanChooseAnEndpoint()
     {
         var value = (Pair + ";IngestionEndpoint=https://private.example/").PadRight(4095, 'a') + "/";
-        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = value, CaptureArguments = true });
+        using var extension = CreateForRobot(new AppInsightsSettings { InstrumentationKey = value, CaptureArguments = true });
         Assert.False(extension.CapturesArguments);
         var error = Assert.Single(_robot.Log);
         Assert.Equal(TraceEventType.Error, error.EventType);
@@ -90,7 +88,7 @@ public sealed class ConnectionTests : IDisposable
     [Fact]
     public void InvalidIdentityLeavesTheExtensionDormantWithoutFallingBackToKeyAuthentication()
     {
-        using var extension = AppInsights.Create(new AppInsightsSettings
+        using var extension = CreateForRobot(new AppInsightsSettings
         {
             InstrumentationKey = Pair,
             Authentication = "secret",
@@ -109,7 +107,7 @@ public sealed class ConnectionTests : IDisposable
     public void DisabledClientDoesNotRequestSharedCapture()
     {
         using var sink = new RecordingSink();
-        using var extension = AppInsights.Create(new AppInsightsSettings { Enabled = false, CaptureArguments = true }, sink);
+        using var extension = CreateForRobot(new AppInsightsSettings { Enabled = false, CaptureArguments = true }, sink);
         Assert.False(extension.CapturesArguments);
     }
 
@@ -117,7 +115,7 @@ public sealed class ConnectionTests : IDisposable
     public void CallerSinkTakesPrecedenceOverProjectText()
     {
         using var sink = new RecordingSink();
-        using var extension = AppInsights.Create(new AppInsightsSettings { InstrumentationKey = "invalid" }, sink);
+        using var extension = CreateForRobot(new AppInsightsSettings { InstrumentationKey = "invalid" }, sink);
         extension.TrackCustomEvent("test", null);
         var item = Assert.Single(sink.Sent);
         Assert.Equal("test", item.Name);

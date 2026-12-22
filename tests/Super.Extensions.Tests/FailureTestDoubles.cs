@@ -191,6 +191,10 @@ public class RecordingExecutorRuntime : DispatchProxy
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
+        if (targetMethod?.Name == nameof(IExecutorRuntime.HasFeature) && args is [string key])
+            return key == ExecutorFeatureKeys.Settings || key == ExecutorFeatureKeys.LogMessage ||
+                (JobInformation != null && (key == ExecutorFeatureKeys.RunningJobInformation || key == ExecutorFeatureKeys.RunningJobInformationV7));
+
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
         {
             Messages.Add(message.Message);

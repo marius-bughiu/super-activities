@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Tracking;
 using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
 
 namespace Super.Extensions;
 
@@ -27,6 +28,9 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
     private Dictionary<string, Activity>? _byId;
+    private RunContext? _run;
+    private IExecutorRuntime? _runtime;
+    private IActivitiesSettingsReader? _settings;
 
     public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments,
         ExtensionRegistry? supplied = null, IActivitiesSettingsReader? settings = null)
@@ -34,15 +38,32 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     {
         Extensions = supplied ?? SuperExtensions.Defaults;
         HostSettings = settings;
+        _settings = settings;
+    }
+
+    // A host can receive records before Super Initialize, or never execute it. In that case
+    // the dispatcher has the workflow instance ID but no Robot job metadata yet.
+    internal RunContext ContextFor(Guid instanceId)
+    {
+        if (Volatile.Read(ref _run) is { } current) return current;
+        lock (_gate) return _run ??= new RunContext(instanceId, JobInformation.Empty);
     }
 
     internal IActivitiesSettingsReader? HostSettings { get; }
     internal ExtensionRegistry Extensions { get; private set; } = SuperExtensions.Defaults;
     internal bool Initialized { get; private set; }
 
-    internal void Initialize(ExtensionRegistry extensions)
+    internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
+        IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default)
     {
         if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
+        lock (_gate)
+        {
+            if (_run == null || job != JobInformation.Empty || labels != default)
+                Volatile.Write(ref _run, new RunContext(instanceId, job, _run?.TraceId, labels));
+        }
+        _runtime = runtime;
+        _settings = settings;
         Extensions = extensions;
         Initialized = true;
     }
@@ -107,6 +128,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
             return;
         }
 
+        using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
             Dispatch(record);
@@ -163,7 +185,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
                 policy ??= Policy;
                 settings ??= policy.Rules.For(activity);
                 arguments ??= ReadArguments(asr, activity, policy);
-                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext,
+                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings);
                 if (isBefore)
                 {

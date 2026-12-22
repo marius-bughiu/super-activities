@@ -212,7 +212,10 @@ invoker.Invoke();
 ```
 
 The host owns the supplied instances. Registration takes a snapshot of the list.
-`SuperRuntime.Host` and `ProjectSettings` are read-only to callers. Pass a settings reader
+`SuperRuntime` is obsolete. Use `context.Run` in extension callbacks and
+`SuperExtensions.ContextForRun(context)` inside an activity for
+[job and trace identity](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-context.md).
+The new fields are available locally to extensions. Pass a settings reader
 to the host overload to configure redaction, capture and the failure threshold. In an activity,
 use `SuperExtensions.ForRun(context)` to read the current registry. In extension callbacks,
 read `context.Settings`. The legacy attached-property APIs are obsolete.

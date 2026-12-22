@@ -24,8 +24,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         SuperExtensions.Clear();
         SuperExtensions.Register(_recording);
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
         Mark.Marks.Clear();
         ProbeTrackingProvider.Installed.Clear();
         ProbeTrackingProvider.TrackingOn.Clear();
@@ -36,9 +35,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
         SuperExtensions.Clear();
-        SuperRuntime.Host = null;
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.AttachStatus = null;
+        AttachStatusStore.Last = null;
     }
 
     private RecordingExecutorRuntime Host => (RecordingExecutorRuntime)(object)_host;
@@ -83,7 +80,7 @@ public sealed class AttachFailureTests : IDisposable
     private void FailTheJob()
     {
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
-        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, false);
+        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, false));
     }
 
     [Theory]
@@ -105,7 +102,7 @@ public sealed class AttachFailureTests : IDisposable
         Assert.Contains(member, warning);
         Assert.Contains(RuntimeInformation.FrameworkDescription, warning);
         Assert.Empty(_recording.Events);
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal(step, status.Step);
         Assert.Equal(member, status.Member);
@@ -118,7 +115,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(Workflow(new SuperInitialize()));
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("TrackingProvider.AddParticipant", status.Member);
         Assert.Contains("rejected the participant", status.Reason);
@@ -138,7 +135,7 @@ public sealed class AttachFailureTests : IDisposable
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.True(hostParticipant.Records > 0);
         Assert.Empty(_recording.Events);
     }
@@ -152,7 +149,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { "after" }, Mark.Marks);
         Assert.Empty(_recording.Events);
@@ -165,7 +162,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("turn on tracking", status.Step);
         Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
@@ -190,7 +187,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Contains("cannot be read", status.Reason);
         Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
@@ -206,7 +203,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
@@ -220,7 +217,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
@@ -235,7 +232,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Equal(new[] { true }, ProbeTrackingProvider.Installed);
         Assert.Equal(new[] { false }, ProbeTrackingProvider.TrackingOn);
         Assert.Equal(new[] { "after" }, Mark.Marks);
@@ -264,7 +261,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(RetriedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Contains("can't be confirmed", status.Reason);
         Assert.Equal(2, Warnings.Count); // one per failed attach
@@ -284,7 +281,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(RetriedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Contains("Tracking is off", status.Reason);
         Assert.Equal(2, Warnings.Count);
@@ -302,7 +299,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
         Assert.Contains("has no getter", status.Reason);
@@ -319,7 +316,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(ProbedWorkflow());
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("WorkflowInstance.HasTrackingParticipant", status.Member);
         Assert.Contains("stayed false", status.Reason);
@@ -335,7 +332,7 @@ public sealed class AttachFailureTests : IDisposable
         var flaky = new ThrowingExtension("Flaky", FailAt.None);
         SuperExtensions.Register(flaky);
         flaky.ThrowOnName = true; // its name worked when it registered, but not any more
-        SuperRuntime.Host = _host;
+        using var scope = new RuntimeScope(_host);
         var discovered = ExtensionDiscovery.Discover([typeof(RecordingExtension).Assembly]);
         var recording = Assert.Single(discovered.OfType<RecordingExtension>());
         Assert.Contains(Warnings, line => line.Contains("Name is missing or unreadable"));
@@ -343,7 +340,7 @@ public sealed class AttachFailureTests : IDisposable
         new WorkflowInvoker(root).UseSuperExtensions(root, discovered).Invoke();
 
         Assert.Contains(recording.Events, e => e.Name == "Greet" && e.State == "Closed");
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
     }
 
     [Fact]
@@ -355,10 +352,10 @@ public sealed class AttachFailureTests : IDisposable
         Run(new Sequence { Activities = { new RecordInstanceId(), new SuperInitialize() } });
 
         Assert.Equal(2, RecordInstanceId.Ids.Count);
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.GetAttachStatus(RecordInstanceId.Ids[0])!.State);
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.GetAttachStatus(RecordInstanceId.Ids[1])!.State);
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State); // the last one in the process
-        Assert.Null(SuperRuntime.GetAttachStatus(Guid.NewGuid()));
+        Assert.Equal(SuperAttachState.Failed, SuperExtensions.GetAttachStatus(RecordInstanceId.Ids[0])!.State);
+        Assert.Equal(SuperAttachState.Attached, SuperExtensions.GetAttachStatus(RecordInstanceId.Ids[1])!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State); // the last one in the process
+        Assert.Null(SuperExtensions.GetAttachStatus(Guid.NewGuid()));
     }
 
     [Theory]
@@ -385,7 +382,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
         Run(Workflow(new SuperInitialize()));
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
 
         // The next run's runtime has no settings: it continues, although the first run's settings are
         // still the process-wide ones.
@@ -393,7 +390,7 @@ public sealed class AttachFailureTests : IDisposable
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
         Run(Workflow(new SuperInitialize()));
 
-        Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Contains("runs without extensions", Assert.Single(Warnings));
     }
 
@@ -401,7 +398,7 @@ public sealed class AttachFailureTests : IDisposable
     public void RunWithoutSettings_UsesTheDefaultThreshold_NotAnEarlierRunsSettings()
     {
         Host.Settings = null;
-        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2); // left by an earlier run
+        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailureThreshold, 2));
         SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
@@ -415,7 +412,7 @@ public sealed class AttachFailureTests : IDisposable
     public void FailureThreshold_IsReadFromTheRunsSettings()
     {
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2);
-        SuperRuntime.ProjectSettings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 100);
+        using var previous = new RuntimeScope(null, Settings(SuperExtensionsSettingKeys.FailureThreshold, 100));
         SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
@@ -452,7 +449,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         Run(Workflow(new SuperInitialize()));
 
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Empty(Warnings);
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
@@ -475,7 +472,7 @@ public sealed class AttachFailureTests : IDisposable
 
             var entry = Assert.Single(Host.Entries, e => e.Message.Contains(fingerprint));
             Assert.Equal(TraceEventType.Information, entry.Level);
-            Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+            Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         }
     }
 
@@ -491,7 +488,7 @@ public sealed class AttachFailureTests : IDisposable
         invoker.Invoke(TimeSpan.FromSeconds(30));
 
         Assert.Contains(logger.Messages, m => m.Contains(SuperAttacher.RuntimeFingerprint()));
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
 
@@ -517,7 +514,7 @@ public sealed class AttachFailureTests : IDisposable
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
 
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.True(hostParticipant.Records > 0);
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
         Assert.Empty(Warnings);
@@ -530,7 +527,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(Workflow(new SuperInitialize()));
 
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         Assert.Single(Log, m => m.Contains("in CapturesArguments"));
         Assert.Contains(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
@@ -539,7 +536,12 @@ public sealed class AttachFailureTests : IDisposable
     public void AttachWarning_GoesToThisRunsRuntime_EvenIfAnotherWorkflowBindsMeanwhile()
     {
         var other = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider", beforeLookup: () => SuperRuntime.Host = other);
+        using var outer = new RuntimeScope(other);
+        LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider", beforeLookup: () =>
+        {
+            using var nested = new RuntimeScope(other);
+            RuntimeScope.Log("Nested workflow");
+        });
 
         Run(Workflow(new SuperInitialize()));
 
@@ -554,7 +556,7 @@ public sealed class AttachFailureTests : IDisposable
 
         Run(Workflow(new SuperInitialize()));
 
-        var status = SuperRuntime.AttachStatus!;
+        var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
         Assert.Equal("TrackingProvider.AddParticipant", status.Member);
         Assert.Contains("(message unavailable)", status.Reason);
@@ -593,7 +595,7 @@ public sealed class AttachFailureTests : IDisposable
     [Fact]
     public void Discovery_SkipsAThrowingConstructor_ButRethrowsAFatalOne()
     {
-        SuperRuntime.Host = _host; // discovery logs through the process-wide host
+        using var scope = new RuntimeScope(_host);
         ExtensionDiscovery.Discover([typeof(ThrowingConstructorExtension).Assembly]);
         Assert.Contains(Log, m => m.Contains("failed to create extension") && m.Contains("InvalidOperationException: constructor failure"));
 

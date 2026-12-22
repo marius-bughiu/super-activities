@@ -169,8 +169,8 @@ public sealed class ValueRedaction
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            // The run's settings can't be read: the latest ones in this process still add their protections.
-            settings = SuperRuntime.ProjectSettings;
+            // A failed reader must never select another workflow's settings.
+            return SuperExtensions.TryDispatcherFor(context)?.Policy.Redaction ?? Default;
         }
         return FromSettings(settings);
     }
@@ -606,7 +606,7 @@ public sealed class ValueRedaction
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Only types: a message can quote the value, from a getter or an enumerator.
-            SuperRuntime.Log(
+            RuntimeScope.Log(
                 $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}), so only its type was sent.",
                 TraceEventType.Warning);
             return Unformattable(type);

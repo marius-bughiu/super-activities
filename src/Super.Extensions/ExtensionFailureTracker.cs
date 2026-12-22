@@ -27,11 +27,11 @@ internal sealed class ExtensionFailureTracker
     private volatile bool _anyFailures;
 
     /// <param name="threshold">Consecutive failures before an extension is disabled; values below 1 use the default.</param>
-    /// <param name="log">Where warnings go; defaults to the Robot log through <see cref="SuperRuntime.Log"/>.</param>
+    /// <param name="log">Where warnings go; defaults to the Robot log through <see cref="RuntimeScope.Log"/>.</param>
     public ExtensionFailureTracker(int threshold = DefaultThreshold, Action<string, TraceEventType>? log = null)
     {
         Threshold = threshold;
-        _log = log ?? SuperRuntime.Log;
+        _log = log ?? RuntimeScope.Log;
     }
 
     /// <summary>
