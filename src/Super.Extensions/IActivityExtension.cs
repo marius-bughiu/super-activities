@@ -4,7 +4,7 @@ namespace Super.Extensions;
 
 /// <summary>
 /// Implemented by a plugin author to extend existing activities without modifying their source.
-/// Register an instance with <see cref="SuperExtensions.Register"/>; the engine then surfaces
+/// Declare the type with <see cref="SuperExtensionAttribute"/> or pass an instance to a host. Super surfaces
 /// <see cref="Properties"/> at design time, persists their values in XAML, and invokes the
 /// before/after hooks at runtime.
 /// </summary>

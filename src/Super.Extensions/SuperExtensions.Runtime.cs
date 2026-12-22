@@ -1,40 +1,67 @@
 using System.Activities;
+using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
 
 public static partial class SuperExtensions
 {
-    /// <summary>
-    /// Registers the extension dispatcher on a <see cref="WorkflowApplication"/>. Pass the same root
-    /// activity the application was created with so the dispatcher can map records to activities.
-    /// Each workflow instance gets its own dispatcher, so failure counts start clean on every run.
-    /// <paramref name="captureArguments"/> decides whether argument values are captured; a Super Initialize in
-    /// the workflow registers the installed extensions but attaches no second dispatcher. The failure threshold
-    /// comes from <see cref="SuperRuntime.ProjectSettings"/> when the instance starts; under a Robot runtime the
-    /// first Super Initialize applies the run's own.
-    /// </summary>
+    /// <summary>Installs one dispatcher per instance. Pass the application's own root definition.</summary>
     public static WorkflowApplication UseSuperExtensions(this WorkflowApplication app, Activity root, bool captureArguments = false)
+        => app.UseSuperExtensions(root, Defaults, captureArguments);
+
+    /// <summary>
+    /// Installs a dispatcher with a snapshot of the supplied extensions. The caller owns their
+    /// lifetime. Pass the application's own root and opt in to capture only when needed.
+    /// Use <paramref name="projectSettings"/> for per-run redaction and the extension failure threshold.
+    /// </summary>
+    public static WorkflowApplication UseSuperExtensions(this WorkflowApplication app, Activity root,
+        IEnumerable<IActivityExtension> extensions, bool captureArguments = false, IActivitiesSettingsReader? projectSettings = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(root);
-        app.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments));
+        var registry = ExtensionRegistry.ForHost(extensions);
+        app.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments, registry, projectSettings));
         return app;
     }
 
-    /// <summary>
-    /// Registers the extension dispatcher on a <see cref="WorkflowInvoker"/>. Pass the same root
-    /// activity the invoker was created with. Each invocation gets its own dispatcher, so failure counts
-    /// and disabled extensions never carry over from one run to the next. <paramref name="captureArguments"/>
-    /// decides whether argument values are captured; a Super Initialize in the workflow registers the
-    /// installed extensions but attaches no second dispatcher. The failure threshold comes from
-    /// <see cref="SuperRuntime.ProjectSettings"/> when the instance starts; under a Robot runtime the first
-    /// Super Initialize applies the run's own.
-    /// </summary>
+    /// <summary>Installs one dispatcher per invocation. Pass the invoker's own root definition.</summary>
     public static WorkflowInvoker UseSuperExtensions(this WorkflowInvoker invoker, Activity root, bool captureArguments = false)
+        => invoker.UseSuperExtensions(root, Defaults, captureArguments);
+
+    /// <summary>
+    /// Takes a snapshot at registration. Each invocation gets its own dispatcher and failure
+    /// counts. The host owns the supplied instances and must keep them alive across invocations.
+    /// Use <paramref name="projectSettings"/> for per-run redaction and the extension failure threshold.
+    /// </summary>
+    public static WorkflowInvoker UseSuperExtensions(this WorkflowInvoker invoker, Activity root,
+        IEnumerable<IActivityExtension> extensions, bool captureArguments = false, IActivitiesSettingsReader? projectSettings = null)
     {
         ArgumentNullException.ThrowIfNull(invoker);
         ArgumentNullException.ThrowIfNull(root);
-        invoker.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments));
+        var registry = ExtensionRegistry.ForHost(extensions);
+        invoker.Extensions.Add(() => new ExtensionDispatchTrackingParticipant(root, captureArguments, registry, projectSettings));
         return invoker;
+    }
+
+    /// <summary>Returns the current dispatcher's read-only extensions, or an empty list before initialization.</summary>
+    public static IReadOnlyList<IActivityExtension> ForRun(ActivityContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        try
+        {
+            if (DispatcherFor(context) is { } dispatcher) return dispatcher.Extensions;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // The live hook may be unavailable on this host. Never fall back to another run.
+        }
+        return Array.Empty<IActivityExtension>();
+    }
+
+    internal static ExtensionDispatchTrackingParticipant? DispatcherFor(ActivityContext context)
+    {
+        var key = AttachKey(context);
+        if (key is ExtensionDispatchTrackingParticipant registered) return registered;
+        return _attached.TryGetValue(key, out var record) ? record.Dispatcher : null;
     }
 }

@@ -45,9 +45,8 @@ public sealed class AttachFailureTests : IDisposable
 
     private List<string> Log => Host.Messages;
 
-    /// <summary>Warnings, minus the one discovery logs for a test double whose constructor throws.</summary>
     private List<string> Warnings => Host.Entries
-        .Where(e => e.Level == TraceEventType.Warning && !e.Message.Contains("failed to create extension"))
+        .Where(e => e.Level == TraceEventType.Warning)
         .Select(e => e.Message)
         .ToList();
 
@@ -336,12 +335,14 @@ public sealed class AttachFailureTests : IDisposable
         var flaky = new ThrowingExtension("Flaky", FailAt.None);
         SuperExtensions.Register(flaky);
         flaky.ThrowOnName = true; // its name worked when it registered, but not any more
+        SuperRuntime.Host = _host;
+        var discovered = ExtensionDiscovery.Discover([typeof(RecordingExtension).Assembly]);
+        var recording = Assert.Single(discovered.OfType<RecordingExtension>());
+        Assert.Contains(Warnings, line => line.Contains("Name is missing or unreadable"));
+        var root = Workflow(new SuperInitialize());
+        new WorkflowInvoker(root).UseSuperExtensions(root, discovered).Invoke();
 
-        Run(Workflow(new SuperInitialize()));
-
-        // RecordingExtension has a parameterless constructor, so discovery must still register it.
-        var discovered = Assert.Single(SuperExtensions.All.OfType<RecordingExtension>());
-        Assert.Contains(discovered.Events, e => e.Name == "Greet" && e.State == "Closed");
+        Assert.Contains(recording.Events, e => e.Name == "Greet" && e.State == "Closed");
         Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
     }
 
@@ -544,17 +545,15 @@ public sealed class AttachFailureTests : IDisposable
     public void Discovery_SkipsAThrowingConstructor_ButRethrowsAFatalOne()
     {
         SuperRuntime.Host = _host; // discovery logs through the process-wide host
-        ExtensionDiscovery.RegisterDiscovered();
+        ExtensionDiscovery.Discover([typeof(ThrowingConstructorExtension).Assembly]);
         Assert.Contains(Log, m => m.Contains("failed to create extension") && m.Contains("InvalidOperationException: constructor failure"));
 
         Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.TryCreate(typeof(PoisonedStaticConstructor)));
 
-        // Discovery scans each assembly once until the registry is cleared, so clear it to scan again.
-        SuperExtensions.Clear();
         ThrowingConstructorExtension.NextException = () => new OutOfMemoryException("test: out of memory");
         try
         {
-            Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
+            Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.Discover([typeof(ThrowingConstructorExtension).Assembly]));
         }
         finally
         {

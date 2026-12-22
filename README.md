@@ -21,7 +21,7 @@ Stream every activity your robot runs straight to **Azure Application Insights**
 | Package | What it gives you |
 | --- | --- |
 | **M.Super.AppInsights.Activities** | Azure Application Insights monitoring for UiPath — automatic per-activity telemetry. |
-| **M.Super.Extensions** | The extensibility framework: the **Super Initialize** activity, runtime dispatch, auto-discovery, and the analyzer rule. |
+| **M.Super.Extensions** | The **Super Initialize** activity, project extension discovery, runtime dispatch and the analyzer rule. |
 | **M.Super.Activities** | Handy building-block activities for everyday automation. |
 
 ## Quick start
@@ -81,13 +81,79 @@ Super keeps secrets out of telemetry by default. The same rules cover argument c
 
 Captured values of other types are sent with their own string form, as before, checked as any text: a string form that is JSON has its names checked. Track Event writes them as JSON (their public properties), with the rules above applied at every depth to what each value actually is; a value it can't write is sent as `[unformattable:<type>]`, and the Robot log says why. An extension that captures arguments receives the live values, minus the names and types above; it should write them with `context.Redaction` before sending them anywhere. Under **Project Settings → Super Extensions** you can add sensitive names and types, include output arguments, and change the length limit; Track Event uses the settings of the workflow that sends the event.
 
+## How Super finds extensions
+
+**Breaking change since 1.0.1.** Upgrade **M.Super.Extensions** and
+**M.Super.AppInsights.Activities** together. Earlier App Insights packages lack the declaration
+required by this version. Remove any copied plugin DLLs from your deployment procedure.
+
+1. Install each extension package as a direct [project dependency](https://docs.uipath.com/studio/standalone/latest/user-guide/managing-dependencies).
+   Confirm it appears under `dependencies` in the process's `project.json`, including after
+   removing unused packages. App Insights can be the only direct Super dependency.
+2. Optionally restrict **Project Settings → Super Extensions → Allowed extension types**.
+   Enter exact, case-sensitive full names separated by commas or semicolons. To allow only
+   App Insights, enter `Super.AppInsights.Activities.AppInsightsActivityExtension`.
+   Blank permits every valid declaration. Wildcards are unsupported.
+3. Check the first **Super Initialize** log entry containing `extension inventory`. It lists the
+   selected types, assembly versions and file SHA-256 digests, or `none`. An unavailable file
+   has no digest. A dormant App Insights extension still appears in the inventory.
+
+Super reads the process directory reported by the Robot's job information. A missing directory
+or unreadable manifest disables automatic discovery. For each direct dependency, Super asks the
+host's [.NET load context](https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/loading-managed)
+for an assembly with the package ID as its simple name. For `M.Super.*` it drops the `M.` prefix.
+It skips design assemblies and never searches folders. The host resolves the version.
+If the host cannot resolve the package assembly, check the installed version and the run log.
+The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/issues/101)
+tracks live verification. In-process tests cover .NET 8 and 10 with a Robot API test double.
+
+Extension authors should declare each public, concrete implementation in its own assembly.
+It needs a public parameterless constructor.
+
+```csharp
+using Super.Extensions;
+[assembly: SuperExtension(typeof(Contoso.Audit.AuditExtension))]
+```
+
+Super checks the allow-list before constructing an extension. In a name collision it keeps the
+first instance and logs both assemblies. Only assembly metadata is cached between jobs. The
+run releases discovered disposable extensions after its final root record. An abort may skip
+that record. Install only packages you trust. Extension code runs inside the Robot, and a type
+name or file digest cannot authenticate its publisher. Review your feeds and
+[package signature settings](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
+
+### Migrating a self-hosted workflow
+
+Replace `SuperExtensions.Register` and `Clear` with an explicit list on each `WorkflowInvoker` or
+`WorkflowApplication`. Replace `AppInsights.Register` and `RegisterFromProjectSettings` with
+`Create` and `CreateFromProjectSettings`. Keep the instances alive until the last run finishes.
+
+```csharp
+using var telemetry = AppInsights.CreateFromProjectSettings(settings);
+var invoker = new WorkflowInvoker(root).UseSuperExtensions(
+    root, new[] { telemetry }, captureArguments: telemetry.CapturesArguments,
+    projectSettings: settings);
+invoker.Invoke();
+```
+
+The host owns the supplied instances. Registration takes a snapshot of the list.
+`SuperRuntime.Host` and `ProjectSettings` are read-only to callers. Pass a settings reader
+to the host overload to configure redaction, capture and the failure threshold. In an activity,
+use `SuperExtensions.ForRun(context)` to read the current registry. For property grids or XAML,
+call `SuperExtensions.EnableDesignTime(extensions)` once. `SuperExtensions.All` exposes the
+design-time list, separate from Robot jobs.
+
 ## How it works
 
-`Super Initialize` runs first and wires up the whole execution, so every activity after it — at any depth, including non-isolated invoked workflows — reports through the framework. It's a single, in-process step that works the same in attended, unattended, and cloud runs.
+`Super Initialize` runs first and wires up the whole execution. Subsequent activities at any depth, including non-isolated invoked workflows, report through the framework.
 
 Extensions can't stop a running workflow. If an extension throws while the workflow runs, Super logs a warning (extension, callback and exception type) and the workflow carries on; other extensions keep receiving events. An extension whose `AppliesTo` check or one of whose callbacks fails 10 times in a row is disabled for the rest of the run, with one warning saying so. Change that limit in **Project Settings → Super Extensions → Extension failure threshold**.
 
-Super Initialize is safe to run more than once. A workflow instance gets one dispatcher: once Super Initialize has attached, a later one in the same instance (REFramework's Init state after a system exception, or a loop) attaches no second one, so no event is repeated. It only registers extensions whose package loaded since. If an attach failed, the next Super Initialize tries again, and warns again if that fails too. A workflow that runs as its own instance (for example a nested `WorkflowInvoker`) gets its own dispatcher and its own failure threshold. A host that registers the dispatcher itself with `UseSuperExtensions` gets no second one either, and its `captureArguments` decides whether arguments are captured: Super Initialize warns when an extension asks for argument values that the dispatcher doesn't capture. Under a Robot, the first Super Initialize in a workflow instance applies the run's failure threshold to the instance's dispatcher, however it was attached; events before it use the threshold the dispatcher started with.
+Each workflow gets one dispatcher. The first successful Super Initialize seals its extension
+list for that run. Repeating it in a loop keeps the same instances and avoids duplicate events.
+After a failed attach, the next Super Initialize retries. A nested `WorkflowInvoker` gets its
+own dispatcher and failure counts. A dispatcher already installed by `UseSuperExtensions`
+keeps its `captureArguments` choice. Super warns if an extension requests unavailable arguments.
 
 Super attaches through internals of the workflow runtime, which a Robot update can change. If it can't attach, the workflow runs without extensions and Super logs a warning for each attempt, naming the step, the missing runtime member and the runtime versions. To stop the job instead, turn on **Project Settings → Super Extensions → Fail the job if Super can't attach**: Super Initialize then throws a `SuperAttachException`, which a Try Catch can handle.
 

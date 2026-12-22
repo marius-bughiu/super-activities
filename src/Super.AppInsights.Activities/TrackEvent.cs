@@ -6,7 +6,7 @@ namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Sends a custom Application Insights event with the given name and properties, through the App Insights
-/// extension registered by <c>Super Initialize</c>. Reference-type property values are JSON-serialized;
+/// extension attached to this workflow by <c>Super Initialize</c> or its host. Reference-type property values are JSON-serialized;
 /// strings and value types use their string form. Secrets are never sent: a property whose name is sensitive
 /// (password, token, key, ...) is dropped, and credentials, SecureString and similar values are redacted, also
 /// inside other objects (see <see cref="ValueRedaction"/>). No-op when telemetry is dormant or disabled.
@@ -29,11 +29,11 @@ public sealed class TrackEvent : CodeActivity
 
     protected override void Execute(CodeActivityContext context)
     {
-        var extension = SuperExtensions.All.OfType<AppInsightsActivityExtension>().FirstOrDefault();
+        var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
         if (extension is null)
         {
             SuperRuntime.Log(
-                "Track Event: App Insights extension is not registered. Add 'Super Initialize' at the start of your workflow.",
+                "Track Event could not find App Insights for this workflow. Check the project dependency, extension allow-list and Super Initialize.",
                 System.Diagnostics.TraceEventType.Warning);
             return;
         }

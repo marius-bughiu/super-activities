@@ -3,6 +3,7 @@ using System.Activities.Expressions;
 using System.Activities.Statements;
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Super.Activities;
 using UiPath.Robot.Activities.Api;
@@ -13,8 +14,7 @@ namespace Super.Extensions.Tests;
 
 /// <summary>
 /// Super Initialize runs again in REFramework's Init state, in loops and in invoked entry points. A
-/// workflow must still get one dispatcher, so no event is repeated, and discovery must not create (and
-/// leak) extension instances that are already registered.
+/// workflow must keep the original dispatcher and its sealed selection of extensions across repeats.
 /// </summary>
 public sealed class IdempotentAttachTests : IDisposable
 {
@@ -33,7 +33,6 @@ public sealed class IdempotentAttachTests : IDisposable
     public void Dispose()
     {
         LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
-        ExtensionDiscovery.GetTypes = assembly => assembly.GetTypes();
         CollidingDisposableExtension.DisposeException = null;
         SuperExtensions.Clear();
         SuperRuntime.Host = null;
@@ -45,9 +44,8 @@ public sealed class IdempotentAttachTests : IDisposable
 
     private List<string> Verbose => Host.Entries.Where(e => e.Level == TraceEventType.Verbose).Select(e => e.Message).ToList();
 
-    /// <summary>Warnings, minus the one discovery logs for a test double whose constructor throws.</summary>
     private List<string> Warnings => Host.Entries
-        .Where(e => e.Level == TraceEventType.Warning && !e.Message.Contains("failed to create extension"))
+        .Where(e => e.Level == TraceEventType.Warning)
         .Select(e => e.Message)
         .ToList();
 
@@ -124,23 +122,19 @@ public sealed class IdempotentAttachTests : IDisposable
 
         Run(root);
 
-        // 100 iterations with one dispatcher give 100 events, not 1 + 2 + ... + 100.
         Assert.Equal(100, Recorded("Iteration", "Closed"));
-        Assert.Equal(1, CountingExtension.Constructed - constructed);
-
-        // Discovery ran once: it reports the test double whose constructor always throws on every run.
-        Assert.Single(Host.Messages, m => m.Contains("failed to create extension") && m.Contains(nameof(ThrowingConstructorExtension)));
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
+        Assert.Equal(constructed, CountingExtension.Constructed);
         Assert.Single(Verbose, m => m.Contains(Repeat));
+        Assert.Single(Host.Messages, m => m.Contains("extension inventory", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(Warnings);
     }
 
     [Fact]
-    public void UseSuperExtensions_WithSuperInitialize_DeliversEachEventOnce_AndStillDiscovers()
+    public void UseSuperExtensions_WithSuperInitialize_DeliversEachEventOnce()
     {
+        SuperExtensions.Clear();
         var root = new Sequence { Activities = { new SuperInitialize(), new SuperInitialize(), Greeting("Greet") } };
-        int constructed = CountingExtension.Constructed;
-        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [_recording]);
         invoker.Extensions.Add(_host);
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
@@ -148,12 +142,45 @@ public sealed class IdempotentAttachTests : IDisposable
         Assert.Equal(1, Recorded("Greet", "Executing"));
         Assert.Equal(1, Recorded("Greet", "Closed"));
 
-        // Super Initialize still registers the installed extensions for the host's dispatcher, once.
-        Assert.Equal(1, CountingExtension.Constructed - constructed);
+        Assert.Empty(SuperExtensions.All);
         Assert.Single(Verbose, m => m.Contains("UseSuperExtensions"));
         Assert.Single(Verbose, m => m.Contains(Repeat));
         Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
         Assert.Empty(Warnings);
+    }
+
+    [Fact]
+    public void UseSuperExtensions_SnapshotsTheSelectionForEachHost()
+    {
+        var root = new Sequence { Activities = { new SuperInitialize(), Greeting("Greet") } };
+        var original = new RecordingExtension();
+        var replacement = new RecordingExtension();
+        var extensions = new List<IActivityExtension> { original };
+        var first = new WorkflowInvoker(root).UseSuperExtensions(root, extensions);
+        extensions[0] = replacement;
+        var second = new WorkflowInvoker(root).UseSuperExtensions(root, extensions);
+        extensions.Clear();
+
+        first.Invoke(TimeSpan.FromSeconds(30));
+        Assert.Single(original.Events, e => e.State == "Closed");
+        Assert.Empty(replacement.Events);
+        second.Invoke(TimeSpan.FromSeconds(30));
+        Assert.Single(original.Events, e => e.State == "Closed");
+        Assert.Single(replacement.Events, e => e.State == "Closed");
+        Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void Dispatcher_CannotReplaceItsSealedSelection()
+    {
+        var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), captureArguments: false);
+        var registry = ExtensionDiscovery.Discover([]);
+        dispatcher.Initialize(registry);
+
+        Assert.Throws<InvalidOperationException>(() => dispatcher.Initialize(ExtensionRegistry.ForHost([])));
+        Assert.Same(registry, dispatcher.Extensions);
+        Assert.Throws<NotSupportedException>(() => ((IList<IActivityExtension>)dispatcher.Extensions).Clear());
+        Assert.Same(_recording, Assert.Single(dispatcher.Extensions));
     }
 
     [Fact]
@@ -245,45 +272,37 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void HookThatCannotReachTheWorkflow_StillRegistersTheInstalledExtensions()
+    public void HookThatCannotReachTheWorkflow_DoesNotChangeTheHostRegistrations()
     {
-        // Activities such as Track Event use the registered extension directly, without the dispatcher.
         LiveExecutionHook.Resolver = new FaultyResolver(missing: "_host");
 
         Run(new Sequence { Activities = { new SuperInitialize(), Greeting("Greet") } });
 
         Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
         Assert.Equal("ActivityExecutor._host", SuperRuntime.AttachStatus.Member);
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
+        Assert.Same(_recording, Assert.Single(SuperExtensions.All));
         Assert.Empty(_recording.Events);
     }
 
     [Fact]
-    public void ConcurrentDiscovery_CreatesEachTypeOnce()
+    public async Task ConcurrentDiscovery_CreatesOneInstancePerRun()
     {
         const int threads = 8;
+        var package = EmitPackage(typeof(CountingExtension));
         int constructed = CountingExtension.Constructed;
         using var start = new Barrier(threads);
-        var failures = new ConcurrentQueue<Exception>();
-        var workers = Enumerable.Range(0, threads).Select(_ => new Thread(() =>
+        var workers = Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(() =>
         {
-            try
-            {
-                start.SignalAndWait();
-                ExtensionDiscovery.RegisterDiscovered();
-            }
-            catch (Exception ex)
-            {
-                failures.Enqueue(ex);
-            }
-        })).ToList();
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+            var extensions = ExtensionDiscovery.Discover([package, package]);
+            return Assert.Single(extensions.OfType<CountingExtension>());
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
 
-        workers.ForEach(t => t.Start());
-        workers.ForEach(t => t.Join());
+        var instances = await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.Empty(failures);
-        Assert.Equal(1, CountingExtension.Constructed - constructed);
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
+        Assert.Equal(threads, CountingExtension.Constructed - constructed);
+        Assert.Equal(threads, instances.Distinct().Count());
+        Assert.Same(_recording, Assert.Single(SuperExtensions.All));
     }
 
     [Fact]
@@ -315,36 +334,36 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void AttachToCurrentWorkflow_ThenSuperInitialize_StillRegistersTheInstalledExtensions()
+    public void AttachToCurrentWorkflow_ThenSuperInitialize_KeepsTheOriginalDispatcher()
     {
+        SuperExtensions.Register(new CountingExtension());
         int closed = CountingExtension.ClosedEvents;
 
         Run(new Sequence { Activities = { new AttachOnce(), new SuperInitialize(), new Beacon { DisplayName = CountingExtension.Target } } });
 
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
         Assert.Equal(1, CountingExtension.ClosedEvents - closed);
         Assert.Single(Verbose, m => m.Contains(Repeat));
     }
 
     [Fact]
-    public void RepeatedSuperInitialize_RegistersExtensionsWhosePackageLoadedSince()
+    public void RepeatedSuperInitialize_DoesNotActivateAnAssemblyLoadedMidRun()
     {
-        // The package's assembly loads between the two Super Initialize, as when only an invoked workflow uses it.
         var load = new LoadLateExtensionAssembly();
+        int constructed = CountingExtension.Constructed;
 
-        Run(new Sequence { Activities = { new SuperInitialize(), load, new SuperInitialize(), Greeting(LateExtensionBase.Target), Greeting("Greet") } });
+        Run(new Sequence { Activities = { new SuperInitialize(), load, new SuperInitialize(), Greeting("Greet") } });
 
-        var late = Assert.Single(SuperExtensions.All.OfType<LateExtensionBase>(), e => e.GetType() == load.Type);
-        Assert.Equal(new[] { "Executing", "Closed" }, late.States);
-        Assert.Equal(1, Recorded("Greet", "Closed")); // still one dispatcher
+        Assert.NotNull(load.Package);
+        Assert.Equal(constructed, CountingExtension.Constructed);
+        Assert.Equal(1, Recorded("Greet", "Closed"));
     }
 
     [Fact]
     public void UseSuperExtensionsWithoutCapture_WarnsOnce_WhenAnExtensionAsksForArguments()
     {
-        SuperExtensions.Register(new ArgumentHungryExtension("Hungry"));
+        SuperExtensions.Clear();
         var root = new Sequence { Activities = { new SuperInitialize(), new SuperInitialize(), Greeting("Greet") } };
-        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [_recording, new ArgumentHungryExtension("Hungry")]);
         invoker.Extensions.Add(_host);
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
@@ -358,14 +377,15 @@ public sealed class IdempotentAttachTests : IDisposable
     [Fact]
     public void UseSuperExtensionsWithCapture_DoesNotWarn()
     {
-        SuperExtensions.Register(new ArgumentHungryExtension("Hungry"));
+        SuperExtensions.Clear();
         var root = new Sequence { Activities = { new SuperInitialize(), Greeting("Greet") } };
-        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, captureArguments: true);
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [_recording, new ArgumentHungryExtension("Hungry")], captureArguments: true);
         invoker.Extensions.Add(_host);
 
         invoker.Invoke(TimeSpan.FromSeconds(30));
 
         Assert.Empty(Warnings);
+        Assert.Equal(1, Recorded("Greet", "Closed"));
     }
 
     [Fact]
@@ -392,194 +412,91 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void Discovery_DoesNotDisposeAnExtensionThatRegisteredItself()
+    public void Discovery_OnlyReadsDeclarationAttributesAndCachesTheResult()
     {
-        SuperRuntime.Host = _host;
+        var package = new PackageMetadata();
 
-        ExtensionDiscovery.RegisterDiscovered();
+        ExtensionDiscovery.Discover([package]);
+        SuperExtensions.Clear();
+        ExtensionDiscovery.Discover([package]);
 
-        var self = Assert.Single(SuperExtensions.All.OfType<SelfRegisteringExtension>());
-        Assert.False(self.IsDisposed);
-        Assert.DoesNotContain(Warnings, w => w.Contains(nameof(SelfRegisteringExtension)));
+        Assert.Equal(1, package.DeclarationReads);
+        Assert.Equal(0, package.TypeEnumerations);
     }
 
     [Fact]
-    public void Discovery_WaitsForADiscoveryAlreadyRunning()
+    public void Discovery_ContinuesAfterUnreadableMetadataAndRethrowsFatalFailures()
     {
-        // A workflow that starts discovery while another is still scanning waits for it rather than racing it.
         SuperRuntime.Host = _host;
-        var slow = LateExtensionBase.Emit("Slow")[0];
-        using var scanning = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        ExtensionDiscovery.GetTypes = assembly =>
-        {
-            if (assembly == slow.Assembly)
-            {
-                scanning.Set();
-                release.Wait(TimeSpan.FromSeconds(10));
-            }
-            return assembly.GetTypes();
-        };
+        var broken = new PackageMetadata { Failure = new FileNotFoundException("missing dependency") };
+        var valid = EmitPackage(typeof(CountingExtension));
 
-        var first = Task.Run(ExtensionDiscovery.RegisterDiscovered);
-        Assert.True(scanning.Wait(TimeSpan.FromSeconds(10)));
-        var second = Task.Run(ExtensionDiscovery.RegisterDiscovered);
-        bool secondDidNotWait = second.Wait(TimeSpan.FromMilliseconds(250));
-        release.Set();
+        var extensions = ExtensionDiscovery.Discover([broken, valid]);
 
-        Assert.True(Task.WaitAll(new[] { first, second }, TimeSpan.FromSeconds(10)));
-        Assert.False(secondDidNotWait);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == slow);
+        Assert.Single(extensions.OfType<CountingExtension>());
+        var warning = Assert.Single(Warnings);
+        Assert.Contains(broken.GetName().Name!, warning);
+        Assert.Contains("FileNotFoundException", warning);
+        broken.Failure = null;
+        ExtensionDiscovery.Discover([broken]);
+        ExtensionDiscovery.Discover([broken]);
+        Assert.Equal(2, broken.DeclarationReads);
+        Assert.Single(Warnings);
+        var fatal = new PackageMetadata { Failure = new OutOfMemoryException("test: out of memory") };
+        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.Discover([fatal]));
     }
 
-    [Fact]
-    public void Discovery_AfterAFatalFailure_ScansTheAssembliesItHadNotReachedNextTime()
+    private sealed class PackageMetadata : Assembly
     {
-        SuperRuntime.Host = _host;
-        var failing = LateExtensionBase.Emit("Failing")[0];
-        var after = LateExtensionBase.Emit("After")[0]; // loaded later, so reached after the failing one
-        ExtensionDiscovery.GetTypes = assembly => assembly == failing.Assembly
-            ? throw new OutOfMemoryException("test: out of memory")
-            : assembly.GetTypes();
-        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
-        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == after);
+        public int DeclarationReads { get; private set; }
+        public int TypeEnumerations { get; private set; }
+        public Exception? Failure { get; set; }
 
-        // The next call, in the same registry generation, still reaches the assembly after it.
-        ExtensionDiscovery.GetTypes = assembly => assembly.GetTypes();
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
-    }
+        public override AssemblyName GetName(bool copiedName) => new("Super.Extensions.Tests.Metadata");
 
-    [Fact]
-    public void Discovery_DoesNotCreateATypeThatAnotherExtensionRegisteredDuringThePass()
-    {
-        // The first extension's constructor creates the second, which registers itself. Creating the second
-        // again would throw on its duplicate registration and lose whatever it had allocated.
-        SuperRuntime.Host = _host;
-        var types = LateExtensionBase.EmitTypes(("Outer", typeof(CreatesPartnerBase)), ("Inner", typeof(RegistersItselfBase)));
-        var (outer, inner) = (types[0], types[1]);
-        CreatesPartnerBase.Partners[outer] = inner;
-        ExtensionDiscovery.GetTypes = assembly => assembly == outer.Assembly ? new Type?[] { outer, inner } : assembly.GetTypes();
-        try
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit)
         {
-            ExtensionDiscovery.RegisterDiscovered();
-        }
-        finally
-        {
-            CreatesPartnerBase.Partners.TryRemove(outer, out _);
+            if (attributeType == typeof(SuperExtensionAttribute)) DeclarationReads++;
+            if (Failure != null) throw Failure;
+            return Array.Empty<SuperExtensionAttribute>();
         }
 
-        Assert.Equal(1, RegistersItselfBase.Constructed[inner]);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == outer);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == inner);
-        Assert.DoesNotContain(Host.Messages, m => m.Contains($"failed to create extension {inner.FullName}:"));
-    }
-
-    [Fact]
-    public void Discovery_AfterTheRegistryIsCleared_LoadsTypesThatWereMissingADependency()
-    {
-        // A package whose dependency is missing: GetTypes returns only some of its types.
-        SuperRuntime.Host = _host;
-        var types = LateExtensionBase.Emit("Loaded", "NeedsDependency");
-        var (loaded, needsDependency) = (types[0], types[1]);
-        int calls = 0;
-        ExtensionDiscovery.GetTypes = assembly =>
+        public override Type[] GetTypes()
         {
-            if (assembly != loaded.Assembly)
-            {
-                return assembly.GetTypes();
-            }
-            calls++;
-            // Shaped as the runtime throws it: null for each type that failed to load, with its exception.
-            return calls == 1
-                ? throw new ReflectionTypeLoadException(new Type?[] { loaded, null }, new Exception?[] { null, new FileNotFoundException("missing dependency") })
-                : assembly.GetTypes();
-        };
-
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Single(SuperExtensions.All, e => e.GetType() == loaded);
-        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == needsDependency);
-
-        // An extension package, as some of its types that did load are extensions: a warning.
-        string partial = $"could not load all types of {loaded.Assembly.GetName().Name} (System.IO.FileNotFoundException: missing dependency), so extensions among them are not registered.";
-        Assert.Single(Warnings, w => w.Contains(partial));
-
-        // A repeat in the same registry generation doesn't scan the assembly again (a loop stays cheap)...
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Equal(1, calls);
-
-        // ...and once the registry is cleared, its types are loaded again rather than taken from a partial cache.
-        SuperExtensions.Clear();
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Equal(2, calls);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == needsDependency);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == loaded);
-
-        // Now complete, the list is cached: another Clear doesn't load the types a third time.
-        SuperExtensions.Clear();
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Equal(2, calls);
-        Assert.Single(Warnings, w => w.Contains(partial));
+            TypeEnumerations++;
+            return [];
+        }
     }
 
     [Fact]
-    public void Discovery_ContainsAnAssemblyItCannotRead_ButRethrowsAFatalFailure()
+    public void Discovery_RechecksTheAllowListForEachRunBeforeConstructing()
     {
-        SuperRuntime.Host = _host;
-        var unreadable = LateExtensionBase.Emit("Unreadable")[0];
-        var after = LateExtensionBase.Emit("After")[0]; // loaded later, so scanned after the unreadable one
-        ExtensionDiscovery.GetTypes = assembly => assembly == unreadable.Assembly
-            ? throw new NotSupportedException("test: unreadable")
-            : assembly.GetTypes();
+        var package = EmitPackage(typeof(CountingExtension));
+        int constructed = CountingExtension.Constructed;
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "Test.CountingExtension" };
 
-        ExtensionDiscovery.RegisterDiscovered();
+        var first = ExtensionDiscovery.Discover([package], allowed);
+        var second = ExtensionDiscovery.Discover([package], new HashSet<string> { "Test.Other" });
+        var third = ExtensionDiscovery.Discover([]);
+        var fourth = ExtensionDiscovery.Discover([package]);
 
-        // Discovery goes on past it, and says what it skipped: verbosely, as nothing marks it as an extension package.
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
-        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
-        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == unreadable);
-        string skipped = $"could not load all types of {unreadable.Assembly.GetName().Name} (System.NotSupportedException: test: unreadable)";
-        Assert.Single(Verbose, m => m.Contains(skipped));
-        Assert.DoesNotContain(Warnings, w => w.Contains(skipped));
-
-        SuperExtensions.Clear();
-        ExtensionDiscovery.GetTypes = assembly => assembly == unreadable.Assembly
-            ? throw new OutOfMemoryException("test: out of memory")
-            : assembly.GetTypes();
-        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.RegisterDiscovered());
+        var original = Assert.Single(first.OfType<CountingExtension>());
+        Assert.Empty(second.OfType<CountingExtension>());
+        Assert.Empty(third.OfType<CountingExtension>());
+        Assert.NotSame(original, Assert.Single(fourth.OfType<CountingExtension>()));
+        Assert.Equal(2, CountingExtension.Constructed - constructed);
     }
 
     [Fact]
-    public void Discovery_FindsTheParameterlessConstructor_WhenAnOverloadNeedsAMissingAssembly()
+    public void Discovery_RejectsAnInvalidDeclarationAndContinuesWithTheNextOne()
     {
-        // Type.GetConstructor reads every constructor's signature, so one overload taking a type from a missing
-        // assembly made discovery throw: Super Initialize failed and the assemblies after it were skipped.
         SuperRuntime.Host = _host;
-        var types = LateExtensionBase.Emit("WithOverload", "Uninspectable");
-        var (withOverload, uninspectable) = (types[0], types[1]);
-        var after = LateExtensionBase.Emit("After")[0];
-        int calls = 0;
-        ExtensionDiscovery.GetTypes = assembly =>
-        {
-            if (assembly != withOverload.Assembly)
-            {
-                return assembly.GetTypes();
-            }
-            calls++;
-            return new Type?[] { new NeedsMissingAssembly(withOverload, overloadOnly: true), new NeedsMissingAssembly(uninspectable, overloadOnly: false) };
-        };
+        var package = EmitPackage(typeof(object), typeof(CountingExtension));
+        var extensions = ExtensionDiscovery.Discover([package]);
 
-        ExtensionDiscovery.RegisterDiscovered();
-
-        Assert.Single(SuperExtensions.All, e => e.GetType() == withOverload);
-        Assert.DoesNotContain(SuperExtensions.All, e => e.GetType() == uninspectable);
-        Assert.Single(SuperExtensions.All, e => e.GetType() == after);
-        Assert.Single(Warnings, w => w.Contains($"could not load all types of {withOverload.Assembly.GetName().Name} (System.IO.FileNotFoundException:"));
-
-        // The type that couldn't be inspected is looked at again once the registry is cleared.
-        SuperExtensions.Clear();
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Equal(2, calls);
+        Assert.Contains("Invalid extension declaration for Test.Object", Assert.Single(Warnings));
+        Assert.Single(extensions.OfType<CountingExtension>());
+        Assert.Same(_recording, Assert.Single(extensions.OfType<RecordingExtension>()));
     }
 
     [Fact]
@@ -647,16 +564,16 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void Discovery_AfterTheRegistryIsCleared_RegistersAgain()
+    public void Discovery_PreservesTheSelectionWhenHostRegistrationsChange()
     {
-        int constructed = CountingExtension.Constructed;
-
-        ExtensionDiscovery.RegisterDiscovered();
+        var first = ExtensionDiscovery.Discover([]);
         SuperExtensions.Clear();
-        ExtensionDiscovery.RegisterDiscovered();
+        var replacement = new CountingExtension();
+        SuperExtensions.Register(replacement);
+        var second = ExtensionDiscovery.Discover([]);
 
-        Assert.Equal(2, CountingExtension.Constructed - constructed);
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
+        Assert.Same(_recording, Assert.Single(first));
+        Assert.Same(replacement, Assert.Single(second));
     }
 
     [Fact]
@@ -694,35 +611,55 @@ public sealed class IdempotentAttachTests : IDisposable
     }
 
     [Fact]
-    public void Discovery_DoesNotCreateATypeThatIsAlreadyRegistered()
+    public void Discovery_KeepsTheAlreadyRegisteredInstanceOfADeclaredType()
     {
-        SuperExtensions.Register(new CountingExtension());
+        var package = EmitPackage(typeof(CountingExtension));
+        var installed = Assert.Single(ExtensionDiscovery.Discover([package]).OfType<CountingExtension>());
+        SuperExtensions.Register(installed);
         int constructed = CountingExtension.Constructed;
 
-        ExtensionDiscovery.RegisterDiscovered();
-        ExtensionDiscovery.RegisterDiscovered();
+        var extensions = ExtensionDiscovery.Discover([package]);
 
         Assert.Equal(constructed, CountingExtension.Constructed);
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>());
-        Assert.Single(SuperExtensions.All.OfType<RecordingExtension>());
+        Assert.Same(installed, Assert.Single(extensions.OfType<CountingExtension>()));
+        Assert.Same(_recording, Assert.Single(extensions.OfType<RecordingExtension>()));
     }
 
     [Fact]
-    public void Discovery_DisposesAnExtensionItCannotRegister()
+    public void Discovery_DisposesTheDuplicateAndNamesBothPackagesAndTheWinnerOnce()
     {
         SuperRuntime.Host = _host;
-        SuperExtensions.Register(new ThrowingExtension("Colliding", FailAt.None));
+        var first = EmitPackage(typeof(CollidingDisposableExtension));
+        var second = EmitPackage(typeof(CollidingDisposableExtension));
         int disposed = CollidingDisposableExtension.Disposed;
 
-        ExtensionDiscovery.RegisterDiscovered();
+        var extensions = ExtensionDiscovery.Discover([first, second]);
 
         Assert.Equal(1, CollidingDisposableExtension.Disposed - disposed);
-        Assert.Empty(SuperExtensions.All.OfType<CollidingDisposableExtension>());
-
-        // A real conflict: the losing extension never runs, so say which one won.
+        Assert.Same(first, Assert.Single(extensions.OfType<CollidingDisposableExtension>()).GetType().Assembly);
         var warning = Assert.Single(Warnings);
-        Assert.Contains($"skipped extension {typeof(CollidingDisposableExtension).FullName} (Super.Extensions.Tests)", warning);
-        Assert.Contains($"'Colliding' is already used by {typeof(ThrowingExtension).FullName} (Super.Extensions.Tests), which stays registered", warning);
+        Assert.Contains("Colliding", warning);
+        Assert.Contains(second.GetName().Name!, warning);
+        Assert.Contains($"({first.GetName().Name}), which stays registered", warning);
+
+        extensions.ReleaseOwned();
+        extensions.ReleaseOwned();
+        Assert.Equal(2, CollidingDisposableExtension.Disposed - disposed);
+    }
+
+    [Fact]
+    public void Discovery_NeverDisposesHostOwnedExtensions()
+    {
+        var hostInstance = new CollidingDisposableExtension();
+        var package = EmitPackage(typeof(CollidingDisposableExtension));
+        int disposed = CollidingDisposableExtension.Disposed;
+
+        var extensions = ExtensionDiscovery.Discover([package], supplied: [hostInstance]);
+        Assert.Same(hostInstance, Assert.Single(extensions));
+        Assert.Equal(1, CollidingDisposableExtension.Disposed - disposed);
+
+        extensions.ReleaseOwned();
+        Assert.Equal(1, CollidingDisposableExtension.Disposed - disposed);
     }
 
     [Fact]
@@ -730,22 +667,51 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         SuperRuntime.Host = _host;
         SuperExtensions.Register(new ThrowingExtension("Colliding", FailAt.None));
+        var package = EmitPackage(typeof(CollidingDisposableExtension), typeof(CountingExtension));
 
         CollidingDisposableExtension.DisposeException = () => new InvalidOperationException("dispose failure");
-        ExtensionDiscovery.RegisterDiscovered();
-        Assert.Single(Warnings, w => w.Contains("failed to dispose extension") && w.Contains("InvalidOperationException: dispose failure"));
+        var extensions = ExtensionDiscovery.Discover([package]);
+        var warning = Assert.Single(Warnings, w => w.Contains("failed to dispose extension"));
+        Assert.Contains("InvalidOperationException", warning);
+        Assert.DoesNotContain("dispose failure", warning);
         Assert.Single(Warnings, w => w.Contains("skipped extension"));
-        Assert.Single(SuperExtensions.All.OfType<CountingExtension>()); // the rest of discovery went on
+        Assert.Single(extensions.OfType<CountingExtension>());
 
-        SuperExtensions.Clear();
-        SuperExtensions.Register(new ThrowingExtension("Colliding", FailAt.None));
         CollidingDisposableExtension.DisposeException = () => new OutOfMemoryException("test: out of memory");
-        Assert.Throws<OutOfMemoryException>(ExtensionDiscovery.RegisterDiscovered);
+        Assert.Throws<OutOfMemoryException>(() => ExtensionDiscovery.Discover([package]));
+    }
+
+    /// <summary>Stand in for a package with one assembly-level declaration per concrete extension.</summary>
+    internal static Assembly EmitPackage(params Type[] bases)
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("Super.Extensions.Tests.Package" + Guid.NewGuid().ToString("N")),
+            AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Package");
+        var constructor = typeof(SuperExtensionAttribute).GetConstructor([typeof(Type)])!;
+        Assembly package = assembly;
+        foreach (var baseType in bases)
+        {
+            var builder = module.DefineType("Test." + baseType.Name, TypeAttributes.Public | TypeAttributes.Sealed, baseType);
+            builder.DefineDefaultConstructor(MethodAttributes.Public);
+            var extension = builder.CreateType()!;
+            package = extension.Assembly; // RuntimeAssembly, distinct from its builder.
+
+            // Emit the same local type name as compiled C#. CustomAttributeBuilder qualifies the
+            // name and forces the runtime to resolve a dynamic assembly that has no file on disk.
+            using var blob = new MemoryStream();
+            using var writer = new BinaryWriter(blob);
+            writer.Write((ushort)1); // custom attribute prolog
+            writer.Write(extension.FullName!);
+            writer.Write((ushort)0); // no named arguments
+            assembly.SetCustomAttribute(constructor, blob.ToArray());
+        }
+        return package;
     }
 }
 
-/// <summary>Discoverable extension that counts its instances, and its Closed events on <see cref="Target"/>.</summary>
-public sealed class CountingExtension : IActivityExtension
+/// <summary>Counts instances and Closed events for <see cref="Target"/>.</summary>
+public class CountingExtension : IActivityExtension
 {
     public const string Target = "Counted";
     private static int _constructed;
@@ -772,8 +738,8 @@ public sealed class CountingExtension : IActivityExtension
     public void OnAfterExecute(ExtensionExecutionContext context) => Interlocked.Increment(ref _closedEvents);
 }
 
-/// <summary>Discoverable, disposable extension named "Colliding"; applies to nothing.</summary>
-public sealed class CollidingDisposableExtension : IActivityExtension, IDisposable
+/// <summary>Disposable extension named "Colliding" that applies to nothing.</summary>
+public class CollidingDisposableExtension : IActivityExtension, IDisposable
 {
     private static int _disposed;
 
@@ -807,10 +773,7 @@ public sealed class CollidingDisposableExtension : IActivityExtension, IDisposab
     }
 }
 
-/// <summary>
-/// Records Closed and Executing events of <see cref="Beacon"/> activities from any thread. It has no
-/// parameterless constructor, so discovery never picks it up.
-/// </summary>
+/// <summary>Records Closed and Executing events of <see cref="Beacon"/> activities from any thread.</summary>
 public sealed class ConcurrentRecordingExtension : IActivityExtension
 {
     public ConcurrentRecordingExtension(string name) => Name = name;
@@ -840,31 +803,7 @@ public sealed class Beacon : CodeActivity
     protected override void Execute(CodeActivityContext context) { }
 }
 
-/// <summary>Discoverable extension whose constructor registers it, as some packages do.</summary>
-public sealed class SelfRegisteringExtension : IActivityExtension, IDisposable
-{
-    public SelfRegisteringExtension() => SuperExtensions.Register(this);
-
-    public bool IsDisposed { get; private set; }
-
-    public string Name => "SelfRegistering";
-
-    public Type DeclaringType => typeof(SelfRegisteringExtension);
-
-    public string XmlNamespace => "clr-namespace:Super.Extensions.Tests;assembly=Super.Extensions.Tests";
-
-    public IReadOnlyList<ExtensionPropertyDefinition> Properties => Array.Empty<ExtensionPropertyDefinition>();
-
-    public bool AppliesTo(Activity activity) => false;
-
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
-
-    public void OnAfterExecute(ExtensionExecutionContext context) { }
-
-    public void Dispose() => IsDisposed = true;
-}
-
-/// <summary>Asks for argument values; applies to nothing. No parameterless constructor, so never discovered.</summary>
+/// <summary>Asks for argument values and applies to nothing.</summary>
 public sealed class ArgumentHungryExtension : IActivityExtension
 {
     public ArgumentHungryExtension(string name) => Name = name;
@@ -886,141 +825,13 @@ public sealed class ArgumentHungryExtension : IActivityExtension
     public void OnAfterExecute(ExtensionExecutionContext context) { }
 }
 
-/// <summary>
-/// Base for an extension type emitted at run time into a new assembly, standing in for a package whose
-/// assembly loads in the middle of a run. Abstract, so discovery never creates it directly.
-/// </summary>
-public abstract class LateExtensionBase : IActivityExtension
-{
-    public const string Target = "Late target";
-
-    /// <summary>Emits a new assembly with one concrete extension type per name.</summary>
-    public static Type[] Emit(params string[] typeNames)
-        => EmitTypes(typeNames.Select(name => (name, typeof(LateExtensionBase))).ToArray());
-
-    /// <summary>Emits a new assembly with one concrete type per name, each deriving from its given base.</summary>
-    public static Type[] EmitTypes(params (string Name, Type Base)[] types)
-    {
-        var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
-            new AssemblyName("Super.Extensions.Tests.Late" + Guid.NewGuid().ToString("N")),
-            System.Reflection.Emit.AssemblyBuilderAccess.Run);
-        var module = assembly.DefineDynamicModule("Late");
-        return types.Select(t =>
-        {
-            var type = module.DefineType(t.Name, TypeAttributes.Public | TypeAttributes.Sealed, t.Base);
-            type.DefineDefaultConstructor(MethodAttributes.Public);
-            return type.CreateType()!;
-        }).ToArray();
-    }
-
-    public List<string> States { get; } = new();
-
-    /// <summary>Unique per emitted type, so emitted types never collide with each other.</summary>
-    public string Name => $"Late {GetType().Assembly.GetName().Name}.{GetType().Name}";
-
-    public Type DeclaringType => GetType();
-
-    public string XmlNamespace => "clr-namespace:Super.Extensions.Tests;assembly=Super.Extensions.Tests";
-
-    public IReadOnlyList<ExtensionPropertyDefinition> Properties => Array.Empty<ExtensionPropertyDefinition>();
-
-    public bool AppliesTo(Activity activity) => activity.DisplayName == Target;
-
-    public void OnBeforeExecute(ExtensionExecutionContext context) => States.Add(context.State);
-
-    public void OnAfterExecute(ExtensionExecutionContext context) => States.Add(context.State);
-}
-
-/// <summary>Base for an emitted extension whose constructor creates its partner extension, if it has one.</summary>
-public abstract class CreatesPartnerBase : LateExtensionBase
-{
-    public static readonly ConcurrentDictionary<Type, Type> Partners = new();
-
-    protected CreatesPartnerBase()
-    {
-        if (Partners.TryGetValue(GetType(), out var partner))
-        {
-            Activator.CreateInstance(partner);
-        }
-    }
-}
-
-/// <summary>Base for an emitted extension whose constructor registers it; counts instances per type.</summary>
-public abstract class RegistersItselfBase : LateExtensionBase
-{
-    public static readonly ConcurrentDictionary<Type, int> Constructed = new();
-
-    protected RegistersItselfBase()
-    {
-        Constructed.AddOrUpdate(GetType(), 1, (_, count) => count + 1);
-        SuperExtensions.Register(this);
-    }
-}
-
-/// <summary>
-/// Stands in for a loaded extension type whose constructors take a type from an assembly that can't be loaded:
-/// reading such a constructor's signature throws, as it does at run time. With <c>overloadOnly</c>, only a
-/// second overload does, and the parameterless constructor is fine.
-/// </summary>
-public sealed class NeedsMissingAssembly : TypeDelegator
-{
-    private readonly bool _overloadOnly;
-
-    public NeedsMissingAssembly(Type type, bool overloadOnly)
-        : base(type) => _overloadOnly = overloadOnly;
-
-    public override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr)
-        => _overloadOnly
-            ? base.GetConstructors(bindingAttr).Prepend(new OverloadTakingAMissingType(this)).ToArray()
-            : throw MissingAssemblyError();
-
-    // Type.GetConstructor(Type[]) reads every constructor's signature, so it fails either way.
-    protected override ConstructorInfo? GetConstructorImpl(BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[] types, ParameterModifier[]? modifiers)
-        => throw MissingAssemblyError();
-
-    private static FileNotFoundException MissingAssemblyError()
-        => new("Could not load file or assembly 'Missing.Dependency, Version=1.0.0.0'. The system cannot find the file specified.", "Missing.Dependency");
-
-    private sealed class OverloadTakingAMissingType : ConstructorInfo
-    {
-        private readonly Type _declaringType;
-
-        public OverloadTakingAMissingType(Type declaringType) => _declaringType = declaringType;
-
-        public override MethodAttributes Attributes => MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
-
-        public override RuntimeMethodHandle MethodHandle => throw new NotSupportedException();
-
-        public override Type DeclaringType => _declaringType;
-
-        public override string Name => ConstructorName;
-
-        public override Type ReflectedType => _declaringType;
-
-        public override object[] GetCustomAttributes(bool inherit) => Array.Empty<object>();
-
-        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => Array.Empty<object>();
-
-        public override bool IsDefined(Type attributeType, bool inherit) => false;
-
-        public override MethodImplAttributes GetMethodImplementationFlags() => MethodImplAttributes.IL;
-
-        public override ParameterInfo[] GetParameters() => throw MissingAssemblyError();
-
-        public override object Invoke(BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
-            => throw new NotSupportedException();
-
-        public override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, System.Globalization.CultureInfo? culture)
-            => throw new NotSupportedException();
-    }
-}
-
-/// <summary>Emits a new assembly with a concrete <see cref="LateExtensionBase"/>, as a package loading mid-run would.</summary>
+/// <summary>Loads a package that declares an extension between two calls to Super Initialize.</summary>
 public sealed class LoadLateExtensionAssembly : CodeActivity
 {
-    public Type? Type { get; private set; }
+    public Assembly? Package { get; private set; }
 
-    protected override void Execute(CodeActivityContext context) => Type = LateExtensionBase.Emit("LateExtension")[0];
+    protected override void Execute(CodeActivityContext context)
+        => Package = IdempotentAttachTests.EmitPackage(typeof(CountingExtension));
 }
 
 /// <summary>Runs a workflow as its own CoreWF instance, passing this run's Robot runtime on.</summary>

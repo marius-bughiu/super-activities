@@ -12,10 +12,33 @@ namespace Super.Extensions;
 public static class SuperRuntime
 {
     /// <summary>UiPath Project Settings reader (host-provided), or null when self-hosted.</summary>
-    public static IActivitiesSettingsReader? ProjectSettings { get; set; }
+    public static IActivitiesSettingsReader? ProjectSettings
+    {
+        get => _activation is { } current ? current.Settings : _settings;
+        internal set => _settings = value;
+    }
 
     /// <summary>The Robot executor runtime (host-provided), used for diagnostics logging.</summary>
-    public static IExecutorRuntime? Host { get; set; }
+    public static IExecutorRuntime? Host
+    {
+        get => _activation is { } current ? current.Host : _host;
+        internal set => _host = value;
+    }
+
+    private static IActivitiesSettingsReader? _settings;
+    private static IExecutorRuntime? _host;
+
+    // Parameterless constructors read the activating job's settings, even if another job
+    // starts in parallel. Do not flow the Robot host to a plugin's background tasks.
+    [ThreadStatic] private static (IExecutorRuntime? Host, IActivitiesSettingsReader? Settings)? _activation;
+
+    internal static T DuringActivation<T>(IExecutorRuntime? host, IActivitiesSettingsReader? settings, Func<T> activate)
+    {
+        var previous = _activation;
+        _activation = (host, settings);
+        try { return activate(); }
+        finally { _activation = previous; }
+    }
 
     /// <summary>
     /// Outcome of the last Super Initialize in this process: Attached, or Failed with the step, member and

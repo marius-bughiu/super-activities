@@ -5,12 +5,11 @@ namespace Super.Extensions;
 
 /// <summary>
 /// Place this as the first activity in your process's Main. At runtime it captures the project settings,
-/// auto-registers all installed extensions, and attaches the dispatcher to the live executor — so every
+/// registers declared project extensions, and attaches the dispatcher to the live executor — so every
 /// subsequent activity is reported to those extensions, even under the UiPath Robot (which never calls
 /// our wire-up). One activity in Main covers the whole run, including non-isolated invoked workflows.
 /// A workflow instance gets one dispatcher: once Super Initialize has attached, running it again in the
-/// same instance (REFramework's Init state, a loop) attaches no second one, so no event is repeated; it only
-/// registers extensions whose package loaded since. After a failed attach, the next one tries again. A
+/// same instance (REFramework's Init state, a loop) attaches no second one, and keeps the original registry. After a failed attach, the next one tries again. A
 /// workflow that runs as its own instance (a nested WorkflowInvoker, for example) gets its own dispatcher.
 /// </summary>
 [DisplayName(DefaultDisplayName)]

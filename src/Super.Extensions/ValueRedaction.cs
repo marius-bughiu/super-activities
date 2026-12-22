@@ -155,7 +155,7 @@ public sealed class ValueRedaction
 
     /// <summary>
     /// The rules of the run an activity belongs to: under a Robot, from that run's project settings (none means
-    /// the defaults, never another run's); self-hosted, from <see cref="SuperRuntime.ProjectSettings"/>. Use it in
+    /// the defaults, never another run's); self-hosted, from the host dispatcher. Use it in
     /// an activity that sends values, as Track Event does.
     /// </summary>
     public static ValueRedaction ForRun(ActivityContext context)
@@ -163,7 +163,9 @@ public sealed class ValueRedaction
         IActivitiesSettingsReader? settings;
         try
         {
-            settings = context.GetExtension<IExecutorRuntime>() is { } runtime ? runtime.Settings : SuperRuntime.ProjectSettings;
+            if (context.GetExtension<IExecutorRuntime>() is not { } runtime)
+                return context.GetExtension<ExtensionDispatchTrackingParticipant>()?.Policy.Redaction ?? Default;
+            settings = runtime.Settings;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
