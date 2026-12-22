@@ -115,6 +115,24 @@ public sealed class SinkDiagnosticsTests
     }
 
     [Fact]
+    public void ManyClosedDestinationsShareTheRunWarningLimitButRetainTheirOwnDropCounts()
+    {
+        var host = JobRuntime.Create(ExecutorFeatureKeys.LogMessage);
+        var run = new RunConfiguration(runtime: host.Executor);
+        using var scope = new RuntimeScope(host.Executor, run);
+        for (int i = 0; i < 8; i++)
+        {
+            var pipeline = new SinkPipeline(new Destination(), new() { DiagnosticName = $"Test{i}" });
+            pipeline.Dispose();
+            pipeline.AdmitDeferred(new("late"));
+        }
+        Assert.Equal(3, host.Messages.Count(message => message.Contains("SUPER-D008")));
+        var sinks = run.Health.Sinks.Snapshot();
+        Assert.Equal(8, sinks.Count);
+        Assert.All(sinks, sink => Assert.Equal(1, sink.Dropped));
+    }
+
+    [Fact]
     public void DeferredDropsWarnOnceForEachRunSharingTheSink()
     {
         var pipeline = new SinkPipeline(new Destination());

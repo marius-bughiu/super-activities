@@ -11,6 +11,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     private List<(object Record, DateTime Time)>? _early;
     private int _dropped;
     private bool _bound;
+    private RunConfiguration? _failedBinding;
 
     internal ExtensionDispatchTrackingParticipant()
     {
@@ -65,8 +66,17 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         if (snapshot != null) _early.Add((snapshot, record.EventTime));
     }
 
+    internal void SuspendAfterFailure(RunConfiguration? binding)
+    {
+        // A failed binding never becomes the dispatcher's capture policy. Keep
+        // its Robot and failure state for the summary until a retry succeeds.
+        _failedBinding = binding;
+        Suspend();
+    }
+
     internal void BindProvider(bool captureArguments)
     {
+        _failedBinding = null;
         if (Ready) return;
         _bound = true;
         if (_dropped > 0)
@@ -95,8 +105,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         try { Extensions.ReleaseOwned(); }
         finally
         {
-            Configuration?.Health.Finish(Configuration, fromDispatcher: true);
-            ValueRedaction.Report(Configuration);
+            var binding = _failedBinding ?? Configuration;
+            binding?.Health.Finish(binding, fromDispatcher: true);
+            ValueRedaction.Report(binding);
         }
     }
 }

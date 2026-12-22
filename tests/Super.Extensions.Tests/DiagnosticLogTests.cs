@@ -62,6 +62,43 @@ public sealed class DiagnosticLogTests
         Assert.Equal(new object[] { Code, Code, level.ToString() }, item.Payload);
     }
 
+    [Fact]
+    public void RobotFreeWorkersShareTheWarningLimitOfTheirOriginalRun()
+    {
+        const string failure = "SUPER-D009";
+        using var listener = new Listener();
+        var settings = new RunConfiguration();
+        Action<string, TraceEventType> first, second;
+        using (new RuntimeScope(null, settings))
+        {
+            first = RuntimeScope.CaptureLogger(failure);
+            second = RuntimeScope.CaptureLogger(failure);
+            RunHealth.Warn(failure, Private);
+        }
+
+        using var other = new RuntimeScope(null, new RunConfiguration());
+        for (int i = 0; i < 100; i++)
+            (i % 2 == 0 ? first : second)(Private, TraceEventType.Warning);
+        Assert.Equal(3, listener.Events.Count);
+        RunHealth.Warn(failure, Private);
+        Assert.Equal(4, listener.Events.Count);
+        Assert.All(listener.Events, item =>
+            Assert.Equal(new object[] { failure, failure, "Warning" }, item.Payload));
+        GC.KeepAlive(settings);
+    }
+
+    [Fact]
+    public void WarningsOutsideARunAreLimitedPerLogger()
+    {
+        using var listener = new Listener();
+        using var scope = new RuntimeScope(null);
+        var first = RuntimeScope.CaptureLogger(Code);
+        for (int i = 0; i < 100; i++) first(Private, TraceEventType.Warning);
+        Assert.Equal(3, listener.Events.Count);
+        RuntimeScope.CaptureLogger(Code)(Private, TraceEventType.Warning);
+        Assert.Equal(4, listener.Events.Count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

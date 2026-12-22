@@ -42,6 +42,7 @@ public static partial class SuperExtensions
             return;
         }
         var (_, record) = AttachCore(context, captureArguments, configuration);
+        configuration.Health.Observe(record.Dispatcher);
         record.Dispatcher.ApplyConfiguration(configuration, policy, threshold);
         record.Dispatcher.BindProvider(captureArguments);
     }

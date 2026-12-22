@@ -87,15 +87,16 @@ internal sealed class RunHealth
     }
 
     internal void Start(SuperAttachStatus attach, IExecutorRuntime? runtime, RunConfiguration? settings,
-        bool reload = false, string? failure = null, bool configurationError = false)
+        bool reload = false, string? failure = null, bool configurationError = false, bool initialization = true)
     {
         // The existing status API has a detailed Reason. Keep exception text out of
         // typed snapshots and EventSource, including on an unsuccessful first attempt.
         var prior = _attach;
-        _attach = attach with { Reason = null };
+        if (initialization) _attach = attach with { Reason = null };
         if (attach.State == SuperAttachState.Attached && prior?.State != SuperAttachState.Attached &&
             Dispatcher is { } dispatcher)
         {
+            using var scope = new RuntimeScope(runtime, settings);
             foreach (var extension in dispatcher.Extensions.OfType<ISinkExtension>())
             {
                 try
@@ -103,10 +104,9 @@ internal sealed class RunHealth
                     if (extension.SinkName is { } name && SinkOptions.ValidName(name))
                         Sinks.Register(name);
                 }
-                catch (Exception)
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
                 {
-                    DiagnosticLog.Write(runtime, "SUPER-D014", "Could not read the public sink name.",
-                        TraceEventType.Warning);
+                    Warn("SUPER-D014", "Could not read the public sink name.");
                 }
             }
         }
@@ -130,9 +130,11 @@ internal sealed class RunHealth
             _ => attach.Path == SuperAttachPath.Reflection ? "SUPER-D002" : "SUPER-D001"
         };
         var binding = reload ? "reload" : "initial";
+        string policy = status.RedactionPolicyId ?? "none";
+        if (policy != RedactionSettings.Default.Id) policy = settings?.Scrub(policy) ?? policy;
         var fields = $"path={attach.Path?.ToString() ?? "unknown"} binding={binding} status={attach.State} " +
-            $"sinks={Names(status.Sinks.Select(s => s.Name))} " +
-            $"sources={Names(status.ConfigurationSources)} redactionId={status.RedactionPolicyId ?? "none"}";
+            $"sinks={Names(status.Sinks.Select(s => settings?.Scrub(s.Name) ?? s.Name))} " +
+            $"sources={Names(status.ConfigurationSources)} redactionId={policy}";
         if (attach.State == SuperAttachState.Attached)
         {
             string inventory = Dispatcher?.Extensions is { Count: > 0 } registry
@@ -143,14 +145,16 @@ internal sealed class RunHealth
         {
             SuperAttachState.Attached => $"Super attached on {status.RuntimeFingerprint}.",
             SuperAttachState.Disabled => $"Super disabled by SUPER_DISABLED ({settings?.DisabledBy}). Tracking skipped. {status.RuntimeFingerprint}.",
-            _ => failure
+            _ => failure == null ? $"Super startup failed on {status.RuntimeFingerprint}."
+                : settings?.Scrub(failure) is { } safe && safe != failure
+                    ? $"Super startup failed on {status.RuntimeFingerprint}. {safe}" : failure
         };
         // Process-wide listeners receive only public runtime data, enum names and counts.
         string fallback = $"Super startup {status.RuntimeFingerprint}. status={attach.State} path={attach.Path} " +
             $"binding={binding} extensions={status.Extensions.Count} sinks={status.Sinks.Count} " +
             $"sources={Names(status.ConfigurationSources)}";
         var line = $"{message} {fields}";
-        DiagnosticLog.Write(runtime, code, settings?.Scrub(line) ?? line,
+        DiagnosticLog.WriteHealth(runtime, code, line,
             failure != null ? TraceEventType.Warning : TraceEventType.Information, fallback);
         if (DiagnosticLog.VerboseEnabled && attach.State != SuperAttachState.Disabled)
             DiagnosticLog.Write(runtime, "SUPER-D017", $"Super diagnostics enabled. binding={binding} " +
@@ -168,14 +172,14 @@ internal sealed class RunHealth
         string counts = $"selected={volume.Selected} filtered={volume.Filtered} sampledOut={volume.SampledOut} " +
             $"limited={volume.Limited} overflowDropped={volume.OverflowDropped} discarded={volume.Discarded} " +
             $"extensionErrors={status.ExtensionErrors} dispatcherErrors={status.DispatcherErrors} unmapped={status.UnmappedActivities}";
-        var sinks = Names(status.Sinks.Select(s => $"{s.Name}(accepted={s.Accepted} exported={s.Exported} " +
+        var sinks = Names(status.Sinks.Select(s => $"{settings?.Scrub(s.Name) ?? s.Name}(accepted={s.Accepted} exported={s.Exported} " +
             $"dropped={s.Dropped} failed={s.Failed} pending={s.Pending})"));
         long errors = status.Sinks.Sum(s => s.Failed);
         long drops = status.Sinks.Sum(s => s.Dropped);
         string code = errors > 0 ? "SUPER-D009" : drops > 0 ? "SUPER-D008" : "SUPER-D016";
         string text = $"Super run summary status={_attach.State} sinks={sinks} disabled={Names(status.DisabledExtensions)} " +
             $"configurationFailed={status.ConfigurationFailed} {counts}";
-        DiagnosticLog.Write(settings?.Runtime, code, settings?.Scrub(text) ?? text,
+        DiagnosticLog.WriteHealth(settings?.Runtime, code, text,
             errors > 0 ? TraceEventType.Warning : TraceEventType.Information,
             $"Super run summary status={_attach.State} sinks={status.Sinks.Count} failed={errors} dropped={drops} " +
             $"disabled={status.DisabledExtensions.Count} {counts}");

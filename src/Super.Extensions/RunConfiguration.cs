@@ -122,11 +122,6 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return _machine.Value.TryGetValue(name, out value) ? new(value, ConfigurationSource.Machine) : null;
     }
 
-    internal void AnnounceDisabled(IExecutorRuntime? runtime)
-    {
-        Health.Start(new(SuperAttachState.Disabled, "resolve configuration", Reason: "SUPER_DISABLED"), runtime, this);
-    }
-
     internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
     internal bool HasExclusions => _disabledTypes.Count > 0;
     internal void EnsureValid()

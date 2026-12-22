@@ -55,8 +55,20 @@ public static partial class SuperExtensions
     public static SuperStatus StatusForRun(ActivityContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var state = context.GetExtension<ExtensionDispatchTrackingParticipant>()?.HostConfiguration
+        var dispatcher = context.GetExtension<ExtensionDispatchTrackingParticipant>();
+        var state = dispatcher?.HostConfiguration
             ?? context.GetExtension<RunConfigurationState>();
+        if (state == null)
+        {
+            // Read only. StateFor would create a binding and AttachKey can stop
+            // an unconfirmed provider. Neither is appropriate for a status query.
+            try
+            {
+                if (dispatcher == null || !FallbackStates.TryGetValue(dispatcher, out state))
+                    FallbackStates.TryGetValue(LiveExecutionHook.GetHost(context), out state);
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        }
         return state?.Health.Snapshot(state.Current) ?? new();
     }
 

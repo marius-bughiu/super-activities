@@ -102,7 +102,7 @@ public sealed class SinkPipeline : IDisposable
         var counters = CurrentCounters();
         if (AdmitPrepared(new Submission(item, counters))) return;
         if (counters?.FirstDeferredDrop() ?? Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
-            DiagnosticLog.Write(RuntimeScope.Host, "SUPER-D008",
+            RunHealth.Warn("SUPER-D008",
                 "Selected activity telemetry could not enter a full or closed sink queue.", TraceEventType.Warning);
     }
 

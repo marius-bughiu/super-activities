@@ -96,8 +96,8 @@ internal static class SuperAttacher
             if (resolver.Disabled)
             {
                 (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Stop();
-                resolver.AnnounceDisabled(runtime);
-                var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED");
+                var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED") { Path = path };
+                resolver.Health.Start(disabled, runtime, resolver, reload: resumed != null);
                 AttachStatusStore.Set(id, disabled);
                 return (disabled, null, false);
             }
@@ -190,7 +190,7 @@ internal static class SuperAttacher
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             if (ex is ConfigurationFailure)
-                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Suspend();
+                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.SuspendAfterFailure(state?.Current);
             error = ex;
             var attach = ex as SuperAttachException;
             status = new SuperAttachStatus(

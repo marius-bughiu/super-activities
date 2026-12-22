@@ -86,7 +86,8 @@ this process-wide channel. Use the diagnostic code for alert matching.
 
 Keep published numbers assigned to their original meaning. Use the text for details.
 The shared warning limiter allows three reports per code per activation. Some sources
-report once. Circuit breakers use their configured threshold and a separate trip notice.
+report once. A sender created outside a run limits its own captured logger to three
+coded reports. Circuit breakers use their configured threshold and a separate trip notice.
 Counters continue after warnings stop.
 
 | Code | Meaning | Action |

@@ -25,7 +25,17 @@ internal static class DiagnosticLog
     // The fallback is an independently prepared, non-sensitive description. Never substitute
     // the Robot message here. EventSource listeners can observe diagnostics from other jobs.
     internal static void Write(IExecutorRuntime? runtime, string code, string message, TraceEventType level,
-        string? fallback = null)
+        string? fallback = null) =>
+        WriteCore(runtime, code, message, level, fallback, scrub: true);
+
+    // For composed startup and summary records only. Scrub free text and configured
+    // labels before composition. A numeric asset can match any version or counter.
+    internal static void WriteHealth(IExecutorRuntime? runtime, string code, string message, TraceEventType level,
+        string fallback) =>
+        WriteCore(runtime, code, message, level, fallback, scrub: false);
+
+    private static void WriteCore(IExecutorRuntime? runtime, string code, string message, TraceEventType level,
+        string? fallback, bool scrub)
     {
         // Both the Robot and in-process listeners can call Super again on the same thread.
         if (_writing) return;
@@ -33,7 +43,7 @@ internal static class DiagnosticLog
         try
         {
             bool coded = IsCode(code);
-            var settings = ReferenceEquals(runtime, RuntimeScope.Host) ? RuntimeScope.Settings as RunConfiguration : null;
+            var settings = scrub && ReferenceEquals(runtime, RuntimeScope.Host) ? RuntimeScope.Settings as RunConfiguration : null;
             if (runtime != null && TryLogTo(runtime, settings?.Scrub(message) ?? message, level, coded ? code : null))
                 return;
             if (!coded) return;

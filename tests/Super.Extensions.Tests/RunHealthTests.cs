@@ -43,6 +43,66 @@ public sealed class RunHealthTests
     }
 
     [Fact]
+    public void FallbackStatusSeesTheExistingBindingWithoutRegisteringWorkflowServices()
+    {
+        var snapshots = new List<SuperStatus>();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new PassiveRead(snapshots),
+                new AttachOnce(),
+                new PassiveRead(snapshots),
+                new FallbackInitialize(),
+                new PassiveRead(snapshots)
+            }
+        };
+        var log = Invoke(root);
+
+        Assert.Null(snapshots[0].Attach);
+        Assert.Null(snapshots[0].RedactionPolicyId);
+        Assert.Null(snapshots[1].Attach); // Registration alone is not initialization.
+        Assert.Equal("super-v1", snapshots[1].RedactionPolicyId);
+        Assert.Equal(SuperAttachPath.Reflection, snapshots[2].Attach?.Path);
+        Assert.Equal(SuperAttachState.Attached, snapshots[2].Attach?.State);
+        Assert.EndsWith("[SUPER-D002]", Startup(log));
+        Assert.EndsWith("[SUPER-D016]", Summary(log));
+    }
+
+    private sealed class PassiveRead(List<SuperStatus> snapshots) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            snapshots.Add(SuperExtensions.StatusForRun(context));
+    }
+
+    [Fact]
+    public void OneDigitAssetDoesNotHideTheRuntimeFingerprintOrDeliveryCounts()
+    {
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize
+                {
+                    Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                        new Dictionary<string, string> { { "PrivateLimit", "1" } })
+                },
+                new WriteMessage { Message = "ordinary" },
+            }
+        };
+        using var healthy = new Destination("Healthy");
+        var log = Invoke(root, new() { [SuperExtensionsSettingKeys.FailureThreshold] = "asset:PrivateLimit" },
+            healthy);
+
+        var startup = Startup(log);
+        Assert.Contains(SuperAttacher.RuntimeFingerprint(), startup);
+        Assert.Contains("redactionId=super-v1", startup);
+        Assert.Contains("sources=Asset", startup);
+        Assert.Contains("Healthy(accepted=1 exported=1 dropped=0 failed=0 pending=0)", Summary(log));
+        Assert.DoesNotContain(log.Messages, line => line.Contains("PrivateLimit"));
+    }
+
+    [Fact]
     public void DisabledRunHasOneStartupEvenWithDebugAndRepeatedInitialization()
     {
         using var disabled = new EnvironmentSetting("SUPER_DISABLED", "true");

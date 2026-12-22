@@ -75,7 +75,13 @@ public static partial class SuperExtensions
     public static bool IsDisabled<T>(ActivityContext context) where T : IActivityExtension
     {
         var configuration = Configuration(context);
-        if (configuration.Disabled) configuration.AnnounceDisabled(context.GetExtension<IExecutorRuntime>());
+        if (configuration.Disabled)
+        {
+            // Standalone activities share the disable notice with a later initializer
+            // but only an actual initialization attempt can supply an attach result.
+            configuration.Health.Start(new(SuperAttachState.Disabled), context.GetExtension<IExecutorRuntime>(),
+                configuration, initialization: false);
+        }
         return configuration.IsDisabled(typeof(T));
     }
 

@@ -45,9 +45,9 @@ internal readonly ref struct RuntimeScope
 
     internal static Action<string, TraceEventType> CaptureLogger(string code = "")
     {
-        if (Host is not { } runtime) return (message, level) => DiagnosticLog.Write(null, code, message, level);
-        var host = new WeakReference<IExecutorRuntime>(runtime);
+        var host = Host is { } runtime ? new WeakReference<IExecutorRuntime>(runtime) : null;
         var configuration = Settings is RunConfiguration resolver ? new WeakReference<RunConfiguration>(resolver) : null;
+        long unboundReports = 0;
         return (message, level) =>
         {
             if (configuration != null)
@@ -56,9 +56,13 @@ internal readonly ref struct RuntimeScope
                 // the rules that protected its original settings.
                 if (!configuration.TryGetTarget(out var current)) return;
                 if (code.Length > 0 && !current.Health.Allow(code, 3)) return;
-                message = current.Scrub(message);
+                if (host != null) message = current.Scrub(message);
             }
-            if (host.TryGetTarget(out var target)) DiagnosticLog.Write(target, code, message, level);
+            // A sender created outside any run has no shared budget. Bound its own warnings.
+            else if (code.Length > 0 && Interlocked.Increment(ref unboundReports) > 3) return;
+
+            if (host == null) DiagnosticLog.Write(null, code, message, level);
+            else if (host.TryGetTarget(out var target)) DiagnosticLog.Write(target, code, message, level);
         };
     }
 
