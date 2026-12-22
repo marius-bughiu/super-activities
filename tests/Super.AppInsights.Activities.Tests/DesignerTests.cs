@@ -4,6 +4,8 @@ using System.Activities.Statements;
 using System.Activities.ViewModels;
 using System.Activities.ViewModels.Widgets;
 using System.ComponentModel;
+using Super.Activities;
+using Super.Activities.ViewModels;
 using Super.AppInsights.Activities.ViewModels;
 using Super.Extensions;
 using Super.Extensions.ViewModels;
@@ -14,6 +16,34 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class DesignerTests
 {
+    [Fact]
+    public async Task RetryDesignerBindsBothActionsConditionAndStrategy()
+    {
+        var scope = new RetryWithBackoff
+        {
+            Body = new ActivityAction { Handler = new Sequence() },
+            BeforeRetry = new ActivityAction { Handler = new Sequence() },
+            Condition = new System.Activities.Expressions.Literal<bool>(true)
+        };
+        using var model = Assert.IsType<RetryWithBackoffViewModel>(CreateDesigner(typeof(RetryWithBackoff)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(scope.Body), Value = scope.Body, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.BeforeRetry), Value = scope.BeforeRetry, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Condition), Value = scope.Condition, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Strategy), Value = scope.Strategy, IsVisible = true }
+        ]);
+        Assert.True(model.Body.IsRequired);
+        Assert.Same(scope.Body, model.Body.Value);
+        Assert.False(model.BeforeRetry.IsRequired);
+        Assert.Same(scope.BeforeRetry, model.BeforeRetry.Value);
+        Assert.Same(scope.Condition, model.Condition.Value);
+        Assert.True(model.Condition.SupportsExpressions);
+        Assert.Equal(ViewModelWidgetType.Dropdown, model.Strategy.Widget.Type);
+        Assert.Equal(["Fixed", "Exponential", "Decorrelated jitter"], model.Strategy.DataSource.Items.Select(x => x.Label));
+        model.Strategy.Value = BackoffStrategy.DecorrelatedJitter;
+        Assert.Contains(nameof(scope.Strategy), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
     [Fact]
     public async Task LegacyDescriptorDoesNotAddABrowsableMemberToTheRegisteredViewModel()
     {

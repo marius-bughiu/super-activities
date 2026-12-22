@@ -11,7 +11,7 @@ FLOOR = "tests/coverage-floor.txt"
 
 
 def line_counts(reports):
-    # Both suites exercise shared libraries. A hit in either suite covers that source line.
+    # Suites exercise shared libraries. A hit in any suite covers that source line.
     lines = {}
     for report in reports:
         document = ET.parse(report)
@@ -41,7 +41,7 @@ def check(covered, total, floor, previous):
 
 def main(directory):
     reports = []
-    for suite in ("Super.Extensions.Tests", "Super.AppInsights.Activities.Tests"):
+    for suite in ("Super.Activities.Tests", "Super.Extensions.Tests", "Super.AppInsights.Activities.Tests"):
         files = list((directory / suite).glob("*/coverage.cobertura.xml"))
         if len(files) != 1:
             raise ValueError(f"Expected one fresh coverage report for {suite}, found {len(files)}")

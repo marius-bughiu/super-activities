@@ -1,5 +1,7 @@
-This development build contains no public activities or project settings. The
-standalone package works independently of Super Initialize and the telemetry packages.
+Use Retry With Backoff to repeat a safe step with a bounded wait between
+attempts. The package works independently of Super Initialize and the telemetry
+packages. It targets Windows and cross-platform projects. Live Robot and
+Studio designer verification is pending.
 
 ## Migrating from 1.0.1
 

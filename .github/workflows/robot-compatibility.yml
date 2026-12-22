@@ -9,6 +9,7 @@ on:
       - tools/PackageDocs/**
       - Directory.Build.targets
       - src/*/Documentation/**
+      - src/Super.Activities/**
       - src/Super.Extensions/SuperInitializeAnalyzerRule.cs
       - src/Super.Extensions/SuperInitialize.cs
       - src/Super.Extensions/ProjectEntryPoints.cs

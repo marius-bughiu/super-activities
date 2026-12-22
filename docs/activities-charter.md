@@ -8,7 +8,20 @@ works across business domains and runs in both Windows and cross-platform projec
 Its behavior must be the same with or without Super Initialize. Document the closest
 UiPath activity and the specific capability missing from it. The
 [building blocks roadmap](../ROADMAP.md#building-blocks-in-msuperactivities) proposes
-retry with backoff, polling, validation and deterministic templating.
+polling, validation and deterministic templating.
+
+## Retry With Backoff
+
+Use [UiPath Retry Scope](https://docs.uipath.com/activities/other/latest/workflow/retry-scope)
+for a fixed interval and optional condition. [Retry With Backoff](../src/Super.Activities/Documentation/activities/RetryWithBackoff.md)
+adds a time budget covering the whole operation, exception filters and increasing or
+randomized delays. It counts the first execution as an attempt. Business exceptions
+stop retries by default. Its [decorrelated jitter](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)
+samples before applying the cap. The workflow engine schedules the body and delays,
+so workflow cancellation interrupts the current wait. For Orchestrator's
+graceful Stop, use [Should Stop in parallel](../tools/robot-checks/retry/README.md#graceful-orchestrator-stop).
+Check the
+[Windows and cross-platform workflows](../tools/robot-checks/retry/README.md) before release.
 
 Keep sample activities and test doubles in non-packable test projects. Shared stores
 and cross-robot state belong in Coordination. The [package map](../ROADMAP.md#package-map)

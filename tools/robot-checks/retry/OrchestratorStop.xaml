@@ -1,0 +1,41 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <Sequence DisplayName="Graceful stop check">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Boolean" Name="stopRequested" />
+      <Variable x:TypeArguments="x:Int32" Name="bodyCalls" />
+    </Sequence.Variables>
+    <Parallel DisplayName="Run until completion or stop">
+      <Parallel.CompletionCondition>
+        <Literal x:TypeArguments="x:Boolean" Value="True" />
+      </Parallel.CompletionCondition>
+      <super:RetryWithBackoff DisplayName="Wait before second attempt" MaxAttempts="2"
+          Strategy="Fixed" InitialDelay="00:00:30">
+        <super:RetryWithBackoff.Body>
+          <ActivityAction>
+            <Sequence DisplayName="Report each attempt">
+              <Assign x:TypeArguments="x:Int32" DisplayName="Count attempts" To="[bodyCalls]" Value="[bodyCalls + 1]" />
+              <WriteLine DisplayName="Report attempt" Text="[&quot;Stop check attempt &quot; &amp; bodyCalls.ToString()]" />
+            </Sequence>
+          </ActivityAction>
+        </super:RetryWithBackoff.Body>
+        <super:RetryWithBackoff.Condition>
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="bodyCalls = 2" />
+        </super:RetryWithBackoff.Condition>
+      </super:RetryWithBackoff>
+      <While DisplayName="Check Orchestrator">
+        <While.Condition>
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="Not stopRequested" />
+        </While.Condition>
+        <Sequence DisplayName="Read the stop signal">
+          <Delay DisplayName="Wait before checking" Duration="00:00:01" />
+          <ui:ShouldStop DisplayName="Read stop request" Result="[stopRequested]" />
+        </Sequence>
+      </While>
+    </Parallel>
+    <WriteLine DisplayName="Report final count" Text="[&quot;Final attempt count &quot; &amp; bodyCalls.ToString()]" />
+  </Sequence>
+</Activity>

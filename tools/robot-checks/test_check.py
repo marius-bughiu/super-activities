@@ -37,15 +37,38 @@ class RobotCheckTests(unittest.TestCase):
         row, = main.findall(".//{*}TrackEvent/{*}TrackEvent.EventProperties/{*}InArgument")
         self.assertEqual((row.get(x + "Key"), row.get(x + "TypeArguments"), row.text), ("ItemCount", "x:Int32", "42"))
 
+    def test_retry_uses_only_the_standalone_activities_package(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                project = check.project(self.root, "Retry", "net8.0", platform, "2.0.0-probe.1")
+                manifest = json.loads((project / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
+                self.assertEqual(manifest["targetFramework"], platform)
+                self.assertEqual(manifest["expressionLanguage"], "VisualBasic")
+                path = project / manifest["main"]
+                self.assertEqual(path.read_bytes(), check.RETRY.read_bytes())
+                main = ET.parse(path)
+                recover, fail = main.findall(".//{*}RetryWithBackoff")
+                self.assertEqual((recover.get("MaxAttempts"), recover.get("InitialDelay"), recover.get("MaxDelay")),
+                                 ("6", "00:00:01", "00:00:10"))
+                self.assertEqual((recover.get("Attempts"), recover.get("LastException")),
+                                 ("[reportedAttempts]", "[lastError]"))
+                self.assertIsNotNone(recover.find("{*}RetryWithBackoff.Condition"))
+                self.assertIsNotNone(recover.find("{*}RetryWithBackoff.BeforeRetry"))
+                self.assertIs(main.find(".//{*}TryCatch.Try/{*}RetryWithBackoff"), fail)
+                self.assertEqual(fail.get("MaxAttempts"), "2")
+
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (check.SINK, "M.Super.Extensions"):
+        for package in (check.SINK, "M.Super.Extensions", check.ACTIVITIES):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output)]
         standalone = {}
+        retry = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
+            retry[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -53,6 +76,8 @@ class RobotCheckTests(unittest.TestCase):
                 standalone[target].append((verb, options))
             else:
                 self.assertNotIn("--ignored-rules", options)
+                if folder.name.startswith("SuperRetry"):
+                    retry[target].append(verb)
             if verb == "analyze":
                 errors = check.PLACEMENT_ERRORS if folder.name.startswith("SuperPlacement") else ()
                 if folder.name.startswith(("SuperMissing", "SuperStandalone")):
@@ -71,6 +96,7 @@ class RobotCheckTests(unittest.TestCase):
                 check.main()
         for target, calls in standalone.items():
             with self.subTest(target=target):
+                self.assertEqual(retry[target], ["restore", "analyze", "pack"])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 

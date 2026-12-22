@@ -10,9 +10,11 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
+ACTIVITIES = "M.Super.Activities"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
+RETRY = ROOT / "tools/robot-checks/retry/Main.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
@@ -32,9 +34,10 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
+    package = ACTIVITIES if kind == "Retry" else SINK
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
-        "dependencies": {} if kind == "Control" else {SINK: f"[{version}]"},
+        "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
         "schemaVersion": "4.0", "projectVersion": "1.0.0",
         "runtimeOptions": {
             "isAttended": False, "requiresUserInteraction": False, "executionType": "Workflow",
@@ -53,6 +56,9 @@ def project(output, kind, target, platform, version):
         }]
     (folder / "project.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if kind == "Placement":
+        return folder
+    if kind == "Retry":
+        shutil.copyfile(RETRY, folder / "Main.xaml")
         return folder
     if kind == "Standalone":
         child = STANDALONE.read_text(encoding="utf-8")
@@ -137,7 +143,7 @@ def main():
     cli = shutil.which("uip")
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
-    for package in (SINK, "M.Super.Extensions"):
+    for package in (SINK, "M.Super.Extensions", ACTIVITIES):
         if not (args.feed / f"{package}.{args.version}.nupkg").is_file():
             parser.error(f"Missing {package} {args.version} in {args.feed}")
     output = args.output.resolve()
@@ -145,7 +151,7 @@ def main():
     config = sources(output, args.feed.resolve())
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             analysis = invoke(cli, config, folder, "analyze")

@@ -437,7 +437,10 @@
         }
       },
       "M.Super.Activities": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
       },
       "M.Super.AppInsights.Activities": {
         "type": "Project",
@@ -987,7 +990,10 @@
         }
       },
       "M.Super.Activities": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
       },
       "M.Super.AppInsights.Activities": {
         "type": "Project",
