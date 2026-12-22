@@ -221,8 +221,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
         }
 
-        // The workflow outcome and even the root's fault can arrive after root activity completion.
-        if (ReferenceEquals(activity, _root) && asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
+        // A host can track a subtree with several live instances. Observe removes just the
+        // matching start. Only the workflow root or dispatcher disposal ends the whole run.
+        // A workflow outcome and even the root's fault can follow its terminal activity record.
+        if (ReferenceEquals(activity, Instance?.WorkflowDefinition ?? _root) &&
+            asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
             Timings.Clear();
             if (!Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) Extensions.ReleaseOwned();

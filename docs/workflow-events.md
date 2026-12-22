@@ -88,7 +88,8 @@ time. This includes time spent waiting. Callback delays and replay do not change
   backwards clock change also gives null. Equal timestamps yield zero.
 - Each dispatcher keeps up to 4,096 active start times. At capacity, it warns once and keeps
   existing entries. New activities still receive callbacks. Terminal records free their slots.
-  The map is cleared on root completion and disposal.
+  The map is cleared on workflow root completion and disposal. A host can track just a
+  subtree, in which case overlapping instances keep their own start times.
 - Within a workflow instance, callbacks follow [record number](https://learn.microsoft.com/en-us/dotnet/api/system.activities.tracking.trackingrecord.recordnumber)
   order, including [early replay](workflow-attachment.md#initial-execution). Filtering can
   leave gaps. Several callbacks can share a number when one record settles a fault and

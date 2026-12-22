@@ -64,6 +64,59 @@ public sealed class ActivityTimingTests
     }
 
     [Fact]
+    public async Task ParallelInstancesOfATrackedSubtreeKeepIndependentStarts()
+    {
+        var body = new WaitForIteration();
+        var root = new ParallelForEach<int>
+        {
+            Values = new InArgument<IEnumerable<int>>(_ => new[] { 1, 2 }),
+            Body = new ActivityAction<int> { Handler = body }
+        };
+        var observer = new Observer(body);
+        var app = new WorkflowApplication(root).UseSuperExtensions(body, [observer]);
+        app.Extensions.Add(observer);
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Idle = _ => idle.TrySetResult();
+        app.Unloaded = _ => done.TrySetResult();
+        app.Aborted = e =>
+        {
+            done.TrySetException(e.Reason);
+            idle.TrySetException(e.Reason);
+        };
+        app.Completed = e =>
+        {
+            if (e.TerminationException is { } error)
+            {
+                idle.TrySetException(error);
+                done.TrySetException(error);
+            }
+        };
+        app.Run(Timeout);
+        await idle.Task.WaitAsync(Timeout);
+        var bookmarks = app.GetBookmarks(Timeout);
+        Assert.Equal(2, bookmarks.Count);
+        Assert.Equal(2, observer.Calls.Count);
+        Assert.All(observer.Calls, c => Assert.True(c.IsRoot && c.ActivityState == ActivityState.Executing));
+        idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(bookmarks[0].BookmarkName, null, Timeout));
+        await idle.Task.WaitAsync(Timeout);
+        Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(bookmarks[1].BookmarkName, null, Timeout));
+        await done.Task.WaitAsync(Timeout);
+
+        observer.AssertTiming();
+        Assert.Equal(2, observer.Calls.Count(c => c.Duration.HasValue));
+    }
+
+    private sealed class WaitForIteration : NativeActivity
+    {
+        protected override bool CanInduceIdle => true;
+        protected override void Execute(NativeActivityContext context)
+            => context.CreateBookmark(context.ActivityInstanceId, Continue);
+        private void Continue(NativeActivityContext context, Bookmark bookmark, object value) { }
+    }
+
+    [Fact]
     public void FaultedActivityHasADuration()
     {
         var root = new Fail();
@@ -178,7 +231,7 @@ public sealed class ActivityTimingTests
     }
 
     // Observe the same instance independently through CoreWF and through Super.
-    private sealed class Observer : TrackingParticipant, IActivityExtension
+    private sealed class Observer(Activity? tracked = null) : TrackingParticipant, IActivityExtension
     {
         public string Name => nameof(Observer);
         public bool AppliesTo(Activity activity) => true;
@@ -196,7 +249,8 @@ public sealed class ActivityTimingTests
 
         protected override void Track(TrackingRecord record, TimeSpan timeout)
         {
-            if (record is ActivityStateRecord state) Records.Add(state);
+            if (record is ActivityStateRecord state && (tracked == null || state.Activity.Id == tracked.Id))
+                Records.Add(state);
         }
 
         public void AssertTiming()
