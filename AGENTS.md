@@ -55,8 +55,9 @@ results from [live Robot evidence](docs/robot-compatibility.md).
    [Shared targets](Directory.Build.targets) supply MinVer and NuGet assets.
 2. Add projects to [super-activities.slnx](super-activities.slnx). Update [central versions](Directory.Packages.props)
    and [feed mappings](nuget.config) as needed. [Regenerate and commit affected packages.lock.json files](CLAUDE.md#restoring-and-updating-dependencies).
-3. Follow the [xUnit test project](tests/Super.Extensions.Tests/Super.Extensions.Tests.csproj) for both
-   test targets and direct host dependencies. Add new activity suites to [CI](.github/workflows/ci.yml),
+3. Follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)
+   for both test targets and direct host dependencies. Include `System.Activities.Metadata` in the
+   test project for designer initialization. Add new activity suites to [CI](.github/workflows/ci.yml),
    the [coverage checker](tools/coverage/check.py) and the [local example](CLAUDE.md#runtime-compatibility-and-coverage).
 4. Update [release.yml](.github/workflows/release.yml) push tags, manual dispatch package options
    and the escaped `packages` pattern in `resolve`. Extend [tag tests](tools/release-checks/test-tags.sh).
