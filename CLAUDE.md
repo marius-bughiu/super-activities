@@ -79,19 +79,30 @@ on tag pushes). Use it to exercise the pipeline safely.
 emitted package dependency would float to Extensions' *in-between* prerelease version (e.g.
 `1.1.1-alpha.0.3`), which is never published and would break consumers' restore.
 
-To prevent this, releasing AppInsights **pins** the dependency to the **last published**
-`M.Super.Extensions` version:
+**Release Extensions first whenever it changes.** Confirm the package is on NuGet.org before tagging
+AppInsights. The workflow checks Git history and package metadata only. A tag alone cannot prove
+publication or tell you whether the Extensions source has changed since that tag.
 
-- `release.yml` finds the latest `M.Super.Extensions-v*` tag (by version; a prerelease ranks below its release) and passes
-  `-p:SuperExtensionsPackageVersion=<that version>` to `dotnet pack`.
-- `src/Super.Extensions/Super.Extensions.csproj` reads that property into `MinVerVersionOverride` when set.
+The release build runs `tools/ReleaseTools` with the full Git history. It considers only valid
+`M.Super.Extensions-v*` tags [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).
+Stable AppInsights releases and manual dry runs select the highest stable version. A prerelease
+AppInsights tag also allows prerelease dependencies. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
+puts `1.1.0` above `1.1.0-rc.10`, which in turn beats `1.1.0-rc.2`. If no tag qualifies, the build fails.
 
-Consequences:
+`release.yml` passes the result to `dotnet pack` as `-p:SuperExtensionsPackageVersion=<version>`.
+The Extensions project applies it as `MinVerVersionOverride`. Before uploading the package, the workflow
+checks the dependency version in every framework group of the packed `.nuspec`. This is the NuGet
+minimum dependency version. Consumers can resolve a higher compatible version.
 
-- **Release `M.Super.Extensions` before `M.Super.AppInsights.Activities`** whenever Extensions changed.
-  AppInsights will depend on whatever the newest `M.Super.Extensions-v*` tag is.
-- If you tag AppInsights with no `M.Super.Extensions-v*` tag in existence, the release **fails fast** with
-  a message telling you to release Extensions first.
+To reproduce a stable release selection locally with the .NET 10 SDK, run these from the repository root.
+
+```sh
+dotnet test tests/ReleaseTools.Tests -c Release
+dotnet run --project tools/ReleaseTools -c Release -- pin M.Super.Extensions-v 1.2.0
+dotnet run --project tools/ReleaseTools -c Release -- verify path/to/package.nupkg M.Super.Extensions 1.0.1
+```
+
+In the last command, substitute the actual package path and the version printed by `pin`.
 
 ## Local packing
 

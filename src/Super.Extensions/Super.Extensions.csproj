@@ -9,8 +9,8 @@
   </PropertyGroup>
 
   <!-- When a sibling package that ProjectReferences this one (e.g. M.Super.AppInsights.Activities) is
-       packed, the release pipeline pins the emitted dependency to the last *published* M.Super.Extensions
-       version by passing -p:SuperExtensionsPackageVersion=<x>. That keeps the cross-package dependency
+       packed, the release pipeline selects the highest eligible reachable M.Super.Extensions tag
+       and passes -p:SuperExtensionsPackageVersion=<x>. That keeps the cross-package dependency
        pointing at a real, restorable version instead of MinVer's in-between prerelease. Unset (local/dev
        and this project's own release) → MinVer drives the version from the M.Super.Extensions-v tag. -->
   <PropertyGroup Condition="'$(SuperExtensionsPackageVersion)' != ''">
