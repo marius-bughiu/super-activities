@@ -1,0 +1,5 @@
+name: super/quality-csharp
+version: 0.0.1
+extractor: csharp
+dependencies:
+  codeql/csharp-all: "*"

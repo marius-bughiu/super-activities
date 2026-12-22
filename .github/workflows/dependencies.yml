@@ -1,0 +1,60 @@
+name: Dependencies
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '17 6 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ALLOW_LICENSES: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC
+  LICENSE_EXCEPTION: pkg:nuget/System.Activities.ViewModels
+
+jobs:
+  review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          allow-licenses: ${{ env.ALLOW_LICENSES }}
+          allow-dependencies-licenses: ${{ env.LICENSE_EXCEPTION }}
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 300
+
+  audit:
+    name: NuGet audit and licenses
+    runs-on: ubuntu-latest
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Test dependency checks
+        run: |
+          bash tools/dependencies/test-dependabot.sh
+          python3 -B -m unittest discover tools/dependencies
+      - name: Audit locked dependencies against public advisories
+        run: bash tools/dependencies/audit.sh
+      - name: Check licenses including transitive packages
+        run: |
+          python3 -B tools/dependencies/licenses.py --allow-licenses "$ALLOW_LICENSES" \
+            --allow-dependencies-licenses "$LICENSE_EXCEPTION"
+      - name: List deprecated packages
+        run: dotnet list package --deprecated --include-transitive --no-restore
