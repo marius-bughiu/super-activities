@@ -48,11 +48,14 @@ internal sealed class CapturePolicy
     }
 
     /// <summary>The rules for this run's project settings, and its <c>project.json</c> in <paramref name="projectDirectory"/>.</summary>
-    public static CapturePolicy Create(IActivitiesSettingsReader? settings, string? projectDirectory)
+    public static CapturePolicy Create(IActivitiesSettingsReader? settings, string? projectDirectory,
+        UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null)
         => new(
             SuperExtensionsSettings.ReadRedaction(settings),
             SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
-            projectDirectory);
+            projectDirectory) { Rules = ActivityRules.Read(settings, runtime) };
+
+    internal ActivityRules Rules { get; private init; } = ActivityRules.Empty;
 
     public ValueRedaction Redaction { get; }
 
@@ -81,6 +84,8 @@ internal sealed class CapturePolicy
         bool withholdValue = arguments.Keys.Any(name => name.Equals("Value", StringComparison.OrdinalIgnoreCase) && (CaptureOutputs || plan.Inputs.Contains(name)))
             && Redaction.PairWithholdsValue(arguments);
 
+        // Inspect the entire pair above even when only the Value argument is allowed.
+        var settings = Rules.For(activity);
         var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in arguments)
         {
@@ -88,7 +93,7 @@ internal sealed class CapturePolicy
             {
                 continue;
             }
-            if (Redaction.IsSensitiveName(pair.Key))
+            if (!settings.AllowsArgument(pair.Key) || Redaction.IsSensitiveName(pair.Key))
             {
                 continue;
             }

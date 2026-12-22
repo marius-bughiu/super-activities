@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Super.Extensions;
 
 /// <summary>
-/// Wires extensions into host dispatchers, the property grid and XAML. Each running
+/// Wires extensions into host dispatchers. Each running
 /// workflow has its own immutable registry, accessible through <see cref="ForRun"/>.
 /// </summary>
 public static partial class SuperExtensions
@@ -31,7 +31,7 @@ public static partial class SuperExtensions
         }
     }
 
-    /// <summary>Design-time and XAML extensions. Robot registrations are private to the run.</summary>
+    /// <summary>Legacy design-time extensions. Use <see cref="ForRun"/> for a running workflow.</summary>
     public static IReadOnlyList<IActivityExtension> All => Volatile.Read(ref _designExtensions) ?? Defaults;
 
     /// <summary>Reads an extension's name; false when the getter throws.</summary>
@@ -54,7 +54,7 @@ public static partial class SuperExtensions
     private static readonly ConditionalWeakTable<IActivityExtension, HashSet<string>> _failuresLogged = new();
 
     /// <summary>
-    /// Registered extensions that apply to the given activity. An extension whose
+    /// Registered legacy design-time extensions that apply to the given activity. An extension whose
     /// <see cref="IActivityExtension.AppliesTo"/> check throws is treated as not applying, so one faulty
     /// extension cannot break the property grid or workflow validation (which reads properties through
     /// the design-time type descriptor).

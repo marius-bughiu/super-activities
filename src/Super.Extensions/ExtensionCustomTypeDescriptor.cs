@@ -40,6 +40,7 @@ internal sealed class ExtensionCustomTypeDescriptor : CustomTypeDescriptor
             var extensionProperties = new List<PropertyDescriptor>();
             try
             {
+#pragma warning disable CS0618 // The legacy descriptor still serves hosts that opted into attached properties.
                 foreach (var def in ext.Properties)
                 {
                     extensionProperties.Add(new ExtensionPropertyDescriptor(ext, def));
@@ -48,6 +49,7 @@ internal sealed class ExtensionCustomTypeDescriptor : CustomTypeDescriptor
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 SuperExtensions.LogFailureOnce(ext, nameof(IActivityExtension.Properties), ex, "its properties are not shown");
+#pragma warning restore CS0618
                 continue;
             }
 

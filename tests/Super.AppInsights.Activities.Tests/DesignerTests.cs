@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
+using System.ComponentModel;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -8,6 +9,37 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class DesignerTests
 {
+    [Fact]
+    public async Task LegacyDescriptorDoesNotAddABrowsableMemberToTheRegisteredViewModel()
+    {
+        SuperExtensions.Clear();
+        try
+        {
+#pragma warning disable CS0618 // Compare the old descriptor with the real activity view model.
+            SuperExtensions.EnableDesignTime([new LegacyExtension()]);
+#pragma warning restore CS0618
+            var activity = new WriteMessage { Message = "hello" };
+            Assert.NotNull(TypeDescriptor.GetProperties(activity)["MaxRetries"]);
+            using var model = CreateDesigner(typeof(WriteMessage));
+            await model.InitializeAsync([
+                new DisplayPropertyValue { Name = nameof(WriteMessage.Message), Value = activity.Message, IsVisible = true }
+            ]);
+            var properties = await model.GetBrowsablePropertiesAsync();
+            Assert.Contains(properties, p => p.Name == nameof(WriteMessage.Message));
+            Assert.DoesNotContain(properties, p => p.Name == "MaxRetries");
+        }
+        finally { SuperExtensions.Clear(); }
+    }
+
+    private sealed class LegacyExtension : IActivityExtension
+    {
+        public string Name => "Legacy";
+        public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = [new("MaxRetries", typeof(int))];
+        public bool AppliesTo(Activity activity) => activity is WriteMessage;
+        public void OnBeforeExecute(ExtensionExecutionContext context) { }
+        public void OnAfterExecute(ExtensionExecutionContext context) { }
+    }
+
     [Fact]
     public async Task SampleIsAvailableFromTheTestFixtureWithItsDesigner()
     {

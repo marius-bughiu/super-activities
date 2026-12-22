@@ -1,9 +1,8 @@
 namespace Super.Extensions;
 
 /// <summary>
-/// Describes one extra property an <see cref="IActivityExtension"/> contributes to an activity.
-/// The value is stored as an attached property on the activity instance and surfaced both at
-/// design time (property grid) and runtime (the before/after hook).
+/// Metadata for a legacy custom host's attached property. For new extensions, use the
+/// Activity rules project setting and read <c>ExtensionExecutionContext.Settings</c>.
 /// </summary>
 public sealed class ExtensionPropertyDefinition
 {

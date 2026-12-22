@@ -7,6 +7,7 @@ namespace Super.Extensions.Xaml;
 /// Reads/writes a dynamic attachable member's value through <see cref="AttachablePropertyServices"/>,
 /// so XAML serialization and deserialization use the same store as design time and runtime.
 /// </summary>
+[Obsolete("For legacy SuperXaml compatibility only.")]
 internal sealed class ExtensionXamlMemberInvoker : XamlMemberInvoker
 {
     private readonly AttachableMemberIdentifier _id;

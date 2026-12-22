@@ -8,10 +8,11 @@ using Super.Extensions.Xaml;
 namespace Super.Extensions;
 
 /// <summary>
-/// Loads/saves workflows to XAML while preserving extension properties (stored as attached
-/// properties) via a custom <see cref="XamlSchemaContext"/>. Registered extensions must be present
-/// before calling so their declaring types resolve.
+/// Legacy reader and writer for hosts using a custom <see cref="XamlSchemaContext"/>.
+/// Dynamic members require matching registered extensions and can prevent standard XAML readers
+/// from loading the workflow.
 /// </summary>
+[Obsolete("Use standard workflow XAML and keep per-activity settings in the Activity rules project setting.")]
 public static class SuperXaml
 {
     public static string Save(Activity activity)

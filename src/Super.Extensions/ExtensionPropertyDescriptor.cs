@@ -9,6 +9,7 @@ namespace Super.Extensions;
 /// <see cref="TypeDescriptor"/>-driven surface (e.g. a property grid). Get/Set are backed by the
 /// same attached-property store the runtime reads, so design-time edits and runtime reads agree.
 /// </summary>
+[Obsolete("For legacy TypeDescriptor compatibility only.")]
 internal sealed class ExtensionPropertyDescriptor : PropertyDescriptor
 {
     private readonly ExtensionPropertyDefinition _definition;

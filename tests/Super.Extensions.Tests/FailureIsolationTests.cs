@@ -107,7 +107,9 @@ public sealed class FailureIsolationTests : IDisposable
     {
         // With the design-time type descriptor registered, CoreWF's validation reads activity properties
         // through it, which calls AppliesTo outside the dispatcher.
+#pragma warning disable CS0618 // Exercise the legacy TypeDescriptor.
         SuperExtensions.EnableDesignTime();
+#pragma warning restore CS0618
         SuperExtensions.Register(new ThrowingExtension("Bad", FailAt.AppliesTo));
         SuperExtensions.Register(_recording);
 
@@ -307,7 +309,9 @@ public sealed class FailureIsolationTests : IDisposable
     [Fact]
     public void ThrowingPropertiesOrDeclaringType_AreSkippedByTheDesignTimeDescriptor()
     {
+#pragma warning disable CS0618 // Exercise the legacy TypeDescriptor.
         SuperExtensions.EnableDesignTime();
+#pragma warning restore CS0618
         var foo = new[] { new ExtensionPropertyDefinition("Foo", typeof(int)) };
         SuperExtensions.Register(new ThrowingExtension("NoProperties", FailAt.None, properties: foo) { ThrowOnProperties = true });
         SuperExtensions.Register(new ThrowingExtension("NoType", FailAt.None, properties: foo) { ThrowOnDeclaringType = true });
@@ -331,7 +335,9 @@ public sealed class FailureIsolationTests : IDisposable
         SuperRuntime.Host = host;
         try
         {
+#pragma warning disable CS0618 // Exercise the legacy TypeDescriptor.
             SuperExtensions.EnableDesignTime();
+#pragma warning restore CS0618
             var foo = new[] { new ExtensionPropertyDefinition("Foo", typeof(int)) };
             SuperExtensions.Register(new ThrowingExtension("BadCheck", FailAt.AppliesTo));
             SuperExtensions.Register(new ThrowingExtension("BadProperties", FailAt.None, properties: foo) { ThrowOnProperties = true });
@@ -453,8 +459,9 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.False(bools[SuperExtensionsSettingKeys.CaptureOutputArguments].DefaultValue);
         var strings = settings.Settings.OfType<SingleValueEditorDescription<string>>().ToDictionary(s => s.Key);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.AllowedExtensionTypes].DefaultValue);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.ActivityRules].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveNames].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.SensitiveTypes].DefaultValue);
-        Assert.Equal(7, settings.Settings.Count);
+        Assert.Equal(8, settings.Settings.Count);
     }
 }

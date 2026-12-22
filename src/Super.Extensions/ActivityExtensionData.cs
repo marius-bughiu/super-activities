@@ -4,10 +4,10 @@ using System.Xaml;
 namespace Super.Extensions;
 
 /// <summary>
-/// Reads and writes extension property values, which are stored as attached properties on the
-/// activity definition object via <see cref="AttachablePropertyServices"/>. This is the single
-/// source of truth shared by the design-time property grid, the XAML serializer, and the runtime hook.
+/// Reads and writes legacy attached values on an activity definition in memory.
+/// These values require custom host support to persist in XAML.
 /// </summary>
+[Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
 public static class ActivityExtensionData
 {
     internal static AttachableMemberIdentifier Identifier(IActivityExtension ext, string property)

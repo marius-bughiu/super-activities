@@ -6,31 +6,27 @@ namespace Super.Extensions;
 /// Implemented by a plugin author to extend existing activities without modifying their source.
 /// Declare the type with <see cref="SuperExtensionAttribute"/> or pass an instance to a host.
 /// A dispatcher reports tracking records it can match to the workflow definition.
-/// Register design-time properties separately with <c>SuperExtensions.EnableDesignTime</c>.
+/// Read per-activity settings from <c>ExtensionExecutionContext.Settings</c> in the callbacks.
 /// </summary>
 public interface IActivityExtension
 {
     /// <summary>Unique, stable identifier for this extension.</summary>
     string Name { get; }
 
-    /// <summary>
-    /// The CLR type that owns this extension's attached properties. Each extension should use a
-    /// distinct type so property names never collide and so XAML renders as
-    /// <c>&lt;ns:DeclaringType.PropertyName&gt;</c>. Typically the extension's own type.
-    /// </summary>
-    Type DeclaringType { get; }
+    /// <summary>Owner of legacy attached values in a custom host.</summary>
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
+    Type DeclaringType => GetType();
 
-    /// <summary>
-    /// XAML namespace mapping for <see cref="DeclaringType"/>, e.g.
-    /// <c>clr-namespace:My.Plugins;assembly=My.Plugins</c>. Used when serializing/deserializing.
-    /// </summary>
-    string XmlNamespace { get; }
+    /// <summary>Legacy namespace metadata. Extensions using project settings need no XAML mapping.</summary>
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
+    string XmlNamespace => string.Empty;
 
     /// <summary>Returns true for activities this extension should augment.</summary>
     bool AppliesTo(Activity activity);
 
-    /// <summary>The extra properties this extension contributes.</summary>
-    IReadOnlyList<ExtensionPropertyDefinition> Properties { get; }
+    /// <summary>Legacy attached members for hosts using the custom property descriptor and XAML reader.</summary>
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
+    IReadOnlyList<ExtensionPropertyDefinition> Properties => Array.Empty<ExtensionPropertyDefinition>();
 
     /// <summary>
     /// Return true if this extension needs each activity's argument values captured (extra overhead).

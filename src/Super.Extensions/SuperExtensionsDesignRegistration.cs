@@ -56,6 +56,15 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
+            Key = SuperExtensionsSettingKeys.ActivityRules,
+            Label = "Activity rules",
+            Description = "JSON array of rules matching type, displayName or idRef. The first match wins. With rules, only explicitly listed argument names can pass capture filters. Leave blank for the run defaults.",
+            DefaultValue = string.Empty,
+            Validate = ActivityRules.Validate,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
             Key = SuperExtensionsSettingKeys.SensitiveNames,
             Label = "More sensitive names",
             Description = "Comma-separated name fragments to treat as secrets, in addition to password, pwd, secret, token, key, credential, authorization and cookie. An argument or property whose name contains one is never sent.",

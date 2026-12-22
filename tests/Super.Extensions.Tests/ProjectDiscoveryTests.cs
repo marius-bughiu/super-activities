@@ -169,9 +169,11 @@ public sealed class ProjectDiscoveryTests : IDisposable
     public void DesignExtensionsAreIndependentOfTheRobot()
     {
         var designer = new RecordingExtension();
+#pragma warning disable CS0618 // Verify legacy registrations remain separate from Robot jobs.
         SuperExtensions.EnableDesignTime([designer]);
         Assert.Same(designer, Assert.Single(SuperExtensions.All));
         Assert.Throws<InvalidOperationException>(() => SuperExtensions.EnableDesignTime([designer]));
+#pragma warning restore CS0618
         Assert.Empty(Run("""{"dependencies":{}}"""));
         Assert.Empty(designer.Events);
     }
