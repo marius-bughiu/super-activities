@@ -127,6 +127,96 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public async Task UnloadBoundsTheWaitForTrackingAndFlushesOnlyAfterSendCompletes()
+    {
+        using var release = new ManualResetEventSlim();
+        var tracking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flushed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var channel = new StubTelemetryChannel
+        {
+            OnSend = () =>
+            {
+                tracking.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        };
+        channel.OnFlush = () => flushed.TrySetResult(channel.Sent.Count);
+        using var configuration = Configuration(channel);
+        using var plugin = new Plugin(configuration);
+        var track = Task.Factory.StartNew(plugin.Track, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await tracking.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var start = Stopwatch.GetTimestamp();
+            plugin.Unload();
+            Assert.InRange(Stopwatch.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(BudgetSeconds + 1));
+            Assert.False(flushed.Task.IsCompleted);
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        }
+        finally
+        {
+            release.Set();
+        }
+        await track.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, await flushed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        plugin.Track();
+        Assert.Single(channel.Sent);
+        Assert.Single(_log.Warnings);
+    }
+
+    [Fact]
+    public void UnloadReportsFinalFlushFailureWithoutExceptionDetails()
+    {
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        plugin.Unload();
+        var warning = Assert.Single(_log.Warnings);
+        Assert.Contains("telemetry", warning);
+        Assert.DoesNotContain("sensitive", warning);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnloadReportsATimeoutOnlyOncePerBatch(bool alreadyTimedOut)
+    {
+        using var release = new ManualResetEventSlim();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () =>
+            {
+                Interlocked.Increment(ref calls);
+                release.Wait(TimeSpan.FromSeconds(10));
+                finished.TrySetResult();
+            },
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        if (alreadyTimedOut) plugin.Flush();
+        try
+        {
+            var start = Stopwatch.GetTimestamp();
+            plugin.Unload();
+            Assert.InRange(Stopwatch.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(BudgetSeconds + 1));
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        }
+        finally
+        {
+            release.Set();
+        }
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, calls);
+        Assert.Single(_log.Warnings);
+    }
+
+    [Fact]
     public async Task UnloadWaitsForAnInFlightSendWithoutIssuingAnotherFlush()
     {
         using var release = new ManualResetEventSlim();

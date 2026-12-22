@@ -22,8 +22,10 @@ internal sealed class TelemetryDelivery : IDisposable
     private readonly TelemetryClient _client;
     private readonly DeliveryDiagnostics _diagnostics = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private TaskCompletionSource<int>? _current;
-    private TaskCompletionSource<int>? _next;
+    private Batch? _current;
+    private Batch? _next;
+    private int _tracking;
+    private TaskCompletionSource? _trackingDone;
     private bool _pending;
     private bool _disposed;
 
@@ -48,19 +50,51 @@ internal sealed class TelemetryDelivery : IDisposable
 
     internal void Track(string name, IDictionary<string, string>? properties)
     {
-        if (Volatile.Read(ref _disposed)) return;
-        _client.TrackEvent(name, properties);
-        lock (_gate) _pending = true;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _tracking++;
+        }
+        try { _client.TrackEvent(name, properties); }
+        finally
+        {
+            lock (_gate)
+            {
+                if (!_disposed) _pending = true;
+                if (--_tracking == 0) _trackingDone?.TrySetResult();
+            }
+        }
     }
 
     internal void Flush() => Flush(disposing: false);
 
-    private Task<int>? RequestFlush(bool disposing)
+    private sealed class Batch
+    {
+        private int _warned;
+        public readonly TaskCompletionSource Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void WarnOnce(string message)
+        {
+            if (Interlocked.Exchange(ref _warned, 1) == 0) Warn(message);
+        }
+    }
+
+    private Batch? RequestFlush(bool disposing)
     {
         lock (_gate)
         {
             if (_disposed) return null;
-            if (disposing) Volatile.Write(ref _disposed, true);
+            if (disposing)
+            {
+                _disposed = true;
+                if (_tracking > 0)
+                {
+                    // Finish admitted calls before the final send. Never hold the gate during
+                    // TrackEvent or let a blocked channel delay starting the shutdown clock.
+                    _trackingDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _pending = true;
+                }
+            }
             // An earlier timed-out flush already owns this batch. Never pay its timeout twice.
             if (!_pending)
             {
@@ -73,12 +107,11 @@ internal sealed class TelemetryDelivery : IDisposable
             // without letting the previous batch's failure leak into its result.
             if (_current != null)
             {
-                _next ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-                return _next.Task;
+                return _next ??= new Batch();
             }
-            _current = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _current = new Batch();
             _ = Task.Run(Drain);
-            return _current.Task;
+            return _current;
         }
     }
 
@@ -86,14 +119,10 @@ internal sealed class TelemetryDelivery : IDisposable
     {
         try
         {
-            if (RequestFlush(disposing) is not { } worker) return;
+            if (RequestFlush(disposing) is not { } batch) return;
             var seconds = _settings.FlushTimeoutSeconds;
-            if (!worker.Wait(TimeSpan.FromSeconds(seconds)))
-                Warn($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
-            else if (worker.Result is > 0 and var status)
-                Warn($"ingestion returned HTTP {status}. Some telemetry may be lost.");
-            else if (worker.Result != 0)
-                Warn("could not send telemetry.");
+            if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
+                batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
         }
         catch (Exception)
         {
@@ -101,10 +130,19 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private void Drain()
+    private async Task Drain()
     {
         while (true)
         {
+            Batch batch;
+            Task? tracking;
+            lock (_gate)
+            {
+                batch = _current!;
+                tracking = _trackingDone?.Task;
+            }
+            if (tracking != null) await tracking.ConfigureAwait(false);
+
             int failure;
             try
             {
@@ -120,9 +158,14 @@ internal sealed class TelemetryDelivery : IDisposable
             {
                 failure = _diagnostics.TakeFailure() is > 0 and var status ? status : -1;
             }
+            // Report here so shutdown-only sends receive the same diagnostics as root sends.
+            if (failure > 0)
+                batch.WarnOnce($"ingestion returned HTTP {failure}. Some telemetry may be lost.");
+            else if (failure != 0)
+                batch.WarnOnce("could not send telemetry.");
             lock (_gate)
             {
-                _current!.SetResult(failure);
+                batch.Completed.SetResult();
                 _current = _next;
                 _next = null;
                 if (_current != null) continue;
@@ -158,6 +201,20 @@ internal sealed class TelemetryDelivery : IDisposable
         return _closed.Task;
     }
 
+    private void ReportShutdownTimeout()
+    {
+        Batch? batch;
+        lock (_gate)
+        {
+            if (_closed.Task.IsCompleted) return;
+            batch = _next ?? _current;
+        }
+        if (batch != null)
+            batch.WarnOnce("shutdown flush timed out. Unsent telemetry may be lost.");
+        else
+            Warn("shutdown timed out while closing the telemetry channel.");
+    }
+
     private static void OnExit(object? sender, EventArgs args) => Shutdown();
     private static void OnUnload(AssemblyLoadContext context) => Shutdown();
 
@@ -171,7 +228,10 @@ internal sealed class TelemetryDelivery : IDisposable
             var clients = Live.Select(pair => pair.Value).ToArray();
             if (clients.Length == 0) return;
             var budget = TimeSpan.FromSeconds(clients.Max(client => client._settings.FlushTimeoutSeconds));
-            Task.WaitAll(clients.Select(client => client.CloseForShutdown()).ToArray(), budget);
+            if (!Task.WaitAll(clients.Select(client => client.CloseForShutdown()).ToArray(), budget))
+            {
+                foreach (var client in clients) client.ReportShutdownTimeout();
+            }
         }
         catch (Exception) { Warn("could not finish the shutdown flush."); }
         finally { Listener.Dispose(); }

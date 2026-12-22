@@ -11,7 +11,13 @@ public sealed class StubTelemetryChannel : ITelemetryChannel
 
     public string EndpointAddress { get; set; } = string.Empty;
 
-    public void Send(ITelemetry item) => Sent.Add(item);
+    public Action? OnSend { get; set; }
+
+    public void Send(ITelemetry item)
+    {
+        OnSend?.Invoke();
+        Sent.Add(item);
+    }
 
     public Action? OnFlush { get; set; }
 

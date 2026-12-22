@@ -56,10 +56,12 @@ setting falls back to 5. A slow send can continue in the background after the wo
 The Robot log reports a timeout or send failure once at the end of the run. For an HTTP rejection
 such as 403 or 429 the warning includes the status code. Super omits the response body and exception
 text. A successful flush cannot confirm that every event was ingested. The in-memory channel has
-no durable queue. A graceful process exit or plugin unload gives pending and in-flight sends a
-separate shutdown window, then releases the SDK channels Super owns as their workers finish.
-Clients share one window capped at the longest configured timeout. A hard kill can lose buffered
-events. An aborted job may never emit a terminal root record.
+no durable queue. During a graceful process exit or plugin unload, Super stops accepting events,
+lets calls already in progress finish, sends the last batch and releases the channels it owns.
+All clients share one shutdown window capped at the longest configured timeout. The Robot log
+reports failures or timeouts during shutdown without repeating a warning for the same batch.
+Events can be lost when that window expires or the process is killed. An aborted job may never
+emit a terminal root record.
 
 Self-hosted clients can call `AppInsightsActivityExtension.Flush()` after sending custom events.
 It uses the same timeout. If you supply your own `TelemetryConfiguration`, you own its lifetime.
