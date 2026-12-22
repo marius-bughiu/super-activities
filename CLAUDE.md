@@ -251,6 +251,47 @@ CI rejects approximate restores (NU1603) and checks that a stable pack succeeds.
 the pack check locally, run `dotnet pack --no-restore -c Release -o artifacts -p:MinVerVersionOverride=1.0.0`.
 A prerelease dependency on a stable package is an error (NU5104).
 
+### Dependency review
+
+[Dependabot](.github/dependabot.yml) groups weekly NuGet version updates separately from
+security updates. Keep the dependency graph, automatic dependency submission, alerts and
+security updates enabled in repository settings. Handle alerts for the ignored UiPath
+Workflow, Activities API, ViewModels and test metadata packages manually. These must match
+Studio. Follow the [compatibility checks](docs/robot-compatibility.md) when changing them.
+Check every bot PR for changes to central versions and all affected locks. If necessary,
+run `dotnet restore --force-evaluate --configfile nuget.config`, inspect the diff and
+commit the refreshed locks before merging.
+
+[Dependency review](.github/workflows/dependencies.yml) checks new dependencies in the
+GitHub graph. [Automatic submission](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/submit-dependencies-automatically)
+runs on the default branch. The graph can lag a PR, so CI also checks every locked
+NuGet package on the proposed revision. Reproduce locally with .NET 10, Python 3 and yq v4.
+
+```bash
+bash tools/dependencies/audit.sh
+policy=.github/workflows/dependencies.yml
+python3 -B tools/dependencies/licenses.py --allow-licenses "$(yq '.env.ALLOW_LICENSES' "$policy")" \
+  --allow-dependencies-licenses "$(yq '.env.LICENSE_EXCEPTION' "$policy")"
+dotnet list package --deprecated --include-transitive --no-restore
+python3 -B -m unittest discover tools/dependencies
+bash tools/dependencies/test-dependabot.sh  # also requires jq
+```
+
+The [NuGet audit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages) uses
+NuGet.org's advisory data for all sources. High and critical advisories (NU1903/NU1904)
+and unavailable audit data (NU1900/NU1905) fail CI. Review lower severities and deprecations
+in the job log. A package from another feed may lack public advisory data.
+
+Both checks share the SPDX list in the workflow. ViewModels has the sole package exception
+for its UiPath MSSA terms. For each new or changed `Manual review` entry, inspect the package,
+linked terms and feed agreement, then record the license and redistribution decision in the PR.
+Resolve unclear terms before merging. A missing license does not grant permission.
+
+The weekly [Scorecard](.github/workflows/scorecard.yml) sends repository practice results
+to GitHub code scanning only. [CodeQL](.github/workflows/codeql.yml) runs the two local
+maintainability queries on PRs, pushes to main and weekly. They flag parameterless async
+void methods and missing or duplicate workflow names. Default security queries are disabled.
+
 ### Designer compatibility
 
 For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10

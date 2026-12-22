@@ -10,3 +10,22 @@ updates:
         patterns: [ "*" ]
     commit-message:
       prefix: ci
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        applies-to: version-updates
+        patterns: [ "*" ]
+      nuget-security:
+        applies-to: security-updates
+        patterns: [ "*" ]
+    # Keep Studio's host, designer and metadata versions together. Review alerts manually.
+    ignore:
+      - dependency-name: "UiPath.Workflow*"
+      - dependency-name: UiPath.Activities.Api
+      - dependency-name: System.Activities.ViewModels
+      - dependency-name: System.Activities.Metadata
+    commit-message:
+      prefix: deps
