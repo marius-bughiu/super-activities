@@ -330,9 +330,15 @@ public sealed class RetryTests
         var scope = Scope(() => throw new IOException());
         scope.ContinueOnError = true;
         scope.InitialDelay = TimeSpan.FromMilliseconds(1);
-        WorkflowInvoker.Invoke(scope, Limit);
-        var runs = await Task.WhenAll(Enumerable.Range(0, 12)
-            .Select(_ => Task.Run(() => WorkflowInvoker.Invoke(scope, Limit))));
+        // Keep timer continuations runnable even on a two-core host. Blocking a
+        // pool thread per workflow can starve the same pool that resumes the waits.
+        Task<IDictionary<string, object>> InvokeAsync()
+        {
+            var invoker = new WorkflowInvoker(scope);
+            return Task.Factory.FromAsync(invoker.BeginInvoke, invoker.EndInvoke, Limit, null);
+        }
+        await InvokeAsync();
+        var runs = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => InvokeAsync()));
         Assert.All(runs, run => Assert.Equal(3, run["Attempts"]));
         Assert.Distinct(runs.Select(run => Assert.IsType<IOException>(run["LastException"])));
     }
