@@ -37,6 +37,26 @@ class RobotCheckTests(unittest.TestCase):
         row, = main.findall(".//{*}TrackEvent/{*}TrackEvent.EventProperties/{*}InArgument")
         self.assertEqual((row.get(x + "Key"), row.get(x + "TypeArguments"), row.text), ("ItemCount", "x:Int32", "42"))
 
+    def test_evidence_adds_one_observer_without_changing_the_steps(self):
+        for platform in ("Windows", "Portable"):
+            project = check.project(self.root, "Evidence", "net8.0", platform, "2.0.0-probe.5")
+            probe = check.project(self.root, "Probe", "net8.0", platform, "2.0.0-probe.5")
+            self.assertEqual((project / "Main.xaml").read_bytes(), (probe / "Main.xaml").read_bytes())
+            self.assertEqual(json.loads((project / "project.json").read_text())["dependencies"],
+                             {check.SINK: "[2.0.0-probe.5]", "Super.RobotProbe": "[2.0.0-probe.5]"})
+
+    def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
+        source = self.root / "probe.dll"
+        source.write_bytes(b"fixture")
+        with self.assertRaises(ValueError):
+            check.observer_feed(self.root, "../wrong", source)
+        feed = check.observer_feed(self.root, "2.0.0-probe.5", source)
+        with ZipFile(feed / "Super.RobotProbe.2.0.0-probe.5.nupkg") as package:
+            self.assertEqual(len(package.namelist()), 2)
+            self.assertEqual(package.read("lib/net6.0/Super.RobotProbe.dll"), b"fixture")
+            dep = ET.fromstring(package.read("Super.RobotProbe.nuspec")).find(".//dependency")
+            self.assertEqual(dep.attrib, {"id": "M.Super.Extensions", "version": "[2.0.0-probe.5]"})
+
     def test_retry_uses_only_the_standalone_activities_package(self):
         for platform in ("Windows", "Portable"):
             with self.subTest(platform=platform):
@@ -62,7 +82,10 @@ class RobotCheckTests(unittest.TestCase):
         output = self.root / "output"
         for package in (check.SINK, "M.Super.Extensions", check.ACTIVITIES):
             (self.root / f"{package}.2.0.0.nupkg").touch()
-        args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output)]
+        observer = self.root / "probe.dll"
+        observer.touch()
+        args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output),
+                "--observer", str(observer)]
         standalone = {}
         retry = {}
         for target in check.TARGETS:

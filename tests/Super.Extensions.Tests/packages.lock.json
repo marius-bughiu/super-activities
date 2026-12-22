@@ -195,6 +195,12 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "super.robotprobe": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )"
+        }
+      },
       "super.testfixtures": {
         "type": "Project",
         "dependencies": {
@@ -406,6 +412,12 @@
         "type": "Project",
         "dependencies": {
           "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "super.robotprobe": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )"
         }
       },
       "super.testfixtures": {
