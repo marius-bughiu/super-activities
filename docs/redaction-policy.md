@@ -46,7 +46,7 @@ digits, dots, underscores or hyphens. Change it when you change the rules or rot
 | Mode | Result for a detected value |
 | --- | --- |
 | `mask` | `Pay 4111 1111 1111 1111` becomes `Pay 411111******1111`. Other matches become `[redacted]`. |
-| `drop` | Omit the argument, explicit property or fault message. A rejected event name suppresses the event. A detected JSON leaf becomes `null`. Required activity labels use a marker. |
+| `drop` | Omit the argument, explicit property or fault message. A match anywhere in an event name, including inside JSON, suppresses the event. A detected JSON property leaf becomes `null`. Required activity labels use a marker. |
 | `hmac` | Replace each match with `[hmac:<64 lowercase hex characters>]`. Identical matched UTF-8 bytes and the same credential give the same token. Spacing and case matter. |
 
 The policy is a JSON object of at most 16,384 UTF-16 code units. Unknown fields,
@@ -87,7 +87,7 @@ can lose the summary.
 
 | Detector ID | Recognition |
 | --- | --- |
-| `card` | 12–19 decimal digits with optional spaces or hyphens and a valid Luhn checksum. The canonical all-zero GUID is excluded. |
+| `card` | 12–19 decimal digits with a valid Luhn checksum. Spaces and hyphens can repeat between groups. The canonical all-zero GUID is excluded. |
 | `iban` | Two letters, two check digits and an alphanumeric body, 15–34 characters ignoring spaces, with a valid MOD 97 remainder. No national registry lookup. |
 | `email` | Common address forms with a dotted domain. |
 | `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |
@@ -108,7 +108,8 @@ The experimental `IRedactionPolicy` and `RedactionDetectors` live in
 to inspect ranges or add a shared recognizer in [the detector library](../src/Super.Extensions.Abstractions/RedactionDetectors.cs).
 Ranges refer to the original UTF-16 input. Never log matched text.
 
-Use the string snapshots in `context.Arguments` directly. Format any extra named data
+Use the string snapshots in `context.Arguments` directly. For a custom event, check
+`context.Redaction.RedactEventName` and skip the event if it returns null. Format extra named data
 with `context.Redaction.SerializeProperties` before calling [SinkPipeline](sink-delivery.md).
 The pipeline checks the event name and dimensions again before queueing.
 Only the producer knows whether a dimension is an explicit property, a permitted argument

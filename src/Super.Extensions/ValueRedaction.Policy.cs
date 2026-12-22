@@ -53,7 +53,7 @@ public sealed partial class ValueRedaction : IRedactionPolicy
     // Keep an unchanged immutable event intact, including its original timestamp.
     internal SinkEvent? Prepare(SinkEvent item)
     {
-        string? name = Redact(item.Name);
+        string? name = RedactEventName(item.Name);
         if (string.IsNullOrWhiteSpace(name)) return null;
         if (item.Properties.Count == 0) return name == item.Name ? item : new(name, null, item.EventTime);
 
@@ -95,6 +95,19 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         if (Rules == RedactionSettings.Blocked) return null;
         if (AlreadyPrepared(text)) return text;
         return RedactPlain(RenderText(text));
+    }
+
+    /// <summary>
+    /// Filter one event name. In drop mode, a match anywhere in a structured name
+    /// rejects the whole event, even when the matched text was escaped inside JSON.
+    /// </summary>
+    public string? RedactEventName(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (Rules.Mode != "drop" || !LooksLikeJson(text)) return Redact(text);
+        if (RedactPlain(text) == null) return null;
+        var rendered = RedactJsonText(text, null, 0, out bool filtered);
+        return filtered ? null : RedactPlain(rendered);
     }
 
     private string? RedactPlain(string text)

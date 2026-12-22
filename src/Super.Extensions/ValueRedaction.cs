@@ -403,7 +403,12 @@ public sealed partial class ValueRedaction
                 return Tables((DataSet)value);
             case Kind.Exception:
                 // Its message as any text, checked before the type goes in front: it can hold a response body.
-                return $"{type.FullName}: {RenderText(((Exception)value).Message ?? string.Empty)}";
+                string message = RenderText(((Exception)value).Message ?? string.Empty);
+                if (!AlreadyPrepared(message)) return $"{type.FullName}: {message}";
+                // Joining a type prefix to already filtered JSON creates a fresh
+                // string. Check the prefix separately and preserve the message.
+                string prefix = RedactPlain(type.FullName ?? type.Name) ?? RedactedValue;
+                return PreparedResult($"{prefix}: {message}");
             case Kind.JToken:
                 return RenderJToken(value, type);
             case Kind.Members:
@@ -1509,9 +1514,15 @@ public sealed partial class ValueRedaction
     /// </param>
     /// <param name="nesting">How many levels of JSON held in strings this text is inside.</param>
     private string RedactJsonText(string text, Type? strictFor, int nesting)
+        => RedactJsonText(text, strictFor, nesting, out _);
+
+    private string RedactJsonText(string text, Type? strictFor, int nesting, out bool filtered)
     {
+        filtered = false;
+        if (AlreadyPrepared(text)) return text;
         if (text.Length > MaxJsonTextLength)
         {
+            filtered = true;
             // Reading it takes many times its own size (a node for every "[]"), and sending it unread would skip
             // the rules that need it read: withheld.
             return Unformattable(strictFor ?? typeof(string));
@@ -1532,6 +1543,7 @@ public sealed partial class ValueRedaction
         {
             if (strictFor is not null)
             {
+                filtered = true;
                 return Unformattable(strictFor);
             }
             // A depth error looks like any other parse failure. Allow shallow log prefixes and GUIDs,
@@ -1540,9 +1552,13 @@ public sealed partial class ValueRedaction
             foreach (char c in text)
             {
                 if (c is '[' or '{' && ++openings > MaxJsonDepth)
+                {
+                    filtered = true;
                     return Unformattable(typeof(string));
+                }
             }
-            return MayHideSecret(text) ? Unformattable(typeof(string)) : text;
+            filtered = MayHideSecret(text);
+            return filtered ? Unformattable(typeof(string)) : text;
         }
 
         if (node is null)
@@ -1552,18 +1568,18 @@ public sealed partial class ValueRedaction
 
         try
         {
-            bool changed = false;
-            node = Redact(node, nesting, ref changed)!;
+            node = Redact(node, nesting, ref filtered)!;
 
             // Text that may not be JSON stays as it was unless something in it was redacted, or it could hide a
             // sensitive name where reading it doesn't look, such as in a comment: then it is written as read.
-            if (strictFor is null && !changed && !MayHideSensitiveName(text)) return text;
+            if (strictFor is null && !filtered && !MayHideSensitiveName(text)) return text;
             string output = node?.ToJsonString(TextOptions) ?? "null";
-            return changed && node != null ? PreparedResult(output) : output;
+            return filtered && node != null ? PreparedResult(output) : output;
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Read but not redacted (duplicate names, say): withheld.
+            filtered = true;
             return Unformattable(strictFor ?? typeof(string));
         }
     }
@@ -1615,6 +1631,13 @@ public sealed partial class ValueRedaction
                 // literals. Replacing a numeric match with a string keeps JSON valid.
                 bool isString = value.TryGetValue(out string? decoded);
                 var text = isString ? decoded! : value.ToJsonString(TextOptions);
+                if (isString && AlreadyPrepared(text))
+                {
+                    // The surrounding object must carry the same protection on
+                    // serialization, even if no other leaf needed a replacement.
+                    changed = true;
+                    return value;
+                }
                 string? redactedText = text;
                 if (isString && LooksLikeJson(text))
                     redactedText = nesting >= MaxNestedJson ? Unformattable(typeof(string))
@@ -1641,6 +1664,7 @@ public sealed partial class ValueRedaction
         foreach (var pair in obj)
         {
             string name = pair.Key;
+            if (AlreadyPrepared(name)) changed = true;
             if (LooksLikeJson(pair.Key))
             {
                 name = nesting >= MaxNestedJson

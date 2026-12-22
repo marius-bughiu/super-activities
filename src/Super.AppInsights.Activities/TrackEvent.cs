@@ -84,7 +84,7 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
                 {
                     var rules = ValueRedaction.ForRun(context);
                     if (!SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)
-                        && rules.Redact(name) is { } safeName)
+                        && rules.RedactEventName(name) is { } safeName)
                         extension.TrackFromActivity(safeName, Dimensions(context, rules, extension.Dimensions));
                 }
                 return;
@@ -108,7 +108,7 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
             // An unresolved asset or denied policy must still prevent delivery.
             var redaction = ValueRedaction.FromSettings(reader);
             if (SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)
-                || redaction.Redact(name) is not { } standaloneName) return;
+                || redaction.RedactEventName(name) is not { } standaloneName) return;
             using var lease = warnings.SenderFor(settings, reader).Acquire(settings, (message, level) =>
                 warnings.Configuration(context, message, level), reader);
             if (lease == null)

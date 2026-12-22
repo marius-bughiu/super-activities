@@ -161,7 +161,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         // Observe root completion for flushing even if Track Event itself is the root.
         if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State)
-            && context.Redaction.Redact(_settings.EventName) is { } eventName)
+            && context.Redaction.RedactEventName(_settings.EventName) is { } eventName)
         {
             _delivery.Track(eventName, ActivityProperties(context), context.EventTime);
         }
@@ -243,7 +243,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         }
         if (InactiveReason != null) return;
         redaction ??= DefaultRedaction;
-        if (redaction.Redact(eventName) is not { } safeName) return;
+        if (redaction.RedactEventName(eventName) is not { } safeName) return;
         var names = Dimensions;
         var dimensions = SerializeProperties(properties, redaction, names: names);
         if (names.Versioned) (dimensions ??= new())[Names.SchemaVersion] = TelemetrySchema.Version;

@@ -14,6 +14,9 @@ public sealed class RedactionPipelineTests
 {
     private const string Card = "4111 1111 1111 1111";
     private const string MaskedCard = "411111******1111";
+    private const string EmailArray = """["buyer@example.org"]""";
+    private const string EscapedContact = """{"contact":"buyer\u0040example.org"}""";
+    private const string DroppedContact = """{"contact":null}""";
 
     [Theory]
     [InlineData(true)]
@@ -148,10 +151,14 @@ public sealed class RedactionPipelineTests
         public void OnActivityClosed(ExtensionExecutionContext context) => Records.Add(context);
     }
 
-    [Fact]
-    public void DroppedNamesSkipAutomaticAndExplicitEventsWithoutLosingTheRootFlush()
+    [Theory]
+    [InlineData("Payment " + Card, "Attempt " + Card)]
+    [InlineData(EmailArray, EscapedContact)]
+    [InlineData(EscapedContact, EmailArray)]
+    public void DroppedNamesSkipAutomaticAndExplicitEventsWithoutLosingTheRootFlush(
+        string automaticName, string explicitName)
     {
-        using var host = new TelemetryHost(new AppInsightsSettings { EventName = "Payment " + Card });
+        using var host = new TelemetryHost(new AppInsightsSettings { EventName = automaticName });
         var settings = new Settings(new()
         {
             [SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"billing","mode":"drop"}"""
@@ -160,13 +167,14 @@ public sealed class RedactionPipelineTests
         {
             Activities =
             {
-                new TrackEvent { EventName = "Attempt " + Card },
+                new TrackEvent { EventName = explicitName },
                 new TrackEvent
                 {
                     EventName = "Approved",
                     EventProperties =
                     {
                         ["Details"] = new InArgument<string>("Paid with " + Card),
+                        ["Payload"] = new InArgument<string>(EscapedContact),
                         ["Region"] = new InArgument<string>("EU")
                     }
                 }
@@ -174,6 +182,7 @@ public sealed class RedactionPipelineTests
         }, projectSettings: settings);
         var item = Assert.Single(host.Sink.Sent);
         Assert.Equal("Approved", item.Name);
+        Assert.Equal(DroppedContact, item.Properties["Payload"]);
         Assert.Equal("EU", item.Properties["Region"]);
         Assert.DoesNotContain("Details", item.Properties.Keys);
     }
@@ -226,6 +235,25 @@ public sealed class RedactionPipelineTests
         Assert.Equal("Delivered", item.Name);
         Assert.Equal("EU", item.Properties["Region"]);
         Assert.DoesNotContain("Details", item.Properties.Keys);
+    }
+
+    [Fact]
+    public void DirectEventsDropDetectedJsonNamesButKeepNullLeavesInProperties()
+    {
+        using var sink = new RecordingSink();
+        using var client = AppInsights.CreateFromProjectSettings(new Settings(new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"id":"orders","mode":"drop"}"""
+        }), sink);
+        client.TrackCustomEvent(EmailArray, null);
+        client.TrackCustomEvent(EscapedContact, null);
+        // A literal null in a safe name must not be mistaken for a detector hit.
+        client.TrackCustomEvent("[null]", new Dictionary<string, object> { ["Payload"] = EscapedContact });
+        client.Flush();
+
+        var item = Assert.Single(sink.Sent);
+        Assert.Equal("[null]", item.Name);
+        Assert.Equal(DroppedContact, item.Properties["Payload"]);
     }
 
     [Fact]
@@ -357,7 +385,7 @@ public sealed class RedactionPipelineTests
     public async Task StandalonePolicyDropsMatchingNamesAndPropertiesBeforeExport(bool versioned)
     {
         const string policy = """
-            {"id":"orders","mode":"drop","allowListOnly":true,"properties":["Region","Details"],
+            {"id":"orders","mode":"drop","allowListOnly":true,"properties":["Region","Details","Payload"],
              "patterns":["REF-[0-9]+"]}
             """;
         var item = Assert.Single(await StandaloneTrackEventTests.InvokeWithResponse(new Sequence
@@ -365,12 +393,15 @@ public sealed class RedactionPipelineTests
             Activities =
             {
                 new TrackEvent { EventName = "Order REF-123" },
+                new TrackEvent { EventName = EmailArray },
+                new TrackEvent { EventName = EscapedContact },
                 new TrackEvent
                 {
                     EventName = "Delivered",
                     EventProperties =
                     {
                         ["Details"] = new InArgument<string>("Order REF-456"),
+                        ["Payload"] = new InArgument<string>(EscapedContact),
                         ["Other"] = new InArgument<string>("not-for-export"),
                         ["Region"] = new InArgument<string>("EU")
                     }
@@ -381,12 +412,16 @@ public sealed class RedactionPipelineTests
         var dimensions = item.GetProperty("properties");
         var prefix = versioned ? TelemetryConventions.PropertyPrefix : "";
         Assert.Equal("EU", dimensions.GetProperty(prefix + "Region").GetString());
+        Assert.Equal(DroppedContact, dimensions.GetProperty(prefix + "Payload").GetString());
         Assert.False(dimensions.TryGetProperty(prefix + "Details", out _));
         Assert.False(dimensions.TryGetProperty(prefix + "Other", out _));
     }
 
-    [Fact]
-    public void FinalQueueRejectionReturnsASafeExplanationToTheCaller()
+    [Theory]
+    [InlineData("Payment " + Card)]
+    [InlineData(EmailArray)]
+    [InlineData(EscapedContact)]
+    public void FinalQueueRejectionReturnsASafeExplanationToTheCaller(string name)
     {
         using var scope = new RuntimeScope(null, new Settings(new()
         {
@@ -394,9 +429,10 @@ public sealed class RedactionPipelineTests
         }));
         using var sink = new RecordingSink();
         using var delivery = new TelemetryDelivery(new(), sink, shared: true);
-        var warning = delivery.TrackAndFlush("Payment " + Card, new Dictionary<string, string>());
+        var warning = delivery.TrackAndFlush(name, new Dictionary<string, string>());
         Assert.Contains("redaction policy", warning);
         Assert.DoesNotContain("4111", warning);
+        Assert.DoesNotContain("buyer", warning);
         Assert.Equal(1, delivery.DroppedCount);
         Assert.Empty(sink.Sent);
     }

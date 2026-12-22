@@ -401,6 +401,7 @@ Super.Extensions.ValueRedaction.AllowListOnly.get -> bool
 Super.Extensions.ValueRedaction.Counts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, long>!
 Super.Extensions.ValueRedaction.Id.get -> string!
 Super.Extensions.ValueRedaction.Redact(string! text) -> string?
+Super.Extensions.ValueRedaction.RedactEventName(string! text) -> string?
 Super.Extensions.ValueRedaction.SerializeProperties(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, object?>>! values, System.Activities.ActivityContext? context = null) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
 const Super.Extensions.SuperExtensionsSettingKeys.RedactionHmacKey = "Super.Extensions.RedactionHmacKey" -> string!
 const Super.Extensions.SuperExtensionsSettingKeys.RedactionPolicy = "Super.Extensions.RedactionPolicy" -> string!

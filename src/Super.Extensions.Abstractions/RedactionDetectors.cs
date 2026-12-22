@@ -14,7 +14,8 @@ public readonly record struct RedactionMatch(string Detector, int Index, int Len
     public string Mask(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (Detector != "card" || Index < 0 || Length < 12 || Index > text.Length - Length)
+        if (Detector != "card" || Index < 0 || Length < 12 || Length > RedactionDetectors.MaxTextLength
+            || Index > text.Length - Length)
             return "[redacted]";
 
         var value = text.AsSpan(Index, Length);
@@ -38,6 +39,7 @@ public readonly record struct RedactionMatch(string Detector, int Index, int Len
 [Experimental("SUPEREXP001")]
 public sealed class RedactionDetectors
 {
+    internal const int MaxTextLength = 1_000_000;
     private const int MaxMatches = 256;
     private const string EmptyGuid = "00000000-0000-0000-0000-000000000000";
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(50);
@@ -100,9 +102,12 @@ public sealed class RedactionDetectors
     public IReadOnlyList<RedactionMatch> Find(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Length > 1_000_000)
+        if (text.Length > MaxTextLength)
             return Limit(text);
 
+        // Only digits or letters start candidates. Even a long separator run is
+        // visited from at most the preceding 19 card digits or 34 IBAN characters.
+        // Both scans record an end offset only after a non-separator.
         List<RedactionMatch>? hits = null;
         for (int i = 0; i <= text.Length - 12; i++)
         {
@@ -202,7 +207,7 @@ public sealed class RedactionDetectors
         for (int i = 0; i < value.Length && digits < 19; i++)
         {
             char c = value[i];
-            if ((Space(c) || c == '-') && i > 0 && Digit(value[i - 1]))
+            if (digits > 0 && (Space(c) || c == '-'))
                 continue;
             if (!Digit(c))
                 break;
@@ -229,7 +234,7 @@ public sealed class RedactionDetectors
         for (int i = 4; i < value.Length && count < 34; i++)
         {
             char c = value[i];
-            if (Space(c) && !Space(value[i - 1]))
+            if (Space(c))
                 continue;
             if (Digit(c))
                 remainder = (remainder * 10 + c - '0') % 97;

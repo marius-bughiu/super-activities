@@ -55,6 +55,49 @@ public sealed class RedactionPolicyTests
     }
 
     [Fact]
+    public void FormattingPreparedJsonAndNestedNewtonsoftValuesKeepsTheOriginalToken()
+    {
+        var policy = Create(Hmac, Encoded);
+        var expected = Create(Hmac, Encoded).Redact(Address);
+        var prepared = policy.Serialize(new { Contact = Address });
+        Assert.Same(prepared, policy.Format(prepared));
+        using var outer = JsonDocument.Parse(policy.Serialize(new { Prepared = prepared,
+            Row = new Newtonsoft.Json.Linq.JObject { ["Contact"] = Address } }));
+        foreach (var member in outer.RootElement.EnumerateObject())
+        {
+            using var inner = JsonDocument.Parse(member.Value.GetString()!);
+            Assert.Equal(expected, inner.RootElement.GetProperty("Contact").GetString());
+        }
+        Assert.Equal(2, policy.Counts["email"]);
+        Assert.DoesNotContain("regex-1", policy.Counts.Keys);
+    }
+
+    [Fact]
+    public void ExceptionWithJsonMessageUsesOneTokenPerMatchEvenInsideAnObject()
+    {
+        var policy = Create(Hmac, Encoded);
+        var error = new InvalidOperationException("""{"contact":"buyer@example.org"}""");
+        string expected = "System.InvalidOperationException: " + policy.Format(error.Message);
+        Assert.Equal(expected, policy.Format(error));
+        using var outer = JsonDocument.Parse(policy.Serialize(new { Fault = error }));
+        Assert.Equal(expected, outer.RootElement.GetProperty("Fault").GetString());
+        Assert.Equal(3, policy.Counts["email"]);
+        Assert.DoesNotContain("regex-1", policy.Counts.Keys);
+    }
+
+    [Fact]
+    public void DropRejectsTheWholeEventNameButOnlyTheMatchingJsonPropertyLeaf()
+    {
+        var policy = Create("""{"mode":"drop"}""");
+        const string data = """["buyer@example.org"]""";
+        Assert.Null(policy.Prepare(new SinkEvent(data)));
+        Assert.Null(policy.Prepare(new SinkEvent("""{"who":"buyer\u0040example.org"}""")));
+        Assert.NotNull(policy.Prepare(new SinkEvent("""["\u006fK"]""")));
+        var item = new SinkEvent("Buy", new Dictionary<string, string> { ["Details"] = data });
+        Assert.Equal("[null]", policy.Prepare(item)!.Properties["Details"]);
+    }
+
+    [Fact]
     public void TokenExpansionNeverExceedsTheTableBudget()
     {
         var policy = Create(Hmac, Encoded);

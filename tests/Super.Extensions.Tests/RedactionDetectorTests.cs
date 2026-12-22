@@ -8,6 +8,9 @@ public sealed class RedactionDetectorTests
     [Theory]
     [InlineData("4111111111111111", "411111******1111")]
     [InlineData("4111 1111 1111 1111", "411111******1111")]
+    [InlineData("4111  1111  1111  1111", "411111******1111")]
+    [InlineData("4111 - 1111 - 1111 - 1111", "411111******1111")]
+    [InlineData("4111\u00A0\u202F1111--1111 -\u00A01111", "411111******1111")]
     [InlineData("4111\u00A01111\u202F1111 1111", "411111******1111")]
     [InlineData("4242-4242-4242-4242", "424242******4242")]
     [InlineData("378282246310005", "378282*****0005")]
@@ -25,6 +28,8 @@ public sealed class RedactionDetectorTests
     [Theory]
     [InlineData("email", "résumé+x@example.test")]
     [InlineData("iban", "GB82 WEST 1234 5698 7654 32")]
+    [InlineData("iban", "GB82  WEST 1234 5698 7654 32")]
+    [InlineData("iban", "GB82\u00A0\u202FWEST 1234  5698 \u00A07654 32")]
     [InlineData("iban", "de89370400440532013000")]
     [InlineData("iban", "NO93 8601 1117 947")]
     [InlineData("jwt", "eyJheader.eyJbody.example")]
@@ -57,8 +62,10 @@ public sealed class RedactionDetectorTests
 
     [Theory]
     [InlineData("4111 1111 1111 1112")]
+    [InlineData("4111 - 1111  1111 - 1112")]
     [InlineData("11111111111111111111")]
     [InlineData("GB81 WEST 1234 5698 7654 32")]
+    [InlineData("GB81  WEST 1234  5698 7654 32")]
     [InlineData("GB82!WEST12345698765432")]
     [InlineData("cfcd4409c244a32f6d078f57b6e6bf6b")]
     [InlineData("not.an@email")]
@@ -68,6 +75,20 @@ public sealed class RedactionDetectorTests
     [InlineData("")]
     public void OrdinaryTextAndInvalidChecksumsAreUnmatched(string text) =>
         Assert.Empty(RedactionDetectors.Default.Find(text));
+
+    [Theory]
+    [InlineData("card", "4111", '-', "111111111111", "411111******1111")]
+    [InlineData("iban", "GB82", '\u202F', "WEST12345698765432", "[redacted]")]
+    public void LongSeparatorRunsAreIncludedOnlyBetweenGroups(
+        string detector, string first, char separator, string last, string expected)
+    {
+        string gap = new(separator, 100_000);
+        string value = first + gap + last;
+        string text = gap + value + gap;
+        var match = Assert.Single(RedactionDetectors.Default.Find(text));
+        Assert.Equal(new RedactionMatch(detector, gap.Length, value.Length), match);
+        Assert.Equal(expected, match.Mask(text));
+    }
 
     [Fact]
     public void OnlyTheCanonicalEmptyGuidIsExcludedFromCardChecks()
@@ -136,6 +157,8 @@ public sealed class RedactionDetectorTests
         }
 
         Check(RedactionDetectors.Default, new string('x', 1_000_001));
+        string oversized = "4111" + new string('-', 1_000_000) + "111111111111";
+        Assert.Equal("[redacted]", new RedactionMatch("card", 0, oversized.Length).Mask(oversized));
         Check(RedactionDetectors.Default, string.Join(",", Enumerable.Repeat("4111111111111111", 257)));
         Check(new RedactionDetectors(["x"]), new string('x', 257));
         Check(new RedactionDetectors(["(?=x)"]), "x");
