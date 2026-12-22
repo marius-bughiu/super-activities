@@ -28,12 +28,13 @@ def command(args, folder):
                           env=dict(os.environ, UIPATH_CLI_DISABLE_VERSION_SYNC="1"))
 
 
-def execute(cli, config, folder, kind, expected):
+def execute(cli, config, folder, kind, expected, hashes):
     result = command([cli, "rpa", "restore", str(folder), "--exclude-configured-sources",
                       "--nuget-sources-config-path", str(config), "--output", "json"], folder)
     restore = json.loads(result.stdout)
     if not isinstance(restore, dict) or restore.get("Result") != "Success" or restore["Data"]["Success"] is not True:
         raise ValueError("Restore failed")
+    check.check_restore(folder, kind, hashes)
     start = time.monotonic()
     result = command([cli, "rpa", "run", "--project-dir", str(folder), "--file-path", str(folder / "Main.xaml"),
                       "--execution-log-level", "Trace", "--output", "json"], folder)
@@ -48,6 +49,7 @@ def run(output, feed, version, target, observer, report):
     cli = shutil.which("uip")
     if not cli or command([cli, "--version"], output).stdout.strip() != CLI_VERSION:
         raise ValueError("Install the pinned CLI")
+    hashes = check.package_hashes(feed, version)
     with ZipFile(feed / f"{check.SINK}.{version}.nupkg") as package:
         expected = {
             "appInsightsSha256": hashlib.sha256(package.read("lib/net6.0/Super.AppInsights.Activities.dll")).hexdigest(),
@@ -59,7 +61,7 @@ def run(output, feed, version, target, observer, report):
         case = {"platform": platform, "fixture": kind, "status": "failed"}
         report["cases"].append(case)
         try:
-            case.update(execute(cli, config, folder, kind, expected))
+            case.update(execute(cli, config, folder, kind, expected, hashes))
         except subprocess.TimeoutExpired:
             # A timeout may leave a Robot running. Do not start another job on top of it.
             case["status"] = "timeout"

@@ -2,6 +2,11 @@
 
 ## Migration from 1.0.1
 
+- Install M.Super.Extensions.Abstractions with this runtime. NuGet restores it automatically.
+  Existing IActivityExtension plugins continue to work. New observers can opt into SUPEREXP001.
+  ISink, SinkEvent, SuperExtensionAttribute, ActivityState and RunOutcome keep their namespace
+  and are forwarded to the contract assembly.
+
 - Declare extensions with SuperExtensionAttribute and install them as direct dependencies.
   Custom hosts replace global Register and Clear calls with UseSuperExtensions per workflow.
   Legacy SuperRuntime setters are gone. Use context.Run and SuperExtensions.ContextForRun.

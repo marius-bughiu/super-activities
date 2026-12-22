@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Super.ContractSample/Super.ContractSample.csproj" />
     <ProjectReference Include="..\Super.TestFixtures\Super.TestFixtures.csproj" />
     <ProjectReference Include="..\..\src\Super.Extensions\Super.Extensions.csproj" />
     <ProjectReference Include="..\..\tools\robot-checks\observer\Super.RobotProbe.csproj" />

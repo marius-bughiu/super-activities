@@ -1,7 +1,8 @@
 {
   "packages": {
     "M.Super.Activities": [],
-    "M.Super.Extensions": [],
+    "M.Super.Extensions.Abstractions": [],
+    "M.Super.Extensions": ["M.Super.Extensions.Abstractions"],
     "M.Super.AppInsights.Activities": ["M.Super.Extensions"]
   },
   "train": {}

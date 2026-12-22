@@ -34,6 +34,10 @@ public sealed class WorkflowGoldenTests
     [InlineData("Child", "Child ran | ItemCount=42")]
     public async Task DiscoversProjectSettingsAndExportsInExecutionOrder(string name, string expected)
     {
+        // The shipping exporter now consumes the standalone sink contract. Keep the
+        // pre-split wire fixtures unchanged, including timing and dimension checks.
+        Assert.Contains(typeof(TelemetryDelivery).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name == "Super.Extensions.Abstractions");
         var root = WorkflowTestHost.Load(name);
         // Model a non-isolated invocation by composing the loaded child into the same definition.
         if (name == "Child")

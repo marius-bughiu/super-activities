@@ -6,13 +6,14 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-Three NuGet packages ship from this repo. Follow the [package identity decision](docs/package-identity.md).
+This repo builds four NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
-| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework + `Super Initialize`. |
+| `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
+| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework and `Super Initialize`. **Depends on `M.Super.Extensions.Abstractions`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 
 ## Versioning (MinVer)
@@ -23,9 +24,11 @@ records the intended tags in [release.json](.github/release.json).
 - Each packable project sets its own `<MinVerTagPrefix>` (in its `.csproj`), so the packages version
   **independently**:
   - `M.Super.Activities-v`
+  - `M.Super.Extensions.Abstractions-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
-- The three shipping projects set a `2.0` floor for their breaking changes.
+- Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
+  Abstractions starts at `1.0` with no validation baseline until its first stable release.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -46,6 +49,7 @@ git push origin M.Super.Activities-v2.0.0
 | Push this tag | Releases |
 | --- | --- |
 | `M.Super.Activities-v2.0.0` | `M.Super.Activities` 2.0.0 |
+| `M.Super.Extensions.Abstractions-v1.0.0` | `M.Super.Extensions.Abstractions` 1.0.0 |
 | `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 
@@ -152,10 +156,11 @@ python3 tools/coverage/check.py "$results"
 
 ## Cross-package dependency (important)
 
-The extension registration change is breaking. Publish a new major **M.Super.Extensions**
-with `SuperExtensionAttribute`, `ForRun`, `IsRoot`, [run context](docs/run-context.md),
+The extension registration change is breaking. Publish **M.Super.Extensions.Abstractions**
+first for the [observer and sink contracts](docs/extension-contracts.md). Then publish a new major
+**M.Super.Extensions** with `SuperExtensionAttribute`, `ForRun`, `IsRoot`, [run context](docs/run-context.md),
 activity rules and `SuperExtensions.CaptureLogger` before the corresponding
-**M.Super.AppInsights.Activities** release. Test upgrades with the pair. Old App Insights
+**M.Super.AppInsights.Activities** release. Test upgrades with all three packages. Old App Insights
 assemblies have no registration attribute. The package README describes host and plugin migration.
 For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),
 install App Insights directly, check its entry in the published process's `project.json`
@@ -170,8 +175,7 @@ DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings 
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
-source check. The current unreleased App Insights migration requires a new major Extensions
-release, so preview the pair together.
+source check. Preview Abstractions, Extensions and App Insights together for this migration.
 
 [release.json](.github/release.json) lists each package and its direct sibling dependencies.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
@@ -179,7 +183,7 @@ filters and options before checkout, so the generator keeps literal tag filters,
 and the first-step allow-list in sync. CI checks the graph against project references and tag
 prefixes, rejects cycles and exercises each generated choice.
 
-For each dependency outside this run, [ReleaseTools](tools/ReleaseTools/DependencyPin.cs)
+For each direct dependency outside this run, [ReleaseTools](tools/ReleaseTools/DependencyPin.cs)
 selects the highest eligible tag [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).
 Stable releases and single-package previews select stable versions. A prerelease consumer can
 also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
@@ -189,6 +193,9 @@ separately. This conservative check includes documentation. Check shared build i
 `Directory.Packages.props` in review because they sit outside those directories.
 
 `SuperReleasePins` points MSBuild to a temporary directory with one version per dependency.
+For indirect dependencies, the build and SBOM read the minimum version from the exact
+parent archive. Outside a train, the build downloads the parent from NuGet.org, verifies
+its signature and compares each child’s tagged source with this checkout.
 The tagged project's own version still comes from MinVer. Every framework group in the resulting
 `.nuspec` must declare exactly the planned sibling IDs and minimum versions. Consumers can resolve
 a higher compatible version. To exercise a single stable selection, run
@@ -211,7 +218,7 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    new projects. This discovery mode cannot publish.
 2. In a release PR, set `train` in [release.json](.github/release.json) to the reviewed
    versions of the changed packages to ship. Include changes from shared files as needed.
-   For example, use `{"M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
+   For example, use `{"M.Super.Extensions.Abstractions":"1.0.0","M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
    for the matched migration **after** the [exporter checks](docs/app-insights-exporter.md#release-checks).
    Plan the standalone package independently. Preview again on the intended commit. A planned preview
    uses the requested versions before their tags exist. Inspect the artifact and each pin.
@@ -220,9 +227,11 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    checkout of the reviewed commit, the following commands **start a real release**.
 
 ```sh
+git tag M.Super.Extensions.Abstractions-v1.0.0
 git tag M.Super.Extensions-v2.0.0
 git tag M.Super.AppInsights.Activities-v2.0.0
-git push --atomic origin refs/tags/M.Super.Extensions-v2.0.0 refs/tags/M.Super.AppInsights.Activities-v2.0.0
+git push --atomic origin refs/tags/M.Super.Extensions.Abstractions-v1.0.0 \
+  refs/tags/M.Super.Extensions-v2.0.0 refs/tags/M.Super.AppInsights.Activities-v2.0.0
 gh workflow run release.yml --ref M.Super.Extensions-v2.0.0 -f package=train -f publish=true
 ```
 
@@ -245,10 +254,9 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all three packages to `./artifacts` with a **single shared** version
-(`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`, so every package and the inter-package
-dependency get the exact same version — handy for a local feed. This bypasses MinVer's tag logic on
-purpose; it is for local iteration only. CI/release derive the real version from tags.
+`pack.ps1` builds all four packages to `./artifacts` with a **single shared** version
+(`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
+in sync for a local feed, including Abstractions. Releases derive each version from its own tags.
 
 ```powershell
 .\pack.ps1

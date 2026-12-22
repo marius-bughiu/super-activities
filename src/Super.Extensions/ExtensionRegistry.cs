@@ -6,16 +6,16 @@ namespace Super.Extensions;
 /// <summary>A sealed snapshot. The host retains ownership of instances it supplied.</summary>
 internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
 {
-    private readonly int _hostCount;
+    private readonly IActivityExtension[] _owned;
     private int _released;
 
     internal readonly record struct Candidate(IActivityExtension Extension, bool? Match = null);
     private readonly Candidate[] _candidates;
     internal ReadOnlySpan<Candidate> Candidates => _candidates;
 
-    private ExtensionRegistry(IActivityExtension[] entries, int hostCount) : base(entries)
+    private ExtensionRegistry(IActivityExtension[] entries, IActivityExtension[] owned) : base(entries)
     {
-        _hostCount = hostCount;
+        _owned = owned;
         // A host can reuse this registry across invocations. Each dispatcher refines a
         // private copy only when a static filter returns a decision for a definition.
         _candidates = Array.ConvertAll(entries, static extension => new Candidate(extension));
@@ -30,10 +30,10 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
     internal void ReleaseOwned()
     {
         if (Interlocked.Exchange(ref _released, 1) != 0) return;
-        for (int i = _hostCount; i < Count; i++) Release(this[i]);
+        foreach (var extension in _owned) Release(extension);
     }
 
-    private static void Release(IActivityExtension extension)
+    private static void Release(object extension)
     {
         if (extension is not IDisposable disposable) return;
         try { disposable.Dispose(); }
@@ -61,17 +61,33 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
             _hostCount = _instances.Count;
         }
 
-        internal bool Contains(Type type) => _instances.Any(e => e.GetType() == type);
+        internal bool Contains(Type type) => _instances.Any(e => ExtensionDiscovery.ImplementationType(e) == type);
 
-        internal void AddOwned(IActivityExtension instance)
+        internal void AddOwned(object implementation)
         {
-            if (TryAdd(instance)) _instances.Add(instance);
-            else Release(instance);
+            // A failing capability or order getter must not leak the discovered instance.
+            try
+            {
+#pragma warning disable SUPEREXP001
+                var instance = implementation as IActivityExtension ?? new ObserverAdapter((IActivityObserver)implementation);
+#pragma warning restore SUPEREXP001
+                if (TryAdd(instance))
+                {
+                    _instances.Add(instance);
+                    return;
+                }
+            }
+            catch
+            {
+                Release(implementation);
+                throw;
+            }
+            Release(implementation);
         }
 
         private bool TryAdd(IActivityExtension instance)
         {
-            var type = instance.GetType();
+            var type = ExtensionDiscovery.ImplementationType(instance);
             if (!SuperExtensions.TryGetName(instance, out var name) || string.IsNullOrWhiteSpace(name))
             {
                 RuntimeScope.Log($"failed to register extension {type.FullName}: its Name is missing or unreadable.",
@@ -87,6 +103,12 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
             return false;
         }
 
-        internal ExtensionRegistry Seal() => new(_instances.ToArray(), _hostCount);
+        internal ExtensionRegistry Seal()
+        {
+            // Keep ownership independent of callback order. OrderBy is stable for ties.
+            var owned = _instances.Skip(_hostCount).ToArray();
+            var ordered = _instances.OrderBy(static e => e is ObserverAdapter adapter ? adapter.Order : 0);
+            return new ExtensionRegistry(ordered.ToArray(), owned);
+        }
     }
 }

@@ -5,16 +5,18 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import publish
 import release
 
 
+API = "M.Super.Extensions.Abstractions"
 CORE = "M.Super.Extensions"
 SINK = "M.Super.AppInsights.Activities"
 OTHER = "M.Super.Activities"
-PACKAGES = {SINK: [CORE], CORE: [], OTHER: []}
-TRAIN = {SINK: "2.2.0", CORE: "2.1.3"}
+PACKAGES = {SINK: [CORE], CORE: [API], API: [], OTHER: []}
+TRAIN = {SINK: "2.2.0", CORE: "2.1.3", API: "1.1.0"}
 TAG = CORE + "-v2.1.3"
 
 
@@ -37,6 +39,7 @@ class TrainTests(unittest.TestCase):
 
     def test_publishing_requires_all_reviewed_tags_at_the_same_commit(self):
         self.git("tag", "-a", TAG, "-m", "Extensions")
+        self.git("tag", API + "-v1.1.0")
         self.git("tag", SINK + "-v2.2.0", "HEAD~")
         with self.assertRaisesRegex(ValueError, "must point at this commit"):
             release.selection(self.root, self.data, "train", "", True, TAG)
@@ -72,6 +75,60 @@ class TrainTests(unittest.TestCase):
     def test_planned_dry_run_uses_requested_versions_without_tags(self):
         self.assertEqual(TRAIN, release.selection(self.root, self.data, "train", "", False, "main"))
 
+    @staticmethod
+    def parent(path, child, pin):
+        version = path.name.removeprefix(CORE + ".").removesuffix(".nupkg")
+        with ZipFile(path, "w") as archive:
+            archive.writestr(CORE + ".nuspec", f"""<package xmlns="urn:test"><metadata>
+                <id>{CORE}</id><version>{version}</version><dependencies><group targetFramework="net6.0">
+                <dependency id="{child}" version="{pin}"/><dependency id="SomeRuntime" version="1.0.0"/>
+                </group></dependencies></metadata></package>""")
+
+    @patch("release.verify.download")
+    def test_train_stages_exact_parent_for_sbom_and_pins_transitive_build(self, download):
+        folder = self.root / "stage"
+        folder.mkdir()
+        (self.root / CORE).mkdir()
+        for version, pin in [("2.1.3", "1.1.0"), ("2.1.3-rc.2", "1.1.0-rc.1")]:
+            with self.subTest(version=version):
+                parent = self.root / CORE / f"{CORE}.{version}.nupkg"
+                self.parent(parent, API, pin)
+                direct = {CORE: version}
+                resolved = release.stage_siblings(PACKAGES, direct, self.root, folder)
+                self.assertEqual({CORE: version, API: pin}, resolved)
+                self.assertEqual({CORE: version}, direct)
+                self.assertEqual(parent.read_bytes(), (folder / parent.name).read_bytes())
+        download.assert_not_called()
+
+    @patch("release.git")
+    @patch("release.subprocess.run")
+    @patch("release.verify.download")
+    def test_external_parent_is_verified_and_its_exact_child_source_checked(self, download, run, git):
+        archive = self.root / f"{CORE}.2.1.3.nupkg"
+        download.side_effect = lambda name, version, path: self.parent(path, API, "1.0.1")
+        tag = f"{API}-v1.0.1"
+        git.side_effect = [tag, ""]
+        pins = release.stage_siblings(PACKAGES, {CORE: "2.1.3"}, self.root, self.root)
+        self.assertEqual("1.0.1", pins[API])
+        download.assert_called_once_with(CORE, "2.1.3", archive)
+        run.assert_called_once_with(["dotnet", "nuget", "verify", "--all", archive], check=True)
+        self.assertEqual((release.ROOT, "tag", "--merged=HEAD", "--list", tag), git.call_args_list[0].args)
+        git.assert_called_with(release.ROOT, "diff", "--name-only", f"refs/tags/{tag}", "HEAD",
+                               "--", "src/Super.Extensions.Abstractions")
+        git.side_effect = [""]
+        with self.assertRaisesRegex(ValueError, "release history"):
+            release.stage_siblings(PACKAGES, {CORE: "2.1.3"}, self.root, self.root)
+        git.side_effect = [tag, "src/Super.Extensions.Abstractions/ISink.cs"]
+        with self.assertRaisesRegex(ValueError, "changed since"):
+            release.stage_siblings(PACKAGES, {CORE: "2.1.3"}, self.root, self.root)
+
+    def test_staged_parent_needs_expected_siblings_and_eligible_pins(self):
+        (self.root / CORE).mkdir()
+        for child, pin in [(OTHER, "1.0.0"), (API, "1.0"), (API, "1.2.0-rc.1"), (API, "1.2.0")]:
+            self.parent(self.root / CORE / f"{CORE}.2.1.3.nupkg", child, pin)
+            with self.subTest(child=child, pin=pin), self.assertRaises(ValueError):
+                release.stage_siblings(PACKAGES, {CORE: "2.1.3", API: "1.0.1"}, self.root, self.root)
+
     @patch("release.subprocess.check_output")
     def test_every_external_pin_checks_source_and_stable_consumers_reject_prereleases(self, pin):
         pin.return_value = "1.0.1"
@@ -83,18 +140,25 @@ class TrainTests(unittest.TestCase):
 
     @patch("release.pack")
     def test_plan_passes_actual_versions_and_artifacts_in_dependency_order(self, pack):
-        def fake_pack(package, version, pins, publish_mode, directory, commit):
+        def fake_pack(package, version, pins, publish_mode, directory, commit, folder):
             directory.mkdir()
             for extension in (".nupkg", ".snupkg"):
                 (directory / (package + "." + version + extension)).write_bytes(b"test")
+            if package == CORE:
+                self.parent(directory / f"{package}.{version}.nupkg", API, pins[API])
+            if package == SINK:
+                self.assertEqual(TRAIN[API], (folder / f"{API}.txt").read_text())
+                self.assertEqual(TRAIN[CORE], (folder / f"{CORE}.txt").read_text())
             return version
 
         pack.side_effect = fake_pack
         output = self.root / "out"
         release.build(PACKAGES, TRAIN, True, output, "commit")
-        self.assertEqual([CORE, SINK], [c.args[0] for c in pack.call_args_list])
+        self.assertEqual([API, CORE, SINK], [c.args[0] for c in pack.call_args_list])
+        self.assertEqual({API: "1.1.0"}, pack.call_args_list[1].args[2])
         self.assertEqual({CORE: "2.1.3"}, pack.call_args.args[2])
-        self.assertEqual([{"id": CORE, "version": "2.1.3", "dependencies": {}},
+        self.assertEqual([{"id": API, "version": "1.1.0", "dependencies": {}},
+                          {"id": CORE, "version": "2.1.3", "dependencies": {API: "1.1.0"}},
                           {"id": SINK, "version": "2.2.0", "dependencies": {CORE: "2.1.3"}}],
                          publish.read_plan(output))
         with self.assertRaisesRegex(ValueError, "empty artifact directory"):

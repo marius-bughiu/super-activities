@@ -22,8 +22,10 @@ Use these rules for the [package map](../ROADMAP.md#package-map) and new proposa
   Use PascalCase segments and retain existing acronym casing such as `OData`.
   Keep IDs unique ignoring case and within [NuGet's 100-character limit](https://learn.microsoft.com/en-us/nuget/reference/nuspec#id).
 - `M.Super.Extensions` keeps its historical ID even though it contains Super Initialize.
-  The contract library `M.Super.Extensions.Abstractions`, tool `M.Super.Cli` and template
-  pack `M.Super.Templates` have their own roles and omit the activity suffix.
+  The [contract library](extension-contracts.md) `M.Super.Extensions.Abstractions`
+  supplies `Super.Extensions.Abstractions.dll` with no UiPath dependency, activities or
+  designer metadata. The proposed tool `M.Super.Cli` and template pack `M.Super.Templates`
+  also omit the activity suffix.
 - Drop only `M.` for the project directory, project name and assembly. For example,
   `M.Super.AppInsights.Activities` supplies `Super.AppInsights.Activities.dll`.
   Keep existing CLR namespaces, including those in [XAML](../tests/Super.AppInsights.Activities.Tests/Workflows/VisualBasicCatch.xaml).
@@ -55,7 +57,7 @@ After [#82](https://github.com/marius-bughiu/super-activities/issues/82) publish
 author, repository and project links, recheck the Gallery. The owner can then
 [request](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation#id-prefix-reservation-application-process)
 the full `M.Super.*` prefix for `marius.bughiu` from `account@nuget.org`, with links to
-the three packages and the repository and an explanation of the risk of mistaken identity.
+the published packages and the repository and an explanation of the risk of mistaken identity.
 Request exclusive protection without delegation. Record the outcome in
 [#187](https://github.com/marius-bughiu/super-activities/issues/187).
 
@@ -73,9 +75,10 @@ drives the allow-list and [dependency ordering](../CLAUDE.md#release-trains).
 
 ## Upgrading existing projects
 
-Keep the current dependency IDs. For the [registration change](../README.md#how-super-finds-extensions)
-publish Extensions first, then App Insights against that release. Upgrade the pair together
-and keep the sink a direct project dependency. [Discovery](../src/Super.Extensions/ExtensionDiscovery.cs)
+Keep the current dependency IDs. For the [registration change](../README.md#how-super-finds-extensions),
+publish Abstractions first, then Extensions, then App Insights. Upgrade Extensions and
+App Insights together and keep App Insights a direct project dependency. NuGet restores
+Abstractions through Extensions. [Discovery](../src/Super.Extensions/ExtensionDiscovery.cs)
 strips `M.` only from this family and resolves a declared extension by assembly name.
 Replace the [1.0.1 Write Message sample](activities-charter.md#migrating-from-101) before
 upgrading the standalone package. No ID is deprecated by this decision.
@@ -100,9 +103,9 @@ The following checklist compares the 2026-12-22 source build with the
 [quality standards](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/publishing-guidelines-standards-for-quality-content)
 and [Silver review](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/silver-certified).
 Each row needs evidence for the exact release candidate. The first proposed listing is
-App Insights, with Extensions installed as a dependency. Confirm the dependency is acceptable
-before submitting. The individual publisher ID rule precludes a standalone Extensions listing
-under its current name unless UiPath grants an exception.
+App Insights, with Extensions and its dependency Abstractions installed alongside it. Confirm
+that both dependencies are acceptable before submitting. The individual publisher ID rule
+precludes a standalone Extensions listing under its current name unless UiPath grants an exception.
 
 | Check | M.Super.Extensions | M.Super.AppInsights.Activities | M.Super.Activities |
 | --- | --- | --- | --- |
@@ -111,7 +114,7 @@ under its current name unless UiPath grants an exception.
 | Activity and property help | Shared icon present. Describe optional identity inputs and placement. | Shared icon and two property tooltips present. Test expression and dictionary editing. | Supply descriptions, tooltips and icons for every new activity and argument. |
 | At least one output per activity | None today. Assess an optional attachment result. | None today. Assess an optional local submission result without promising delivery. | Check Attempts and Last Exception after recovery. |
 | License and acceptance | MIT expression present. Acceptance off. Review ViewModels terms. | MIT expression present. Acceptance off. Review SDK and ViewModels terms. | MIT expression present. Acceptance off. Review new dependencies. |
-| Exact dependencies | Verify ViewModels restore from Official. | Verify Extensions and all six external dependencies together. | Verify ViewModels and the absence of other Super packages. |
+| Exact dependencies | Verify the Abstractions pin and restore ViewModels from Official. | Verify Extensions, its transitive dependencies and the external packages together. | Verify ViewModels and the absence of other Super packages. |
 | Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
 | Security evidence | Document discovery, capture defaults, redaction limits and tests. | Include destination, identity, retry storage, filtering and cleanup evidence. | Include a dependency inventory and the activity's data handling. |
 | Functionality on current stable Studio | Verify designer, analyzer, run, debug and reload. | Verify designer, Robot SDK binding and Azure ingestion. | Verify designer and execution without Extensions. |

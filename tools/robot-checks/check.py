@@ -1,16 +1,21 @@
 """Generate reference projects and verify package resolution with the UiPath CLI."""
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
+EXTENSIONS = "M.Super.Extensions"
+ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
@@ -100,7 +105,7 @@ def observer_feed(output, version, assembly):
     <description>Local test observer for Super Robot compatibility checks.</description>
     <dependencies>
       <group targetFramework="net6.0">
-        <dependency id="M.Super.Extensions" version="[{version}]" />
+        <dependency id="{EXTENSIONS}" version="[{version}]" />
       </group>
     </dependencies>
   </metadata>
@@ -120,6 +125,59 @@ def sources(output, feed, test_feed=None):
     path = output / "nuget.config"
     ET.ElementTree(config).write(path, encoding="utf-8")
     return path
+
+
+def package_hashes(feed, version):
+    """Use NuGet's SHA-512 format to detect reused versions from the local cache."""
+    hashes = {}
+    for package in (SINK, EXTENSIONS, ABSTRACTIONS, ACTIVITIES):
+        archive = feed / f"{package}.{version}.nupkg"
+        hashes[f"{package}/{version}"] = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
+    return hashes
+
+
+def check_restore(folder, kind, hashes):
+    # CLI 1.208.0 reports only success on stdout. Inspect the resolved assets for
+    # both the framework and its runtime-specific target before running the job.
+    path = folder / ".local/AllDependencies.json"
+    if not path.is_file():
+        raise ValueError(f"Missing restore assets for {folder.name}")
+    assets = json.loads(path.read_text(encoding="utf-8-sig"))
+    project_data = json.loads((folder / "project.json").read_text(encoding="utf-8-sig"))
+    requested = project_data["dotNetVersion"]
+    windows = project_data["targetFramework"] == "Windows"
+    expected_os = "win" if windows or sys.platform == "win32" else "osx" if sys.platform == "darwin" else "linux"
+    frameworks = list(assets.get("project", {}).get("frameworks", {}))
+    runtimes = list(assets.get("project", {}).get("runtimes", {}))
+    # A Windows TFM can include a minimum OS version. Always match the complete
+    # selected .NET version and require a target for every requested runtime.
+    tfm = re.escape(requested) + (r"(?:-windows[0-9.]*)?" if windows else "")
+    if len(frameworks) != 1 or not re.fullmatch(tfm, frameworks[0]):
+        raise ValueError(f"Expected restore target {requested} for {folder.name}, found {frameworks}")
+    if not runtimes or any(not re.fullmatch(expected_os + r"[0-9.]*-[a-z0-9-]+", rid) for rid in runtimes):
+        raise ValueError(f"Expected {expected_os} runtime targets for {folder.name}, found {runtimes}")
+    targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
+    if set(assets["targets"]) != targets:
+        raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
+    graph = {SINK: {EXTENSIONS}, EXTENSIONS: {ABSTRACTIONS}, ABSTRACTIONS: set()}
+    if kind == "Control":
+        graph = {}
+    elif kind == "Retry":
+        graph = {ACTIVITIES: set()}
+    expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
+    actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
+    if len(expected) != len(graph) or actual != expected:
+        raise ValueError(f"{folder.name} did not restore the expected local packages")
+    for target in assets["targets"].values():
+        for key in expected:
+            package = key.split("/")[0]
+            entry = target.get(key, {})
+            dependencies = entry.get("dependencies", {})
+            siblings = {name for name in dependencies if name.startswith("M.Super.")}
+            if siblings != graph[package] or (package == ABSTRACTIONS and dependencies):
+                raise ValueError(f"Unexpected dependencies for {package} in {folder.name}")
+            if f"lib/net6.0/{package.removeprefix('M.')}.dll" not in entry.get("runtime", {}):
+                raise ValueError(f"Missing runtime assembly for {package} in {folder.name}")
 
 
 def invoke(cli, config, folder, verb, *arguments):
@@ -174,9 +232,10 @@ def main():
     cli = shutil.which("uip")
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
-    for package in (SINK, "M.Super.Extensions", ACTIVITIES):
-        if not (args.feed / f"{package}.{args.version}.nupkg").is_file():
-            parser.error(f"Missing {package} {args.version} in {args.feed}")
+    try:
+        hashes = package_hashes(args.feed, args.version)
+    except FileNotFoundError as error:
+        parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
         parser.error("Build tools/robot-checks/observer in Release before checking projects.")
     output = args.output.resolve()
@@ -187,6 +246,7 @@ def main():
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
+            check_restore(folder, kind, hashes)
             analysis = invoke(cli, config, folder, "analyze")
             check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
             if kind == "Missing":
@@ -202,6 +262,7 @@ def main():
     target = "net8.0" if "net8.0" in targets else targets[0]
     folder = project(output, "Placement", target, args.platform, args.version)
     invoke(cli, config, folder, "restore")
+    check_restore(folder, "Placement", hashes)
     check_findings(invoke(cli, config, folder, "analyze"), folder, PLACEMENT_ERRORS)
     print(f"{folder.name} reported SUPER-001 only on {', '.join(PLACEMENT_ERRORS)}")
 

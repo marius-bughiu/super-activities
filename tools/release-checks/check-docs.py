@@ -37,6 +37,17 @@ def check(package, src=SRC):
         assembly = package_id.removeprefix("M.")
         project = src / assembly
         catalog = project / "Resources/ActivitiesMetadata.json"
+        actual = [name[len(DOCS):] for name in archive.namelist() if name.startswith(DOCS)]
+        if package_id == "M.Super.Extensions.Abstractions":
+            # This contract library has no Studio surface. Keep it usable by plain .NET consumers.
+            if catalog.exists() or any(name.lower().startswith(DOCS) or Path(name).name.lower() == "activitiesmetadata.json"
+                                       for name in archive.namelist()):
+                raise ValueError(f"{package_id} cannot have Studio pages or an activities catalog")
+            dlls = [name for name in archive.namelist() if name.lower().endswith(".dll")]
+            if dlls != [f"lib/net6.0/{assembly}.dll"] or metadata.findall(".//{*}dependency"):
+                raise ValueError(f"{package_id} must ship only its own assembly and no dependencies")
+            return
+
         activities = json.loads(catalog.read_bytes())["Activities"]
         expected = ["overview.md", "settings.md"]
         if package_id == "M.Super.AppInsights.Activities":
@@ -48,7 +59,6 @@ def check(package, src=SRC):
             expected.append(path)
             examples[path] = f"{{clr-namespace:{namespace};assembly={assembly}}}{name}"
 
-        actual = [name[len(DOCS):] for name in archive.namelist() if name.startswith(DOCS)]
         if sorted(actual) != sorted(expected):
             raise ValueError(f"Expected {DOCS} pages {sorted(expected)}, found {sorted(actual)}")
         for path in expected:
@@ -77,4 +87,4 @@ if __name__ == "__main__":
             check(package)
         except (ValueError, ElementTree.ParseError, OSError) as exc:
             raise SystemExit(f"{package.name}: {exc}") from exc
-        print(f"Checked {DOCS} in {package.name}")
+        print(f"Checked Studio documentation policy for {package.name}")

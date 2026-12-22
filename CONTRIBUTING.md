@@ -45,6 +45,7 @@ fresh Windows and Linux checkouts.
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
+| [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
@@ -68,6 +69,12 @@ fresh Windows and Linux checkouts.
 
 ### Add an extension
 
+To build an observer or sink without UiPath dependencies, reference only
+`M.Super.Extensions.Abstractions` as in the [sample](tests/Super.ContractSample). Start with
+the [extension contracts and migration guide](docs/extension-contracts.md). Review the
+[versioning policy](docs/versioning.md) before changing any of these contracts.
+
+For access to live workflow objects, reference `M.Super.Extensions`.
 Implement [IActivityExtension](src/Super.Extensions/IActivityExtension.cs) in a public concrete
 class with a public parameterless constructor. Give it a stable, unique name. Declare the class
 in its own assembly as in [AppInsights.cs](src/Super.AppInsights.Activities/AppInsights.cs).
@@ -127,9 +134,10 @@ List each package and its direct sibling dependencies in [release.json](.github/
 After adding a package or project reference, run `python3 -B tools/release-checks/manifest.py --write`
 and commit the generated workflow changes. Choose a descriptive pull request title for the release notes.
 
-Release a changed dependency before its consumers. For example, publish Extensions and confirm
-its version is listed on NuGet before tagging App Insights. A change anywhere in the pinned
-project directory blocks a separate consumer release. For coordinated updates, use a
+Release a changed dependency before its consumers. Publish Abstractions first, then Extensions,
+then App Insights. Confirm each dependency is listed on NuGet before separately tagging its
+consumer. A change anywhere in the pinned project directory blocks a separate consumer release.
+For coordinated updates, use a
 [release train](CLAUDE.md#release-trains). It builds the reviewed versions from one commit,
 waits for approval, then publishes in dependency order. To preview changes without publishing,
 choose **Release → Run workflow → train** and leave **Publish** unchecked.

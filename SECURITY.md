@@ -28,6 +28,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | --- | --- |
 | [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/) | 1.0.1 |
 | [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/) | 1.0.1 |
+| [M.Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Unreleased |
 | [M.Super.AppInsights.Activities](https://www.nuget.org/packages/M.Super.AppInsights.Activities/) | 1.0.1 |
 
 Support describes which versions the maintainer assesses for fixes. Changes on `main` may

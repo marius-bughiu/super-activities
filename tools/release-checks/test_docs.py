@@ -93,6 +93,30 @@ class PackageDocsTests(unittest.TestCase):
     def test_sink_with_all_pages(self):
         self.verify()
 
+    def test_contract_library_is_standalone_without_studio_pages(self):
+        assembly = "Super.Extensions.Abstractions"
+        dll = f"lib/net6.0/{assembly}.dll"
+
+        def verify(files, dependency=""):
+            with ZipFile(self.package, "w") as archive:
+                archive.writestr("test.nuspec", f'<package xmlns="urn:test"><metadata><id>M.{assembly}</id>'
+                                 f'<dependencies><group>{dependency}</group></dependencies></metadata></package>')
+                for name in files:
+                    archive.writestr(name, "test")
+            check(self.package, self.src)
+
+        verify([dll])
+        for files in [[], [dll, "lib/net6.0/UiPath.dll"], [dll, "content/docs/settings.md"],
+                      [dll, "Resources/ActivitiesMetadata.json"]]:
+            with self.subTest(files=files), self.assertRaises(ValueError):
+                verify(files)
+        with self.assertRaisesRegex(ValueError, "no dependencies"):
+            verify([dll], '<dependency id="SomeRuntime" version="1.0.0" />')
+        (self.src / assembly / "Resources").mkdir(parents=True)
+        (self.src / assembly / "Resources/ActivitiesMetadata.json").write_text('{"Activities":[]}')
+        with self.assertRaisesRegex(ValueError, "catalog"):
+            verify([dll])
+
     def test_empty_package_still_needs_overview_and_settings(self):
         self.assembly = "Super.Empty"
         self.pages = {"overview.md": "# Standalone", "settings.md": "No settings."}

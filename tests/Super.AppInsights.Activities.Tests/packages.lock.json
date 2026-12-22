@@ -456,8 +456,12 @@
       "M.Super.Extensions": {
         "type": "Project",
         "dependencies": {
+          "M.Super.Extensions.Abstractions": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
+      },
+      "M.Super.Extensions.Abstractions": {
+        "type": "Project"
       },
       "super.testfixtures": {
         "type": "Project",
@@ -1010,8 +1014,12 @@
       "M.Super.Extensions": {
         "type": "Project",
         "dependencies": {
+          "M.Super.Extensions.Abstractions": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
+      },
+      "M.Super.Extensions.Abstractions": {
+        "type": "Project"
       },
       "super.testfixtures": {
         "type": "Project",
