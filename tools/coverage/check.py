@@ -14,9 +14,16 @@ def line_counts(reports):
     # Both suites exercise shared libraries. A hit in either suite covers that source line.
     lines = {}
     for report in reports:
-        for package in ET.parse(report).findall("./packages/package"):
+        document = ET.parse(report)
+        # Coverlet chooses a common source root for each report. A suite that loads
+        # only Extensions reports "File.cs", another "Super.Extensions/File.cs".
+        roots = document.findall("./sources/source")
+        if len(roots) > 1:
+            raise ValueError("Expected a single Coverlet source root per report")
+        root = Path((document.findtext("./sources/source") or "").replace("\\", "/"))
+        for package in document.findall("./packages/package"):
             for cls in package.findall("./classes/class"):
-                filename = cls.attrib["filename"].replace("\\", "/")
+                filename = root / cls.attrib["filename"].replace("\\", "/")
                 for line in cls.findall("./lines/line"):
                     key = (package.attrib["name"], filename, line.attrib["number"])
                     lines[key] = lines.get(key, False) or int(line.attrib["hits"]) > 0

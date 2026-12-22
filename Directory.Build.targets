@@ -5,6 +5,7 @@
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <PackageIcon>super-activities.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepoPackageReadme Condition="'$(RepoPackageReadme)' == ''">$(MSBuildThisFileDirectory)README.md</RepoPackageReadme>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
@@ -18,8 +19,8 @@ Telemetry cleanup https://github.com/marius-bughiu/super-activities/blob/main/do
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <None Include="$(RepoAssetsDir)super-activities.png" Pack="true" PackagePath="\" Visible="false"
           Condition="Exists('$(RepoAssetsDir)super-activities.png')" />
-    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false"
-          Condition="Exists('$(MSBuildThisFileDirectory)README.md')" />
+    <None Remove="$(RepoPackageReadme)" />
+    <None Include="$(RepoPackageReadme)" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <!-- MinVer derives the version from git tags. Each packable project sets its own <MinVerTagPrefix>

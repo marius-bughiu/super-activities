@@ -12,7 +12,7 @@ Argument capture is off by default.
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
 | **M.Super.Extensions** | **Super Initialize**, extension registration, tracking and the **SUPER-001** analyzer rule | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
-| **M.Super.Activities** | The **Write Message** sample used to exercise tracking | [ExtensionFrameworkTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) |
+| **M.Super.Activities** | [Standalone activity charter](https://github.com/marius-bughiu/super-activities/blob/main/docs/activities-charter.md). No activities in this development build. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Package tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/ReleaseTools.Tests/ActivitiesPackageTests.cs) |
 
 ## Quick start
 

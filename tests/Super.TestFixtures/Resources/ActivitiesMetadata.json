@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.TestFixtures.dll",
+  "Activities": [
+    {
+      "FullName": "Super.TestFixtures.WriteMessage",
+      "ShortName": "WriteMessage",
+      "DisplayNameKey": "Write Message",
+      "DescriptionKey": "Writes a message to the console.",
+      "CategoryKey": "Super",
+      "IconKey": "super-activities.png",
+      "ViewModelType": "Super.TestFixtures.ViewModels.WriteMessageViewModel"
+    }
+  ]
+}

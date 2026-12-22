@@ -4,9 +4,9 @@ import unittest
 from check import check, line_counts
 
 
-def report(path, hits):
+def report(path, hits, source=""):
     return StringIO(f"""
-      <coverage><packages><package name="Super.Extensions"><classes>
+      <coverage><sources><source>{source}</source></sources><packages><package name="Super.Extensions"><classes>
         <class filename="{path}"><lines>
           <line number="1" hits="{hits}" />
           <line number="2" hits="0" />
@@ -19,6 +19,18 @@ class CoverageTests(unittest.TestCase):
     def test_counts_each_line_once_across_suites(self):
         reports = [report("src/file.cs", 2), report(r"src\file.cs", 0), report("src/other.cs", 0)]
         self.assertEqual((1, 4), line_counts(reports))
+
+    def test_merges_different_coverlet_roots_without_conflating_matching_basenames(self):
+        for root in ("/repo/src/", "D:\\repo\\src\\"):
+            with self.subTest(root=root):
+                reports = [report("File.cs", 2, root + "Super.Extensions"),
+                           report("Super.Extensions/File.cs", 0, root),
+                           report("Super.Extensions/Sub/File.cs", 0, root)]
+                self.assertEqual((1, 4), line_counts(reports))
+
+    def test_ambiguous_source_root_fails(self):
+        with self.assertRaisesRegex(ValueError, "source root"):
+            line_counts([report("File.cs", 2, "first</source><source>second")])
 
     def test_empty_coverage_fails(self):
         with self.assertRaises(ValueError):

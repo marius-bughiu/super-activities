@@ -11,8 +11,11 @@ try
         case ["verify", var package, var dependency, var version]:
             DependencyPin.Verify(package, dependency, version);
             return 0;
+        case ["verify-activities", _] or ["verify-activities", _, "--publish"]:
+            ActivitiesPackage.Verify(args[1], publish: args.Length == 3);
+            return 0;
         default:
-            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> | verify <nupkg> <dependency-id> <version>");
+            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> | verify <nupkg> <dependency-id> <version> | verify-activities <nupkg> [--publish]");
             return 2;
     }
 }

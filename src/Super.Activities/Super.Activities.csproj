@@ -3,18 +3,14 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Activities</PackageId>
-    <Description>Write Message sample activity for exercising the Super extension framework in a UiPath workflow.</Description>
-    <PackageTags>UiPathActivities UiPath RPA automation workflow activities productivity helpers</PackageTags>
-    <!-- Released independently by pushing a tag like `M.Super.Activities-v1.2.0`. -->
+    <Description>Standalone UiPath activities project. This development build contains no activities. The Write Message sample from 1.0.1 has moved to the test suite.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow</PackageTags>
+    <PackageReleaseNotes>Breaking change for 2.0.0. Replace Write Message in every workflow before upgrading. Use UiPath Write Line for console output or Log Message for Robot logs.</PackageReleaseNotes>
+    <RepoPackageReadme>$(MSBuildProjectDirectory)/README.md</RepoPackageReadme>
+    <!-- The first real activity ships in 2.0.0. Never publish an empty library. -->
     <MinVerTagPrefix>M.Super.Activities-v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
   </PropertyGroup>
-
-  <ItemGroup>
-    <!-- Private: the host (Studio/Robot) supplies the workflow runtime, so it is not a package dependency. -->
-    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
-    <!-- Modern Studio renders activity properties from a DesignPropertiesViewModel. -->
-    <PackageReference Include="System.Activities.ViewModels" />
-  </ItemGroup>
 
   <ItemGroup>
     <!-- Tells the modern UiPath Studio Activities panel which activities this package contributes. -->

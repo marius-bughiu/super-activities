@@ -1,6 +1,6 @@
 using System.Activities;
 using System.Reflection;
-using Super.Activities;
+using Super.TestFixtures;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 using UiPath.Studio.Activities.Api.Settings;

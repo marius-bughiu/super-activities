@@ -89,6 +89,11 @@ jobs:
         if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'
         run: python tools/release-checks/check-readmes.py artifacts
 
+      - name: Check standalone assembly and dependencies
+        if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'
+        shell: bash
+        run: dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-activities artifacts/M.Super.Activities.*.nupkg
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,7 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.ComponentModel;
-using Super.Activities;
+using Super.TestFixtures;
 using Xunit;
 
 namespace Super.Extensions.Tests;

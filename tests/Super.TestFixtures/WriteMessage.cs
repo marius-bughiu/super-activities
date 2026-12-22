@@ -1,6 +1,6 @@
 using System.Activities;
 
-namespace Super.Activities;
+namespace Super.TestFixtures;
 
 /// <summary>
 /// Minimal sample activity used to exercise the extension pipeline.

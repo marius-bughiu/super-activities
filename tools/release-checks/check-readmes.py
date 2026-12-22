@@ -31,6 +31,10 @@ def check(package):
         match = re.fullmatch(logo, markdown.partition("\n")[0].rstrip())
         if not match or not match[1].strip():
             raise SystemExit(f"{package.name} must start with a Markdown logo pointing to {RAW + asset}")
+        if metadata.findtext("{*}id") == "M.Super.Activities":
+            expected = (ROOT / "src/Super.Activities/README.md").read_bytes()
+            if archive.read(readme) != expected:
+                raise SystemExit(f"{package.name} needs its own standalone activity README")
         if metadata.findtext("{*}id") in ("M.Super.Extensions", "M.Super.AppInsights.Activities"):
             notes = (metadata.findtext("{*}releaseNotes") or "").split()
             for url in SUPPORT:

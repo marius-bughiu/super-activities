@@ -3,7 +3,7 @@ using System.Activities.Hosting;
 using System.Activities.Statements;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using Super.Activities;
+using Super.TestFixtures;
 using UiPath.Robot.Activities.Api;
 using Xunit;
 using TraceEventType = System.Diagnostics.TraceEventType;

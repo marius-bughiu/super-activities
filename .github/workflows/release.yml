@@ -3,7 +3,7 @@ name: Release
 # Each package is released INDEPENDENTLY by pushing a tag whose prefix selects the package and whose
 # suffix is the version (MinVer reads it via the project's <MinVerTagPrefix>):
 #
-#   M.Super.Activities-v1.2.0
+#   M.Super.Activities-v2.0.0 (once the first standalone activity is available)
 #   M.Super.Extensions-v1.1.0
 #   M.Super.AppInsights.Activities-v2.0.1
 #
@@ -153,6 +153,16 @@ jobs:
 
       - name: Verify README and release notes in the release artifact
         run: python tools/release-checks/check-readmes.py "$NuGetDirectory"
+
+      - name: Check standalone package and prevent an empty release
+        if: needs.resolve.outputs.package == 'M.Super.Activities'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          args=(verify-activities "$NuGetDirectory"/*.nupkg)
+          if [ "$EVENT_NAME" = push ]; then args+=(--publish); fi
+          dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll "${args[@]}"
 
       - name: Verify the packed Extensions dependency
         if: needs.resolve.outputs.package == 'M.Super.AppInsights.Activities'

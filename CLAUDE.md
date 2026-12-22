@@ -11,7 +11,7 @@ folder/assembly name does **not** (e.g. PackageId `M.Super.Activities` ↔ `src/
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
-| `M.Super.Activities` | `src/Super.Activities` | Write Message sample activity. |
+| `M.Super.Activities` | `src/Super.Activities` | [Standalone activity charter](docs/activities-charter.md). Empty until the first activity is ready. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework + `Super Initialize`. |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 
@@ -24,8 +24,8 @@ Versions come from **git tags**, computed by [MinVer]. There is no hand-edited v
   - `M.Super.Activities-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
-- Untagged/CI builds are floored at `1.0` (`<MinVerMinimumMajorMinor>` in `Directory.Build.props`), so a
-  pre-tag build reads `1.0.0-alpha.0` rather than `0.0.0`.
+- Untagged/CI builds use a minimum of `1.0` (`<MinVerMinimumMajorMinor>` in `Directory.Build.props`).
+  The standalone project overrides this to `2.0` because it removes the public 1.0.1 sample.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
   next patch as `-alpha.0.<height>`.
 - MinVer is added once for all packable projects in `Directory.Build.targets`
@@ -33,16 +33,17 @@ Versions come from **git tags**, computed by [MinVer]. There is no hand-edited v
 
 ## Tagging convention → release
 
-Release a single package by pushing a tag `\<PackageId\>-v\<version\>`:
+Release a single package by pushing a tag `\<PackageId\>-v\<version\>`. For example, after
+the first standalone activity is ready and tested, the release commands will be
 
 ```
-git tag M.Super.Activities-v1.2.0
-git push origin M.Super.Activities-v1.2.0
+git tag M.Super.Activities-v2.0.0
+git push origin M.Super.Activities-v2.0.0
 ```
 
 | Push this tag | Releases |
 | --- | --- |
-| `M.Super.Activities-v1.2.0` | `M.Super.Activities` 1.2.0 |
+| `M.Super.Activities-v2.0.0` | `M.Super.Activities` 2.0.0 |
 | `M.Super.Extensions-v1.1.0` | `M.Super.Extensions` 1.1.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 
@@ -51,6 +52,21 @@ zero, build metadata, an unknown package) fails the release's first step, before
 
 The tag prefix selects the package; the `release.yml` workflow builds the whole solution (tests must
 pass), then packs and publishes **only** the tagged package.
+
+### First standalone release
+
+Keep [Write Message and its designer](tests/Super.TestFixtures) in tests. For the first real
+activity restore the [host and designer references](tests/Super.TestFixtures/Super.TestFixtures.csproj),
+add tests against the production project, register the activity and update the
+[package README](src/Super.Activities/README.md), description and repository package table.
+The release tool reads the packed assembly without loading it. CI rejects the sample, a fixture
+DLL and references to other Super packages. For tag pushes, the additional `--publish` check
+requires a public, concrete workflow activity and major version 2 or above.
+
+After confirming 2.0.0 on NuGet.org and testing an upgrade with the
+[migration steps](docs/activities-charter.md#migrating-from-101), deprecate 1.0.1 as legacy.
+Keep it listed and link to the migration guide. Verify the deprecation on the gallery and in
+an isolated project with `dotnet list package --deprecated`.
 
 ## Workflows
 
@@ -91,8 +107,9 @@ Both run read-only on separate runners. On scheduled failure, a separate job wit
 `issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
 and commit before updating any package or hook.
 
-Each CI leg reports activity line coverage in its job summary. The check merges hits from both
-activity suites by assembly, source file and line. Raise `tests/coverage-floor.txt` as all four
+Each CI leg reports activity line coverage in its job summary. The check excludes test fixtures
+and merges hits from both activity suites by assembly, source root plus file path and line.
+Raise `tests/coverage-floor.txt` as all four
 legs improve. A PR cannot lower the floor from its base commit. Use a fresh results directory
 for each local measurement.
 
