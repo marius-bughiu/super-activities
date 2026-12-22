@@ -180,21 +180,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private void TrackSafely(object record, DateTime time)
     {
-        // A paused dispatcher still owns its extensions. Let the persistence
-        // participant release them only after a successful unload or commit.
-        if (record is WorkflowInstanceRecord instance && _persistence != null)
-            _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
-        if (_stopped || _suspended || Configuration?.Failed == true)
-        {
-            if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
-                WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
-                Dispose();
-            return;
-        }
-
         using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
+            // A paused dispatcher still owns its extensions. Let the persistence
+            // participant release them only after a successful unload or commit.
+            if (record is WorkflowInstanceRecord instance && _persistence != null)
+                _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
+            if (_stopped || _suspended || Configuration?.Failed == true)
+            {
+                // Disposal runs extension code and needs the same containment as callbacks.
+                if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
+                    WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
+                    Dispose();
+                return;
+            }
             if (!Ready && record is TrackingRecord early)
             {
                 Buffer(early);
