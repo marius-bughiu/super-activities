@@ -1,0 +1,9 @@
+<Activity x:Class="First"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence>
+    <super:SuperInitialize />
+    <WriteLine Text="Ready" />
+  </Sequence>
+</Activity>

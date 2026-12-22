@@ -1,0 +1,8 @@
+<Activity x:Class="Lookalike"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:custom="clr-namespace:Company.Activities;assembly=Company.Activities">
+  <Sequence>
+    <custom:CustomSuperInitializeStep />
+  </Sequence>
+</Activity>

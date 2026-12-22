@@ -11,6 +11,9 @@ for affected and patched versions.
   The first standalone activity must be ready before this package ships.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
+  SUPER-001 now requires Super Initialize first in every XAML entry point and test case.
+  [Review placement](docs/robot-compatibility.md#workflow-analyzer) before publishing.
+  Coded entries receive an informational SUPER-007 message.
 - **M.Super.AppInsights.Activities** switches to Azure Monitor OpenTelemetry. Review
   [identity and storage settings](docs/app-insights-connection.md) and
   [runtime compatibility](docs/app-insights-exporter.md) before upgrading the pair.

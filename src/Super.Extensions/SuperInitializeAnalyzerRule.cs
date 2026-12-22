@@ -1,3 +1,4 @@
+using System.Activities.Statements;
 using System.Diagnostics;
 using UiPath.Studio.Activities.Api;
 using UiPath.Studio.Activities.Api.Analyzer;
@@ -6,107 +7,102 @@ using UiPath.Studio.Analyzer.Models;
 
 namespace Super.Extensions;
 
-/// <summary>
-/// Workflow Analyzer registration discovered by UiPath Studio. Because this rule ships in the core
-/// extensions package, it only exists when that package is installed. It is a WORKFLOW-level rule so the
-/// result is associated with the offending file: it inspects the project's entry point(s) and errors if
-/// the <see cref="SuperInitialize"/> activity is missing (otherwise the extensions never run).
-/// </summary>
+/// <summary>Checks the first executable step of XAML entry points and reports coded entry points separately.</summary>
 public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
 {
-    private const string RuleId = "SUPER-001";
-    private const string RuleName = "Missing Super Initialize";
+    private const string Recommendation =
+        "Place Super Initialize first in the entry sequence, the flowchart start step or the initial state's Entry. " +
+        "Earlier activities run before monitoring attaches.";
+    private const string CodedRecommendation =
+        "Review telemetry for coded entry points separately. Super Initialize observes XAML workflows.";
 
     public void Initialize(IAnalyzerConfigurationService service)
     {
-        var rule = new Rule<IWorkflowModel>(RuleName, RuleId, Inspect)
+        service.AddRule(new Rule<IWorkflowModel>("Super Initialize must run first", "SUPER-001", Inspect)
         {
             DefaultErrorLevel = TraceLevel.Error,
-            RecommendationMessage = $"Add the '{SuperInitialize.DefaultDisplayName}' activity at the start of the project's main entry point.",
-        };
-        service.AddRule(rule);
+            RecommendationMessage = Recommendation,
+        });
+
+        // A coded file has no IWorkflowModel and no place to add a XAML activity.
+        service.AddRule(new Rule<IProjectModel>("Review coded entry points", "SUPER-007", InspectCoded)
+        {
+            DefaultErrorLevel = TraceLevel.Info,
+            RecommendationMessage = CodedRecommendation,
+        });
     }
 
     internal static InspectionResult Inspect(IWorkflowModel workflow, Rule rule)
     {
-        // Only the entry-point workflow(s) must contain the activity.
-        if (!IsEntryPoint(workflow))
-        {
-            return new InspectionResult { HasErrors = false };
-        }
+        if (!IsEntryPoint(workflow) || StartsWithInitialization(workflow.Root))
+            return new InspectionResult();
 
-        var root = workflow.Root;
-        if (root is not null && ContainsSuperInitialize(root))
-        {
-            return new InspectionResult { HasErrors = false };
-        }
-
-        // The result is scoped to this workflow, so Studio shows the file in the File column — keep the
-        // message itself file-agnostic.
         var result = new InspectionResult
         {
             HasErrors = true,
             ErrorLevel = rule.ErrorLevel,
-            RecommendationMessage =
-                $"Add the '{SuperInitialize.DefaultDisplayName}' activity at the start of the main entry point so the Super extensions run. " +
-                "Without it, the extensions (e.g. App Insights telemetry) are never wired up.",
+            RecommendationMessage = Recommendation,
         };
-        result.Messages?.Add($"The '{SuperInitialize.DefaultDisplayName}' activity is missing.");
+        result.Messages.Add("Super Initialize is missing or is not the first executable activity in this entry point.");
         return result;
     }
 
-    internal static bool IsEntryPoint(IWorkflowModel workflow)
+    private static InspectionResult InspectCoded(IProjectModel project, Rule rule)
     {
-        var project = workflow.Project;
-        if (project is null)
+        var result = new InspectionResult { ErrorLevel = rule.ErrorLevel, RecommendationMessage = CodedRecommendation };
+        foreach (var path in ProjectEntryPoints.Read(project).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
-            return false;
+            if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) continue;
+            result.HasErrors = true;
+            result.Messages.Add($"Coded entry point '{path}' runs outside XAML activity tracking.");
         }
-
-        bool Matches(string? candidate)
-            => !string.IsNullOrEmpty(candidate)
-               && (string.Equals(candidate, workflow.RelativePath, StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(FileNameOf(candidate), FileNameOf(workflow.RelativePath), StringComparison.OrdinalIgnoreCase));
-
-        if (Matches(project.EntryPointName))
-        {
-            return true;
-        }
-
-        if (project.EntryPoints is not null)
-        {
-            foreach (var entry in project.EntryPoints)
-            {
-                if (Matches(entry))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return result;
     }
 
-    internal static bool ContainsSuperInitialize(IActivityModel activity)
-    {
-        if (IsSuperInitialize(activity.Type))
-        {
-            return true;
-        }
+    private static bool IsEntryPoint(IWorkflowModel workflow) =>
+        workflow.Project is { } project && ProjectEntryPoints.Includes(project, workflow.RelativePath);
 
-        foreach (var child in activity.Children)
+    // Only the start step or initial state is guaranteed to run. Recursively searching Children
+    // would also accept disconnected nodes, disabled activities and branches that are never taken.
+    private static bool StartsWithInitialization(IActivityModel? root)
+    {
+        var start = root switch
         {
-            if (ContainsSuperInitialize(child))
-            {
-                return true;
-            }
-        }
-        return false;
+            IFlowchartModel flow => FirstFlowAction(flow.StartNode),
+            IStateMachineModel machine => machine.InitialState?.Entry,
+            _ => root
+        };
+        if (TypeName(start?.Type) == typeof(Sequence).FullName)
+            start = start!.Children?.FirstOrDefault(child => !IsDisabled(child));
+
+        return IsSuperInitialize(start?.Type);
     }
+
+    private static IActivityModel? FirstFlowAction(IFlowNodeModel? node)
+    {
+        var visited = new HashSet<IFlowNodeModel>(ReferenceEqualityComparer.Instance);
+        while (node != null && visited.Add(node) && TypeName(node.Type) == typeof(FlowStep).FullName)
+        {
+            if (node.ChildActivity is { } action && !IsDisabled(action)) return action;
+            // An empty or disabled step can only be skipped on an unambiguous path.
+            if (node.OutConnections is not { Count: 1 } outgoing) break;
+            node = outgoing.First().Node;
+        }
+        return null;
+    }
+
+    private static bool IsDisabled(IActivityModel activity) =>
+        TypeName(activity.Type) == "UiPath.Core.Activities.CommentOut";
+
+    // Studio supplies AssemblyQualifiedName. A simple CLR full name is also sufficient.
+    private static string? TypeName(string? type) => type?.Split(',', 2)[0].Trim();
 
     internal static bool IsSuperInitialize(string? activityType)
-        => activityType is not null && activityType.Contains(nameof(SuperInitialize), StringComparison.Ordinal);
-
-    private static string? FileNameOf(string? path)
-        => string.IsNullOrEmpty(path) ? null : Path.GetFileName(path);
+    {
+        if (activityType == null) return false;
+        var parts = activityType.Split(',', 3, StringSplitOptions.TrimEntries);
+        return parts[0] == typeof(SuperInitialize).FullName &&
+            (parts.Length == 1 || string.Equals(parts[1], typeof(SuperInitialize).Assembly.GetName().Name,
+                StringComparison.OrdinalIgnoreCase));
+    }
 }

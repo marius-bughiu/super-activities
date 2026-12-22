@@ -54,7 +54,43 @@ python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
   --platform Portable --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
 ```
 
-The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization. Only Missing should produce SUPER-001. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
+The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
+
+## Workflow Analyzer
+
+When Studio loads M.Super.Extensions, **SUPER-001** checks each XAML entry point independently.
+The default stays **Error** because activities executed before attachment can go unobserved.
+If your policy enforces analysis before publishing, move Super Initialize before the first business
+activity. Changing the severity in Workflow Analyzer changes enforcement, leaving the timing gap intact.
+
+| Workflow root | Where to put Super Initialize |
+| --- | --- |
+| Sequence | First executable child, before log messages and decisions |
+| Flowchart | On the start step, directly or first in that step's Sequence. Empty or disabled steps can lead there by a single outgoing edge. |
+| State Machine, including REFramework | First in the initial state's Entry, before loading configuration |
+
+Use the Super Initialize activity itself. A matching display name, an initialization inside a branch
+or a [Comment Out](https://docs.uipath.com/activities/other/latest/workflow/comment-out) block,
+or a disconnected flow step cannot satisfy the rule. For other root activities wrap the workflow
+in a Sequence with Super Initialize first. A direct Super Initialize root also passes.
+
+The rules use the project's relative paths for the main file, additional entry points and test cases.
+They combine the Studio model with the saved [project.json](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-the-projectjson-file).
+Save changes before analyzing, especially for project-wide checks. If the manifest is unavailable
+only the entries exposed by the host can be checked. **SUPER-007** reports declared C# entry points
+at **Info** because they have no XAML placement to check. Use `uip rpa analyze --log-level info`
+to include these messages with CLI 1.208.0. This inspection does not run or instrument C# code.
+
+The **Placement** project generated once per CLI platform uses the
+[XAML fixtures](../tests/Super.Extensions.Tests/AnalyzerFixtures). Expect SUPER-001 on Late,
+Branch, FlowDisconnected, MachineLate and the test case Tests/Late. First, FlowStart,
+MachineEntry and the ordinary child Sub/Late should have no errors. The model tests also cover
+disabled and lookalike activities without requiring an extra activity package.
+
+Before a release, repeat the check in the target Studio version. Disable the first Super Initialize
+in First.xaml and check for SUPER-001. Add an enabled copy immediately after the disabled block and
+check that the error clears. Also check a coded entry point with Info messages visible. Record
+the Studio build, policy and results separately from CLI runs.
 
 ## Verify execution on a licensed test Robot
 

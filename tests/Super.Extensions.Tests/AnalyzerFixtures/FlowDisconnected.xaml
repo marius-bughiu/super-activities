@@ -1,0 +1,16 @@
+<Activity x:Class="FlowDisconnected"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Flowchart>
+    <Flowchart.StartNode>
+      <FlowStep x:Name="start">
+        <WriteLine Text="No initialization on this path" />
+      </FlowStep>
+    </Flowchart.StartNode>
+    <FlowStep>
+      <super:SuperInitialize />
+    </FlowStep>
+    <x:Reference>start</x:Reference>
+  </Flowchart>
+</Activity>

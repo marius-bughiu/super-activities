@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\src\Super.Extensions\Super.Extensions.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="AnalyzerFixtures/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

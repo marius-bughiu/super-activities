@@ -1,0 +1,16 @@
+<Activity x:Class="Disabled"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence>
+    <ui:CommentOut>
+      <ui:CommentOut.Body>
+        <Sequence>
+          <super:SuperInitialize />
+        </Sequence>
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <WriteLine Text="No active initialization" />
+  </Sequence>
+</Activity>

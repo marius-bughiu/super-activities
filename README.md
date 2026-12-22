@@ -11,7 +11,7 @@ Argument capture is off by default.
 | Package | Contents | Verification |
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
-| **M.Super.Extensions** | **Super Initialize**, extension registration, tracking and the **SUPER-001** analyzer rule | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
+| **M.Super.Extensions** | **Super Initialize**, extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Activities** | [Standalone activity charter](https://github.com/marius-bughiu/super-activities/blob/main/docs/activities-charter.md). No activities in this development build. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Package tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/ReleaseTools.Tests/ActivitiesPackageTests.cs) |
 
 ## Quick start
@@ -22,7 +22,8 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 1. Enable the **Official** source in Studio and install **M.Super.AppInsights.Activities**
    from your NuGet feed. It brings **M.Super.Extensions** with it. Published 1.0.1 builds
    require *Include Prerelease* for their designer dependency.
-2. Place **Super Initialize** first in the main workflow.
+2. Place **Super Initialize** first in every XAML entry point, including test cases.
+   In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
 3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
    **Connection string** into **Project Settings → App Insights → Connection string** for
    each execution mode. Leave **Capture arguments** off for a first run.
@@ -88,7 +89,9 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   cover nested definitions and a bookmark. After unload and reload into a new host, the workflow
   keeps its ID but needs Super Initialize again. The test explicitly flushes the old exporter.
   Live Robot persistence, Invoke Workflow File, isolated processes and coded workflows remain unverified.
-- **Analyzer scope.** When loaded, SUPER-001 looks for Super Initialize in entry-point workflows.
+- **Analyzer scope.** SUPER-001 defaults to Error if Super Initialize is missing, disabled or
+  runs late. Activities that run before it can escape monitoring. SUPER-007 reports coded entry
+  points at Info. See [placement rules and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#workflow-analyzer).
   A clean analysis cannot establish that initialization ran or that Azure received events.
 - **Sensitive data.** Enabling capture exposes filtered live values to all applicable extensions
   in that dispatcher. A credential in an ordinary string can survive filtering. Review the

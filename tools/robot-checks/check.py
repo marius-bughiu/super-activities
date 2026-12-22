@@ -11,14 +11,28 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
+FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
+INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
+PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
 
 def project(output, kind, target, platform, version):
     name = f"Super{kind}{platform}{target.split('.')[0][3:]}"
     folder = output / name
     folder.mkdir()
+    entries = ("Main.xaml",)
+    if kind == "Placement":
+        entries = ("First.xaml", "FlowStart.xaml", "MachineEntry.xaml", *INVALID_ENTRIES)
+        for path in entries:
+            shutil.copyfile(FIXTURES / path, folder / path)
+        # Only one of the nested workflows sharing an entry point's basename is a test.
+        child = (FIXTURES / "Late.xaml").read_text(encoding="utf-8")
+        for sub in ("Sub", "Tests"):
+            (folder / sub).mkdir()
+            (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
+                                                    encoding="utf-8")
     manifest = {
-        "name": name, "description": "Super Robot compatibility check", "main": "Main.xaml",
+        "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {SINK: f"[{version}]"},
         "schemaVersion": "4.0", "projectVersion": "1.0.0",
         "runtimeOptions": {
@@ -27,11 +41,18 @@ def project(output, kind, target, platform, version):
         },
         "designOptions": {"projectProfile": "Development", "outputType": "Process", "modernBehavior": True},
         "expressionLanguage": "VisualBasic",
-        "entryPoints": [{"filePath": "Main.xaml", "uniqueId": str(uuid.uuid5(uuid.NAMESPACE_URL, name)),
-                         "input": [], "output": []}],
+        "entryPoints": [{"filePath": path, "uniqueId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{name}/{path}")),
+                         "input": [], "output": []} for path in entries],
         "targetFramework": platform, "dotNetVersion": target,
     }
+    if kind == "Placement":
+        manifest["designOptions"]["fileInfoCollection"] = [{
+            "fileName": "Tests/Late.xaml", "editingStatus": "Publishable",
+            "testCaseId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{name}/Tests/Late.xaml")),
+        }]
     (folder / "project.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if kind == "Placement":
+        return folder
     main = ET.Element("Activity", {
         "xmlns": "http://schemas.microsoft.com/netfx/2009/xaml/activities",
         "xmlns:x": "http://schemas.microsoft.com/winfx/2006/xaml",
@@ -73,12 +94,18 @@ def invoke(cli, config, folder, verb, *arguments):
     return response["Data"]
 
 
-def check_findings(data, missing):
+def check_findings(data, folder, expected_files):
     # The CLI can report a successful invocation even when the analyzer found an error.
-    errors = [f["ErrorCode"] for f in data["Findings"] if f["Level"] in ("Error", "Critical")]
-    expected = ["SUPER-001"] if missing else []
-    if errors != expected:
-        raise RuntimeError(f"Expected analyzer errors {expected}, found {errors}")
+    prefix = str(folder).replace("\\", "/") + "/"
+    findings = []
+    for finding in data["Findings"]:
+        level, code = finding["Level"], finding["ErrorCode"]
+        if level in ("Error", "Critical") or code == "SUPER-001":
+            path = (finding.get("FilePath") or "").replace("\\", "/").removeprefix(prefix)
+            findings.append((level, code, path))
+    expected = [("Error", "SUPER-001", path) for path in expected_files]
+    if sorted(findings) != sorted(expected):
+        raise RuntimeError(f"Expected analyzer findings {expected}, found {findings}")
 
 
 def check_pack(data, folder, target):
@@ -111,18 +138,26 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True)
     config = sources(output, args.feed.resolve())
-    for target in args.target or ["net8.0", "net10.0"]:
+    targets = args.target or ["net8.0", "net10.0"]
+    for target in targets:
         for kind in ("Control", "Probe", "Missing"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             analysis = invoke(cli, config, folder, "analyze")
-            check_findings(analysis, kind == "Missing")
+            check_findings(analysis, folder, ("Main.xaml",) if kind == "Missing" else ())
             if kind == "Missing":
                 print(f"{folder.name} reported SUPER-001")
                 continue
             data = invoke(cli, config, folder, "pack", output / "packages")
             check_pack(data, folder, target)
             print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
+
+    # Inspect all placement cases in a single analysis per platform.
+    target = "net8.0" if "net8.0" in targets else targets[0]
+    folder = project(output, "Placement", target, args.platform, args.version)
+    invoke(cli, config, folder, "restore")
+    check_findings(invoke(cli, config, folder, "analyze"), folder, PLACEMENT_ERRORS)
+    print(f"{folder.name} reported SUPER-001 only on {', '.join(PLACEMENT_ERRORS)}")
 
 
 if __name__ == "__main__":

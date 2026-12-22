@@ -6,6 +6,9 @@ on:
     paths:
       - .github/workflows/robot-compatibility.yml
       - tools/robot-checks/**
+      - src/Super.Extensions/SuperInitializeAnalyzerRule.cs
+      - src/Super.Extensions/ProjectEntryPoints.cs
+      - tests/Super.Extensions.Tests/AnalyzerFixtures/**
 
 permissions:
   contents: read
