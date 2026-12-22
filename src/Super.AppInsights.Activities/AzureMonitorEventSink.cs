@@ -137,7 +137,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         {
             // The exporter interprets these log attributes as routing, identity or event metadata.
             // User properties must not select the destination, event kind or name.
-            var dimension = Reserved(key) ? "super.property." + key : key;
+            var dimension = Reserved(key) ? AppInsightsDimensions.LegacyPropertyPrefix + key : key;
             attributes.Add(new(dimension, value));
         }
         attributes.Add(new(EventName, name));
@@ -165,7 +165,8 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     private static bool Reserved(string key) =>
         key.StartsWith("microsoft.", StringComparison.OrdinalIgnoreCase) ||
         key.StartsWith("ai.", StringComparison.OrdinalIgnoreCase) ||
-        key.StartsWith("super.property.", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("uipath.", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith(AppInsightsDimensions.LegacyPropertyPrefix, StringComparison.OrdinalIgnoreCase) ||
         key is "{OriginalFormat}" or "enduser.id" or "enduser.pseudo.id" or "user_agent.original";
 
     // Only the delivery worker may block here. The processor's boolean result alone cannot

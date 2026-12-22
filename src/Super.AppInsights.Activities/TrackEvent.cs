@@ -66,7 +66,7 @@ public sealed class TrackEvent : CodeActivity
             if (extension.InactiveReason is { } reason)
                 warnings.Skip(context, reason);
             else
-                extension.TrackFromActivity(name, Dimensions(context, ValueRedaction.ForRun(context)));
+                extension.TrackFromActivity(name, Dimensions(context, ValueRedaction.ForRun(context), extension.Dimensions));
             return;
         }
 
@@ -95,7 +95,8 @@ public sealed class TrackEvent : CodeActivity
                 return;
             }
             // Without a dispatcher there is no root completion callback.
-            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, ValueRedaction.FromSettings(reader)));
+            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, ValueRedaction.FromSettings(reader),
+                new AppInsightsDimensions(settings.UseVersionedDimensions)));
             if (failure != null) warnings.Delivery(context, failure);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
@@ -104,14 +105,11 @@ public sealed class TrackEvent : CodeActivity
         }
     }
 
-    private Dictionary<string, string> Dimensions(ActivityContext context, ValueRedaction redaction)
+    private Dictionary<string, string> Dimensions(ActivityContext context, ValueRedaction redaction, AppInsightsDimensions names)
     {
         var properties = EventProperties.ToDictionary(p => p.Key, p => p.Value.Get(context)!);
-        var dimensions = AppInsightsActivityExtension.SerializeProperties(properties, redaction, context) ?? new();
-        // These are reserved even when no dispatcher can provide a trace.
-        dimensions["WorkflowInstanceId"] = context.WorkflowInstanceId.ToString();
-        dimensions.Remove("OperationId");
-        if (SuperExtensions.ContextForRun(context) is { } run) dimensions["OperationId"] = run.TraceId;
+        var dimensions = AppInsightsActivityExtension.SerializeProperties(properties, redaction, context, names) ?? new();
+        names.AddIdentity(dimensions, context.WorkflowInstanceId, SuperExtensions.ContextForRun(context), automatic: false);
         return dimensions;
     }
 

@@ -44,7 +44,7 @@ public sealed class RunContext
     public bool? ResumeSuspended => _job.ResumeSuspended;
     public bool? IsChildExecutor => _job.IsChildExecutor;
 
-    // Supplied by the workflow. No dependence on undocumented Robot getters.
+    // Supplied by the workflow. Leave the corresponding V3 and V5 Robot getters unread.
     public string? RobotName { get; }
     public string? FolderName { get; }
     public string? TenantName { get; }

@@ -13,9 +13,10 @@ public class TestRobot : DispatchProxy
     public bool ThrowAfterLogging { get; set; }
     private IActivitiesSettingsReader? Settings { get; set; }
     private IRunningJobInformation? Job { get; set; }
+    private Guid JobId { get; set; }
     private string? Directory { get; set; }
 
-    public static IExecutorRuntime Create(string? directory = null, IActivitiesSettingsReader? settings = null)
+    public static IExecutorRuntime Create(string? directory = null, IActivitiesSettingsReader? settings = null, Guid jobId = default)
     {
         var runtime = DispatchProxy.Create<IExecutorRuntime, TestRobot>();
         var robot = (TestRobot)runtime;
@@ -24,6 +25,7 @@ public class TestRobot : DispatchProxy
         {
             robot.Job = DispatchProxy.Create<IRunningJobInformation, TestRobot>();
             ((TestRobot)robot.Job).Directory = directory;
+            ((TestRobot)robot.Job).JobId = jobId;
         }
         return runtime;
     }
@@ -48,7 +50,7 @@ public class TestRobot : DispatchProxy
         {
             "get_" + nameof(IExecutorRuntime.Settings) => Settings,
             "get_" + nameof(IExecutorRuntime.RunningJobInformation) => Job,
-            "get_" + nameof(IRunningJobInformation.JobId) => Guid.Empty,
+            "get_" + nameof(IRunningJobInformation.JobId) => JobId,
             "get_" + nameof(IRunningJobInformation.ProjectDirectory) => Directory,
             _ => null,
         };

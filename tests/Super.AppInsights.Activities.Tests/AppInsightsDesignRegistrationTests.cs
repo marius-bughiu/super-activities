@@ -37,6 +37,13 @@ public sealed class AppInsightsDesignRegistrationTests
             Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.OfflineStorage));
         Assert.False(storage.DefaultValue);
 
+        var versioned = Assert.IsType<SingleValueEditorDescription<bool>>(
+            Assert.Single(settings.Settings, s => s.Key == "Super.AppInsights.UseVersionedDimensions"));
+        Assert.Equal("Use versioned dimensions", versioned.Label);
+        Assert.Contains("job ID", versioned.Description);
+        Assert.False(versioned.DefaultValue);
+        Assert.False(new AppInsightsSettings().UseVersionedDimensions);
+
         var timeout = Assert.IsType<SingleValueEditorDescription<int>>(
             Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.FlushTimeoutSeconds));
         Assert.Equal("Flush timeout (seconds)", timeout.Label);
@@ -46,6 +53,21 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.Empty(timeout.Validate(30));
         Assert.NotEmpty(timeout.Validate(0));
         Assert.NotEmpty(timeout.Validate(31));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    [InlineData("invalid", false)]
+    [InlineData(null, false)]
+    public void VersionedDimensionsRequireExplicitOptIn(object? value, bool expected)
+    {
+        var values = new Dictionary<string, object>();
+        if (value != null) values["Super.AppInsights.UseVersionedDimensions"] = value;
+        var settings = AppInsightsSettings.FromProjectSettings(new Settings(values));
+        Assert.Equal(expected, settings.UseVersionedDimensions);
     }
 
     [Fact]

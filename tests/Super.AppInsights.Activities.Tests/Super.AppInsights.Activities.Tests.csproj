@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/**/*" Link="telemetry/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
