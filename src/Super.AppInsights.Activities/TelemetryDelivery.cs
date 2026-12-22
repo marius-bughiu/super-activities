@@ -24,6 +24,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private Batch? _current;
     private Batch? _next;
     private int _tracking;
+    private int _recordFailureReported;
     private TaskCompletionSource? _trackingDone;
     private bool _pending;
     private bool _disposed;
@@ -53,6 +54,13 @@ internal sealed class TelemetryDelivery : IDisposable
             _tracking++;
         }
         try { _client.TrackEvent(name, properties ?? Empty); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
+        {
+            // Explicit Track Event activities also use this path outside the dispatcher.
+            // Keep the sender available for recovery and never include caller data here.
+            if (Interlocked.Exchange(ref _recordFailureReported, 1) == 0)
+                Warn("could not record an event. Some telemetry may be lost.");
+        }
         finally
         {
             lock (_gate)

@@ -117,6 +117,8 @@ emit a terminal root record.
 Self-hosted clients can call `AppInsightsActivityExtension.Flush()` after sending custom events.
 It uses the same timeout. Replace the old `TelemetryConfiguration` argument with an optional
 caller-owned `IAppInsightsEventSink`. A custom sink handles its own delivery and diagnostics.
+If the sink throws an ordinary exception while recording an event, Super warns once per sender
+and continues offering later events.
 [RootFlushTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/RootFlushTests.cs)
 and [DeliveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs)
 cover final states, timeout behavior, HTTP rejection and shutdown.

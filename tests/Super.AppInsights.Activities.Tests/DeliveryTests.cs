@@ -94,6 +94,33 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public void ThrowingSendDoesNotFaultTrackEventOrPreventLaterDelivery()
+    {
+        var sends = 0;
+        var flushes = 0;
+        using var host = new TelemetryHost();
+        host.Sink.OnSend = () =>
+        {
+            if (++sends <= 2) throw new InvalidOperationException("sensitive exception text");
+        };
+        host.Sink.OnFlush = () => Interlocked.Increment(ref flushes);
+        host.Run(new Sequence
+        {
+            Activities =
+            {
+                new TrackEvent { EventName = "first" },
+                new TrackEvent { EventName = "recovered" },
+            },
+        });
+        Assert.DoesNotContain(host.Sink.Sent, item => item.Name == "first");
+        Assert.Single(host.Sink.Sent, item => item.Name == "recovered");
+        Assert.Equal(1, flushes);
+        var warning = Assert.Single(_log.Warnings);
+        Assert.Contains("record", warning);
+        Assert.DoesNotContain("sensitive", warning);
+    }
+
+    [Fact]
     public void DeliveryFailuresGoOnlyToTheActivatingJob()
     {
         using var sink = new RecordingSink { OnFlush = () => throw new InvalidOperationException() };
