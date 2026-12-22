@@ -30,7 +30,6 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly Lazy<IReadOnlyDictionary<string, string>> _machine;
     private readonly IConfigurationAssetProvider? _provider;
     private readonly IConfigurationPolicy? _policy;
-    private readonly IExecutorRuntime? _runtime;
     private readonly HashSet<string> _sensitive = new(StringComparer.Ordinal);
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
@@ -38,6 +37,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private int _announced;
 
     internal IActivitiesSettingsReader? Project { get; }
+    internal IExecutorRuntime? Runtime { get; }
     internal bool Bound { get; set; }
     internal bool Disabled { get; }
     internal ConfigurationSource? DisabledBy { get; }
@@ -51,7 +51,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         _assets = state?.ProviderAssets ?? new(StringComparer.Ordinal);
         Project = project;
-        _runtime = runtime;
+        Runtime = runtime;
         _environment = environment ?? Environment.GetEnvironmentVariable;
         _machine = new(machine ?? MachineConfiguration.Read);
         _provider = provider ?? project as IConfigurationAssetProvider;
@@ -265,7 +265,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private void Report(string key, ConfigurationSource source)
     {
         if (_reported.Add((key, source)))
-            RuntimeScope.LogTo(_runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
+            RuntimeScope.LogTo(Runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
     }
 
     internal string Scrub(string message)

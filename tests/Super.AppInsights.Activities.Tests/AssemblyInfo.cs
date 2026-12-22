@@ -13,6 +13,7 @@ internal static class TestEnvironment
     {
         // A developer's real job endpoint or identity must never override a loopback fixture.
         // The test host is a separate process. Individual tests install synthetic overrides.
+        MachineConfiguration.Source = MachineConfiguration.EmptySource;
         Environment.SetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING", null);
         Environment.SetEnvironmentVariable(AppInsightsIdentity.SecretVariable, null);
         Environment.SetEnvironmentVariable("SUPER_DISABLED", null);

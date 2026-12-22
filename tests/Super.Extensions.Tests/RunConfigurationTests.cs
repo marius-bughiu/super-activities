@@ -405,6 +405,8 @@ public sealed class RunConfigurationTests
         Assert.Equal("robot", read.Selected);
         Assert.Same(read.Resolver, observer.Resolver);
         Assert.Equal(77, observer.Limit);
+        observer.Logger!("robot callback", TraceEventType.Warning);
+        Assert.Contains(Host.Messages, line => line.Contains("robot callback"));
     }
 
     [Fact]
@@ -598,8 +600,10 @@ public sealed class RunConfigurationTests
         public bool AppliesTo(Activity activity) => activity is WriteMessage;
         public IConfigurationResolver? Resolver { get; private set; }
         public int Limit { get; private set; }
+        public Action<string, TraceEventType>? Logger { get; private set; }
         public void OnActivityClosed(ExtensionExecutionContext context)
         {
+            Logger = SuperExtensions.CaptureLogger();
             Resolver = SuperExtensions.CurrentConfiguration;
             Limit = context.Redaction.MaxLength;
             Count++;

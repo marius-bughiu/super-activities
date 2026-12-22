@@ -23,19 +23,37 @@ public sealed class WorkflowReloadTests : IDisposable
     public void Dispose() => _project.Delete(recursive: true);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UnloadReleasesDiscoveredExtensionsAfterTheStoreWrite(bool useTransaction)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task UnloadReleasesDiscoveredExtensionsAfterTheStoreWrite(bool useTransaction, bool failLookup)
     {
         var before = new Probe();
-        var root = new Sequence { Activities = { new SuperInitialize(), before, new WaitForSignal() } };
-        var app = Create(root, out _, typeof(WorkflowProviderTests.Recorder));
+        var root = new Sequence { Activities = { new SuperInitialize(), before } };
+        if (failLookup) root.Activities.Add(new FailConfiguration());
+        root.Activities.Add(new WaitForSignal());
+        var app = Create(root, out var robot, typeof(WorkflowProviderTests.Recorder));
+        if (failLookup)
+        {
+            robot.Settings = new DictionarySettingsReader(new()
+            {
+                [SuperExtensionsSettingKeys.AllowedExtensionTypes] = typeof(WorkflowProviderTests.Recorder).FullName!,
+                ["Super.Test.Deferred"] = "asset:Missing"
+            });
+        }
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         app.Idle = _ => idle.TrySetResult();
         app.Run(Timeout);
         await idle.Task.WaitAsync(Timeout);
         app.Persist(Timeout);
         var recorder = Assert.IsType<WorkflowProviderTests.Recorder>(Assert.Single(before.Snapshot.Extensions!));
+        if (failLookup)
+        {
+            _store.FailNextUnload = true;
+            Assert.Throws<InstancePersistenceException>(() => app.Unload(Timeout));
+            app.Persist(Timeout);
+        }
         Assert.Equal(0, recorder.DisposeCount);
 
         if (useTransaction)
@@ -51,6 +69,16 @@ public sealed class WorkflowReloadTests : IDisposable
                 app.EndUnload, null).WaitAsync(Timeout);
         }
         Assert.Equal(1, recorder.DisposeCount);
+    }
+
+    private sealed class FailConfiguration : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+            var settings = SuperExtensions.SettingsForRun(context);
+            Assert.Throws<ConfigurationFailure>(() => settings.TryGetValue("Super.Test.Deferred", out string _));
+            Assert.Empty(SuperExtensions.ForRun(context));
+        }
     }
 
     [Fact]

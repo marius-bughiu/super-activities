@@ -16,7 +16,14 @@ internal static class MachineConfiguration
     internal static bool ValidKey(string key) =>
         key != null && Regex.IsMatch(key, @"\A[A-Za-z][A-Za-z0-9_.-]{0,159}\z", RegexOptions.CultureInvariant);
 
-    internal static IReadOnlyDictionary<string, string> Read() => Read(() =>
+    // Test hosts install an empty source before running workflows. Keep its delegate
+    // here so loading a test adapter cannot root its collectible assembly context.
+    internal static Func<Stream?> EmptySource { get; } = static () => null;
+    internal static Func<Stream?> Source { get; set; } = OpenInstalled;
+
+    internal static IReadOnlyDictionary<string, string> Read() => Read(Source);
+
+    private static Stream? OpenInstalled()
     {
         if (OperatingSystem.IsLinux()) return Open("/etc/super-activities/settings.json");
         if (!OperatingSystem.IsWindows()) return null;
@@ -25,7 +32,7 @@ internal static class MachineConfiguration
         if (!Path.IsPathFullyQualified(root) || Path.GetPathRoot(root)?.Length != 3)
             throw new InvalidOperationException();
         return Open(Path.Combine(root, "SuperActivities", "settings.json"));
-    });
+    }
 
     internal static IReadOnlyDictionary<string, string> Read(Func<Stream?> open)
     {

@@ -7,6 +7,13 @@ namespace Super.Extensions.Tests;
 public sealed class MachineConfigurationTests
 {
     [Fact]
+    public void WorkflowTestsDoNotReadTheInstalledFile()
+    {
+        Assert.Same(MachineConfiguration.EmptySource, MachineConfiguration.Source);
+        Assert.Empty(MachineConfiguration.Read());
+    }
+
+    [Fact]
     public void ReadsOneCaseInsensitiveSnapshotAndClosesTheStream()
     {
         var stream = Json("""

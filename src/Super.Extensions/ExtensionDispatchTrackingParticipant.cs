@@ -79,6 +79,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
     {
         settings.EnsureValid();
+        _runtime = settings.Runtime;
         _settings = settings;
         Policy = policy;
         Failures.Threshold = threshold;
@@ -179,6 +180,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private void TrackSafely(object record, DateTime time)
     {
+        // A paused dispatcher still owns its extensions. Let the persistence
+        // participant release them only after a successful unload or commit.
+        if (record is WorkflowInstanceRecord instance && _persistence != null)
+            _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
         if (_stopped || _suspended || Configuration?.Failed == true)
         {
             if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
@@ -190,8 +195,6 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
-            if (record is WorkflowInstanceRecord instance && _persistence != null)
-                _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
             if (!Ready && record is TrackingRecord early)
             {
                 Buffer(early);

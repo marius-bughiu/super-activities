@@ -21,6 +21,13 @@ public sealed class ConfigurationTests
     private const string Client = "22222222-2222-2222-2222-222222222222";
     private const string Tenant = "11111111-1111-1111-1111-111111111111";
 
+    [Fact]
+    public void LoopbackFixturesCannotInheritAMachineDestination()
+    {
+        Assert.Same(MachineConfiguration.EmptySource, MachineConfiguration.Source);
+        Assert.Empty(MachineConfiguration.Read());
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
