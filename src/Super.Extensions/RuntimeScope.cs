@@ -27,9 +27,11 @@ internal readonly ref struct RuntimeScope
     internal static void Log(string message, TraceEventType level = TraceEventType.Information) =>
         LogTo(Host, message, level);
 
-    internal static Action<string, TraceEventType> CaptureLogger()
+    internal static Action<string, TraceEventType> CaptureLogger() => CaptureLogger(Host);
+
+    internal static Action<string, TraceEventType> CaptureLogger(IExecutorRuntime? runtime)
     {
-        if (Host is not { } runtime) return static (_, _) => { };
+        if (runtime == null) return static (_, _) => { };
         var host = new WeakReference<IExecutorRuntime>(runtime);
         return (message, level) =>
         {

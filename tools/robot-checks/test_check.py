@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -23,6 +24,55 @@ class RobotCheckTests(unittest.TestCase):
             self.assertEqual(len(main.findall(".//{*}SuperInitialize")), count)
             self.assertEqual([node.get("Text") for node in main.findall(".//{*}WriteLine")],
                              [f"Checkpoint {step}" for step in range(1, 21)])
+
+    def test_standalone_uses_typed_child_as_the_main_workflow(self):
+        project = check.project(self.root, "Standalone", "net6.0", "Windows", "2.0.0")
+        manifest = json.loads((project / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {check.SINK: "[2.0.0]"})
+        self.assertEqual(manifest["main"], "Main.xaml")
+        main = ET.parse(project / "Main.xaml")
+        x = "{http://schemas.microsoft.com/winfx/2006/xaml}"
+        self.assertEqual(main.getroot().get(x + "Class"), "Main")
+        self.assertIsNone(main.find(".//{*}SuperInitialize"))
+        row, = main.findall(".//{*}TrackEvent/{*}TrackEvent.EventProperties/{*}InArgument")
+        self.assertEqual((row.get(x + "Key"), row.get(x + "TypeArguments"), row.text), ("ItemCount", "x:Int32", "42"))
+
+    def test_only_standalone_pack_ignores_super_001(self):
+        output = self.root / "output"
+        for package in (check.SINK, "M.Super.Extensions"):
+            (self.root / f"{package}.2.0.0.nupkg").touch()
+        args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output)]
+        standalone = {}
+        for target in check.TARGETS:
+            args.extend(["--target", target])
+            standalone[target] = []
+
+        def invoke(cli, config, folder, verb, *options):
+            target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
+            if folder.name.startswith("SuperStandalone"):
+                standalone[target].append((verb, options))
+            else:
+                self.assertNotIn("--ignored-rules", options)
+            if verb == "analyze":
+                errors = check.PLACEMENT_ERRORS if folder.name.startswith("SuperPlacement") else ()
+                if folder.name.startswith(("SuperMissing", "SuperStandalone")):
+                    errors = ("Main.xaml",)
+                return {"Findings": [{"Level": "Error", "ErrorCode": "SUPER-001", "FilePath": path} for path in errors]}
+            if verb == "pack":
+                self.assertFalse(folder.name.startswith(("SuperMissing", "SuperPlacement")))
+                path = folder / "compiled.nupkg"
+                with ZipFile(path, "w") as archive:
+                    archive.write(folder / "project.json", "content/project.json")
+                    archive.writestr(f"lib/{target}/{folder.name}.dll", b"fixture")
+                return {"PackagePath": str(path), "MinimumRobotVersion": check.TARGETS[target]}
+
+        with patch("sys.argv", args), patch("shutil.which", return_value="uip"):
+            with patch.object(check, "invoke", side_effect=invoke), patch("builtins.print"):
+                check.main()
+        for target, calls in standalone.items():
+            with self.subTest(target=target):
+                self.assertEqual(calls, [("restore", ()), ("analyze", ()),
+                                         ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
     def test_placement_project_declares_fixtures_and_excludes_same_named_child(self):
         project = check.project(self.root, "Placement", "net8.0", "Portable", "2.0.0")

@@ -1,0 +1,88 @@
+using System.Diagnostics;
+
+namespace Super.AppInsights.Activities;
+
+/// <summary>
+/// Keep one reusable standalone sender per loaded package. A different destination, credential
+/// or delivery policy retires the old sender after the last in-flight event has finished.
+/// The shared sender holds neither a settings reader nor a reference to a Robot.
+/// </summary>
+internal sealed class StandaloneSender
+{
+    internal static readonly StandaloneSender Shared = new();
+
+    private readonly object _gate = new();
+    private Entry? _current;
+
+    internal Lease? Acquire(AppInsightsSettings settings, Action<string, TraceEventType> report)
+    {
+        Entry? retire = null;
+        Lease? lease = null;
+        (string Message, TraceEventType Level)? diagnostic = null;
+        lock (_gate)
+        {
+            var entry = _current;
+            if (entry == null || !entry.Matches(settings))
+            {
+                var delivery = AppInsightsActivityExtension.CreateDelivery(settings,
+                    (message, level) => diagnostic = (message, level), shared: true);
+                if (delivery != null)
+                {
+                    if (entry is { Users: 0 }) retire = entry;
+                    _current = entry = new Entry(settings, delivery, diagnostic?.Message);
+                }
+                else entry = null;
+            }
+            if (entry != null)
+            {
+                if (entry.Warning != null) diagnostic = (entry.Warning, TraceEventType.Warning);
+                entry.Users++;
+                lease = new Lease(this, entry);
+            }
+        }
+        // Never call Robot code or wait for a flush while holding the cache lock.
+        retire?.Delivery.Dispose();
+        if (diagnostic is { } message)
+        {
+            try { report(message.Message, message.Level); }
+            catch
+            {
+                lease?.Dispose();
+                throw;
+            }
+        }
+        return lease;
+    }
+
+    private void Release(Entry entry)
+    {
+        lock (_gate)
+        {
+            if (--entry.Users != 0 || entry == _current) return;
+        }
+        entry.Delivery.Dispose();
+    }
+
+    internal sealed class Entry(AppInsightsSettings settings, TelemetryDelivery delivery, string? warning)
+    {
+        internal readonly TelemetryDelivery Delivery = delivery;
+        internal readonly string? Warning = warning;
+        internal int Users;
+
+        // Secrets come from the process environment. Restart the Robot when rotating credentials.
+        internal bool Matches(AppInsightsSettings other) =>
+            settings.InstrumentationKey == other.InstrumentationKey &&
+            settings.Authentication == other.Authentication &&
+            settings.TenantId == other.TenantId &&
+            settings.ClientId == other.ClientId &&
+            settings.OfflineStorage == other.OfflineStorage &&
+            settings.FlushTimeoutSeconds == other.FlushTimeoutSeconds;
+    }
+
+    internal sealed class Lease(StandaloneSender owner, Entry entry) : IDisposable
+    {
+        private StandaloneSender? _owner = owner;
+        internal TelemetryDelivery Delivery => entry.Delivery;
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.Release(entry);
+    }
+}

@@ -187,7 +187,7 @@ public sealed class SafeTelemetryTests
     private static TrackEvent TrackEventWith(Dictionary<string, object> props) => new()
     {
         EventName = new InArgument<string>("OrderPlaced"),
-        Properties = new InArgument<Dictionary<string, object>>(_ => props),
+        EventProperties = props.ToDictionary(p => p.Key, p => (InArgument)new InArgument<object>(_ => p.Value)),
     };
 
     private static RecordedEvent EventFor(RecordingSink sink, string displayName)

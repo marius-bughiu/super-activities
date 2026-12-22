@@ -1,16 +1,17 @@
 using System.Activities;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using Super.Extensions;
+using UiPath.Robot.Activities.Api;
+using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.AppInsights.Activities;
 
 /// <summary>
-/// Sends a custom Application Insights event with the given name and properties, through the App Insights
-/// extension attached to this workflow by <c>Super Initialize</c> or its host. Explicit properties
-/// are independent of argument capture and its activity exclusions. <see cref="ValueRedaction"/>
-/// filters recognized sensitive names and types. Keep sensitive data out of event names and free
-/// text. The activity sends nothing when telemetry is dormant or disabled. If the extension is
-/// missing, Track Event warns through this workflow's Robot when logging is available.
+/// Sends an explicit business event through the workflow's App Insights extension or, when
+/// absent, a shared sender configured from this Robot's project settings. Automatic argument
+/// capture and activity rules do not control these properties. <see cref="ValueRedaction"/>
+/// filters recognized sensitive names and types. Keep sensitive data out of names and free text.
 /// </summary>
 [DisplayName("Track Event")]
 [Description("Sends a custom Application Insights event with the given name and properties.")]
@@ -21,26 +22,115 @@ public sealed class TrackEvent : CodeActivity
         DisplayName = "Track Event";
     }
 
-    /// <summary>Name of the custom event. Falls back to the configured event name when empty.</summary>
+    /// <summary>Required name of the business event. An empty result logs an error and skips the event.</summary>
     [RequiredArgument]
     public InArgument<string> EventName { get; set; } = new();
 
-    /// <summary>Custom properties attached to the event. Reference-type values are JSON-serialized.</summary>
-    public InArgument<Dictionary<string, object>> Properties { get; set; } = new();
+    /// <summary>Custom dimensions. Each row has a fixed name and its own typed input expression.</summary>
+    [AllowNull]
+    public Dictionary<string, InArgument> EventProperties { get; set => field = value ?? new(); } = new();
+
+    protected override void CacheMetadata(CodeActivityMetadata metadata)
+    {
+        var name = new RuntimeArgument(nameof(EventName), typeof(string), ArgumentDirection.In, isRequired: true);
+        metadata.Bind(EventName, name);
+        metadata.AddArgument(name);
+        // Keep property names out of WF's argument namespace, including a row called EventName.
+        foreach (var (key, value) in EventProperties)
+        {
+            if (value == null)
+            {
+                metadata.AddValidationError("Each Event Properties row needs a value expression.");
+                continue;
+            }
+            var row = new RuntimeArgument($"EventProperties[{key}]", value.ArgumentType, ArgumentDirection.In);
+            metadata.Bind(value, row);
+            metadata.AddArgument(row);
+        }
+        metadata.AddDefaultExtensionProvider(static () => new RunWarnings());
+    }
 
     protected override void Execute(CodeActivityContext context)
     {
-        var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
-        if (extension is null)
+        var name = context.GetValue(EventName);
+        if (string.IsNullOrWhiteSpace(name))
         {
-            SuperExtensions.Log(context,
-                "Track Event could not find App Insights for this workflow. Check the project dependency, extension allow-list and Super Initialize.",
-                System.Diagnostics.TraceEventType.Warning);
+            SuperExtensions.Log(context, AppInsightsActivityExtension.EmptyNameError, TraceEventType.Error);
             return;
         }
 
-        // This run's own rules: another workflow in the process may have different project settings.
-        extension.TrackCustomEvent(context.GetValue(EventName), context.GetValue(Properties),
-            ValueRedaction.ForRun(context), context);
+        var warnings = context.GetExtension<RunWarnings>();
+        var extension = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().FirstOrDefault();
+        if (extension != null)
+        {
+            if (extension.InactiveReason is { } reason)
+                warnings.Skip(context, reason);
+            else
+                extension.TrackFromActivity(name, Dimensions(context, ValueRedaction.ForRun(context)));
+            return;
+        }
+
+        try
+        {
+            var runtime = context.GetExtension<IExecutorRuntime>();
+            var reader = runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true ? runtime.Settings : null;
+            if (!SuperExtensions.IsExtensionAllowed<AppInsightsActivityExtension>(reader))
+            {
+                warnings.Skip(context, "App Insights is excluded by Allowed extension types.");
+                return;
+            }
+
+            var settings = reader == null ? new AppInsightsSettings() : AppInsightsSettings.FromProjectSettings(reader);
+            if (!settings.Enabled || string.IsNullOrWhiteSpace(settings.InstrumentationKey))
+            {
+                warnings.Skip(context, settings.Enabled ? AppInsightsActivityExtension.Dormant : AppInsightsActivityExtension.Disabled);
+                return;
+            }
+
+            var log = SuperExtensions.CaptureLogger(context);
+            using var lease = StandaloneSender.Shared.Acquire(settings, (message, level) =>
+                warnings.Configuration(log, message, level));
+            if (lease == null)
+            {
+                warnings.Skip(context, AppInsightsActivityExtension.Dormant);
+                return;
+            }
+            lease.Delivery.Track(name, Dimensions(context, ValueRedaction.FromSettings(reader)), log);
+            // Without a dispatcher there is no root completion callback.
+            lease.Delivery.Flush(log);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
+        {
+            warnings.Skip(context, "Check the Robot's App Insights project settings.");
+        }
+    }
+
+    private Dictionary<string, string> Dimensions(ActivityContext context, ValueRedaction redaction)
+    {
+        var properties = EventProperties.ToDictionary(p => p.Key, p => p.Value.Get(context)!);
+        var dimensions = AppInsightsActivityExtension.SerializeProperties(properties, redaction, context) ?? new();
+        // These are reserved even when no dispatcher can provide a trace.
+        dimensions["WorkflowInstanceId"] = context.WorkflowInstanceId.ToString();
+        dimensions.Remove("OperationId");
+        if (SuperExtensions.ContextForRun(context) is { } run) dimensions["OperationId"] = run.TraceId;
+        return dimensions;
+    }
+
+    // WF supplies a fresh instance per workflow, shared by every Track Event in that workflow.
+    private sealed class RunWarnings
+    {
+        private int _skipped;
+        private int _configuration;
+
+        internal void Skip(ActivityContext context, string reason)
+        {
+            if (Interlocked.Exchange(ref _skipped, 1) == 0)
+                SuperExtensions.Log(context, $"Track Event skipped. {reason}", TraceEventType.Warning);
+        }
+
+        internal void Configuration(Action<string, TraceEventType> log, string message, TraceEventType level)
+        {
+            if (Interlocked.Exchange(ref _configuration, 1) == 0) log(message, level);
+        }
     }
 }

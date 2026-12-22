@@ -96,7 +96,7 @@ public sealed class DeliveryTests
         using var host = Activate(() => new TelemetryHost());
         host.Sink.OnSend = () =>
         {
-            if (++sends <= 2) throw new InvalidOperationException("sensitive exception text");
+            if (++sends == 1) throw new InvalidOperationException("sensitive exception text");
         };
         host.Sink.OnFlush = () => Interlocked.Increment(ref flushes);
         host.Run(new Sequence

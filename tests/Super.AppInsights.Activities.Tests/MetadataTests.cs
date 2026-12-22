@@ -44,6 +44,7 @@ public sealed class MetadataTests
     [InlineData("EventNam", typeof(InArgument<string>))]
     [InlineData("EventName", typeof(OutArgument<string>))]
     [InlineData("EventName", typeof(InArgument<int>))]
+    [InlineData("EventProperties", typeof(InArgument<Dictionary<string, object>>))]
     public void RejectsMismatchedArgumentNameDirectionOrValueType(string name, Type designerType)
     {
         var error = Assert.Throws<InvalidDataException>(() => CheckBinding(typeof(TrackEvent), name, designerType));
@@ -63,8 +64,7 @@ public sealed class MetadataTests
 
         using var model = entry.CreateDesigner(assembly);
         await model.InitializeAsync([]);
-        // Studio auto-renders some arguments (e.g. TrackEvent.Properties). Only explicit
-        // designer bindings need counterparts. Text blocks such as SuperInitialize.Note are labels.
+        // Only explicit designer bindings need counterparts. Text blocks such as SuperInitialize.Note are labels.
         foreach (var property in model.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public))
         {
             if (!property.PropertyType.IsAssignableTo(typeof(DesignProperty))) continue;

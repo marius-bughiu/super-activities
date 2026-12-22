@@ -15,7 +15,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private static int _stopping;
 
     private readonly object _gate = new();
-    private readonly Action<string, TraceEventType> _log = SuperExtensions.CaptureLogger();
+    private readonly Action<string, TraceEventType> _log;
     private readonly AppInsightsSettings _settings;
     private readonly IDisposable? _owned;
     private readonly IAppInsightsEventSink _client;
@@ -36,8 +36,11 @@ internal sealed class TelemetryDelivery : IDisposable
         context.Unloading += OnUnload;
     }
 
-    internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false)
+    internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false,
+        bool shared = false)
     {
+        // A shared sender outlives the workflow that first used it. Only a batch can own its weak logger.
+        _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger();
         _settings = settings;
         _client = sink;
         _owned = ownsSink ? (IDisposable)sink : null;
@@ -46,7 +49,8 @@ internal sealed class TelemetryDelivery : IDisposable
         if (Volatile.Read(ref _stopping) != 0) RequestFlush(disposing: true);
     }
 
-    internal void Track(string name, IReadOnlyDictionary<string, string>? properties)
+    internal void Track(string name, IReadOnlyDictionary<string, string>? properties,
+        Action<string, TraceEventType>? log = null)
     {
         lock (_gate)
         {
@@ -59,7 +63,7 @@ internal sealed class TelemetryDelivery : IDisposable
             // Explicit Track Event activities also use this path outside the dispatcher.
             // Keep the sender available for recovery and never include caller data here.
             if (Interlocked.Exchange(ref _recordFailureReported, 1) == 0)
-                Warn("could not record an event. Some telemetry may be lost.");
+                (log ?? _log)("App Insights could not record an event. Some telemetry may be lost.", TraceEventType.Warning);
         }
         finally
         {
@@ -71,7 +75,7 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    internal void Flush() => Flush(disposing: false);
+    internal void Flush(Action<string, TraceEventType>? log = null) => Flush(disposing: false, log);
 
     private sealed class Batch(Action<string> warn)
     {
@@ -84,7 +88,7 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private Batch? RequestFlush(bool disposing)
+    private Batch? RequestFlush(bool disposing, Action<string, TraceEventType>? log = null)
     {
         lock (_gate)
         {
@@ -105,16 +109,18 @@ internal sealed class TelemetryDelivery : IDisposable
             {
                 if (disposing && _current == null)
                     _ = Task.Run(DisposeSink);
-                return null;
+                // Another standalone caller may already be flushing the event just admitted.
+                return log != null ? _next ?? _current : null;
             }
             _pending = false;
+            void Report(string message) => (log ?? _log)("App Insights " + message, TraceEventType.Warning);
             // A timed-out send may still hold the SDK's lock. Allow one follow-up batch,
             // without letting the previous batch's failure leak into its result.
             if (_current != null)
             {
-                return _next ??= new Batch(Warn);
+                return _next ??= new Batch(Report);
             }
-            _current = new Batch(Warn);
+            _current = new Batch(Report);
             // Concurrent workflows can block the pool waiting for their own network
             // continuations. Keep at most one dedicated blocking drain per sender.
             _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -122,18 +128,18 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private void Flush(bool disposing)
+    private void Flush(bool disposing, Action<string, TraceEventType>? log = null)
     {
         try
         {
-            if (RequestFlush(disposing) is not { } batch) return;
+            if (RequestFlush(disposing, log) is not { } batch) return;
             var seconds = _settings.FlushTimeoutSeconds;
             if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
                 batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
         }
         catch (Exception)
         {
-            Warn("could not flush telemetry.");
+            (log ?? _log)("App Insights could not flush telemetry.", TraceEventType.Warning);
         }
     }
 

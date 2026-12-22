@@ -14,17 +14,21 @@ The host resolves the assemblies built by this checkout.
 
 Super Initialize discovers the parameterless App Insights extension. The real Azure Monitor
 exporter sends synthetic data to a loopback HTTP receiver. The tests require no Azure account.
-The host checks the target key and envelope timestamps. For step events it also checks the
-workflow ID and presence of an activity instance ID. It omits those variable values from the
-comparison. Each line contains the configured event name, activity definition ID, display name,
-CLR type and state. Explicit Track Event calls produce an `Event` line with the computed name.
+The host checks the target key, envelope timestamps and `WorkflowInstanceId` for every event.
+For automatic events it also checks the activity instance ID. Each `Step` line contains the
+configured event name, activity definition ID, display name, CLR type and state.
+Each explicit Track Event call produces a single `Event` line with the computed name and
+custom properties sorted by key. Track Event itself produces no additional `Step`.
+The host checks that these events share a nonzero `OperationId` of 32 lowercase hexadecimal
+digits within one run. The resume fixture compares the first explicit event's `OperationId`
+with `RunContext.TraceId` at the bookmark. The comparison omits runtime IDs and timestamps.
 Ordering, duplicates and gaps are significant.
 
 | Fixture | What the test observes |
 | --- | --- |
-| [CSharpParallel](CSharpParallel.xaml) | C# evaluates to `CSharp 42` in one of two parallel branches. A second run disables telemetry. |
+| [CSharpParallel](CSharpParallel.xaml) | C# evaluates to `CSharp 42` in one of two parallel branches. With telemetry disabled the two Track Event calls produce one Robot warning and no events. |
 | [VisualBasicCatch](VisualBasicCatch.xaml) | A faulted Throw, a typed catch with a VB expression and a finally block. |
-| [Child](Child.xaml) | A parent sequence composes a loaded child definition under one initialization. This models non-isolated invocation. |
+| [Child](Child.xaml) | A parent sequence composes a loaded child definition under one initialization. The child binds an integer `ItemCount` in XAML and exports it as `42`. |
 | [Resume](Resume.xaml) | An idle workflow unloads, loads into a second host and resumes its bookmark with the same workflow ID. |
 
 These are hand-authored XAML fixtures based on UiPath's portable project templates.

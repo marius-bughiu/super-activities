@@ -95,6 +95,47 @@ for US Government or China.
 | US Government | `https://monitor.azure.us` | `login.microsoftonline.us` |
 | China | `https://monitor.azure.cn` | `login.chinacloudapi.cn` |
 
+## Track Event
+
+Use **Event Name** for a fixed label or an expression that returns a nonblank string.
+Use **Event Properties** to add rows with a fixed key and a typed expression in each row.
+The [Studio dictionary editor](https://docs.uipath.com/studio/standalone/2026.10/user-guide/designing-automations)
+and [XAML example](../tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml) show the input format.
+Track Event was absent from 1.0.1. In projects built from earlier source revisions,
+replace the single `Properties` expression with rows in `EventProperties`. For example, in a C# host
+the following activity adds a numeric value as a custom dimension.
+
+```csharp
+new TrackEvent
+{
+    EventName = "OrderPlaced",
+    EventProperties = { ["ItemCount"] = new InArgument<int>(42) }
+};
+```
+
+The [redaction rules](telemetry-capture.md) apply to explicit properties even with automatic
+capture disabled. Super reserves `WorkflowInstanceId` for the workflow GUID and `OperationId`
+for the [run's TraceId](run-context.md). The latter is omitted when no dispatcher exists.
+These are custom dimensions. This version does not set Azure's native `operation_Id` from them.
+A Track Event step never generates a second automatic event for itself.
+
+- If the workflow has a registered App Insights extension, Track Event uses it exclusively.
+  Delivery follows the usual root flush. A disabled or dormant extension stays inactive.
+- Otherwise, the activity reads this Robot's settings and respects **Allowed extension types**.
+  It creates a standalone sender on demand and flushes **once per call** within the configured
+  wait budget. A late Super Initialize affects subsequent events only.
+- Each loaded copy of the package shares one standalone sender in the Robot process. A change
+  in connection, authentication mode, client or tenant ID, storage choice or timeout replaces it.
+  In-flight calls finish on their original sender. A workflow never uses another workflow's
+  redaction rules. Restart the Robot when rotating environment credentials.
+- An empty, disabled or excluded configuration produces one skipped-event warning per workflow
+  when the Robot provides logging. Invalid configuration can also produce a diagnostic error.
+  An empty result for Event Name logs an error and sends nothing. A missing required argument
+  fails validation before execution.
+
+For intentional standalone use, check the [analyzer setting](../README.md#track-event-without-automatic-monitoring)
+before publishing. Keep the default error for workflows that depend on automatic monitoring.
+
 ## Legacy events
 
 The default and only event format keeps the existing [customEvents query](../README.md#quick-start).

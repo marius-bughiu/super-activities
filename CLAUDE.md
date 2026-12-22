@@ -318,7 +318,8 @@ void methods and missing or duplicate workflow names. Default security queries a
 For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10
 and 2026.10, enable the local and Official feeds, install that AppInsights build in a Windows
 project, and drag **Super Initialize** and **Track Event** into Main. Check that the initialization
-note, event name and properties editor render. Set an event name, save, reopen and validate.
+note, event name and **Event Properties** dictionary editor render. Set an event name and add
+an integer row with key `ItemCount`. Save, reopen, validate and check the exported dimension.
 Record the Studio build and result for each run. Desktop rendering with `1.20251103.2` remains
 unverified on all three versions. The automated tests run without the Studio designer.
 

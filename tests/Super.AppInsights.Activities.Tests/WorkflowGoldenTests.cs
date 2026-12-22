@@ -19,7 +19,8 @@ public sealed class WorkflowGoldenTests
             Assert.NotSame(typeof(TrackEvent).Assembly, duplicate);
             var child = WorkflowTestHost.Load("Child");
             var sequence = Assert.IsType<Sequence>(Assert.Single(WorkflowInspectionServices.GetActivities(child)));
-            Assert.IsType<TrackEvent>(Assert.Single(sequence.Activities));
+            var checkpoint = Assert.IsType<TrackEvent>(Assert.Single(sequence.Activities));
+            Assert.IsType<InArgument<int>>(checkpoint.EventProperties["ItemCount"]);
         }
         finally
         {
@@ -30,7 +31,7 @@ public sealed class WorkflowGoldenTests
     [Theory]
     [InlineData("CSharpParallel", "CSharp 42")]
     [InlineData("VisualBasicCatch", "VB 42")]
-    [InlineData("Child", "Child ran")]
+    [InlineData("Child", "Child ran | ItemCount=42")]
     public async Task DiscoversProjectSettingsAndExportsInExecutionOrder(string name, string expected)
     {
         var root = WorkflowTestHost.Load(name);
@@ -41,9 +42,10 @@ public sealed class WorkflowGoldenTests
         var app = host.Create(root, out var completed);
         app.Run(WorkflowTestHost.Timeout);
         await completed.WaitAsync(WorkflowTestHost.Timeout);
-        var events = await host.Events(app.Id);
+        var (events, operations) = await host.Events(app.Id);
         Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
         Assert.Contains("Event | " + expected, events);
+        Assert.Single(operations.Distinct());
         Match(name, events);
     }
 
@@ -60,8 +62,12 @@ public sealed class WorkflowGoldenTests
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         first.Idle = _ => idle.TrySetResult();
         AppInsightsActivityExtension? original = null;
+        RunContext? originalRun = null;
         first.Extensions.Add(new Action<ActivityContext>(context =>
-            original = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().Single()));
+        {
+            original = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().Single();
+            originalRun = SuperExtensions.ContextForRun(context);
+        }));
         var id = first.Id;
         try
         {
@@ -70,6 +76,7 @@ public sealed class WorkflowGoldenTests
             await transition;
             Assert.Same(idle.Task, transition);
             Assert.NotNull(original);
+            Assert.NotNull(originalRun);
             first.Persist(timeout);
             first.Unload(timeout);
             await unloaded.WaitAsync(timeout);
@@ -93,10 +100,11 @@ public sealed class WorkflowGoldenTests
         await saved.WaitAsync(timeout);
         Assert.Equal(0, extensionsBeforeReinitialization);
         Assert.Equal(2, host.Robot.Log.Count(m => m.Message.Contains("AppInsightsActivityExtension")));
-        var events = await host.Events(id);
+        var (events, operations) = await host.Events(id);
         Assert.Contains("Event | Started", events);
         Assert.Contains("Event | Resumed", events);
         Match("Resume", events);
+        Assert.Equal(originalRun.TraceId, operations[0]);
     }
 
     // The final persistence command can fail after WorkflowApplication.Completed fires.
@@ -114,7 +122,7 @@ public sealed class WorkflowGoldenTests
     }
 
     [Fact]
-    public async Task DisabledDiscoveryDoesNotExport()
+    public async Task DisabledDiscoveryWarnsOnceForBothTrackEventsAndDoesNotExport()
     {
         var root = WorkflowTestHost.Load("CSharpParallel");
         await using var host = new WorkflowTestHost(enabled: false);
@@ -122,7 +130,8 @@ public sealed class WorkflowGoldenTests
         app.Run(WorkflowTestHost.Timeout);
         await completed.WaitAsync(WorkflowTestHost.Timeout);
         Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
-        Assert.Empty(await host.Events(app.Id));
+        var (events, _) = await host.Events(app.Id, expectDisabledWarning: true);
+        Assert.Empty(events);
     }
 
     private static void Match(string name, string[] events)

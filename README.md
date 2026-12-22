@@ -22,8 +22,9 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 1. Enable the **Official** source in Studio and install **M.Super.AppInsights.Activities**
    from your NuGet feed. It brings **M.Super.Extensions** with it. Published 1.0.1 builds
    require *Include Prerelease* for their designer dependency.
-2. Place **Super Initialize** first in every XAML entry point, including test cases.
+2. For automatic monitoring, place **Super Initialize** first in every XAML entry point, including test cases.
    In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
+   For named events alone, follow [Track Event without automatic monitoring](#track-event-without-automatic-monitoring).
 3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
    **Connection string** into **Project Settings → App Insights → Connection string** for
    each execution mode. Leave **Capture arguments** off for a first run.
@@ -42,6 +43,31 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 
 Look for one completion event per tracked activity instance. Delivery is best effort. The
 packages supply event data. You can build queries, dashboards and alerts in Azure using that data.
+
+### Track Event without automatic monitoring
+
+Configure the connection as above. Add **Track Event** to your workflow and set **Event Name**
+to a nonempty string such as `OrderPlaced`. In **Event Properties**, add a row with key
+`ItemCount` and an integer expression. A blank name at runtime logs an error and skips the event.
+An inactive sender warns the Robot once per workflow.
+
+**SUPER-001** still requires initialization for automatic monitoring and defaults to Error.
+If the whole project intentionally uses only explicit events and your policy allows it, set
+SUPER-001 to Warning in [Workflow Analyzer](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-workflow-analyzer).
+Otherwise keep Super Initialize first. Track Event works in both cases and produces no extra
+automatic completion event for itself.
+
+```kusto
+customEvents
+| where name == "OrderPlaced"
+| project timestamp, items = toint(customDimensions.ItemCount),
+          workflow = tostring(customDimensions.WorkflowInstanceId),
+          operation = tostring(customDimensions.OperationId)
+```
+
+The workflow ID is always present. An initialized dispatcher also supplies the operation ID.
+Without an App Insights extension, **each call** waits up to the configured flush timeout.
+See [sender lifetime and property rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md#track-event).
 
 ### Connection settings
 

@@ -1,6 +1,10 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
+using System.Activities.Statements;
+using System.Activities.ViewModels;
+using System.Activities.ViewModels.Widgets;
 using System.ComponentModel;
+using Super.AppInsights.Activities.ViewModels;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -101,6 +105,46 @@ public sealed class DesignerTests
         Assert.True(name.IsRequired);
         Assert.True(name.IsPrincipal);
         Assert.Same(activity.EventName, name.Value);
+    }
+
+    [Fact]
+    public async Task TrackEventBindsDictionaryRowsAndSendsTheirEvaluatedValues()
+    {
+        var activity = new TrackEvent { EventName = "Invoice processed" };
+        using var model = Assert.IsType<TrackEventViewModel>(CreateDesigner(typeof(TrackEvent)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue
+            {
+                Name = nameof(TrackEvent.EventProperties), Value = activity.EventProperties, IsVisible = true
+            }
+        ]);
+
+        var grid = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == nameof(TrackEvent.EventProperties));
+        Assert.Equal("Event Properties", grid.DisplayName);
+        Assert.True(grid.IsPrincipal);
+        Assert.True(grid.IsCollection);
+        Assert.False(grid.IsRequired);
+        Assert.Same(activity.EventProperties, grid.Value);
+        Assert.Equal(ViewModelWidgetType.Dictionary, grid.Widget.Type);
+        Assert.Equal("Key", grid.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.ColumnKeyTitle]);
+        Assert.Equal("Value", grid.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.ColumnValueTitle]);
+
+        // A dimension can share the name of an activity input without duplicating a WF argument.
+        var invoices = new Variable<int>("invoices", 6);
+        model.EventProperties.Value = new()
+        {
+            [nameof(TrackEvent.EventName)] = new InArgument<string>("Batch"),
+            ["Quantity"] = new InArgument<int>(context => invoices.Get(context) + 1)
+        };
+        var changes = await model.AcceptChangesAsync();
+        Assert.Contains(nameof(TrackEvent.EventProperties), changes.ChangedPropertyNames);
+        activity.EventProperties = Assert.IsType<Dictionary<string, InArgument>>(grid.Value);
+
+        using var host = new TelemetryHost();
+        host.Run(new Sequence { Variables = { invoices }, Activities = { activity } });
+        var sent = Assert.Single(host.Sink.Sent, e => e.Name == "Invoice processed");
+        Assert.Equal("Batch", sent.Properties["EventName"]);
+        Assert.Equal("7", sent.Properties["Quantity"]);
     }
 
     // Follow the designer registration in the embedded metadata, including the constructor Studio calls.
