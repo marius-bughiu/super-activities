@@ -68,8 +68,8 @@ Previously published third-party IDs can survive a later reservation.
 applies to the selected NuGet owner. There is no package glob to change there.
 GitHub protects `M.Super.*-v*` tags and restricts the `nuget-publish` environment to them.
 The [release workflow](../.github/workflows/release.yml) accepts only enumerated IDs and
-uses the full package ID plus `-v` as its MinVer prefix. Keep that allow-list explicit
-when [#85](https://github.com/marius-bughiu/super-activities/issues/85) moves it to a manifest.
+uses the full package ID plus `-v` as its MinVer prefix. The [manifest](../.github/release.json)
+drives the allow-list and [dependency ordering](../CLAUDE.md#release-trains).
 
 ## Upgrading existing projects
 

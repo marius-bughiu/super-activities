@@ -17,7 +17,8 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 
 ## Versioning (MinVer)
 
-Versions come from **git tags**, computed by [MinVer]. There is no hand-edited version number.
+Published versions come from **Git tags**, computed by [MinVer]. A reviewed train also
+records the intended tags in [release.json](.github/release.json).
 
 - Each packable project sets its own `<MinVerTagPrefix>` (in its `.csproj`), so the packages version
   **independently**:
@@ -45,14 +46,14 @@ git push origin M.Super.Activities-v2.0.0
 | Push this tag | Releases |
 | --- | --- |
 | `M.Super.Activities-v2.0.0` | `M.Super.Activities` 2.0.0 |
-| `M.Super.Extensions-v1.1.0` | `M.Super.Extensions` 1.1.0 |
+| `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 
-Prerelease tags work too, e.g. `M.Super.Extensions-v1.1.0-rc.1`. Any other shape (a missing patch number, a leading
+Prerelease tags work too, e.g. `M.Super.Extensions-v2.0.0-rc.1`. Any other shape (a missing patch number, a leading
 zero, build metadata, an unknown package) fails the release's first step, before anything is checked out.
 
-The tag prefix selects the package; the `release.yml` workflow builds the whole solution (tests must
-pass), then packs and publishes **only** the tagged package.
+The tag prefix selects the package. Except for [reserved train versions](#release-trains),
+`release.yml` tests the whole solution, then packs and publishes only the tagged package.
 
 ### First standalone release
 
@@ -61,7 +62,7 @@ activity restore the [host and designer references](tests/Super.TestFixtures/Sup
 add tests against the production project, register the activity and update the
 [package README](src/Super.Activities/README.md), description and repository package table.
 The release tool reads the packed assembly without loading it. CI rejects the sample, a fixture
-DLL and references to other Super packages. For tag pushes, the additional `--publish` check
+DLL and references to other Super packages. For every publication, the additional `--publish` check
 requires a public, concrete workflow activity and major version 2 or above.
 
 After confirming 2.0.0 on NuGet.org and testing an upgrade with the
@@ -80,21 +81,22 @@ an isolated project with `dotnet list package --deprecated`.
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
 - **`.github/workflows/release.yml`** runs on the package tags above.
-  1. `resolve` validates the tag and resolves the package before any checkout.
+  1. `resolve` checks the tag or manual choice before checkout. A push of a reserved tag stops here.
   2. `test` calls the CI workflow at the same commit. Every matrix leg must pass.
-  3. `build` computes the previous stable versions before restore. It packs only the tagged
-     project and verifies version, pin, documentation, notices, Source Link and symbols.
-  4. `publish` pushes the package and matching symbols to NuGet.org via **trusted publishing** (`NuGet/login` and OIDC).
-     It reads the nuget.org profile name from the `NUGET_USER` secret and runs only on a real tag push.
-  5. `github-release` uses the selected package's changelog via `--notes-file` and attaches
-     the `.nupkg` and `.snupkg`.
+  3. `build` selects stable baselines before restore. It verifies versions, pins, docs, notices,
+     Source Link and symbols for each package. The `nuget` artifact contains `plan.json`
+     and one directory per package with its archives and release notes.
+  4. `publish` requires a protected tag and approval in `nuget-publish`. It reads `NUGET_USER`,
+     uses **trusted publishing** (`NuGet/login` and OIDC), checks NuGet listings and uploads
+     each package with its symbols.
+  5. `github-release` creates one release per tag using its own changelog via `--notes-file`
+     and attaches the `.nupkg` and `.snupkg`.
 
 Both workflows give `GITHUB_TOKEN` read-only `contents` by default; only `publish` (`id-token: write`) and
 `github-release` (`contents: write`) get more.
 
-`release.yml` also supports **`workflow_dispatch`** as a *dry run*: pick a package, and it builds + packs
-and uploads both package files and the notes **without publishing** (the publish/release jobs only run
-on tag pushes). Use it to exercise the pipeline safely.
+Manual runs default to a preview. Leave **Publish** unchecked. Choose one package to exercise
+its independent release guards or `train` to preview coordinated changes.
 
 ### Runtime compatibility and coverage
 
@@ -150,37 +152,80 @@ on the intended executors and test resource. The legacy query, authentication an
 are still pending on live systems. The binding probe reproduces conflicts when an older
 DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
 
-`M.Super.AppInsights.Activities` has a `ProjectReference` to `Super.Extensions`. Left to MinVer, the
-emitted package dependency would float to Extensions' *in-between* prerelease version (e.g.
-`1.1.1-alpha.0.3`), which is never published and would break consumers' restore.
+**Release each changed dependency first.** For a separate release, confirm its version is listed
+on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
+source check. The current unreleased App Insights migration requires a new major Extensions
+release, so preview the pair together.
 
-**Release Extensions first whenever it changes.** Confirm the package is on NuGet.org before tagging
-AppInsights. The workflow checks Git history and package metadata only. A tag alone cannot prove
-publication or tell you whether the Extensions source has changed since that tag.
+[release.json](.github/release.json) lists each package and its direct sibling dependencies.
+Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
+filters and options before checkout, so the generator keeps literal tag filters, manual choices
+and the first-step allow-list in sync. CI checks the graph against project references and tag
+prefixes, rejects cycles and exercises each generated choice.
 
-The bounded AppInsights flush uses `ExtensionExecutionContext.IsRoot`. The dispatcher sets it by
-matching the tracked activity definition, including when a host tracks a subtree.
+For each dependency outside this run, [ReleaseTools](tools/ReleaseTools/DependencyPin.cs)
+selects the highest eligible tag [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).
+Stable releases and single-package previews select stable versions. A prerelease consumer can
+also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
+puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
+`src/<Assembly>` directory since that tag stop the pack. The error identifies public API file changes
+separately. This conservative check includes documentation. Check shared build inputs such as
+`Directory.Packages.props` in review because they sit outside those directories.
 
-The release build runs `tools/ReleaseTools` with the full Git history. It considers only valid
-`M.Super.Extensions-v*` tags [reachable from HEAD](https://git-scm.com/docs/git-for-each-ref).
-Stable AppInsights releases and manual dry runs select the highest stable version. A prerelease
-AppInsights tag also allows prerelease dependencies. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
-puts `1.1.0` above `1.1.0-rc.10`, which in turn beats `1.1.0-rc.2`. If no tag qualifies, the build fails.
-
-`release.yml` passes the result to `dotnet pack` as `-p:SuperExtensionsPackageVersion=<version>`.
-The Extensions project applies it as `MinVerVersionOverride`. Before uploading the package, the workflow
-checks the dependency version in every framework group of the packed `.nuspec`. This is the NuGet
-minimum dependency version. Consumers can resolve a higher compatible version.
-
-To reproduce a stable release selection locally with the .NET 10 SDK, run these from the repository root.
+`SuperReleasePins` points MSBuild to a temporary directory with one version per dependency.
+The tagged project's own version still comes from MinVer. Every framework group in the resulting
+`.nuspec` must declare exactly the planned sibling IDs and minimum versions. Consumers can resolve
+a higher compatible version. To exercise a single stable selection, run
 
 ```sh
 dotnet test tests/ReleaseTools.Tests -c Release
-dotnet run --project tools/ReleaseTools -c Release -- pin M.Super.Extensions-v 1.2.0
-dotnet run --project tools/ReleaseTools -c Release -- verify path/to/package.nupkg M.Super.Extensions 1.0.1
+dotnet run --project tools/ReleaseTools -c Release -- pin M.Super.Extensions-v 2.0.0 --check-source
 ```
 
-In the last command, substitute the actual package path and the version printed by `pin`.
+## Release trains
+
+One [release queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+serializes all packages and manual runs. Up to 100 runs can wait. Arrival order can differ from
+push order. For dependent releases use one train, which publishes sequentially in graph order.
+Each tag is prepared by an administrator. The train runs the publisher directly, so it works
+even when [more than three tags are pushed together](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push).
+
+1. Preview with `gh workflow run release.yml --ref main -f package=train`. With an empty
+   `train` object this builds projects changed since their previous stable tags, including
+   new projects. This discovery mode cannot publish.
+2. In a release PR, set `train` in [release.json](.github/release.json) to the reviewed
+   versions of the changed packages to ship. Include changes from shared files as needed.
+   For example, use `{"M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
+   for the matched migration **after** the [exporter checks](docs/app-insights-exporter.md#release-checks).
+   Omit the empty standalone library. Preview again on the intended commit. A planned preview
+   uses the requested versions before their tags exist. Inspect the artifact and each pin.
+3. For an approved release, tag the exact reviewed commit with all planned versions. Each matching
+   push defers publication. Dispatch once on a member tag. For the example above, from a clean
+   checkout of the reviewed commit, the following commands **start a real release**.
+
+```sh
+git tag M.Super.Extensions-v2.0.0
+git tag M.Super.AppInsights.Activities-v2.0.0
+git push --atomic origin refs/tags/M.Super.Extensions-v2.0.0 refs/tags/M.Super.AppInsights.Activities-v2.0.0
+gh workflow run release.yml --ref M.Super.Extensions-v2.0.0 -f package=train -f publish=true
+```
+
+4. All member tags must point at this commit. Check the CI results, `plan.json`, archives and
+   notes before approving the deployment. The publisher checks for duplicate versions and uses
+   [NuGet registration metadata](https://learn.microsoft.com/en-us/nuget/api/registration-base-url-resource)
+   to verify every external pin before the first upload. It allows 30 seconds for external
+   indexing, and up to 10 minutes per new in-train dependency before uploading a consumer.
+   The 40-minute total budget leaves time within the trusted publishing grant.
+5. Verify the [published packages and symbols](docs/versioning.md#symbols-and-publication),
+   then clear `train` back to `{}` when updating the stable baselines.
+
+**Recovery.** An existing version, even an unlisted one, stops publication. Inspect NuGet,
+the uploaded symbols and the artifact before retrying. If no upload occurred, rerun the
+failed job after resolving the cause. For a partial upload, preserve every published tag,
+complete missing GitHub releases from the verified artifact and plan only the remaining
+packages with fresh versions. An unpublished stable tag can block later baseline restores.
+Before abandoning one, an administrator must confirm the version was never accepted or queued
+by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 

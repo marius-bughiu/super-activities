@@ -3,6 +3,9 @@
   <!-- Imported after each project, so $(IsPackable) is known. Applies the shared NuGet icon + readme to
        the shippable packages only (test projects / tools set IsPackable=false). -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <!-- Each release pack gets a private directory of sibling package versions.
+         Only an explicitly named project overrides MinVer. -->
+    <MinVerVersionOverride Condition="'$(SuperReleasePins)' != '' and Exists('$(SuperReleasePins)/$(PackageId).txt')">$([System.IO.File]::ReadAllText('$(SuperReleasePins)/$(PackageId).txt'))</MinVerVersionOverride>
     <PackageIcon>super-activities.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
