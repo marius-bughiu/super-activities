@@ -6,9 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
-using System.Text;
-using Microsoft.ApplicationInsights.DataContracts;
-using Microsoft.ApplicationInsights.Extensibility;
+using System.Text.Json;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
@@ -52,25 +50,20 @@ public sealed class RegistrationTests : IDisposable
     [Fact]
     public void CreatingAClientDoesNotRouteOtherWorkflowsToIt()
     {
-        var channel = new StubTelemetryChannel();
-        using var configuration = new TelemetryConfiguration
-        {
-            ConnectionString = $"InstrumentationKey={Guid.Empty}",
-            TelemetryChannel = channel,
-        };
+        using var sink = new RecordingSink();
         var settings = new Settings(new Dictionary<string, object> { [AppInsightsSettingKeys.EventName] = "Step" });
-        using var extension = AppInsights.CreateFromProjectSettings(settings, configuration);
+        using var extension = AppInsights.CreateFromProjectSettings(settings, sink);
         var root = new TrackEvent { EventName = "OrderPlaced" };
         var attached = new WorkflowInvoker(root).UseSuperExtensions(root, [extension]);
 
         new WorkflowInvoker(root).Invoke();
-        Assert.Empty(channel.Sent);
+        Assert.Empty(sink.Sent);
         attached.Invoke();
-        Assert.Single(channel.Sent.OfType<EventTelemetry>(), item => item.Name == "OrderPlaced");
-        Assert.Contains(channel.Sent.OfType<EventTelemetry>(), item => item.Name == "Step");
+        Assert.Single(sink.Sent, item => item.Name == "OrderPlaced");
+        Assert.Contains(sink.Sent, item => item.Name == "Step");
 
         extension.Dispose();
-        Assert.False(channel.Disposed);
+        Assert.False(sink.Disposed);
     }
 
     [Theory]
@@ -87,7 +80,7 @@ public sealed class RegistrationTests : IDisposable
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var receiver = ReceiveBatchesAsync(listener, deadline.Token);
         TestRobot robot;
-        string payload;
+        List<string> payload;
         try
         {
             robot = await Task.Run(() => InvokeProject(true, LegacySettings(value))).WaitAsync(deadline.Token);
@@ -100,8 +93,21 @@ public sealed class RegistrationTests : IDisposable
         Assert.Contains("AppInsightsActivityExtension", Inventory(robot));
         Assert.DoesNotContain(robot.Log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
         Assert.DoesNotContain(robot.Log, m => m.Message.Contains(key));
-        Assert.Contains(key, payload);
-        Assert.Contains("ActivityName", payload);
+        Assert.NotEmpty(payload);
+        Assert.All(payload, line =>
+        {
+            using var envelope = JsonDocument.Parse(line);
+            Assert.Equal(key, envelope.RootElement.GetProperty("iKey").GetString());
+            var data = envelope.RootElement.GetProperty("data");
+            Assert.Equal("EventData", data.GetProperty("baseType").GetString());
+            var item = data.GetProperty("baseData");
+            Assert.Equal("Activity", item.GetProperty("name").GetString());
+            var properties = item.GetProperty("properties");
+            Assert.Equal("Closed", properties.GetProperty("State").GetString());
+            Assert.NotEqual(Guid.Empty, properties.GetProperty("WorkflowInstanceId").GetGuid());
+            foreach (var dimension in new[] { "ActivityName", "ActivityId", "ActivityType", "ActivityInstanceId" })
+                Assert.False(string.IsNullOrEmpty(properties.GetProperty(dimension).GetString()), dimension);
+        });
     }
 
     [Fact]
@@ -123,22 +129,25 @@ public sealed class RegistrationTests : IDisposable
     private static Settings LegacySettings(string value) =>
         new(new Dictionary<string, object> { ["Super.AppInsights.InstrumentationKey"] = value });
 
-    private static async Task<string> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
+    private static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
     {
-        // The SDK may send some events in the background before the root flush.
-        var payload = new StringBuilder();
+        // The exporter may send some events in the background before the root flush.
+        var payload = new List<string>();
         while (true)
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload.ToString(); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload; }
             using (client)
             {
                 using var stream = client.GetStream();
                 var body = await DeliveryTests.ReadPostAsync(stream, token);
-                using var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
-                using var reader = new StreamReader(gzip);
-                payload.Append(reader.ReadToEnd());
+                using var bytes = new MemoryStream(body);
+                using var reader = new StreamReader(body is [0x1f, 0x8b, ..]
+                    ? new GZipStream(bytes, CompressionMode.Decompress)
+                    : bytes);
+                while (reader.ReadLine() is { } line)
+                    if (!string.IsNullOrWhiteSpace(line)) payload.Add(line);
                 await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
             }
         }

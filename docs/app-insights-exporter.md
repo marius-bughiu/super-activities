@@ -1,0 +1,88 @@
+# Decision on Application Insights delivery
+
+**2026-12-22 · Implemented in source · Live validation and publication pending**
+
+Use the Azure Monitor OpenTelemetry **log exporter** directly for
+[the classic SDK migration](https://github.com/marius-bughiu/super-activities/issues/103).
+Microsoft [retires the classic .NET 2.x SDK on 2027-03-31](https://learn.microsoft.com/en-us/azure/azure-monitor/app/telemetry-channels).
+Preserve the existing event schema and give each workflow its own sender. A Robot operator can
+keep local authentication, use a managed identity or inject a service principal secret.
+See the [migration guide](app-insights-connection.md).
+
+## Alternatives
+
+| Route | Legacy event behavior | Deployment and trade-offs |
+| --- | --- | --- |
+| Application Insights 3.2.0 | `TelemetryClient.TrackEvent` still emits events. In the loopback test it changed the caller's dictionary and added `CategoryName`. | Familiar API, with [breaking configuration and channel changes](https://github.com/microsoft/ApplicationInsights-dotnet/blob/main/BreakingChanges.md). It still brings Azure Monitor and OpenTelemetry into the executor. A successful `FlushAsync` accompanied a 403 and a 100 ms cancellation request did not bound a stalled send. |
+| Azure Monitor exporter 1.10.0 | [Set `microsoft.custom_event.name` on a log](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events) and use an empty logger category. The loopback receiver saw EventData with the expected name and dimensions. | This is the chosen path. It exposes the credential, HTTP pipeline and retry storage directly. No collector, global logger, extra trace or metric provider is required. |
+| OTLP exporter 1.22.0 to a customer Collector | [Native ingestion](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion) documents OTLP logs. We found no guarantee that a log attribute creates a `customEvents` row there. | No Azure SDK on the Robot. Operate a Collector, configure the data collection endpoint and rule and grant the Collector identity Monitoring Metrics Publisher on the rule. Direct Robot export was not verified. The Collector's [Azure Monitor exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/azuremonitorexporter#custom-events) has its own custom event option on a separate route. |
+
+Revisit the third route for [the generic OpenTelemetry sink](https://github.com/marius-bughiu/super-activities/issues/92).
+The current implementation uses upstream libraries directly, with no dependency on another unpublished Super sink.
+Do not install a second Application Insights SDK or the Azure Monitor distro for these events.
+
+## Binding experiment
+
+Run the [reproducible comparison](../tools/robot-checks/binding/README.md) with .NET 6, 8 and 10
+installed. On macOS arm64 with SDK 10.0.302, each cell below ran a UiPath.Workflow
+`6.0.0-20240401-07` CodeActivity in a fresh process. The first run used the application's restored
+graph. The second started an Activity using the host runtime's own DiagnosticSource, then loaded
+the probe in the same default assembly load context. Each Azure probe constructed both
+Azure.Identity 1.21.0 credential types, with Azure.Core 1.63.0, MSAL 4.90.0 and OpenTelemetry
+1.18.0. These tests did not request tokens. The OTLP probe only initialized its exporter.
+
+| Runtime | Standalone, all three routes | Preloaded, SDK 3 | Preloaded, Azure exporter | Preloaded, OTLP |
+| --- | --- | --- | --- | --- |
+| 6.0.36 | Loaded | Failed, requires 10 | Failed, requires 10 | Failed, requires 11 |
+| 8.0.34 | Loaded | Failed, requires 10 | Failed, requires 10 | Failed, requires 11 |
+| 10.0.10 | Loaded | Loaded | Loaded | Failed, requires 11 |
+
+The failures were `FileLoadException` for `System.Diagnostics.DiagnosticSource` assembly version
+`10.0.0.0` or `11.0.0.0`. Changing the package target to net8.0 alone would leave the conflict.
+The host controls dependency resolution. Keep the existing net6.0 asset for evaluation.
+.NET 6 is out of support and several dependencies warn that they do not support it.
+Do not infer compatibility from successful restore or replace the Robot's assemblies.
+
+In a separate test, a local pack of the new code was the only direct Super dependency in a
+workflow host with a Robot API double. On **each** runtime six simultaneous CoreWF workflows
+sent 24 events apiece to distinct local HTTP receivers. The receiver checked six completion
+fields, Closed state, the configured event name and all 20 numbered checkpoints once. These
+results are independent of Studio, production Robot executors and Azure.
+
+## Delivery contract
+
+- Set the sampling ratio to 1.0, clear the rate limit and disable trace-based log filtering.
+  Keep the legacy event format. An unsampled parent trace must still yield its completion event.
+- The [OpenTelemetry batch worker](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.18.0/src/OpenTelemetry/Internal/BatchExportThreadWorker.cs)
+  can report a drained queue while the last POST is pending. Serialize export completion with
+  flush on the background worker and inspect the HTTP status, including 206. One timed-out
+  workflow need not wait for the SDK network timeout. Ingestion remains best effort.
+- The [transmitter cache](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/TransmitterFactory.cs)
+  keys on the literal connection alone. Reserve an ignored `SuperSender` field per active sender
+  and reuse its value after disposal. Share only opaque slot IDs across plugin load contexts
+  so reloading the same plugin can reuse the existing cache keys. Replace cached credential and collectible-plugin pipelines
+  with an empty, disposed sender. The SDK retains the cache key. Recheck isolation, memory
+  release and field parsing on exporter upgrades.
+- The [SDK store](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs)
+  can persist readable event data, including after a rejection. Require explicit permission
+  through the storage setting. A simulated 503 left a file. A fresh sender with the same
+  storage and a successful receiver replayed the event and removed the file.
+
+## Release checks
+
+Complete these checks before publishing the migration. Record the results in
+[#103](https://github.com/marius-bughiu/super-activities/issues/103) without secrets or raw payloads.
+
+1. On each [licensed executor](robot-compatibility.md#verify-execution-on-a-licensed-test-robot)
+   record the actual loaded DiagnosticSource, workflow, Azure.Core and identity assembly versions
+   and any load errors. Exercise both cold start and an already instrumented process. Resolve
+   conflicts or explicitly narrow support before release.
+2. Use a disposable test resource and synthetic workflow. Compare the [README query](../README.md#quick-start)
+   for 1.0.1 and the new package, grouping each run by its own workflow ID. Check the same
+   activity names, states, counts and explicit Track Event dimensions.
+3. With local authentication disabled, confirm rows from both a managed identity and a service
+   principal. Check one warning for a rejected connection-string batch and no rows for it.
+   Repeat the outage and recovery check on a persistent test profile. Remove the test backlog.
+4. Inspect the packed dependency graph and test a clean upgrade using matched packages.
+   Publish the new major Extensions first, then App Insights, and verify the NuGet versions
+   and dependencies. Target completion before 2027-03-31.

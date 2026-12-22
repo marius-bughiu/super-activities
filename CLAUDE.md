@@ -110,7 +110,7 @@ python3 tools/coverage/check.py "$results"
 ## Cross-package dependency (important)
 
 The extension registration change is breaking. Publish a new major **M.Super.Extensions**
-with `SuperExtensionAttribute`, `ForRun` and `IsRoot` before the corresponding
+with `SuperExtensionAttribute`, `ForRun`, `IsRoot` and `SuperRuntime.CaptureLogger` before the corresponding
 **M.Super.AppInsights.Activities** release. Test upgrades with the pair. Old App Insights
 assemblies have no registration attribute. The package README describes host and plugin migration.
 For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),
@@ -118,6 +118,11 @@ install App Insights directly, check its entry in the published process's `proje
 and run two Super Initialize activities without any App Insights activity. Check for one
 `extension inventory` entry naming the type, version and digest. Repeat with an allow-list
 excluding that type and check that the inventory is empty.
+
+Before tagging the App Insights migration, record the [exporter release checks](docs/app-insights-exporter.md#release-checks)
+on the intended executors and test resource. The legacy query, authentication and runtime checks
+are still pending on live systems. The binding probe reproduces conflicts when an older
+DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
 
 `M.Super.AppInsights.Activities` has a `ProjectReference` to `Super.Extensions`. Left to MinVer, the
 emitted package dependency would float to Extensions' *in-between* prerelease version (e.g.

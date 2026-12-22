@@ -1,44 +1,50 @@
-using System.Diagnostics.Tracing;
+using Azure.Core;
+using Azure.Core.Pipeline;
 
 namespace Super.AppInsights.Activities;
 
-/// <summary>Collect only the failure status from this channel's SDK send operations.</summary>
-internal sealed class DeliveryDiagnostics
+internal sealed class IngestionException(int status) : Exception
 {
-    // The SDK's EventSource is process-wide. Its sender task inherits the execution context when
-    // InMemoryChannel is created. Explicit flushes also send on the calling worker's context.
-    // Pass only a status holder to those tasks, never a workflow, a client or a Robot host.
-    private static readonly AsyncLocal<DeliveryDiagnostics?> Current = new();
+    internal int Status { get; } = status;
+}
+
+/// <summary>Records only the final HTTP status, including background sends and partial acceptance.</summary>
+internal sealed class DeliveryDiagnostics : HttpPipelinePolicy
+{
     private int _failure;
 
-    internal T Observe<T>(Func<T> action)
+    public override void Process(HttpMessage message, ReadOnlyMemory<HttpPipelinePolicy> pipeline)
     {
-        var previous = Current.Value;
-        Current.Value = this;
-        try { return action(); }
-        finally { Current.Value = previous; }
+        try { ProcessNext(message, pipeline); }
+        catch
+        {
+            Record(-1);
+            throw;
+        }
+        Record(message.Response.Status);
     }
 
-    internal int TakeFailure() => Interlocked.Exchange(ref _failure, 0);
-
-    internal sealed class Listener : EventListener
+    public override async ValueTask ProcessAsync(HttpMessage message, ReadOnlyMemory<HttpPipelinePolicy> pipeline)
     {
-        protected override void OnEventSourceCreated(EventSource source)
+        try { await ProcessNextAsync(message, pipeline).ConfigureAwait(false); }
+        catch
         {
-            if (source.Name == "Microsoft-ApplicationInsights-Core")
-                EnableEvents(source, EventLevel.Informational);
+            Record(-1);
+            throw;
         }
+        Record(message.Response.Status);
+    }
 
-        protected override void OnEventWritten(EventWrittenEventArgs args)
-        {
-            if (Current.Value is not { } target) return;
+    private void Record(int status)
+    {
+        if (status is < 200 or 206 or >= 300)
+            Interlocked.CompareExchange(ref _failure, status, 0);
+    }
 
-            // CoreEventSource in SDK 2.23.0. Never copy exception messages or response bodies.
-            if (args.EventId == 67 && args.Payload is [int status, ..] &&
-                status is < 200 or 206 or >= 300) // 206 means only part of the batch succeeded
-                Interlocked.CompareExchange(ref target._failure, status == 0 ? -1 : status, 0);
-            else if (args.EventId == 24)
-                Interlocked.CompareExchange(ref target._failure, -1, 0);
-        }
+    internal void CheckFlush(bool drained)
+    {
+        var failure = Interlocked.Exchange(ref _failure, 0);
+        if (failure > 0) throw new IngestionException(failure);
+        if (!drained || failure < 0) throw new InvalidOperationException("Azure Monitor could not send telemetry.");
     }
 }

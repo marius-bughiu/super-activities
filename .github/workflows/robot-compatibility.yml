@@ -58,6 +58,7 @@ jobs:
         run: |
           uip --version
           python -B -m unittest discover tools/robot-checks
+          python -B -m unittest discover tools/robot-checks/binding
           python tools/robot-checks/check.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
       - name: Save CLI responses

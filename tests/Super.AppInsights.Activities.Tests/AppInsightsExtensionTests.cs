@@ -1,5 +1,4 @@
 using System.Activities;
-using Microsoft.ApplicationInsights.DataContracts;
 using Super.Activities;
 using Super.Extensions;
 using Xunit;
@@ -16,7 +15,7 @@ public sealed class AppInsightsExtensionTests
         var greet = new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") };
         host.Run(greet);
 
-        var events = host.Channel.Sent.OfType<EventTelemetry>().Where(e => e.Name == "Activity").ToList();
+        var events = host.Sink.Sent.Where(e => e.Name == "Activity").ToList();
         Assert.NotEmpty(events);
 
         var greetEvent = Assert.Single(events, e => e.Properties.TryGetValue("ActivityName", out var n) && n == "Greet");
@@ -33,7 +32,7 @@ public sealed class AppInsightsExtensionTests
         var greet = new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") };
         host.Run(greet);
 
-        var greetEvent = host.Channel.Sent.OfType<EventTelemetry>()
+        var greetEvent = host.Sink.Sent
             .First(e => e.Name == "Activity" && e.Properties.TryGetValue("ActivityName", out var n) && n == "Greet");
         Assert.Contains("Arg.Message", greetEvent.Properties.Keys);
     }
@@ -45,7 +44,7 @@ public sealed class AppInsightsExtensionTests
 
         host.Run(new WriteMessage { DisplayName = "A", Message = new InArgument<string>("a") });
 
-        Assert.Contains(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "WorkflowActivity");
+        Assert.Contains(host.Sink.Sent, e => e.Name == "WorkflowActivity");
     }
 
     [Fact]
@@ -55,7 +54,7 @@ public sealed class AppInsightsExtensionTests
 
         host.Run(new WriteMessage { DisplayName = "A", Message = new InArgument<string>("a") });
 
-        Assert.Empty(host.Channel.Sent.OfType<EventTelemetry>());
+        Assert.Empty(host.Sink.Sent);
     }
 
     [Fact]
@@ -78,7 +77,7 @@ public sealed class AppInsightsExtensionTests
 
         host.Run(activity);
 
-        var evt = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced");
+        var evt = Assert.Single(host.Sink.Sent, e => e.Name == "OrderPlaced");
         Assert.Equal("42", evt.Properties["OrderId"]);
         Assert.Equal("Acme", evt.Properties["Customer"]);
         Assert.Equal("[1,2,3]", evt.Properties["Lines"]);
@@ -92,7 +91,7 @@ public sealed class AppInsightsExtensionTests
         var activity = new TrackEvent { EventName = new InArgument<string>("OrderPlaced") };
         host.Run(activity);
 
-        Assert.DoesNotContain(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced");
+        Assert.DoesNotContain(host.Sink.Sent, e => e.Name == "OrderPlaced");
     }
 
     [Fact]

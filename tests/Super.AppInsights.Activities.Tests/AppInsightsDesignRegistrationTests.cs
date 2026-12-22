@@ -27,6 +27,15 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.Enabled && s.Label == "Enabled");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.CaptureArguments && s.Label == "Capture arguments");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.EventName && s.Label == "Event name");
+        var auth = Assert.IsType<SingleValueEditorDescription<string>>(
+            Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.Authentication));
+        Assert.Equal("ConnectionString", auth.DefaultValue);
+        Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.ClientId && s.Label == "Client ID");
+        Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.TenantId && s.Label == "Tenant ID");
+        Assert.DoesNotContain(settings.Settings, s => s.Key.Contains("secret", StringComparison.OrdinalIgnoreCase));
+        var storage = Assert.IsType<SingleValueEditorDescription<bool>>(
+            Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.OfflineStorage));
+        Assert.False(storage.DefaultValue);
 
         var timeout = Assert.IsType<SingleValueEditorDescription<int>>(
             Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.FlushTimeoutSeconds));
@@ -37,6 +46,22 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.Empty(timeout.Validate(30));
         Assert.NotEmpty(timeout.Validate(0));
         Assert.NotEmpty(timeout.Validate(31));
+    }
+
+    [Fact]
+    public void ReadsIdentityAndStorageForTheCurrentExecutionMode()
+    {
+        var settings = AppInsightsSettings.FromProjectSettings(new Settings(new Dictionary<string, object>
+        {
+            ["Super.AppInsights.Authentication"] = "ServicePrincipal",
+            ["Super.AppInsights.TenantId"] = "directory",
+            ["Super.AppInsights.ClientId"] = "application",
+            ["Super.AppInsights.OfflineStorage"] = "true",
+        }));
+        Assert.Equal("ServicePrincipal", settings.Authentication);
+        Assert.Equal("directory", settings.TenantId);
+        Assert.Equal("application", settings.ClientId);
+        Assert.True(settings.OfflineStorage);
     }
 
     [Theory]

@@ -16,6 +16,18 @@ public sealed class AppInsightsSettings
     /// <summary>Application Insights connection string or legacy instrumentation key. The 1.0.1 property name is retained.</summary>
     public string? InstrumentationKey { get; set; }
 
+    /// <summary>ConnectionString, ManagedIdentity or ServicePrincipal.</summary>
+    public string Authentication { get; set; } = "ConnectionString";
+
+    /// <summary>Directory tenant ID for service principal authentication.</summary>
+    public string? TenantId { get; set; }
+
+    /// <summary>Application client ID or the client ID of a user-assigned managed identity.</summary>
+    public string? ClientId { get; set; }
+
+    /// <summary>Allow Azure Monitor to persist unsent telemetry locally for retry.</summary>
+    public bool OfflineStorage { get; set; }
+
     /// <summary>Whether telemetry is sent at all. Defaults to <c>true</c>.</summary>
     public bool Enabled { get; set; } = true;
 
@@ -46,6 +58,10 @@ public sealed class AppInsightsSettings
         var settings = new AppInsightsSettings
         {
             InstrumentationKey = reader.TryGetValue(AppInsightsSettingKeys.InstrumentationKey, out string value) ? value : null,
+            Authentication = reader.TryGetValue(AppInsightsSettingKeys.Authentication, out string mode) ? mode : "ConnectionString",
+            TenantId = reader.TryGetValue(AppInsightsSettingKeys.TenantId, out string tenant) ? tenant : null,
+            ClientId = reader.TryGetValue(AppInsightsSettingKeys.ClientId, out string client) ? client : null,
+            OfflineStorage = ReadBool(reader, AppInsightsSettingKeys.OfflineStorage, defaultValue: false),
             Enabled = ReadBool(reader, AppInsightsSettingKeys.Enabled, defaultValue: true),
             CaptureArguments = ReadBool(reader, AppInsightsSettingKeys.CaptureArguments, defaultValue: false),
         };

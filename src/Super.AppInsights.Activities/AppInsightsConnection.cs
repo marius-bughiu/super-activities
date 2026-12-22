@@ -3,7 +3,7 @@ namespace Super.AppInsights.Activities;
 /// <summary>Validates the Studio setting before the SDK can select a destination.</summary>
 internal sealed class AppInsightsConnection
 {
-    private const int MaxLength = 4096;
+    internal const int MaxLength = 4096;
     private const string KeyName = "InstrumentationKey";
     private const string KeyError = "InstrumentationKey must be a GUID with hyphens.";
 

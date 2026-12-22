@@ -3,7 +3,6 @@ using System.Activities.Statements;
 using System.Data;
 using System.Net;
 using System.Security;
-using Microsoft.ApplicationInsights.DataContracts;
 using Newtonsoft.Json.Linq;
 using Super.Extensions;
 using Xunit;
@@ -11,8 +10,7 @@ using Xunit;
 namespace Super.AppInsights.Activities.Tests;
 
 /// <summary>
-/// DP-01, end to end: what reaches Application Insights from argument capture and from Track Event never
-/// carries a secret, and uses the safe forms.
+/// Exercises filtering of captured arguments and Track Event properties at the sink boundary.
 /// </summary>
 public sealed class SafeTelemetryTests : IDisposable
 {
@@ -35,7 +33,7 @@ public sealed class SafeTelemetryTests : IDisposable
 
         host.Run(SecretsProbe.Create("Probe"));
 
-        var properties = EventFor(host.Channel, "Probe").Properties;
+        var properties = EventFor(host.Sink, "Probe").Properties;
         Assert.False(properties.ContainsKey("Arg.Password"));
         Assert.False(properties.ContainsKey("Arg.Fetched")); // an output
         Assert.Equal("[redacted:NetworkCredential]", properties["Arg.Login"]);
@@ -50,7 +48,7 @@ public sealed class SafeTelemetryTests : IDisposable
         Assert.Equal("{\"ClientId\":\"app\",\"ClientSecret\":\"[redacted]\"}", properties["Arg.Auth"]);
         Assert.EndsWith("...[truncated, 5000 chars]", properties["Arg.Message"]);
         Assert.Equal(ValueRedaction.DefaultMaxLength + "...[truncated, 5000 chars]".Length, properties["Arg.Message"].Length);
-        AssertNoSecretAnywhere(host.Channel);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -60,9 +58,9 @@ public sealed class SafeTelemetryTests : IDisposable
 
         host.Run(SecretsProbe.Create("Private: read the vault"));
 
-        var properties = EventFor(host.Channel, "Private: read the vault").Properties;
+        var properties = EventFor(host.Sink, "Private: read the vault").Properties;
         Assert.DoesNotContain(properties.Keys, k => k.StartsWith("Arg.", StringComparison.Ordinal));
-        AssertNoSecretAnywhere(host.Channel);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -90,7 +88,7 @@ public sealed class SafeTelemetryTests : IDisposable
 
         host.Run(TrackEventWith(props));
 
-        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Sink.Sent, e => e.Name == "OrderPlaced").Properties;
         Assert.Equal("42", properties["OrderId"]);
         Assert.False(properties.ContainsKey("Password"));
         Assert.Equal("[redacted:NetworkCredential]", properties["Login"]);
@@ -105,7 +103,7 @@ public sealed class SafeTelemetryTests : IDisposable
         Assert.Equal("{\"access_token\":\"[redacted]\",\"expires_in\":3600}", properties["Response"]);
         Assert.Equal("[{\"Key\":\"Authorization\",\"Value\":\"[redacted]\"},{\"Key\":\"Accept\",\"Value\":\"application/json\"}]", properties["Headers"]);
         Assert.Equal("{\"ClientId\":\"app\",\"ClientSecret\":\"[redacted]\"}", properties["Auth"]);
-        AssertNoSecretAnywhere(host.Channel);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -121,12 +119,12 @@ public sealed class SafeTelemetryTests : IDisposable
             ["Customer"] = "Acme",
         }));
 
-        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Sink.Sent, e => e.Name == "OrderPlaced").Properties;
         Assert.Equal("Authorization", properties["Name"]);
         Assert.Equal("[redacted]", properties["Value"]);
         Assert.Equal("Acme", properties["Customer"]);
         Assert.DoesNotContain(properties.Keys, name => name.Contains("u0070", StringComparison.Ordinal));
-        AssertNoSecretAnywhere(host.Channel);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -137,11 +135,11 @@ public sealed class SafeTelemetryTests : IDisposable
         host.Run(new AddToDictionaryProbe { DisplayName = "Add", Key = new InArgument<string>("password"), Value = new InArgument<string>(Secret) });
         host.Run(new AddToDictionaryProbe { DisplayName = "Add count", Key = new InArgument<string>("count"), Value = new InArgument<string>("5") });
 
-        var withheld = EventFor(host.Channel, "Add").Properties;
+        var withheld = EventFor(host.Sink, "Add").Properties;
         Assert.False(withheld.ContainsKey("Arg.Key")); // a sensitive name
         Assert.Equal("[redacted]", withheld["Arg.Value"]);
-        Assert.Equal("5", EventFor(host.Channel, "Add count").Properties["Arg.Value"]);
-        AssertNoSecretAnywhere(host.Channel);
+        Assert.Equal("5", EventFor(host.Sink, "Add count").Properties["Arg.Value"]);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -157,10 +155,10 @@ public sealed class SafeTelemetryTests : IDisposable
             Activities = { new InOutKeyProbe { DisplayName = "Set", Key = new InOutArgument<string>(key), Value = new InArgument<string>(Secret) } },
         });
 
-        var properties = EventFor(host.Channel, "Set").Properties;
+        var properties = EventFor(host.Sink, "Set").Properties;
         Assert.False(properties.ContainsKey("Arg.Key"));
         Assert.Equal("[redacted]", properties["Arg.Value"]);
-        AssertNoSecretAnywhere(host.Channel);
+        AssertNoSecretAnywhere(host.Sink);
     }
 
     [Fact]
@@ -174,7 +172,7 @@ public sealed class SafeTelemetryTests : IDisposable
 
         host.Run(TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }), projectSettings: settings);
 
-        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Sink.Sent, e => e.Name == "OrderPlaced").Properties;
         Assert.False(properties.ContainsKey("CustomerIban"));
         Assert.Equal("Acme", properties["Customer"]);
     }
@@ -191,7 +189,7 @@ public sealed class SafeTelemetryTests : IDisposable
         using var host = new TelemetryHost();
         host.Run(TrackEventWith(new Dictionary<string, object> { ["CustomerIban"] = Secret, ["Customer"] = "Acme" }), runtime);
 
-        var properties = Assert.Single(host.Channel.Sent.OfType<EventTelemetry>(), e => e.Name == "OrderPlaced").Properties;
+        var properties = Assert.Single(host.Sink.Sent, e => e.Name == "OrderPlaced").Properties;
         Assert.False(properties.ContainsKey("CustomerIban"));
         Assert.Equal("Acme", properties["Customer"]);
     }
@@ -202,14 +200,15 @@ public sealed class SafeTelemetryTests : IDisposable
         Properties = new InArgument<Dictionary<string, object>>(_ => props),
     };
 
-    private static EventTelemetry EventFor(StubTelemetryChannel channel, string displayName)
-        => channel.Sent.OfType<EventTelemetry>()
+    private static RecordedEvent EventFor(RecordingSink sink, string displayName)
+        => sink.Sent
             .Single(e => e.Name == "Activity" && e.Properties.TryGetValue("ActivityName", out var n) && n == displayName);
 
-    private static void AssertNoSecretAnywhere(StubTelemetryChannel channel)
+    private static void AssertNoSecretAnywhere(RecordingSink sink)
     {
-        foreach (var telemetry in channel.Sent.OfType<EventTelemetry>())
+        foreach (var telemetry in sink.Sent)
         {
+            Assert.DoesNotContain(Secret, telemetry.Name);
             Assert.All(telemetry.Properties, p =>
             {
                 Assert.DoesNotContain(Secret, p.Key);

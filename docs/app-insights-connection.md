@@ -9,7 +9,11 @@ Keep argument capture off until you have reviewed the [capture rules](telemetry-
 
 The field has a new label and validation. The saved key is still `Super.AppInsights.InstrumentationKey`.
 Self-hosted clients can assign the full string to `AppInsightsSettings.InstrumentationKey`.
-If the host supplies a `TelemetryConfiguration`, that configuration takes precedence.
+The source revision replaces the classic SDK. Upgrade App Insights and Extensions together.
+Rebuild custom hosts. Remove the `TelemetryConfiguration` argument to use the built-in exporter,
+or pass an [IAppInsightsEventSink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs)
+to `AppInsights.Create` or `CreateFromProjectSettings`. A supplied sink takes precedence over
+connection, credential and storage settings. The caller owns its lifetime.
 The [package upgrade instructions](../README.md#how-super-finds-extensions) cover the separate
 change to extension registration.
 
@@ -20,6 +24,8 @@ hyphenated GUID for `InstrumentationKey`. A final semicolon is fine. Keep portal
 `ApplicationId`. Endpoint overrides must be absolute HTTP or HTTPS base URLs without embedded
 credentials, query strings or fragments. Use HTTPS in production. For a proxy with a base path,
 end the path with a slash so the SDK preserves it when appending the ingestion route.
+The exporter also needs 45 characters for a per-sender identifier after removing portal
+metadata. A very long ingestion URL can exceed this budget and leave the sender dormant.
 
 | What the Robot sees | What to do |
 | --- | --- |
@@ -59,16 +65,83 @@ assigned to the resource in its own cloud.
 
 An instrumentation key identifies the destination. It cannot authenticate the Robot to
 [Microsoft Entra protected ingestion](https://learn.microsoft.com/en-us/azure/azure-monitor/app/azure-ad-authentication).
-This package currently sends with an instrumentation key, so a resource requiring Entra
-authentication rejects its events. A connection string alone cannot resolve that rejection.
+Keep the connection string in **every** mode. Assign **Monitoring Metrics Publisher** to the
+identity at the Application Insights resource scope. Configure **Authentication** in both
+Studio modes, using a distinct identity and destination for testing where possible.
 
-Managed identity on an Azure host and service principal authentication on other hosts are
-planned in [#103](https://github.com/marius-bughiu/super-activities/issues/103). The identity
-needs the **Monitoring Metrics Publisher** role on the resource and access to the appropriate
-token service for that cloud. Keep client secrets and access tokens out of connection strings,
-project settings and workflow packages.
+| Authentication | When to use it | Robot configuration |
+| --- | --- | --- |
+| `ConnectionString` (default) | Local authentication is permitted | No identity. An Entra-only resource rejects these events. |
+| `ManagedIdentity` | Azure assigns an identity to the host, for example an Azure VM | Leave **Client ID** blank for the system-assigned identity or enter the user-assigned identity's client GUID. |
+| `ServicePrincipal` | Other hosts with access to Microsoft Entra | Set **Tenant ID** and **Client ID** to the directory and application GUIDs. Inject the client secret into the Robot process as `SUPER_APPINSIGHTS_CLIENT_SECRET` from your deployment secret store. |
+
+Keep tokens and secrets out of project settings, connection strings, XAML, logs and packages.
+Isolate the Robot account and process from untrusted workflows, which can read its environment.
+Restart the executor after rotating its environment. A missing secret or invalid mode leaves the
+extension dormant. There is no fallback to local authentication. Allow the host's managed identity
+endpoint or the appropriate Entra login service through the network and proxy. On a 401 or 403,
+check the execution identity, role scope, cloud and local authentication policy.
+
+Use the resource's regional HTTPS endpoint on port 443. In Entra modes, Super checks the cloud
+before supplying the credential. Custom ingestion hosts and proxy URL overrides require
+`ConnectionString` mode. Keep the portal's `AADAudience`, including any trailing slash.
+If absent, Super uses the exporter default for public Azure and selects the matching
+[Azure Monitor audience](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/azure-monitor-rest-api-index)
+for US Government or China.
+
+| Cloud | Audience | Service principal authority |
+| --- | --- | --- |
+| Azure | `https://monitor.azure.com` | `login.microsoftonline.com` |
+| US Government | `https://monitor.azure.us` | `login.microsoftonline.us` |
+| China | `https://monitor.azure.cn` | `login.chinacloudapi.cn` |
+
+## Legacy events
+
+The default and only event format keeps the existing [customEvents query](../README.md#quick-start).
+Each observed completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
+`State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Explicit Track Event
+names and ordinary dimensions continue to work. To keep caller values from changing event names,
+identity or routing, Super prefixes reserved dimension names with `super.property.`. This applies
+to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
+and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion
+limits still apply. The exporter uses sampling ratio 1.0 and keeps logs from unsampled traces.
+
+## Delivery settings by Robot
+
+Choose **Flush timeout (seconds)** for the job's latency budget. The range is 1–30 and the
+default is 5. These are starting points for measurements on each host. Super does not detect
+the Robot type. The timeout bounds the workflow wait. A send may continue after it expires.
+
+| Robot | Starting budget | Allow offline storage |
+| --- | --- | --- |
+| Attended or interactive Studio | 1–2 seconds | Off to avoid keeping local copies |
+| Unattended with a persistent, protected profile | 5 seconds | Opt in if local retention is permitted |
+| Container or serverless with an ephemeral profile | 5–10 seconds within the host's termination window | Off unless the same identity can reuse a protected volume |
+
+**Allow offline storage** defaults to off. When enabled the exporter can write **readable event
+data**, including explicit properties and captured arguments, under the Robot account's local
+application data directory in `Super.Activities/AppInsights/<hash>`. Protect the directory with
+account permissions and encrypted storage. The hash separates connection and identity settings.
+The SDK adds a subdirectory for the user, application and resource. Use the same settings, account
+and installation to retry after an outage. Changes can strand a backlog. Disabling storage stops
+new use of the files and leaves old files on disk. Stop the sender before removing retired queues
+under your retention policy.
+
+The [exporter](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/README.md)
+limits a store to 50 MiB. Ingestion rejects events older than 48 hours. A later run must stay
+alive long enough to retry. Disk failures, a full queue, expired events and forced termination can
+lose data. A retry can duplicate events. The SDK can send its own diagnostics separately. Hosts
+that require those disabled can set `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` and
+`APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before launch. Leave the SDK's multi-endpoint
+routing switch off. Super uses one destination per workflow.
+
+## Verification
+
+Review the [exporter decision and release checks](app-insights-exporter.md) before rollout.
 
 [Registration tests](../tests/Super.AppInsights.Activities.Tests/RegistrationTests.cs) send to
 a local receiver using the original settings key. [Delivery tests](../tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs)
 check the SDK's selected destinations and capture events in memory. [Validation tests](../tests/Super.AppInsights.Activities.Tests/ConnectionTests.cs)
-cover the length limit and diagnostic messages. These checks do not contact Azure.
+cover the length limit and diagnostic messages. [Sender tests](../tests/Super.AppInsights.Activities.Tests/AzureMonitorEventSinkTests.cs)
+use synthetic tokens. [Offline replay](../tests/Super.AppInsights.Activities.Tests/OfflineReplayTests.cs)
+simulates an outage and restart. These checks do not contact Azure.

@@ -1,6 +1,5 @@
 using System.Activities;
 using System.Activities.Tracking;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
@@ -24,15 +23,17 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     {
     }
 
-    public AppInsightsActivityExtension(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
+    public AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        if (configuration != null)
+        if (sink != null)
         {
-            // The caller already configured this client and owns its channel.
-            _delivery = new TelemetryDelivery(settings, configuration);
+            _delivery = new TelemetryDelivery(settings, sink);
             return;
         }
+
+        // A disabled exporter must not start a sender or drain previously stored data.
+        if (!settings.Enabled) return;
 
         if (string.IsNullOrWhiteSpace(settings.InstrumentationKey))
         {
@@ -49,12 +50,24 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
         try
         {
-            _delivery = new TelemetryDelivery(settings, null, connection.Value);
+            _delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!), ownsSink: true);
         }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        catch (AppInsightsIdentityException ex)
         {
-            // The SDK may include the input in its exception message.
-            InvalidConnection("The SDK rejected the connection string. Copy it from the resource Overview in Azure.");
+            SuperRuntime.Log($"App Insights is dormant. {ex.Message}", TraceEventType.Error);
+            return;
+        }
+        catch (Exception ex) when (ex is FileLoadException or FileNotFoundException or TypeLoadException or MissingMethodException)
+        {
+            SuperRuntime.Log("App Insights is dormant. The Robot could not load an Azure Monitor dependency. " +
+                "Check the runtime and System.Diagnostics.DiagnosticSource versions.", TraceEventType.Error);
+            return;
+        }
+        catch (Exception)
+        {
+            // Azure SDK and identity exceptions can include the endpoint or input.
+            SuperRuntime.Log("App Insights is dormant. Azure Monitor initialization failed. Check the connection string, " +
+                "identity settings and storage permissions.", TraceEventType.Error);
             return;
         }
 

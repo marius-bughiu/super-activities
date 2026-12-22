@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.AppInsights.Activities</PackageId>
-    <PackageReleaseNotes>Breaking change. Upgrade M.Super.Extensions together with this package. Self-hosted callers should use AppInsights.Create or CreateFromProjectSettings and pass the instance to UseSuperExtensions. See the README for migration steps.</PackageReleaseNotes>
+    <PackageReleaseNotes>Breaking change. Upgrade M.Super.Extensions together with this package. App Insights now uses Azure Monitor OpenTelemetry. Self-hosted callers can provide an IAppInsightsEventSink in place of TelemetryConfiguration. See the README for migration and runtime checks.</PackageReleaseNotes>
     <Description>Send observed UiPath activity completions to Azure Application Insights as custom events with activity name, state and workflow instance ID. Argument capture is optional. Track Event sends a named event with explicit properties.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities ApplicationInsights AppInsights Azure monitoring telemetry observability logging diagnostics</PackageTags>
     <!-- Released independently by pushing a tag like `M.Super.AppInsights.Activities-v1.2.0`. -->
@@ -11,7 +11,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.ApplicationInsights" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" />
+    <!-- Match the logger assembly used by the net6 build in net8 consumers too. -->
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="OpenTelemetry" />
+    <!-- Keep the exporter's transitive System.Text.Json dependency on a patched build. -->
+    <PackageReference Include="System.Text.Json" />
     <!-- Needed for the System.Activities types in the IActivityExtension surface. Private (host-supplied);
          also required explicitly because Super.Extensions marks the workflow reference private so it does
          not flow transitively. -->

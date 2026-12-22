@@ -1,7 +1,5 @@
 using System.Activities;
 using System.Activities.Statements;
-using Microsoft.ApplicationInsights.DataContracts;
-using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 using Xunit;
 
@@ -9,20 +7,14 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class RootFlushTests : IDisposable
 {
-    private readonly StubTelemetryChannel _channel = new();
+    private readonly RecordingSink _sink = new();
     private readonly List<int> _flushes = new();
-    private readonly TelemetryConfiguration _configuration;
     private readonly AppInsightsActivityExtension _extension;
 
     public RootFlushTests()
     {
-        _channel.OnFlush = () => _flushes.Add(_channel.Sent.Count);
-        _configuration = new TelemetryConfiguration
-        {
-            ConnectionString = "InstrumentationKey=00000000-0000-0000-0000-000000000000",
-            TelemetryChannel = _channel
-        };
-        _extension = AppInsights.Create(new AppInsightsSettings(), _configuration);
+        _sink.OnFlush = () => _flushes.Add(_sink.Sent.Count);
+        _extension = AppInsights.Create(new AppInsightsSettings(), _sink);
     }
 
     [Fact]
@@ -33,7 +25,7 @@ public sealed class RootFlushTests : IDisposable
         new WorkflowInvoker(outer).UseSuperExtensions(tracked, [_extension]).Invoke();
 
         Assert.NotEqual("1", tracked.Id);
-        Assert.True(_channel.Sent.Count >= 2);
+        Assert.True(_sink.Sent.Count >= 2);
         AssertRootFlush(tracked, "Closed");
     }
 
@@ -78,12 +70,12 @@ public sealed class RootFlushTests : IDisposable
     }
 
     [Fact]
-    public void ThrowingChannelCannotBreakTheWorkflow()
+    public void ThrowingSinkCannotBreakTheWorkflow()
     {
-        _channel.OnFlush = () =>
+        _sink.OnFlush = () =>
         {
-            _flushes.Add(_channel.Sent.Count);
-            throw new InvalidOperationException("Channel unavailable");
+            _flushes.Add(_sink.Sent.Count);
+            throw new InvalidOperationException("Sink unavailable");
         };
         var root = new Sequence { Activities = { new Sequence() } };
         new WorkflowInvoker(root).UseSuperExtensions(root, [_extension]).Invoke();
@@ -94,17 +86,17 @@ public sealed class RootFlushTests : IDisposable
     private void AssertRootFlush(Activity root, string state)
     {
         // Assert before disposal so a cleanup flush cannot mask a missed workflow completion.
-        Assert.NotEmpty(_channel.Sent);
-        Assert.Equal(_channel.Sent.Count, Assert.Single(_flushes));
-        var last = Assert.IsType<EventTelemetry>(_channel.Sent[^1]);
+        Assert.NotEmpty(_sink.Sent);
+        Assert.Equal(_sink.Sent.Count, Assert.Single(_flushes));
+        var last = _sink.Sent[^1];
         Assert.Equal(root.Id, last.Properties["ActivityId"]);
         Assert.Equal(state, last.Properties["State"]);
     }
 
     public void Dispose()
     {
-        _channel.OnFlush = null;
+        _sink.OnFlush = null;
         _extension.Dispose();
-        _configuration.Dispose();
+        _sink.Dispose();
     }
 }
