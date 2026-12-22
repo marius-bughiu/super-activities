@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.Reflection;
+using System.Security;
 using Super.TestFixtures;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
@@ -76,6 +77,63 @@ public sealed class CompatibilityConfigurationTests : IDisposable
         Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", typeof(Observer).FullName);
         Assert.Equal(provider, Invoke(provider).Provider);
         Assert.Empty(_observer.Seen);
+    }
+
+    [Fact]
+    public void RepeatedFallbackInitializersKeepTheSameSettingsAndCredentials()
+    {
+        using var credential = new System.Net.NetworkCredential("", "synthetic").SecurePassword;
+        var first = new BindWithInputs(new() { ["Example.Region"] = "test" }, new() { ["Example.Credential"] = credential });
+        var second = new BindWithInputs();
+        var root = new Sequence
+        {
+            Activities = { first, second, new WriteMessage { Message = "after" } }
+        };
+        new WorkflowInvoker(root).Invoke(TimeSpan.FromSeconds(15));
+        Assert.Equal(SuperAttachPath.Reflection, AttachStatusStore.Last!.Path);
+        Assert.Same(first.Reader, second.Reader);
+        Assert.True(second.Reader!.TryGetValue("Example.Region", out string region));
+        Assert.Equal("test", region);
+#pragma warning disable SUPEREXP001
+        Assert.Equal("synthetic", second.Reader.Resolve("Example.Credential", secret: true)?.GetValue());
+#pragma warning restore SUPEREXP001
+        Assert.Same(second.Reader, Assert.Single(_observer.Seen).Settings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedFallbackInitializationPausesAManuallyAttachedDispatcher(bool retry)
+    {
+        var failed = new BindWithInputs(new() { [SuperExtensionsSettingKeys.FailureThreshold] = "asset:Missing" });
+        var root = new Sequence
+        {
+            Activities = { new Attach(), failed, new WriteMessage { Message = "paused" } }
+        };
+        if (retry)
+        {
+            root.Activities.Add(new BindWithInputs(new() { [SuperExtensionsSettingKeys.MaxValueLength] = "33" }));
+            root.Activities.Add(new WriteMessage { Message = "resumed" });
+        }
+        new WorkflowInvoker(root).Invoke(TimeSpan.FromSeconds(15));
+        Assert.Equal(retry ? SuperAttachState.Attached : SuperAttachState.Failed, AttachStatusStore.Last!.State);
+        if (retry) Assert.Equal(33, Assert.Single(_observer.Seen).Length);
+        else Assert.Empty(_observer.Seen);
+        Assert.True(failed.Reader!.Failed);
+    }
+
+    // Older hosts can lack both the default tracking provider and the workflow
+    // service for configuration. Exercise exactly that registration path.
+    private sealed class BindWithInputs(Dictionary<string, string>? inputs = null,
+        Dictionary<string, SecureString>? credentials = null) : CodeActivity
+    {
+        internal RunConfiguration? Reader { get; private set; }
+        protected override void Execute(CodeActivityContext context)
+        {
+            Assert.Null(context.GetExtension<RunConfigurationState>());
+            SuperInitialize.Bind(context, default, inputs, credentials);
+            Reader = Assert.IsType<RunConfiguration>(SuperExtensions.SettingsForRun(context));
+        }
     }
 
     [Fact]

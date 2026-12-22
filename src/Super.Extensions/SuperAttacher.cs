@@ -74,14 +74,14 @@ internal static class SuperAttacher
             step = "resolve configuration";
             T? Service<T>() where T : class => context != null
                 ? context.GetExtension<T>() : reload!(typeof(T)) as T;
-            var registered = resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>();
-            var state = registered?.HostConfiguration ?? Service<RunConfigurationState>();
-            var resolver = state?.Current;
+            var state = context != null ? SuperExtensions.StateFor(context)
+                : resumed?.HostConfiguration ?? Service<RunConfigurationState>() ?? new RunConfigurationState();
+            var resolver = state.Current;
             // A host can receive callbacks before any workflow services are available.
             // At explicit initialization bind those services and the Robot's project.
             if (resolver == null || resolver.Failed ||
                 (!resolver.Disabled && !resolver.Bound &&
-                    (inputs != null || credentials != null || state?.HostOnly == true)))
+                    (inputs != null || credentials != null || state.HostOnly)))
             {
 #pragma warning disable SUPEREXP001
                 resolver = new RunConfiguration(null, runtime, inputs, credentials,
@@ -90,15 +90,12 @@ internal static class SuperAttacher
                         ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
                         : runtime.Settings);
 #pragma warning restore SUPEREXP001
-                if (state != null)
-                {
-                    state.Current = resolver;
-                    state.HostOnly = false;
-                }
+                state.Current = resolver;
+                state.HostOnly = false;
             }
             if (resolver.Disabled)
             {
-                registered?.Stop();
+                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Stop();
                 resolver.AnnounceDisabled(runtime);
                 var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED");
                 AttachStatusStore.Set(id, disabled);
@@ -200,7 +197,7 @@ internal static class SuperAttacher
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             if (ex is ConfigurationFailure)
-                (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.Suspend();
+                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Suspend();
             error = ex;
             var attach = ex as SuperAttachException;
             status = new SuperAttachStatus(

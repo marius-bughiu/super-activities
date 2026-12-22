@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
@@ -19,6 +20,24 @@ internal sealed class RunConfigurationState
 
 public static partial class SuperExtensions
 {
+    // Older hosts may provide neither workflow service. Follow AttachCore's
+    // per-instance key so even a failed attempt and its retry share one state.
+    private static readonly ConditionalWeakTable<object, RunConfigurationState> FallbackStates = new();
+
+    internal static RunConfigurationState StateFor(ActivityContext context)
+    {
+        var state = context.GetExtension<ExtensionDispatchTrackingParticipant>()?.HostConfiguration
+            ?? context.GetExtension<RunConfigurationState>();
+        if (state != null) return state;
+        try { return FallbackStates.GetValue(AttachKey(context), static _ => new()); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // Standalone activities can still read their own settings even if
+            // the guarded hook is unavailable. AttachCore reports hook failures.
+            return new RunConfigurationState();
+        }
+    }
+
     /// <summary>Share a workflow-local resolver between activities even when Super Initialize is absent.</summary>
     public static void RegisterConfiguration(CodeActivityMetadata metadata) =>
         metadata.AddDefaultExtensionProvider(static () => new RunConfigurationState());
@@ -46,27 +65,20 @@ public static partial class SuperExtensions
     private static RunConfiguration Configuration(ActivityContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var dispatcher = context.GetExtension<ExtensionDispatchTrackingParticipant>();
-        var state = dispatcher?.HostConfiguration ?? context.GetExtension<RunConfigurationState>();
-        if (state?.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed))
+        var state = StateFor(context);
+        if (state.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed))
             return current;
-        // The compatibility hook attaches to CoreWF's tracking provider. It does
-        // not appear in the host's public extension collection.
-        if (state == null && (dispatcher ?? TryDispatcherFor(context, requireReady: false))?.Configuration is { } active)
-            return active;
         var runtime = context.GetExtension<IExecutorRuntime>();
-        var host = state?.HostOnly == true;
-        if (host && runtime == null) return state!.Current!;
+        var host = state.HostOnly;
+        if (host && runtime == null) return state.Current!;
+        var dispatcher = context.GetExtension<ExtensionDispatchTrackingParticipant>();
         var resolver = new RunConfiguration(runtime: runtime, state: state,
             provider: context.GetExtension<IConfigurationAssetProvider>(),
             policy: context.GetExtension<IConfigurationPolicy>(),
             getProject: () => runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true
                 ? runtime.Settings : dispatcher?.HostSettings);
-        if (state != null)
-        {
-            state.Current = resolver;
-            state.HostOnly = false;
-        }
+        state.Current = resolver;
+        state.HostOnly = false;
         // A standalone activity can be the first place the Robot becomes visible.
         // Switch callbacks and activities together when replacing host-only defaults.
         if (host && dispatcher != null)

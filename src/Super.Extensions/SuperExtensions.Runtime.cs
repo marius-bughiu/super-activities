@@ -16,9 +16,7 @@ public static partial class SuperExtensions
             var runtime = context.GetExtension<IExecutorRuntime>();
             if (runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true)
             {
-                var dispatcher = TryDispatcherFor(context, requireReady: false);
-                var settings = dispatcher?.HostConfiguration?.Current ??
-                    context.GetExtension<RunConfigurationState>()?.Current ?? dispatcher?.Configuration;
+                var settings = StateFor(context).Current;
                 RuntimeScope.LogTo(runtime, settings?.Scrub(message) ?? message, level);
             }
         }

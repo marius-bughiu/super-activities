@@ -129,6 +129,10 @@ callback. Activities share this resolver and its policy decisions. When a
 workflow first supplies Robot services through an activity or Super Initialize,
 both callbacks and activities switch to the workflow's resolver. A manual
 `AttachToCurrentWorkflow` also validates settings before delivery.
+When the host lacks the workflow configuration service, the compatibility
+hook shares state through a weak reference to the same live host used for
+attachment. Repeated initializers retain the original binding. If a lookup
+fails, the active dispatcher pauses until initialization succeeds.
 A policy can veto the winning setting. It cannot replace values, enable disabled
 extensions or request a lower-priority source. Use trusted providers and keep
 lookups bounded. During synchronous activation or dispatch, use the current
