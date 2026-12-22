@@ -157,12 +157,25 @@ dotnet nuget add source <repo>\artifacts -n super-local   # one-time, to consume
 3. **GitHub** → repo Settings → Secrets and variables → Actions → add a repository secret **`NUGET_USER`**
    holding that nuget.org profile name. Without it, `publish` stops with a message saying so.
 
-Recommended, so that a pushed tag alone can't publish:
+### Release controls
 
-- On the `nuget-publish` environment, add yourself as a required reviewer and limit deployments to the tags
-  `M.Super.*-v*`.
-- A tag ruleset on `M.Super.*-v*` that restricts creating, updating and deleting those tags.
-- Settings → Actions → General → require actions to be pinned to a full-length commit SHA.
+- The `nuget-publish` [deployment environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+  accepts only **tags** matching `M.Super.*-v*`. The repository owner is the required reviewer.
+  Leave **Prevent self-review** off so the sole maintainer can approve a release they tagged.
+- The tag ruleset **Restrict Super release tags to repository admins** limits creation,
+  updates and deletion of `M.Super.*-v*` to repository administrators. Keep published tags fixed.
+- Under **Settings → Actions → General**, require full-length commit SHAs for actions.
+  The `main` branch also requires all four activity test jobs from GitHub Actions.
+
+Run `bash tools/release-checks/check-settings.sh` from the checkout with an administrator's GitHub CLI
+login and `jq` to check the live release controls. This reads settings and the secret name only.
+Keep that login out of PR jobs. CI instead runs `bash tools/release-checks/test-tags.sh` with
+Mike Farah's `yq` v4 to test the workflow's actual first step without pushing tags.
+
+On the next intended release, check that the tag resolves to the expected commit, the test
+matrix passes and `publish` waits for review. Inspect the package artifact before approving
+the deployment, then check both NuGet.org and the GitHub release. A manual dry run cannot
+exercise the approval prompt or the NuGet trusted publishing exchange.
 
 ## Restoring and updating dependencies
 
