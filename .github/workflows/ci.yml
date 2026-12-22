@@ -105,6 +105,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Exercise the release workflow's first step
+        run: bash tools/release-checks/test-tags.sh
+
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12
