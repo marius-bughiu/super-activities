@@ -116,6 +116,12 @@ These checks do not establish Robot
 or Studio compatibility. Run one locally with
 `dotnet test tests/Super.Extensions.Tests -f net8.0 --filter FullyQualifiedName~WorkflowContractTests`.
 
+The [UiPath project checks](docs/robot-compatibility.md#reproduce-the-cli-checks)
+run restore, analysis and packaging on Windows and Linux for every PR. Keep
+`Super.RobotProbe` in the test feed only. The [nightly Robot check](docs/robot-compatibility.md#nightly-robot-check)
+requires a licensed Windows image in a private test mirror. Report a skipped
+executor job as unverified.
+
 `canary.yml` repeats these eight suites on .NET 10 every Monday at 06:24 UTC, on manual dispatch
 and on PRs changing the canary, attachment or reload implementation or those tests. One run resolves the newest UiPath packages, including prereleases.
 The other substitutes System.Activities and System.Xaml built from CoreWF's `develop` branch.

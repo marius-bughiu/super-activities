@@ -16,5 +16,6 @@
     <Project Path="tools/IconRender/IconRender.csproj" />
     <Project Path="tools/PackageDocs/PackageDocs.csproj" />
     <Project Path="tools/ReleaseTools/ReleaseTools.csproj" />
+    <Project Path="tools/robot-checks/observer/Super.RobotProbe.csproj" />
   </Folder>
 </Solution>

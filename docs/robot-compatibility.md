@@ -47,12 +47,17 @@ Use UiPath's [workload support by OS](https://docs.uipath.com/robot/standalone/2
 
 ## Reproduce the CLI checks
 
-The [project compatibility workflow](https://github.com/marius-bughiu/super-activities/actions/workflows/robot-compatibility.yml) runs manually or on changes to the check. It compiles local NuGet packages, runs the CLI for Portable projects on Linux and Windows projects on Windows, and saves the command responses for 14 days. It does not publish packages or start jobs.
+The [project compatibility workflow](https://github.com/marius-bughiu/super-activities/actions/workflows/robot-compatibility.yml)
+runs on every pull request, on manual dispatch and nightly at 03:37 UTC. The hosted jobs
+build local packages and run the CLI for Portable projects on Linux and Windows projects
+on Windows. They retain CLI JSON for 14 days. They never publish packages or run a Robot.
+The separate [licensed job](#nightly-robot-check) requires an isolated Windows host.
 
 To reproduce locally, use the .NET 10 SDK, Node.js 24, npm and Python 3.10 or later. Run in Bash from the repository root. Use a fresh local package version and output directory for each build to avoid reusing cached packages. For Windows projects, run on Windows and change `Portable` to `Windows`.
 
 ```bash
 dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+dotnet build tools/robot-checks/observer -c Release --no-restore -p:MinVerVersionOverride=2.0.101
 dotnet pack -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride=2.0.101
 npm ci --prefix tools/robot-checks --ignore-scripts --no-audit --no-fund
 export PATH="$PWD/tools/robot-checks/node_modules/.bin:$PATH"
@@ -63,6 +68,14 @@ python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
 ```
 
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
+
+**Evidence** uses Probe's XAML and adds a [test observer](../tools/robot-checks/observer/Observer.cs)
+as a direct dependency. Its temporary package stays in `observer-feed` under the output
+directory, outside the shipping feed. It receives workflow events through the same
+discovery mechanism as App Insights and logs only the step number and state. No
+application arguments or connection strings are required. Expect the unconfigured
+App Insights extension to warn once and remain dormant. The optional observer changes
+the measurement overhead, so use the original Probe for timing comparisons.
 
 **Standalone** uses [one Track Event with a typed property](../tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml).
 The test first requires SUPER-001 on Main.xaml. Only for this project's pack step it passes
@@ -76,6 +89,72 @@ both scopes. On .NET 6, 8 and 10 the observed waits were within 25 ms of 1, 2, 4
 8 and 10 seconds. A separate test with UiPath.System.Activities 24.10.11 and
 26.10.2 preserved the original business exception on all three runtimes and stopped
 after one or three attempts according to the toggle. Live execution remains unverified.
+
+## Nightly Robot check
+
+The public repository currently has no licensed runner. A skipped **Licensed Windows
+Robot** job leaves live compatibility unverified. Run [the manual protocol](#verify-execution-on-a-licensed-test-robot)
+for each release candidate until repeated nightly runs on the target Robot line are available.
+
+1. Use a private test mirror containing only trusted, reviewed revisions. Sync the
+   exact commit under test to its default branch. Keep the runner inaccessible to
+   forks and untrusted contributors. Follow [GitHub's guidance on private and ephemeral
+   runners](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners).
+   Avoid attaching a machine with a Robot session to this public repository.
+2. Provide an isolated Windows x64 test image with a licensed local Robot and Studio,
+   an interactive test user signed into UiPath, PowerShell 7.4+, Git, Python 3.10+,
+   Node.js 24 and the .NET 10 SDK. Use a fresh session with no other jobs or projects.
+   Register the runner in the trusted mirror only with labels `self-hosted`, `Windows`,
+   `X64` and `uipath-robot`. Retire the image after the run. Keep secrets and customer
+   projects off it.
+3. Set the private repository variable `SUPER_ROBOT_NIGHTLY` to `true`. Choose
+   `SUPER_ROBOT_TARGET` from the target table, for example `net8.0` (default) or
+   `net10.0`. Set `SUPER_ROBOT_BUILD` to the dotted product build on the image.
+   It appears as a declared value and defaults to `unknown`. Use a separate run
+   per Robot line. Never infer the installed Robot version from the project target.
+4. Dispatch **UiPath project compatibility** on the default branch. The scheduled job
+   uses the same path. It waits for both hosted CLI jobs, rebuilds the exact revision,
+   restores fresh projects and runs Control, Evidence and Retry locally in both Windows
+   and Portable projects. Only schedule and manual events in the private mirror can
+   select this runner. The job deliberately omits remote execution and publication.
+
+The workflow installs both CLI packages from [the npm lock](../tools/robot-checks/package-lock.json)
+with scripts disabled and version sync off. The pinned CLI 1.208.0 and RPA tool
+are available on the public npm registry. The [run command](https://docs.uipath.com/uipath-cli/standalone/latest/user-guide/uip-rpa-run-debug)
+can use different execution backends. Record the observed backend and Studio version
+separately. The installed `uip rpa run --help` uses `--execution-log-level Trace` for
+workflow output. The general `--log-level` controls CLI diagnostics.
+
+For a local rehearsal on that Windows image, build the packages and observer and
+install the CLI as in the reproduction steps. Use a fresh feed version and result path.
+
+```powershell
+$env:PATH = "$(Resolve-Path tools/robot-checks/node_modules/.bin);$env:PATH"
+python -B tools/robot-checks/nightly.py --version 2.0.101 --feed artifacts/feed --target net8.0 --report artifacts/robot-result.json
+```
+
+### Reading the evidence
+
+Download `robot-execution` within 14 days. The [runner](../tools/robot-checks/nightly.py)
+captures the command streams in memory and saves only the verified fields in
+`robot-result.json`. All six cases must pass on the same commit. A CLI failure,
+missing or malformed evidence, mismatched DLL or timeout fails the job. A timeout
+also stops subsequent launches. Check the test machine privately for an unfinished
+job before retrying. Keep raw logs, authentication details and local paths out of issues.
+
+| Case | Required observations |
+| --- | --- |
+| Control | Successful completion and 20 checkpoints in order, without Super callbacks. |
+| Evidence | The same checkpoints, exactly one provider attachment and inventory, both DLL hashes matching the build, then one Executing and Closed pair per numbered step in order. |
+| Retry | Six attempts in the recovery scope, all six expected warnings across both scopes and a successful final Try Catch check. |
+
+`commandElapsedMs` includes CLI and startup overhead. Use the paired-run protocol below
+for performance results. A successful local CLI run establishes only that run's behavior.
+Keep Debug, unattended, cloud, Orchestrator stop, tracing modes and actual Azure ingestion
+as distinct checks. Locally, the verifier matched the inventory and 40 events from
+CoreWF on .NET 6, 8 and 10 with a Robot API double and a simulated CLI envelope.
+The available macOS CLI required sign-in for execution. No entry in the live matrix
+has been changed on that basis.
 
 ## Workflow Analyzer
 

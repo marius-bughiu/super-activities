@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import uuid
@@ -11,6 +12,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
 ACTIVITIES = "M.Super.Activities"
+OBSERVER = "Super.RobotProbe"
+OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
@@ -49,6 +52,8 @@ def project(output, kind, target, platform, version):
                          "input": [], "output": []} for path in entries],
         "targetFramework": platform, "dotNetVersion": target,
     }
+    if kind == "Evidence":
+        manifest["dependencies"][OBSERVER] = f"[{version}]"
     if kind == "Placement":
         manifest["designOptions"]["fileInfoCollection"] = [{
             "fileName": "Tests/Late.xaml", "editingStatus": "Publishable",
@@ -70,7 +75,7 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind == "Probe":
+    if kind in ("Probe", "Evidence"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Repeat initialization")
@@ -81,11 +86,36 @@ def project(output, kind, target, platform, version):
     return folder
 
 
-def sources(output, feed):
+def observer_feed(output, version, assembly):
+    """Make the test extension resolvable without putting it in the shipping feed."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version):
+        raise ValueError("Invalid local package version")
+    feed = output / "observer-feed"
+    feed.mkdir()
+    with ZipFile(feed / f"{OBSERVER}.{version}.nupkg", "x") as archive:
+        archive.writestr(f"{OBSERVER}.nuspec", f"""<package>
+  <metadata>
+    <id>{OBSERVER}</id><version>{version}</version>
+    <authors>Super Activities contributors</authors>
+    <description>Local test observer for Super Robot compatibility checks.</description>
+    <dependencies>
+      <group targetFramework="net6.0">
+        <dependency id="M.Super.Extensions" version="[{version}]" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>""")
+        archive.write(assembly, f"lib/net6.0/{OBSERVER}.dll")
+    return feed
+
+
+def sources(output, feed, test_feed=None):
     config = ET.Element("configuration")
     packages = ET.SubElement(config, "packageSources")
     ET.SubElement(packages, "clear")
     ET.SubElement(packages, "add", key="Super", value=str(feed))
+    if test_feed:
+        ET.SubElement(packages, "add", key="TestObserver", value=str(test_feed))
     ET.SubElement(packages, "add", key="LockedDependencies", value=str(ROOT / ".nuget/packages"))
     path = output / "nuget.config"
     ET.ElementTree(config).write(path, encoding="utf-8")
@@ -136,6 +166,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Local package version used by dotnet pack")
     parser.add_argument("--feed", type=Path, required=True)
+    parser.add_argument("--observer", type=Path, default=OBSERVER_DLL, help="Local test observer assembly")
     parser.add_argument("--output", type=Path, required=True, help="New directory for projects and evidence")
     parser.add_argument("--platform", choices=["Portable", "Windows"], default="Portable")
     parser.add_argument("--target", choices=TARGETS, action="append", help="Repeat to check multiple targets")
@@ -146,12 +177,14 @@ def main():
     for package in (SINK, "M.Super.Extensions", ACTIVITIES):
         if not (args.feed / f"{package}.{args.version}.nupkg").is_file():
             parser.error(f"Missing {package} {args.version} in {args.feed}")
+    if not args.observer.is_file():
+        parser.error("Build tools/robot-checks/observer in Release before checking projects.")
     output = args.output.resolve()
     output.mkdir(parents=True)
-    config = sources(output, args.feed.resolve())
+    config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             analysis = invoke(cli, config, folder, "analyze")

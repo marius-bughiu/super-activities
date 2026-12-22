@@ -3,19 +3,8 @@ name: UiPath project compatibility
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - .github/workflows/robot-compatibility.yml
-      - tools/robot-checks/**
-      - tools/PackageDocs/**
-      - Directory.Build.targets
-      - src/*/Documentation/**
-      - src/Super.Activities/**
-      - src/Super.Extensions/SuperInitializeAnalyzerRule.cs
-      - src/Super.Extensions/SuperInitialize.cs
-      - src/Super.Extensions/ProjectEntryPoints.cs
-      - src/Super.AppInsights.Activities/TrackEvent.cs
-      - tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml
-      - tests/Super.Extensions.Tests/AnalyzerFixtures/**
+  schedule:
+    - cron: '37 3 * * *'
 
 permissions:
   contents: read
@@ -61,6 +50,7 @@ jobs:
       - name: Pack local activity packages
         run: |
           dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet build tools/robot-checks/observer -c Release --no-restore -p:MinVerVersionOverride="$PROBE_VERSION"
           dotnet pack -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride="$PROBE_VERSION"
       - name: Check CLI output handling and project compatibility
         env:
@@ -79,3 +69,53 @@ jobs:
           path: artifacts/robot/*.json
           retention-days: 14
           if-no-files-found: warn
+      - name: Report execution separately from compilation
+        if: always() && matrix.platform == 'Windows'
+        run: |
+          echo 'CLI checks compile the projects. Only a successful licensed Robot job supplies live execution evidence.' >> "$GITHUB_STEP_SUMMARY"
+
+  # Never expose a licensed runner to public or pull request workflows.
+  # See docs/robot-compatibility.md for isolation and private mirror setup.
+  robot:
+    name: Licensed Windows Robot
+    needs: package
+    if: >-
+      github.event.repository.private &&
+      vars.SUPER_ROBOT_NIGHTLY == 'true' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, Windows, X64, uipath-robot]
+    timeout-minutes: 45
+    concurrency: licensed-uipath-robot
+    env:
+      UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
+      PROBE_VERSION: 2.0.0-robot.${{ github.run_id }}.${{ github.run_attempt }}
+      ROBOT_TARGET: ${{ vars.SUPER_ROBOT_TARGET || 'net8.0' }}
+      ROBOT_BUILD: ${{ vars.SUPER_ROBOT_BUILD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build the tested revision on the isolated Windows image
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --prefix tools/robot-checks --ignore-scripts --no-fund --no-audit
+          node -p "require('path').resolve('tools/robot-checks/node_modules/.bin')" >> $env:GITHUB_PATH
+          dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet build tools/robot-checks/observer -c Release --no-restore -p:MinVerVersionOverride=$env:PROBE_VERSION
+          dotnet pack -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride=$env:PROBE_VERSION
+      - name: Execute both project types and verify workflow events
+        shell: pwsh
+        run: |
+          python -B tools/robot-checks/nightly.py --version $env:PROBE_VERSION --feed artifacts/feed --target $env:ROBOT_TARGET --report artifacts/robot-result.json
+      - name: Save sanitized results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: robot-execution
+          path: artifacts/robot-result.json
+          retention-days: 14
+          if-no-files-found: error
