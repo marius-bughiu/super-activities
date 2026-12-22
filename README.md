@@ -3,8 +3,9 @@
 # Super Activities for UiPath
 
 Use **Super Initialize** to observe activity completions in a UiPath workflow. The Application
-Insights extension sends custom events with the activity name, state and workflow instance ID.
-Argument capture is off by default.
+Insights extension sends custom events with the activity name, state, workflow instance ID
+and completion time. When Super observes a matching start, the event also includes the
+duration in milliseconds. Argument capture is off by default.
 
 ## Packages
 
@@ -43,6 +44,31 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 
 Look for one completion event per tracked activity instance. Delivery is best effort. The
 packages supply event data. You can build queries, dashboards and alerts in Azure using that data.
+
+### Activity duration
+
+For automatic events, `timestamp` is the UTC time CoreWF recorded Closed, Faulted or Canceled.
+`customDimensions.DurationMs` measures elapsed time since Executing for the same activity
+instance, including waits. A container includes its children, so adding their times together
+would count some work twice.
+
+To find the slowest activity types by [95th percentile](https://learn.microsoft.com/en-us/kusto/query/percentiles-aggregation-function),
+run this query in Application Insights Logs. Replace `Activity` if you changed the event name.
+The query counts only events with a measured duration and includes all three outcomes.
+
+```kusto
+customEvents
+| where name == "Activity"
+| extend activityType = tostring(customDimensions.ActivityType),
+         elapsedMs = todouble(customDimensions.DurationMs)
+| where isnotempty(activityType) and isnotnull(elapsedMs)
+| summarize samples = count(), p95Ms = percentile(elapsedMs, 95) by activityType
+| order by p95Ms desc
+```
+
+Zero means the two records had the same timestamp. The dimension is absent if a start
+was missed, the workflow reloaded on another dispatcher, or the clock went backwards.
+See [timing limits and ordering](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md#timing-and-order).
 
 ### Track Event without automatic monitoring
 

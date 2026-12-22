@@ -1,5 +1,5 @@
-Step | 3 | Super Initialize | Super.Extensions.SuperInitialize | Closed
+Step | 3 | Super Initialize | Super.Extensions.SuperInitialize | Closed | DurationMs
 Event | Child ran | ItemCount=42
-Step | 2.1 | Child sequence | System.Activities.Statements.Sequence | Closed
-Step | 2 | DynamicActivity | System.Activities.DynamicActivity | Closed
-Step | 1 | Parent | System.Activities.Statements.Sequence | Closed
+Step | 2.1 | Child sequence | System.Activities.Statements.Sequence | Closed | DurationMs
+Step | 2 | DynamicActivity | System.Activities.DynamicActivity | Closed | DurationMs
+Step | 1 | Parent | System.Activities.Statements.Sequence | Closed | DurationMs

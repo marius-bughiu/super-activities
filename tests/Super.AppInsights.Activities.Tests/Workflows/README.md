@@ -16,7 +16,11 @@ Super Initialize discovers the parameterless App Insights extension. The real Az
 exporter sends synthetic data to a loopback HTTP receiver. The tests require no Azure account.
 The host checks the target key, envelope timestamps and `WorkflowInstanceId` for every event.
 For automatic events it also checks the activity instance ID. Each `Step` or `Resumed step`
-line contains the configured event name, activity definition ID, display name, CLR type and state.
+line contains the configured event name, activity definition ID, display name, CLR type, state
+and either `DurationMs` or `No duration`. The host parses each reported duration using invariant
+culture and requires a finite, nonnegative number of milliseconds. The comparison keeps only
+the presence or absence of that value.
+
 Each explicit Track Event call produces a single `Event` line with the computed name and
 custom properties sorted by key. Track Event itself produces no additional `Step`.
 The host checks that these events share a nonzero `OperationId` of 32 lowercase hexadecimal
@@ -53,7 +57,9 @@ The workflow ID survives. The fake Robots supply no job ID, so each execution ge
 
 With telemetry enabled, the new host sends the bookmark activity's completion, the explicit
 `Resumed` event and both enclosing completions. Its automatic events use the new
-`Resumed step` setting. With telemetry disabled after load, the new host records one warning
+`Resumed step` setting. All three activities started before unload, so the new host has
+no matching start times and must omit `DurationMs` on those completions.
+With telemetry disabled after load, the new host records one warning
 and sends no events. These tests cover the in-process host. Live Robot reloads still need
 verification.
 

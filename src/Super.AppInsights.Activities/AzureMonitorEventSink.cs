@@ -93,7 +93,8 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
             options.AddPolicy(_diagnostics, HttpPipelinePosition.PerCall);
             _exporter = new SendingExporter(new AzureMonitorLogExporter(options));
             _processor = new BatchLogRecordExportProcessor(_exporter);
-            _factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o => o.AddProcessor(_processor)));
+            _factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o =>
+                o.AddProcessor(new EventTimeProcessor()).AddProcessor(_processor)));
             // A nonempty category would add a CategoryName dimension to every legacy event.
             _logger = _factory.CreateLogger(string.Empty);
         }
@@ -124,8 +125,14 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     }
 
     public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties)
+        => Emit(name, properties, null);
+
+    public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime)
+        => Emit(name, properties, eventTime);
+
+    private void Emit(string name, IReadOnlyDictionary<string, string> properties, DateTime? eventTime)
     {
-        var attributes = new List<KeyValuePair<string, object?>>(properties.Count + 1);
+        var attributes = new EventAttributes(properties.Count + 1, eventTime);
         foreach (var (key, value) in properties)
         {
             // The exporter interprets these log attributes as routing, identity or event metadata.
@@ -135,6 +142,24 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         }
         attributes.Add(new(EventName, name));
         _logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
+    }
+
+    // ILogger timestamps the log call. OpenTelemetry exposes its original state to synchronous
+    // processors before the batch processor copies the dimensions. Keep time outside the keys
+    // so a user property cannot override it or leak a timestamp into another event.
+    private sealed class EventAttributes(int capacity, DateTime? eventTime)
+        : List<KeyValuePair<string, object?>>(capacity)
+    {
+        internal DateTime? EventTime { get; } = eventTime;
+    }
+
+    private sealed class EventTimeProcessor : BaseProcessor<LogRecord>
+    {
+        public override void OnEnd(LogRecord record)
+        {
+            if (record.Attributes is EventAttributes { EventTime: { } time })
+                record.Timestamp = time;
+        }
     }
 
     private static bool Reserved(string key) =>

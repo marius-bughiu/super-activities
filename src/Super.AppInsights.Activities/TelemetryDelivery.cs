@@ -49,14 +49,18 @@ internal sealed class TelemetryDelivery : IDisposable
         if (Volatile.Read(ref _stopping) != 0) RequestFlush(disposing: true);
     }
 
-    internal void Track(string name, IReadOnlyDictionary<string, string>? properties)
+    internal void Track(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime = null)
     {
         lock (_gate)
         {
             if (_disposed) return;
             _tracking++;
         }
-        try { _client.TrackEvent(name, properties ?? Empty); }
+        try
+        {
+            if (eventTime is { } time) _client.TrackEvent(name, properties ?? Empty, time);
+            else _client.TrackEvent(name, properties ?? Empty);
+        }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
         {
             // Explicit Track Event activities also use this path outside the dispatcher.

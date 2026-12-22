@@ -37,6 +37,9 @@ for affected and patched versions.
 - **M.Super.AppInsights.Activities** switches to Azure Monitor OpenTelemetry. Review
   [identity and storage settings](docs/app-insights-connection.md) and
   [runtime compatibility](docs/app-insights-exporter.md) before upgrading the pair.
+- **M.Super.AppInsights.Activities** timestamps automatic events at completion and includes
+  [DurationMs](README.md#activity-duration) when a matching start was observed. Custom sinks
+  can implement the timestamped `TrackEvent` overload.
 - Both package READMEs and release notes now point to the
   [telemetry remediation guide](docs/telemetry-remediation.md) and advisory index.
   No patched version is claimed by this unreleased entry.

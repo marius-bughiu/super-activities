@@ -1,7 +1,7 @@
-Step | 1.9 | Initialize | Super.Extensions.SuperInitialize | Closed
-Step | 1.7 | Raise expected exception | System.Activities.Statements.Throw | Faulted
+Step | 1.9 | Initialize | Super.Extensions.SuperInitialize | Closed | DurationMs
+Step | 1.7 | Raise expected exception | System.Activities.Statements.Throw | Faulted | DurationMs
 Event | VB 42
 Event | Cleanup
-Step | 1.2 | Handle exception | System.Activities.Statements.TryCatch | Closed
-Step | 1.1 | VB sequence | System.Activities.Statements.Sequence | Closed
-Step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed
+Step | 1.2 | Handle exception | System.Activities.Statements.TryCatch | Closed | DurationMs
+Step | 1.1 | VB sequence | System.Activities.Statements.Sequence | Closed | DurationMs
+Step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed | DurationMs
