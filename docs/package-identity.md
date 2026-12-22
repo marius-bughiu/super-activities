@@ -1,0 +1,140 @@
+# Package identity and Marketplace readiness
+
+**Accepted 2026-12-22 for [ENG-10](https://github.com/marius-bughiu/super-activities/issues/81).**
+
+Keep `M.Super.*` for the whole family. Preserve all three published IDs, assemblies and
+XAML namespaces. Prefix reservation is deferred. Silver is the first Marketplace target.
+
+## Choosing an ID
+
+| Option | Cost to consumers and maintainers | Reservation outlook |
+| --- | --- | --- |
+| Keep `M.Super.*` | Existing projects restore the same IDs. One discovery convention and one tag family cover new packages. | The full family has three published examples from one owner. The owner's initial and a common word make attribution weaker. |
+| Rename everything to `MariusBughiu.Super.*` | Change project dependencies, locks, feeds, templates, tag history handling and discovery. Keeping the DLLs would help XAML compatibility but two IDs could supply the same assembly. | More distinctive and closer to the owner profile. No guarantee of acceptance. |
+| Use the longer prefix only for new IDs | Existing projects keep working. New adopters must recognize two families and maintainers must support both in release and discovery code. | A reservation on the new family would leave the original IDs outside its protection. |
+
+The continuity of one published family outweighs the uncertain benefit of a rename.
+Use these rules for the [package map](../ROADMAP.md#package-map) and new proposals.
+
+- Use `M.Super.<Feature>.Activities` for an activity package and
+  `M.Super.<Feature>.<Provider>.Activities` for a provider, for example
+  `M.Super.Messaging.Kafka.Activities`. Keep `M.Super.Activities` for [standalone building blocks](activities-charter.md).
+  Use PascalCase segments and retain existing acronym casing such as `OData`.
+  Keep IDs unique ignoring case and within [NuGet's 100-character limit](https://learn.microsoft.com/en-us/nuget/reference/nuspec#id).
+- `M.Super.Extensions` keeps its historical ID even though it contains Super Initialize.
+  The contract library `M.Super.Extensions.Abstractions`, tool `M.Super.Cli` and template
+  pack `M.Super.Templates` have their own roles and omit the activity suffix.
+- Drop only `M.` for the project directory, project name and assembly. For example,
+  `M.Super.AppInsights.Activities` supplies `Super.AppInsights.Activities.dll`.
+  Keep existing CLR namespaces, including those in [XAML](../tests/Super.AppInsights.Activities.Tests/Workflows/VisualBasicCatch.xaml).
+  A Studio category change leaves those namespaces and Project Settings keys intact.
+- For new shared telemetry names use `io.github.marius_bughiu.super.` followed by the
+  signal-specific name. This uses the project's GitHub owner in
+  [reverse-domain style with snake_case segments](https://opentelemetry.io/docs/specs/semconv/general/attribute-naming/).
+  [#7](https://github.com/marius-bughiu/super-activities/issues/7) owns the schema and mappings.
+  Keep standard OpenTelemetry names, existing instrumentation scopes and the
+  [legacy event contract](app-insights-connection.md#legacy-events) separate. Reserve `uipath.*` for UiPath.
+
+After a locked restore, run `python3 tools/release-checks/test-package-ids.py` from the repository root.
+It checks the roadmap, projects, assembly names and tag prefixes. Follow the
+[new package checklist](../AGENTS.md#add-a-package) to add a releasable project.
+
+## Ownership and release controls
+
+The [public registry search](https://azuresearch-usnc.nuget.org/query?q=M.Super.&prerelease=true&semVerLevel=2.0.0&take=100)
+on 2026-12-22 returned three listed `M.Super.` IDs. All were 1.0.1, owned by
+[`marius.bughiu`](https://www.nuget.org/profiles/marius.bughiu), with
+[`verified` false](https://learn.microsoft.com/en-us/nuget/api/search-query-service-resource).
+Each had a different assembly name as author and no project URL. Search misses unlisted
+packages and does not establish that a proposed ID is available.
+
+**Reservation deferred.** No application was sent. The [NuGet criteria](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation#id-prefix-reservation-criteria)
+discourage very short or generic prefixes and ask for clear ownership. `M.*` is too broad.
+Even for `M.Super.*` the current Gallery pages provide inconsistent author evidence.
+After [#82](https://github.com/marius-bughiu/super-activities/issues/82) publishes consistent
+author, repository and project links, recheck the Gallery. The owner can then
+[request](https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation#id-prefix-reservation-application-process)
+the full `M.Super.*` prefix for `marius.bughiu` from `account@nuget.org`, with links to
+the three packages and the repository and an explanation of the risk of mistaken identity.
+Request exclusive protection without delegation. Record the outcome in
+[#187](https://github.com/marius-bughiu/super-activities/issues/187).
+
+Until then, and if declined, check the exact ID and Gallery owner before recommending a
+package. Check each new ID against the registry before its first publication. If another
+owner already uses it, choose a distinct feature name and update the roadmap before release.
+Previously published third-party IDs can survive a later reservation.
+
+[Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+applies to the selected NuGet owner. There is no package glob to change there.
+GitHub protects `M.Super.*-v*` tags and restricts the `nuget-publish` environment to them.
+The [release workflow](../.github/workflows/release.yml) accepts only enumerated IDs and
+uses the full package ID plus `-v` as its MinVer prefix. Keep that allow-list explicit
+when [#85](https://github.com/marius-bughiu/super-activities/issues/85) moves it to a manifest.
+
+## Upgrading existing projects
+
+Keep the current dependency IDs. For the [registration change](../README.md#how-super-finds-extensions)
+publish Extensions first, then App Insights against that release. Upgrade the pair together
+and keep the sink a direct project dependency. [Discovery](../src/Super.Extensions/ExtensionDiscovery.cs)
+strips `M.` only from this family and resolves a declared extension by assembly name.
+Replace the [1.0.1 Write Message sample](activities-charter.md#migrating-from-101) before
+upgrading the standalone package. No ID is deprecated by this decision.
+
+If a later rename becomes necessary, first teach discovery and release tooling both mappings,
+preserve the DLL and XAML identities, and test restore and execution with each ID separately.
+Publish the replacement, verify it in Studio and document the dependency swap and rollback.
+Remove the old reference before adding the replacement so two packages cannot supply the
+same DLL. Then [deprecate the old ID with the alternate ID and version](https://learn.microsoft.com/en-us/nuget/nuget-org/deprecate-packages).
+Keep old versions restorable. NuGet [does not support permanent deletion](https://learn.microsoft.com/en-us/nuget/nuget-org/policies/deleting-packages).
+
+## Studio and Marketplace
+
+Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
+Use **Extensions**, **App Insights** and **Building Blocks** as the first three feature labels.
+The current two categories are flat. Implement the category metadata with the descriptions
+and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
+the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
+
+The following checklist compares the 2026-12-22 source build with the
+[development guidelines](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/development-guidelines),
+[quality standards](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/publishing-guidelines-standards-for-quality-content)
+and [Silver review](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/silver-certified).
+Each row needs evidence for the exact release candidate. The first proposed listing is
+App Insights, with Extensions installed as a dependency. Confirm the dependency is acceptable
+before submitting. The individual publisher ID rule precludes a standalone Extensions listing
+under its current name unless UiPath grants an exception.
+
+| Check | M.Super.Extensions | M.Super.AppInsights.Activities | M.Super.Activities |
+| --- | --- | --- | --- |
+| ID, owner and listing | Document the runtime dependency and individual publisher ID exception. | ID ends in `.Activities`. Verify authority to use third-party names in listing text. | ID fits. Defer listing until the first real activity ships. |
+| Version, author, tags, description and icon | Package summary and PNG present. Fix author and the Super Initialize placeholder. | Summary and PNG present. Fix author and add project links. | Replace the empty-build summary, set author and review tags with the first activity. |
+| Activity and property help | Shared icon present. Describe optional identity inputs and placement. | Shared icon and two property tooltips present. Test expression and dictionary editing. | Supply descriptions, tooltips and icons for every new activity and argument. |
+| At least one output per activity | None today. Assess an optional attachment result. | None today. Assess an optional local submission result without promising delivery. | Design a useful output with each activity. |
+| License and acceptance | MIT expression present. Acceptance off. Review ViewModels terms. | MIT expression present. Acceptance off. Review SDK and ViewModels terms. | MIT expression present. Acceptance off. Review new dependencies. |
+| Exact dependencies | Verify ViewModels restore from Official. | Verify Extensions and all six external dependencies together. | Currently empty. Recheck the first shipping manifest. |
+| Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
+| Security evidence | Document discovery, capture defaults, redaction limits and tests. | Include destination, identity, retry storage, filtering and cleanup evidence. | Include a dependency inventory and the activity's data handling. |
+| Functionality on current stable Studio | Verify designer, analyzer, run, debug and reload. | Verify designer, Robot SDK binding and Azure ingestion. | Verify designer and execution without Extensions. |
+
+For each candidate, also complete these shared checks.
+
+- [ ] Inspect the final manifest. Provide the license link in the listing, retain the MIT
+  expression and enable [`PackageRequireLicenseAcceptance`](https://learn.microsoft.com/en-us/nuget/reference/msbuild-targets#pack-target)
+  before submission. Verify acceptance in Studio. Publish one artifact per ID and version.
+- [ ] Resolve the exact-version requirement. A [bare dependency version is a minimum](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning#version-ranges)
+  in NuGet. The source lock file does not pin consumers. Test exact `[x.y.z]` ranges in the
+  candidate and check compatibility with sibling upgrades before publishing.
+- [ ] Complete [metadata and output review](https://github.com/marius-bughiu/super-activities/issues/82)
+  and the [user guide and demo](https://github.com/marius-bughiu/super-activities/issues/80).
+  Describe each UiPath product's role, compatibility, prerequisites and limitations.
+- [ ] Prepare the [downloadable package and full source ZIP for review](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/select-your-file).
+  Check whether the runtime and designer upload split applies to these third-party packages.
+  Supply [privacy terms and support details](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/files-and-terms),
+  including what telemetry leaves the Robot. Plan for Community Support as an individual publisher.
+- [ ] Attach the [dependency review](https://github.com/marius-bughiu/super-activities/issues/6),
+  [SBOM and build provenance](https://github.com/marius-bughiu/super-activities/issues/2),
+  functional test results and [live Studio and Robot evidence](robot-compatibility.md).
+  CLI packaging alone cannot establish compatibility.
+- [ ] Record the outcome of UiPath's content, security and functionality reviews. Claim a
+  badge only once awarded. [Gold](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/gold-certified)
+  adds dependency license scrutiny. Acceptance of the ViewModels MSSA remains unverified.

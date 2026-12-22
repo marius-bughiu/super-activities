@@ -9,6 +9,11 @@ duration in milliseconds. Argument capture is off by default.
 
 ## Packages
 
+On nuget.org, check both the exact package ID and the owner
+[`marius.bughiu`](https://www.nuget.org/profiles/marius.bughiu) before installing.
+The [`M.Super.*` naming convention](https://github.com/marius-bughiu/super-activities/blob/main/docs/package-identity.md)
+alone cannot establish who published a package.
+
 | Package | Contents | Verification |
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
