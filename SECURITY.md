@@ -35,6 +35,16 @@ still await release. Check the [release notes](https://github.com/marius-bughiu/
 and [published advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 before deploying an upgrade.
 
+## If workflow data has already been sent
+
+Turn off argument capture in both Debug and Runtime. Follow the [telemetry remediation guide](docs/telemetry-remediation.md)
+to count matching events without displaying values, restrict access, rotate credentials and
+review data removal. Updating the package leaves earlier telemetry in place.
+
+Use the [changelog](CHANGELOG.md) and [repository advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+to check versions for each package. Check deployed processes directly. A Studio project can
+pin a dependency even after you upgrade its parent package.
+
 ## Response targets
 
 The maintainer aims to meet these targets in calendar days from receiving the private report.

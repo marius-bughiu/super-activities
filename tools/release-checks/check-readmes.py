@@ -1,4 +1,4 @@
-"""Verify the Markdown logo in the README selected by each package manifest."""
+"""Check the packed logo, README and telemetry support links selected by each manifest."""
 
 import re
 import sys
@@ -9,6 +9,8 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/"
+REPO = "https://github.com/marius-bughiu/super-activities"
+SUPPORT = (REPO + "/security/advisories", REPO + "/blob/main/docs/telemetry-remediation.md")
 
 
 def check(package):
@@ -29,6 +31,13 @@ def check(package):
         match = re.fullmatch(logo, markdown.partition("\n")[0].rstrip())
         if not match or not match[1].strip():
             raise SystemExit(f"{package.name} must start with a Markdown logo pointing to {RAW + asset}")
+        if metadata.findtext("{*}id") in ("M.Super.Extensions", "M.Super.AppInsights.Activities"):
+            notes = (metadata.findtext("{*}releaseNotes") or "").split()
+            for url in SUPPORT:
+                if f"]({url})" not in markdown:
+                    raise SystemExit(f"{package.name} README must link to {url}")
+                if url not in notes:
+                    raise SystemExit(f"{package.name} release notes must link to {url}")
         print(f"Checked {readme} in {package.name}")
 
 

@@ -30,6 +30,22 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn(REPORT, [link["url"] for link in config["contact_links"]])
         self.assertIn(REPORT, Path("SECURITY.md").read_text(encoding="utf-8"))
 
+    def test_remediation_queries_only_report_counts(self):
+        guide = Path("docs/telemetry-remediation.md").read_text(encoding="utf-8")
+        queries = re.findall(r"^```kusto\n(.+?)\n```$", guide, re.MULTILINE | re.DOTALL)
+        self.assertEqual(len(queries), 2)
+        for query, (table, properties) in zip(queries, (("customEvents", "customDimensions"), ("AppEvents", "Properties"))):
+            with self.subTest(table=table):
+                lines = query.strip().splitlines()
+                self.assertEqual(lines[0], table)
+                self.assertNotIn(";", query, "keep a single result set")
+                self.assertIn(f"bag_keys({properties})", query)
+                self.assertIn('startswith_cs "Arg."', query)
+                self.assertIn("| take 1)", query, "count each event only once")
+                self.assertEqual(lines[-1], "| summarize MatchingRows = count()")
+                if table == "AppEvents":
+                    self.assertIn('_ResourceId =~ "<component-resource-id>"', query)
+
     def test_public_forms(self):
         expected = {
             "bug": ("type/bug", {"package", "studio", "robot", "project", "framework", "steps", "result"}),

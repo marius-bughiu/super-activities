@@ -2,6 +2,8 @@
 
 **Start with argument capture off.** Leave it off when activity inputs might contain credentials or personal data. An activity display name, custom event name, exception message or a value like `Message = "call me at 555-0100"` can contain sensitive text. Filtering depends on names, types and structure. It cannot infer the meaning of arbitrary text.
 
+If capture was already enabled, [review stored events, restrict access and rotate exposed credentials](telemetry-remediation.md).
+
 | Source | Example | Application Insights output |
 | --- | --- | --- |
 | Captured input | `Message = "ready"` | `Arg.Message` with value `ready` |

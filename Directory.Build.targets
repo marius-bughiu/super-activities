@@ -8,6 +8,13 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
+  <!-- NuGet embeds these notes at pack time. The public index remains current after publication. -->
+  <PropertyGroup Condition="'$(PackageId)' == 'M.Super.Extensions' or '$(PackageId)' == 'M.Super.AppInsights.Activities'">
+    <PackageReleaseNotes>$(PackageReleaseNotes)
+Security advisories https://github.com/marius-bughiu/super-activities/security/advisories
+Telemetry cleanup https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md</PackageReleaseNotes>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <None Include="$(RepoAssetsDir)super-activities.png" Pack="true" PackagePath="\" Visible="false"
           Condition="Exists('$(RepoAssetsDir)super-activities.png')" />
