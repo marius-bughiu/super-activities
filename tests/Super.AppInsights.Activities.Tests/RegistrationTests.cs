@@ -1,7 +1,6 @@
 using System.Activities;
 using System.Activities.XamlIntegration;
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Loader;
@@ -78,7 +77,7 @@ public sealed class RegistrationTests : IDisposable
         var key = Guid.NewGuid().ToString();
         string value = $"{wrapper}InstrumentationKey={key};IngestionEndpoint=http://{listener.LocalEndpoint}/;{wrapper}";
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var receiver = ReceiveBatchesAsync(listener, deadline.Token);
+        var receiver = LoopbackIngestion.ReceiveBatchesAsync(listener, deadline.Token);
         TestRobot robot;
         List<string> payload;
         try
@@ -128,30 +127,6 @@ public sealed class RegistrationTests : IDisposable
     // Keep this literal independent of the current designer keys to detect a breaking rename.
     private static Settings LegacySettings(string value) =>
         new(new Dictionary<string, object> { ["Super.AppInsights.InstrumentationKey"] = value });
-
-    private static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
-    {
-        // The exporter may send some events in the background before the root flush.
-        var payload = new List<string>();
-        while (true)
-        {
-            TcpClient client;
-            try { client = await listener.AcceptTcpClientAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload; }
-            using (client)
-            {
-                using var stream = client.GetStream();
-                var body = await DeliveryTests.ReadPostAsync(stream, token);
-                using var bytes = new MemoryStream(body);
-                using var reader = new StreamReader(body is [0x1f, 0x8b, ..]
-                    ? new GZipStream(bytes, CompressionMode.Decompress)
-                    : bytes);
-                while (reader.ReadLine() is { } line)
-                    if (!string.IsNullOrWhiteSpace(line)) payload.Add(line);
-                await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
-            }
-        }
-    }
 
     private static string RunProject(bool withDependency, string? allowList = null)
         => Inventory(InvokeProject(withDependency, allowList == null ? null : new Settings(new Dictionary<string, object>

@@ -436,6 +436,9 @@
           "xunit.extensibility.core": "[2.9.2]"
         }
       },
+      "M.Super.Activities": {
+        "type": "Project"
+      },
       "M.Super.AppInsights.Activities": {
         "type": "Project",
         "dependencies": {
@@ -982,6 +985,9 @@
         "dependencies": {
           "xunit.extensibility.core": "[2.9.2]"
         }
+      },
+      "M.Super.Activities": {
+        "type": "Project"
       },
       "M.Super.AppInsights.Activities": {
         "type": "Project",

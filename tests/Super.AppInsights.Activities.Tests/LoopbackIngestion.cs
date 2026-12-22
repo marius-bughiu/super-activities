@@ -1,0 +1,31 @@
+using System.IO.Compression;
+using System.Net.Sockets;
+
+namespace Super.AppInsights.Activities.Tests;
+
+internal static class LoopbackIngestion
+{
+    internal static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
+    {
+        // The exporter may send some events in the background before the root flush.
+        var payload = new List<string>();
+        while (true)
+        {
+            TcpClient client;
+            try { client = await listener.AcceptTcpClientAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload; }
+            using (client)
+            {
+                using var stream = client.GetStream();
+                var body = await DeliveryTests.ReadPostAsync(stream, token);
+                using var bytes = new MemoryStream(body);
+                using var reader = new StreamReader(body is [0x1f, 0x8b, ..]
+                    ? new GZipStream(bytes, CompressionMode.Decompress)
+                    : bytes);
+                while (reader.ReadLine() is { } line)
+                    if (!string.IsNullOrWhiteSpace(line)) payload.Add(line);
+                await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+            }
+        }
+    }
+}

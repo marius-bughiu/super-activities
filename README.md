@@ -84,9 +84,10 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   can match in the current workflow. Despite its name, `OnBeforeExecute` runs when the runtime
   flushes the Executing record. The activity body may already have run. The hook cannot veto it.
   See [CallbackTimingTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/CallbackTimingTests.cs).
-- **Workflow boundaries.** Nested activities in one definition are tested. Coverage of Invoke
-  Workflow File, isolated processes, persisted or resumed runs and coded workflows is unverified.
-  A separate workflow instance needs its own dispatcher.
+- **Workflow boundaries.** The [in-process XAML tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
+  cover nested definitions and a bookmark. After unload and reload into a new host, the workflow
+  keeps its ID but needs Super Initialize again. The test explicitly flushes the old exporter.
+  Live Robot persistence, Invoke Workflow File, isolated processes and coded workflows remain unverified.
 - **Analyzer scope.** When loaded, SUPER-001 looks for Super Initialize in entry-point workflows.
   A clean analysis cannot establish that initialization ran or that Azure received events.
 - **Sensitive data.** Enabling capture exposes filtered live values to all applicable extensions

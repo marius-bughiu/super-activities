@@ -1,0 +1,25 @@
+<Activity x:Class="VisualBasicCatch"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:app="clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="VB sequence">
+    <super:SuperInitialize DisplayName="Initialize" />
+    <TryCatch DisplayName="Handle exception">
+      <TryCatch.Try>
+        <Throw DisplayName="Raise expected exception" Exception="[New System.InvalidOperationException()]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:InvalidOperationException">
+          <ActivityAction x:TypeArguments="s:InvalidOperationException">
+            <app:TrackEvent DisplayName="Compute VB" EventName="[&quot;VB &quot; &amp; (6 * 7).ToString()]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+      <TryCatch.Finally>
+        <app:TrackEvent DisplayName="Always" EventName="Cleanup" />
+      </TryCatch.Finally>
+    </TryCatch>
+  </Sequence>
+</Activity>
