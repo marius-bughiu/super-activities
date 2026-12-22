@@ -38,10 +38,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                     canceled, static (extension, e) => extension.OnCancelRequested(e));
                 break;
             case FaultPropagationRecord fault when Has(WorkflowEvents.Faults):
-                NoteFault(SnapshotFault(fault, time));
+                NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, () => SnapshotFault(fault, time));
                 break;
             case PendingFault early when Has(WorkflowEvents.Faults):
-                NoteFault(early);
+                NoteFault(early.Source.InstanceId, early.Handler, () => early);
                 break;
             case WorkflowInstanceRecord instance:
                 WorkflowState(instance, time);

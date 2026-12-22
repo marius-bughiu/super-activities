@@ -11,13 +11,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private Dictionary<string, PendingFault>? _faults;
 
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
-    {
-        var handler = record.FaultHandler?.InstanceId;
-        // A rethrow may visit several handlers. Read the original message at most once.
-        return _faults?.TryGetValue(record.FaultSource.InstanceId, out var first) == true
-            ? first with { Handler = handler }
-            : SnapshotFault(record, time, record.FaultSource, handler, record.Fault);
-    }
+        => SnapshotFault(record, time, record.FaultSource, record.FaultHandler?.InstanceId, record.Fault);
 
     private PendingFault SnapshotFault(TrackingRecord record, DateTime time, ActivityInfo source, string? handler, Exception error)
     {
@@ -45,10 +39,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             new ExceptionInfo(type.FullName ?? type.Name, message));
     }
 
-    private void NoteFault(PendingFault fault)
+    private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
     {
         _faults ??= new(StringComparer.Ordinal);
-        _faults[fault.Source.InstanceId] = fault;
+        // Live and replayed propagation both advance the handler. Keep the first observation
+        // and never read a message again, even if binding happened between the two records.
+        _faults[source] = _faults.TryGetValue(source, out var first)
+            ? first with { Handler = handler }
+            : snapshot();
     }
 
     private void Unhandled(WorkflowInstanceUnhandledExceptionRecord record, DateTime time)

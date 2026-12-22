@@ -141,7 +141,11 @@ public sealed class WorkflowProfileTests
                 {
                     new TryCatch
                     {
-                        Try = new Fail(),
+                        Try = new TryCatch
+                        {
+                            Try = new Fail(),
+                            Catches = { new Catch<ArgumentException> { Action = new ActivityAction<ArgumentException> { Handler = new Sequence() } } }
+                        },
                         Catches = { new Catch<Exception> { Action = new ActivityAction<Exception> { Handler = new Sequence() } } }
                     },
                     new SuperInitialize { AdditionalEvents = events, FolderName = "Test folder" },
@@ -150,6 +154,8 @@ public sealed class WorkflowProfileTests
                 }
             };
             var invoker = new WorkflowInvoker(root);
+            var raw = new Propagations();
+            invoker.Extensions.Add(raw);
             invoker.Extensions.Add(host);
             invoker.Invoke(Timeout);
 
@@ -170,12 +176,27 @@ public sealed class WorkflowProfileTests
             Assert.Equal("Test folder", start.Run.FolderName);
             Assert.Equal(root.Id, observer.Scheduled[0].Activity.Id);
             var fault = Assert.Single(observer.Faults);
+            // The inner catch declines the fault before Super Initialize. The outer one handles it.
+            Assert.Equal(2, raw.Records.Count);
+            Assert.Equal(raw.Records[0].RecordNumber, fault.RecordNumber);
+            Assert.Equal(raw.Records[0].EventTime, fault.EventTime);
             Assert.Same(start.Run, fault.Run);
             Assert.Null(fault.Exception.Message);
             Assert.True(fault.Handled);
             Assert.Equal(RunOutcome.Closed, Assert.Single(observer.Ends).Outcome);
         }
         finally { project.Delete(recursive: true); }
+    }
+
+    private sealed class Propagations : TrackingParticipant
+    {
+        internal List<FaultPropagationRecord> Records { get; } = [];
+        public Propagations() => TrackingProfile = new TrackingProfile
+        {
+            ImplementationVisibility = ImplementationVisibility.All,
+            Queries = { new FaultPropagationQuery() }
+        };
+        protected override void Track(TrackingRecord record, TimeSpan timeout) => Records.Add((FaultPropagationRecord)record);
     }
 
     private sealed class Composite : Activity
