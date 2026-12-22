@@ -25,8 +25,6 @@ public sealed class Audit : IWorkflowEventExtension
     public void OnRunCompleted(RunCompletedEvent e) => Outcome = e.Outcome;
     public void OnActivityFaulted(ActivityFaultEvent e) => FaultTypes.Add(e.Exception.TypeName);
     public bool AppliesTo(Activity activity) => false;
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
-    public void OnAfterExecute(ExtensionExecutionContext context) { }
 }
 ```
 
@@ -43,8 +41,8 @@ is `AdditionalEvents="Lifecycle, Faults"`. Existing activity-only extensions nee
 | Bookmark resumptions | `Bookmarks` | `OnBookmarkResumed` with the name and owner, excluding the payload |
 | Cancellation requests | `Cancellation` | `OnCancelRequested` with the target and optional parent |
 
-These are workflow-wide callbacks. `AppliesTo` only filters the original before and after
-activity callbacks. The same [failure threshold](../README.md#what-happens-if-initialization-or-an-extension-fails)
+These are workflow-wide callbacks. `AppliesTo` only filters `OnActivityStarted` and
+`OnActivityClosed`. An observer can omit both activity callbacks. The same [failure threshold](../README.md#what-happens-if-initialization-or-an-extension-fails)
 protects other listeners when a callback throws. Keep callbacks short. Each workflow event
 provides a [run snapshot](run-context.md), the original UTC `EventTime` and `RecordNumber`.
 
@@ -65,6 +63,49 @@ termination but skips propagation details unless someone requests faults.
 is `All` with or without capture. No query requests variables or argument values. After binding,
 the dispatcher can read live arguments under the [capture policy](telemetry-capture.md).
 
+## Timing and order
+
+Use the [activity context](../src/Super.Extensions/ExtensionExecutionContext.cs) to read
+`EventTime` (UTC), `RecordNumber` and `Duration` (nullable `TimeSpan`). A completion observer
+can inspect the milliseconds directly.
+
+```csharp
+public void OnActivityClosed(ExtensionExecutionContext context)
+{
+    if (context.Duration is not { } elapsed) return;
+    Console.WriteLine($"{context.EventTime:O} #{context.RecordNumber} {elapsed.TotalMilliseconds:F1} ms");
+}
+```
+
+CoreWF [timestamps records when it creates them](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Tracking/TrackingRecord.cs#L22-L36)
+and [numbers them as it queues them](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Tracking/TrackingProvider.cs#L55-L68).
+The Executing record triggers `OnActivityStarted` when delivered. Even a synchronous activity
+can finish its work before this callback. `OnActivityClosed` receives Closed, Faulted and Canceled
+records. The dispatcher subtracts the matching activity instance's start time from its terminal
+time. This includes time spent waiting. Callback delays and replay do not change the calculation.
+
+- A start record has no duration. A missing start, an earlier execution before unload, or a
+  backwards clock change also gives null. Equal timestamps yield zero.
+- Each dispatcher keeps up to 4,096 active start times. At capacity, it warns once and keeps
+  existing entries. New activities still receive callbacks. Terminal records free their slots.
+  The map is cleared on root completion and disposal.
+- Within a workflow instance, callbacks follow [record number](https://learn.microsoft.com/en-us/dotnet/api/system.activities.tracking.trackingrecord.recordnumber)
+  order, including [early replay](workflow-attachment.md#initial-execution). Filtering can
+  leave gaps. Several callbacks can share a number when one record settles a fault and
+  closes an activity. Compare record numbers for delivery order even if wall clocks tie.
+
+### Migrating callbacks
+
+Replace `OnBeforeExecute` with `OnActivityStarted` and `OnAfterExecute` with
+`OnActivityClosed`. The two obsolete methods will remain available through at least the
+next minor release. A legacy implementation still receives both events. When both pairs
+are present, Super calls only the new pair. Old callers can also invoke new implementations.
+C# reports [CS0618](https://learn.microsoft.com/dotnet/csharp/language-reference/compiler-messages/cs0618)
+when calling an obsolete interface method. Implementing its signature alone can compile silently.
+
+See the [raw record comparisons](../tests/Super.Extensions.Tests/ActivityTimingTests.cs)
+and [10,000-iteration loop and capacity tests](../tests/Super.Extensions.Tests/StartTimeCapacityTests.cs).
+
 ## States and hierarchy
 
 Use `context.ActivityState` for `Executing`, `Closed`, `Canceled` and `Faulted`. For an
@@ -84,8 +125,9 @@ An in-memory bookmark resumption can occur without a workflow reload.
 CoreWF [reports each propagation step](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Runtime/ActivityExecutor.cs#L1426-L1448).
 A candidate handler can decline an exception or rethrow it. Super follows the original source
 instance until a handler closes, an unhandled record arrives or the workflow ends.
-The callback carries the first propagation time and number, so it can arrive after newer
-activity records. `Handled` describes the observed handling decision. At completion a pending
+The callback retains the first propagation's `EventTime` and `FirstPropagationRecordNumber`.
+Its `DecisionTime` and `RecordNumber` identify the record that confirmed the outcome, so
+activity callbacks inside a catch block can be delivered immediately. `Handled` describes the observed handling decision. At completion a pending
 fault with a remaining handler and no unhandled record is treated as handled.
 The original exception instance never enters a callback. `Exception` is a filtered snapshot
 with type name and optional message. `UiPath.Core.BusinessRuleException` and its subclasses

@@ -239,7 +239,7 @@ public sealed class IdempotentAttachTests : IDisposable
     public void TwoSuperInitialize_WithAnAlwaysThrowingExtension_DisableItOnce()
     {
         // Found while reviewing FND-03: two dispatchers meant two circuit breakers, twice the warnings.
-        var bad = new ThrowingExtension("AlwaysThrows", FailAt.OnBeforeExecute);
+        var bad = new ThrowingExtension("AlwaysThrows", FailAt.OnActivityStarted);
         SuperExtensions.Register(bad);
         var root = new Sequence { Activities = { new SuperInitialize(), new SuperInitialize() } };
         for (int n = 0; n < ExtensionFailureTracker.DefaultThreshold + 5; n++)
@@ -501,7 +501,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         // The earlier attach ran with defaults. Super Initialize applies the Robot's settings.
         Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
-        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityStarted);
         SuperExtensions.Register(bad);
         var root = new Sequence { Activities = { new AttachOnce(), new SuperInitialize() } };
         for (int n = 0; n < 6; n++)
@@ -521,7 +521,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         var hostSettings = new DictionarySettingsReader(new() { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
         Host.Settings = null;
-        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityStarted);
         var root = new Sequence { Activities = { new CheckHostThreshold(), new SuperInitialize() } };
         for (int n = 0; n < 12; n++)
         {
@@ -546,7 +546,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         // The dispatcher starts at the host default. The Robot asks for a threshold of two.
         Host.Settings = new DictionarySettingsReader(new Dictionary<string, object> { [SuperExtensionsSettingKeys.FailureThreshold] = 2 });
-        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityStarted);
         SuperExtensions.Register(bad);
         var root = new Sequence { Activities = { new SuperInitialize() } };
         for (int n = 0; n < 6; n++)
@@ -732,9 +732,9 @@ public class CountingExtension : IActivityExtension
 
     public bool AppliesTo(Activity activity) => activity.DisplayName == Target;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
+    public void OnActivityStarted(ExtensionExecutionContext context) { }
 
-    public void OnAfterExecute(ExtensionExecutionContext context) => Interlocked.Increment(ref _closedEvents);
+    public void OnActivityClosed(ExtensionExecutionContext context) => Interlocked.Increment(ref _closedEvents);
 }
 
 /// <summary>Disposable extension named "Colliding" that applies to nothing.</summary>
@@ -758,9 +758,9 @@ public class CollidingDisposableExtension : IActivityExtension, IDisposable
 
     public bool AppliesTo(Activity activity) => false;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
+    public void OnActivityStarted(ExtensionExecutionContext context) { }
 
-    public void OnAfterExecute(ExtensionExecutionContext context) { }
+    public void OnActivityClosed(ExtensionExecutionContext context) { }
 
     public void Dispose()
     {
@@ -789,10 +789,10 @@ public sealed class ConcurrentRecordingExtension : IActivityExtension
 
     public bool AppliesTo(Activity activity) => activity is Beacon;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context)
+    public void OnActivityStarted(ExtensionExecutionContext context)
         => Events.Enqueue((context.WorkflowInstanceId, context.Activity.Name, context.State));
 
-    public void OnAfterExecute(ExtensionExecutionContext context)
+    public void OnActivityClosed(ExtensionExecutionContext context)
         => Events.Enqueue((context.WorkflowInstanceId, context.Activity.Name, context.State));
 }
 
@@ -819,9 +819,9 @@ public sealed class ArgumentHungryExtension : IActivityExtension
 
     public bool AppliesTo(Activity activity) => false;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
+    public void OnActivityStarted(ExtensionExecutionContext context) { }
 
-    public void OnAfterExecute(ExtensionExecutionContext context) { }
+    public void OnActivityClosed(ExtensionExecutionContext context) { }
 }
 
 /// <summary>Loads a package that declares an extension between two calls to Super Initialize.</summary>

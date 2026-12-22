@@ -20,7 +20,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         switch (record)
         {
             case ActivityStateRecord state:
-                Dispatch(state);
+                Dispatch(state, time);
                 break;
             case ActivityScheduledRecord scheduled when Has(WorkflowEvents.Hierarchy):
                 Scheduled(scheduled, time);
@@ -88,7 +88,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             _completed = true;
             try
             {
-                FinishFaults();
+                FinishFaults(record.RecordNumber, time);
                 if (Has(WorkflowEvents.Lifecycle))
                 {
                     var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome.Value);

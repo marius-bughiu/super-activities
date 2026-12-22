@@ -74,7 +74,9 @@ For [optional workflow events](docs/workflow-events.md), implement `IWorkflowEve
 Declare only the categories you consume. Include the **Additional events** selections in
 your package instructions for Studio users. Keep exception messages out of logs.
 
-Keep state per run and callbacks short. Tracking records can arrive
+Keep state per run and callbacks short. Implement `OnActivityStarted` and `OnActivityClosed`.
+Use [runtime timestamps](docs/workflow-events.md#timing-and-order) when measuring elapsed time.
+Tracking records can arrive
 [after the activity body runs](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
 Read [job identity](docs/run-context.md) from `context.Run`. For background diagnostics,
 call `SuperExtensions.CaptureLogger()` in the extension constructor

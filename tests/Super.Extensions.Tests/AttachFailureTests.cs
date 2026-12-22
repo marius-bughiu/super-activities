@@ -436,13 +436,13 @@ public sealed class AttachFailureTests : IDisposable
     {
         Host.Settings = null;
         var attach = new AttachInScope(Settings(SuperExtensionsSettingKeys.FailureThreshold, 2));
-        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
+        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnActivityStarted));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
         Run(new Sequence { Activities = { attach, greeting(), greeting(), greeting() } });
 
         Assert.Equal(3, Log.Count(m => m.Contains("extension 'Breaks' threw")));
-        Assert.DoesNotContain(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute") && m.Contains("is disabled"));
+        Assert.DoesNotContain(Log, m => m.Contains("'Breaks' failed in OnActivityStarted") && m.Contains("is disabled"));
     }
 
     [Fact]
@@ -450,12 +450,12 @@ public sealed class AttachFailureTests : IDisposable
     {
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailureThreshold, 2);
         var attach = new AttachInScope(Settings(SuperExtensionsSettingKeys.FailureThreshold, 100));
-        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnBeforeExecute));
+        SuperExtensions.Register(new ThrowingExtension("Breaks", FailAt.OnActivityStarted));
         var greeting = () => new WriteMessage { Message = new InArgument<string>("hi") };
 
         Run(new Sequence { Activities = { attach, greeting(), greeting(), greeting() } });
 
-        Assert.Contains(Log, m => m.Contains("'Breaks' failed in OnBeforeExecute 2 times in a row and is disabled"));
+        Assert.Contains(Log, m => m.Contains("'Breaks' failed in OnActivityStarted 2 times in a row and is disabled"));
     }
 
     [Fact]

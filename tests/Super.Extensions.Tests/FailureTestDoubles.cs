@@ -12,9 +12,9 @@ public enum FailAt
 {
     None = 0,
     AppliesTo = 1,
-    OnBeforeExecute = 2,
-    OnAfterExecute = 4,
-    Callbacks = OnBeforeExecute | OnAfterExecute,
+    OnActivityStarted = 2,
+    OnActivityClosed = 4,
+    Callbacks = OnActivityStarted | OnActivityClosed,
 }
 
 /// <summary>
@@ -72,9 +72,9 @@ public sealed class ThrowingExtension : IActivityExtension
         return _appliesTo(activity);
     }
 
-    public void OnBeforeExecute(ExtensionExecutionContext context) => MaybeFail(FailAt.OnBeforeExecute);
+    public void OnActivityStarted(ExtensionExecutionContext context) => MaybeFail(FailAt.OnActivityStarted);
 
-    public void OnAfterExecute(ExtensionExecutionContext context) => MaybeFail(FailAt.OnAfterExecute);
+    public void OnActivityClosed(ExtensionExecutionContext context) => MaybeFail(FailAt.OnActivityClosed);
 
     private void MaybeFail(FailAt stage)
     {
@@ -116,9 +116,9 @@ public sealed class ThrowingConstructorExtension : IActivityExtension
 
     public bool AppliesTo(Activity activity) => true;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context) { }
+    public void OnActivityStarted(ExtensionExecutionContext context) { }
 
-    public void OnAfterExecute(ExtensionExecutionContext context) { }
+    public void OnActivityClosed(ExtensionExecutionContext context) { }
 }
 
 /// <summary>Project settings reader backed by a dictionary.</summary>

@@ -46,7 +46,10 @@ public interface IWorkflowEventExtension : IActivityExtension
     void OnCancelRequested(CancelRequestedEvent context) { }
 }
 
-/// <summary>UTC creation time and sequence number from the workflow runtime.</summary>
+/// <summary>
+/// UTC event time and the sequence number of the runtime record that triggered delivery.
+/// Several callbacks can share a record number when one record resolves multiple events.
+/// </summary>
 public record WorkflowEvent(RunContext Run, DateTime EventTime, long RecordNumber);
 
 public sealed record RunCompletedEvent(RunContext Run, DateTime EventTime, long RecordNumber,
@@ -59,10 +62,21 @@ public sealed record ActivityScheduledEvent(RunContext Run, DateTime EventTime, 
 /// <summary>A snapshot that excludes the original exception, stack, inner exceptions and Data.</summary>
 public sealed record ExceptionInfo(string TypeName, string? Message);
 
-/// <summary>The original source and the observed handling decision. Treat even filtered messages as sensitive.</summary>
+/// <summary>
+/// The original source and the observed handling decision. EventTime is the first observation
+/// of the fault. RecordNumber identifies the record that established the handling decision.
+/// Treat even filtered messages as sensitive.
+/// </summary>
 public sealed record ActivityFaultEvent(RunContext Run, DateTime EventTime, long RecordNumber,
     ActivityInfo FaultSource, bool Handled, FaultKind Kind, ExceptionInfo Exception)
-    : WorkflowEvent(Run, EventTime, RecordNumber);
+    : WorkflowEvent(Run, EventTime, RecordNumber)
+{
+    /// <summary>First propagation number, or the unhandled record number if no propagation was observed.</summary>
+    public long FirstPropagationRecordNumber { get; init; } = RecordNumber;
+
+    /// <summary>UTC timestamp of the record that confirmed the handling decision.</summary>
+    public DateTime DecisionTime { get; init; } = EventTime;
+}
 
 /// <summary>Bookmark identity only. Payloads are never exposed.</summary>
 public sealed record BookmarkResumedEvent(RunContext Run, DateTime EventTime, long RecordNumber,
