@@ -59,7 +59,9 @@ fresh Windows and Linux checkouts.
    [designer view model](tests/Super.TestFixtures/ViewModels/WriteMessageViewModel.cs). Register the
    activity and view model in the package's [ActivitiesMetadata.json](tests/Super.TestFixtures/Resources/ActivitiesMetadata.json),
    including the display name, category and icon.
-3. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
+3. Add a [package reference page](docs/package-docs.md) with placement, analyzer rules
+   and a minimal XAML example. Pack and check the archive.
+4. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
    For a new package, follow the [package checklist](AGENTS.md#add-a-package) and
    [naming and Marketplace requirements](docs/package-identity.md).
 

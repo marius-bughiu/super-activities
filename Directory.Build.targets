@@ -29,4 +29,32 @@ Telemetry cleanup https://github.com/marius-bughiu/super-activities/blob/main/do
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Build the generator with the SDK, keeping it outside the Robot runtime and package dependencies. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <PackageDocsProjectDir>$(MSBuildThisFileDirectory)tools/PackageDocs</PackageDocsProjectDir>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);GeneratePackageDocs</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <ProjectReference Include="$(PackageDocsProjectDir)/PackageDocs.csproj" ReferenceOutputAssembly="false"
+                      Private="false" PrivateAssets="all" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <Target Name="GeneratePackageDocs">
+    <!-- Resolve the tool's actual output for custom configurations and artifact paths. -->
+    <MSBuild Projects="$(PackageDocsProjectDir)/PackageDocs.csproj" Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_DocsTool" />
+    </MSBuild>
+    <PropertyGroup>
+      <_DocsDir>$(IntermediateOutputPath)package-docs</_DocsDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_DocsDir)" />
+    <Exec Command="dotnet &quot;@(_DocsTool)&quot; &quot;$(TargetPath)&quot; &quot;$(PackageId)&quot; Documentation &quot;$(_DocsDir)&quot;" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(_DocsDir)/**/*.md">
+        <PackagePath>content/docs/%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
+      </TfmSpecificPackageFile>
+    </ItemGroup>
+  </Target>
+
 </Project>
