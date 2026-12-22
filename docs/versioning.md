@@ -1,0 +1,114 @@
+# Package versions and compatibility
+
+Each package follows [Semantic Versioning 2.0](https://semver.org/) independently.
+MinVer reads `<PackageId>-v<major>.<minor>.<patch>` tags. For example, a release candidate
+can use `M.Super.Extensions-v2.0.0-rc.1`. A local feed build is for testing only.
+
+## What changes a version
+
+| Change | Release |
+| --- | --- |
+| A compatible fix or documentation correction | Patch |
+| A backward-compatible activity, optional property or API | Minor |
+| A removed or renamed public API, incompatible XAML, changed required input or incompatible behavior | Major |
+
+Preserve fully qualified activity names, argument names, types, settings keys and defaults
+across compatible releases. Review persisted workflows, analyzer defaults, argument capture
+and event contracts explicitly. Binary checks cannot establish compatibility for these.
+[Telemetry schema versions](telemetry/1.0.0.md#stability-and-changelog) evolve separately.
+
+Mark a deprecated public API with `Obsolete` and name the replacement. Keep it usable for at
+least one stable minor release with migration instructions before removal in a later major.
+An urgent safety fix can shorten this window. Explain the reason, affected versions and
+safe migration in the release notes. For a deprecated NuGet package, keep it listed,
+identify the replacement and verify the deprecation on the Gallery and during restore.
+Follow [SECURITY.md](../SECURITY.md) for private reports and supported releases.
+
+## Transition from 1.0.1
+
+The current development line introduces this policy while preparing existing breaking
+changes for 2.0. The compatibility exceptions below predate the deprecation window.
+Each library has an explicit 2.0 release floor. Release Extensions before App Insights
+and test the pair together. The standalone package still needs a first activity.
+
+| Package | Intentional differences from the published baseline | Migration |
+| --- | --- | --- |
+| [Extensions](../src/Super.Extensions/CHANGELOG.md) | Global registration and clearing methods, host and settings setters | Supply a registry per workflow and read the scoped run context. |
+| [App Insights](../src/Super.AppInsights.Activities/CHANGELOG.md) | Two registration methods and the classic SDK constructor | Create the extension for the run and use the new sink interface for custom delivery. |
+| [Activities](../src/Super.Activities/CHANGELOG.md) | Write Message and its view model | Replace uses with Write Line or Log Message before upgrading. |
+
+## Reviewing the API
+
+1. Keep XML documentation on public members. Missing documentation (CS1591) and unrecorded
+   additions or removals (RS0016 and RS0017) fail compilation. Give each activity an original
+   SVG, an accurate description and help for each designer property.
+2. Keep the last published signatures in `PublicAPI.Shipped.txt`. Review new signatures in
+   `PublicAPI.Unshipped.txt` with nullable annotations enabled. The
+   [Roslyn analyzer](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md)
+   provides code fixes. For an approved removal, prefix the old signature in the unshipped
+   file with `*REMOVED*`. Describe the replacement in that project's changelog.
+3. [Package validation](https://learn.microsoft.com/en-us/dotnet/fundamentals/apicompat/package-validation/baseline-version-validator)
+   independently compares the built assembly with the actual prior stable package.
+   For an intentional major break, review each failing member. Use a narrowly targeted
+   `CompatibilitySuppressions.<baseline>.xml` with `IsBaselineSuppression` set to true.
+   The 1.0.1 exceptions apply only to that version. Keep unrelated failures visible.
+4. After a stable release, reconcile the signatures shipped by that tag with the current
+   branch, removing retired entries and keeping later work unshipped. Update the project's
+   `PackageValidationBaselineVersion` for local builds. For a first release omit that
+   property until the package is listed. Refresh the migration notes for the next release.
+
+## Building the release notes
+
+Edit `src/<Assembly>/CHANGELOG.md` for user-facing changes and migration steps. Include any
+shared changes relevant to that package. CI and release jobs fetch full history and run
+[package_history.py](../tools/release-checks/package_history.py) **before restore**. For each
+project it finds the highest reachable stable version for its tag prefix, excluding tags
+on the commit being built. Several packages can share that commit before any of them
+are available on NuGet. It appends non-merge commit subjects touching that project's directory since
+that version. No other package's commit list is included. A missing baseline for an existing
+package fails the job.
+
+With `SuperPackageHistory=true`, restore uses those versions for SDK package downloads.
+Pack embeds the generated changelog and sets the same text in the manifest. The release
+job reads the verified text from the archive and passes it to GitHub via `--notes-file`.
+Local builds use the recorded project version and the curated notes by default.
+
+To reproduce CI from a full clone in Bash, run the following in a fresh shell. Select a
+fresh output directory for each build.
+
+```sh
+export SuperPackageHistory=true CI=true
+python3 -B tools/release-checks/package_history.py
+dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+dotnet test -c Release --no-restore
+python3 -B -m unittest discover tools/release-checks
+dotnet pack -c Release --no-restore -o artifacts/review
+python3 -B tools/release-checks/package_history.py --check artifacts/review
+python3 -B tools/release-checks/check-docs.py artifacts/review
+python3 -B tools/release-checks/check-readmes.py artifacts/review
+python3 -B tools/release-checks/notices.py --packages artifacts/review
+for file in artifacts/review/*.nupkg; do
+  dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-symbols "$file" "$(git rev-parse HEAD)"
+done
+```
+
+The [notice generator](../tools/release-checks/notices.py) uses the standard restore's
+runtime dependency graph. Regenerate with `--write` after dependency changes and review
+the result. The inventory includes transitive dependencies and excludes private build tools,
+host references and sibling packages. Review published license terms before redistribution.
+
+## Symbols and publication
+
+Open the package with its sibling `.snupkg` in NuGet Package Explorer. Check that the portable
+PDB matches the DLL and Source Link resolves to the release commit. The build checks these
+identities, the PDB checksum and the repository URL. It verifies each document checksum
+against the Git blob at the release commit or the decoded embedded source. See
+[Source Link](https://learn.microsoft.com/en-us/dotnet/standard/library-guidance/sourcelink)
+and [NuGet symbol packages](https://learn.microsoft.com/en-us/nuget/create-packages/symbol-packages-snupkg).
+
+Run the [release dry run](../CLAUDE.md#workflows) to inspect the two packages and release
+notes. A real release uses NuGet v3 to send adjacent symbol files with the primary package.
+On the first publication verify trusted publishing accepted both uploads, confirm symbol
+indexing, step into the exact tagged source, check the package's own README image and links
+on nuget.org, and compare the GitHub release text with the packaged changelog. A successful
+dry run cannot establish those external outcomes.

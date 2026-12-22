@@ -28,6 +28,7 @@ jobs:
     env:
       TFM: ${{ matrix.tfm }}
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+      SuperPackageHistory: 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +47,9 @@ jobs:
           cache-dependency-path: |
             **/packages.lock.json
             nuget.config
+
+      - name: Select stable package baselines before restore
+        run: python -B tools/release-checks/package_history.py
 
       - name: Restore locked dependencies
         run: dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
@@ -80,7 +84,7 @@ jobs:
           done
           python -B -m unittest discover tools/coverage
           python -B tools/release-checks/test-package-ids.py
-          python -B tools/release-checks/test_docs.py
+          python -B -m unittest discover tools/release-checks
 
       # MinVer usually produces a prerelease on PRs. Force a stable version to exercise NU5104.
       - name: Check stable package dependencies
@@ -98,9 +102,17 @@ jobs:
             --artifacts-path artifacts/isolated -c DocsCheck -p:RestoreLockedMode=true -p:MinVerVersionOverride=1.0.0
           python -B tools/release-checks/check-docs.py artifacts/isolated/package/docscheck
 
-      - name: Check packaged README logos and telemetry support links
-        if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'
-        run: python tools/release-checks/check-readmes.py artifacts
+      - name: Verify package metadata, release notes, README, notices and symbols
+        if: matrix.tfm == 'net10.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B tools/release-checks/package_history.py --check artifacts
+          python -B tools/release-checks/check-readmes.py artifacts
+          python -B tools/release-checks/notices.py --packages artifacts
+          for package in artifacts/*.nupkg; do
+            dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-symbols "$package" "$GITHUB_SHA"
+          done
 
       - name: Check standalone assembly and dependencies
         if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'

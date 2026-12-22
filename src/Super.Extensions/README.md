@@ -1,0 +1,87 @@
+![Super Activities logo](https://raw.githubusercontent.com/marius-bughiu/super-activities/main/assets/super-activities.png)
+
+# M.Super.Extensions
+
+**Super Initialize** connects a UiPath workflow to the tracking extensions installed
+in its project. Extensions can observe activity completions, elapsed time when a
+matching start was recorded, and selected workflow events. For Azure telemetry,
+install [M.Super.AppInsights.Activities](https://www.nuget.org/packages/M.Super.AppInsights.Activities)
+directly. It brings this package with it.
+
+## Set up a workflow
+
+1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
+   for the designer dependency. Install each trusted extension package as a direct
+   dependency and confirm it appears in the project's `project.json`.
+2. Place **Super Initialize** first in every XAML entry point, including test cases.
+   In a Flowchart, use the start step. In a State Machine, use the first activity
+   in the initial state's Entry. **SUPER-001** reports missing, late or disabled
+   initialization as an error by default. **SUPER-007** flags coded entry points
+   for manual review.
+3. Check the Robot log for `extension inventory`. If it lists `none`, check the
+   direct dependencies and **Project Settings → Super Extensions → Allowed extension
+   types**. A blank list permits all valid declarations. To restrict it, enter
+   full type names with exact casing. Extension code runs inside the Robot.
+
+For activity defaults and XAML examples, open `content/docs/overview.md` in the
+package. Studio versions that mirror package docs also expose it at
+`.local/docs/packages/M.Super.Extensions/overview.md`.
+
+## Write an extension
+
+This C# example prints `Closed` when the root finishes. For a self-hosted
+console project, reference this package and the host libraries. The example
+uses `UiPath.Workflow` 6.0.0-20240401-07 and `UiPath.Activities.Api` 24.10.1
+from the UiPath Official feed. The host supplies the extension explicitly.
+
+```csharp
+using System;
+using System.Activities;
+using System.Activities.Statements;
+using Super.Extensions;
+
+var root = new Sequence();
+new WorkflowInvoker(root).UseSuperExtensions(root, new[] { new PrintOutcome() }).Invoke();
+
+public sealed class PrintOutcome : IActivityExtension
+{
+    public string Name => "PrintOutcome";
+    public bool AppliesTo(Activity activity) => activity is Sequence;
+
+    public void OnActivityClosed(ExtensionExecutionContext context)
+    {
+        if (context.IsRoot && context.Settings.ShouldEmit(context.State))
+            Console.WriteLine(context.State);
+    }
+}
+```
+
+For Robot discovery, put the public class in a library and declare it in the
+same assembly with `[assembly: SuperExtension(typeof(PrintOutcome))]` after
+`using Super.Extensions;`. See [discovery and naming](https://github.com/marius-bughiu/super-activities/blob/main/README.md#how-super-finds-extensions).
+For [workflow events](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md),
+implement `IWorkflowEventExtension` and select the categories under **Additional
+events** on Super Initialize. Use `context.Run` for job identity and
+`TelemetryConventions` for [versioned attribute names](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md).
+
+## Upgrading from 1.0.1
+
+Upgrade this package and App Insights together. Replace copied extension DLLs
+with declared project dependencies. In custom hosts, replace global `Register`
+and `Clear` with `UseSuperExtensions` per host. The host owns the supplied
+instances. Migrate attached settings to [activity rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md).
+
+## Limits and data handling
+
+Tracking records can arrive after the activity runs. A callback cannot prevent
+execution. An attachment failure normally logs a warning and lets the workflow
+continue. Review [attachment behavior](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md)
+and the [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
+before deployment. Windows-Legacy is unsupported. Studio Desktop and live Robot
+checks remain pending.
+
+If one extension enables argument capture, every applicable extension can see
+the filtered live values. Review the [capture rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md)
+before enabling capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+if sensitive data may have been sent.

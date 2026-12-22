@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.0.1 to 2.0 only. See CHANGELOG.md for the required migration. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Super.Activities.ViewModels.WriteMessageViewModel</Target>
+    <Left>lib/net6.0/Super.Activities.dll</Left>
+    <Right>lib/net6.0/Super.Activities.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Super.Activities.WriteMessage</Target>
+    <Left>lib/net6.0/Super.Activities.dll</Left>
+    <Right>lib/net6.0/Super.Activities.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

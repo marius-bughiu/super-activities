@@ -1,0 +1,342 @@
+#nullable enable
+*REMOVED*static Super.Extensions.SuperExtensions.Clear() -> void
+*REMOVED*static Super.Extensions.SuperExtensions.Register(Super.Extensions.IActivityExtension! extension) -> void
+*REMOVED*static Super.Extensions.SuperRuntime.Host.set -> void
+*REMOVED*static Super.Extensions.SuperRuntime.ProjectSettings.set -> void
+Super.Extensions.ActivityFaultEvent
+Super.Extensions.ActivityFaultEvent.ActivityFaultEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber, System.Activities.Tracking.ActivityInfo! FaultSource, bool Handled, Super.Extensions.FaultKind Kind, Super.Extensions.ExceptionInfo! Exception) -> void
+Super.Extensions.ActivityFaultEvent.DecisionTime.get -> System.DateTime
+Super.Extensions.ActivityFaultEvent.DecisionTime.init -> void
+Super.Extensions.ActivityFaultEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber, out System.Activities.Tracking.ActivityInfo! FaultSource, out bool Handled, out Super.Extensions.FaultKind Kind, out Super.Extensions.ExceptionInfo! Exception) -> void
+Super.Extensions.ActivityFaultEvent.Equals(Super.Extensions.ActivityFaultEvent? other) -> bool
+Super.Extensions.ActivityFaultEvent.Exception.get -> Super.Extensions.ExceptionInfo!
+Super.Extensions.ActivityFaultEvent.Exception.init -> void
+Super.Extensions.ActivityFaultEvent.FaultSource.get -> System.Activities.Tracking.ActivityInfo!
+Super.Extensions.ActivityFaultEvent.FaultSource.init -> void
+Super.Extensions.ActivityFaultEvent.FirstPropagationRecordNumber.get -> long
+Super.Extensions.ActivityFaultEvent.FirstPropagationRecordNumber.init -> void
+Super.Extensions.ActivityFaultEvent.Handled.get -> bool
+Super.Extensions.ActivityFaultEvent.Handled.init -> void
+Super.Extensions.ActivityFaultEvent.Kind.get -> Super.Extensions.FaultKind
+Super.Extensions.ActivityFaultEvent.Kind.init -> void
+Super.Extensions.ActivityScheduledEvent
+Super.Extensions.ActivityScheduledEvent.Activity.get -> System.Activities.Tracking.ActivityInfo!
+Super.Extensions.ActivityScheduledEvent.Activity.init -> void
+Super.Extensions.ActivityScheduledEvent.ActivityScheduledEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber, System.Activities.Tracking.ActivityInfo! Activity, string? ParentInstanceId, int? Depth) -> void
+Super.Extensions.ActivityScheduledEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber, out System.Activities.Tracking.ActivityInfo! Activity, out string? ParentInstanceId, out int? Depth) -> void
+Super.Extensions.ActivityScheduledEvent.Depth.get -> int?
+Super.Extensions.ActivityScheduledEvent.Depth.init -> void
+Super.Extensions.ActivityScheduledEvent.Equals(Super.Extensions.ActivityScheduledEvent? other) -> bool
+Super.Extensions.ActivityScheduledEvent.ParentInstanceId.get -> string?
+Super.Extensions.ActivityScheduledEvent.ParentInstanceId.init -> void
+Super.Extensions.ActivitySettings
+Super.Extensions.ActivitySettings.Level.get -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivitySettings.Milestone.get -> string?
+Super.Extensions.ActivitySettings.ScreenshotRequested.get -> bool
+Super.Extensions.ActivitySettings.ShouldEmit(string! state) -> bool
+Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Canceled = 4 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Closed = 2 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Executing = 1 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Faulted = 3 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityState.Unknown = 0 -> Super.Extensions.ActivityState
+Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.Errors = 3 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.Inherit = 0 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.Off = 1 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.Span = 4 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.SpanWithArguments = 5 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.ActivityTelemetryLevel.Summary = 2 -> Super.Extensions.ActivityTelemetryLevel
+Super.Extensions.BookmarkResumedEvent
+Super.Extensions.BookmarkResumedEvent.BookmarkName.get -> string?
+Super.Extensions.BookmarkResumedEvent.BookmarkName.init -> void
+Super.Extensions.BookmarkResumedEvent.BookmarkResumedEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber, string? BookmarkName, System.Activities.Tracking.ActivityInfo! Owner) -> void
+Super.Extensions.BookmarkResumedEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber, out string? BookmarkName, out System.Activities.Tracking.ActivityInfo! Owner) -> void
+Super.Extensions.BookmarkResumedEvent.Equals(Super.Extensions.BookmarkResumedEvent? other) -> bool
+Super.Extensions.BookmarkResumedEvent.Owner.get -> System.Activities.Tracking.ActivityInfo!
+Super.Extensions.BookmarkResumedEvent.Owner.init -> void
+Super.Extensions.CancelRequestedEvent
+Super.Extensions.CancelRequestedEvent.Activity.get -> System.Activities.Tracking.ActivityInfo!
+Super.Extensions.CancelRequestedEvent.Activity.init -> void
+Super.Extensions.CancelRequestedEvent.CancelRequestedEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber, System.Activities.Tracking.ActivityInfo! Activity, System.Activities.Tracking.ActivityInfo? Parent) -> void
+Super.Extensions.CancelRequestedEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber, out System.Activities.Tracking.ActivityInfo! Activity, out System.Activities.Tracking.ActivityInfo? Parent) -> void
+Super.Extensions.CancelRequestedEvent.Equals(Super.Extensions.CancelRequestedEvent? other) -> bool
+Super.Extensions.CancelRequestedEvent.Parent.get -> System.Activities.Tracking.ActivityInfo?
+Super.Extensions.CancelRequestedEvent.Parent.init -> void
+Super.Extensions.ExceptionInfo
+Super.Extensions.ExceptionInfo.<Clone>$() -> Super.Extensions.ExceptionInfo!
+Super.Extensions.ExceptionInfo.Deconstruct(out string! TypeName, out string? Message) -> void
+Super.Extensions.ExceptionInfo.Equals(Super.Extensions.ExceptionInfo? other) -> bool
+Super.Extensions.ExceptionInfo.ExceptionInfo(string! TypeName, string? Message) -> void
+Super.Extensions.ExceptionInfo.Message.get -> string?
+Super.Extensions.ExceptionInfo.Message.init -> void
+Super.Extensions.ExceptionInfo.TypeName.get -> string!
+Super.Extensions.ExceptionInfo.TypeName.init -> void
+Super.Extensions.ExtensionExecutionContext.ActivityState.get -> Super.Extensions.ActivityState
+Super.Extensions.ExtensionExecutionContext.Depth.get -> int?
+Super.Extensions.ExtensionExecutionContext.Duration.get -> System.TimeSpan?
+Super.Extensions.ExtensionExecutionContext.EventTime.get -> System.DateTime
+Super.Extensions.ExtensionExecutionContext.IsRoot.get -> bool
+Super.Extensions.ExtensionExecutionContext.ParentInstanceId.get -> string?
+Super.Extensions.ExtensionExecutionContext.RecordNumber.get -> long
+Super.Extensions.ExtensionExecutionContext.Redaction.get -> Super.Extensions.ValueRedaction!
+Super.Extensions.ExtensionExecutionContext.Run.get -> Super.Extensions.RunContext!
+Super.Extensions.ExtensionExecutionContext.Settings.get -> Super.Extensions.ActivitySettings!
+Super.Extensions.FaultKind
+Super.Extensions.FaultKind.Business = 1 -> Super.Extensions.FaultKind
+Super.Extensions.FaultKind.System = 0 -> Super.Extensions.FaultKind
+Super.Extensions.IActivityExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Extensions.IActivityExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Extensions.IWorkflowEventExtension
+Super.Extensions.IWorkflowEventExtension.OnActivityFaulted(Super.Extensions.ActivityFaultEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnActivityScheduled(Super.Extensions.ActivityScheduledEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnBookmarkResumed(Super.Extensions.BookmarkResumedEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnCancelRequested(Super.Extensions.CancelRequestedEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnPersisted(Super.Extensions.WorkflowEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnResumed(Super.Extensions.WorkflowEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnRunCompleted(Super.Extensions.RunCompletedEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnRunStarted(Super.Extensions.WorkflowEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.OnUnloaded(Super.Extensions.WorkflowEvent! context) -> void
+Super.Extensions.IWorkflowEventExtension.Subscriptions.get -> Super.Extensions.WorkflowEvents
+Super.Extensions.RunCompletedEvent
+Super.Extensions.RunCompletedEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber, out Super.Extensions.RunOutcome Outcome) -> void
+Super.Extensions.RunCompletedEvent.Equals(Super.Extensions.RunCompletedEvent? other) -> bool
+Super.Extensions.RunCompletedEvent.Outcome.get -> Super.Extensions.RunOutcome
+Super.Extensions.RunCompletedEvent.Outcome.init -> void
+Super.Extensions.RunCompletedEvent.RunCompletedEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber, Super.Extensions.RunOutcome Outcome) -> void
+Super.Extensions.RunContext
+Super.Extensions.RunContext.DotNetVersion.get -> string!
+Super.Extensions.RunContext.FolderName.get -> string?
+Super.Extensions.RunContext.InitiatedBy.get -> string?
+Super.Extensions.RunContext.IsChildExecutor.get -> bool?
+Super.Extensions.RunContext.JobId.get -> System.Guid?
+Super.Extensions.RunContext.MachineName.get -> string?
+Super.Extensions.RunContext.OrganizationId.get -> string?
+Super.Extensions.RunContext.ProcessKey.get -> string?
+Super.Extensions.RunContext.ProcessName.get -> string?
+Super.Extensions.RunContext.ProcessVersion.get -> string?
+Super.Extensions.RunContext.ProjectDirectory.get -> string?
+Super.Extensions.RunContext.ProjectId.get -> string?
+Super.Extensions.RunContext.ResumeSuspended.get -> bool?
+Super.Extensions.RunContext.RobotName.get -> string?
+Super.Extensions.RunContext.SuperVersion.get -> string?
+Super.Extensions.RunContext.TargetFramework.get -> string?
+Super.Extensions.RunContext.TenantName.get -> string?
+Super.Extensions.RunContext.TraceId.get -> string!
+Super.Extensions.RunContext.UserName.get -> string?
+Super.Extensions.RunContext.WorkflowFilePath.get -> string?
+Super.Extensions.RunContext.WorkflowInstanceId.get -> System.Guid
+Super.Extensions.RunContext.WorkflowVersion.get -> string?
+Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Aborted = 3 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Canceled = 2 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Closed = 0 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Faulted = 1 -> Super.Extensions.RunOutcome
+Super.Extensions.RunOutcome.Terminated = 4 -> Super.Extensions.RunOutcome
+Super.Extensions.SuperAttachException
+Super.Extensions.SuperAttachException.Member.get -> string?
+Super.Extensions.SuperAttachException.Step.get -> string!
+Super.Extensions.SuperAttachException.SuperAttachException(string! step, string? member, string! message, System.Exception? innerException = null) -> void
+Super.Extensions.SuperAttachPath
+Super.Extensions.SuperAttachPath.Host = 1 -> Super.Extensions.SuperAttachPath
+Super.Extensions.SuperAttachPath.Provider = 0 -> Super.Extensions.SuperAttachPath
+Super.Extensions.SuperAttachPath.Reflection = 2 -> Super.Extensions.SuperAttachPath
+Super.Extensions.SuperAttachState
+Super.Extensions.SuperAttachState.Attached = 0 -> Super.Extensions.SuperAttachState
+Super.Extensions.SuperAttachState.Failed = 1 -> Super.Extensions.SuperAttachState
+Super.Extensions.SuperAttachStatus
+Super.Extensions.SuperAttachStatus.<Clone>$() -> Super.Extensions.SuperAttachStatus!
+Super.Extensions.SuperAttachStatus.Deconstruct(out Super.Extensions.SuperAttachState State, out string? Step, out string? Member, out string? Reason) -> void
+Super.Extensions.SuperAttachStatus.Equals(Super.Extensions.SuperAttachStatus? other) -> bool
+Super.Extensions.SuperAttachStatus.Member.get -> string?
+Super.Extensions.SuperAttachStatus.Member.init -> void
+Super.Extensions.SuperAttachStatus.Path.get -> Super.Extensions.SuperAttachPath?
+Super.Extensions.SuperAttachStatus.Path.init -> void
+Super.Extensions.SuperAttachStatus.Reason.get -> string?
+Super.Extensions.SuperAttachStatus.Reason.init -> void
+Super.Extensions.SuperAttachStatus.State.get -> Super.Extensions.SuperAttachState
+Super.Extensions.SuperAttachStatus.State.init -> void
+Super.Extensions.SuperAttachStatus.Step.get -> string?
+Super.Extensions.SuperAttachStatus.Step.init -> void
+Super.Extensions.SuperAttachStatus.SuperAttachStatus(Super.Extensions.SuperAttachState State, string? Step = null, string? Member = null, string? Reason = null) -> void
+Super.Extensions.SuperExtensionAttribute
+Super.Extensions.SuperExtensionAttribute.ExtensionType.get -> System.Type!
+Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! extensionType) -> void
+Super.Extensions.SuperExtensionsDesignRegistration
+Super.Extensions.SuperExtensionsDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Extensions.SuperExtensionsDesignRegistration.SuperExtensionsDesignRegistration() -> void
+Super.Extensions.SuperExtensionsSettingKeys
+Super.Extensions.SuperInitialize.AdditionalEvents.get -> Super.Extensions.WorkflowEvents
+Super.Extensions.SuperInitialize.AdditionalEvents.set -> void
+Super.Extensions.SuperInitialize.FolderName.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.FolderName.set -> void
+Super.Extensions.SuperInitialize.OrganizationId.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.OrganizationId.set -> void
+Super.Extensions.SuperInitialize.RobotName.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.RobotName.set -> void
+Super.Extensions.SuperInitialize.TenantName.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.TenantName.set -> void
+Super.Extensions.TelemetryConventions
+Super.Extensions.TelemetrySchema
+Super.Extensions.ValueRedaction
+Super.Extensions.ValueRedaction.Format(object? value) -> string!
+Super.Extensions.ValueRedaction.IsSensitiveName(string? name) -> bool
+Super.Extensions.ValueRedaction.IsSensitiveType(System.Type! type) -> bool
+Super.Extensions.ValueRedaction.MaxLength.get -> int
+Super.Extensions.ValueRedaction.SensitiveNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Super.Extensions.ValueRedaction.Serialize(object? value) -> string!
+Super.Extensions.ValueRedaction.SerializeForRun(System.Activities.ActivityContext! context, object? value) -> string!
+Super.Extensions.ValueRedaction.ValueRedaction(System.Collections.Generic.IEnumerable<string!>? sensitiveNames = null, System.Collections.Generic.IEnumerable<string!>? sensitiveTypeNames = null, int maxLength = 1024) -> void
+Super.Extensions.ValueRedaction.WriteProperties(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, object?>>! values, System.Func<object?, string!>! write) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.AdditionalEvents.get -> System.Activities.DesignViewModels.DesignProperty<Super.Extensions.WorkflowEvents>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.AdditionalEvents.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.FolderName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.FolderName.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.OrganizationId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.OrganizationId.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.RobotName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.RobotName.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.TenantName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.TenantName.set -> void
+Super.Extensions.WorkflowEvent
+Super.Extensions.WorkflowEvent.Deconstruct(out Super.Extensions.RunContext! Run, out System.DateTime EventTime, out long RecordNumber) -> void
+Super.Extensions.WorkflowEvent.EventTime.get -> System.DateTime
+Super.Extensions.WorkflowEvent.EventTime.init -> void
+Super.Extensions.WorkflowEvent.RecordNumber.get -> long
+Super.Extensions.WorkflowEvent.RecordNumber.init -> void
+Super.Extensions.WorkflowEvent.Run.get -> Super.Extensions.RunContext!
+Super.Extensions.WorkflowEvent.Run.init -> void
+Super.Extensions.WorkflowEvent.WorkflowEvent(Super.Extensions.RunContext! Run, System.DateTime EventTime, long RecordNumber) -> void
+Super.Extensions.WorkflowEvent.WorkflowEvent(Super.Extensions.WorkflowEvent! original) -> void
+Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.All = Super.Extensions.WorkflowEvents.Lifecycle | Super.Extensions.WorkflowEvents.Faults | Super.Extensions.WorkflowEvents.Hierarchy | Super.Extensions.WorkflowEvents.Bookmarks | Super.Extensions.WorkflowEvents.Cancellation -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.Bookmarks = 8 -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.Cancellation = 16 -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.Faults = 2 -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.Hierarchy = 4 -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.Lifecycle = 1 -> Super.Extensions.WorkflowEvents
+Super.Extensions.WorkflowEvents.None = 0 -> Super.Extensions.WorkflowEvents
+const Super.Extensions.SuperExtensionsSettingKeys.ActivityRules = "Super.Extensions.ActivityRules" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.AllowedExtensionTypes = "Super.Extensions.AllowedExtensionTypes" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.CaptureOutputArguments = "Super.Extensions.CaptureOutputArguments" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.Category = "Super.Extensions" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.FailJobOnAttachFailure = "Super.Extensions.FailJobOnAttachFailure" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.FailureThreshold = "Super.Extensions.FailureThreshold" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.MaxValueLength = "Super.Extensions.MaxValueLength" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.SensitiveNames = "Super.Extensions.SensitiveNames" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.SensitiveTypes = "Super.Extensions.SensitiveTypes" -> string!
+const Super.Extensions.TelemetryConventions.ActivityClrType = "io.github.marius_bughiu.super.activity.clr_type" -> string!
+const Super.Extensions.TelemetryConventions.ActivityDisplayName = "io.github.marius_bughiu.super.activity.display_name" -> string!
+const Super.Extensions.TelemetryConventions.ActivityDurationMs = "io.github.marius_bughiu.super.activity.duration_ms" -> string!
+const Super.Extensions.TelemetryConventions.ActivityId = "io.github.marius_bughiu.super.activity.id" -> string!
+const Super.Extensions.TelemetryConventions.ActivityInstanceId = "io.github.marius_bughiu.super.activity.instance.id" -> string!
+const Super.Extensions.TelemetryConventions.ActivityState = "io.github.marius_bughiu.super.activity.state" -> string!
+const Super.Extensions.TelemetryConventions.ActivityType = "io.github.marius_bughiu.super.activity.type" -> string!
+const Super.Extensions.TelemetryConventions.ArgumentPrefix = "io.github.marius_bughiu.super.activity.argument." -> string!
+const Super.Extensions.TelemetryConventions.ErrorType = "error.type" -> string!
+const Super.Extensions.TelemetryConventions.ExceptionMessage = "exception.message" -> string!
+const Super.Extensions.TelemetryConventions.ExceptionType = "exception.type" -> string!
+const Super.Extensions.TelemetryConventions.FaultHandled = "io.github.marius_bughiu.super.fault.handled" -> string!
+const Super.Extensions.TelemetryConventions.FaultKind = "io.github.marius_bughiu.super.fault.kind" -> string!
+const Super.Extensions.TelemetryConventions.FolderId = "io.github.marius_bughiu.super.folder.id" -> string!
+const Super.Extensions.TelemetryConventions.FolderName = "io.github.marius_bughiu.super.folder.name" -> string!
+const Super.Extensions.TelemetryConventions.HostName = "io.github.marius_bughiu.super.host.name" -> string!
+const Super.Extensions.TelemetryConventions.JobKey = "io.github.marius_bughiu.super.job.key" -> string!
+const Super.Extensions.TelemetryConventions.Milestone = "io.github.marius_bughiu.super.activity.milestone" -> string!
+const Super.Extensions.TelemetryConventions.OrganizationId = "io.github.marius_bughiu.super.organization.id" -> string!
+const Super.Extensions.TelemetryConventions.ProcessKey = "io.github.marius_bughiu.super.process.key" -> string!
+const Super.Extensions.TelemetryConventions.PropertyPrefix = "io.github.marius_bughiu.super.property." -> string!
+const Super.Extensions.TelemetryConventions.QueueDefinitionId = "io.github.marius_bughiu.super.queue.definition.id" -> string!
+const Super.Extensions.TelemetryConventions.QueueKey = "io.github.marius_bughiu.super.queue.key" -> string!
+const Super.Extensions.TelemetryConventions.QueueName = "io.github.marius_bughiu.super.queue.name" -> string!
+const Super.Extensions.TelemetryConventions.RobotName = "io.github.marius_bughiu.super.robot.name" -> string!
+const Super.Extensions.TelemetryConventions.RunOutcome = "io.github.marius_bughiu.super.run.outcome" -> string!
+const Super.Extensions.TelemetryConventions.SchemaVersion = "io.github.marius_bughiu.super.schema.version" -> string!
+const Super.Extensions.TelemetryConventions.ServiceName = "service.name" -> string!
+const Super.Extensions.TelemetryConventions.ServiceVersion = "service.version" -> string!
+const Super.Extensions.TelemetryConventions.TenantName = "io.github.marius_bughiu.super.tenant.name" -> string!
+const Super.Extensions.TelemetryConventions.TraceId = "io.github.marius_bughiu.super.trace.id" -> string!
+const Super.Extensions.TelemetryConventions.TransactionExceptionType = "io.github.marius_bughiu.super.transaction.exception_type" -> string!
+const Super.Extensions.TelemetryConventions.TransactionKey = "io.github.marius_bughiu.super.transaction.key" -> string!
+const Super.Extensions.TelemetryConventions.TransactionRetryNumber = "io.github.marius_bughiu.super.transaction.retry_number" -> string!
+const Super.Extensions.TelemetryConventions.TransactionStatus = "io.github.marius_bughiu.super.transaction.status" -> string!
+const Super.Extensions.TelemetryConventions.WorkflowFile = "io.github.marius_bughiu.super.workflow.file" -> string!
+const Super.Extensions.TelemetryConventions.WorkflowInstanceId = "io.github.marius_bughiu.super.workflow.instance.id" -> string!
+const Super.Extensions.TelemetrySchema.Prefix = "io.github.marius_bughiu.super." -> string!
+const Super.Extensions.TelemetrySchema.Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/schemas/1.0.0" -> string!
+const Super.Extensions.TelemetrySchema.Version = "1.0.0" -> string!
+const Super.Extensions.ValueRedaction.DefaultMaxLength = 1024 -> int
+const Super.Extensions.ValueRedaction.RedactedValue = "[redacted]" -> string!
+override Super.Extensions.ActivityFaultEvent.<Clone>$() -> Super.Extensions.ActivityFaultEvent!
+override Super.Extensions.ActivityFaultEvent.Equals(object? obj) -> bool
+override Super.Extensions.ActivityFaultEvent.GetHashCode() -> int
+override Super.Extensions.ActivityFaultEvent.ToString() -> string!
+override Super.Extensions.ActivityScheduledEvent.<Clone>$() -> Super.Extensions.ActivityScheduledEvent!
+override Super.Extensions.ActivityScheduledEvent.Equals(object? obj) -> bool
+override Super.Extensions.ActivityScheduledEvent.GetHashCode() -> int
+override Super.Extensions.ActivityScheduledEvent.ToString() -> string!
+override Super.Extensions.BookmarkResumedEvent.<Clone>$() -> Super.Extensions.BookmarkResumedEvent!
+override Super.Extensions.BookmarkResumedEvent.Equals(object? obj) -> bool
+override Super.Extensions.BookmarkResumedEvent.GetHashCode() -> int
+override Super.Extensions.BookmarkResumedEvent.ToString() -> string!
+override Super.Extensions.CancelRequestedEvent.<Clone>$() -> Super.Extensions.CancelRequestedEvent!
+override Super.Extensions.CancelRequestedEvent.Equals(object? obj) -> bool
+override Super.Extensions.CancelRequestedEvent.GetHashCode() -> int
+override Super.Extensions.CancelRequestedEvent.ToString() -> string!
+override Super.Extensions.ExceptionInfo.Equals(object? obj) -> bool
+override Super.Extensions.ExceptionInfo.GetHashCode() -> int
+override Super.Extensions.ExceptionInfo.ToString() -> string!
+override Super.Extensions.RunCompletedEvent.<Clone>$() -> Super.Extensions.RunCompletedEvent!
+override Super.Extensions.RunCompletedEvent.Equals(object? obj) -> bool
+override Super.Extensions.RunCompletedEvent.GetHashCode() -> int
+override Super.Extensions.RunCompletedEvent.ToString() -> string!
+override Super.Extensions.SuperAttachStatus.Equals(object? obj) -> bool
+override Super.Extensions.SuperAttachStatus.GetHashCode() -> int
+override Super.Extensions.SuperAttachStatus.ToString() -> string!
+override Super.Extensions.WorkflowEvent.Equals(object? obj) -> bool
+override Super.Extensions.WorkflowEvent.GetHashCode() -> int
+override Super.Extensions.WorkflowEvent.ToString() -> string!
+override sealed Super.Extensions.ActivityFaultEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+override sealed Super.Extensions.ActivityScheduledEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+override sealed Super.Extensions.BookmarkResumedEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+override sealed Super.Extensions.CancelRequestedEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+override sealed Super.Extensions.RunCompletedEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+static Super.Extensions.ActivityFaultEvent.operator !=(Super.Extensions.ActivityFaultEvent? left, Super.Extensions.ActivityFaultEvent? right) -> bool
+static Super.Extensions.ActivityFaultEvent.operator ==(Super.Extensions.ActivityFaultEvent? left, Super.Extensions.ActivityFaultEvent? right) -> bool
+static Super.Extensions.ActivityScheduledEvent.operator !=(Super.Extensions.ActivityScheduledEvent? left, Super.Extensions.ActivityScheduledEvent? right) -> bool
+static Super.Extensions.ActivityScheduledEvent.operator ==(Super.Extensions.ActivityScheduledEvent? left, Super.Extensions.ActivityScheduledEvent? right) -> bool
+static Super.Extensions.BookmarkResumedEvent.operator !=(Super.Extensions.BookmarkResumedEvent? left, Super.Extensions.BookmarkResumedEvent? right) -> bool
+static Super.Extensions.BookmarkResumedEvent.operator ==(Super.Extensions.BookmarkResumedEvent? left, Super.Extensions.BookmarkResumedEvent? right) -> bool
+static Super.Extensions.CancelRequestedEvent.operator !=(Super.Extensions.CancelRequestedEvent? left, Super.Extensions.CancelRequestedEvent? right) -> bool
+static Super.Extensions.CancelRequestedEvent.operator ==(Super.Extensions.CancelRequestedEvent? left, Super.Extensions.CancelRequestedEvent? right) -> bool
+static Super.Extensions.ExceptionInfo.operator !=(Super.Extensions.ExceptionInfo? left, Super.Extensions.ExceptionInfo? right) -> bool
+static Super.Extensions.ExceptionInfo.operator ==(Super.Extensions.ExceptionInfo? left, Super.Extensions.ExceptionInfo? right) -> bool
+static Super.Extensions.RunCompletedEvent.operator !=(Super.Extensions.RunCompletedEvent? left, Super.Extensions.RunCompletedEvent? right) -> bool
+static Super.Extensions.RunCompletedEvent.operator ==(Super.Extensions.RunCompletedEvent? left, Super.Extensions.RunCompletedEvent? right) -> bool
+static Super.Extensions.SuperAttachStatus.operator !=(Super.Extensions.SuperAttachStatus? left, Super.Extensions.SuperAttachStatus? right) -> bool
+static Super.Extensions.SuperAttachStatus.operator ==(Super.Extensions.SuperAttachStatus? left, Super.Extensions.SuperAttachStatus? right) -> bool
+static Super.Extensions.SuperExtensions.CaptureLogger() -> System.Action<string!, System.Diagnostics.TraceEventType>!
+static Super.Extensions.SuperExtensions.ContextForRun(System.Activities.ActivityContext! context) -> Super.Extensions.RunContext?
+static Super.Extensions.SuperExtensions.CurrentSettings.get -> UiPath.Activities.Api.Base.IActivitiesSettingsReader?
+static Super.Extensions.SuperExtensions.EnableDesignTime(System.Collections.Generic.IEnumerable<Super.Extensions.IActivityExtension!>! extensions) -> void
+static Super.Extensions.SuperExtensions.ForRun(System.Activities.ActivityContext! context) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.IActivityExtension!>!
+static Super.Extensions.SuperExtensions.GetActivationExtension<T>() -> T?
+static Super.Extensions.SuperExtensions.GetAttachStatus(System.Guid workflowInstanceId) -> Super.Extensions.SuperAttachStatus?
+static Super.Extensions.SuperExtensions.IsExtensionAllowed<T>(UiPath.Activities.Api.Base.IActivitiesSettingsReader? settings) -> bool
+static Super.Extensions.SuperExtensions.Log(System.Activities.ActivityContext! context, string! message, System.Diagnostics.TraceEventType level = System.Diagnostics.TraceEventType.Information) -> void
+static Super.Extensions.SuperExtensions.UseSuperExtensions(this System.Activities.WorkflowApplication! app, System.Activities.Activity! root, System.Collections.Generic.IEnumerable<Super.Extensions.IActivityExtension!>! extensions, bool captureArguments = false, UiPath.Activities.Api.Base.IActivitiesSettingsReader? projectSettings = null) -> System.Activities.WorkflowApplication!
+static Super.Extensions.SuperExtensions.UseSuperExtensions(this System.Activities.WorkflowInvoker! invoker, System.Activities.Activity! root, System.Collections.Generic.IEnumerable<Super.Extensions.IActivityExtension!>! extensions, bool captureArguments = false, UiPath.Activities.Api.Base.IActivitiesSettingsReader? projectSettings = null) -> System.Activities.WorkflowInvoker!
+static Super.Extensions.SuperRuntime.AttachStatus.get -> Super.Extensions.SuperAttachStatus?
+static Super.Extensions.SuperRuntime.CaptureLogger() -> System.Action<string!, System.Diagnostics.TraceEventType>!
+static Super.Extensions.SuperRuntime.GetAttachStatus(System.Guid workflowInstanceId) -> Super.Extensions.SuperAttachStatus?
+static Super.Extensions.ValueRedaction.Default.get -> Super.Extensions.ValueRedaction!
+static Super.Extensions.ValueRedaction.DefaultSensitiveNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Super.Extensions.ValueRedaction.ForRun(System.Activities.ActivityContext! context) -> Super.Extensions.ValueRedaction!
+static Super.Extensions.ValueRedaction.FromSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader? settings) -> Super.Extensions.ValueRedaction!
+static Super.Extensions.ValueRedaction.Marker(System.Type! type) -> string!
+static Super.Extensions.WorkflowEvent.operator !=(Super.Extensions.WorkflowEvent? left, Super.Extensions.WorkflowEvent? right) -> bool
+static Super.Extensions.WorkflowEvent.operator ==(Super.Extensions.WorkflowEvent? left, Super.Extensions.WorkflowEvent? right) -> bool
+virtual Super.Extensions.WorkflowEvent.<Clone>$() -> Super.Extensions.WorkflowEvent!
+virtual Super.Extensions.WorkflowEvent.EqualityContract.get -> System.Type!
+virtual Super.Extensions.WorkflowEvent.Equals(Super.Extensions.WorkflowEvent? other) -> bool
+virtual Super.Extensions.WorkflowEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool

@@ -6,6 +6,7 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public static class AppInsightsSettingKeys
 {
+    /// <summary>Studio category for Application Insights.</summary>
     public const string Category = "Super.AppInsights";
 
     /// <summary>
@@ -15,9 +16,13 @@ public static class AppInsightsSettingKeys
     /// </summary>
     public const string InstrumentationKey = "Super.AppInsights.InstrumentationKey";
 
+    /// <summary>Authentication mode used by the exporter.</summary>
     public const string Authentication = "Super.AppInsights.Authentication";
+    /// <summary>Microsoft Entra tenant ID for service principal authentication.</summary>
     public const string TenantId = "Super.AppInsights.TenantId";
+    /// <summary>Client ID for service principal or user-assigned managed identity authentication.</summary>
     public const string ClientId = "Super.AppInsights.ClientId";
+    /// <summary>Whether the exporter may retain unsent data for retry on disk.</summary>
     public const string OfflineStorage = "Super.AppInsights.OfflineStorage";
 
     /// <summary>Whether to include each activity's argument values in the telemetry events.</summary>

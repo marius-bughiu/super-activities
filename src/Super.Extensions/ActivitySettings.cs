@@ -5,11 +5,17 @@ namespace Super.Extensions;
 /// <summary>Requested telemetry detail for an activity. No level enables capture by itself.</summary>
 public enum ActivityTelemetryLevel
 {
+    /// <summary>Use the normal run policy for activity events and arguments.</summary>
     Inherit,
+    /// <summary>Skip automatic telemetry for this activity.</summary>
     Off,
+    /// <summary>Omit individual events while allowing aggregate reporting.</summary>
     Summary,
+    /// <summary>Emit an individual event only for a faulted activity.</summary>
     Errors,
+    /// <summary>Emit an individual event without arguments.</summary>
     Span,
+    /// <summary>Permit filtered arguments if capture is also enabled for the run.</summary>
     SpanWithArguments,
 }
 
@@ -31,6 +37,7 @@ public sealed class ActivitySettings
         ScreenshotRequested = screenshot;
     }
 
+    /// <summary>Telemetry level selected by the first matching activity rule.</summary>
     public ActivityTelemetryLevel Level { get; }
 
     /// <summary>A static business step name supplied by the project, if any.</summary>

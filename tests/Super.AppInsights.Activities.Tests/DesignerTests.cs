@@ -70,7 +70,10 @@ public sealed class DesignerTests
         var note = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == "Note");
         Assert.True(note.IsVisible);
         Assert.Equal(TextBlockWidgetLevel.Info, Assert.IsType<TextBlockWidget>(note.Widget).Level);
-        Assert.Contains(SuperInitialize.MagicLabel, Assert.IsType<string>(note.Value));
+        var text = Assert.IsType<string>(note.Value);
+        Assert.Contains("first in each entry point", text);
+        Assert.Contains("visible to extensions", text);
+        Assert.DoesNotContain(SuperInitialize.MagicLabel, text);
     }
 
     [Fact]

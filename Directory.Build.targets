@@ -5,28 +5,41 @@
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <PackageIcon>super-activities.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepoPackageReadme Condition="'$(RepoPackageReadme)' == ''">$(MSBuildThisFileDirectory)README.md</RepoPackageReadme>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-  </PropertyGroup>
-
-  <!-- NuGet embeds these notes at pack time. The public index remains current after publication. -->
-  <PropertyGroup Condition="'$(PackageId)' == 'M.Super.Extensions' or '$(PackageId)' == 'M.Super.AppInsights.Activities'">
-    <PackageReleaseNotes>$(PackageReleaseNotes)
-Security advisories https://github.com/marius-bughiu/super-activities/security/advisories
-Telemetry cleanup https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md</PackageReleaseNotes>
+    <Authors>Marius Bughiu</Authors>
+    <Company>Super Activities contributors</Company>
+    <Copyright>Copyright (c) 2026 Super Activities contributors</Copyright>
+    <PackageProjectUrl>https://github.com/marius-bughiu/super-activities</PackageProjectUrl>
+    <RepositoryUrl>$(PackageProjectUrl)</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageHistory>$(MSBuildProjectDirectory)/obj/package-history</PackageHistory>
+    <PackageChangelog>$(MSBuildProjectDirectory)/CHANGELOG.md</PackageChangelog>
+    <!-- CI prepares history before restore. Local builds use the recorded release baseline. -->
+    <PackageValidationBaselineVersion Condition="'$(SuperPackageHistory)' == 'true'">$([System.IO.File]::ReadAllText('$(PackageHistory)/baseline.txt').Trim())</PackageValidationBaselineVersion>
+    <PackageChangelog Condition="'$(SuperPackageHistory)' == 'true'">$(PackageHistory)/CHANGELOG.md</PackageChangelog>
+    <PackageReleaseNotes>$([System.IO.File]::ReadAllText('$(PackageChangelog)'))</PackageReleaseNotes>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;CS1591</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <None Include="$(RepoAssetsDir)super-activities.png" Pack="true" PackagePath="\" Visible="false"
           Condition="Exists('$(RepoAssetsDir)super-activities.png')" />
-    <None Remove="$(RepoPackageReadme)" />
-    <None Include="$(RepoPackageReadme)" Pack="true" PackagePath="\" Visible="false" />
+    <None Update="README.md;THIRD-PARTY-NOTICES" Pack="true" PackagePath="\" />
+    <None Remove="CHANGELOG.md" />
+    <None Include="$(PackageChangelog)" Pack="true" PackagePath="\" />
+    <ApiCompatSuppressionFile Include="CompatibilitySuppressions.$(PackageValidationBaselineVersion).xml"
+                              Condition="Exists('CompatibilitySuppressions.$(PackageValidationBaselineVersion).xml')" />
   </ItemGroup>
 
   <!-- MinVer derives the version from git tags. Each packable project sets its own <MinVerTagPrefix>
        so the packages version independently. Build-only dependency (no runtime/transitive footprint). -->
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReference Include="MinVer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- Build the generator with the SDK, keeping it outside the Robot runtime and package dependencies. -->

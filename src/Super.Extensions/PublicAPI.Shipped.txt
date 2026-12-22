@@ -1,0 +1,78 @@
+#nullable enable
+Super.Extensions.ActivityExtensionData
+Super.Extensions.ActivityExtensionData.AttachedProperty
+Super.Extensions.ActivityExtensionData.AttachedProperty.AttachedProperty() -> void
+Super.Extensions.ActivityExtensionData.AttachedProperty.AttachedProperty(System.Type? DeclaringType, string! MemberName, object? Value) -> void
+Super.Extensions.ActivityExtensionData.AttachedProperty.DeclaringType.get -> System.Type?
+Super.Extensions.ActivityExtensionData.AttachedProperty.DeclaringType.init -> void
+Super.Extensions.ActivityExtensionData.AttachedProperty.Deconstruct(out System.Type? DeclaringType, out string! MemberName, out object? Value) -> void
+Super.Extensions.ActivityExtensionData.AttachedProperty.Equals(Super.Extensions.ActivityExtensionData.AttachedProperty other) -> bool
+Super.Extensions.ActivityExtensionData.AttachedProperty.MemberName.get -> string!
+Super.Extensions.ActivityExtensionData.AttachedProperty.MemberName.init -> void
+Super.Extensions.ActivityExtensionData.AttachedProperty.Value.get -> object?
+Super.Extensions.ActivityExtensionData.AttachedProperty.Value.init -> void
+Super.Extensions.ExtensionExecutionContext
+Super.Extensions.ExtensionExecutionContext.Activity.get -> System.Activities.Tracking.ActivityInfo!
+Super.Extensions.ExtensionExecutionContext.Arguments.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+Super.Extensions.ExtensionExecutionContext.GetProperty<T>(string! name) -> T?
+Super.Extensions.ExtensionExecutionContext.State.get -> string!
+Super.Extensions.ExtensionExecutionContext.WorkflowInstanceId.get -> System.Guid
+Super.Extensions.ExtensionPropertyDefinition
+Super.Extensions.ExtensionPropertyDefinition.Browsable.get -> bool
+Super.Extensions.ExtensionPropertyDefinition.Browsable.init -> void
+Super.Extensions.ExtensionPropertyDefinition.Category.get -> string?
+Super.Extensions.ExtensionPropertyDefinition.Category.init -> void
+Super.Extensions.ExtensionPropertyDefinition.DefaultValue.get -> object?
+Super.Extensions.ExtensionPropertyDefinition.DefaultValue.init -> void
+Super.Extensions.ExtensionPropertyDefinition.Description.get -> string?
+Super.Extensions.ExtensionPropertyDefinition.Description.init -> void
+Super.Extensions.ExtensionPropertyDefinition.ExtensionPropertyDefinition(string! name, System.Type! type) -> void
+Super.Extensions.ExtensionPropertyDefinition.Name.get -> string!
+Super.Extensions.ExtensionPropertyDefinition.Type.get -> System.Type!
+Super.Extensions.IActivityExtension
+Super.Extensions.IActivityExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Extensions.IActivityExtension.CapturesArguments.get -> bool
+Super.Extensions.IActivityExtension.DeclaringType.get -> System.Type!
+Super.Extensions.IActivityExtension.Name.get -> string!
+Super.Extensions.IActivityExtension.OnAfterExecute(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Extensions.IActivityExtension.OnBeforeExecute(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Extensions.IActivityExtension.Properties.get -> System.Collections.Generic.IReadOnlyList<Super.Extensions.ExtensionPropertyDefinition!>!
+Super.Extensions.IActivityExtension.XmlNamespace.get -> string!
+Super.Extensions.SuperExtensions
+Super.Extensions.SuperInitialize
+Super.Extensions.SuperInitialize.SuperInitialize() -> void
+Super.Extensions.SuperInitializeAnalyzerRule
+Super.Extensions.SuperInitializeAnalyzerRule.Initialize(UiPath.Studio.Activities.Api.Analyzer.IAnalyzerConfigurationService! service) -> void
+Super.Extensions.SuperInitializeAnalyzerRule.SuperInitializeAnalyzerRule() -> void
+Super.Extensions.SuperRuntime
+Super.Extensions.SuperXaml
+Super.Extensions.ViewModels.SuperInitializeViewModel
+Super.Extensions.ViewModels.SuperInitializeViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.Note.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.SuperInitializeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.Extensions.SuperInitialize.MagicLabel = "Step right up — this is where the magic starts." -> string!
+override Super.Extensions.ActivityExtensionData.AttachedProperty.GetHashCode() -> int
+override Super.Extensions.ViewModels.SuperInitializeViewModel.InitializeModel() -> void
+static Super.Extensions.ActivityExtensionData.AttachedProperty.operator !=(Super.Extensions.ActivityExtensionData.AttachedProperty left, Super.Extensions.ActivityExtensionData.AttachedProperty right) -> bool
+static Super.Extensions.ActivityExtensionData.AttachedProperty.operator ==(Super.Extensions.ActivityExtensionData.AttachedProperty left, Super.Extensions.ActivityExtensionData.AttachedProperty right) -> bool
+static Super.Extensions.ActivityExtensionData.List(object! activity) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.ActivityExtensionData.AttachedProperty>!
+static Super.Extensions.ActivityExtensionData.Remove(System.Activities.Activity! activity, Super.Extensions.IActivityExtension! ext, string! property) -> bool
+static Super.Extensions.ActivityExtensionData.Set(System.Activities.Activity! activity, Super.Extensions.IActivityExtension! ext, string! property, object? value) -> void
+static Super.Extensions.ActivityExtensionData.TryGet(System.Activities.Activity! activity, Super.Extensions.IActivityExtension! ext, string! property, out object? value) -> bool
+static Super.Extensions.SuperExtensions.All.get -> System.Collections.Generic.IReadOnlyList<Super.Extensions.IActivityExtension!>!
+static Super.Extensions.SuperExtensions.AttachToCurrentWorkflow(System.Activities.ActivityContext! context, bool captureArguments = false) -> void
+static Super.Extensions.SuperExtensions.Clear() -> void
+static Super.Extensions.SuperExtensions.EnableDesignTime() -> void
+static Super.Extensions.SuperExtensions.ForActivity(System.Activities.Activity! activity) -> System.Collections.Generic.IEnumerable<Super.Extensions.IActivityExtension!>!
+static Super.Extensions.SuperExtensions.Register(Super.Extensions.IActivityExtension! extension) -> void
+static Super.Extensions.SuperExtensions.UseSuperExtensions(this System.Activities.WorkflowApplication! app, System.Activities.Activity! root, bool captureArguments = false) -> System.Activities.WorkflowApplication!
+static Super.Extensions.SuperExtensions.UseSuperExtensions(this System.Activities.WorkflowInvoker! invoker, System.Activities.Activity! root, bool captureArguments = false) -> System.Activities.WorkflowInvoker!
+static Super.Extensions.SuperRuntime.Host.get -> UiPath.Robot.Activities.Api.IExecutorRuntime?
+static Super.Extensions.SuperRuntime.Host.set -> void
+static Super.Extensions.SuperRuntime.Log(string! message, System.Diagnostics.TraceEventType level = System.Diagnostics.TraceEventType.Information) -> void
+static Super.Extensions.SuperRuntime.ProjectSettings.get -> UiPath.Activities.Api.Base.IActivitiesSettingsReader?
+static Super.Extensions.SuperRuntime.ProjectSettings.set -> void
+static Super.Extensions.SuperXaml.Load(string! xaml) -> System.Activities.Activity!
+static Super.Extensions.SuperXaml.Save(System.Activities.Activity! activity) -> string!
+~override Super.Extensions.ActivityExtensionData.AttachedProperty.Equals(object obj) -> bool
+~override Super.Extensions.ActivityExtensionData.AttachedProperty.ToString() -> string

@@ -3,13 +3,11 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Activities</PackageId>
+    <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
+    <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
     <Description>Standalone UiPath activities project. This development build contains no activities. The Write Message sample from 1.0.1 has moved to the test suite.</Description>
     <PackageTags>UiPathActivities UiPath RPA workflow</PackageTags>
-    <PackageReleaseNotes>Breaking change for 2.0.0. Replace Write Message in every workflow before upgrading. Use UiPath Write Line for console output or Log Message for Robot logs.</PackageReleaseNotes>
-    <RepoPackageReadme>$(MSBuildProjectDirectory)/README.md</RepoPackageReadme>
-    <!-- The first real activity ships in 2.0.0. Never publish an empty library. -->
     <MinVerTagPrefix>M.Super.Activities-v</MinVerTagPrefix>
-    <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
   </PropertyGroup>
 
   <ItemGroup>

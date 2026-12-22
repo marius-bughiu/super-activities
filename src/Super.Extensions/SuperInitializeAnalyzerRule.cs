@@ -16,6 +16,7 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
     private const string CodedRecommendation =
         "Review telemetry for coded entry points separately. Super Initialize observes XAML workflows.";
 
+    /// <summary>Registers the XAML placement and coded entry point checks.</summary>
     public void Initialize(IAnalyzerConfigurationService service)
     {
         service.AddRule(new Rule<IWorkflowModel>("Super Initialize must run first", "SUPER-001", Inspect)

@@ -4,45 +4,59 @@ using System.ComponentModel;
 namespace Super.Extensions;
 
 /// <summary>
-/// Place first in the main workflow to read project settings, select declared extensions and
+/// Place first in each entry point to read project settings, select declared extensions and
 /// attach a tracking dispatcher. It observes records delivered for activities it can match in
 /// this instance. The runtime can prepare the tracking participant before the first activity runs.
 /// Repeating Super Initialize keeps the original dispatcher and registry after a successful
 /// attach. After a failed attach the next call retries. Separate instances need their own dispatcher.
 /// </summary>
 [DisplayName(DefaultDisplayName)]
-[Description(MagicLabel)]
+[Description("Starts workflow tracking for the project's extensions. Place it first in each entry point.")]
 public sealed class SuperInitialize : CodeActivity
 {
     internal const string DefaultDisplayName = "Super Initialize";
 
-    /// <summary>The witty bit shown on the activity card / tooltip.</summary>
+    /// <summary>Original activity label retained for compatibility with 1.0.1 callers.</summary>
     public const string MagicLabel = "Step right up — this is where the magic starts.";
 
+    internal const string RobotNameDescription = "Optional Robot name shared with extensions for this workflow run.";
+    internal const string FolderNameDescription = "Optional Orchestrator folder name shared with extensions for this run.";
+    internal const string TenantNameDescription = "Optional tenant name shared with extensions for this workflow run.";
+    internal const string OrganizationIdDescription = "Optional organization ID shared with extensions for this workflow run.";
+    internal const string AdditionalEventsDescription = "Select the event categories your project extensions need. " +
+        "The workflow sets up tracking before the first activity runs.";
+
+    /// <summary>Creates a Super Initialize activity with no optional labels or additional events.</summary>
     public SuperInitialize()
     {
         DisplayName = DefaultDisplayName;
     }
 
     /// <summary>Optional Robot name supplied by this workflow for its extensions.</summary>
+    [Description(RobotNameDescription)]
     public InArgument<string>? RobotName { get; set; }
 
     /// <summary>Optional folder name supplied by this workflow for its extensions.</summary>
+    [Description(FolderNameDescription)]
     public InArgument<string>? FolderName { get; set; }
 
     /// <summary>Optional tenant name supplied by this workflow for its extensions.</summary>
+    [Description(TenantNameDescription)]
     public InArgument<string>? TenantName { get; set; }
 
     /// <summary>Optional organization ID supplied by this workflow for its extensions.</summary>
+    [Description(OrganizationIdDescription)]
     public InArgument<string>? OrganizationId { get; set; }
 
     /// <summary>
     /// Additional record categories needed by project extensions. CoreWF builds the profile before
     /// execution, so this must be a literal on the workflow definition.
     /// </summary>
+    [Description(AdditionalEventsDescription)]
     [DefaultValue(WorkflowEvents.None)]
     public WorkflowEvents AdditionalEvents { get; set; }
 
+    /// <summary>Registers workflow tracking before execution when supported by the host.</summary>
     protected override void CacheMetadata(CodeActivityMetadata metadata)
     {
         base.CacheMetadata(metadata);
@@ -57,6 +71,7 @@ public sealed class SuperInitialize : CodeActivity
     private static void RegisterProvider(CodeActivityMetadata metadata)
         => metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
 
+    /// <summary>Initializes the workflow's selected extensions and supplies any optional job labels.</summary>
     /// <remarks>
     /// The fallback uses CoreWF internals that a Robot update can change. If attachment fails, the workflow
     /// continues without extensions and one warning is logged, unless the project setting "Fail the job if

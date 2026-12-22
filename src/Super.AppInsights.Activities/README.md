@@ -1,0 +1,85 @@
+![Super Activities logo](https://raw.githubusercontent.com/marius-bughiu/super-activities/main/assets/super-activities.png)
+
+# M.Super.AppInsights.Activities
+
+Send UiPath activity completions and named business events to Azure Application
+Insights. Use **Super Initialize** for automatic monitoring and **Track Event**
+for a specific milestone, such as an order submission. Both appear in
+`customEvents` in Application Insights Logs.
+
+## Record activity completions
+
+1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
+   for the designer dependency. Install **M.Super.AppInsights.Activities** as a
+   direct project dependency. It includes **M.Super.Extensions**.
+2. In the Azure portal, copy the resource's connection string from **Overview**.
+   In Studio, set **Project Settings → App Insights → Connection string** for
+   both Debug and Runtime. Leave **Capture arguments** off for your first run.
+3. Place **Super Initialize** first in every XAML entry point, including test
+   cases. Run the workflow and check the Robot's `extension inventory` for
+   `Super.AppInsights.Activities.AppInsightsActivityExtension`.
+
+With the default event name and dimensions, run this query to see recent
+completions. `DurationMs` includes waits and is absent without a valid matching
+start. Adding parent and child durations together counts some work twice.
+
+```kusto
+customEvents
+| where name == "Activity" and isnotempty(customDimensions.ActivityInstanceId)
+| project timestamp, workflow = tostring(customDimensions.WorkflowInstanceId),
+          activity = tostring(customDimensions.ActivityName),
+          state = tostring(customDimensions.State),
+          elapsedMs = todouble(customDimensions.DurationMs)
+| top 50 by timestamp desc
+```
+
+## Record a named event
+
+Place **Track Event** at the business step. Set **Event Name** to the string
+`"OrderSubmitted"`. In **Event Properties**, add a row with key `ItemCount` and
+integer expression `3`. Look for this value with the default dimensions.
+
+```kusto
+customEvents
+| where name == "OrderSubmitted"
+| project timestamp, items = toint(customDimensions.ItemCount),
+          workflow = tostring(customDimensions.WorkflowInstanceId)
+```
+
+Track Event can run alone. Without a registered extension, it reads the Robot
+settings and waits up to the flush timeout on each call. **SUPER-001** defaults
+to Error for a missing initializer. For projects using only explicit events,
+lower it to Warning if project policy permits. With a registered extension,
+Track Event uses that sender and respects its enabled state.
+
+**Use versioned dimensions** changes both queries' property names and includes
+the job GUID when available. In either format, caller keys starting with
+`uipath.` or `io.github.marius_bughiu.super.` gain the prefix
+`io.github.marius_bughiu.super.property.`. Review [telemetry conventions 1.0.0](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md)
+before switching. The package includes a field list and troubleshooting steps
+under `content/docs/`. Studio versions that mirror these pages expose them at
+`.local/docs/packages/M.Super.AppInsights.Activities/overview.md`.
+
+## Upgrading from 1.0.1
+
+Upgrade **M.Super.Extensions** and this package together. The former
+**Instrumentation Key** setting retains its stored value under **Connection
+string**. Replace bare keys with the resource's full regional string. Missing
+or invalid settings leave the sender dormant. For Entra authentication and
+custom host changes, see the [connection and migration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md).
+
+## Delivery and privacy
+
+Delivery is best effort. At root completion the default flush wait is five
+seconds. Check the Robot log for warnings. An executor that preloads
+DiagnosticSource 6 or 8 may fail to load the Azure Monitor exporter. Live Robot
+and Azure ingestion checks are pending. Windows-Legacy is unsupported.
+Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
+and [compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md).
+
+Track Event sends explicit properties even with automatic capture off. Keep
+sensitive data out of names, properties and free text. Read the
+[capture rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-capture.md)
+before enabling argument capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+if sensitive data may have been sent.

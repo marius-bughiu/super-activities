@@ -1,0 +1,33 @@
+#nullable enable
+Super.AppInsights.Activities.AppInsights
+Super.AppInsights.Activities.AppInsightsActivityExtension
+Super.AppInsights.Activities.AppInsightsActivityExtension.AppInsightsActivityExtension() -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.AppInsightsActivityExtension(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.AppInsights.Activities.AppInsightsActivityExtension.CapturesArguments.get -> bool
+Super.AppInsights.Activities.AppInsightsActivityExtension.DeclaringType.get -> System.Type!
+Super.AppInsights.Activities.AppInsightsActivityExtension.Dispose() -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.Flush() -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.Name.get -> string!
+Super.AppInsights.Activities.AppInsightsActivityExtension.OnAfterExecute(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.OnBeforeExecute(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.Properties.get -> System.Collections.Generic.IReadOnlyList<Super.Extensions.ExtensionPropertyDefinition!>!
+Super.AppInsights.Activities.AppInsightsActivityExtension.XmlNamespace.get -> string!
+Super.AppInsights.Activities.AppInsightsDesignRegistration
+Super.AppInsights.Activities.AppInsightsDesignRegistration.AppInsightsDesignRegistration() -> void
+Super.AppInsights.Activities.AppInsightsDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.AppInsights.Activities.AppInsightsSettingKeys
+Super.AppInsights.Activities.AppInsightsSettings
+Super.AppInsights.Activities.AppInsightsSettings.AppInsightsSettings() -> void
+Super.AppInsights.Activities.AppInsightsSettings.CaptureArguments.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.CaptureArguments.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.EventName.get -> string!
+Super.AppInsights.Activities.AppInsightsSettings.EventName.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.InstrumentationKey.get -> string?
+Super.AppInsights.Activities.AppInsightsSettings.InstrumentationKey.set -> void
+const Super.AppInsights.Activities.AppInsightsSettingKeys.CaptureArguments = "Super.AppInsights.CaptureArguments" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.Category = "Super.AppInsights" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.InstrumentationKey = "Super.AppInsights.InstrumentationKey" -> string!
+static Super.AppInsights.Activities.AppInsights.Register(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
+static Super.AppInsights.Activities.AppInsights.RegisterFromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader! reader, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
+static Super.AppInsights.Activities.AppInsightsSettings.FromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader! reader) -> Super.AppInsights.Activities.AppInsightsSettings!

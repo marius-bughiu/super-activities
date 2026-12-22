@@ -1,0 +1,10 @@
+#nullable enable
+*REMOVED*Super.Activities.ViewModels.WriteMessageViewModel
+*REMOVED*Super.Activities.ViewModels.WriteMessageViewModel.Message.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+*REMOVED*Super.Activities.ViewModels.WriteMessageViewModel.Message.set -> void
+*REMOVED*Super.Activities.ViewModels.WriteMessageViewModel.WriteMessageViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+*REMOVED*Super.Activities.WriteMessage
+*REMOVED*Super.Activities.WriteMessage.Message.get -> System.Activities.InArgument<string!>!
+*REMOVED*Super.Activities.WriteMessage.Message.set -> void
+*REMOVED*Super.Activities.WriteMessage.WriteMessage() -> void
+*REMOVED*override Super.Activities.ViewModels.WriteMessageViewModel.InitializeModel() -> void

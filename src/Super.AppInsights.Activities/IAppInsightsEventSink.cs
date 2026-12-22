@@ -7,6 +7,7 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public interface IAppInsightsEventSink
 {
+    /// <summary>Accepts an explicit event with its filtered custom dimensions.</summary>
     void TrackEvent(string name, IReadOnlyDictionary<string, string> properties);
 
     /// <summary>
@@ -17,5 +18,6 @@ public interface IAppInsightsEventSink
     void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime)
         => TrackEvent(name, properties);
 
+    /// <summary>Requests delivery of buffered events on the delivery worker.</summary>
     void Flush();
 }

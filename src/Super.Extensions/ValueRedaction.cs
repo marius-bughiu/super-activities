@@ -463,7 +463,9 @@ public sealed class ValueRedaction
         return copy;
     }
 
-    /// <param name="copy">The token's copy, whose matching tokens are replaced by markers; null only to look.</param>
+    /// <param name="token">The original token whose type and descendants are checked.</param>
+    /// <param name="copy">Copy to redact, or null to inspect without replacing values.</param>
+    /// <param name="depth">Nesting level from the document root.</param>
     /// <returns>Whether the token holds a value of a sensitive type.</returns>
     private bool VisitSensitiveValues(object token, object? copy, int depth)
     {

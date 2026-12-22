@@ -15,6 +15,7 @@ namespace Super.Extensions;
 [Obsolete("Use standard workflow XAML and keep per-activity settings in the Activity rules project setting.")]
 public static class SuperXaml
 {
+    /// <summary>Serializes a workflow using the legacy extension schema.</summary>
     public static string Save(Activity activity)
     {
         ArgumentNullException.ThrowIfNull(activity);
@@ -34,6 +35,7 @@ public static class SuperXaml
         return builder.ToString();
     }
 
+    /// <summary>Loads trusted workflow XAML using the legacy extension schema.</summary>
     public static Activity Load(string xaml)
     {
         ArgumentNullException.ThrowIfNull(xaml);

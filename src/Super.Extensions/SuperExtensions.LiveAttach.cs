@@ -30,7 +30,9 @@ public static partial class SuperExtensions
     }
 
     /// <summary>Attaches the dispatcher to the running workflow, unless it has one already.</summary>
-    /// <param name="settings">This run's project settings, for the failure threshold; null means defaults.</param>
+    /// <param name="context">The currently executing activity.</param>
+    /// <param name="captureArguments">Whether a new dispatcher may capture filtered arguments.</param>
+    /// <param name="settings">Project settings for this run, or null for the defaults.</param>
     /// <returns>What happened, and the record of the workflow's dispatcher.</returns>
     /// <param name="pending">Subscriptions available before a late compatibility registration.</param>
     internal static (AttachOutcome Outcome, AttachRecord Record) AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings, ExtensionRegistry? pending = null)

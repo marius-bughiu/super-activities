@@ -1,0 +1,160 @@
+"""Generate or check THIRD-PARTY-NOTICES after a standard locked solution restore.
+
+Follow each library's evaluated public PackageReferences through project.assets.json.
+This is the library's resolved dependency graph, including framework placeholders.
+A consuming project's framework and version choices may change its graph.
+"""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
+from zipfile import BadZipFile, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+NOTICES = "THIRD-PARTY-NOTICES"
+
+
+def runtime_reference(reference):
+    # NuGet writes PrivateAssets as suppressParent and folds IncludeAssets and
+    # ExcludeAssets into include. The serialized flag sets are comma-separated.
+    def flags(name, default=""):
+        return set(re.split(r"[,; ]+", reference.get(name, default).lower()))
+
+    include = flags("include", "All")
+    # Packed nuspec dependencies instead use include/exclude.
+    private = flags("suppressParent") | flags("exclude")
+    return ("all" in include or "runtime" in include) and not private.intersection({"all", "runtime"})
+
+
+def dependencies(assets):
+    public = set()
+    resolved = set()
+    for framework, settings in assets["project"]["frameworks"].items():
+        graph = assets["targets"][framework]
+        packages = {key.split("/")[0].lower(): key for key in graph}
+        pending = [name.lower() for name, ref in settings.get("dependencies", {}).items()
+                   if ref["target"] == "Package" and runtime_reference(ref)]
+        public.update(pending)
+        visited = set()
+        while pending:
+            name = pending.pop()
+            if name in visited:
+                continue
+            visited.add(name)
+            key = packages[name]
+            node = graph[key]
+            if node["type"] != "package":
+                raise ValueError(f"Expected a restored NuGet package for {key}")
+            # Build-only packages have no runtime assets. Keep following their
+            # edges so a transitive runtime dependency cannot disappear.
+            if any(node.get(group) for group in ("runtime", "runtimeTargets", "native", "resource")):
+                resolved.add(key)
+            pending.extend(child.lower() for child in node.get("dependencies", {}))
+    return public, sorted(resolved, key=lambda key: key.lower().split("/"))
+
+
+def license_row(key, folders):
+    name, version = key.split("/")
+    if not all(re.fullmatch(r"[\w][\w.+-]*", part) for part in (name, version)):
+        raise ValueError(f"Invalid restored ID or version {key}")
+    spec = Path(name.lower(), version.lower(), name.lower() + ".nuspec")
+    path = next((Path(folder) / spec for folder in folders if (Path(folder) / spec).is_file()), None)
+    if path is None:
+        raise FileNotFoundError(f"Cannot find {spec} in the restored package folders")
+    metadata = ET.parse(path).find("{*}metadata")
+    if (metadata is None or metadata.findtext("{*}id", "").lower() != name.lower()
+            or metadata.findtext("{*}version", "").lower() != version.lower()):
+        raise ValueError(f"Unexpected package identity in {path}")
+    license_node = metadata.find("{*}license")
+    if license_node is None:
+        # Legacy manifests can supply only a URL. Never infer an SPDX ID from it.
+        terms = metadata.findtext("{*}licenseUrl", "").strip()
+    else:
+        terms = (license_node.text or "").strip()
+        if license_node.get("type") == "file" and terms:
+            terms = f"{terms} in the dependency package"
+        elif license_node.get("type") != "expression":
+            raise ValueError(f"Invalid license metadata for {key}")
+    if not terms:
+        raise ValueError(f"Missing license for {key}")
+    credit = metadata.findtext("{*}copyright") or metadata.findtext("{*}authors") or ""
+    return " | ".join(" ".join(field.split()) for field in (name, version, terms, credit))
+
+
+def render(assets, resolved):
+    name = assets["project"]["restore"]["projectName"]
+    frameworks = ", ".join(sorted(assets["project"]["frameworks"]))
+    lines = [f"Third-party notices for {name}", ""]
+    if resolved:
+        lines.extend([
+            f"Public NuGet runtime dependencies resolved for {frameworks}, including transitive",
+            "packages and framework placeholders. The consumer may resolve different versions.",
+            "See each dependency package for its own license and additional notices.",
+            "",
+            "Package | Version | Declared license or location | Attribution",
+        ])
+        lines.extend(license_row(key, assets["packageFolders"]) for key in resolved)
+    else:
+        lines.append(f"No third-party NuGet runtime dependencies were resolved for {frameworks}.")
+    lines.extend(["", "Host-provided references, build tools and sibling projects are excluded."])
+    return "\n".join(lines) + "\n"
+
+
+def verify_archive(path, projects):
+    with ZipFile(path) as archive:
+        manifest, = (name for name in archive.namelist() if name.endswith(".nuspec"))
+        metadata = ET.fromstring(archive.read(manifest)).find("{*}metadata")
+        if metadata is None:
+            raise ValueError(f"Missing package metadata in {path.name}")
+        name = metadata.findtext("{*}id", "").lower()
+        public, expected = projects[name]
+        if archive.namelist().count(NOTICES) != 1 or archive.read(NOTICES) != expected:
+            raise ValueError(f"{path.name} must contain exactly the checked {NOTICES} at its root")
+        # Compare actual exported dependency IDs, excluding sibling projects
+        # (each ships its own notices under its own release version).
+        direct = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")
+                  if dep.attrib["id"].lower() not in projects and runtime_reference(dep.attrib)}
+        if direct != public:
+            raise ValueError(f"{path.name} dependency mismatch {sorted(direct ^ public)}")
+
+
+def check(root, *, write=False, packages=None):
+    projects = {}
+    for project in sorted((root / "src").glob("*/*.csproj")):
+        path = project.parent / "obj/project.assets.json"
+        assets = json.loads(path.read_text(encoding="utf-8-sig"))
+        public, resolved = dependencies(assets)
+        name = assets["project"]["restore"]["projectName"]
+        notice = project.with_name(NOTICES)
+        text = render(assets, resolved)
+        if write:
+            notice.write_bytes(text.encode("utf-8"))
+        if not notice.is_file() or notice.read_text(encoding="utf-8") != text:
+            raise ValueError(f"Run python tools/release-checks/notices.py --write after restore to refresh {notice}")
+        projects[name.lower()] = (public, notice.read_bytes())
+        print(f"Checked {name} ({len(resolved)} third-party packages)")
+    if not projects:
+        raise ValueError("No package projects found")
+    if packages is not None:
+        archives = sorted(packages.glob("*.nupkg"))
+        if not archives:
+            raise ValueError(f"No packages found in {packages}")
+        for path in archives:
+            verify_archive(path, projects)
+            print(f"Checked {NOTICES} in {path.name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="Update the checked-in notices.")
+    mode.add_argument("--packages", type=Path, help="Also verify archives in this directory.")
+    args = parser.parse_args()
+    try:
+        check(ROOT, write=args.write, packages=args.packages)
+    except (OSError, KeyError, ValueError, ET.ParseError, BadZipFile) as error:
+        sys.exit(f"Cannot verify {NOTICES}. {error}")

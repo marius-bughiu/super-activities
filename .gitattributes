@@ -1,0 +1,2 @@
+# Source Link compares the compiler's input bytes with the raw Git blobs.
+*.cs text eol=lf

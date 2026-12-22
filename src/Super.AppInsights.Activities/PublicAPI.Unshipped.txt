@@ -1,0 +1,50 @@
+#nullable enable
+*REMOVED*Super.AppInsights.Activities.AppInsightsActivityExtension.AppInsightsActivityExtension(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> void
+*REMOVED*static Super.AppInsights.Activities.AppInsights.Register(Super.AppInsights.Activities.AppInsightsSettings! settings, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
+*REMOVED*static Super.AppInsights.Activities.AppInsights.RegisterFromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader! reader, Microsoft.ApplicationInsights.Extensibility.TelemetryConfiguration? configuration = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
+Super.AppInsights.Activities.AppInsightsActivityExtension.AppInsightsActivityExtension(Super.AppInsights.Activities.AppInsightsSettings! settings, Super.AppInsights.Activities.IAppInsightsEventSink? sink = null) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.TrackCustomEvent(string? eventName, System.Collections.Generic.IDictionary<string!, object!>? properties) -> void
+Super.AppInsights.Activities.AppInsightsActivityExtension.TrackCustomEvent(string? eventName, System.Collections.Generic.IDictionary<string!, object!>? properties, Super.Extensions.ValueRedaction! redaction) -> void
+Super.AppInsights.Activities.AppInsightsSettings.Authentication.get -> string!
+Super.AppInsights.Activities.AppInsightsSettings.Authentication.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.ClientId.get -> string?
+Super.AppInsights.Activities.AppInsightsSettings.ClientId.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.Enabled.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.Enabled.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.FlushTimeoutSeconds.get -> int
+Super.AppInsights.Activities.AppInsightsSettings.FlushTimeoutSeconds.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.OfflineStorage.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.OfflineStorage.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.TenantId.get -> string?
+Super.AppInsights.Activities.AppInsightsSettings.TenantId.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.UseVersionedDimensions.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.UseVersionedDimensions.set -> void
+Super.AppInsights.Activities.IAppInsightsEventSink
+Super.AppInsights.Activities.IAppInsightsEventSink.Flush() -> void
+Super.AppInsights.Activities.IAppInsightsEventSink.TrackEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! properties) -> void
+Super.AppInsights.Activities.IAppInsightsEventSink.TrackEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! properties, System.DateTime eventTime) -> void
+Super.AppInsights.Activities.TrackEvent
+Super.AppInsights.Activities.TrackEvent.EventName.get -> System.Activities.InArgument<string!>!
+Super.AppInsights.Activities.TrackEvent.EventName.set -> void
+Super.AppInsights.Activities.TrackEvent.EventProperties.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.AppInsights.Activities.TrackEvent.EventProperties.set -> void
+Super.AppInsights.Activities.TrackEvent.TrackEvent() -> void
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel.EventName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel.EventName.set -> void
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel.EventProperties.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel.EventProperties.set -> void
+Super.AppInsights.Activities.ViewModels.TrackEventViewModel.TrackEventViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.AppInsights.Activities.AppInsightsSettingKeys.Authentication = "Super.AppInsights.Authentication" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.ClientId = "Super.AppInsights.ClientId" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.Enabled = "Super.AppInsights.Enabled" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.EventName = "Super.AppInsights.EventName" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.FlushTimeoutSeconds = "Super.AppInsights.FlushTimeoutSeconds" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.OfflineStorage = "Super.AppInsights.OfflineStorage" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.TenantId = "Super.AppInsights.TenantId" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.UseVersionedDimensions = "Super.AppInsights.UseVersionedDimensions" -> string!
+override Super.AppInsights.Activities.ViewModels.TrackEventViewModel.InitializeModel() -> void
+static Super.AppInsights.Activities.AppInsights.Create(Super.AppInsights.Activities.AppInsightsSettings! settings, Super.AppInsights.Activities.IAppInsightsEventSink? sink = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!
+static Super.AppInsights.Activities.AppInsights.CreateFromProjectSettings(UiPath.Activities.Api.Base.IActivitiesSettingsReader! reader, Super.AppInsights.Activities.IAppInsightsEventSink? sink = null) -> Super.AppInsights.Activities.AppInsightsActivityExtension!

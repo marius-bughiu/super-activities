@@ -84,6 +84,7 @@ public sealed class ExtensionExecutionContext
     /// <summary>Job, workflow and trace identity for this callback.</summary>
     public RunContext Run { get; }
 
+    /// <summary>ID of the workflow instance that produced this record.</summary>
     public Guid WorkflowInstanceId => Run.WorkflowInstanceId;
 
     /// <summary>The first matching project rule, or the defaults for this run.</summary>
