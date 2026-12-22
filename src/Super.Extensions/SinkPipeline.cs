@@ -11,14 +11,16 @@ public sealed class SinkPipeline : IDisposable
 {
     private readonly ISink _sink;
     private readonly SinkOptions _options;
+    private readonly int _batchSize;
     private readonly Channel<SinkEvent> _channel;
     private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _gate = new();
     private readonly SinkShutdown _shutdown;
     private readonly Action<string, TraceEventType>? _log;
     private long _accepted, _dropped, _exported, _failed, _retries;
-    private long _processed, _flushThrough, _timedOutThrough = -1;
-    private bool _running, _closing, _closed;
+    private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1;
+    private bool _running, _closing;
 
     /// <summary>
     /// Take ownership of a destination. Its IDisposable.Dispose runs after its last export,
@@ -29,6 +31,7 @@ public sealed class SinkPipeline : IDisposable
         _sink = sink ?? throw new ArgumentNullException(nameof(sink));
         _options = options ?? new();
         _options.Validate();
+        _batchSize = Math.Min(_options.Capacity, _options.BatchSize);
         if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger();
         _channel = Channel.CreateBounded<SinkEvent>(new BoundedChannelOptions(_options.Capacity)
         {
@@ -54,6 +57,10 @@ public sealed class SinkPipeline : IDisposable
     public long RetryCount => Interlocked.Read(ref _retries);
     /// <summary>Whether shutdown has stopped admission, including during load-context teardown.</summary>
     public bool IsClosing => Volatile.Read(ref _closing);
+    /// <summary>
+    /// Completes after the last export and sink cleanup. A stuck sink can outlive a bounded Dispose.
+    /// </summary>
+    public Task Completion => _completion.Task;
     internal TimeSpan DrainTimeout => _options.DrainTimeout;
 
     /// <summary>Try to append a snapshot. If full, discard the incoming item and return false.</summary>
@@ -72,7 +79,7 @@ public sealed class SinkPipeline : IDisposable
         }
         Interlocked.Increment(ref _accepted);
         if (!_running) StartWorker();
-        else if (_accepted - _processed == 1 || _accepted - _processed == _options.BatchSize)
+        else if (_accepted - _processed == 1 || _accepted - _processed == _batchSize)
             Monitor.PulseAll(_gate);
         return true;
     }
@@ -106,21 +113,27 @@ public sealed class SinkPipeline : IDisposable
     private bool Drain(long start)
     {
         _flushThrough = _accepted;
+        _flushStarted = start;
         Monitor.PulseAll(_gate);
         return Wait(_accepted, closing: false, start);
     }
 
-    /// <summary>Stop admission and allow one drain deadline. A previously timed-out flush is not waited twice.</summary>
+    /// <summary>Stop admission. A preceding flush of the same events shares its deadline with disposal.</summary>
     public void Dispose()
     {
         long start = Environment.TickCount64;
+        bool report;
         lock (_gate)
         {
             if (_closing) return;
             BeginClose();
-            if (_timedOutThrough != _accepted && Wait(_accepted, closing: true, start)) return;
+            if (_accepted > 0 && _accepted == _flushThrough) start = _flushStarted;
+            bool alreadyTimedOut = _timedOutThrough == _accepted;
+            if (!alreadyTimedOut && Wait(_accepted, closing: true, start)) return;
+            report = !alreadyTimedOut && _processed < _accepted;
         }
         CancelOutsideCaller();
+        if (report) _log?.Invoke("Sink disposal timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
     }
 
     internal void BeginClose()
@@ -151,7 +164,7 @@ public sealed class SinkPipeline : IDisposable
     // A flush marker in the bounded channel could itself be dropped when it matters most.
     private bool Wait(long target, bool closing, long start)
     {
-        while (closing ? !_closed : _processed < target)
+        while (closing ? !Completion.IsCompleted : _processed < target)
         {
             var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
                 (Environment.TickCount64 - start);
@@ -174,12 +187,11 @@ public sealed class SinkPipeline : IDisposable
 
     private void StartWorker()
     {
+        // A host can wait for a flush on its only available pool thread. Do not require
+        // another pool callback to launch the dedicated worker, even on a cold pipeline.
+        using var flow = ExecutionContext.IsFlowSuppressed() ? (AsyncFlowControl?)null : ExecutionContext.SuppressFlow();
+        _ = Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         _running = true;
-        // Do not pay for thread creation on a producer. The pool only starts the dedicated
-        // worker. A synchronous client cannot occupy the pool while waiting on HTTP.
-        ThreadPool.UnsafeQueueUserWorkItem(static owner =>
-            Task.Factory.StartNew(owner.Work, CancellationToken.None, TaskCreationOptions.LongRunning,
-                TaskScheduler.Default), this, preferLocal: false);
     }
 
     private void Work()
@@ -198,13 +210,13 @@ public sealed class SinkPipeline : IDisposable
                     return;
                 }
                 long until = Environment.TickCount64 + (long)Math.Ceiling(_options.BatchDelay.TotalMilliseconds);
-                while (!_closing && _flushThrough <= _processed && _accepted - _processed < _options.BatchSize)
+                while (!_closing && _flushThrough <= _processed && _accepted - _processed < _batchSize)
                 {
                     long delay = until - Environment.TickCount64;
                     if (delay <= 0) break;
                     Monitor.Wait(_gate, (int)delay);
                 }
-                count = (int)Math.Min(_options.BatchSize, _accepted - _processed);
+                count = (int)Math.Min(_batchSize, _accepted - _processed);
             }
 
             var batch = new SinkEvent[count];
@@ -223,7 +235,7 @@ public sealed class SinkPipeline : IDisposable
         _shutdown.Unregister(this);
         lock (_gate)
         {
-            _closed = true;
+            _completion.TrySetResult();
             Monitor.PulseAll(_gate);
         }
     }

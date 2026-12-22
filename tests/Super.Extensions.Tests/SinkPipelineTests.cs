@@ -65,6 +65,19 @@ public sealed class SinkPipelineTests
     }
 
     [Fact]
+    public async Task AFullQueueDoesNotWaitForAnUnreachableBatchSize()
+    {
+        var sent = Signal();
+        using var pipeline = new SinkPipeline(new Probe((_, _) =>
+        {
+            sent.TrySetResult();
+            return ValueTask.CompletedTask;
+        }), new() { Capacity = 1, BatchDelay = LongDelay });
+        Assert.True(pipeline.TryEnqueue(new("only")));
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
     public async Task ExplicitCallerWaitsOnlyThroughItsOwnBatch()
     {
         var first = Signal();
@@ -401,7 +414,7 @@ public sealed class SinkPipelineTests
     }
 
     // Only the sink lives in the plugin. Both the host and the plugin use the same Extensions assembly.
-    private static ISink InPlugin(AssemblyLoadContext context,
+    internal static ISink InPlugin(AssemblyLoadContext context,
         Func<IReadOnlyList<SinkEvent>, CancellationToken, ValueTask> send, Action? dispose = null)
     {
         // Loading another copy of this whole test assembly makes its legacy XAML extension

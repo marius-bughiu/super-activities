@@ -18,7 +18,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private readonly ConditionalWeakTable<SinkEvent, Receipt>? _receipts;
     private readonly int _seconds;
     private int _recordFailureReported, _overflowReported;
-    private long _lastFlush, _timeoutThrough, _submitted;
+    private long _timeoutThrough, _submitted;
 
     internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false,
         bool shared = false)
@@ -44,6 +44,7 @@ internal sealed class TelemetryDelivery : IDisposable
     }
 
     internal long DroppedCount => _pipeline.DroppedCount;
+    internal Task Completion => _pipeline.Completion;
 
     private SinkEvent Snapshot(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime) =>
         new(name, properties, eventTime ?? (_client is AzureMonitorEventSink ? DateTime.UtcNow : null));
@@ -58,11 +59,8 @@ internal sealed class TelemetryDelivery : IDisposable
     internal void Flush()
     {
         var target = _pipeline.AcceptedCount;
-        if (Interlocked.Exchange(ref _lastFlush, target) != target && !_pipeline.Flush())
-        {
-            Interlocked.Exchange(ref _timeoutThrough, target);
+        if (!_pipeline.Flush() && Interlocked.Exchange(ref _timeoutThrough, target) != target)
             Warn(TimeoutMessage);
-        }
     }
 
     private string TimeoutMessage => $"flush timed out after {_seconds} s. Unsent telemetry may be lost.";

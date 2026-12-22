@@ -10,6 +10,7 @@
 - Automatic events use the completion time and include DurationMs with a matching start.
 - Custom sinks now receive TrackEvent and Flush serially on a worker. Check DroppedEventCount
   for queue rejections and call Flush before inspecting a custom sink after a manual send.
+  After disposal, DeliveryCompletion signals when a caller-owned sink can be released.
   Use OnActivityStarted and OnActivityClosed for direct calls to the extension.
 - Track Event supports standalone use. Move Properties from earlier development builds
   to typed EventProperties rows. Check reserved caller keys in both dimension formats.

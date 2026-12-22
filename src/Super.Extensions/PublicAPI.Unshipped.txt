@@ -8,6 +8,7 @@ Super.Extensions.SinkOptions.ReportShutdownTimeout.get -> bool
 Super.Extensions.SinkOptions.ReportShutdownTimeout.init -> void
 Super.Extensions.SinkPipeline
 Super.Extensions.SinkPipeline.AcceptedCount.get -> long
+Super.Extensions.SinkPipeline.Completion.get -> System.Threading.Tasks.Task!
 Super.Extensions.SinkPipeline.Dispose() -> void
 Super.Extensions.SinkPipeline.DroppedCount.get -> long
 Super.Extensions.SinkPipeline.ExportedCount.get -> long

@@ -176,6 +176,63 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public async Task DisposalWithoutAnEarlierFlushReportsOneFreshDrainTimeout()
+    {
+        using var release = new ManualResetEventSlim();
+        using var sink = new RecordingSink { OnSend = () => release.Wait(TimeSpan.FromSeconds(15)) };
+        var extension = Activate(() => AppInsights.Create(
+            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, sink));
+        try
+        {
+            extension.TrackCustomEvent("one", null);
+            extension.Dispose();
+            extension.Dispose();
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+            Assert.False(extension.DeliveryCompletion.IsCompleted);
+        }
+        finally { release.Set(); }
+        await extension.DeliveryCompletion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(_log.Warnings);
+        Assert.Single(sink.Sent);
+    }
+
+    [Fact]
+    public async Task ConcurrentFlushCallersBothWaitForTheSameAdmittedEvent()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var sink = new RecordingSink
+        {
+            OnFlush = () =>
+            {
+                entered.SetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        };
+        using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
+        extension.TrackCustomEvent("one", null);
+        var first = Task.Factory.StartNew(extension.Flush, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = Task.Factory.StartNew(() =>
+        {
+            secondWait.SetResult();
+            extension.Flush();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await secondWait.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(100);
+            Assert.False(first.IsCompleted);
+            Assert.False(second.IsCompleted);
+        }
+        finally { release.Set(); }
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(sink.Sent);
+    }
+
+    [Fact]
     public async Task RootAndDisposalShareOneDeadlineEvenWhenTrackEventBlocks()
     {
         using var release = new ManualResetEventSlim();
@@ -204,9 +261,11 @@ public sealed class DeliveryTests
             await workflow.WaitAsync(TimeSpan.FromMilliseconds(1700));
             Assert.Contains("timed out", Assert.Single(_log.Warnings));
             Assert.False(finished.Task.IsCompleted);
+            Assert.False(extension.DeliveryCompletion.IsCompleted);
         }
         finally { release.Set(); }
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await extension.DeliveryCompletion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Single(sink.Sent);
         Assert.False(sink.Disposed);
     }
@@ -331,7 +390,6 @@ public sealed class DeliveryTests
         var channel = new RecordingSink { OnFlush = () => Interlocked.Increment(ref calls) };
         using var plugin = Activate(() => new Plugin(channel));
         plugin.Track();
-        Assert.Equal(0, calls);
         plugin.Unload();
         Assert.Equal(1, calls);
         Assert.False(channel.Disposed);

@@ -68,7 +68,7 @@ public sealed class SinkOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromMilliseconds(100);
     /// <summary>Maximum wait per drain. Defaults to two seconds. Allow up to one minute for unattended runs.</summary>
     public TimeSpan DrainTimeout { get; init; } = TimeSpan.FromSeconds(2);
-    /// <summary>Warn the activating run on shutdown timeout. Disable for senders shared by unrelated jobs.</summary>
+    /// <summary>Warn the activating run on disposal or shutdown timeout. Disable for senders shared by unrelated jobs.</summary>
     public bool ReportShutdownTimeout { get; init; } = true;
 
     internal void Validate()

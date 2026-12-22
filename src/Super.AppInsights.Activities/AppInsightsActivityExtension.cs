@@ -105,6 +105,12 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     /// <summary>Events this sender rejected because its queue was full or closing.</summary>
     public long DroppedEventCount => _delivery?.DroppedCount ?? 0;
 
+    /// <summary>
+    /// After disposal, completes when no more calls can reach the sink. Await this before
+    /// releasing a caller-owned sink after a timeout. An unresponsive sink can delay completion.
+    /// </summary>
+    public Task DeliveryCompletion => _delivery?.Completion ?? Task.CompletedTask;
+
     /// <summary>Owner of the legacy attached members.</summary>
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public Type DeclaringType => typeof(AppInsightsActivityExtension);

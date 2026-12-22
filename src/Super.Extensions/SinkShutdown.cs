@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 
@@ -15,8 +16,8 @@ internal sealed class SinkShutdown
 
     static SinkShutdown()
     {
-        // The default context raises Unloading before ProcessExit. Coordinate all contexts
-        // that share this runtime now, before their individual handlers could wait in turn.
+        // Unloading precedes ProcessExit. A plugin created before the default context
+        // can also receive its notification first (see OnUnload).
         var lifetime = Runtime.IsCollectible ? Runtime : AssemblyLoadContext.Default;
         lifetime.Unloading += _ => ShutdownAll();
         if (!Runtime.IsCollectible) AppDomain.CurrentDomain.ProcessExit += (_, _) => ShutdownAll();
@@ -58,13 +59,19 @@ internal sealed class SinkShutdown
         {
             if (_exiting) return;
             _exiting = true;
-            clients = Groups.SelectMany(group => group.Value._live.Select(entry => entry.Key)).ToArray();
+            clients = Groups.Where(group => !group.Value._stopping)
+                .SelectMany(group => group.Value._live.Select(entry => entry.Key)).ToArray();
         }
         Drain(clients);
     }
 
     private void OnUnload(AssemblyLoadContext context)
     {
+        if (IsProcessExit())
+        {
+            ShutdownAll();
+            return;
+        }
         SinkPipeline[] clients;
         lock (Groups)
         {
@@ -73,6 +80,21 @@ internal sealed class SinkShutdown
             clients = _live.Select(entry => entry.Key).ToArray();
         }
         Drain(clients);
+    }
+
+    // On .NET 6–10 Environment.HasShutdownStarted stays false even during process exit.
+    // A runtime-initiated process unload and an ordinary plugin unload carry the same
+    // arguments. Recognize the runtime's process notification without calling private
+    // APIs or logging the stack. On an unknown runtime, keep ordinary unload isolation.
+    private static bool IsProcessExit()
+    {
+        try
+        {
+            return new StackTrace(false).GetFrames().Any(frame =>
+                frame.GetMethod() is { Name: "OnProcessExit" } method &&
+                method.DeclaringType == typeof(AssemblyLoadContext));
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
     private static void Drain(SinkPipeline[] clients)

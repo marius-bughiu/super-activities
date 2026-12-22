@@ -16,7 +16,9 @@ to `AppInsights.Create` or `CreateFromProjectSettings`. A supplied sink takes pr
 connection, credential and storage settings. The caller owns its lifetime.
 Use one sink per extension. Both `TrackEvent` and `Flush` now run serially on a worker.
 After a manual `TrackCustomEvent`, call `Flush` before inspecting the destination.
-Allow an in-flight call to finish after a timeout before releasing a caller-owned sink.
+Dispose the extension before releasing the caller-owned sink. After a timeout, wait for
+`extension.DeliveryCompletion` outside the workflow before releasing that sink. Its calls
+can continue while queued work drains.
 The [package upgrade instructions](../README.md#how-super-finds-extensions) cover the separate
 change to extension registration.
 

@@ -88,7 +88,10 @@ public sealed class RootFlushTests : IDisposable
     {
         // Assert before disposal so a cleanup flush cannot mask a missed workflow completion.
         Assert.NotEmpty(_sink.Sent);
-        Assert.Equal(_sink.Sent.Count, Assert.Single(_flushes));
+        // A long run can send a partial batch before root completion.
+        Assert.NotEmpty(_flushes);
+        Assert.Equal(_sink.Sent.Count, _flushes[^1]);
+        Assert.All(_flushes.Zip(_flushes.Skip(1)), pair => Assert.True(pair.First < pair.Second));
         var last = _sink.Sent[^1];
         Assert.Equal(root.Id, last.Properties["ActivityId"]);
         Assert.Equal(state, last.Properties["State"]);
