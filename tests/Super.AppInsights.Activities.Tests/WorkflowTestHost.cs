@@ -22,17 +22,19 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
     private readonly CancellationTokenSource _deadline = new(Timeout);
     private readonly Task<List<string>> _receiver;
     private readonly Guid _key = Guid.NewGuid();
+    private readonly string _automaticEventName;
     private readonly IExecutorRuntime _robot;
     internal TestRobot Robot => (TestRobot)_robot;
 
-    internal WorkflowTestHost(bool enabled = true)
+    internal WorkflowTestHost(bool enabled = true, string automaticEventName = "Step")
     {
+        _automaticEventName = automaticEventName;
         _listener.Start();
         _receiver = LoopbackIngestion.ReceiveBatchesAsync(_listener, _deadline.Token);
         _robot = TestRobot.Create(Folder, new Settings(new Dictionary<string, object>
         {
             ["Super.AppInsights.Enabled"] = enabled,
-            ["Super.AppInsights.EventName"] = "Step",
+            ["Super.AppInsights.EventName"] = automaticEventName,
             ["Super.AppInsights.InstrumentationKey"] = $"InstrumentationKey={_key};IngestionEndpoint=http://{_listener.LocalEndpoint}/",
         }));
     }
@@ -100,7 +102,7 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         var name = item.GetProperty("name").GetString();
         var p = item.GetProperty("properties");
         Assert.Equal(workflow, p.GetProperty("WorkflowInstanceId").GetGuid());
-        if (name != "Step")
+        if (name != _automaticEventName)
         {
             var operation = p.GetProperty("OperationId").GetString();
             Assert.NotNull(operation);

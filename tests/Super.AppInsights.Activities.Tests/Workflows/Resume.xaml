@@ -8,7 +8,6 @@
     <super:SuperInitialize DisplayName="First attach" />
     <app:TrackEvent DisplayName="Before bookmark" EventName="Started" />
     <fixture:WaitForSignal DisplayName="Wait for signal" />
-    <super:SuperInitialize DisplayName="Attach after load" />
     <app:TrackEvent DisplayName="After bookmark" EventName="Resumed" />
   </Sequence>
 </Activity>

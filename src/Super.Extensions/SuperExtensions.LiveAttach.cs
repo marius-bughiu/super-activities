@@ -6,19 +6,14 @@ namespace Super.Extensions;
 
 public static partial class SuperExtensions
 {
-    // Workflows that already have a dispatcher: keyed by the workflow instance (the CoreWF host) after a
-    // successful attach, or by the host's own dispatcher when it registered one with UseSuperExtensions.
-    // The keys are weak, so an entry never keeps a finished workflow alive, and a workflow that is unloaded
-    // and loaded again (a new host, without the dispatcher) attaches again.
+    // Key by the per-instance dispatcher or, for the compatibility hook only, the CoreWF host.
+    // A reloaded workflow gets a new participant even when the workflow ID is unchanged.
     private static readonly ConditionalWeakTable<object, AttachRecord> _attached = new();
 
     /// <summary>
-    /// Attaches the extension dispatcher to the workflow that is currently executing, by reaching into
-    /// the live CoreWF executor via reflection. Call this from inside a running activity (e.g. an
-    /// "initialize" activity placed at the start of the workflow) when the host does not call
-    /// <see cref="UseSuperExtensions(WorkflowApplication, Activity, bool)"/> itself — notably the UiPath
-    /// Robot. This installs the observer only. Use <see cref="SuperInitialize"/> to discover
-    /// project extensions. The dispatcher can only report records it receives and maps to activities.
+    /// Confirms an existing dispatcher or uses the compatibility hook on a running workflow.
+    /// This installs the observer only. Use <see cref="SuperInitialize"/> for early registration
+    /// and project extension discovery.
     /// </summary>
     /// <remarks>
     /// A workflow instance gets one dispatcher. Once one is attached, calling this again in the same
@@ -30,7 +25,8 @@ public static partial class SuperExtensions
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        AttachCore(context, captureArguments, settings: null);
+        var (_, record) = AttachCore(context, captureArguments, settings: null);
+        record.Dispatcher.BindProvider(captureArguments);
     }
 
     /// <summary>Attaches the dispatcher to the running workflow, unless it has one already.</summary>
@@ -39,18 +35,9 @@ public static partial class SuperExtensions
     internal static (AttachOutcome Outcome, AttachRecord Record) AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings)
     {
         var key = AttachKey(context);
-        if (_attached.TryGetValue(key, out var existing))
-        {
-            return (AttachOutcome.AlreadyAttached, existing);
-        }
-
         if (key is ExtensionDispatchTrackingParticipant registered)
-        {
-            // The host registered its own dispatcher (UseSuperExtensions): a second one would repeat every event.
-            var hostRecord = new AttachRecord(registered, hostRegistered: true);
-            _attached.AddOrUpdate(key, hostRecord);
-            return (AttachOutcome.RegisteredByHost, hostRecord);
-        }
+            return ConfirmRegistration(registered);
+        if (_attached.TryGetValue(key, out var existing)) return (AttachOutcome.AlreadyAttached, existing);
 
         var root = LiveExecutionHook.GetRootActivity(context);
         var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings));
@@ -67,17 +54,31 @@ public static partial class SuperExtensions
             throw;
         }
 
-        var record = new AttachRecord(participant, hostRegistered: false);
+        var record = new AttachRecord(participant, SuperAttachPath.Reflection);
         _attached.AddOrUpdate(key, record);
         return (AttachOutcome.Attached, record);
     }
 
-    /// <summary>
-    /// What identifies the running workflow: the dispatcher its host registered, if any (no reflection
-    /// needed), otherwise the CoreWF workflow instance.
-    /// </summary>
+    internal static (AttachOutcome Outcome, AttachRecord Record) ConfirmRegistration(ExtensionDispatchTrackingParticipant dispatcher)
+    {
+        if (_attached.TryGetValue(dispatcher, out var existing)) return (AttachOutcome.AlreadyAttached, existing);
+        var path = dispatcher.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
+        var record = new AttachRecord(dispatcher, path);
+        _attached.AddOrUpdate(dispatcher, record);
+        return (dispatcher.IsProvider ? AttachOutcome.Attached : AttachOutcome.RegisteredByHost, record);
+    }
+
     private static object AttachKey(ActivityContext context)
-        => (object?)context.GetExtension<ExtensionDispatchTrackingParticipant>() ?? LiveExecutionHook.GetHost(context);
+    {
+        if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { } registered)
+        {
+            if (!registered.IsProvider || registered.ConfirmProvider(context.WorkflowInstanceId)) return registered;
+            // A host exposed the provider but never gave it the correct instance. Silence
+            // that participant before attempting the checked live hook.
+            registered.Stop();
+        }
+        return LiveExecutionHook.GetHost(context);
+    }
 }
 
 /// <summary>What <see cref="SuperExtensions.AttachCore"/> did.</summary>
@@ -100,17 +101,16 @@ internal sealed class AttachRecord
     private int _captureWarned;
     private int _runSettingsApplied;
 
-    public AttachRecord(ExtensionDispatchTrackingParticipant dispatcher, bool hostRegistered)
+    public AttachRecord(ExtensionDispatchTrackingParticipant dispatcher, SuperAttachPath path)
     {
         Dispatcher = dispatcher;
-        HostRegistered = hostRegistered;
+        Path = path;
     }
 
     /// <summary>The workflow's dispatcher.</summary>
     public ExtensionDispatchTrackingParticipant Dispatcher { get; }
 
-    /// <summary>Whether the host registered it (UseSuperExtensions) rather than an attach.</summary>
-    public bool HostRegistered { get; }
+    public SuperAttachPath Path { get; }
 
     /// <summary>True only the first time it is called, so a Super Initialize in a loop logs its repeat once.</summary>
     public bool FirstRepeat() => Interlocked.Exchange(ref _repeatSeen, 1) == 0;

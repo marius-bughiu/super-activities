@@ -15,7 +15,9 @@ If capture was already enabled, [review stored events, restrict access and rotat
 
 ## Where filtering takes place
 
-The dispatcher requests argument records if any selected extension opts in during attachment. A host that creates the dispatcher chooses this explicitly. Inputs are eligible by default. **Capture output arguments** also permits Output and In/Out values. The workflow profile requests no variables.
+The default provider reads arguments lazily if any selected extension opts in at binding.
+[Buffered records](workflow-attachment.md) carry identity and state only. The provider never
+reads arguments during replay. A host that creates the dispatcher chooses capture explicitly. Inputs are eligible by default. **Capture output arguments** also permits Output and In/Out values. The workflow profile requests no variables.
 
 A nonempty list of [Activity rules](activity-rules.md) restricts delivery to explicitly listed argument names on the first matching rule. An omitted or empty list of names allows no values. Label checks still consider the original arguments, including labels omitted from the list.
 

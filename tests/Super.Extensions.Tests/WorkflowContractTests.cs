@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Hosting;
 using System.Activities.Tracking;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.Extensions.Tests;
@@ -9,6 +10,20 @@ namespace Super.Extensions.Tests;
 public sealed class WorkflowContractTests
 {
     private static readonly IHookMemberResolver Resolver = ReflectionHookMemberResolver.Instance;
+
+    [Fact]
+    public void ReloadCanReadTheCurrentHostsWorkflowExtensions()
+    {
+        var host = Resolver.FindField(typeof(WorkflowInstanceProxy), "_instance");
+        Assert.True(host?.FieldType == typeof(WorkflowInstance),
+            "WorkflowInstanceProxy._instance must hold a WorkflowInstance.");
+
+        var lookup = Resolver.FindMethod(typeof(WorkflowInstance), "GetExtension");
+        Assert.True(lookup is { IsGenericMethodDefinition: true } && lookup.GetParameters().Length == 0 &&
+                    lookup.GetGenericArguments() is [var result] && lookup.ReturnType == result,
+            "WorkflowInstance.GetExtension<T>() must be parameterless and return T.");
+        Assert.Equal(typeof(IExecutorRuntime), lookup.MakeGenericMethod(typeof(IExecutorRuntime)).ReturnType);
+    }
 
     [Fact]
     public void ExecutorLeadsToTheWorkflowHost()

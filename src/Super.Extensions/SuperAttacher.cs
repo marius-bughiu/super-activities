@@ -20,14 +20,14 @@ internal static class SuperAttacher
     /// Robot's job information, which names the process's folder also when Super Initialize runs inside a library,
     /// otherwise null. Never use the working directory to authorize extension loading.
     /// </summary>
-    private static string? ProjectDirectory(CodeActivityContext context, JobInformation job)
+    private static string? ProjectDirectory(JobInformation job)
     {
         if (!string.IsNullOrWhiteSpace(job.ProjectDirectory)) return job.ProjectDirectory;
 
         // Some hosts supply a separate workflow extension instead of job metadata on the executor.
         try
         {
-            if (context.GetExtension<IRunningJobInformation>()?.ProjectDirectory is { Length: > 0 } directory)
+            if (SuperExtensions.GetActivationExtension<IRunningJobInformation>()?.ProjectDirectory is { Length: > 0 } directory)
             {
                 return directory;
             }
@@ -44,8 +44,22 @@ internal static class SuperAttacher
     /// attach when this run's project settings ask for it.
     /// </returns>
     public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context, RunLabels labels)
+        => Bind(context.WorkflowInstanceId, labels, context);
+
+    // Publishing the persistence values happens before bookmark callbacks. Bind only the new
+    // workflow instance's services. A load must not fail because tracking is unavailable.
+    internal static void Resume(ExtensionDispatchTrackingParticipant dispatcher, Func<Type, object?> getExtension)
+    {
+        if (dispatcher.Instance is not { } proxy) return;
+        Bind(proxy.Id, default, resumed: dispatcher, reload: getExtension);
+    }
+
+    private static (SuperAttachStatus Status, Exception? Error, bool FailJob) Bind(
+        Guid id, RunLabels labels, CodeActivityContext? context = null,
+        ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null)
     {
         string step = "read the Robot runtime";
+        SuperAttachPath? path = resumed == null ? null : resumed.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
         SuperAttachStatus status;
         Exception? error = null;
         IActivitiesSettingsReader? settings = null;
@@ -53,21 +67,21 @@ internal static class SuperAttacher
         ExtensionRegistry? pending = null;
         try
         {
-            runtime = context.GetExtension<IExecutorRuntime>();
+            runtime = context != null ? context.GetExtension<IExecutorRuntime>() : (IExecutorRuntime?)reload!(typeof(IExecutorRuntime));
             settings = runtime == null
-                ? context.GetExtension<ExtensionDispatchTrackingParticipant>()?.HostSettings
+                ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
                 : runtime.Settings;
-            using var scope = new RuntimeScope(runtime, settings, context);
+            using var scope = new RuntimeScope(runtime, settings, context, reload);
 
             step = "attach the dispatcher";
-            var previous = SuperExtensions.DispatcherFor(context);
+            var previous = resumed ?? SuperExtensions.DispatcherFor(context!);
             var job = JobInformation.Empty;
             string? directory = null;
             if (previous?.Initialized != true)
             {
                 step = "discover extensions";
                 job = JobInformation.Read(runtime);
-                directory = runtime == null ? null : ProjectDirectory(context, job);
+                directory = runtime == null ? null : ProjectDirectory(job);
                 pending = ExtensionDiscovery.Discover(
                     runtime == null ? Array.Empty<Assembly>() : ExtensionDiscovery.Dependencies(directory),
                     SuperExtensionsSettings.ReadAllowedExtensionTypes(settings),
@@ -76,10 +90,13 @@ internal static class SuperAttacher
 
             step = "attach the dispatcher";
             var capturing = ExtensionsCapturingArguments(pending ?? previous!.Extensions);
-            var (outcome, record) = SuperExtensions.AttachCore(context, capturing.Count > 0, settings);
+            var (outcome, record) = resumed == null
+                ? SuperExtensions.AttachCore(context!, capturing.Count > 0, settings)
+                : SuperExtensions.ConfirmRegistration(resumed);
+            path = record.Path;
             if (pending != null)
             {
-                record.Dispatcher.Initialize(pending, context.WorkflowInstanceId, job, runtime, settings, labels);
+                record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels);
                 pending = null;
                 var extensions = record.Dispatcher.Extensions;
                 var inventory = extensions.Count == 0 ? "none" : string.Join(", ", extensions.Select(ExtensionDiscovery.Describe));
@@ -109,17 +126,19 @@ internal static class SuperAttacher
             {
                 record.Dispatcher.Failures.Threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
                 record.Dispatcher.Policy = CapturePolicy.Create(settings, directory ?? Environment.CurrentDirectory, runtime);
-                RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}.");
+                var binding = resumed == null ? "initial" : "reload";
+                RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
             }
 
-            // CoreWF reads a dispatcher's tracking profile once, so one attached without argument capture
-            // can't start capturing later.
+            // Replay only after the registry, settings, failure threshold and policy are final.
+            record.Dispatcher.BindProvider(capturing.Count > 0);
+            // Earlier explicit or host registrations keep their original capture choice.
             if (capturing.Count > 0 && !record.Dispatcher.CapturesArguments && record.FirstCaptureWarning())
             {
                 RuntimeScope.LogTo(
                     runtime,
                     $"extension(s) {string.Join(", ", capturing.Select(n => $"'{n}'"))} ask for argument values, but the dispatcher attached to this workflow does not capture them, so they receive none. " +
-                    (record.HostRegistered
+                    (record.Path == SuperAttachPath.Host
                         ? "Pass captureArguments: true to UseSuperExtensions."
                         : "It was attached before they asked: by AttachToCurrentWorkflow without captureArguments, or by the host."),
                     TraceEventType.Warning);
@@ -146,13 +165,16 @@ internal static class SuperAttacher
             }
         }
 
-        bool failJob = status.State == SuperAttachState.Failed && SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings);
-        AttachStatusStore.Set(context.WorkflowInstanceId, status);
+        bool failJob = context != null && status.State == SuperAttachState.Failed && SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings);
+        status = status with { Path = path };
+        AttachStatusStore.Set(id, status);
         if (status.State == SuperAttachState.Failed)
         {
             RuntimeScope.LogTo(
                 runtime,
-                failJob
+                resumed != null
+                    ? $"could not attach to this resumed workflow. Could not {status.Step}: {status.Reason}"
+                    : failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
                       "Super Initialize throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
                     : $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +

@@ -132,7 +132,7 @@ public sealed class ProjectDiscoveryTests : IDisposable
         try
         {
             LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
-            var invoker = new WorkflowInvoker(new Sequence { Activities = { new SuperInitialize() } });
+            var invoker = new WorkflowInvoker(new Sequence { Activities = { new FallbackInitialize() } });
             invoker.Extensions.Add(_host);
             invoker.Invoke();
             Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);

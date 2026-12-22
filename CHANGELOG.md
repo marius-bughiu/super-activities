@@ -17,6 +17,9 @@ for affected and patched versions.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** support [activity rules](docs/activity-rules.md)
   for telemetry levels, argument allow-lists, static milestones and screenshot preferences.
   Legacy attached-property APIs are obsolete. No screenshots are captured.
+- **M.Super.Extensions** [registers a workflow provider](docs/workflow-attachment.md) before
+  execution and can discover extensions again at load. Keep Super Initialize first. Early
+  records replay without arguments. Verify the attachment path on your Robot before rollout.
 - **M.Super.Extensions** exposes [per-workflow job and trace identity](docs/run-context.md).
   Replace obsolete SuperRuntime calls with the activity and callback APIs.
 - **M.Super.AppInsights.Activities** supports [standalone Track Event](docs/app-insights-connection.md#track-event)

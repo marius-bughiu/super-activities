@@ -15,13 +15,13 @@ The host resolves the assemblies built by this checkout.
 Super Initialize discovers the parameterless App Insights extension. The real Azure Monitor
 exporter sends synthetic data to a loopback HTTP receiver. The tests require no Azure account.
 The host checks the target key, envelope timestamps and `WorkflowInstanceId` for every event.
-For automatic events it also checks the activity instance ID. Each `Step` line contains the
-configured event name, activity definition ID, display name, CLR type and state.
+For automatic events it also checks the activity instance ID. Each `Step` or `Resumed step`
+line contains the configured event name, activity definition ID, display name, CLR type and state.
 Each explicit Track Event call produces a single `Event` line with the computed name and
 custom properties sorted by key. Track Event itself produces no additional `Step`.
 The host checks that these events share a nonzero `OperationId` of 32 lowercase hexadecimal
-digits within one run. The resume fixture compares the first explicit event's `OperationId`
-with `RunContext.TraceId` at the bookmark. The comparison omits runtime IDs and timestamps.
+digits within one run. The resume fixture compares each explicit event's `OperationId`
+with that host's `RunContext.TraceId` at the bookmark. The comparison omits runtime IDs and timestamps.
 Ordering, duplicates and gaps are significant.
 
 | Fixture | What the test observes |
@@ -44,11 +44,18 @@ the executor to bytes in memory for sequential hosts in one process. A
 [separate test](../../Super.Extensions.Tests/PersistenceTests.cs) checks that a variable
 survives and the final save removes the completed instance. The store has no crash recovery.
 
-At the bookmark callback the new host sees zero registered extensions. The dispatcher
-belongs to the old host. The fixture runs Super Initialize again after the bookmark, so
-the new exporter misses the bookmark activity's completion. The test explicitly disposes
-the first exporter on unload because the root has not closed. This does not establish
-automatic flushing or reattachment on a Robot.
+The fixture runs Super Initialize only once, before the bookmark. The first host must flush
+its events on unload without a call to `Dispose` from the test. The second host reloads the XAML
+and uses a different Robot, connection key and loopback receiver. Both hosts must log
+`path=Provider` and discover App Insights once. The second host must log `binding=reload`
+before the host resumes the bookmark. The callback sees its own exporter and run context.
+The workflow ID survives. The fake Robots supply no job ID, so each execution gets a fresh trace ID.
+
+With telemetry enabled, the new host sends the bookmark activity's completion, the explicit
+`Resumed` event and both enclosing completions. Its automatic events use the new
+`Resumed step` setting. With telemetry disabled after load, the new host records one warning
+and sends no events. These tests cover the in-process host. Live Robot reloads still need
+verification.
 
 ## Update expected events
 

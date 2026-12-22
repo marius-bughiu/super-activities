@@ -49,14 +49,15 @@ public sealed class WorkflowGoldenTests
         Match(name, events);
     }
 
-    [Fact]
-    public async Task ReloadKeepsTheInstanceButNeedsFreshInitialization()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReloadKeepsTheWorkflowIdAndBindsTheNewRobotWithoutRepeatingInitialization(bool enabledAfterLoad)
     {
-        var root = WorkflowTestHost.Load("Resume");
         var store = new MemoryInstanceStore();
-        await using var host = new WorkflowTestHost();
+        await using var originalHost = new WorkflowTestHost();
         var timeout = WorkflowTestHost.Timeout;
-        var first = host.Create(root, out var firstCompleted);
+        var first = originalHost.Create(WorkflowTestHost.Load("Resume"), out var firstCompleted);
         first.InstanceStore = store;
         var unloaded = WatchUnload(first);
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -69,42 +70,62 @@ public sealed class WorkflowGoldenTests
             originalRun = SuperExtensions.ContextForRun(context);
         }));
         var id = first.Id;
-        try
-        {
-            first.Run(timeout);
-            var transition = await Task.WhenAny(idle.Task, firstCompleted).WaitAsync(timeout);
-            await transition;
-            Assert.Same(idle.Task, transition);
-            Assert.NotNull(original);
-            Assert.NotNull(originalRun);
-            first.Persist(timeout);
-            first.Unload(timeout);
-            await unloaded.WaitAsync(timeout);
-        }
-        finally
-        {
-            // Unloading does not close the root. Give the first exporter an explicit final flush.
-            original?.Dispose();
-        }
+        first.Run(timeout);
+        var transition = await Task.WhenAny(idle.Task, firstCompleted).WaitAsync(timeout);
+        await transition;
+        Assert.Same(idle.Task, transition);
+        Assert.NotNull(original);
+        Assert.NotNull(originalRun);
+        first.Persist(timeout);
+        first.Unload(timeout);
+        await unloaded.WaitAsync(timeout);
 
-        var second = host.Create(root, out var completed);
+        // Unloading must release the first exporter and flush without a root completion or a manual Dispose.
+        var (before, started) = await originalHost.Events(id);
+        Assert.Contains("Event | Started", before);
+        Assert.Equal(originalRun.TraceId, Assert.Single(started));
+        AssertProviderDiscovery(originalHost, "initial");
+
+        // The workflow definition, Robot, listener, connection key and settings are all fresh.
+        await using var newHost = new WorkflowTestHost(enabledAfterLoad, automaticEventName: "Resumed step");
+        var second = newHost.Create(WorkflowTestHost.Load("Resume"), out var completed);
         second.InstanceStore = store;
         var saved = WatchUnload(second);
-        int? extensionsBeforeReinitialization = null;
+        AppInsightsActivityExtension? resumed = null;
+        RunContext? resumedRun = null;
         second.Extensions.Add(new Action<ActivityContext>(context =>
-            extensionsBeforeReinitialization = SuperExtensions.ForRun(context).Count));
+        {
+            // This bookmark callback comes before the next Track Event or any other activity body.
+            resumed = SuperExtensions.ForRun(context).OfType<AppInsightsActivityExtension>().SingleOrDefault();
+            resumedRun = SuperExtensions.ContextForRun(context);
+        }));
         second.Load(id, timeout);
         Assert.Equal(id, second.Id);
+        // Discovery must already have happened, before the resumed workflow calls any Super API.
+        AssertProviderDiscovery(newHost, "reload");
         Assert.Equal(BookmarkResumptionResult.Success, second.ResumeBookmark(WaitForSignal.BookmarkName, null, timeout));
         await completed.WaitAsync(timeout);
         await saved.WaitAsync(timeout);
-        Assert.Equal(0, extensionsBeforeReinitialization);
-        Assert.Equal(2, host.Robot.Log.Count(m => m.Message.Contains("AppInsightsActivityExtension")));
-        var (events, operations) = await host.Events(id);
-        Assert.Contains("Event | Started", events);
-        Assert.Contains("Event | Resumed", events);
-        Match("Resume", events);
-        Assert.Equal(originalRun.TraceId, operations[0]);
+        Assert.NotNull(resumed);
+        Assert.NotSame(original, resumed);
+        Assert.NotNull(resumedRun);
+        Assert.Equal(id, resumedRun.WorkflowInstanceId);
+        Assert.NotEqual(originalRun.TraceId, resumedRun.TraceId);
+        AssertProviderDiscovery(newHost, "reload");
+        var (after, operations) = await newHost.Events(id, expectDisabledWarning: !enabledAfterLoad);
+        if (enabledAfterLoad)
+        {
+            Assert.Equal(resumedRun.TraceId, Assert.Single(operations));
+            Match("Resume", [.. before, .. after]);
+        }
+        else Assert.Empty(after);
+    }
+
+    private static void AssertProviderDiscovery(WorkflowTestHost host, string binding)
+    {
+        Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
+        var attached = Assert.Single(host.Robot.Log, m => m.Message.Contains("path=Provider"));
+        Assert.Contains("binding=" + binding, attached.Message);
     }
 
     // The final persistence command can fail after WorkflowApplication.Completed fires.

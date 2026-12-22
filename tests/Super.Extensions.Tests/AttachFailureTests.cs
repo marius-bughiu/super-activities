@@ -11,7 +11,7 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 namespace Super.Extensions.Tests;
 
 /// <summary>
-/// Super Initialize attaches through CoreWF internals that a Robot update can change. A failed attach
+/// The compatibility hook uses CoreWF internals that a Robot update can change. A failed attach
 /// must not fault the job unless the project asks for it, and must say exactly what failed.
 /// </summary>
 public sealed class AttachFailureTests : IDisposable
@@ -57,7 +57,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         Activities =
         {
-            new SuperInitialize(),
+            new FallbackInitialize(),
             new ProbeTrackingProvider(),
             new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") },
             new Mark { Label = "after" },
@@ -101,7 +101,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         LiveExecutionHook.Resolver = new FaultyResolver(missing);
 
-        Run(Workflow(new SuperInitialize()));
+        Run(Workflow(new FallbackInitialize()));
 
         var warning = Assert.Single(Warnings);
         Assert.Contains(AttachWarning + ", so it runs without extensions", warning);
@@ -116,11 +116,24 @@ public sealed class AttachFailureTests : IDisposable
     }
 
     [Fact]
+    public void IncompatibleAddParticipantIsRejectedBeforeChangingHostTracking()
+    {
+        LiveExecutionHook.Resolver = new FaultyResolver(addParticipant: typeof(string).GetMethod(nameof(string.ToUpperInvariant)));
+        Run(ProbedWorkflow());
+        var status = AttachStatusStore.Last!;
+        Assert.Equal(SuperAttachState.Failed, status.State);
+        Assert.Equal("TrackingProvider.AddParticipant", status.Member);
+        Assert.Contains("must accept a single tracking participant", status.Reason);
+        Assert.Equal(new[] { false }, ProbeTrackingProvider.Installed);
+        Assert.Equal(new[] { "after" }, Mark.Marks);
+    }
+
+    [Fact]
     public void ThrowingAddParticipant_IsContained()
     {
         LiveExecutionHook.Resolver = new FaultyResolver(addParticipant: typeof(RejectingTrackingProvider).GetMethod(nameof(RejectingTrackingProvider.AddParticipant)));
 
-        Run(Workflow(new SuperInitialize()));
+        Run(Workflow(new FallbackInitialize()));
 
         var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);
@@ -136,7 +149,7 @@ public sealed class AttachFailureTests : IDisposable
         // When the host already tracks (as the Robot does), a failed attach must not disturb its provider.
         LiveExecutionHook.Resolver = new FaultyResolver("AddParticipant");
         var hostParticipant = new CountingTrackingParticipant();
-        var invoker = new WorkflowInvoker(Workflow(new SuperInitialize()));
+        var invoker = new WorkflowInvoker(Workflow(new FallbackInitialize()));
         invoker.Extensions.Add(_host);
         invoker.Extensions.Add(hostParticipant);
 
@@ -251,8 +264,8 @@ public sealed class AttachFailureTests : IDisposable
     {
         Activities =
         {
-            new SuperInitialize(),
-            new SuperInitialize(),
+            new FallbackInitialize(),
+            new FallbackInitialize(),
             new ProbeTrackingProvider(),
             new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") },
             new Mark { Label = "after" },
@@ -354,7 +367,7 @@ public sealed class AttachFailureTests : IDisposable
     public void AttachStatus_IsKeptPerRun()
     {
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
-        Run(new Sequence { Activities = { new RecordInstanceId(), new SuperInitialize() } });
+        Run(new Sequence { Activities = { new RecordInstanceId(), new FallbackInitialize() } });
         LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance;
         Run(new Sequence { Activities = { new RecordInstanceId(), new SuperInitialize() } });
 
@@ -373,7 +386,7 @@ public sealed class AttachFailureTests : IDisposable
         Host.Settings = Settings(SuperExtensionsSettingKeys.FailJobOnAttachFailure, true);
         LiveExecutionHook.Resolver = new FaultyResolver(missing);
 
-        var thrown = Assert.ThrowsAny<Exception>(() => Run(Workflow(new SuperInitialize())));
+        var thrown = Assert.ThrowsAny<Exception>(() => Run(Workflow(new FallbackInitialize())));
 
         var attach = Assert.IsType<SuperAttachException>(thrown);
         Assert.Equal(member, attach.Member);
@@ -412,7 +425,7 @@ public sealed class AttachFailureTests : IDisposable
         // The next run has no settings and must continue despite the first run's policy.
         Host.Settings = null;
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
-        Run(Workflow(new SuperInitialize()));
+        Run(Workflow(new FallbackInitialize()));
 
         Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Contains("runs without extensions", Assert.Single(Warnings));
@@ -452,7 +465,7 @@ public sealed class AttachFailureTests : IDisposable
         LiveExecutionHook.Resolver = new FaultyResolver("_trackingProvider");
         var guarded = new TryCatch
         {
-            Try = new SuperInitialize(),
+            Try = new FallbackInitialize(),
             Catches =
             {
                 new Catch<SuperAttachException>
@@ -466,6 +479,15 @@ public sealed class AttachFailureTests : IDisposable
 
         Assert.Equal(new[] { "caught" }, Mark.Marks);
         Assert.Empty(_recording.Events);
+    }
+
+    [Fact]
+    public void MissingProviderFallsBackAndReportsThePath()
+    {
+        Run(Workflow(new FallbackInitialize()));
+        Assert.Equal(SuperAttachPath.Reflection, AttachStatusStore.Last!.Path);
+        Assert.Single(Log, line => line.Contains("path=Reflection"));
+        Assert.Single(_recording.Events, e => e.Name == "Greet" && e.State == "Closed");
     }
 
     [Fact]
@@ -579,7 +601,7 @@ public sealed class AttachFailureTests : IDisposable
     {
         LiveExecutionHook.Resolver = new FaultyResolver(addParticipant: typeof(HostileTrackingProvider).GetMethod(nameof(HostileTrackingProvider.AddParticipant)));
 
-        Run(Workflow(new SuperInitialize()));
+        Run(Workflow(new FallbackInitialize()));
 
         var status = AttachStatusStore.Last!;
         Assert.Equal(SuperAttachState.Failed, status.State);

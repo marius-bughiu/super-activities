@@ -31,7 +31,7 @@ public static partial class SuperExtensions
     /// Super Initialize discovery. Outside that scope returns null. Never retain a workflow service
     /// in a shared client.
     /// </summary>
-    public static T? GetActivationExtension<T>() where T : class => RuntimeScope.Activation?.GetExtension<T>();
+    public static T? GetActivationExtension<T>() where T : class => RuntimeScope.GetActivationExtension<T>();
 
     /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
     public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
@@ -101,7 +101,7 @@ public static partial class SuperExtensions
 
     internal static ExtensionDispatchTrackingParticipant? TryDispatcherFor(ActivityContext context)
     {
-        try { return DispatcherFor(context); }
+        try { return DispatcherFor(context) is { Ready: true } dispatcher ? dispatcher : null; }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // The live hook may be unavailable on this host. Never fall back to another run.
