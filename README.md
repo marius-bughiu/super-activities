@@ -26,7 +26,7 @@ Stream every activity your robot runs straight to **Azure Application Insights**
 
 ## Quick start
 
-1. Install **M.Super.AppInsights.Activities** (it brings **M.Super.Extensions** with it). Enable *Include Prerelease*.
+1. Enable the **Official** package source in Studio and install **M.Super.AppInsights.Activities**. It brings **M.Super.Extensions** with it. For the published 1.0.1 packages, enable *Include Prerelease* to resolve their designer dependency.
 2. Drop **Super Initialize** as the first activity in **Main**.
 3. Open **Project Settings → App Insights** and paste your **Instrumentation Key** (a key or full connection string). Optionally enable **Capture arguments**.
 4. Run. Open Application Insights and query your activity stream:
@@ -41,6 +41,10 @@ Stream every activity your robot runs straight to **Azure Application Insights**
    ```
 
 Each activity shows up with `ActivityName`, `State`, `WorkflowInstanceId`, and (when capture is on) `Arg.*` values.
+
+The Studio designers depend on `System.Activities.ViewModels` from the [UiPath Official feed](https://pkgs.uipath.com/official/index.json).
+The package lists the [UiPath MSSA](https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf) as its license.
+Source builds use stable version `1.20251103.2`. See the [build guide](https://github.com/marius-bughiu/super-activities/blob/main/CLAUDE.md#designer-compatibility) for compatibility checks.
 
 ### What capture and Track Event send
 
@@ -67,7 +71,11 @@ Super attaches through internals of the workflow runtime, which a Robot update c
 
 ## Building from source
 
+Install the .NET 10 SDK. The activity assemblies target `net6.0` for the UiPath host. The SDK
+resolves package versions from `Directory.Packages.props` and uses a repository-local package cache.
+
 ```powershell
+dotnet restore --locked-mode
 .\pack.ps1   # builds, auto-versions (1.0.1-alpha.<n>), writes .nupkg to .\artifacts
 dotnet nuget add source <repo>\artifacts -n super-local
 ```

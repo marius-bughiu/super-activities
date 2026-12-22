@@ -37,8 +37,8 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Restore
-        run: dotnet restore
+      - name: Restore locked dependencies
+        run: dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
 
       - name: Build
         run: dotnet build --no-restore --configuration Release
@@ -48,6 +48,10 @@ jobs:
           dotnet test --no-build --configuration Release --verbosity normal
           --logger "trx;LogFileName=test-results.trx"
           --results-directory "$env:GITHUB_WORKSPACE/TestResults"
+
+      # MinVer usually produces a prerelease on PRs. Force a stable version to exercise NU5104.
+      - name: Check stable package dependencies
+        run: dotnet pack --no-restore -c Release -o artifacts -p:MinVerVersionOverride=1.0.0
 
       - name: Upload test results
         if: always()

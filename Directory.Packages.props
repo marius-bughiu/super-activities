@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Official feed build matches Studio's System.Activities 6.0.0.0 identity.
+         Target net6.0 to use its bundled System.Xaml without a WindowsDesktop clash. -->
+    <PackageVersion Include="UiPath.Workflow" Version="6.0.0-20240401-07" />
+    <PackageVersion Include="UiPath.Workflow.Runtime" Version="6.0.0-20240401-07" />
+    <PackageVersion Include="UiPath.Activities.Api" Version="24.10.1" />
+    <PackageVersion Include="System.Activities.ViewModels" Version="1.20251103.2" />
+    <PackageVersion Include="Microsoft.ApplicationInsights" Version="2.22.0" />
+
+    <!-- Build tools and tests -->
+    <PackageVersion Include="System.Activities.Metadata" Version="6.0.0-20240517.13" />
+    <PackageVersion Include="MinVer" Version="5.0.0" />
+    <PackageVersion Include="NuGet.Versioning" Version="7.6.0" />
+    <PackageVersion Include="SkiaSharp" Version="2.88.8" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="2.88.8" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageVersion Include="xunit" Version="2.9.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

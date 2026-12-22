@@ -132,6 +132,37 @@ Recommended, so that a pushed tag alone can't publish:
 - A tag ruleset on `M.Super.*-v*` that restricts creating, updating and deleting those tags.
 - Settings → Actions → General → require actions to be pinned to a full-length commit SHA.
 
+## Restoring and updating dependencies
+
+Use the .NET 10 SDK (`global.json` selects the latest installed stable 10.0 feature band)
+and C# 14. Building the activity assemblies still targets `net6.0`. Install the .NET 6 runtime
+to run those tests on their target runtime.
+
+Run `dotnet restore --locked-mode --configfile nuget.config` from the repository root.
+`nuget.config` puts packages in `.nuget/packages` to avoid reusing a user-wide cache that
+[bypasses source mapping](https://learn.microsoft.com/en-us/nuget/consume-packages/package-source-mapping).
+Unset `NUGET_PACKAGES` if you have overridden the cache location. UiPath packages, the designer
+library, its test host metadata and five specific Roslyn IDs come from the [Official feed](https://docs.uipath.com/studio/standalone/2026.10/release-notes/2026-10-0).
+The feed supplies the Studio-compatible Workflow build and its Roslyn dependencies at
+`4.5.0-2.22527.10`. Remaining packages come from NuGet.org.
+
+Change direct versions only in `Directory.Packages.props`. Run `dotnet restore --force-evaluate`,
+review and commit the affected `packages.lock.json` files, then repeat the locked restore.
+[Central transitive pinning](https://learn.microsoft.com/en-us/nuget/consume-packages/central-package-management)
+is off to keep transitive dependencies out of the generated package's direct dependency list.
+CI rejects approximate restores (NU1603) and checks that a stable pack succeeds. To reproduce
+the pack check locally, run `dotnet pack --no-restore -c Release -o artifacts -p:MinVerVersionOverride=1.0.0`.
+A prerelease dependency on a stable package is an error (NU5104).
+
+### Designer compatibility
+
+For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10
+and 2026.10, enable the local and Official feeds, install that AppInsights build in a Windows
+project, and drag **Super Initialize** and **Track Event** into Main. Check that the initialization
+note, event name and properties editor render. Set an event name, save, reopen and validate.
+Record the Studio build and result for each run. Desktop rendering with `1.20251103.2` remains
+unverified on all three versions. The automated tests run without the Studio designer.
+
 ## Build / test cheatsheet
 
 ```powershell

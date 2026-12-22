@@ -10,9 +10,9 @@
 
   <ItemGroup>
     <!-- Private: the host (Studio/Robot) supplies the workflow runtime, so it is not a package dependency. -->
-    <PackageReference Include="UiPath.Workflow.Runtime" Version="$(UiPathWorkflowVersion)" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <!-- Modern Studio renders activity properties from a DesignPropertiesViewModel. -->
-    <PackageReference Include="System.Activities.ViewModels" Version="$(SystemActivitiesViewModelsVersion)" />
+    <PackageReference Include="System.Activities.ViewModels" />
   </ItemGroup>
 
   <ItemGroup>
