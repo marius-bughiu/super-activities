@@ -17,7 +17,8 @@ public static partial class SuperExtensions
     /// the live CoreWF executor via reflection. Call this from inside a running activity (e.g. an
     /// "initialize" activity placed at the start of the workflow) when the host does not call
     /// <see cref="UseSuperExtensions(WorkflowApplication, Activity, bool)"/> itself — notably the UiPath
-    /// Robot. Every activity scheduled after this point is dispatched to the registered extensions.
+    /// Robot. This installs the observer only. Use <see cref="SuperInitialize"/> to discover
+    /// project extensions. The dispatcher can only report records it receives and maps to activities.
     /// </summary>
     /// <remarks>
     /// A workflow instance gets one dispatcher. Once one is attached, calling this again in the same

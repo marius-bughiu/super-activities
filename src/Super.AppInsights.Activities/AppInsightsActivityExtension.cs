@@ -7,7 +7,7 @@ namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Sends an Application Insights custom event (named per <see cref="AppInsightsSettings.EventName"/>,
-/// "Activity" by default) for every activity that completes. Applies to all activities.
+/// "Activity" by default) for observed activity completions when telemetry is enabled and configured.
 /// </summary>
 public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
 {

@@ -21,14 +21,14 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 namespace Super.Extensions;
 
 /// <summary>
-/// Turns argument and property values into strings that are safe to send to telemetry. Argument capture and
-/// Track Event share these rules:
+/// Filters argument and property values for telemetry. Ordinary strings and exception messages can still
+/// contain sensitive data. Argument capture and Track Event share these rules.
 /// <list type="bullet">
-/// <item>Secrets by type are never written: a <see cref="SecureString"/>, credentials (<see cref="ICredentials"/>,
+/// <item>A <see cref="SecureString"/>, credentials (<see cref="ICredentials"/>,
 /// such as <see cref="NetworkCredential"/>), a certificate, a <see cref="Stream"/>, a delegate or a <c>byte[]</c>
 /// becomes <c>[redacted:&lt;type&gt;]</c>, also inside other objects and Newtonsoft JSON, and whatever type a
 /// member is declared as.</item>
-/// <item>Secrets by name are never written: a name that contains one of <see cref="SensitiveNames"/> (case
+/// <item>A name that contains one of <see cref="SensitiveNames"/> (case
 /// ignored) is dropped as an argument or property. Inside JSON, JSON text held in a string included, such a
 /// name's value becomes <c>[redacted]</c>, and so does the value of a <c>{Key, Value}</c> or
 /// <c>{Name, Value}</c> pair whose key is such a name.</item>
@@ -36,7 +36,7 @@ namespace Super.Extensions;
 /// as JSON under these rules. A tuple's items have no names at run time, so only their types are written.</item>
 /// <item>A <see cref="DataTable"/>, <see cref="DataRow"/> or <see cref="DataSet"/> is reduced to its shape (row
 /// count and columns), an exception to its type and message, and dates use ISO 8601.</item>
-/// <item>Nothing is sent unchecked: a value that should be JSON but can't be read or written as JSON becomes
+/// <item>A value that should be JSON but can't be read or written as JSON becomes
 /// <c>[unformattable:&lt;type&gt;]</c>, and so does text shaped like JSON that can't be read and contains a
 /// sensitive name.</item>
 /// <item>A value longer than <see cref="MaxLength"/> is cut there and marked <c>...[truncated, N chars]</c>.</item>
