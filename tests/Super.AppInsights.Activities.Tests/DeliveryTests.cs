@@ -32,6 +32,38 @@ public sealed class DeliveryTests : IDisposable
         SuperRuntime.Host = _previousHost;
     }
 
+    [Theory]
+    [InlineData("{0}", "dc.services.visualstudio.com", true)]
+    [InlineData("  \" {0} \" ", "dc.services.visualstudio.com", true)]
+    [InlineData("InstrumentationKey={0};ApplicationId=123", "dc.services.visualstudio.com", true)]
+    [InlineData("InstrumentationKey={0};EndpointSuffix=applicationinsights.us;", "dc.applicationinsights.us", false)]
+    [InlineData("  ' InstrumentationKey = {0} ; endpointSUFFIX = applicationinsights.azure.cn ; ' ", "dc.applicationinsights.azure.cn", false)]
+    [InlineData("InstrumentationKey={0};IngestionEndpoint=https://ingest.example/;EndpointSuffix=example.org", "ingest.example", false)]
+    public void ConnectionChoosesTheSdkDestinationAndWarnsOnceForLegacyIngestion(string format, string host, bool warn)
+    {
+        var key = Guid.NewGuid().ToString();
+        using var plugin = new Plugin(setting: string.Format(format, key));
+        var configuration = plugin.OwnedConfiguration;
+        using var original = configuration.TelemetryChannel;
+        Assert.Equal(host, new Uri(original.EndpointAddress).Host);
+
+        // Verify events carry the original key without sending anything to the selected host.
+        var channel = new StubTelemetryChannel();
+        configuration.TelemetryChannel = channel;
+        plugin.Track();
+        plugin.Track();
+        plugin.Flush();
+        Assert.Equal(2, channel.Sent.Count);
+        Assert.All(channel.Sent, item => Assert.Equal(key, item.Context.InstrumentationKey));
+        if (warn)
+        {
+            var message = Assert.Single(_log.Warnings);
+            Assert.Contains("Azure portal", message);
+            Assert.DoesNotContain(key, message);
+        }
+        else Assert.Empty(_log.Warnings);
+    }
+
     [Fact]
     public async Task ForbiddenResponseLogsOneWarningWithTheStatusCode()
     {
@@ -280,14 +312,14 @@ public sealed class DeliveryTests : IDisposable
         private readonly IDisposable _instance;
         public TaskCompletionSource Unloading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Plugin(TelemetryConfiguration? configuration = null)
+        public Plugin(TelemetryConfiguration? configuration = null, string? setting = null)
         {
             _context.Unloading += _ => Unloading.TrySetResult();
             var assembly = _context.LoadFromAssemblyPath(typeof(AppInsightsActivityExtension).Assembly.Location);
             var type = assembly.GetType(typeof(AppInsightsActivityExtension).FullName!, throwOnError: true)!;
             var settingsType = assembly.GetType(typeof(AppInsightsSettings).FullName!, throwOnError: true)!;
             var settings = Activator.CreateInstance(settingsType);
-            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, Guid.Empty.ToString());
+            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, setting ?? Guid.Empty.ToString());
             settingsType.GetProperty(nameof(AppInsightsSettings.FlushTimeoutSeconds))!.SetValue(settings, BudgetSeconds);
             _instance = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
         }
@@ -351,7 +383,7 @@ public sealed class DeliveryTests : IDisposable
         return await workflow.WaitAsync(deadline.Token);
     }
 
-    private static async Task ReadPostAsync(NetworkStream stream, CancellationToken token)
+    internal static async Task<byte[]> ReadPostAsync(NetworkStream stream, CancellationToken token)
     {
         // Drain the entire POST before replying. Latin-1 maps each byte of the compressed body to one char.
         using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
@@ -363,7 +395,9 @@ public sealed class DeliveryTests : IDisposable
                 length = int.Parse(header.AsSpan("Content-Length:".Length));
         }
         Assert.InRange(length, 1, 64 * 1024);
-        Assert.Equal(length, await reader.ReadBlockAsync(new char[length], token));
+        var body = new char[length];
+        Assert.Equal(length, await reader.ReadBlockAsync(body, token));
+        return Encoding.Latin1.GetBytes(body);
     }
 
     public class RobotLog : DispatchProxy

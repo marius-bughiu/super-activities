@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
@@ -7,7 +8,7 @@ namespace Super.AppInsights.Activities.Tests;
 /// <summary>Implements the Robot runtime and job information surfaces used by Super Initialize.</summary>
 public class TestRobot : DispatchProxy
 {
-    public List<string> Messages { get; } = new();
+    public ConcurrentQueue<LogMessage> Log { get; } = new();
     private IActivitiesSettingsReader? Settings { get; set; }
     private IRunningJobInformation? Job { get; set; }
     private string? Directory { get; set; }
@@ -28,7 +29,7 @@ public class TestRobot : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args is [LogMessage line])
-            Messages.Add(line.Message);
+            Log.Enqueue(line);
 
         return targetMethod?.Name switch
         {

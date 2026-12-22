@@ -17,7 +17,13 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.Equal(AppInsightsSettingKeys.Category, category.Key);
         Assert.Equal("App Insights", category.Header);
 
-        Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.InstrumentationKey && s.Label == "Instrumentation Key");
+        var connection = Assert.IsType<SingleValueEditorDescription<string>>(
+            Assert.Single(settings.Settings, s => s.Key == "Super.AppInsights.InstrumentationKey"));
+        Assert.Equal("Connection string", connection.Label);
+        Assert.Empty(connection.Validate(string.Empty));
+        Assert.Empty(connection.Validate(Guid.Empty.ToString()));
+        Assert.Empty(connection.Validate($"  'InstrumentationKey={Guid.Empty};EndpointSuffix=applicationinsights.us' "));
+        Assert.Contains("InstrumentationKey", connection.Validate("EndpointSuffix=applicationinsights.us"));
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.Enabled && s.Label == "Enabled");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.CaptureArguments && s.Label == "Capture arguments");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.EventName && s.Label == "Event name");

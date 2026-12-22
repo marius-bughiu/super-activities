@@ -1,7 +1,12 @@
 using System.Activities;
 using System.Activities.XamlIntegration;
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
@@ -68,18 +73,95 @@ public sealed class RegistrationTests : IDisposable
         Assert.False(channel.Disposed);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("  \"  ")]
+    [InlineData("  '  ")]
+    public async Task OriginalProjectSettingSendsToTheConfiguredEndpoint(string wrapper)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var key = Guid.NewGuid().ToString();
+        string value = $"{wrapper}InstrumentationKey={key};IngestionEndpoint=http://{listener.LocalEndpoint}/;{wrapper}";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var receiver = ReceiveBatchesAsync(listener, deadline.Token);
+        TestRobot robot;
+        string payload;
+        try
+        {
+            robot = await Task.Run(() => InvokeProject(true, LegacySettings(value))).WaitAsync(deadline.Token);
+        }
+        finally
+        {
+            await deadline.CancelAsync();
+            payload = await receiver;
+        }
+        Assert.Contains("AppInsightsActivityExtension", Inventory(robot));
+        Assert.DoesNotContain(robot.Log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
+        Assert.DoesNotContain(robot.Log, m => m.Message.Contains(key));
+        Assert.Contains(key, payload);
+        Assert.Contains("ActivityName", payload);
+    }
+
+    [Fact]
+    public void MissingInstrumentationKeyLeavesTheExtensionRegisteredAndLogsOneErrorAcrossBothInitializations()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var robot = InvokeProject(true, LegacySettings($"IngestionEndpoint=http://{listener.LocalEndpoint}/"));
+
+        Assert.Contains("AppInsightsActivityExtension", Inventory(robot));
+        var error = Assert.Single(robot.Log, m => m.EventType == TraceEventType.Error);
+        Assert.Contains("InstrumentationKey", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(robot.Log, m => m.EventType == TraceEventType.Warning);
+        Assert.DoesNotContain(robot.Log, m => m.Message.Contains(listener.LocalEndpoint.ToString()!));
+        Assert.False(listener.Pending());
+    }
+
+    // Keep this literal independent of the current designer keys to detect a breaking rename.
+    private static Settings LegacySettings(string value) =>
+        new(new Dictionary<string, object> { ["Super.AppInsights.InstrumentationKey"] = value });
+
+    private static async Task<string> ReceiveBatchesAsync(TcpListener listener, CancellationToken token)
+    {
+        // The SDK may send some events in the background before the root flush.
+        var payload = new StringBuilder();
+        while (true)
+        {
+            TcpClient client;
+            try { client = await listener.AcceptTcpClientAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload.ToString(); }
+            using (client)
+            {
+                using var stream = client.GetStream();
+                var body = await DeliveryTests.ReadPostAsync(stream, token);
+                using var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
+                using var reader = new StreamReader(gzip);
+                payload.Append(reader.ReadToEnd());
+                await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+            }
+        }
+    }
+
     private static string RunProject(bool withDependency, string? allowList = null)
+        => Inventory(InvokeProject(withDependency, allowList == null ? null : new Settings(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.AllowedExtensionTypes] = allowList,
+        })));
+
+    private static string Inventory(TestRobot robot) => Assert.Single(robot.Log,
+        m => m.Message.Contains("extension inventory", StringComparison.OrdinalIgnoreCase)).Message;
+
+    private static TestRobot InvokeProject(bool withDependency, IActivitiesSettingsReader? settings)
     {
         var project = Directory.CreateTempSubdirectory("super-project-");
         try
         {
             File.WriteAllText(Path.Combine(project.FullName, "project.json"), withDependency
-                ? """{"dependencies":{"M.Super.AppInsights.Activities":"[1.0.0]"}}"""
+                ? """{"dependencies":{"M.Super.AppInsights.Activities":"[1.0.1]"}}"""
                 : """{"dependencies":{}}""");
-            var runtime = TestRobot.Create(project.FullName, allowList == null ? null : new Settings(new Dictionary<string, object>
-            {
-                [SuperExtensionsSettingKeys.AllowedExtensionTypes] = allowList,
-            }));
+            var runtime = TestRobot.Create(project.FullName, settings);
             using var xaml = new StringReader("""
                 <Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
                           xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
@@ -90,7 +172,7 @@ public sealed class RegistrationTests : IDisposable
             var invoker = new WorkflowInvoker(ActivityXamlServices.Load(xaml));
             invoker.Extensions.Add(runtime);
             invoker.Invoke();
-            return Assert.Single(((TestRobot)runtime).Messages, m => m.Contains("extension inventory", StringComparison.OrdinalIgnoreCase));
+            return (TestRobot)runtime;
         }
         finally
         {
