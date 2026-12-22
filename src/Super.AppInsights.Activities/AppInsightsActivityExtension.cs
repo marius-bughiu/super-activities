@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Tracking;
+using System.Globalization;
 using Super.Extensions;
 using TraceEventType = System.Diagnostics.TraceEventType;
 
@@ -8,7 +9,8 @@ namespace Super.AppInsights.Activities;
 /// <summary>
 /// Sends an Application Insights custom event (named per <see cref="AppInsightsSettings.EventName"/>,
 /// "Activity" by default) for activity completions selected by the project's activity rules
-/// when telemetry is enabled and configured.
+/// when telemetry is enabled and configured. The timestamp is the terminal record time.
+/// DurationMs is present when the dispatcher observed a matching start and a valid interval.
 /// </summary>
 public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
 {
@@ -131,7 +133,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         // Observe root completion for flushing even if Track Event itself is the root.
         if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State))
         {
-            _delivery.Track(_settings.EventName, ActivityProperties(context));
+            _delivery.Track(_settings.EventName, ActivityProperties(context), context.EventTime);
         }
 
         // Even a filtered root can have pending child or explicit Track Event telemetry.
@@ -152,6 +154,9 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             ["State"] = context.State,
             ["WorkflowInstanceId"] = context.WorkflowInstanceId.ToString(),
         };
+
+        if (context.Duration is { } duration)
+            properties["DurationMs"] = duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
 
         if (context.Settings.Milestone is { } milestone && !context.Redaction.IsSensitiveName("Milestone"))
         {

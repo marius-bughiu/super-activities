@@ -8,5 +8,14 @@ namespace Super.AppInsights.Activities;
 public interface IAppInsightsEventSink
 {
     void TrackEvent(string name, IReadOnlyDictionary<string, string> properties);
+
+    /// <summary>
+    /// Receives an automatic completion at the UTC time CoreWF created its terminal record.
+    /// Existing sinks still receive the event and dimensions through the original method.
+    /// Override this overload to preserve the timestamp in a custom destination.
+    /// </summary>
+    void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime)
+        => TrackEvent(name, properties);
+
     void Flush();
 }

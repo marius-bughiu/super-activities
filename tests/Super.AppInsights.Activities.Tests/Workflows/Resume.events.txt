@@ -1,6 +1,6 @@
-Step | 1.7 | First attach | Super.Extensions.SuperInitialize | Closed
+Step | 1.7 | First attach | Super.Extensions.SuperInitialize | Closed | DurationMs
 Event | Started
-Resumed step | 1.4 | Wait for signal | Super.TestFixtures.WaitForSignal | Closed
+Resumed step | 1.4 | Wait for signal | Super.TestFixtures.WaitForSignal | Closed | No duration
 Event | Resumed
-Resumed step | 1.1 | Durable sequence | System.Activities.Statements.Sequence | Closed
-Resumed step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed
+Resumed step | 1.1 | Durable sequence | System.Activities.Statements.Sequence | Closed | No duration
+Resumed step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed | No duration

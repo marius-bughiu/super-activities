@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.XamlIntegration;
 using TraceEventType = System.Diagnostics.TraceEventType;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -116,8 +117,14 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
             return string.Join(" | ", dimensions.Prepend($"Event | {name}"));
         }
         Assert.False(string.IsNullOrEmpty(p.GetProperty("ActivityInstanceId").GetString()));
+        var timed = p.TryGetProperty("DurationMs", out var duration);
+        if (timed)
+        {
+            Assert.True(double.TryParse(duration.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms)
+                && double.IsFinite(ms) && ms >= 0, $"Invalid DurationMs value '{duration}'.");
+        }
         return string.Join(" | ", name, p.GetProperty("ActivityId").GetString(), p.GetProperty("ActivityName").GetString(),
-            p.GetProperty("ActivityType").GetString(), p.GetProperty("State").GetString());
+            p.GetProperty("ActivityType").GetString(), p.GetProperty("State").GetString(), timed ? "DurationMs" : "No duration");
     }
 
     public async ValueTask DisposeAsync()

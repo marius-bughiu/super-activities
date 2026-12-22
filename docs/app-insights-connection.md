@@ -143,8 +143,18 @@ before publishing. Keep the default error for workflows that depend on automatic
 
 The default and only event format keeps the existing [customEvents query](../README.md#quick-start).
 Each observed completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
-`State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Explicit Track Event
-names and ordinary dimensions continue to work. To keep caller values from changing event names,
+`State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Its timestamp comes
+from the terminal tracking record, even on replay. The optional `DurationMs` dimension
+is a string in invariant culture and can include fractional milliseconds. Use `todouble`
+when [querying durations](../README.md#activity-duration). Activities already running before
+a reload have no matching start in the new dispatcher.
+
+For a custom [event sink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs),
+implement the three-argument `TrackEvent` overload to receive the original UTC `eventTime`.
+The default implementation forwards the name and dimensions to the existing two-argument
+method. Explicit Track Event calls still use that method and the SDK clock.
+
+Explicit names and ordinary dimensions continue to work. To keep caller values from changing event names,
 identity or routing, Super prefixes reserved dimension names with `super.property.`. This applies
 to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
 and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion

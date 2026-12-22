@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Globalization;
 using Super.Extensions;
 using Xunit;
 
@@ -91,6 +92,7 @@ public sealed class RootFlushTests : IDisposable
         var last = _sink.Sent[^1];
         Assert.Equal(root.Id, last.Properties["ActivityId"]);
         Assert.Equal(state, last.Properties["State"]);
+        Assert.True(double.Parse(last.Properties["DurationMs"], NumberStyles.Float, CultureInfo.InvariantCulture) >= 0);
     }
 
     public void Dispose()

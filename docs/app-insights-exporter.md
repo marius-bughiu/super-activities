@@ -21,6 +21,17 @@ Revisit the third route for [the generic OpenTelemetry sink](https://github.com/
 The current implementation uses upstream libraries directly, with no dependency on another unpublished Super sink.
 Do not install a second Application Insights SDK or the Azure Monitor distro for these events.
 
+## Completion timestamps
+
+The logging API normally timestamps the send call. For automatic completions a synchronous
+processor copies CoreWF's event time into
+[`LogRecord.Timestamp`](https://github.com/open-telemetry/opentelemetry-dotnet/blob/9db92a4e978b4ae432183c790259be48a475578f/src/OpenTelemetry/Logs/LogRecord.cs#L117-L121)
+before batching. The timestamp travels with the typed log state, outside the user's properties.
+The exporter writes it to the envelope's `time` field. The elapsed time travels separately as
+the optional `DurationMs` custom dimension. The [export tests](../tests/Super.AppInsights.Activities.Tests/ActivityTimingExportTests.cs)
+exercise the SDK's HTTP transport boundary. Rerun them on SDK upgrades because this relies on
+the processor seeing the original state before OpenTelemetry copies its attributes.
+
 ## Binding experiment
 
 Run the [reproducible comparison](../tools/robot-checks/binding/README.md) with .NET 6, 8 and 10
