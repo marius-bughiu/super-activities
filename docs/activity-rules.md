@@ -3,7 +3,10 @@
 Open **Project Settings → Super Extensions → Activity rules**. Enter a JSON array in each
 execution mode that needs it. A self-hosted application passes the same JSON string under
 `SuperExtensionsSettingKeys.ActivityRules` in the settings reader for `UseSuperExtensions`.
-Leave the setting blank or use `[]` to keep existing behavior.
+For regulated workflows, also set **Redaction policy** to `{"allowListOnly":true}`.
+Then a blank **Activity rules** setting or `[]` withholds every argument. Under the
+[default policy](redaction-policy.md), a blank setting or `[]` leaves eligible arguments
+available when capture is enabled.
 
 This example records a business step at order submission, permits one input on a specific
 Write Line and suppresses routine container events. Other activities emit only on failure.
@@ -19,6 +22,8 @@ Write Line and suppresses routine container events. Other activities emit only o
 
 Only allow an input like `Text` if its contents are safe to export. The rule cannot enable
 capture. **Capture arguments** must already be on for App Insights to send `Arg.Text`.
+With the example above, a Write Line named `Progress 1` can contribute `Text`. The same
+activity named `Internal notes` matches the final rule and contributes no arguments.
 
 ## Matching
 
@@ -48,26 +53,29 @@ to protect data, since a later, more general rule could match instead.
 | `Span+Arguments` | Emit completion events with eligible listed arguments. Requires a nonempty `arguments` array. |
 
 Levels describe detail. App Insights still emits custom events. **Track Event** sends explicit
-events and properties independently of these rules.
+events independently of these rules. To allow explicit properties in `allowListOnly` mode,
+list their exact names in the [redaction policy](redaction-policy.md) under `properties`.
 
-- **`arguments`** is an array of exact names for `Inherit` or `Span+Arguments`. As soon as
-  the array of rules is nonempty, every activity needs an explicit list to pass any values.
-  An unmatched activity keeps its usual events with zero arguments. The dispatcher applies
-  this limit before calling any extension. [Private, exclusions, output settings, sensitive
-  names, types and label checks](telemetry-capture.md) still apply.
+- **`arguments`** lists exact, case-sensitive names for `Inherit` or `Span+Arguments`.
+  With any rules present, only names on the first matching rule are eligible. An unmatched
+  activity keeps its usual events with zero arguments. The dispatcher applies
+  [capture restrictions and redaction](telemetry-capture.md) before delivering read-only
+  string snapshots to extensions. An unlisted `Key` or `Name` can still cause Super to
+  withhold a listed `Value`.
 - **`milestone`** gives a static business name for the `Milestone` property on emitted events.
-  Use a non-sensitive constant. Value limits and sensitive-name filtering apply.
+  Use a non-sensitive constant. Super filters the label before callbacks.
 - **`screenshot`** defaults to false. A true value records the activity's request for a future
   provider. No images are taken. A provider must also check separate process consent.
 
 Studio validation rejects duplicate or unknown fields and incomplete rules. If the Robot
-cannot read or parse a supplied configuration, it logs a warning without the input text,
+cannot read or parse the supplied rules, it logs a warning without the input text,
 withholds arguments and selects `Off` for the run. The workflow continues.
 
 Extension authors receive the resolved `context.Settings` on both callbacks, including on
 hidden roots. Check `ShouldEmit(context.State)` before exporting an individual activity.
 Finish pending work when the root closes even if it emits no event. Third-party extensions
 are responsible for honoring the requested levels. The dispatcher enforces the argument limits.
+These lists do not suppress [fault messages](workflow-events.md#faults).
 
 ## Decision for existing extensions
 

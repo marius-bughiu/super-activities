@@ -168,6 +168,51 @@ namespace Super.Extensions.Tests
             Assert.DoesNotContain("sample", message);
         }
 
+        [Theory]
+        [InlineData("mask", "Declined 411111******1111")]
+        [InlineData("drop", null)]
+        public void FaultMessagesAndSourceNamesUseTheSameDetectors(string mode, string? expected)
+        {
+            var failure = new Fail(new InvalidOperationException("Declined 4111111111111111"))
+                { DisplayName = "Order buyer@example.org" };
+            var root = Handle<Exception>(failure);
+            var observer = new Observer();
+            var settings = new DictionarySettingsReader(new()
+            {
+                [SuperExtensionsSettingKeys.RedactionPolicy] = System.Text.Json.JsonSerializer.Serialize(new { mode })
+            });
+            new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: settings).Invoke(Timeout);
+            var fault = Assert.Single(observer.Faults);
+            Assert.Equal(expected, fault.Exception.Message);
+            Assert.DoesNotContain("buyer", fault.FaultSource.Name);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AHandlerBindingNewSettingsCannotExportAnEarlierMessage(bool initialize)
+        {
+            var host = JobRuntime.Create(UiPath.Robot.Activities.Api.ExecutorFeatureKeys.Settings);
+            host.Settings = new DictionarySettingsReader(new()
+            {
+                [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"drop","patterns":["internal"]}"""
+            });
+            var observer = new Observer();
+            var root = Handle<Exception>(new Fail(new Exception("internal")),
+                initialize ? new SuperInitialize() : new ReadSettings());
+            var invoker = Observe(root, observer);
+            invoker.Extensions.Add(host.Executor);
+            invoker.Invoke(Timeout);
+            var fault = Assert.Single(observer.Faults);
+            Assert.True(fault.Handled);
+            Assert.Null(fault.Exception.Message);
+        }
+
+        private sealed class ReadSettings : CodeActivity
+        {
+            protected override void Execute(CodeActivityContext context) => SuperExtensions.SettingsForRun(context);
+        }
+
         private static WorkflowInvoker Observe(Activity root, Observer observer)
             => new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
 

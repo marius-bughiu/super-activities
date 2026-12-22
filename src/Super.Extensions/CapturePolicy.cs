@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -33,7 +34,8 @@ internal sealed class CapturePolicy
     /// </summary>
     internal static Func<string?> SelfHostedProjectDirectory { get; set; } = () => null;
 
-    private static readonly IReadOnlyDictionary<string, object?> Empty = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, object?> Empty =
+        new ReadOnlyDictionary<string, object?>(new Dictionary<string, object?>());
 
     private readonly string? _projectDirectory;
     private readonly Lazy<(IReadOnlyList<string> Patterns, Regex[] Compiled)> _exclusions;
@@ -52,7 +54,7 @@ internal sealed class CapturePolicy
     public static CapturePolicy Create(IActivitiesSettingsReader? settings, string? projectDirectory,
         UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null)
         => new(
-            SuperExtensionsSettings.ReadRedaction(settings),
+            ValueRedaction.FromSettings(settings),
             SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
             projectDirectory) { Rules = ActivityRules.Read(settings, runtime) };
 
@@ -94,22 +96,26 @@ internal sealed class CapturePolicy
             {
                 continue;
             }
-            if (!settings.AllowsArgument(pair.Key) || Redaction.IsSensitiveName(pair.Key))
+            if (!settings.AllowsArgument(pair.Key, Redaction.AllowListOnly))
+            {
+                Redaction.Count("allow-list");
+                continue;
+            }
+            if (Redaction.ExcludeName(pair.Key))
             {
                 continue;
             }
             if (withholdValue && pair.Key.Equals("Value", StringComparison.OrdinalIgnoreCase))
             {
+                Redaction.Count("pair");
                 kept[pair.Key] = ValueRedaction.RedactedValue;
                 continue;
             }
 
-            var value = pair.Value;
-            kept[pair.Key] = value is not null && Redaction.IsSensitiveType(value.GetType())
-                ? ValueRedaction.Marker(value.GetType())
-                : value;
+            // Never hand an extension a live object or mutable collection.
+            if (Redaction.TryWrite(pair.Value) is { } text) kept[pair.Key] = text;
         }
-        return kept;
+        return kept.Count == 0 ? Empty : new ReadOnlyDictionary<string, object?>(kept);
     }
 
     /// <summary>Whether no argument value of this activity may reach extensions.</summary>
@@ -117,7 +123,7 @@ internal sealed class CapturePolicy
 
     private Plan BuildPlan(Activity activity)
     {
-        if (activity is SuperInitialize || IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty))
+        if (activity is ISuppressArgumentCapture || IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty))
         {
             return new Plan(Excluded: true, Inputs: new HashSet<string>());
         }

@@ -86,9 +86,8 @@ internal static class SuperAttacher
 #pragma warning disable SUPEREXP001
                 resolver = new RunConfiguration(null, runtime, inputs, credentials,
                     Service<IConfigurationAssetProvider>(), Service<IConfigurationPolicy>(), state: state,
-                    getProject: () => runtime == null
-                        ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
-                        : runtime.Settings);
+                    getProject: () => runtime == null ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
+                        : runtime.HasFeature(ExecutorFeatureKeys.Settings) ? runtime.Settings : null);
 #pragma warning restore SUPEREXP001
                 state.Current = resolver;
                 state.HostOnly = false;

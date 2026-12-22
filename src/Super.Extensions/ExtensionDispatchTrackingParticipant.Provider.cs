@@ -85,11 +85,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     public void Dispose()
     {
         _early = null;
+        _metadata = null;
         Timings.Clear();
         _matches = null;
         _positions = null;
         _faults = null;
         using var scope = new RuntimeScope(_runtime, _settings);
-        Extensions.ReleaseOwned();
+        try { Extensions.ReleaseOwned(); }
+        finally { ValueRedaction.Report(Configuration); }
     }
 }

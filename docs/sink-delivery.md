@@ -47,6 +47,13 @@ and accepts an optional UTC timestamp. It cannot determine whether a string cont
 secret. Keep event names fixed, omit sensitive values and never capture a workflow
 context in the sink. The worker starts without the producer's execution context.
 
+The pipeline applies the [redaction policy](redaction-policy.md) synchronously before admission.
+An omitted name rejects the event and increments `DroppedCount`. A changed name or property
+produces a new snapshot. The optional callback on `EnqueueAndFlush` identifies that snapshot
+before the admission attempt, even if the queue then rejects it. Only synchronous callback
+scope carries the run policy. Format additional properties with `SerializeProperties` at
+their source, where their types, label pairs and property allow-list are known.
+
 ## Queue and worker behavior
 
 | Setting | Default | Effect |

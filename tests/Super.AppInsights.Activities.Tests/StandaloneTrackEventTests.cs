@@ -144,7 +144,7 @@ public sealed class StandaloneTrackEventTests
         => InvokeWithResponse(root, reject: false, perJobSensitiveNames);
 
     internal static async Task<JsonElement[]> InvokeWithResponse(Activity root, bool reject, string[] perJobSensitiveNames,
-        bool versioned = false, Guid jobId = default)
+        bool versioned = false, Guid jobId = default, string policy = "", Action<TestRobot>? inspectJob = null)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -157,8 +157,9 @@ public sealed class StandaloneTrackEventTests
         {
             // A job can block at the barrier or during flush. Keep the receiver's worker free.
             var jobs = perJobSensitiveNames.DefaultIfEmpty("").Select(sensitive => Task.Factory.StartNew(
-                () => RunJob(root, connection, sensitive, reject, versioned, jobId), deadline.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
-            await Task.WhenAll(jobs).WaitAsync(deadline.Token);
+                () => RunJob(root, connection, sensitive, reject, versioned, jobId, policy), deadline.Token,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default));
+            foreach (var robot in await Task.WhenAll(jobs).WaitAsync(deadline.Token)) inspectJob?.Invoke(robot);
         }
         finally
         {
@@ -175,7 +176,8 @@ public sealed class StandaloneTrackEventTests
         }).ToArray();
     }
 
-    private static void RunJob(Activity root, string connection, string sensitive, bool reject, bool versioned, Guid jobId)
+    private static TestRobot RunJob(Activity root, string connection, string sensitive, bool reject, bool versioned, Guid jobId,
+        string policy)
     {
         var robot = TestRobot.Create(WorkflowTestHost.Folder, new Settings(new Dictionary<string, object>
         {
@@ -183,6 +185,7 @@ public sealed class StandaloneTrackEventTests
             [AppInsightsSettingKeys.EventName] = "Step",
             [AppInsightsSettingKeys.UseVersionedDimensions] = versioned,
             [SuperExtensionsSettingKeys.SensitiveNames] = sensitive,
+            [SuperExtensionsSettingKeys.RedactionPolicy] = policy,
         }), jobId);
         var invoker = new WorkflowInvoker(root);
         invoker.Extensions.Add(robot);
@@ -195,5 +198,6 @@ public sealed class StandaloneTrackEventTests
             Assert.Contains("HTTP 403", warning.Message);
         }
         else Assert.DoesNotContain(log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
+        return (TestRobot)robot;
     }
 }

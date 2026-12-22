@@ -15,6 +15,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private static ActivityInfo Identity(ActivityInfo info)
         => new(info.Name, info.Id, info.InstanceId, info.TypeName);
 
+    private ActivityInfo SafeIdentity(ActivityInfo info)
+    {
+        var name = Policy.Redaction.Redact(info.Name) ?? ValueRedaction.RedactedValue;
+        return new(name, info.Id, info.InstanceId, info.TypeName);
+    }
+
     private void Deliver(object record, DateTime time)
     {
         switch (record)
@@ -27,27 +33,34 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 break;
             case BookmarkResumptionRecord bookmark when Has(WorkflowEvents.Bookmarks):
                 var resumed = new BookmarkResumedEvent(ContextFor(bookmark.InstanceId), time, bookmark.RecordNumber,
-                    bookmark.BookmarkName, Identity(bookmark.Owner));
+                    Policy.Redaction.Redact(bookmark.BookmarkName) ?? ValueRedaction.RedactedValue, SafeIdentity(Identity(bookmark.Owner)));
                 Notify(WorkflowEvents.Bookmarks, nameof(IWorkflowEventExtension.OnBookmarkResumed),
                     resumed, static (extension, e) => extension.OnBookmarkResumed(e));
                 break;
             case CancelRequestedRecord cancel when Has(WorkflowEvents.Cancellation):
                 var canceled = new CancelRequestedEvent(ContextFor(cancel.InstanceId), time, cancel.RecordNumber,
-                    Identity(cancel.Child), cancel.Activity == null ? null : Identity(cancel.Activity));
+                    SafeIdentity(Identity(cancel.Child)), cancel.Activity == null ? null : SafeIdentity(Identity(cancel.Activity)));
                 Notify(WorkflowEvents.Cancellation, nameof(IWorkflowEventExtension.OnCancelRequested),
                     canceled, static (extension, e) => extension.OnCancelRequested(e));
                 break;
             case FaultPropagationRecord fault when Has(WorkflowEvents.Faults):
-                NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, () => SnapshotFault(fault, time));
+                Propagate(fault, time);
                 break;
             case PendingFault early when Has(WorkflowEvents.Faults):
-                NoteFault(early.Source.InstanceId, early.Handler, () => early);
+                ReplayFault(early);
                 break;
             case WorkflowInstanceRecord instance:
                 WorkflowState(instance, time);
                 break;
         }
     }
+
+    // Keep allocations for delayed snapshots off the activity-state path.
+    private void Propagate(FaultPropagationRecord fault, DateTime time) =>
+        NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, () => SnapshotFault(fault, time));
+
+    private void ReplayFault(PendingFault early) =>
+        NoteFault(early.Source.InstanceId, early.Handler, () => early);
 
     private void Scheduled(ActivityScheduledRecord scheduled, DateTime time)
     {
@@ -58,7 +71,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         int? depth = parent == null ? 0 : _positions.GetValueOrDefault(parent).Depth + 1;
         _positions[scheduled.Child.InstanceId] = new Position(parent, depth);
         var e = new ActivityScheduledEvent(ContextFor(scheduled.InstanceId), time, scheduled.RecordNumber,
-            Identity(scheduled.Child), parent, depth);
+            SafeIdentity(Identity(scheduled.Child)), parent, depth);
         Notify(WorkflowEvents.Hierarchy, nameof(IWorkflowEventExtension.OnActivityScheduled),
             e, static (extension, item) => extension.OnActivityScheduled(item));
     }
@@ -138,7 +151,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             catch (Exception ex)
             {
                 // Observer errors can include the fault message or a bookmark name.
-                Failures.RecordFailure(listener, callback, _root?.DisplayName, ex, includeMessage: false);
+                Failures.RecordFailure(listener, callback, _root == null ? null : Policy.Redaction.Redact(_root.DisplayName),
+                    ex, includeMessage: false);
             }
         }
     }

@@ -2,6 +2,11 @@
 
 ## Migration from 1.0.1
 
+- Arguments now contain read-only string snapshots. Remove casts to live input types.
+  The built-in policy masks recognized values before callbacks and sink delivery.
+  Use Redaction policy to drop or tokenize matches and require explicit allow-lists.
+  Super Initialize and Track Event suppress automatic capture of their input expressions.
+
 - Super Initialize accepts Configuration and Credentials. Environment and asset bindings
   override defaults. Use SUPER_DISABLED or SUPER_DISABLED_EXTENSIONS to suspend tracking.
 - Install M.Super.Extensions.Abstractions with this runtime. NuGet restores it automatically.

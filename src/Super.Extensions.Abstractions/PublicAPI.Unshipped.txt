@@ -127,3 +127,29 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.IConfigurationResolver
 [SUPEREXP001]Super.Extensions.IConfigurationResolver.Resolve(string! key, bool secret = false, string? environmentVariable = null) -> Super.Extensions.ConfigurationValue?
 [SUPEREXP001]override Super.Extensions.ConfigurationValue.ToString() -> string!
+[SUPEREXP001]Super.Extensions.IRedactionPolicy
+[SUPEREXP001]Super.Extensions.IRedactionPolicy.AllowListOnly.get -> bool
+[SUPEREXP001]Super.Extensions.IRedactionPolicy.Counts.get -> System.Collections.Generic.IReadOnlyDictionary<string!, long>!
+[SUPEREXP001]Super.Extensions.IRedactionPolicy.Id.get -> string!
+[SUPEREXP001]Super.Extensions.IRedactionPolicy.Redact(string! text) -> string?
+[SUPEREXP001]Super.Extensions.RedactionDetectors
+[SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
+[SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns = null) -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch
+[SUPEREXP001]Super.Extensions.RedactionMatch.Deconstruct(out string! Detector, out int Index, out int Length) -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch.Detector.get -> string!
+[SUPEREXP001]Super.Extensions.RedactionMatch.Detector.init -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch.Equals(Super.Extensions.RedactionMatch other) -> bool
+[SUPEREXP001]Super.Extensions.RedactionMatch.Index.get -> int
+[SUPEREXP001]Super.Extensions.RedactionMatch.Index.init -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch.Length.get -> int
+[SUPEREXP001]Super.Extensions.RedactionMatch.Length.init -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch.Mask(string! text) -> string!
+[SUPEREXP001]Super.Extensions.RedactionMatch.RedactionMatch() -> void
+[SUPEREXP001]Super.Extensions.RedactionMatch.RedactionMatch(string! Detector, int Index, int Length) -> void
+[SUPEREXP001]override Super.Extensions.RedactionMatch.GetHashCode() -> int
+[SUPEREXP001]static Super.Extensions.RedactionDetectors.Default.get -> Super.Extensions.RedactionDetectors!
+[SUPEREXP001]static Super.Extensions.RedactionMatch.operator !=(Super.Extensions.RedactionMatch left, Super.Extensions.RedactionMatch right) -> bool
+[SUPEREXP001]static Super.Extensions.RedactionMatch.operator ==(Super.Extensions.RedactionMatch left, Super.Extensions.RedactionMatch right) -> bool
+~[SUPEREXP001]override Super.Extensions.RedactionMatch.Equals(object obj) -> bool
+~[SUPEREXP001]override Super.Extensions.RedactionMatch.ToString() -> string

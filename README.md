@@ -178,7 +178,7 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   A skipped initializer leaves automatic monitoring inactive. SUPER-007 reports coded entry
   points at Info. See [placement rules and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#workflow-analyzer).
   A clean analysis cannot establish that initialization ran or that Azure received events.
-- **Sensitive data.** Enabling capture exposes filtered live values to all applicable extensions
+- **Sensitive data.** Enabling capture exposes redacted string snapshots to all applicable extensions
   in that dispatcher. A credential in an ordinary string can survive filtering. Review the
   [capture rules](#what-capture-and-track-event-send) and installed extensions before enabling it.
   If arguments may already have reached Application Insights, [stop capture and review stored events](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md).
@@ -233,6 +233,10 @@ capture off. Automatic capture exclusions do not suppress those properties. Keep
 out of display names, event names, property names, free text and exception messages.
 
 Both paths filter sensitive property names and replace recognized sensitive types with markers.
+The [redaction policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md) masks recognized
+values before observers and delivery. For regulated workflows, use `allowListOnly` with reviewed
+activity rules and a list of explicit properties. Extension authors upgrading from 1.0.1 should
+read `context.Arguments` as string snapshots. Remove casts to the original input types.
 You can add name fragments and type names and change the default 1,024-character length limit in
 **Project Settings → Super Extensions**. Inspect representative events in an isolated resource
 before enabling capture for production data.

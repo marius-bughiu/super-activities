@@ -22,7 +22,7 @@ namespace Super.Extensions;
 internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingParticipant
 {
     private static readonly IReadOnlyDictionary<string, object?> EmptyArguments =
-        new Dictionary<string, object?>();
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(new Dictionary<string, object?>());
 
     private Activity? _root;
     private bool _captureArguments;
@@ -31,6 +31,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private Dictionary<string, Activity>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
+    private RunMetadata? _metadata;
     private IExecutorRuntime? _runtime;
     private IActivitiesSettingsReader? _settings;
 
@@ -48,7 +49,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunContext ContextFor(Guid instanceId)
     {
         if (Volatile.Read(ref _run) is { } current) return current;
-        lock (_gate) return _run ??= new RunContext(instanceId, JobInformation.Empty);
+        lock (_gate) return _run ??= new RunContext(instanceId, _metadata ??= new(), null, Policy.Redaction);
     }
 
     internal static ExtensionDispatchTrackingParticipant ForHost(Activity root, bool captureArguments,
@@ -56,7 +57,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     {
         // A host may never run Super Initialize. Apply process and machine controls before
         // the first callback, independently for each invocation of a reused definition.
-        var state = new RunConfigurationState { HostOnly = true };
+        var state = new RunConfigurationState { HostOnly = true, HostDefaults = projectSettings };
         var settings = state.Current = new RunConfiguration(projectSettings, state: state);
         var selected = settings.Disabled ? ExtensionRegistry.ForHost([]) :
             settings.HasExclusions ? ExtensionRegistry.ForHost(registry.Where(e =>
@@ -79,9 +80,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
     {
         settings.EnsureValid();
-        _runtime = settings.Runtime;
-        _settings = settings;
-        Policy = policy;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_settings, settings))
+            {
+                if (_run is { } current && _metadata is { } source)
+                    Volatile.Write(ref _run, new RunContext(current.WorkflowInstanceId, source,
+                        current.TraceId, policy.Redaction));
+                ForgetPendingMessages();
+            }
+            _runtime = settings.Runtime;
+            _settings = settings;
+            Policy = policy;
+        }
         Failures.Threshold = threshold;
         _matches = null;
         _suspended = false;
@@ -97,8 +108,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
         lock (_gate)
         {
-            if (_run == null || job != JobInformation.Empty || labels != default)
-                Volatile.Write(ref _run, new RunContext(instanceId, job, _run?.TraceId, labels));
+            _metadata ??= new();
+            _metadata.Job = job;
+            _metadata.Labels = labels;
+            if (!ReferenceEquals(_settings, settings)) ForgetPendingMessages();
+            Volatile.Write(ref _run, new RunContext(instanceId, _metadata, _run?.TraceId,
+                ValueRedaction.FromSettings(settings)));
         }
         _runtime = runtime;
         _settings = settings;
@@ -236,6 +251,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         IReadOnlyDictionary<string, object?>? arguments = null;
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
+        string? safeName = null;
 
         // Tracking is serial per dispatcher. Refine matches on the first observation of each
         // definition, preserving the order of filter calls and callbacks. Repeated instances
@@ -270,12 +286,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 }
 
                 policy ??= Policy;
-                settings ??= policy.Rules.For(activity);
+                settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
+                safeName ??= policy.Redaction.Redact(asr.Activity.Name) ?? ValueRedaction.RedactedValue;
                 arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     parentInstanceId: position.Parent, depth: position.Depth,
-                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration);
+                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName);
                 if (started)
                 {
                     callback = nameof(IActivityExtension.OnActivityStarted);
@@ -291,7 +308,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
             catch (Exception ex)
             {
-                Failures.RecordFailure(ext, callback, asr.Activity.Name, ex);
+                Failures.RecordFailure(ext, callback, safeName ?? ValueRedaction.RedactedValue, ex);
             }
         }
 
@@ -318,7 +335,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     /// </summary>
     private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy)
     {
-        if (!_captureArguments || IsInitializationInput(activity))
+        if (!_captureArguments || SuppressesCapture(activity))
         {
             return EmptyArguments;
         }
@@ -358,14 +375,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     }
 
     // An input expression is itself a tracked activity. It can expose both its
-    // operands and its Result even though Super Initialize excludes its inputs.
-    private HashSet<Activity>? _initializationInputs;
+    // operands and its Result even when its owner excludes all captured inputs.
+    private HashSet<Activity>? _suppressedInputs;
 
-    private bool IsInitializationInput(Activity activity) =>
-        activity is SuperInitialize || _initializationInputs?.Contains(activity) == true;
+    private bool SuppressesCapture(Activity activity) =>
+        activity is ISuppressArgumentCapture || _suppressedInputs?.Contains(activity) == true;
 
     private void BuildMap(Activity activity, Dictionary<string, Activity> map, HashSet<Activity> visited,
-        bool initializationInput = false)
+        bool suppressed = false)
     {
         if (activity is null || !visited.Add(activity))
         {
@@ -375,8 +392,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = activity;
-            if (initializationInput)
-                (_initializationInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
+            if (suppressed)
+                (_suppressedInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
         }
 
         List<Activity> children;
@@ -388,13 +405,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             // Skip this subtree only: activities mapped elsewhere still dispatch, and the map is built
             // once, so the failure is not repeated on every record.
-            Failures.RecordDispatcherFailure($"activity map ('{activity.DisplayName}')", ex);
+            Failures.RecordDispatcherFailure($"activity map ('{Policy.Redaction.Redact(activity.DisplayName)}')", ex);
             return;
         }
 
         foreach (var child in children)
         {
-            BuildMap(child, map, visited, initializationInput || activity is SuperInitialize);
+            BuildMap(child, map, visited, suppressed || activity is ISuppressArgumentCapture);
         }
     }
 }

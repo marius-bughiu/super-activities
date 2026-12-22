@@ -2,6 +2,8 @@
 
 ## Initial release
 
+- Share offline value detectors and the IRedactionPolicy contract through SUPEREXP001.
+
 - Opt into the shared resolver, asset provider and veto-only configuration policy with SUPEREXP001.
 - Build batch sinks and declare extensions without installing a workflow runtime.
 - Opt into experimental activity and lifecycle observations, run context, ordering,

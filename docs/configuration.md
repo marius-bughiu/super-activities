@@ -70,6 +70,16 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
+| `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
+| `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
+
+For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference under
+the key setting, even in the environment. Bind that name through **Credentials** or
+a trusted provider. A literal key prevents the HMAC policy from activating.
+
+When a Robot has no settings reader, a custom host's redaction policy, credential
+reference, activity rules, sensitive names and types and value length still apply.
+The host's capture switches, routing and failure thresholds stay host-specific.
 
 The [connection guide](app-insights-connection.md) explains the original 1.0.1
 routing key. Existing projects keep working. Treat the destination as sensitive

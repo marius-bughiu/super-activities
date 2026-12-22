@@ -1,0 +1,168 @@
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+#pragma warning disable SUPEREXP001
+public sealed class RedactionDetectorTests
+{
+    [Theory]
+    [InlineData("4111111111111111", "411111******1111")]
+    [InlineData("4111 1111 1111 1111", "411111******1111")]
+    [InlineData("4111  1111  1111  1111", "411111******1111")]
+    [InlineData("4111 - 1111 - 1111 - 1111", "411111******1111")]
+    [InlineData("4111\u00A0\u202F1111--1111 -\u00A01111", "411111******1111")]
+    [InlineData("4111\u00A01111\u202F1111 1111", "411111******1111")]
+    [InlineData("4242-4242-4242-4242", "424242******4242")]
+    [InlineData("378282246310005", "378282*****0005")]
+    [InlineData("4000000000000000006", "400000*********0006")]
+    public void CardMasksUseOnlyTheApprovedDigits(string value, string expected)
+    {
+        string text = $"paid {value} today";
+        var match = Assert.Single(RedactionDetectors.Default.Find(text));
+        Assert.Equal(new RedactionMatch("card", 5, value.Length), match);
+        Assert.Equal(expected, match.Mask(text));
+        Assert.Equal("[redacted]", match.Mask($"paid {new string('x', value.Length)} today"));
+        Assert.Equal("[redacted]", match.Mask("short"));
+    }
+
+    [Theory]
+    [InlineData("email", "résumé+x@example.test")]
+    [InlineData("iban", "GB82 WEST 1234 5698 7654 32")]
+    [InlineData("iban", "GB82  WEST 1234 5698 7654 32")]
+    [InlineData("iban", "GB82\u00A0\u202FWEST 1234  5698 \u00A07654 32")]
+    [InlineData("iban", "de89370400440532013000")]
+    [InlineData("iban", "NO93 8601 1117 947")]
+    [InlineData("jwt", "eyJheader.eyJbody.example")]
+    [InlineData("jwt", "eyJheader..iv.body.tag")]
+    [InlineData("pem", "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----")]
+    [InlineData("cloud-key", "AccountKey=example+/=")]
+    [InlineData("cloud-key", "AWS_SECRET_ACCESS_KEY = example")]
+    [InlineData("github", "github_pat_example_test")]
+    [InlineData("github", "ghs_app_eyJheader.eyJbody.example")]
+    [InlineData("github", "ghp_example")]
+    public void MatchesHaveOffsetsButDoNotRetainValues(string name, string value)
+    {
+        string text = $"prefix {value} suffix";
+        var match = Assert.Single(RedactionDetectors.Default.Find(text));
+        Assert.Equal(new RedactionMatch(name, 7, value.Length), match);
+        Assert.DoesNotContain(value, match.ToString());
+        Assert.Equal("[redacted]", match.Mask(text));
+    }
+
+    [Theory]
+    [InlineData("AKIA", 16)]
+    [InlineData("ASIA", 16)]
+    [InlineData("AIza", 35)]
+    public void CloudIdentifiers(string prefix, int count)
+    {
+        string text = prefix + new string('X', count);
+        Assert.Equal(new RedactionMatch("cloud-key", 0, text.Length),
+            Assert.Single(RedactionDetectors.Default.Find(text)));
+    }
+
+    [Theory]
+    [InlineData("4111 1111 1111 1112")]
+    [InlineData("4111 - 1111  1111 - 1112")]
+    [InlineData("11111111111111111111")]
+    [InlineData("GB81 WEST 1234 5698 7654 32")]
+    [InlineData("GB81  WEST 1234  5698 7654 32")]
+    [InlineData("GB82!WEST12345698765432")]
+    [InlineData("cfcd4409c244a32f6d078f57b6e6bf6b")]
+    [InlineData("not.an@email")]
+    [InlineData("key.name.here")]
+    [InlineData("design=blue")]
+    [InlineData("task 17")]
+    [InlineData("")]
+    public void OrdinaryTextAndInvalidChecksumsAreUnmatched(string text) =>
+        Assert.Empty(RedactionDetectors.Default.Find(text));
+
+    [Theory]
+    [InlineData("card", "4111", '-', "111111111111", "411111******1111")]
+    [InlineData("iban", "GB82", '\u202F', "WEST12345698765432", "[redacted]")]
+    public void LongSeparatorRunsAreIncludedOnlyBetweenGroups(
+        string detector, string first, char separator, string last, string expected)
+    {
+        string gap = new(separator, 100_000);
+        string value = first + gap + last;
+        string text = gap + value + gap;
+        var match = Assert.Single(RedactionDetectors.Default.Find(text));
+        Assert.Equal(new RedactionMatch(detector, gap.Length, value.Length), match);
+        Assert.Equal(expected, match.Mask(text));
+    }
+
+    [Fact]
+    public void OnlyTheCanonicalEmptyGuidIsExcludedFromCardChecks()
+    {
+        var empty = Guid.Empty.ToString("D");
+        var detectors = RedactionDetectors.Default;
+        Assert.Empty(detectors.Find(empty));
+        Assert.Empty(detectors.Find($"{{\"Id\":\"{empty}\"}}"));
+        Assert.Equal("card", Assert.Single(detectors.Find("0000-0000-0000-0000")).Detector);
+        Assert.NotEmpty(detectors.Find("00000000-0000-0000-0000-000000000001"));
+        Assert.NotEmpty(detectors.Find(empty + "1"));
+        Assert.Equal(new RedactionMatch("card", empty.Length + 1, 16),
+            Assert.Single(detectors.Find($"{empty} 4111111111111111")));
+        Assert.Equal("regex-1", Assert.Single(new RedactionDetectors([empty]).Find(empty)).Detector);
+    }
+
+    [Fact]
+    public void IncompletePemWithholdsTheRemainder()
+    {
+        string text = "-----BEGIN RSA PRIVATE KEY-----\r\npartial";
+        Assert.Equal(new RedactionMatch("pem", 0, text.Length),
+            Assert.Single(RedactionDetectors.Default.Find(text)));
+    }
+
+    [Fact]
+    public void MixedMatchesAreOrderedAndQueryParametersSurvive()
+    {
+        var detectors = new RedactionDetectors(["internal", @"order-\d+"]);
+        const string text = "order-17, ?sig=test%2Btest%3D&sv=1 user@example.test internal order-18";
+        var matches = detectors.Find(text);
+        Assert.Equal(["regex-2", "sas", "email", "regex-1", "regex-2"], matches.Select(m => m.Detector));
+        string result = text;
+        foreach (var m in matches.Reverse())
+            result = result.Remove(m.Index, m.Length).Insert(m.Index, m.Mask(text));
+        Assert.Equal("[redacted], ?sig=[redacted]&sv=1 [redacted] [redacted] [redacted]", result);
+    }
+
+    [Fact]
+    public void IntersectingPatternsMaskTheUnionEvenWhenTheyCoverVisibleDigits()
+    {
+        var detectors = new RedactionDetectors(["411111", "1111 tail", "tail end"]);
+        const string text = "4111111111111111 tail end";
+        var match = Assert.Single(detectors.Find(text));
+        Assert.Equal(new RedactionMatch("overlap", 0, text.Length), match);
+        Assert.Equal("[redacted]", match.Mask(text));
+    }
+
+    [Fact]
+    public void ConstructorErrorsExcludeThePattern()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new RedactionDetectors(["confidential("]));
+        Assert.DoesNotContain("confidential", error.ToString());
+        Assert.Throws<ArgumentException>(() => new RedactionDetectors([" "]));
+        Assert.Throws<ArgumentException>(() => new RedactionDetectors([new string('x', 513)]));
+        Assert.Throws<ArgumentException>(() => new RedactionDetectors(Enumerable.Repeat("x", 9)));
+    }
+
+    [Fact]
+    public void LimitsWithholdTheWholeInput()
+    {
+        static void Check(RedactionDetectors detectors, string input)
+        {
+            var match = Assert.Single(detectors.Find(input));
+            Assert.Equal(new RedactionMatch("limit", 0, input.Length), match);
+            Assert.Equal("[redacted]", match.Mask(input));
+        }
+
+        Check(RedactionDetectors.Default, new string('x', 1_000_001));
+        string oversized = "4111" + new string('-', 1_000_000) + "111111111111";
+        Assert.Equal("[redacted]", new RedactionMatch("card", 0, oversized.Length).Mask(oversized));
+        Check(RedactionDetectors.Default, string.Join(",", Enumerable.Repeat("4111111111111111", 257)));
+        Check(new RedactionDetectors(["x"]), new string('x', 257));
+        Check(new RedactionDetectors(["(?=x)"]), "x");
+        Check(new RedactionDetectors(["^(a+)+$"]), new string('a', 500) + "!");
+    }
+}
+#pragma warning restore SUPEREXP001

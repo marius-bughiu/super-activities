@@ -10,7 +10,7 @@ runs the sample inside a workflow and checks delivery through the runtime queue.
 | --- | --- |
 | Ordered batches of formatted string events | Abstractions, using `ISink` and `SinkEvent` |
 | Activity observations, run lifecycle, enrichment or redaction | Abstractions, with `SUPEREXP001` opt-in |
-| Access to definitions, live argument objects, bookmarks, fault details or the queue implementation | Extensions, with the corresponding host APIs |
+| Access to definitions, filtered argument snapshots, bookmarks, fault details or the queue implementation | Extensions, with the corresponding host APIs |
 
 ## Observe completions
 
@@ -84,6 +84,10 @@ and reload can create a fresh observer, so this counter covers one activation.
   not register a workflow observer.
 
 ## Upgrade existing plugins
+
+Both observer APIs now receive string snapshots. The legacy `Arguments` dictionary
+retains its object signature. Remove any casts to live input types before upgrading.
+Use the [shared detector library](redaction-policy.md) for additional properties.
 
 Restore the transitive dependency or deploy `Super.Extensions.Abstractions.dll`
 alongside `Super.Extensions.dll`. The runtime uses

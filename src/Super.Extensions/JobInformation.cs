@@ -21,6 +21,21 @@ internal sealed class JobInformation
     internal bool? ResumeSuspended { get; private init; }
     internal bool? IsChildExecutor { get; private init; }
 
+    internal JobInformation Filter(Func<string?, string?> safe) => this == Empty ? this : new()
+    {
+        JobId = JobId,
+        ProcessName = safe(ProcessName),
+        ProcessVersion = safe(ProcessVersion),
+        WorkflowFilePath = safe(WorkflowFilePath),
+        InitiatedBy = safe(InitiatedBy),
+        ProjectDirectory = safe(ProjectDirectory),
+        TargetFramework = safe(TargetFramework),
+        ProcessKey = safe(ProcessKey),
+        ProjectId = safe(ProjectId),
+        ResumeSuspended = ResumeSuspended,
+        IsChildExecutor = IsChildExecutor
+    };
+
     internal static JobInformation Read(IExecutorRuntime? runtime)
     {
         if (runtime == null || !TryRead(() => runtime.HasFeature(ExecutorFeatureKeys.RunningJobInformation)) ||

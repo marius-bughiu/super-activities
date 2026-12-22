@@ -11,6 +11,8 @@ public sealed class ExtensionExecutionContext
 {
     private readonly Activity _activity;
     private readonly IActivityExtension _extension;
+    private readonly string _name, _id, _instanceId, _typeName;
+    private ActivityInfo? _identity;
 
     internal ExtensionExecutionContext(
         ActivityInfo activity,
@@ -26,9 +28,14 @@ public sealed class ExtensionExecutionContext
         int? depth = null,
         DateTime eventTime = default,
         long recordNumber = 0,
-        TimeSpan? duration = null)
+        TimeSpan? duration = null, string? safeName = null)
     {
-        Activity = activity;
+        // A live CoreWF ActivityInfo can recover raw arguments through a new
+        // ActivityStateRecord. Retain only strings and materialize metadata on demand.
+        _name = safeName ?? activity.Name;
+        _id = activity.Id;
+        _instanceId = activity.InstanceId;
+        _typeName = activity.TypeName;
         State = state;
         ParentInstanceId = parentInstanceId;
         Depth = depth;
@@ -44,8 +51,8 @@ public sealed class ExtensionExecutionContext
         Settings = settings ?? ActivitySettings.Default;
     }
 
-    /// <summary>Identity of the activity (Name / Id / TypeName / InstanceId).</summary>
-    public ActivityInfo Activity { get; }
+    /// <summary>Detached activity identity with the display name filtered by this run's policy.</summary>
+    public ActivityInfo Activity => _identity ??= new(_name, _id, _instanceId, _typeName);
 
     /// <summary>UTC time CoreWF created this state record. Delivery can happen later.</summary>
     public DateTime EventTime { get; }
@@ -94,13 +101,12 @@ public sealed class ExtensionExecutionContext
     /// Filtered input arguments when a capture profile is enabled, otherwise empty. Output and In/Out
     /// arguments are eligible only if the project explicitly enables output capture. There are no
     /// values for an activity the project excludes from logging (<c>excludedLoggedData</c>, or Private), no
-    /// argument with a sensitive name, and a value of a sensitive type replaced by its marker. Other values are
-    /// the live objects, with whatever they hold: a list of credentials is still a list of credentials. Turn a
-    /// value into a string with <see cref="Redaction"/> before sending it anywhere.
+    /// argument with a sensitive name, and a value of a sensitive type becomes its marker.
+    /// Values are read-only, redacted string snapshots. The object signature preserves binary compatibility.
     /// </summary>
     public IReadOnlyDictionary<string, object?> Arguments { get; }
 
-    /// <summary>This run's rules for writing values safely: use <see cref="ValueRedaction.Format"/> on argument values.</summary>
+    /// <summary>This run's policy for additional data. Captured argument values are already formatted.</summary>
     public ValueRedaction Redaction { get; }
 
     /// <summary>Reads a legacy attached value supplied by a custom host.</summary>

@@ -279,7 +279,7 @@ public sealed class SafeCaptureTests : IDisposable
         Assert.Equal("[unformattable:String]", redaction.Format($"{{ User = ana, Password = {Secret} }}"));
         Assert.Equal("[unformattable:String]", redaction.Format(new string('[', 70) + $"\"password\",\"{Secret}\"" + new string(']', 70)));
         string deepPlain = new string('[', 70) + "1" + new string(']', 70);
-        Assert.Equal(deepPlain, redaction.Format(deepPlain)); // unreadable, but nothing in it to redact by name
+        Assert.Equal("[unformattable:String]", redaction.Format(deepPlain)); // too deep to inspect
         Assert.Equal("{6F9619FF-8B86-D011-B42D-00C04FC964FF}", redaction.Format("{6F9619FF-8B86-D011-B42D-00C04FC964FF}"));
         Assert.Equal("[2026-12-16] Started [job 5]", redaction.Format("[2026-12-16] Started [job 5]"));
         Assert.Equal("[redacted:NetworkCredential]", redaction.Format("[redacted:NetworkCredential]"));
@@ -1401,7 +1401,8 @@ public sealed class SafeCaptureTests : IDisposable
 
         var closed = recorder.At("Closed");
         Assert.Equal("fetched", closed["Fetched"]);
-        Assert.Equal(0, closed["Attempts"]);
+        Assert.Equal("0", closed["Attempts"]);
+        Assert.All(closed.Values, value => Assert.IsType<string>(value));
         Assert.False(closed.ContainsKey("Password"));
         Assert.Equal("[redacted:NetworkCredential]", closed["Login"]);
     }

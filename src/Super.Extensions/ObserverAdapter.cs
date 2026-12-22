@@ -57,7 +57,7 @@ internal sealed class ObserverAdapter(IActivityObserver observer)
         {
             var values = new Dictionary<string, string>(context.Arguments.Count, StringComparer.Ordinal);
             foreach (var (key, value) in context.Arguments)
-                values.Add(key, context.Redaction.Format(value));
+                values.Add(key, (string)value!);
             arguments = new ReadOnlyDictionary<string, string>(values);
         }
         return new(context.Run, context.EventTime, context.RecordNumber,

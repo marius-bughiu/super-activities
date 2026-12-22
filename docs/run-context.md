@@ -45,7 +45,9 @@ For robots that need extra labels, set **Robot name**, **Folder name**, **Tenant
 or **Organization ID** explicitly on the first Super Initialize. Blank inputs give nulls.
 These are workflow-supplied values. Do not use them to grant access. The dispatcher
 excludes Super Initialize's arguments from automatic capture, but extensions can always
-see these labels through `RunContext`. Use non-sensitive values.
+see these labels through `RunContext`. The [redaction policy](redaction-policy.md)
+filters workflow labels and Robot text fields. Values can be masked, tokenized or absent.
+Use non-sensitive values. Keep authorization and file access independent of telemetry fields.
 
 Check populated fields on the [target Robot](robot-compatibility.md#live-robot-matrix).
 UiPath's [Get Current Job Info](https://docs.uipath.com/activities/other/latest/workflow/get-current-job-info)
@@ -69,6 +71,12 @@ snapshot and labels. A dispatcher registered by the host can report records earl
 Those records have workflow identity only. Initialization can replace this preliminary
 snapshot with one containing job details. Earlier callbacks keep their original snapshot.
 When no job GUID becomes available the preliminary trace ID is preserved.
+
+If a host later binds Robot settings or a successful retry replaces a failed
+configuration, Super applies the new redaction policy to the original metadata.
+Subsequent callbacks receive a fresh snapshot with the same correlation IDs.
+Existing snapshots remain unchanged. A pending fault crossing this boundary
+loses its message because Super retains no original exception to filter again.
 
 The default provider replays early records with the bound snapshot. [Reloading a workflow](workflow-attachment.md#persistence)
 keeps the workflow ID. Super takes a new job snapshot and derives the trace ID again.

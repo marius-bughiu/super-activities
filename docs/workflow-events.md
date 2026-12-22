@@ -63,7 +63,11 @@ requested categories. For example, lifecycle consumes the unhandled-exception st
 termination but skips propagation details unless someone requests faults.
 [Implementation visibility](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/tracking-profiles)
 is `All` with or without capture. No query requests variables or argument values. After binding,
-the dispatcher can read live arguments under the [capture policy](telemetry-capture.md).
+the dispatcher reads eligible arguments on demand and applies the [capture policy](telemetry-capture.md).
+Activity callbacks receive a read-only dictionary of filtered strings. Activity display names,
+milestones and bookmark names also pass through the [redaction policy](redaction-policy.md).
+Use non-sensitive labels and install only trusted extensions. Their code can still inspect
+workflow definitions and [run metadata](run-context.md).
 
 ## Timing and order
 
@@ -136,9 +140,15 @@ The original exception instance never enters a callback. `Exception` is a filter
 with type name and optional message. `UiPath.Core.BusinessRuleException` and its subclasses
 are `Business`. Other exceptions are `System`.
 
-Super omits messages before binding, for excluded, private or unmapped sources and for
-sensitive exception types. [Filtering](telemetry-capture.md) can miss sensitive plain text.
-Prefer counts and type names. Avoid exporting messages without a separate data review.
+Fault messages are independent of argument capture and per-activity argument lists.
+Super omits them before binding, for excluded, private or unmapped sources, for activities
+and expressions covered by `ISuppressArgumentCapture` and for sensitive exception types.
+If the catch handler binds a new configuration before delivery, the fault retains its
+type and outcome and loses the earlier message. Add `ExceptionMessage` to
+**Project Settings → Super Extensions → More sensitive names** to suppress all fault messages.
+For eligible messages, Super applies the run's [redaction policy](redaction-policy.md) before
+retaining the fault snapshot. Detectors can miss sensitive plain text. Prefer counts and type
+names. Avoid exporting messages without a separate data review.
 [OpenTelemetry's exception guidance](https://opentelemetry.io/docs/specs/semconv/exceptions/exceptions-logs/)
 also flags message content as potentially sensitive.
 

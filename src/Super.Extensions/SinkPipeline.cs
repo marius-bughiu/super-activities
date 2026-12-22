@@ -47,7 +47,7 @@ public sealed class SinkPipeline : IDisposable
 
     /// <summary>Number of events admitted, including any queued or in flight.</summary>
     public long AcceptedCount => Interlocked.Read(ref _accepted);
-    /// <summary>Events rejected because the queue was full or closing.</summary>
+    /// <summary>Events rejected by redaction, a full queue or shutdown.</summary>
     public long DroppedCount => Interlocked.Read(ref _dropped);
     /// <summary>Events in batches for which the sink returned successfully.</summary>
     public long ExportedCount => Interlocked.Read(ref _exported);
@@ -67,7 +67,19 @@ public sealed class SinkPipeline : IDisposable
     public bool TryEnqueue(SinkEvent item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        lock (_gate) return Admit(item);
+        if (Prepare(item) is not { } safe) return false;
+        lock (_gate) return Admit(safe);
+    }
+
+    private SinkEvent? Prepare(SinkEvent item)
+    {
+        // A shared sender can serve different bindings. Never cache the first
+        // producer's policy on the worker or delay redaction until export.
+        var settings = RuntimeScope.Settings;
+        var policy = ValueRedaction.FromSettings(settings);
+        if (settings is not RunConfiguration { Failed: true } && policy.Prepare(item) is { } safe) return safe;
+        Interlocked.Increment(ref _dropped);
+        return null;
     }
 
     private bool Admit(SinkEvent item)
@@ -89,13 +101,22 @@ public sealed class SinkPipeline : IDisposable
     /// admission so a later caller cannot extend this wait to a subsequent batch.
     /// Use <see cref="TryEnqueue"/> in ordinary tracking callbacks.
     /// </summary>
-    public SinkDrainResult EnqueueAndFlush(SinkEvent item)
+    public SinkDrainResult EnqueueAndFlush(SinkEvent item) => EnqueueAndFlush(item, null);
+
+    /// <summary>
+    /// As <see cref="EnqueueAndFlush(SinkEvent)"/>, notifying the producer of the final redacted
+    /// snapshot before attempting admission. Use it to associate a receipt with the queued instance.
+    /// The callback runs synchronously outside the queue lock, even if the queue later rejects the event.
+    /// </summary>
+    public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (Prepare(item) is not { } safe) return SinkDrainResult.Rejected;
+        onPrepared?.Invoke(safe);
         long start = Environment.TickCount64;
         lock (_gate)
         {
-            if (!Admit(item)) return SinkDrainResult.Rejected;
+            if (!Admit(safe)) return SinkDrainResult.Rejected;
             return Drain(start) ? SinkDrainResult.Drained : SinkDrainResult.TimedOut;
         }
     }

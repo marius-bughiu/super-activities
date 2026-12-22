@@ -8,14 +8,27 @@ namespace Super.Extensions;
 
 // Workflow-local storage also serves activities that execute before Super Initialize.
 // Never key a cache of credentials by process, project or a persisted workflow ID.
-internal sealed class RunConfigurationState
+internal sealed class RunConfigurationState : IDisposable
 {
-    internal RunConfiguration? Current { get; set; }
+    private RunConfiguration? _current;
+    internal RunConfiguration? Current
+    {
+        get => _current;
+        set
+        {
+            // Explicit initialization can supersede an earlier standalone binding.
+            if (!ReferenceEquals(value, _current)) ValueRedaction.Report(_current);
+            _current = value;
+        }
+    }
     internal bool HostOnly { get; set; }
+    internal IActivitiesSettingsReader? HostDefaults { get; init; }
     internal Dictionary<string, string?> ProviderAssets { get; } = new(StringComparer.Ordinal);
     // An extension worker can survive an explicit configuration retry. All
     // bindings of this workflow must protect each other's resolved credentials.
     internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
+
+    public void Dispose() => ValueRedaction.Report(Current);
 }
 
 public static partial class SuperExtensions
@@ -75,8 +88,8 @@ public static partial class SuperExtensions
         var resolver = new RunConfiguration(runtime: runtime, state: state,
             provider: context.GetExtension<IConfigurationAssetProvider>(),
             policy: context.GetExtension<IConfigurationPolicy>(),
-            getProject: () => runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true
-                ? runtime.Settings : dispatcher?.HostSettings);
+            getProject: () => runtime == null ? dispatcher?.HostSettings
+                : runtime.HasFeature(ExecutorFeatureKeys.Settings) ? runtime.Settings : null);
         state.Current = resolver;
         state.HostOnly = false;
         // A standalone activity can be the first place the Robot becomes visible.

@@ -10,6 +10,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
 
+    // A catch handler can bind new settings between propagation and delivery.
+    // Keep the outcome, but never retain the raw message to re-filter it.
+    private void ForgetPendingMessages()
+    {
+        if (_faults is not { Count: > 0 }) return;
+        foreach (var (key, pending) in _faults)
+            _faults[key] = pending with { Exception = pending.Exception with { Message = null } };
+    }
+
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
         => SnapshotFault(record, time, record.FaultSource, record.FaultHandler?.InstanceId, record.Fault);
 
@@ -29,11 +38,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
         string? message = null;
         if (Ready && EnsureMap().TryGetValue(source.Id, out var activity) &&
-            !IsInitializationInput(activity) && !Policy.Excludes(activity) &&
+            !SuppressesCapture(activity) && !Policy.Excludes(activity) &&
             !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.
-            try { message = Policy.Redaction.Format(error.Message); }
+            try { message = Policy.Redaction.TryWrite(error.Message); }
             catch (Exception) { }
         }
         return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind,
@@ -81,7 +90,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
-        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, fault.Source,
+        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, fault.Exception)
         {
             FirstPropagationRecordNumber = fault.Number,

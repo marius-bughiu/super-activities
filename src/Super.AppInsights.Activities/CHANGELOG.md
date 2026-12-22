@@ -20,6 +20,11 @@
   Use OnActivityStarted and OnActivityClosed for direct calls to the extension.
 - Track Event supports standalone use. Move Properties from earlier development builds
   to typed EventProperties rows. Check reserved caller keys in both dimension formats.
+- Event names, captured arguments and explicit properties now pass through mandatory
+  value detectors before export. Review queries that rely on matching original text.
+  Drop mode skips an event when its name matches a detector.
+- Automatic argument capture now skips Track Event and its input expressions, including
+  their output values. Use the filtered explicit event to inspect selected properties.
 - Use versioned dimensions to opt into namespaced keys and job GUIDs when available.
   See the local Studio reference for both query formats and troubleshooting.
 
