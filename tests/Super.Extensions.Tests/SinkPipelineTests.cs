@@ -1,0 +1,463 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Loader;
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+public sealed class SinkPipelineTests
+{
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LongDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ShortDeadline = TimeSpan.FromMilliseconds(100);
+
+    [Fact]
+    public void EventSnapshotsPreserveUtcAndCaseWithoutSharingMutableState()
+    {
+        var source = new Dictionary<string, string> { ["Item"] = "value", ["item"] = "second" };
+        var time = DateTime.UtcNow;
+        var item = new SinkEvent("step", source, time);
+        source.Clear();
+        Assert.Equal("step", item.Name);
+        Assert.Equal(time, item.EventTime);
+        Assert.Equal("value", item.Properties["Item"]);
+        Assert.Equal("second", item.Properties["item"]);
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)item.Properties).Clear());
+        var empty = new SinkEvent("empty", source);
+        source.Add("later", "ignored");
+        Assert.Empty(empty.Properties);
+        Assert.Null(empty.EventTime);
+        Assert.Throws<ArgumentException>(() => new SinkEvent("   "));
+        Assert.Throws<ArgumentException>(() => new SinkEvent("step", eventTime: DateTime.UnixEpoch.ToLocalTime()));
+        Assert.Throws<ArgumentException>(() => new SinkEvent("step", eventTime: DateTime.MinValue));
+    }
+
+    [Fact]
+    public void InvalidConfigurationDoesNotTransferOwnership()
+    {
+        var sink = new Probe((_, _) => ValueTask.CompletedTask);
+        Assert.Throws<ArgumentNullException>(() => new SinkPipeline(null!));
+        SinkOptions[] invalid =
+        [
+            new() { Capacity = 0 },
+            new() { BatchSize = 0 }, new() { BatchSize = 4097 },
+            new() { MaxRetries = -1 }, new() { MaxRetries = 11 },
+            new() { BatchDelay = TimeSpan.FromTicks(-1) }, new() { BatchDelay = LongDelay.Add(TimeSpan.FromTicks(1)) },
+            new() { RetryDelay = TimeSpan.Zero }, new() { RetryDelay = TimeSpan.FromSeconds(31) },
+            new() { DrainTimeout = TimeSpan.Zero }, new() { DrainTimeout = TimeSpan.FromSeconds(61) },
+        ];
+        foreach (var options in invalid)
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SinkPipeline(sink, options));
+        Assert.False(sink.Disposed.Task.IsCompleted);
+        var pipeline = new SinkPipeline(sink);
+        Assert.False(pipeline.IsClosing);
+        Assert.Throws<ArgumentNullException>(() => pipeline.TryEnqueue(null!));
+        Assert.True(pipeline.Flush());
+        pipeline.Dispose();
+        pipeline.Dispose();
+        Assert.True(pipeline.IsClosing);
+        Assert.True(sink.Disposed.Task.IsCompleted);
+        Assert.Equal(1, sink.DisposeCount);
+        Assert.False(pipeline.TryEnqueue(new("too late")));
+        Assert.Equal(0, pipeline.AcceptedCount);
+        Assert.Equal(1, pipeline.DroppedCount);
+    }
+
+    [Fact]
+    public async Task AFullQueueDoesNotWaitForAnUnreachableBatchSize()
+    {
+        var sent = Signal();
+        using var pipeline = new SinkPipeline(new Probe((_, _) =>
+        {
+            sent.TrySetResult();
+            return ValueTask.CompletedTask;
+        }), new() { Capacity = 1, BatchDelay = LongDelay });
+        Assert.True(pipeline.TryEnqueue(new("only")));
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public async Task ExplicitCallerWaitsOnlyThroughItsOwnBatch()
+    {
+        var first = Signal();
+        var advance = Signal();
+        var stall = Signal();
+        var second = Signal();
+        using var pipeline = new SinkPipeline(new Probe(async (batch, _) =>
+        {
+            if (batch.Single().Name == "first")
+            {
+                first.SetResult();
+                await advance.Task.WaitAsync(Guard);
+            }
+            else
+            {
+                second.SetResult();
+                await stall.Task.WaitAsync(Guard);
+            }
+        }), new() { BatchSize = 1, Capacity = 1, DrainTimeout = Guard });
+        try
+        {
+            var waiter = Task.Factory.StartNew(() => pipeline.EnqueueAndFlush(new("first")),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            await first.Task.WaitAsync(Guard);
+            Assert.True(pipeline.TryEnqueue(new("second")));
+            Assert.Equal(SinkDrainResult.Rejected, pipeline.EnqueueAndFlush(new("extra")));
+            advance.SetResult();
+            await second.Task.WaitAsync(Guard);
+            Assert.Equal(SinkDrainResult.Drained, await waiter.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(1, pipeline.ExportedCount);
+            Assert.Equal(1, pipeline.DroppedCount);
+        }
+        finally
+        {
+            advance.TrySetResult();
+            stall.TrySetResult();
+        }
+        Assert.True(pipeline.Flush());
+        Assert.Equal(2, pipeline.ExportedCount);
+    }
+
+    [Fact]
+    public void RetriesKeepTheSameReadOnlyBatchAheadOfLaterEvents()
+    {
+        var attempts = new ConcurrentQueue<IReadOnlyList<SinkEvent>>();
+        var calls = 0;
+        var sink = new Probe((batch, _) =>
+        {
+            attempts.Enqueue(batch);
+            return Interlocked.Increment(ref calls) switch
+            {
+                1 => throw new InvalidOperationException(),
+                2 => FailAfterYield(),
+                _ => ValueTask.CompletedTask,
+            };
+        });
+        using var pipeline = new SinkPipeline(sink, new()
+        {
+            BatchSize = 2,
+            BatchDelay = LongDelay,
+            RetryDelay = TimeSpan.FromMilliseconds(1),
+            DrainTimeout = Guard,
+        });
+        foreach (var name in new[] { "a", "b", "c", "d", "e" })
+            Assert.True(pipeline.TryEnqueue(new(name)));
+        Assert.True(pipeline.Flush());
+        Assert.Equal(new[] { "ab", "ab", "ab", "cd", "e" },
+            attempts.Select(items => string.Concat(items.Select(item => item.Name))));
+        Assert.Throws<NotSupportedException>(() => ((IList<SinkEvent>)attempts.First()).Clear());
+        Assert.Equal(5, pipeline.ExportedCount);
+        Assert.Equal(2, pipeline.RetryCount);
+        Assert.Equal(0, pipeline.FailedCount);
+        Assert.Equal(0, pipeline.DroppedCount);
+
+        static async ValueTask FailAfterYield()
+        {
+            await Task.Yield();
+            throw new IOException();
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ExhaustedBatchIsCountedPerEventAndDoesNotBlockLaterDelivery(int retries)
+    {
+        var sink = new Probe((batch, _) => batch[0].Name == "bad"
+            ? ValueTask.FromException(new IOException()) : ValueTask.CompletedTask);
+        using var pipeline = new SinkPipeline(sink, new()
+        {
+            BatchSize = 2,
+            BatchDelay = LongDelay,
+            MaxRetries = retries,
+            RetryDelay = TimeSpan.FromMilliseconds(1),
+        });
+        Assert.True(pipeline.TryEnqueue(new("bad")));
+        Assert.True(pipeline.TryEnqueue(new("same batch")));
+        Assert.True(pipeline.TryEnqueue(new("recovered")));
+        Assert.True(pipeline.Flush());
+        Assert.Equal(3, pipeline.AcceptedCount);
+        Assert.Equal(2, pipeline.FailedCount);
+        Assert.Equal(1, pipeline.ExportedCount);
+        Assert.Equal(retries, pipeline.RetryCount);
+        Assert.Equal(0, pipeline.DroppedCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PartialBatchExportsWithoutFlushOrWorkflowExecutionContext(bool suppressFlow)
+    {
+        var ambient = new AsyncLocal<string?> { Value = "job context" };
+        var sent = Signal();
+        string? inherited = null;
+        bool onPool = true;
+        using var pipeline = new SinkPipeline(new Probe((_, _) =>
+        {
+            inherited = ambient.Value;
+            onPool = Thread.CurrentThread.IsThreadPoolThread;
+            sent.TrySetResult();
+            return ValueTask.CompletedTask;
+        }), new() { BatchDelay = TimeSpan.FromMilliseconds(5) });
+        using (suppressFlow ? ExecutionContext.SuppressFlow() : (AsyncFlowControl?)null)
+        {
+            Assert.True(pipeline.TryEnqueue(new("partial")));
+            Assert.Equal(suppressFlow, ExecutionContext.IsFlowSuppressed());
+        }
+        await sent.Task.WaitAsync(Guard);
+        Assert.Null(inherited);
+        Assert.False(onPool);
+        Assert.Equal("job context", ambient.Value);
+    }
+
+    [Fact]
+    public async Task FullQueueRejectsNewWritesImmediatelyWhileAnotherSinkDrains()
+    {
+        var entered = Signal();
+        var release = Signal();
+        var recorded = new ConcurrentQueue<string>();
+        var sink = new Probe(async (batch, _) =>
+        {
+            foreach (var item in batch) recorded.Enqueue(item.Name);
+            entered.TrySetResult();
+            await release.Task.WaitAsync(Guard);
+        });
+        using var stalled = new SinkPipeline(sink, new() { Capacity = 2, BatchSize = 1 });
+        using var healthy = new SinkPipeline(new Probe((_, _) => ValueTask.CompletedTask));
+        try
+        {
+            Assert.True(stalled.TryEnqueue(new("first")));
+            await entered.Task.WaitAsync(Guard);
+            Assert.True(stalled.TryEnqueue(new("second")));
+            Assert.True(stalled.TryEnqueue(new("third")));
+            var writes = Enumerable.Range(0, 100).Select(_ => Task.Run(() => stalled.TryEnqueue(new("drop"))));
+            var results = await Task.WhenAll(writes).WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.All(results, accepted => Assert.False(accepted));
+            Assert.Equal(results.Length, stalled.DroppedCount);
+            Assert.Equal(3, stalled.AcceptedCount);
+            Assert.True(healthy.TryEnqueue(new("independent")));
+            Assert.True(healthy.Flush());
+            Assert.Equal(1, healthy.ExportedCount);
+            Assert.Equal(0, stalled.ExportedCount);
+            Assert.Equal("first", Assert.Single(recorded));
+        }
+        finally { release.TrySetResult(); }
+        Assert.True(stalled.Flush());
+        Assert.True(stalled.Flush());
+        Assert.Equal(new[] { "first", "second", "third" }, recorded);
+        Assert.Equal(3, stalled.ExportedCount);
+        Assert.Equal(0, stalled.FailedCount);
+    }
+
+    [Fact]
+    public async Task ShutdownCancelsLongRetryDelay()
+    {
+        var attempted = Signal();
+        var sink = new Probe((_, _) =>
+        {
+            attempted.TrySetResult();
+            throw new IOException();
+        });
+        using var pipeline = new SinkPipeline(sink, new()
+        {
+            BatchSize = 1, RetryDelay = LongDelay, DrainTimeout = ShortDeadline,
+        });
+        Assert.True(pipeline.TryEnqueue(new("retry")));
+        await attempted.Task.WaitAsync(Guard);
+        pipeline.Dispose();
+        await sink.Disposed.Task.WaitAsync(Guard);
+        Assert.Equal(1, pipeline.FailedCount);
+        Assert.Equal(0, pipeline.RetryCount);
+        Assert.Equal(0, pipeline.ExportedCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CloseIsBoundedEvenIfExportAndCancellationCallbacksBlock(bool flushFirst)
+    {
+        var entered = Signal();
+        var cancelled = Signal();
+        var releaseExport = Signal();
+        using var releaseCallback = new ManualResetEventSlim();
+        var sink = new Probe(async (_, token) =>
+        {
+            using var registration = token.Register(() =>
+            {
+                cancelled.TrySetResult();
+                releaseCallback.Wait(Guard);
+                throw new InvalidOperationException();
+            });
+            entered.TrySetResult();
+            // Simulate an exporter that ignores cancellation until its transport is released.
+            await releaseExport.Task.WaitAsync(Guard);
+            token.ThrowIfCancellationRequested();
+        });
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = ShortDeadline });
+        try
+        {
+            Assert.True(pipeline.TryEnqueue(new("pending")));
+            await entered.Task.WaitAsync(Guard);
+            if (flushFirst) Assert.False(pipeline.Flush());
+            await CloseOnCaller(pipeline);
+            await cancelled.Task.WaitAsync(Guard);
+            Assert.False(sink.Disposed.Task.IsCompleted);
+            Assert.False(pipeline.TryEnqueue(new("closed")));
+        }
+        finally
+        {
+            releaseCallback.Set();
+            releaseExport.TrySetResult();
+        }
+        await sink.Disposed.Task.WaitAsync(Guard);
+        Assert.Equal(1, sink.DisposeCount);
+        Assert.Equal(1, pipeline.FailedCount);
+        Assert.Equal(0, pipeline.RetryCount);
+    }
+
+    [Fact]
+    public async Task SlowThrowingDisposalStaysOnTheWorkerAndRunsOnce()
+    {
+        var entered = Signal();
+        using var release = new ManualResetEventSlim();
+        var sink = new Probe((_, _) => ValueTask.CompletedTask, () =>
+        {
+            entered.TrySetResult();
+            release.Wait(Guard);
+            throw new InvalidOperationException();
+        });
+        using var pipeline = new SinkPipeline(sink, new() { DrainTimeout = ShortDeadline });
+        try
+        {
+            await CloseOnCaller(pipeline);
+            await entered.Task.WaitAsync(Guard);
+            Assert.False(sink.Disposed.Task.IsCompleted);
+            pipeline.Dispose();
+        }
+        finally { release.Set(); }
+        await sink.Disposed.Task.WaitAsync(Guard);
+        Assert.Equal(1, sink.DisposeCount);
+    }
+
+    [Fact]
+    public async Task PluginUnloadClosesAllOfItsPipelinesAndRejectsLateRegistration()
+    {
+        var context = new AssemblyLoadContext("sink-test", isCollectible: true);
+        var sent = new ConcurrentQueue<string>();
+        Func<IReadOnlyList<SinkEvent>, CancellationToken, ValueTask> send = (batch, _) =>
+        {
+            foreach (var item in batch) sent.Enqueue(item.Name);
+            return ValueTask.CompletedTask;
+        };
+        var count = 0;
+        var lastClosed = Signal();
+        ISink Create() => InPlugin(context, send, () =>
+        {
+            if (Interlocked.Increment(ref count) == 3) lastClosed.TrySetResult();
+        });
+        var options = new SinkOptions { BatchDelay = LongDelay, DrainTimeout = Guard };
+        using var first = new SinkPipeline(Create(), options);
+        using var second = new SinkPipeline(Create(), options);
+        var late = Create();
+        try
+        {
+            Assert.True(first.TryEnqueue(new("first")));
+            Assert.True(second.TryEnqueue(new("second")));
+        }
+        finally { context.Unload(); }
+        Assert.Equal(new[] { "first", "second" }, sent.Order());
+        Assert.Equal(2, count);
+        using var rejected = new SinkPipeline(late);
+        Assert.False(rejected.TryEnqueue(new("late")));
+        await lastClosed.Task.WaitAsync(Guard);
+    }
+
+    [Fact]
+    public async Task PluginShutdownHonorsShortDeadlineBeforeWaitingForSlowerSink()
+    {
+        var context = new AssemblyLoadContext("sink-deadlines", isCollectible: true);
+        var release = Signal();
+        var shortClosed = Signal();
+        // Register the longest deadline first. Its transport cannot finish until cancellation
+        // reaches the short-deadline sink. Waiting in registration order would block both.
+        using var patient = new SinkPipeline(InPlugin(context, async (_, token) =>
+        {
+            await release.Task.WaitAsync(Guard);
+            token.ThrowIfCancellationRequested();
+        }), new() { BatchDelay = LongDelay, DrainTimeout = Guard });
+        using var bounded = new SinkPipeline(InPlugin(context, async (_, token) =>
+        {
+            using var registration = token.Register(() => release.TrySetResult());
+            await release.Task.WaitAsync(Guard);
+            token.ThrowIfCancellationRequested();
+        }, () => shortClosed.TrySetResult()), new()
+        {
+            BatchDelay = LongDelay, DrainTimeout = ShortDeadline, ReportShutdownTimeout = false,
+        });
+        try
+        {
+            Assert.True(patient.TryEnqueue(new("long")));
+            Assert.True(bounded.TryEnqueue(new("short")));
+            await Task.Factory.StartNew(context.Unload, CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(2));
+            await shortClosed.Task.WaitAsync(Guard);
+            Assert.Equal(1, patient.ExportedCount);
+            Assert.Equal(1, bounded.FailedCount);
+            Assert.Equal(0, bounded.RetryCount);
+        }
+        finally
+        {
+            release.TrySetResult();
+            context.Unload();
+        }
+    }
+
+    // Only the sink lives in the plugin. Both the host and the plugin use the same Extensions assembly.
+    internal static ISink InPlugin(AssemblyLoadContext context,
+        Func<IReadOnlyList<SinkEvent>, CancellationToken, ValueTask> send, Action? dispose = null)
+    {
+        // Loading another copy of this whole test assembly makes its legacy XAML extension
+        // names ambiguous in CoreWF. Give the fixture its own unique package identity.
+        using var scope = context.EnterContextualReflection();
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Probe" + Guid.NewGuid().ToString("N")),
+            AssemblyBuilderAccess.RunAndCollect);
+        var type = assembly.DefineDynamicModule("Test").DefineType("Sink", TypeAttributes.Public, typeof(PluginSink))
+            .CreateType()!;
+        Assert.Same(context, AssemblyLoadContext.GetLoadContext(type.Assembly));
+        var plugin = (PluginSink)Activator.CreateInstance(type)!;
+        plugin.Inner = new Probe(send, dispose);
+        return plugin;
+    }
+
+    public class PluginSink : ISink, IDisposable
+    {
+        internal ISink Inner = null!;
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) =>
+            Inner.ExportAsync(batch, cancellationToken);
+        public void Dispose() => ((IDisposable)Inner).Dispose();
+    }
+
+    private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // Keep an independent guard so a regression that waits synchronously fails instead of hanging the suite.
+    private static Task CloseOnCaller(SinkPipeline pipeline) => Task.Factory.StartNew(pipeline.Dispose,
+        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(2));
+
+    private sealed class Probe(Func<IReadOnlyList<SinkEvent>, CancellationToken, ValueTask> send,
+        Action? dispose = null) : ISink, IDisposable
+    {
+        internal readonly TaskCompletionSource Disposed = Signal();
+        internal int DisposeCount;
+
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) =>
+            send(batch, cancellationToken);
+
+        public void Dispose()
+        {
+            Interlocked.Increment(ref DisposeCount);
+            try { dispose?.Invoke(); }
+            finally { Disposed.TrySetResult(); }
+        }
+    }
+}

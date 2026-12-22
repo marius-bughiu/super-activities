@@ -179,6 +179,7 @@ public sealed class TelemetryConventionTests
         using var extension = AppInsights.Create(new AppInsightsSettings { UseVersionedDimensions = true }, sink);
         extension.TrackCustomEvent("One", null);
         extension.TrackCustomEvent("Two", new Dictionary<string, object> { ["region"] = "EU" });
+        extension.Flush();
         Assert.All(sink.Sent, e =>
         {
             AssertDeclared(e.Properties.Keys);

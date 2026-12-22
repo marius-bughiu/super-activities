@@ -1,0 +1,265 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+
+namespace Super.Extensions;
+
+/// <summary>
+/// Bounded, ordered delivery for one sink. Producers never wait for capacity or call the sink.
+/// A dedicated worker isolates synchronous exporters from the workflow and the thread pool.
+/// </summary>
+public sealed class SinkPipeline : IDisposable
+{
+    private readonly ISink _sink;
+    private readonly SinkOptions _options;
+    private readonly int _batchSize;
+    private readonly Channel<SinkEvent> _channel;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _gate = new();
+    private readonly SinkShutdown _shutdown;
+    private readonly Action<string, TraceEventType>? _log;
+    private long _accepted, _dropped, _exported, _failed, _retries;
+    private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1;
+    private bool _running, _closing;
+
+    /// <summary>
+    /// Take ownership of a destination. Its IDisposable.Dispose runs after its last export,
+    /// even if a caller stops waiting. Use separate instances for separate runs or destinations.
+    /// </summary>
+    public SinkPipeline(ISink sink, SinkOptions? options = null)
+    {
+        _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        _options = options ?? new();
+        _options.Validate();
+        _batchSize = Math.Min(_options.Capacity, _options.BatchSize);
+        if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger();
+        _channel = Channel.CreateBounded<SinkEvent>(new BoundedChannelOptions(_options.Capacity)
+        {
+            SingleReader = true,
+            // DropWrite reports success even when the item is discarded. TryWrite in Wait
+            // mode immediately returns false, making the counter match the caller's result.
+            FullMode = BoundedChannelFullMode.Wait,
+            AllowSynchronousContinuations = false,
+        });
+        _shutdown = SinkShutdown.For(sink);
+        _shutdown.Register(this);
+    }
+
+    /// <summary>Number of events admitted, including any queued or in flight.</summary>
+    public long AcceptedCount => Interlocked.Read(ref _accepted);
+    /// <summary>Events rejected because the queue was full or closing.</summary>
+    public long DroppedCount => Interlocked.Read(ref _dropped);
+    /// <summary>Events in batches for which the sink returned successfully.</summary>
+    public long ExportedCount => Interlocked.Read(ref _exported);
+    /// <summary>Events in batches for which the sink failed after retry or cancellation.</summary>
+    public long FailedCount => Interlocked.Read(ref _failed);
+    /// <summary>Number of extra batch export attempts made.</summary>
+    public long RetryCount => Interlocked.Read(ref _retries);
+    /// <summary>Whether shutdown has stopped admission, including during load-context teardown.</summary>
+    public bool IsClosing => Volatile.Read(ref _closing);
+    /// <summary>
+    /// Completes after the last export and sink cleanup. A stuck sink can outlive a bounded Dispose.
+    /// </summary>
+    public Task Completion => _completion.Task;
+    internal TimeSpan DrainTimeout => _options.DrainTimeout;
+
+    /// <summary>Try to append a snapshot. If full, discard the incoming item and return false.</summary>
+    public bool TryEnqueue(SinkEvent item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        lock (_gate) return Admit(item);
+    }
+
+    private bool Admit(SinkEvent item)
+    {
+        if (_closing || !_channel.Writer.TryWrite(item))
+        {
+            Interlocked.Increment(ref _dropped);
+            return false;
+        }
+        Interlocked.Increment(ref _accepted);
+        if (!_running) StartWorker();
+        else if (_accepted - _processed == 1 || _accepted - _processed == _batchSize)
+            Monitor.PulseAll(_gate);
+        return true;
+    }
+
+    /// <summary>
+    /// For explicit calls that must wait for their own batch. Capture the target during
+    /// admission so a later caller cannot extend this wait to a subsequent batch.
+    /// Use <see cref="TryEnqueue"/> in ordinary tracking callbacks.
+    /// </summary>
+    public SinkDrainResult EnqueueAndFlush(SinkEvent item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        long start = Environment.TickCount64;
+        lock (_gate)
+        {
+            if (!Admit(item)) return SinkDrainResult.Rejected;
+            return Drain(start) ? SinkDrainResult.Drained : SinkDrainResult.TimedOut;
+        }
+    }
+
+    /// <summary>
+    /// Request immediate export of all events admitted so far. Returns false on timeout.
+    /// A completed drain can include failed events. Inspect <see cref="FailedCount"/> separately.
+    /// </summary>
+    public bool Flush()
+    {
+        long start = Environment.TickCount64;
+        lock (_gate) return Drain(start);
+    }
+
+    private bool Drain(long start)
+    {
+        _flushThrough = _accepted;
+        _flushStarted = start;
+        Monitor.PulseAll(_gate);
+        return Wait(_accepted, closing: false, start);
+    }
+
+    /// <summary>Stop admission. A preceding flush of the same events shares its deadline with disposal.</summary>
+    public void Dispose()
+    {
+        long start = Environment.TickCount64;
+        bool report;
+        lock (_gate)
+        {
+            if (_closing) return;
+            BeginClose();
+            if (_accepted > 0 && _accepted == _flushThrough) start = _flushStarted;
+            bool alreadyTimedOut = _timedOutThrough == _accepted;
+            if (!alreadyTimedOut && Wait(_accepted, closing: true, start)) return;
+            report = !alreadyTimedOut && _processed < _accepted;
+        }
+        CancelOutsideCaller();
+        if (report) _log?.Invoke("Sink disposal timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
+    }
+
+    internal void BeginClose()
+    {
+        lock (_gate)
+        {
+            if (_closing) return;
+            Volatile.Write(ref _closing, true);
+            _channel.Writer.TryComplete();
+            if (!_running) StartWorker();
+            else Monitor.PulseAll(_gate);
+        }
+    }
+
+    internal void FinishShutdown(long start)
+    {
+        bool report;
+        lock (_gate)
+        {
+            report = _timedOutThrough < _accepted;
+            if (Wait(_accepted, closing: true, start)) return;
+        }
+        CancelOutsideCaller();
+        if (report) _log?.Invoke("Sink shutdown timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
+    }
+
+    // The target is a prefix of admitted records, independent of capacity and of later writers.
+    // A flush marker in the bounded channel could itself be dropped when it matters most.
+    private bool Wait(long target, bool closing, long start)
+    {
+        while (closing ? !Completion.IsCompleted : _processed < target)
+        {
+            var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
+                (Environment.TickCount64 - start);
+            if (remaining <= 0)
+            {
+                _timedOutThrough = Math.Max(_timedOutThrough, target);
+                return false;
+            }
+            Monitor.Wait(_gate, (int)remaining);
+        }
+        return true;
+    }
+
+    // CancellationTokenSource.Cancel can execute arbitrary callbacks synchronously.
+    private void CancelOutsideCaller() => ThreadPool.UnsafeQueueUserWorkItem(static state =>
+    {
+        try { ((CancellationTokenSource)state!).Cancel(); }
+        catch (Exception) { /* A sink's cancellation callback must not escape the worker. */ }
+    }, _stop);
+
+    private void StartWorker()
+    {
+        // A host can wait for a flush on its only available pool thread. Do not require
+        // another pool callback to launch the dedicated worker, even on a cold pipeline.
+        using var flow = ExecutionContext.IsFlowSuppressed() ? (AsyncFlowControl?)null : ExecutionContext.SuppressFlow();
+        _ = Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        _running = true;
+    }
+
+    private void Work()
+    {
+        while (true)
+        {
+            int count;
+            lock (_gate)
+            {
+                // Reuse a worker for short bursts without rooting a forgotten host forever.
+                if (!_closing && _processed == _accepted) Monitor.Wait(_gate, 500);
+                if (_processed == _accepted)
+                {
+                    if (_closing) break;
+                    _running = false;
+                    return;
+                }
+                long until = Environment.TickCount64 + (long)Math.Ceiling(_options.BatchDelay.TotalMilliseconds);
+                while (!_closing && _flushThrough <= _processed && _accepted - _processed < _batchSize)
+                {
+                    long delay = until - Environment.TickCount64;
+                    if (delay <= 0) break;
+                    Monitor.Wait(_gate, (int)delay);
+                }
+                count = (int)Math.Min(_batchSize, _accepted - _processed);
+            }
+
+            var batch = new SinkEvent[count];
+            // A single reader and the admission count guarantee these items are available.
+            for (int i = 0; i < count; i++) _channel.Reader.TryRead(out batch[i]!);
+            if (Export(Array.AsReadOnly(batch))) Interlocked.Add(ref _exported, count);
+            else Interlocked.Add(ref _failed, count);
+            lock (_gate)
+            {
+                _processed += count;
+                Monitor.PulseAll(_gate);
+            }
+        }
+        try { (_sink as IDisposable)?.Dispose(); }
+        catch (Exception) { _log?.Invoke("Could not dispose the sink.", TraceEventType.Warning); }
+        _shutdown.Unregister(this);
+        lock (_gate)
+        {
+            _completion.TrySetResult();
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    private bool Export(IReadOnlyList<SinkEvent> batch)
+    {
+        var token = _stop.Token;
+        var delay = _options.RetryDelay;
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var result = _sink.ExportAsync(batch, token);
+                if (result.IsCompletedSuccessfully) result.GetAwaiter().GetResult();
+                else result.AsTask().GetAwaiter().GetResult();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= _options.MaxRetries || ExceptionGuard.IsFatal(ex) || token.WaitHandle.WaitOne(delay))
+                    return false;
+                Interlocked.Increment(ref _retries);
+                delay = TimeSpan.FromMilliseconds(Math.Min(30000, 2 * delay.TotalMilliseconds));
+            }
+        }
+    }
+}

@@ -12,5 +12,7 @@
 - Select Additional events for workflow observers. Use Activity rules and context.Settings
   for per-activity configuration. Review capture filters for implementation activities.
 - The package adds telemetry conventions 1.0.0 and local Studio reference pages.
+- SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
+  retries, counters and drain deadlines. IStaticActivityFilter opts into cached matching.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

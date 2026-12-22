@@ -2,7 +2,7 @@
 
 In `customEvents`, `name` holds the configured automatic event name (default
 `Activity`) or the explicit Track Event name. Automatic events use the UTC
-completion record time for `timestamp`. Track Event uses the SDK clock.
+completion record time for `timestamp`. Track Event uses the UTC time when it queues the event.
 
 ## Custom dimensions
 

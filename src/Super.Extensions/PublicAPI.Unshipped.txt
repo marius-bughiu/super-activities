@@ -1,4 +1,45 @@
 #nullable enable
+Super.Extensions.SinkDrainResult
+Super.Extensions.SinkDrainResult.Rejected = 0 -> Super.Extensions.SinkDrainResult
+Super.Extensions.SinkDrainResult.TimedOut = 1 -> Super.Extensions.SinkDrainResult
+Super.Extensions.SinkDrainResult.Drained = 2 -> Super.Extensions.SinkDrainResult
+Super.Extensions.SinkPipeline.EnqueueAndFlush(Super.Extensions.SinkEvent! item) -> Super.Extensions.SinkDrainResult
+Super.Extensions.SinkOptions.ReportShutdownTimeout.get -> bool
+Super.Extensions.SinkOptions.ReportShutdownTimeout.init -> void
+Super.Extensions.SinkPipeline
+Super.Extensions.SinkPipeline.AcceptedCount.get -> long
+Super.Extensions.SinkPipeline.Completion.get -> System.Threading.Tasks.Task!
+Super.Extensions.SinkPipeline.Dispose() -> void
+Super.Extensions.SinkPipeline.DroppedCount.get -> long
+Super.Extensions.SinkPipeline.ExportedCount.get -> long
+Super.Extensions.SinkPipeline.FailedCount.get -> long
+Super.Extensions.SinkPipeline.Flush() -> bool
+Super.Extensions.SinkPipeline.IsClosing.get -> bool
+Super.Extensions.SinkPipeline.RetryCount.get -> long
+Super.Extensions.SinkPipeline.SinkPipeline(Super.Extensions.ISink! sink, Super.Extensions.SinkOptions? options = null) -> void
+Super.Extensions.SinkPipeline.TryEnqueue(Super.Extensions.SinkEvent! item) -> bool
+Super.Extensions.IStaticActivityFilter
+Super.Extensions.ISink
+Super.Extensions.ISink.ExportAsync(System.Collections.Generic.IReadOnlyList<Super.Extensions.SinkEvent!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Super.Extensions.SinkEvent
+Super.Extensions.SinkEvent.EventTime.get -> System.DateTime?
+Super.Extensions.SinkEvent.Name.get -> string!
+Super.Extensions.SinkEvent.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Super.Extensions.SinkEvent.SinkEvent(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null, System.DateTime? eventTime = null) -> void
+Super.Extensions.SinkOptions
+Super.Extensions.SinkOptions.SinkOptions() -> void
+Super.Extensions.SinkOptions.BatchDelay.get -> System.TimeSpan
+Super.Extensions.SinkOptions.BatchDelay.init -> void
+Super.Extensions.SinkOptions.BatchSize.get -> int
+Super.Extensions.SinkOptions.BatchSize.init -> void
+Super.Extensions.SinkOptions.Capacity.get -> int
+Super.Extensions.SinkOptions.Capacity.init -> void
+Super.Extensions.SinkOptions.DrainTimeout.get -> System.TimeSpan
+Super.Extensions.SinkOptions.DrainTimeout.init -> void
+Super.Extensions.SinkOptions.MaxRetries.get -> int
+Super.Extensions.SinkOptions.MaxRetries.init -> void
+Super.Extensions.SinkOptions.RetryDelay.get -> System.TimeSpan
+Super.Extensions.SinkOptions.RetryDelay.init -> void
 *REMOVED*static Super.Extensions.SuperExtensions.Clear() -> void
 *REMOVED*static Super.Extensions.SuperExtensions.Register(Super.Extensions.IActivityExtension! extension) -> void
 *REMOVED*static Super.Extensions.SuperRuntime.Host.set -> void

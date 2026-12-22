@@ -39,24 +39,32 @@ python3 -B -m unittest discover bench
 - **CaptureInput** reads one live input from the retained close record through the dispatcher's
   argument reader. The private delegates bind once in setup. The capture path reads arguments
   on demand. The tracking profile does not subscribe to variables or arguments.
+- **Enqueue** constructs one minimal immutable event and calls `TryEnqueue` on a warm
+  [sink pipeline](../docs/sink-delivery.md). Each measured iteration makes 8,192 attempts
+  against either an empty or full 8,192-slot queue with its reader parked in a prior batch.
+  Cleanup releases the reader, drains and checks all counts. Measurements include queue
+  growth on admission. They exclude worker startup, export and application-specific
+  formatting. Short iterations can trigger a BenchmarkDotNet timing warning.
 
 ## Per-record budget
 
-| One matching extension | Maximum managed bytes | Advisory mean |
+| Operation | Maximum managed bytes | Advisory mean |
 | --- | ---: | ---: |
-| Capture off | 216 B | 250 ns |
-| Capture on, one string | 1,424 B | 1,000 ns |
+| Dispatch to one matching extension, capture off | 184 B | 250 ns |
+| Dispatch to one matching extension, capture on, one string | 1,424 B | 1,000 ns |
+| Construct and enqueue one event | 216 B | 250 ns |
+| Construct and reject one event on a full queue | 216 B | 250 ns |
 
 [The runner](run.py) fails on excess allocations or missing, invalid or duplicate measurements.
-The default path has no allocation headroom. Capture allows for runtime variation in argument
+The default dispatch path has no allocation headroom. Capture allows for runtime variation in argument
 materialization (1,184 B warmed and up to 1,416 B in an early local loop). A deliberate
 `GC.KeepAlive(new byte[512])` per record in an isolated checkout raised the results to 752 B
-and 1,720 B and failed both checks. A slower mean produces a warning. Shared runner load and
+and 1,720 B on the initial baseline and failed both checks. A slower mean produces a warning. Shared runner load and
 JIT decisions can move the mean substantially. Repeat on the same host and inspect the raw
 distributions before acting on a change. Document repeated measurements and the reason in
 the PR before raising a limit.
 
-The required [Ubuntu .NET 10 CI job](../.github/workflows/ci.yml) runs both dispatch cases
+The required [Ubuntu .NET 10 CI job](../.github/workflows/ci.yml) runs all four cases
 on PRs touching `src/Super.Extensions/`, the harness, shared build settings, feeds or CI itself.
 Download `dispatch-results` from that run, including on budget failure.
 [Workflow benchmarks](../.github/workflows/benchmarks.yml) runs all cases every Tuesday at
@@ -93,7 +101,20 @@ and .NET 10.0.10 at normal process priority. These are in-process host measureme
 The plain host avoids tracking entirely. Compare `ExistingSuper1` with `Existing` to estimate
 the incremental cost for a host already tracking these records. The workflow numbers include
 the root, host tracking and setup on every invocation. Use the dispatch cases for the record budget.
-Sink measurements belong with [the shared delivery pipeline](https://github.com/marius-bughiu/super-activities/issues/123).
+
+## Shared pipeline measurements
+
+The [shared delivery change](https://github.com/marius-bughiu/super-activities/issues/123)
+also replaced registry enumeration with a span over the run's snapshot. A repeat on the same
+hardware and SDK saved 32 B per dispatch with both capture modes. The capture-off gate now
+uses the reduced limit. Each enqueue case uses the original 216 B budget independently.
+
+| Operation | Mean ns | Bytes per operation |
+| --- | ---: | ---: |
+| Dispatch, capture off | 44.15 | 184 |
+| Dispatch, capture on | 174.25 | 1,152 |
+| Enqueue, available | 22.94 | 64 |
+| Enqueue, full | 17.67 | 48 |
 
 ## Tool compatibility
 

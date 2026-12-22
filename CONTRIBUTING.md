@@ -74,6 +74,13 @@ in its own assembly as in [AppInsights.cs](src/Super.AppInsights.Activities/AppI
 For [automatic discovery](README.md#how-super-finds-extensions), add the package as a direct
 dependency of the UiPath project.
 
+By default the dispatcher calls `AppliesTo` for every activity state record. Implement
+[IStaticActivityFilter](src/Super.Extensions/IStaticActivityFilter.cs) if the answer depends
+only on the activity definition, for example `activity is Sequence`. The dispatcher then
+reuses both matches and exclusions across loop iterations. A new run or the first Super
+Initialize binding starts a fresh cache. Failed checks follow the usual retry and failure
+threshold rules. Keep the default for filters that depend on changing state.
+
 For [optional workflow events](docs/workflow-events.md), implement `IWorkflowEventExtension`.
 Declare only the categories you consume. Include the **Additional events** selections in
 your package instructions for Studio users. Keep exception messages out of logs.
@@ -91,6 +98,8 @@ see filtered live values. Follow the [capture and redaction rules](docs/telemetr
 and test what leaves the process using synthetic data.
 Use [activity rules](docs/activity-rules.md) for per-activity settings. Read `context.Settings`
 and check `ShouldEmit(context.State)` before exporting an individual activity event.
+For network or disk delivery, follow the [bounded sink guide](docs/sink-delivery.md).
+Format and redact before queueing. Dispose the pipeline with the extension.
 
 ## Submit a pull request
 
