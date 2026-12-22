@@ -31,10 +31,11 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 6.0 runtime to execute the net6.0 tests; a modern SDK to build (LangVersion=latest).
+          # 6.0 runtime for the activity tests, 10.0 SDK for the solution and build tools.
           dotnet-version: |
             6.0.x
             8.0.x
+            10.0.x
 
       - name: Restore
         run: dotnet restore

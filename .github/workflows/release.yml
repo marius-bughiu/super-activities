@@ -47,7 +47,7 @@ jobs:
     env:
       # <major>.<minor>.<patch>[-<prerelease>] by SemVer 2.0's rules: no leading zeroes in numbers (prerelease ones
       # included), no empty identifiers. No build metadata: NuGet drops it from the package's file name. Used by the
-      # tag check and the dependency pin.
+      # tag check. ReleaseTools applies the same version policy to dependency tags.
       SEMVER_PATTERN: '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
     outputs:
       package: ${{ steps.resolve.outputs.package }}
@@ -98,6 +98,7 @@ jobs:
           dotnet-version: |
             6.0.x
             8.0.x
+            10.0.x
 
       - name: Resolve the project
         id: project
@@ -126,28 +127,13 @@ jobs:
 
       - name: Compute cross-package dependency pin
         id: pin
+        if: steps.resolve.outputs.package == 'M.Super.AppInsights.Activities'
         env:
-          PACKAGE: ${{ steps.resolve.outputs.package }}
+          VERSION: ${{ steps.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          ext_ver=""
-          # M.Super.AppInsights.Activities ProjectReferences M.Super.Extensions. Pin the emitted package
-          # dependency to the last PUBLISHED M.Super.Extensions version (its latest tag) so consumers
-          # restore a real version, not MinVer's in-between prerelease. See Super.Extensions.csproj.
-          if [ "$PACKAGE" = "M.Super.AppInsights.Activities" ]; then
-            # versionsort.suffix=- ranks a prerelease below its release (1.2.0-rc.1 < 1.2.0); plain version sort doesn't.
-            ext_tag="$(git -c versionsort.suffix=- tag --list 'M.Super.Extensions-v*' --sort=-v:refname | head -n1 || true)"
-            if [ -z "$ext_tag" ]; then
-              echo "::error::M.Super.AppInsights.Activities depends on M.Super.Extensions, but no 'M.Super.Extensions-v*' tag exists. Release M.Super.Extensions first." >&2
-              exit 1
-            fi
-            ext_ver="${ext_tag#M.Super.Extensions-v}"
-            if [[ ! "$ext_ver" =~ ^($SEMVER_PATTERN)$ ]]; then
-              echo "::error::The newest M.Super.Extensions tag, '$ext_tag', does not end in a valid version (this workflow rejects such tags, so it was never published). Delete that tag, then re-run this workflow." >&2
-              exit 1
-            fi
-            echo "Pinning M.Super.Extensions dependency to $ext_ver (from tag $ext_tag)."
-          fi
+          ext_ver="$(dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll pin M.Super.Extensions-v "$VERSION")"
+          echo "Pinning M.Super.Extensions dependency to $ext_ver."
           echo "extensions-version=$ext_ver" >> "$GITHUB_OUTPUT"
 
       - name: Pack
@@ -161,6 +147,15 @@ jobs:
             args+=("-p:SuperExtensionsPackageVersion=$EXTENSIONS_VERSION")
           fi
           dotnet pack "$PROJECT" "${args[@]}"
+
+      - name: Verify the packed Extensions dependency
+        if: steps.resolve.outputs.package == 'M.Super.AppInsights.Activities'
+        env:
+          EXTENSIONS_VERSION: ${{ steps.pin.outputs.extensions-version }}
+        run: |
+          set -euo pipefail
+          dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify \
+            "$NuGetDirectory"/*.nupkg M.Super.Extensions "$EXTENSIONS_VERSION"
 
       - name: Verify packed version matches the tag
         if: github.event_name == 'push'
