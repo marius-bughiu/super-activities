@@ -60,6 +60,15 @@ class PackageHistoryTests(unittest.TestCase):
         self.git("checkout", "-q", "HEAD~")
         self.assertEqual("", baseline(self.project, self.prefix, ""))
 
+    def test_sibling_release_on_same_commit_is_not_a_downloadable_baseline(self):
+        self.git("tag", self.prefix + "1.0.1")
+        self.commit("Prepare both packages", self.project)
+        self.git("tag", "-a", self.prefix + "2.0.0", "-m", "New version")
+        sibling = "M.Super.Other-v2.0.0"
+        self.git("tag", sibling)
+        prepare(self.project, sibling)
+        self.assertEqual("1.0.1", (self.project / "obj/package-history/baseline.txt").read_text())
+
     def test_known_baseline_cannot_silently_disappear(self):
         path = self.project / "Super.Sample.csproj"
         path.write_text(path.read_text().replace("</PropertyGroup>",

@@ -18,8 +18,25 @@ public sealed class SymbolsTests : IDisposable
     [InlineData("/_/")]
     [InlineData("/Users/example/project/")]
     [InlineData(@"D:\a\super-activities\super-activities\")]
-    public void AcceptsCiAndLocalSourceRoots(string root) =>
-        Symbols.Verify(Create(root: root, document: root + "src/Probe/Probe.cs"), Commit);
+    public void AcceptsCiAndLocalSourceRoots(string root)
+    {
+        const string file = "src/Probe/Probe.cs";
+        byte[] source = "// checked in\n"u8.ToArray();
+        Symbols.Verify(Create(root: root, document: root + file, original: source), Commit, path =>
+        {
+            Assert.Equal(file, path);
+            return source;
+        });
+    }
+
+    [Fact]
+    public void RejectsTrackedSourceThatDiffersFromTheCommit()
+    {
+        var package = Create(original: "// local edits"u8.ToArray());
+        var error = Assert.Throws<InvalidDataException>(() =>
+            Symbols.Verify(package, Commit, _ => "// committed"u8.ToArray()));
+        Assert.Contains("checksum", error.Message);
+    }
 
     [Theory]
     [InlineData("/_/src/Probe/obj/Release/Probe.AssemblyInfo.cs")]
@@ -31,20 +48,50 @@ public sealed class SymbolsTests : IDisposable
         var package = Create(document: document);
         var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
         Assert.Contains("embedded", error.Message);
-        Symbols.Verify(Create(document: document, embedded: [0, 0, 0, 0, 47, 47]), Commit);
+        Symbols.Verify(Create(document: document, embedded: [0, 0, 0, 0, 47, 47], original: [47, 47]), Commit);
+    }
+
+    [Fact]
+    public void AcceptsEmptyEmbeddedDocument() =>
+        Symbols.Verify(Create(embedded: [0, 0, 0, 0], original: [], useSha1: true), Commit);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecodedSourceMustMatchDocumentChecksum(bool compressed)
+    {
+        byte[] source = "// original"u8.ToArray();
+        byte[] embedded = compressed ? Compress(source) : [0, 0, 0, 0, .. source];
+        Symbols.Verify(Create(embedded: embedded, original: source), Commit);
+        var changed = Create(embedded: embedded, original: "// modified"u8.ToArray());
+        var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(changed, Commit));
+        Assert.Contains("checksum", error.Message);
+    }
+
+    [Fact]
+    public void RejectsMissingDocumentChecksum()
+    {
+        var package = Create(embedded: [0, 0, 0, 0, 47, 47]);
+        var error = Assert.Throws<InvalidDataException>(() => Symbols.Verify(package, Commit));
+        Assert.Contains("checksum", error.Message);
+    }
+
+    private static byte[] Compress(byte[] source)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, System.Text.Encoding.UTF8, leaveOpen: true))
+            writer.Write(source.Length);
+        using (var compressor = new DeflateStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+            compressor.Write(source);
+        return buffer.ToArray();
     }
 
     [Fact]
     public void CompressedSourceMustDecodeToExactlyItsDeclaredSize()
     {
         var source = new byte[16385];
-        using var buffer = new MemoryStream();
-        using (var writer = new BinaryWriter(buffer, System.Text.Encoding.UTF8, leaveOpen: true))
-            writer.Write(source.Length);
-        using (var compressor = new DeflateStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
-            compressor.Write(source);
-        var valid = buffer.ToArray();
-        Symbols.Verify(Create(embedded: valid), Commit);
+        var valid = Compress(source);
+        Symbols.Verify(Create(embedded: valid, original: source), Commit);
 
         foreach (byte[] invalid in new byte[][]
         {
@@ -55,9 +102,9 @@ public sealed class SymbolsTests : IDisposable
             [.. BitConverter.GetBytes(source.Length + 1), .. valid[4..]],
             [.. BitConverter.GetBytes(int.MaxValue), .. valid[4..]],
             [255, 255, 255, 255, 0],
-            [0, 0, 0, 0]
+            [0, 0, 0]
         })
-            Assert.Throws<InvalidDataException>(() => Symbols.Verify(Create(embedded: invalid), Commit));
+            Assert.Throws<InvalidDataException>(() => Symbols.Verify(Create(embedded: invalid, original: source), Commit));
     }
 
     [Theory]
@@ -103,12 +150,18 @@ public sealed class SymbolsTests : IDisposable
 
     // Generate a matched portable PDB and PE entirely in memory. Cases differ by one input.
     private string Create(string root = "/_/", string? url = Url, string document = "/_/src/Probe/Probe.cs",
-        byte[]? embedded = null, string? mismatch = null, string pdbPath = "lib/net6.0/Probe.pdb")
+        byte[]? embedded = null, string? mismatch = null, string pdbPath = "lib/net6.0/Probe.pdb",
+        byte[]? original = null, bool useSha1 = false)
     {
         var metadata = new MetadataBuilder();
         var module = metadata.AddModule(0, metadata.GetOrAddString("Probe.dll"), default, default, default);
         var symbols = new MetadataBuilder();
-        var source = symbols.AddDocument(symbols.GetOrAddDocumentName(document), default, default, default);
+        var algorithm = useSha1 ? new Guid("FF1816EC-AA5E-4D10-87F7-6F4963833460")
+            : new Guid("8829D00F-11B8-4213-878B-770E8597AC16");
+        var source = symbols.AddDocument(symbols.GetOrAddDocumentName(document),
+            original == null ? default : symbols.GetOrAddGuid(algorithm),
+            original == null ? default : symbols.GetOrAddBlob(useSha1 ? SHA1.HashData(original) : SHA256.HashData(original)),
+            default);
         if (embedded != null)
             symbols.AddCustomDebugInformation(source, symbols.GetOrAddGuid(new Guid("0E8A571B-6926-466E-B4AD-8AB04611F5FE")),
                 symbols.GetOrAddBlob(embedded));

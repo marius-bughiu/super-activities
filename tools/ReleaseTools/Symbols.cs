@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -13,8 +14,10 @@ internal static class Symbols
     // Portable PDB custom debug information kinds defined by the .NET runtime.
     private static readonly Guid SourceLink = new("CC110556-A091-4D38-9FEC-25AB9A351A6A");
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
+    private static readonly Guid Sha1 = new("FF1816EC-AA5E-4D10-87F7-6F4963833460");
+    private static readonly Guid Sha256 = new("8829D00F-11B8-4213-878B-770E8597AC16");
 
-    internal static void Verify(string package, string commit)
+    internal static void Verify(string package, string commit, Func<string, byte[]>? readSource = null)
     {
         if (commit.Length != 40 || !commit.All(Uri.IsHexDigit))
             throw new InvalidDataException("Expected a full Git commit for Source Link.");
@@ -37,7 +40,7 @@ internal static class Symbols
             using var provider = MetadataReaderProvider.FromPortablePdbStream(image);
             var pdb = provider.GetMetadataReader();
             VerifyIdentity(pe, pdb.DebugMetadataHeader!, image, entry.Name);
-            VerifySources(pdb, commit, entry.Name);
+            VerifySources(pdb, commit, entry.Name, readSource ?? (path => ReadCommitFile(commit, path)));
         }
     }
 
@@ -91,7 +94,21 @@ internal static class Symbols
             throw new InvalidDataException($"Incorrect checksum for {name}.");
     }
 
-    private static void VerifySources(MetadataReader pdb, string commit, string name)
+    private static byte[] ReadCommitFile(string commit, string path)
+    {
+        using var git = Process.Start(new ProcessStartInfo("git")
+        {
+            ArgumentList = { "cat-file", "blob", $"{commit}:{path}" },
+            RedirectStandardOutput = true
+        })!;
+        using var bytes = new MemoryStream();
+        git.StandardOutput.BaseStream.CopyTo(bytes);
+        git.WaitForExit();
+        if (git.ExitCode != 0) throw new InvalidDataException($"Missing source {path} at {commit}.");
+        return bytes.ToArray();
+    }
+
+    private static void VerifySources(MetadataReader pdb, string commit, string name, Func<string, byte[]> readSource)
     {
         var module = MetadataTokens.EntityHandle(TableIndex.Module, 1);
         var link = Information(pdb, module, SourceLink);
@@ -110,29 +127,45 @@ internal static class Symbols
         foreach (var handle in pdb.Documents)
         {
             var embedded = Information(pdb, handle, EmbeddedSource);
-            var path = pdb.GetString(pdb.GetDocument(handle).Name).Replace('\\', '/');
-            if (!embedded.IsNil)
-            {
-                VerifyEmbedded(pdb.GetBlobReader(embedded), path, name);
-                continue;
-            }
-
+            var document = pdb.GetDocument(handle);
+            var path = pdb.GetString(document.Name).Replace('\\', '/');
             // The common source root also covers obj/ files, which GitHub cannot serve.
-            if (!path.StartsWith(root + "src/", StringComparison.Ordinal) ||
+            if (embedded.IsNil && (!path.StartsWith(root + "src/", StringComparison.Ordinal) ||
                 path[root.Length..].Split('/').Any(part => part is "obj" or "bin" or "." or ".." or "") ||
-                path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase))
+                path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException($"Source must be embedded for {path} in {name}.");
+
+            var algorithm = pdb.GetGuid(document.HashAlgorithm);
+            using var hash = IncrementalHash.CreateHash(algorithm == Sha256 ? HashAlgorithmName.SHA256
+                : algorithm == Sha1 ? HashAlgorithmName.SHA1
+                : throw new InvalidDataException($"Missing or unsupported source checksum for {path} in {name}."));
+            if (embedded.IsNil)
+            {
+                hash.AppendData(readSource(path[root.Length..]));
+            }
+            else
+            {
+                HashEmbedded(pdb.GetBlobReader(embedded), hash, path, name);
+            }
+            if (!hash.GetHashAndReset().AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash)))
+                throw new InvalidDataException($"Incorrect source checksum for {path} in {name}.");
         }
     }
 
-    private static void VerifyEmbedded(BlobReader blob, string path, string name)
+    private static void HashEmbedded(BlobReader blob, IncrementalHash hash, string path, string name)
     {
         var error = $"Invalid embedded source for {path} in {name}.";
-        if (blob.Length <= sizeof(int)) throw new InvalidDataException(error);
+        if (blob.Length < sizeof(int)) throw new InvalidDataException(error);
         var remaining = blob.ReadInt32();
         if (remaining < 0) throw new InvalidDataException(error);
-        if (remaining == 0) return; // A zero header indicates plain source bytes.
+        if (remaining == 0) // Plain source, including the empty document.
+            hash.AppendData(blob.ReadBytes(blob.RemainingBytes));
+        else
+            HashCompressed(blob, remaining, hash, error);
+    }
 
+    private static void HashCompressed(BlobReader blob, int remaining, IncrementalHash hash, string error)
+    {
         // The size in the header describes the uncompressed document. Keep memory usage
         // independent of that size and read at most one byte beyond the expected end.
         using var input = new EmbeddedInput(blob.ReadBytes(blob.RemainingBytes));
@@ -142,6 +175,7 @@ internal static class Symbols
         {
             int count = decoder.Read(chunk[..Math.Min(chunk.Length, remaining)]);
             if (count == 0) throw new InvalidDataException(error);
+            hash.AppendData(chunk[..count]);
             remaining -= count;
         }
         if (decoder.ReadByte() != -1) throw new InvalidDataException(error);

@@ -20,9 +20,11 @@ def git(directory, *args):
 
 def baseline(project, prefix, current):
     versions = []
+    # Solution restore includes siblings that may be tagged together but not yet published.
+    pending = set(git(project, "tag", "--points-at", "HEAD").splitlines())
+    pending.add(current)
     for tag in git(project, "tag", "--merged=HEAD", "--list", prefix + "*").splitlines():
-        # A new release cannot be downloaded as its own baseline.
-        if tag != current and (match := STABLE.fullmatch(tag.removeprefix(prefix))):
+        if tag not in pending and (match := STABLE.fullmatch(tag.removeprefix(prefix))):
             versions.append(tuple(map(int, match.groups())))
     return ".".join(map(str, max(versions))) if versions else ""
 

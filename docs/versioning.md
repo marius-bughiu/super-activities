@@ -62,8 +62,9 @@ and test the pair together. The standalone package still needs a first activity.
 Edit `src/<Assembly>/CHANGELOG.md` for user-facing changes and migration steps. Include any
 shared changes relevant to that package. CI and release jobs fetch full history and run
 [package_history.py](../tools/release-checks/package_history.py) **before restore**. For each
-project it finds the highest reachable stable version for its tag prefix, excluding the tag
-being built. It appends non-merge commit subjects touching that project's directory since
+project it finds the highest reachable stable version for its tag prefix, excluding tags
+on the commit being built. Several packages can share that commit before any of them
+are available on NuGet. It appends non-merge commit subjects touching that project's directory since
 that version. No other package's commit list is included. A missing baseline for an existing
 package fails the job.
 
@@ -100,7 +101,8 @@ host references and sibling packages. Review published license terms before redi
 
 Open the package with its sibling `.snupkg` in NuGet Package Explorer. Check that the portable
 PDB matches the DLL and Source Link resolves to the release commit. The build checks these
-identities, the PDB checksum, the repository URL and embedded sources. See
+identities, the PDB checksum and the repository URL. It verifies each document checksum
+against the Git blob at the release commit or the decoded embedded source. See
 [Source Link](https://learn.microsoft.com/en-us/dotnet/standard/library-guidance/sourcelink)
 and [NuGet symbol packages](https://learn.microsoft.com/en-us/nuget/create-packages/symbol-packages-snupkg).
 
