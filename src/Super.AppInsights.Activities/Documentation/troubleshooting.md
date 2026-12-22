@@ -1,0 +1,44 @@
+# Troubleshooting Application Insights
+
+## No automatic events
+
+1. Check that **Super Initialize** runs first in the active XAML entry point.
+   Without initialization the project sends no automatic events. A successful
+   standalone [Track Event](activities/TrackEvent.md) only verifies the explicit path.
+2. Check the Robot log for the `extension inventory` entry. If App Insights is
+   missing, check the direct dependency in `project.json` and **Allowed extension
+   types** in Super Extensions settings. A restricted list must include
+   `Super.AppInsights.Activities.AppInsightsActivityExtension` with that exact case.
+3. Check **Enabled** and **Connection string** for the execution mode in
+   [App Insights settings](settings.md). A blank or invalid connection leaves
+   the extension dormant even if the inventory lists it. A bare instrumentation
+   key uses global ingestion. Use the complete string from the resource's Overview.
+4. Check **Activity rules** for exclusions. In the destination resource, use
+   the [query for the selected dimensions](telemetry-schema.md) and check the
+   configured event name and time range.
+
+## Named events missing
+
+A disabled or dormant registered extension skips Track Event. The activity
+cannot bypass the allowed extension list. A missing **Event Name** fails
+validation. An expression returning a blank name logs an error and skips the send.
+Review the first skipped-event warning in the Robot log.
+
+## Delivery warnings
+
+For HTTP 401 or 403, check the resource's authentication policy. An Entra-only
+resource requires **ManagedIdentity** or **ServicePrincipal** and the
+**Monitoring Metrics Publisher** role for the sending identity. Both modes
+still need the connection string.
+
+For timeouts, check outbound HTTPS access from the Robot to the ingestion
+endpoint. **Flush timeout (seconds)** bounds the workflow's wait. A send can
+finish later, and stopping the process can lose events. **Allow offline storage**
+defaults to off. Enabling it can leave readable event data on disk.
+
+## Host checks
+
+The target hosts are Studio Desktop and Robot. UiPath CLI packaging and
+in-process tests do not establish live Studio designer behavior, Robot execution
+or Azure ingestion. Verify the destination and delivery on the deployment host
+with synthetic data before production use.

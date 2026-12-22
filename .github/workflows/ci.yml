@@ -80,11 +80,16 @@ jobs:
           done
           python -B -m unittest discover tools/coverage
           python -B tools/release-checks/test-package-ids.py
+          python -B tools/release-checks/test_docs.py
 
       # MinVer usually produces a prerelease on PRs. Force a stable version to exercise NU5104.
       - name: Check stable package dependencies
-        if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'
+        if: matrix.tfm == 'net10.0'
         run: dotnet pack --no-restore -c Release -o artifacts -p:MinVerVersionOverride=1.0.0
+
+      - name: Check packaged Studio reference pages and settings
+        if: matrix.tfm == 'net10.0'
+        run: python -B tools/release-checks/check-docs.py artifacts
 
       - name: Check packaged README logos and telemetry support links
         if: matrix.os == 'windows-latest' && matrix.tfm == 'net10.0'

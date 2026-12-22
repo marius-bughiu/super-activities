@@ -14,6 +14,13 @@ On nuget.org, check both the exact package ID and the owner
 The [`M.Super.*` naming convention](https://github.com/marius-bughiu/super-activities/blob/main/docs/package-identity.md)
 alone cannot establish who published a package.
 
+Development builds include Markdown reference pages under `content/docs/`.
+After package restore, [Studio Desktop 2025.10.16](https://docs.uipath.com/studio/standalone/2025.10/release-notes/2025-10-16)
+and [2026.10](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-automation-projects)
+document a local copy at `.local/docs/packages/<PackageId>/overview.md`. Follow its links
+to the settings, activity examples and, for App Insights, queries and troubleshooting.
+Published 1.0.1 packages predate these pages.
+
 | Package | Contents | Verification |
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |

@@ -6,6 +6,8 @@ for affected and patched versions.
 
 ## Unreleased
 
+- All three packages include [Studio reference pages](docs/package-docs.md) under
+  `content/docs/`. App Insights also includes troubleshooting and queries for both event formats.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** add
   [telemetry conventions 1.0.0](docs/telemetry/1.0.0.md). **Use versioned dimensions**
   changes custom dimension names and includes the job GUID when available. It defaults

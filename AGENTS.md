@@ -19,6 +19,8 @@ when changing discovery, tracking or export.
 Follow [activity and analyzer naming, registration and designer conventions](CONTRIBUTING.md#add-an-activity).
 For standalone activities, follow the [package charter](docs/activities-charter.md).
 Keep test activities in [Super.TestFixtures](tests/Super.TestFixtures).
+Add [package documentation](docs/package-docs.md) under the project's `Documentation/`.
+Verify generated pages in the packed archive with `python3 tools/release-checks/check-docs.py artifacts`.
 Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 [designer activation and binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
 

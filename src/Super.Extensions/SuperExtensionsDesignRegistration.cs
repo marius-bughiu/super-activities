@@ -34,7 +34,7 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.FailJobOnAttachFailure,
             Label = "Fail the job if Super can't attach",
-            Description = "Off: the workflow runs without extensions and Super logs one warning. On: Super Initialize throws, so the job fails unless a Try Catch handles it.",
+            Description = "By default the workflow runs without extensions and Super logs one warning. When enabled, Super Initialize throws and the job fails unless a Try Catch handles it.",
             DefaultValue = false,
         });
 
@@ -50,7 +50,7 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.CaptureOutputArguments,
             Label = "Capture output arguments",
-            Description = "Off: argument capture sends input arguments only. On: outputs too, which often carry what an activity fetched, such as an asset's value.",
+            Description = "By default argument capture sends only inputs. Enabling this setting includes outputs, which can contain data fetched by the activity, such as an asset's value.",
             DefaultValue = false,
         });
 

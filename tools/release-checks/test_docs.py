@@ -1,0 +1,114 @@
+"""Exercise the packed Studio documentation checks with deliberately broken packages."""
+
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+
+check = runpy.run_path(str(Path(__file__).with_name("check-docs.py")))["check"]
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class GeneratorTests(unittest.TestCase):
+    def test_examples_are_validated_as_steps_with_required_inputs(self):
+        project = ROOT / "src/Super.AppInsights.Activities"
+        tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
+        assembly = project / "bin/Release/net6.0/Super.AppInsights.Activities.dll"
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "overview.md").write_text("Example")
+            (folder / "activities").mkdir()
+            (folder / "activities/TrackEvent.md").write_text(
+                '```xml\n<TrackEvent xmlns="clr-namespace:Super.AppInsights.Activities;'
+                'assembly=Super.AppInsights.Activities" />\n```')
+            result = subprocess.run(["dotnet", tool, assembly, "M.Super.AppInsights.Activities",
+                                     folder, folder / "out"], text=True, capture_output=True)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("EventName", result.stderr)
+
+
+class PackageDocsTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.src = Path(temp.name)
+        self.package = self.src / "test.nupkg"
+        self.assembly = "Super.AppInsights.Activities"
+        self.pages = {
+            "overview.md": "# Overview",
+            "settings.md": "Enabled | `Super.Demo.Enabled`",
+            "activities/Probe.md": f'```xml\n<Probe xmlns="clr-namespace:Demo;assembly={self.assembly}" />\n```',
+            "telemetry-schema.md": "```kusto\ncustomEvents | count\n```",
+            "troubleshooting.md": "# Troubleshooting",
+        }
+
+    def verify(self, *, extra_file=None, dependency=""):
+        project = self.src / self.assembly
+        (project / "Resources").mkdir(parents=True, exist_ok=True)
+        empty = self.assembly == "Super.Activities"
+        activities = [] if empty else [{"FullName": "Demo.Probe"}]
+        (project / "Resources/ActivitiesMetadata.json").write_text(json.dumps({"Activities": activities}))
+        if not empty:
+            (project / "Settings.cs").write_text("""
+                public static class DemoSettingKeys {
+                    public const string Category = "Super.Demo";
+                    public const string Enabled = "Super.Demo.Enabled";
+                }
+                public static class Other { public const string Label = "Super.Demo.Unrelated"; }
+            """)
+        with ZipFile(self.package, "w") as archive:
+            archive.writestr("test.nuspec", f'<package xmlns="urn:test"><metadata><id>M.{self.assembly}</id>'
+                             f'<dependencies>{dependency}</dependencies></metadata></package>')
+            for name, text in self.pages.items():
+                archive.writestr("content/docs/" + name, text)
+            if extra_file:
+                archive.writestr(extra_file, "extra")
+        check(self.package, self.src)
+
+    def test_sink_with_all_pages(self):
+        self.verify()
+
+    def test_empty_package_still_needs_overview_and_settings(self):
+        self.assembly = "Super.Activities"
+        self.pages = {"overview.md": "# Standalone", "settings.md": "No settings."}
+        self.verify()
+        with self.assertRaisesRegex(ValueError, "OldSample"):
+            self.verify(extra_file="content/docs/activities/OldSample.md")
+
+    def test_missing_and_empty_pages(self):
+        for path, body in list(self.pages.items()):
+            with self.subTest(path=path):
+                del self.pages[path]
+                with self.assertRaisesRegex(ValueError, path):
+                    self.verify()
+                self.pages[path] = "  \n"
+                with self.assertRaisesRegex(ValueError, "Empty"):
+                    self.verify()
+                self.pages[path] = body
+
+    def test_missing_and_unknown_setting(self):
+        for text in ["Enabled", "`Super.Demo.Enabled` and `Super.Demo.Gone`"]:
+            self.pages["settings.md"] = text
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "settings.md"):
+                self.verify()
+
+    def test_missing_malformed_or_wrong_xaml(self):
+        for xml in ["No example", "```xml\n<Probe>\n```", "```xml\n<Other />\n```"]:
+            self.pages["activities/Probe.md"] = xml
+            with self.subTest(xml=xml), self.assertRaises((ValueError, ElementTree.ParseError)):
+                self.verify()
+
+    def test_generator_cannot_ship_as_a_file_or_dependency(self):
+        with self.assertRaisesRegex(ValueError, "PackageDocs"):
+            self.verify(extra_file="lib/net6.0/PackageDocs.dll")
+        with self.assertRaisesRegex(ValueError, "PackageDocs"):
+            self.verify(dependency='<group><dependency id="PackageDocs" version="1.0.0" /></group>')
+
+
+if __name__ == "__main__":
+    unittest.main()

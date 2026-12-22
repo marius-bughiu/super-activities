@@ -154,6 +154,9 @@ jobs:
       - name: Verify README and release notes in the release artifact
         run: python tools/release-checks/check-readmes.py "$NuGetDirectory"
 
+      - name: Verify Studio reference pages in the release artifact
+        run: python -B tools/release-checks/check-docs.py "$NuGetDirectory"
+
       - name: Check standalone package and prevent an empty release
         if: needs.resolve.outputs.package == 'M.Super.Activities'
         env:

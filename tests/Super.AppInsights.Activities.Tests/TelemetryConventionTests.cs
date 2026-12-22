@@ -53,6 +53,43 @@ public sealed class TelemetryConventionTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PackagedSchemaTableMatchesActualEventFields(bool versioned)
+    {
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize(),
+                new TrackEvent { EventName = "Order", EventProperties = { ["Count"] = new InArgument<int>(1) } }
+            }
+        };
+        var events = await StandaloneTrackEventTests.InvokeWithResponse(root, false, [], versioned, Guid.NewGuid());
+        var keys = events.SelectMany(e => e.GetProperty("properties").EnumerateObject().Select(p => p.Name)).ToHashSet();
+
+        using var host = new TelemetryHost(new AppInsightsSettings { UseVersionedDimensions = versioned, CaptureArguments = true });
+        var settings = new Settings(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] = """
+                [{"displayName":"Submit","level":"Span+Arguments","arguments":["When"],"milestone":"Ready"}]
+                """
+        });
+        host.Run(SafeTelemetryTests.SecretsProbe.Create("Submit"), projectSettings: settings);
+        keys.UnionWith(host.Sink.Sent.SelectMany(item => item.Properties.Keys));
+
+        // Expand the two variable suffixes with the argument and user property in this fixture.
+        var document = Path.Combine(AppContext.BaseDirectory, "telemetry-schema.md");
+        var fields = File.ReadLines(document).SkipWhile(line => !line.StartsWith("| Default key |", StringComparison.Ordinal))
+            .TakeWhile(line => line.StartsWith("| ", StringComparison.Ordinal))
+            .Skip(2).Select(row => row.Split('|')[versioned ? 2 : 1].Trim()).Where(cell => cell != "—")
+            .Select(cell => cell.Replace("`", "").Replace(" + name", "When").Replace(" + key", "Count")
+                .Replace("Caller key", "Count"))
+            .Select(key => versioned ? TelemetrySchema.Prefix + key : key);
+        Assert.Equal(keys.Order(), fields.Order());
+    }
+
     [Fact]
     public void ArgumentsAndMilestoneAreRedactedBeforeRenaming()
     {
