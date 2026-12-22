@@ -42,11 +42,9 @@ public sealed class AllowedExtensionTypesTests
     [Fact]
     public void UnreadableSettingBlocksAllTypesAndLogsOneWarningWithoutExceptionText()
     {
-        var previous = SuperRuntime.Host;
         var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        try
+        using (new RuntimeScope(runtime))
         {
-            SuperRuntime.Host = runtime;
             var allowed = SuperExtensionsSettings.ReadAllowedExtensionTypes(new UnreadableSettings());
             Assert.NotNull(allowed);
             Assert.Empty(allowed);
@@ -54,10 +52,6 @@ public sealed class AllowedExtensionTypesTests
             Assert.Equal(TraceEventType.Warning, warning.Level);
             Assert.Contains("Allowed extension types", warning.Message);
             Assert.DoesNotContain("sensitive settings", warning.Message);
-        }
-        finally
-        {
-            SuperRuntime.Host = previous;
         }
     }
 

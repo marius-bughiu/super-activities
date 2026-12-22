@@ -13,17 +13,8 @@ using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
 
-public sealed class RegistrationTests : IDisposable
+public sealed class RegistrationTests
 {
-    private readonly IExecutorRuntime? _previousHost = SuperRuntime.Host;
-    private readonly IActivitiesSettingsReader? _previousSettings = SuperRuntime.ProjectSettings;
-
-    public void Dispose()
-    {
-        SuperRuntime.Host = _previousHost;
-        SuperRuntime.ProjectSettings = _previousSettings;
-    }
-
     [Fact]
     public void SuperInitializeFindsTheProjectDependencyOnceWithoutAnAppInsightsActivity()
     {

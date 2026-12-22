@@ -116,7 +116,7 @@ internal sealed class CapturePolicy
 
     private Plan BuildPlan(Activity activity)
     {
-        if (IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty))
+        if (activity is SuperInitialize || IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty))
         {
             return new Plan(Excluded: true, Inputs: new HashSet<string>());
         }
@@ -301,7 +301,7 @@ internal sealed class CapturePolicy
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            SuperRuntime.Log(
+            RuntimeScope.Log(
                 $"could not read excludedLoggedData from {path} ({ex.GetType().Name}: {ExceptionGuard.SafeMessage(ex)}), so UiPath's defaults apply: {string.Join(", ", DefaultExclusions)}.",
                 TraceEventType.Warning);
             return DefaultExclusions;

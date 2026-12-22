@@ -31,8 +31,6 @@ public sealed class ProjectDiscoveryTests : IDisposable
     public void Dispose()
     {
         SuperExtensions.Clear();
-        SuperRuntime.ProjectSettings = null;
-        SuperRuntime.Host = null;
         Directory.Delete(_directory, recursive: true);
     }
 
@@ -56,7 +54,7 @@ public sealed class ProjectDiscoveryTests : IDisposable
         invoker.Extensions.Add(_host);
         invoker.Invoke(TimeSpan.FromSeconds(10));
         Assert.Same(probe.Snapshot, second.Snapshot);
-        Assert.Equal(SuperAttachState.Attached, SuperRuntime.AttachStatus!.State);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
         return probe.Snapshot!;
     }
 
@@ -137,7 +135,7 @@ public sealed class ProjectDiscoveryTests : IDisposable
             var invoker = new WorkflowInvoker(new Sequence { Activities = { new SuperInitialize() } });
             invoker.Extensions.Add(_host);
             invoker.Invoke();
-            Assert.Equal(SuperAttachState.Failed, SuperRuntime.AttachStatus!.State);
+            Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
             Assert.Equal(before + 2, CollidingDisposableExtension.Disposed);
         }
         finally { LiveExecutionHook.Resolver = ReflectionHookMemberResolver.Instance; }
@@ -161,8 +159,11 @@ public sealed class ProjectDiscoveryTests : IDisposable
     {
         Assert.Null(typeof(SuperExtensions).GetMethod("Register"));
         Assert.Null(typeof(SuperExtensions).GetMethod("Clear"));
-        Assert.False(typeof(SuperRuntime).GetProperty(nameof(SuperRuntime.Host))!.SetMethod!.IsPublic);
-        Assert.False(typeof(SuperRuntime).GetProperty(nameof(SuperRuntime.ProjectSettings))!.SetMethod!.IsPublic);
+#pragma warning disable CS0618 // The compatibility facade must never expose writable shared state.
+        Assert.Null(typeof(SuperRuntime).GetProperty(nameof(SuperRuntime.Host))!.SetMethod);
+        Assert.Null(typeof(SuperRuntime).GetProperty(nameof(SuperRuntime.ProjectSettings))!.SetMethod);
+        Assert.True(typeof(SuperRuntime).IsDefined(typeof(ObsoleteAttribute), false));
+#pragma warning restore CS0618
     }
 
     [Fact]

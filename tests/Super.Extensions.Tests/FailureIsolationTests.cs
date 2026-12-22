@@ -22,13 +22,11 @@ public sealed class FailureIsolationTests : IDisposable
     public FailureIsolationTests()
     {
         SuperExtensions.Clear();
-        SuperRuntime.ProjectSettings = null;
     }
 
     public void Dispose()
     {
         SuperExtensions.Clear();
-        SuperRuntime.ProjectSettings = null;
     }
 
     private static Sequence Workflow(int messages, bool withSuperInitialize = false)
@@ -332,8 +330,7 @@ public sealed class FailureIsolationTests : IDisposable
     public void DesignTimeFailures_AreLoggedOncePerExtension()
     {
         var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        SuperRuntime.Host = host;
-        try
+        using (new RuntimeScope(host))
         {
 #pragma warning disable CS0618 // Exercise the legacy TypeDescriptor.
             SuperExtensions.EnableDesignTime();
@@ -352,10 +349,6 @@ public sealed class FailureIsolationTests : IDisposable
             Assert.Single(messages, m => m.Contains("in AppliesTo"));
             Assert.Single(messages, m => m.Contains("in Properties"));
             Assert.Equal(2, messages.Count);
-        }
-        finally
-        {
-            SuperRuntime.Host = null;
         }
     }
 

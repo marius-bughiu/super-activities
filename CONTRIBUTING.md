@@ -72,7 +72,8 @@ dependency of the UiPath project.
 
 Keep state per run and callbacks short. Tracking records can arrive
 [after the activity body runs](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
-For background diagnostics, call `SuperRuntime.CaptureLogger()` in the extension constructor
+Read [job identity](docs/run-context.md) from `context.Run`. For background diagnostics,
+call `SuperExtensions.CaptureLogger()` in the extension constructor
 during discovery. Keep the returned delegate with that run. It writes to the activating
 Robot while available and cannot redirect late warnings to another job.
 If any extension requests argument capture, every applicable extension on that dispatcher can

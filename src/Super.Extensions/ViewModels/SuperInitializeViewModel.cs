@@ -14,6 +14,10 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
 
     /// <summary>Display-only info note rendered as a TextBlock widget (not an activity property).</summary>
     public DesignProperty<string> Note { get; set; } = new DesignProperty<string>();
+    public DesignInArgument<string> RobotName { get; set; } = new();
+    public DesignInArgument<string> FolderName { get; set; } = new();
+    public DesignInArgument<string> TenantName { get; set; } = new();
+    public DesignInArgument<string> OrganizationId { get; set; } = new();
 
     protected override void InitializeModel()
     {
@@ -26,7 +30,11 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
             Level = TextBlockWidgetLevel.Info,
             Multiline = true,
         };
-        Note.Value = "Step right up — this is where the magic starts. " +
-                     "Drop **Super Initialize** at the top of Main and your extensions run for the whole process.";
+        Note.Value = SuperInitialize.MagicLabel + " Place **Super Initialize** first in each entry point. " +
+                     "Optional job labels are visible to extensions.";
+        RobotName.DisplayName = "Robot name";
+        FolderName.DisplayName = "Folder name";
+        TenantName.DisplayName = "Tenant name";
+        OrganizationId.DisplayName = "Organization ID";
     }
 }

@@ -127,7 +127,8 @@ python3 tools/coverage/check.py "$results"
 ## Cross-package dependency (important)
 
 The extension registration change is breaking. Publish a new major **M.Super.Extensions**
-with `SuperExtensionAttribute`, `ForRun`, `IsRoot` and `SuperRuntime.CaptureLogger` before the corresponding
+with `SuperExtensionAttribute`, `ForRun`, `IsRoot`, [run context](docs/run-context.md),
+activity rules and `SuperExtensions.CaptureLogger` before the corresponding
 **M.Super.AppInsights.Activities** release. Test upgrades with the pair. Old App Insights
 assemblies have no registration attribute. The package README describes host and plugin migration.
 For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),

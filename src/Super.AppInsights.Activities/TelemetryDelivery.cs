@@ -15,7 +15,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private static int _stopping;
 
     private readonly object _gate = new();
-    private readonly Action<string, TraceEventType> _log = SuperRuntime.CaptureLogger();
+    private readonly Action<string, TraceEventType> _log = SuperExtensions.CaptureLogger();
     private readonly AppInsightsSettings _settings;
     private readonly IDisposable? _owned;
     private readonly IAppInsightsEventSink _client;

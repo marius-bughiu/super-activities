@@ -9,6 +9,8 @@ namespace Super.AppInsights.Activities.Tests;
 public class TestRobot : DispatchProxy
 {
     public ConcurrentQueue<LogMessage> Log { get; } = new();
+    public Func<bool> SupportsLogging { get; set; } = () => true;
+    public bool ThrowAfterLogging { get; set; }
     private IActivitiesSettingsReader? Settings { get; set; }
     private IRunningJobInformation? Job { get; set; }
     private string? Directory { get; set; }
@@ -28,13 +30,25 @@ public class TestRobot : DispatchProxy
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
+        if (targetMethod?.Name == nameof(IExecutorRuntime.HasFeature) && args is [string key])
+        {
+            if (key == ExecutorFeatureKeys.LogMessage) return SupportsLogging();
+            if (key == ExecutorFeatureKeys.Settings) return Settings != null;
+            return Job != null &&
+                (key == ExecutorFeatureKeys.RunningJobInformation || key == ExecutorFeatureKeys.RunningJobInformationV7);
+        }
+
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args is [LogMessage line])
+        {
             Log.Enqueue(line);
+            if (ThrowAfterLogging) throw new InvalidOperationException("Logger unavailable");
+        }
 
         return targetMethod?.Name switch
         {
             "get_" + nameof(IExecutorRuntime.Settings) => Settings,
             "get_" + nameof(IExecutorRuntime.RunningJobInformation) => Job,
+            "get_" + nameof(IRunningJobInformation.JobId) => Guid.Empty,
             "get_" + nameof(IRunningJobInformation.ProjectDirectory) => Directory,
             _ => null,
         };

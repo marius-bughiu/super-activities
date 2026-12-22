@@ -11,8 +11,8 @@ public enum SuperAttachState
 }
 
 /// <summary>
-/// Outcome of a <see cref="SuperInitialize"/> run, kept in <see cref="SuperRuntime.AttachStatus"/> and
-/// <see cref="SuperRuntime.GetAttachStatus(System.Guid)"/> so diagnostics can report it.
+/// Outcome of a <see cref="SuperInitialize"/> run, available through
+/// <see cref="SuperExtensions.GetAttachStatus(System.Guid)"/> so diagnostics can report it.
 /// </summary>
 /// <param name="State">Attached or Failed.</param>
 /// <param name="Step">What Super was doing when it failed, for example "find the tracking provider".</param>

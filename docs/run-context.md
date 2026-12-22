@@ -1,0 +1,88 @@
+# Workflow and job identity
+
+Read `context.Run` in an extension's before or after callback. Inside an activity, call
+`SuperExtensions.ContextForRun(context)`. It returns null before a dispatcher exists.
+Capture the immutable snapshot if you need to use it later. Never cache an ActivityContext.
+
+```csharp
+public void OnAfterExecute(ExtensionExecutionContext context)
+{
+    RunContext run = context.Run;
+    if (!context.Settings.ShouldEmit(context.State)) return;
+    // Choose the minimum fields that this destination needs.
+    RecordCompletion(run.WorkflowInstanceId, run.TraceId, context.State);
+}
+```
+
+Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
+extensions.** The bundled App Insights client keeps its existing event shape. It does not
+automatically export account names, machine names, paths or these additional identifiers.
+
+## What is available
+
+Every dispatcher identifies its own workflow instance. `SuperVersion` and `WorkflowVersion`
+come from the loaded Super.Extensions and workflow assemblies. `DotNetVersion` is the
+runtime framework description. `MachineName` and `UserName` describe the local process
+environment. An unattended process can run under a service account.
+
+Super Initialize takes a snapshot from the current executor. The pinned UiPath.Activities.Api
+24.10.1 SDK annotates optional members with feature requirements. The
+[reader tests](../tests/Super.Extensions.Tests/JobInformationTests.cs) compare those declarations
+with actual getter calls. Each optional group also requires the base key.
+
+| Executor feature | RunContext fields |
+| --- | --- |
+| `RunningJobInformation` | `JobId`, `ProcessName`, `ProcessVersion`, `WorkflowFilePath` |
+| `RunningJobInformationV2` | `InitiatedBy` |
+| `RunningJobInformationV7` | `ProjectDirectory` |
+| `RunningJobInformationV8` | `TargetFramework` |
+| `RunningJobInformationV9` | `ProcessKey`, `ProjectId`, `ResumeSuspended`, `IsChildExecutor` |
+
+Missing features or unavailable individual getters yield null. A null flag means unknown.
+For robots that need extra labels, set **Robot name**, **Folder name**, **Tenant name**
+or **Organization ID** explicitly on the first Super Initialize. Blank inputs give nulls.
+These are workflow-supplied values. Do not use them to grant access. The dispatcher
+excludes Super Initialize's arguments from automatic capture, but extensions can always
+see these labels through `RunContext`. Use non-sensitive values.
+
+Check populated fields on the [target Robot](robot-compatibility.md#live-robot-matrix).
+UiPath's [Get Current Job Info](https://docs.uipath.com/activities/other/latest/workflow/get-current-job-info)
+is a useful comparison. We have no live evidence for undocumented executor fields.
+
+## Trace identity and lifetime
+
+A nonempty executor JobId GUID becomes 32 lowercase hexadecimal digits in displayed order.
+For example, `813bc423-dc95-4196-9094-f0dca4d57a4e` gives
+`813bc423dc9541969094f0dca4d57a4e`. Multiple workflows reporting the same job GUID therefore
+share a trace ID and retain distinct workflow instance IDs. Without a usable GUID, Super
+uses [ActivityTraceId.CreateRandom](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitytraceid.createrandom)
+per dispatcher. Both forms use the [W3C trace ID format](https://www.w3.org/TR/trace-context/#trace-id).
+This does not start a span or propagate headers. The SDK calls JobId a job identifier.
+Verify that it equals your Orchestrator job key before using it for an external join.
+
+The first successful Super Initialize binds the job. Repeating the activity keeps the same
+snapshot and labels. A dispatcher registered by the host can report records earlier.
+Those records have workflow identity only. Initialization can replace this preliminary
+snapshot with one containing job details. Earlier callbacks keep their original snapshot.
+When no job GUID becomes available the preliminary trace ID is preserved. A new host
+after unloading a workflow needs its own initialization.
+
+## Migrating from SuperRuntime
+
+The legacy facade is obsolete. There is no process-wide last Robot or settings reader.
+
+| Need | Use |
+| --- | --- |
+| Identify a workflow in a callback | `context.Run` |
+| Identify it inside an activity | `SuperExtensions.ContextForRun(context)` |
+| Log directly from an activity, even before initialization | `SuperExtensions.Log(context, message, level)` |
+| Read settings in an extension constructor or callback | `SuperExtensions.CurrentSettings` during that synchronous call only |
+| Log asynchronously | Save the delegate from `SuperExtensions.CaptureLogger()` during construction or a callback. It references only that job's executor, weakly. |
+| Check recent initialization status | `SuperExtensions.GetAttachStatus(workflowInstanceId)` |
+
+The activity logging helper checks for the executor's LogMessage feature and tolerates
+missing or failing loggers. Track Event uses it to warn the correct job if App Insights
+is missing or an explicit property fails to serialize. Inside other activities use
+`ValueRedaction.ForRun(context).SerializeForRun(context, value)` to route serialization
+warnings to the activity's executor. Tests cover [the warnings](../tests/Super.AppInsights.Activities.Tests/TrackEventTests.cs)
+and [concurrent jobs, repeated initialization and callback failures](../tests/Super.Extensions.Tests/RunContextTests.cs).

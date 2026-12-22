@@ -22,8 +22,6 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
     private readonly CancellationTokenSource _deadline = new(Timeout);
     private readonly Task<List<string>> _receiver;
     private readonly Guid _key = Guid.NewGuid();
-    private readonly IExecutorRuntime? _previousHost = SuperRuntime.Host;
-    private readonly IActivitiesSettingsReader? _previousSettings = SuperRuntime.ProjectSettings;
     private readonly IExecutorRuntime _robot;
     internal TestRobot Robot => (TestRobot)_robot;
 
@@ -100,8 +98,6 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        SuperRuntime.Host = _previousHost;
-        SuperRuntime.ProjectSettings = _previousSettings;
         await _deadline.CancelAsync();
         try { await _receiver; }
         finally
