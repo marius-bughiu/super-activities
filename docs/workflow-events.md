@@ -55,8 +55,10 @@ Extensions discovered later receive only their requested categories within this 
 If a category is missing, the log names the extension and the missing selection. Add it and
 start a new run. Select only what you use, since the runtime collects every selected category.
 
-All profiles observe activity states and the persistence, unload and abort records needed
-for [resource cleanup](workflow-attachment.md#persistence). Other queries depend on the
+All profiles observe activity states, persistence, unload and the workflow outcome for
+[resource cleanup](workflow-attachment.md#persistence). This releases discovered extensions
+even when the host tracks only a subtree. Public lifecycle callbacks still require `Lifecycle`.
+Other queries depend on the
 requested categories. For example, lifecycle consumes the unhandled-exception state to classify
 termination but skips propagation details unless someone requests faults.
 [Implementation visibility](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/tracking-profiles)

@@ -44,6 +44,10 @@ public sealed class WorkflowProfileTests
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Faults), queries.OfType<FaultPropagationQuery>().Any());
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Bookmarks), queries.OfType<BookmarkResumptionQuery>().Any());
             var states = Assert.Single(queries.OfType<WorkflowInstanceQuery>()).States;
+            Assert.Contains(WorkflowInstanceStates.Completed, states);
+            Assert.Contains(WorkflowInstanceStates.Terminated, states);
+            Assert.Contains(WorkflowInstanceStates.Canceled, states);
+            Assert.Contains(WorkflowInstanceStates.Aborted, states);
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Lifecycle), states.Contains(WorkflowInstanceStates.Started));
             Assert.Equal((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0,
                 states.Contains(WorkflowInstanceStates.UnhandledException));
@@ -51,6 +55,32 @@ public sealed class WorkflowProfileTests
             Assert.DoesNotContain(WorkflowInstanceStates.Idle, states);
             Assert.Empty(queries.OfType<CustomTrackingQuery>());
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkflowEndCleansUpASubtreeWithoutLifecycleSubscriptions(bool fault)
+    {
+        var tracked = new Sequence();
+        var root = new Sequence { Activities = { tracked } };
+        if (fault) root.Activities.Add(new Fail());
+        var observer = new Observer { Events = WorkflowEvents.None };
+        var registry = new ExtensionRegistry.Builder([]);
+        registry.AddOwned(observer);
+        var dispatcher = new ExtensionDispatchTrackingParticipant(tracked, false, registry.Seal());
+        // Simulate a missing close record. Only the workflow outcome can reclaim this entry.
+        dispatcher.Timings.Observe("orphan", ActivityStates.Executing, DateTime.UtcNow);
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(dispatcher);
+        if (fault) Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Timeout));
+        else invoker.Invoke(Timeout);
+
+        Assert.Equal(2, observer.Calls.Count);
+        Assert.Empty(observer.Starts);
+        Assert.Empty(observer.Ends);
+        Assert.Equal(0, dispatcher.Timings.Count);
+        Assert.True(observer.Disposed);
     }
 
     [Fact]

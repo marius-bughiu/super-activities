@@ -67,15 +67,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // definition ID, ignoring query contents. Keep the names distinct and bounded.
         var profile = new TrackingProfile
         {
-            Name = $"Super.Workflow.v1.{(int)kinds}",
+            Name = $"Super.Workflow.v2.{(int)kinds}",
             ImplementationVisibility = ImplementationVisibility.All
         };
         profile.Queries.Add(new ActivityStateQuery { ActivityName = "*", States = { "*" } });
 
-        // Our own persistence/disposal logic consumes these even with no public subscribers.
+        // A host can observe a subtree and never see the root in its activity map.
+        // Always collect the workflow outcome for disposal, even without public callbacks.
         var instance = new WorkflowInstanceQuery
         {
-            States = { WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded, WorkflowInstanceStates.Aborted }
+            States =
+            {
+                WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded,
+                WorkflowInstanceStates.Completed, WorkflowInstanceStates.Terminated,
+                WorkflowInstanceStates.Canceled, WorkflowInstanceStates.Aborted
+            }
         };
         if ((kinds & WorkflowEvents.Lifecycle) != 0)
         {
@@ -83,12 +89,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             instance.States.Add(WorkflowInstanceStates.Resumed);
         }
         if ((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0)
-        {
             instance.States.Add(WorkflowInstanceStates.UnhandledException);
-            instance.States.Add(WorkflowInstanceStates.Completed);
-            instance.States.Add(WorkflowInstanceStates.Terminated);
-            instance.States.Add(WorkflowInstanceStates.Canceled);
-        }
         profile.Queries.Add(instance);
         if ((kinds & WorkflowEvents.Hierarchy) != 0) profile.Queries.Add(new ActivityScheduledQuery());
         if ((kinds & WorkflowEvents.Faults) != 0) profile.Queries.Add(new FaultPropagationQuery());
