@@ -6,10 +6,10 @@ namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Sends a custom Application Insights event with the given name and properties, through the App Insights
-/// extension attached to this workflow by <c>Super Initialize</c> or its host. Reference-type property values are JSON-serialized;
-/// strings and value types use their string form. Secrets are never sent: a property whose name is sensitive
-/// (password, token, key, ...) is dropped, and credentials, SecureString and similar values are redacted, also
-/// inside other objects (see <see cref="ValueRedaction"/>). No-op when telemetry is dormant or disabled.
+/// extension attached to this workflow by <c>Super Initialize</c> or its host. Explicit properties
+/// are independent of argument capture and its activity exclusions. <see cref="ValueRedaction"/>
+/// filters recognized sensitive names and types. Keep sensitive data out of event names and free
+/// text. The activity sends nothing when telemetry is dormant or disabled.
 /// </summary>
 [DisplayName("Track Event")]
 [Description("Sends a custom Application Insights event with the given name and properties.")]

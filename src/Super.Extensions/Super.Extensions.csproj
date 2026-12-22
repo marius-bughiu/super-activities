@@ -4,7 +4,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Extensions</PackageId>
     <PackageReleaseNotes>Breaking change. Robot extensions must declare SuperExtensionAttribute and be direct project dependencies. Replace global Register and Clear with UseSuperExtensions per host. SuperRuntime setters are internal. See the README for migration and allow-list settings.</PackageReleaseNotes>
-    <Description>Supercharge your UiPath automations with cross-cutting extensions. Add telemetry, logging and auditing across every activity in a workflow from a single drop-in activity — with design-time project settings and a built-in Workflow Analyzer rule. The foundation behind the Super activity extensions.</Description>
+    <Description>Super Initialize connects declared project extensions to UiPath workflow tracking records. Includes project settings and the SUPER-001 Workflow Analyzer rule for missing initialization.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities extensions extensibility telemetry logging auditing monitoring observability</PackageTags>
     <!-- Released independently by pushing a tag like `M.Super.Extensions-v1.2.0`. -->
     <MinVerTagPrefix>M.Super.Extensions-v</MinVerTagPrefix>

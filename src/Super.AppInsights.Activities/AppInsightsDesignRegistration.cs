@@ -41,7 +41,7 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.CaptureArguments,
             Label = "Capture arguments",
-            Description = "Include each activity's argument values in the telemetry events (more overhead).",
+            Description = "Include filtered arguments in activity events. Other extensions can also see these values. Free text can contain sensitive data.",
             DefaultValue = false,
         });
 

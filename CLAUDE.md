@@ -164,9 +164,12 @@ dotnet nuget add source <repo>\artifacts -n super-local   # one-time, to consume
 ## One-time setup (already required for publishing)
 
 1. **GitHub** → repo Settings → Environments → create an environment named **`nuget-publish`**.
-2. **NuGet.org** → account → Trusted Publishing → add a policy for **each** of the three package IDs:
-   - Owner `marius-bughiu`, repository `super-activities`, workflow `release.yml`,
-     environment `nuget-publish`, user `marius.bughiu`.
+2. **NuGet.org** → account → Trusted Publishing → configure **one policy** for the NuGet
+   owner `marius.bughiu`. Set GitHub owner `marius-bughiu`, repository `super-activities`,
+   workflow `release.yml` and environment `nuget-publish`. The [NuGet policy applies to all
+   packages owned by that account](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing).
+   The `M.Super.*-v*` glob belongs to the GitHub release controls. The workflow validates
+   each package ID against its explicit list before building or publishing.
 3. **GitHub** → repo Settings → Secrets and variables → Actions → add a repository secret **`NUGET_USER`**
    holding that nuget.org profile name. Without it, `publish` stops with a message saying so.
 

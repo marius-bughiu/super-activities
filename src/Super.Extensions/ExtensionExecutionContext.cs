@@ -45,7 +45,8 @@ public sealed class ExtensionExecutionContext
     public Guid WorkflowInstanceId { get; }
 
     /// <summary>
-    /// Captured In argument values when a capture profile is enabled; otherwise empty. Already filtered: no
+    /// Filtered input arguments when a capture profile is enabled, otherwise empty. Output and In/Out
+    /// arguments are eligible only if the project explicitly enables output capture. There are no
     /// values for an activity the project excludes from logging (<c>excludedLoggedData</c>, or Private), no
     /// argument with a sensitive name, and a value of a sensitive type replaced by its marker. Other values are
     /// the live objects, with whatever they hold: a list of credentials is still a list of credentials. Turn a
