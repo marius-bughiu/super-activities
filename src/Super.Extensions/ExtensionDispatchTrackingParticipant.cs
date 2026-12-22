@@ -146,7 +146,8 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
 
                 policy ??= Policy;
                 arguments ??= ReadArguments(asr, activity, policy);
-                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext, arguments, policy.Redaction);
+                var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext,
+                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root));
                 if (isBefore)
                 {
                     callback = nameof(IActivityExtension.OnBeforeExecute);

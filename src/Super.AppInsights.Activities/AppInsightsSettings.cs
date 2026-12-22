@@ -1,3 +1,4 @@
+using System.Globalization;
 using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
@@ -9,6 +10,9 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public sealed class AppInsightsSettings
 {
+    internal const int DefaultFlushTimeoutSeconds = 5;
+    private int _flushTimeoutSeconds = DefaultFlushTimeoutSeconds;
+
     /// <summary>Application Insights instrumentation key.</summary>
     public string? InstrumentationKey { get; set; }
 
@@ -20,6 +24,15 @@ public sealed class AppInsightsSettings
 
     /// <summary>Name of the custom event emitted per activity. Defaults to "Activity".</summary>
     public string EventName { get; set; } = "Activity";
+
+    /// <summary>Maximum time to wait for a flush, in seconds. Values outside 1–30 fall back to 5.</summary>
+    public int FlushTimeoutSeconds
+    {
+        get => _flushTimeoutSeconds;
+        set => _flushTimeoutSeconds = IsValidFlushTimeout(value) ? value : DefaultFlushTimeoutSeconds;
+    }
+
+    internal static bool IsValidFlushTimeout(int seconds) => seconds is >= 1 and <= 30;
 
     /// <summary>
     /// Builds settings from the UiPath project settings reader (the value configured in Studio's
@@ -40,6 +53,13 @@ public sealed class AppInsightsSettings
         if (reader.TryGetValue(AppInsightsSettingKeys.EventName, out string eventName) && !string.IsNullOrWhiteSpace(eventName))
         {
             settings.EventName = eventName;
+        }
+
+        if (reader.TryGetValue(AppInsightsSettingKeys.FlushTimeoutSeconds, out int seconds) ||
+            (reader.TryGetValue(AppInsightsSettingKeys.FlushTimeoutSeconds, out string text) &&
+             int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out seconds)))
+        {
+            settings.FlushTimeoutSeconds = seconds;
         }
 
         return settings;

@@ -1,3 +1,5 @@
+using UiPath.Activities.Api.Base;
+using UiPath.Studio.Activities.Api.Settings;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -19,5 +21,53 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.Enabled && s.Label == "Enabled");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.CaptureArguments && s.Label == "Capture arguments");
         Assert.Contains(settings.Settings, s => s.Key == AppInsightsSettingKeys.EventName && s.Label == "Event name");
+
+        var timeout = Assert.IsType<SingleValueEditorDescription<int>>(
+            Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.FlushTimeoutSeconds));
+        Assert.Equal("Flush timeout (seconds)", timeout.Label);
+        Assert.Equal(5, timeout.DefaultValue);
+        Assert.Equal(timeout.DefaultValue, new AppInsightsSettings().FlushTimeoutSeconds);
+        Assert.Empty(timeout.Validate(1));
+        Assert.Empty(timeout.Validate(30));
+        Assert.NotEmpty(timeout.Validate(0));
+        Assert.NotEmpty(timeout.Validate(31));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(30, 30)]
+    [InlineData(-1, 5)]
+    [InlineData(0, 5)]
+    [InlineData(31, 5)]
+    public void DirectAndProjectTimeoutsUseTheSameBounds(int value, int expected)
+    {
+        var direct = new AppInsightsSettings { FlushTimeoutSeconds = value };
+        Assert.Equal(expected, direct.FlushTimeoutSeconds);
+        Assert.Equal(expected, AppInsightsSettings.FromProjectSettings(new TimeoutReader(value)).FlushTimeoutSeconds);
+    }
+
+    [Theory]
+    [InlineData("12", 12)]
+    [InlineData("31", 5)]
+    [InlineData("1,5", 5)]
+    [InlineData("invalid", 5)]
+    [InlineData(null, 5)]
+    public void ReadsTimeoutFromProjectTextOrUsesDefault(string? text, int expected)
+    {
+        Assert.Equal(expected, AppInsightsSettings.FromProjectSettings(new TimeoutReader(text)).FlushTimeoutSeconds);
+    }
+
+    private sealed class TimeoutReader(object? timeout) : IActivitiesSettingsReader
+    {
+        public bool TryGetValue<T>(string key, out T value)
+        {
+            if (key == AppInsightsSettingKeys.FlushTimeoutSeconds && timeout is T typed)
+            {
+                value = typed;
+                return true;
+            }
+            value = default!;
+            return false;
+        }
     }
 }

@@ -1,0 +1,387 @@
+using System.Activities;
+using System.Activities.Statements;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using System.Text;
+using Microsoft.ApplicationInsights.Extensibility;
+using Super.Extensions;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+
+namespace Super.AppInsights.Activities.Tests;
+
+public sealed class DeliveryTests : IDisposable
+{
+    private const int BudgetSeconds = 1;
+    private readonly IExecutorRuntime? _previousHost = SuperRuntime.Host;
+    private readonly RobotLog _log;
+
+    public DeliveryTests()
+    {
+        SuperExtensions.Clear();
+        SuperRuntime.Host = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
+        _log = (RobotLog)SuperRuntime.Host;
+    }
+
+    public void Dispose()
+    {
+        SuperRuntime.Host = _previousHost;
+        SuperExtensions.Clear();
+    }
+
+    [Fact]
+    public async Task ForbiddenResponseLogsOneWarningWithTheStatusCode()
+    {
+        await RunAgainstEndpointAsync(reject: true);
+        Assert.Contains("403", Assert.Single(_log.Warnings));
+    }
+
+    [Fact]
+    public async Task SilentEndpointCannotHoldTheWorkflowPastTheFlushBudget()
+    {
+        var elapsed = await RunAgainstEndpointAsync(reject: false);
+        Assert.InRange(elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(BudgetSeconds + 1));
+        Assert.Contains("timed out", Assert.Single(_log.Warnings), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FailingChannelAndRobotLoggerCannotInterruptTheCaller()
+    {
+        var channel = new StubTelemetryChannel
+        {
+            OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
+        };
+        using var configuration = Configuration(channel);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), configuration);
+        _log.ThrowAfterRecording = true;
+        extension.TrackCustomEvent("test", null);
+        extension.Flush();
+        extension.Dispose();
+        extension.TrackCustomEvent("after disposal", null);
+        Assert.Single(channel.Sent);
+        Assert.DoesNotContain("sensitive", Assert.Single(_log.Warnings));
+    }
+
+    [Fact]
+    public async Task OverlappingTimeoutsLeaveOnlyOneWorkerAndOneFollowUpBatch()
+    {
+        using var release = new ManualResetEventSlim();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var channel = new StubTelemetryChannel
+        {
+            OnFlush = () =>
+            {
+                if (Interlocked.Increment(ref calls) == 1) release.Wait(TimeSpan.FromSeconds(10));
+                else finished.TrySetResult();
+            },
+        };
+        using var configuration = Configuration(channel);
+        using var extension = new AppInsightsActivityExtension(
+            new AppInsightsSettings { FlushTimeoutSeconds = BudgetSeconds }, configuration);
+        try
+        {
+            extension.TrackCustomEvent("first", null);
+            extension.Flush();
+            extension.TrackCustomEvent("second", null);
+            extension.Flush();
+            extension.Dispose();
+            Assert.Equal(1, Volatile.Read(ref calls));
+            Assert.Equal(2, _log.Warnings.Count);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void UnloadingAPluginFlushesPendingCustomEvents()
+    {
+        var calls = 0;
+        var channel = new StubTelemetryChannel { OnFlush = () => Interlocked.Increment(ref calls) };
+        using var configuration = Configuration(channel);
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        Assert.Equal(0, calls);
+        plugin.Unload();
+        Assert.Equal(1, calls);
+        Assert.False(channel.Disposed);
+    }
+
+    [Fact]
+    public void UnloadingAPluginStopsItsOwnedSenderEvenWithNoPendingEvents()
+    {
+        using var plugin = new Plugin();
+        var channel = plugin.OwnedConfiguration.TelemetryChannel;
+        var disposed = channel.GetType().GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.False((bool)disposed.GetValue(channel)!);
+        plugin.Unload();
+        Assert.True((bool)disposed.GetValue(channel)!);
+    }
+
+    [Fact]
+    public async Task SharedSdkDoesNotRetainThePluginsDiagnosticsAfterUnload()
+    {
+        var diagnostics = LoadAndForgetPlugin();
+        // The channel's sender may take another scheduling turn to leave its wait loop.
+        for (var attempt = 0; attempt < 20 && diagnostics.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            if (diagnostics.IsAlive) await Task.Delay(50);
+        }
+        Assert.False(diagnostics.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LoadAndForgetPlugin()
+    {
+        using var plugin = new Plugin();
+        var diagnostics = plugin.Diagnostics;
+        plugin.Unload();
+        return diagnostics;
+    }
+
+    [Fact]
+    public async Task UnloadBoundsTheWaitForTrackingAndFlushesOnlyAfterSendCompletes()
+    {
+        using var release = new ManualResetEventSlim();
+        var tracking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flushed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var channel = new StubTelemetryChannel
+        {
+            OnSend = () =>
+            {
+                tracking.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        };
+        channel.OnFlush = () => flushed.TrySetResult(channel.Sent.Count);
+        using var configuration = Configuration(channel);
+        using var plugin = new Plugin(configuration);
+        var track = Task.Factory.StartNew(plugin.Track, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await tracking.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var start = Stopwatch.GetTimestamp();
+            plugin.Unload();
+            Assert.InRange(Stopwatch.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(BudgetSeconds + 1));
+            Assert.False(flushed.Task.IsCompleted);
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        }
+        finally
+        {
+            release.Set();
+        }
+        await track.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, await flushed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        plugin.Track();
+        Assert.Single(channel.Sent);
+        Assert.Single(_log.Warnings);
+    }
+
+    [Fact]
+    public void UnloadReportsFinalFlushFailureWithoutExceptionDetails()
+    {
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () => throw new InvalidOperationException("sensitive exception text"),
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        plugin.Unload();
+        var warning = Assert.Single(_log.Warnings);
+        Assert.Contains("telemetry", warning);
+        Assert.DoesNotContain("sensitive", warning);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnloadReportsATimeoutOnlyOncePerBatch(bool alreadyTimedOut)
+    {
+        using var release = new ManualResetEventSlim();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () =>
+            {
+                Interlocked.Increment(ref calls);
+                release.Wait(TimeSpan.FromSeconds(10));
+                finished.TrySetResult();
+            },
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        if (alreadyTimedOut) plugin.Flush();
+        try
+        {
+            var start = Stopwatch.GetTimestamp();
+            plugin.Unload();
+            Assert.InRange(Stopwatch.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(BudgetSeconds + 1));
+            Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        }
+        finally
+        {
+            release.Set();
+        }
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, calls);
+        Assert.Single(_log.Warnings);
+    }
+
+    [Fact]
+    public async Task UnloadWaitsForAnInFlightSendWithoutIssuingAnotherFlush()
+    {
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () =>
+            {
+                Interlocked.Increment(ref calls);
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        plugin.Flush();
+        Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        plugin.DisposeClient(); // Explicit cleanup must not start another wait or lose the sender.
+        var unload = Task.Factory.StartNew(plugin.Unload, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await plugin.Unloading.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(100);
+            Assert.False(unload.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await unload.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, calls);
+        Assert.Single(_log.Warnings);
+    }
+
+    // Exercise the real Unloading handler without shutting down the test runner's copy.
+    private sealed class Plugin : IDisposable
+    {
+        private readonly AssemblyLoadContext _context = new("appinsights-test", isCollectible: true);
+        private readonly IDisposable _instance;
+        public TaskCompletionSource Unloading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Plugin(TelemetryConfiguration? configuration = null)
+        {
+            _context.Unloading += _ => Unloading.TrySetResult();
+            var assembly = _context.LoadFromAssemblyPath(typeof(AppInsightsActivityExtension).Assembly.Location);
+            var type = assembly.GetType(typeof(AppInsightsActivityExtension).FullName!, throwOnError: true)!;
+            var settingsType = assembly.GetType(typeof(AppInsightsSettings).FullName!, throwOnError: true)!;
+            var settings = Activator.CreateInstance(settingsType);
+            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, Guid.Empty.ToString());
+            settingsType.GetProperty(nameof(AppInsightsSettings.FlushTimeoutSeconds))!.SetValue(settings, BudgetSeconds);
+            _instance = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
+        }
+
+        private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        private object Delivery => _instance.GetType().GetField("_delivery", Fields)!.GetValue(_instance)!;
+        public WeakReference Diagnostics => new(Delivery.GetType().GetField("_diagnostics", Fields)!.GetValue(Delivery));
+        public TelemetryConfiguration OwnedConfiguration =>
+            (TelemetryConfiguration)Delivery.GetType().GetField("_owned", Fields)!.GetValue(Delivery)!;
+
+        public void Track() => _instance.GetType().GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),
+            [typeof(string), typeof(IDictionary<string, object>)])!.Invoke(_instance, ["before unload", null]);
+        public void Flush() => _instance.GetType().GetMethod("Flush")!.Invoke(_instance, null);
+        public void DisposeClient() => _instance.Dispose();
+        public void Unload() => _context.Unload();
+        public void Dispose()
+        {
+            DisposeClient();
+            Unload();
+        }
+    }
+
+    private static TelemetryConfiguration Configuration(StubTelemetryChannel channel) => new()
+    {
+        ConnectionString = $"InstrumentationKey={Guid.Empty}",
+        TelemetryChannel = channel,
+    };
+
+    private static async Task<TimeSpan> RunAgainstEndpointAsync(bool reject)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var extension = AppInsights.Register(new AppInsightsSettings
+        {
+            InstrumentationKey = $"InstrumentationKey={Guid.Empty};IngestionEndpoint=http://{listener.LocalEndpoint}/",
+            FlushTimeoutSeconds = BudgetSeconds,
+        });
+
+        // Emit exactly one event. The SDK's initial background dequeue and the root's
+        // explicit flush can race, but only one can take that event for the single POST.
+        var root = new Sequence();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var workflow = Task.Factory.StartNew(() =>
+        {
+            var start = Stopwatch.GetTimestamp();
+            invoker.Invoke();
+            return Stopwatch.GetElapsedTime(start);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        // Keep the connection open through root completion. Disposal releases a stalled SDK send
+        // even if the workflow regresses to waiting for the SDK's full network timeout.
+        using var client = await listener.AcceptTcpClientAsync(deadline.Token);
+        using var stream = client.GetStream();
+        await ReadPostAsync(stream, deadline.Token);
+        if (reject)
+        {
+            await stream.WriteAsync("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(),
+                deadline.Token);
+        }
+        return await workflow.WaitAsync(deadline.Token);
+    }
+
+    private static async Task ReadPostAsync(NetworkStream stream, CancellationToken token)
+    {
+        // Drain the entire POST before replying. Latin-1 maps each byte of the compressed body to one char.
+        using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        Assert.StartsWith("POST ", await reader.ReadLineAsync(token));
+        var length = 0;
+        while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
+        {
+            if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                length = int.Parse(header.AsSpan("Content-Length:".Length));
+        }
+        Assert.InRange(length, 1, 64 * 1024);
+        Assert.Equal(length, await reader.ReadBlockAsync(new char[length], token));
+    }
+
+    public class RobotLog : DispatchProxy
+    {
+        public ConcurrentQueue<string> Warnings { get; } = new();
+        public bool ThrowAfterRecording { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage)
+                && args is [LogMessage { EventType: TraceEventType.Warning } message])
+            {
+                Warnings.Enqueue(message.Message);
+                if (ThrowAfterRecording) throw new InvalidOperationException("Logger unavailable");
+            }
+            return null;
+        }
+    }
+}

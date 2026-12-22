@@ -1,7 +1,5 @@
 using System.Activities;
-using System.Threading;
-using Microsoft.ApplicationInsights;
-using Microsoft.ApplicationInsights.Channel;
+using System.Activities.Tracking;
 using Microsoft.ApplicationInsights.Extensibility;
 using Super.Extensions;
 
@@ -14,9 +12,7 @@ namespace Super.AppInsights.Activities;
 public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
 {
     private readonly AppInsightsSettings _settings;
-    private readonly TelemetryConfiguration? _configuration;
-    private readonly bool _ownsConfiguration;
-    private readonly TelemetryClient? _client;
+    private readonly TelemetryDelivery? _delivery;
 
     /// <summary>
     /// Parameterless ctor for auto-discovery: reads the instrumentation key from the ambient project
@@ -24,44 +20,20 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// dormant (registers but emits nothing) rather than throwing.
     /// </summary>
     public AppInsightsActivityExtension()
-        : this(ResolveAmbientSettings(), configuration: null, throwIfNoKey: false)
+        : this(ResolveAmbientSettings())
     {
     }
 
     public AppInsightsActivityExtension(AppInsightsSettings settings, TelemetryConfiguration? configuration = null)
-        : this(settings, configuration, throwIfNoKey: false)
-    {
-    }
-
-    private AppInsightsActivityExtension(AppInsightsSettings settings, TelemetryConfiguration? configuration, bool throwIfNoKey)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-
-        if (configuration is not null)
+        if (configuration == null && string.IsNullOrWhiteSpace(settings.InstrumentationKey))
         {
-            _configuration = configuration;
-            _ownsConfiguration = false;
-            _client = new TelemetryClient(_configuration);
-            return;
-        }
-
-        var key = settings.InstrumentationKey;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            if (throwIfNoKey)
-            {
-                throw new InvalidOperationException("No Application Insights instrumentation key configured.");
-            }
             SuperRuntime.Log("App Insights extension is DORMANT - no instrumentation key in Project Settings.", System.Diagnostics.TraceEventType.Warning);
             return;
         }
 
-        // Accept either a bare instrumentation key (GUID) or a full connection string.
-        var connectionString = key.Contains('=', StringComparison.Ordinal) ? key : $"InstrumentationKey={key}";
-        _configuration = new TelemetryConfiguration { ConnectionString = connectionString };
-        _configuration.TelemetryChannel ??= new InMemoryChannel();
-        _ownsConfiguration = true;
-        _client = new TelemetryClient(_configuration);
+        _delivery = new TelemetryDelivery(settings, configuration);
     }
 
     private static AppInsightsSettings ResolveAmbientSettings()
@@ -88,7 +60,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     public void OnAfterExecute(ExtensionExecutionContext context)
     {
-        if (_client is null || !_settings.Enabled)
+        if (_delivery is null || !_settings.Enabled)
         {
             return; // dormant (no instrumentation key, or telemetry disabled)
         }
@@ -114,14 +86,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             }
         }
 
-        _client.TrackEvent(_settings.EventName, properties);
+        _delivery.Track(_settings.EventName, properties);
 
-        // The root activity (Id "1") closing means the run is ending. Flush() only hands telemetry to an
-        // async sender, so on short-lived runs the process tears down before it transmits. FlushAsync
-        // blocks until the batch is actually sent (or the timeout elapses), guaranteeing delivery.
-        if (context.Activity.Id == "1")
+        if (context.IsRoot && context.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
-            FlushAndWait();
+            _delivery.Flush();
         }
     }
 
@@ -142,13 +111,13 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties, ValueRedaction redaction)
     {
-        if (_client is null || !_settings.Enabled)
+        if (_delivery is null || !_settings.Enabled)
         {
             return; // dormant (no instrumentation key, or telemetry disabled)
         }
 
         var name = string.IsNullOrWhiteSpace(eventName) ? _settings.EventName : eventName;
-        _client.TrackEvent(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
+        _delivery.Track(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
     }
 
     /// <summary>
@@ -175,36 +144,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         return result;
     }
 
-    private void FlushAndWait()
-    {
-        if (_client is null)
-        {
-            return;
-        }
+    /// <summary>Waits up to the configured timeout for pending telemetry. Delivery is best effort.</summary>
+    public void Flush() => _delivery?.Flush();
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            if (!_client.FlushAsync(cts.Token).GetAwaiter().GetResult())
-            {
-                SuperRuntime.Log("App Insights could not transmit telemetry before the timeout.", System.Diagnostics.TraceEventType.Warning);
-            }
-        }
-        catch (Exception ex)
-        {
-            SuperRuntime.Log($"App Insights flush failed: {ex.Message}", System.Diagnostics.TraceEventType.Warning);
-        }
-    }
-
-    /// <summary>Flushes buffered telemetry. Call before a short-lived process exits.</summary>
-    public void Flush() => _client?.Flush();
-
-    public void Dispose()
-    {
-        _client?.Flush();
-        if (_ownsConfiguration)
-        {
-            _configuration?.Dispose();
-        }
-    }
+    public void Dispose() => _delivery?.Dispose();
 }
