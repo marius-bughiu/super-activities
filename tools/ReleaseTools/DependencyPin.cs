@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using NuGet.Versioning;
 
@@ -12,9 +13,11 @@ internal static class DependencyPin
         SemanticVersion.TryParse(value, out var version) && version.ToNormalizedString() == value
             ? version : null;
 
-    internal static string Select(string repository, string tagPrefix, string releaseVersion)
+    internal static string Select(string repository, string tagPrefix, string releaseVersion, bool checkSource = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tagPrefix);
+        if (checkSource && !Regex.IsMatch(tagPrefix, @"\AM\.Super(?:\.[A-Z][A-Za-z0-9]*)+-v\z"))
+            throw new ArgumentException("Expected a sibling tag prefix such as M.Super.Extensions-v.");
         // A workflow_dispatch dry run has no tag. Exercise the stable release policy.
         var allowPrerelease = releaseVersion.Length != 0 &&
             (Parse(releaseVersion) ?? throw new ArgumentException("Invalid release version.")).IsPrerelease;
@@ -40,19 +43,66 @@ internal static class DependencyPin
             throw new InvalidOperationException($"Could not list reachable tags (git exited with {git.ExitCode}).");
 
         var id = tagPrefix.EndsWith("-v", StringComparison.Ordinal) ? tagPrefix[..^2] : tagPrefix;
-        return best?.ToNormalizedString() ?? throw new InvalidOperationException(
+        var version = best?.ToNormalizedString() ?? throw new InvalidOperationException(
             $"No eligible '{tagPrefix}*' tag is reachable from HEAD. Release {id} first.");
+        if (checkSource)
+        {
+            var tag = tagPrefix + version;
+            var path = "src/" + id["M.".Length..];
+            if (Changed(repository, tag, path))
+            {
+                var api = Changed(repository, tag, $"{path}/PublicAPI.Shipped.txt", $"{path}/PublicAPI.Unshipped.txt");
+                throw new InvalidOperationException(
+                    $"{(api ? "Public API files in " : "")}{path} changed since {tag}. Release {id} first.");
+            }
+        }
+        return version;
     }
 
-    internal static void Verify(string package, string dependency, string version)
+    private static bool Changed(string repository, string tag, params string[] paths)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            ArgumentList = { "diff", "--quiet", $"refs/tags/{tag}", "HEAD", "--" },
+            WorkingDirectory = repository
+        };
+        foreach (var path in paths) start.ArgumentList.Add(path);
+        using var git = Process.Start(start)!;
+        git.WaitForExit();
+        return git.ExitCode switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidOperationException($"Could not compare {tag} with HEAD (git exited with {git.ExitCode}).")
+        };
+    }
+
+    internal static void Verify(string package, string dependency, string version) =>
+        Verify(package, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [dependency] = version }, exact: false);
+
+    internal static void VerifyPins(string package, params string[] pairs)
+    {
+        if (pairs.Length % 2 != 0) throw new ArgumentException("Expected dependency ID and version pairs.");
+        var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < pairs.Length; i += 2)
+        {
+            var id = pairs[i];
+            if (!id.StartsWith("M.Super.", StringComparison.OrdinalIgnoreCase) || Parse(pairs[i + 1]) == null)
+                throw new ArgumentException($"Invalid sibling pin {id} {pairs[i + 1]}.");
+            if (!pins.TryAdd(id, pairs[i + 1])) throw new ArgumentException($"Duplicate sibling pin {id}.");
+        }
+        Verify(package, pins, exact: true);
+    }
+
+    private static void Verify(string package, Dictionary<string, string> pins, bool exact)
     {
         using var archive = ZipFile.OpenRead(package);
         var spec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
         using var stream = spec.Open();
         var root = XElement.Load(stream);
         var ns = root.Name.Namespace;
-        var dependencies = root.Element(ns + "metadata")?.Element(ns + "dependencies")
-            ?? throw new InvalidDataException($"Missing dependencies in {spec.FullName}.");
+        var metadata = root.Elements(ns + "metadata").Single();
+        var dependencies = metadata.Elements(ns + "dependencies").SingleOrDefault() ?? new XElement(ns + "dependencies");
 
         // NuGet supports either a flat dependency list or one list per target framework.
         var groups = dependencies.Elements(ns + "group").ToArray();
@@ -60,12 +110,20 @@ internal static class DependencyPin
             throw new InvalidDataException($"Mixed flat and grouped dependencies in {spec.FullName}.");
         foreach (var group in groups.DefaultIfEmpty(dependencies))
         {
-            var matches = group.Elements(ns + "dependency").Where(d =>
-                string.Equals((string?)d.Attribute("id"), dependency, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length != 1 || (string?)matches[0].Attribute("version") != version)
-                throw new InvalidDataException(
-                    $"Expected one {dependency} dependency with version {version} in {spec.FullName} " +
-                    $"({(string?)group.Attribute("targetFramework") ?? "all frameworks"}).");
+            var location = $"{spec.FullName} ({(string?)group.Attribute("targetFramework") ?? "all frameworks"})";
+            var remaining = new Dictionary<string, string>(pins, pins.Comparer);
+            foreach (var dependency in group.Elements(ns + "dependency"))
+            {
+                var id = (string?)dependency.Attribute("id") ?? throw new InvalidDataException($"Missing dependency ID in {location}.");
+                if (!pins.ContainsKey(id) && !(exact && id.StartsWith("M.Super.", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (!remaining.Remove(id, out var version))
+                    throw new InvalidDataException($"Unexpected or duplicate dependency {id} in {location}.");
+                if ((string?)dependency.Attribute("version") != version)
+                    throw new InvalidDataException($"Expected {id} dependency with version {version} in {location}.");
+            }
+            if (remaining.Count > 0)
+                throw new InvalidDataException($"Missing {string.Join(", ", remaining.Keys)} in {location}.");
         }
     }
 }

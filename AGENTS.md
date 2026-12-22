@@ -64,10 +64,10 @@ after restore to check the evaluated project names and tag prefixes.
    [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) with a project reference.
    Add new activity suites to [CI](.github/workflows/ci.yml),
    the [coverage checker](tools/coverage/check.py) and the [local example](CLAUDE.md#runtime-compatibility-and-coverage).
-4. Update [release.yml](.github/workflows/release.yml) push tags, manual dispatch package options
-   and the escaped `packages` pattern in `resolve`. Extend [tag tests](tools/release-checks/test-tags.sh).
-   For sibling dependencies, extend both [release pinning and package verification](CLAUDE.md#cross-package-dependency-important).
-   Give each new dependency project a [version override](src/Super.Extensions/Super.Extensions.csproj).
+4. Add the package ID and its direct sibling dependencies to [release.json](.github/release.json).
+   Run `python3 -B tools/release-checks/manifest.py --write` to update the workflow, then run
+   [tag tests](tools/release-checks/test-tags.sh) and the [train preview](CLAUDE.md#release-trains).
+   Shared targets apply the [dependency pins](CLAUDE.md#cross-package-dependency-important).
 5. Update [README packages](README.md#packages), the [project map](CONTRIBUTING.md#find-the-right-project),
    [roadmap package map](ROADMAP.md#package-map), [supported releases](SECURITY.md#supported-versions)
    and [package and tag tables](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing

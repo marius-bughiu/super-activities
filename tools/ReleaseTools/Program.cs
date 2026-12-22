@@ -4,12 +4,15 @@ try
 {
     switch (args)
     {
-        case ["pin", var prefix, var release]:
+        case ["pin", _, _] or ["pin", _, _, "--check-source"]:
             // Bash captures stdout verbatim, including a Windows carriage return from WriteLine.
-            Console.Write(DependencyPin.Select(Environment.CurrentDirectory, prefix, release));
+            Console.Write(DependencyPin.Select(Environment.CurrentDirectory, args[1], args[2], checkSource: args.Length == 4));
             return 0;
         case ["verify", var package, var dependency, var version]:
             DependencyPin.Verify(package, dependency, version);
+            return 0;
+        case ["verify-pins", var file, .. var pins]:
+            DependencyPin.VerifyPins(file, pins);
             return 0;
         case ["verify-activities", _] or ["verify-activities", _, "--publish"]:
             ActivitiesPackage.Verify(args[1], publish: args.Length == 3);
@@ -18,7 +21,7 @@ try
             Symbols.Verify(archive, commit);
             return 0;
         default:
-            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> | verify <nupkg> <dependency-id> <version> | verify-activities <nupkg> [--publish] | verify-symbols <nupkg> <commit>");
+            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> [--check-source] | verify <nupkg> <dependency-id> <version> | verify-pins <nupkg> [<dependency-id> <version>]... | verify-activities <nupkg> [--publish] | verify-symbols <nupkg> <commit>");
             return 2;
     }
 }

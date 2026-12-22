@@ -110,7 +110,13 @@ For breaking changes, describe the migration and update the affected project's
 
 ## Releases
 
-Maintainers tag each package independently. MinVer derives its version from Git history.
-The [release workflow](.github/workflows/release.yml) runs CI, verifies the package, publishes to
-NuGet after approval and generates GitHub release notes. Choose a descriptive pull request title
-for those notes. See the [release guide](CLAUDE.md#workflows) for dry runs and release ordering.
+List each package and its direct sibling dependencies in [release.json](.github/release.json).
+After adding a package or project reference, run `python3 -B tools/release-checks/manifest.py --write`
+and commit the generated workflow changes. Choose a descriptive pull request title for the release notes.
+
+Release a changed dependency before its consumers. For example, publish Extensions and confirm
+its version is listed on NuGet before tagging App Insights. A change anywhere in the pinned
+project directory blocks a separate consumer release. For coordinated updates, use a
+[release train](CLAUDE.md#release-trains). It builds the reviewed versions from one commit,
+waits for approval, then publishes in dependency order. To preview changes without publishing,
+choose **Release → Run workflow → train** and leave **Publish** unchecked.

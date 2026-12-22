@@ -72,6 +72,50 @@ public sealed class PinTests : IDisposable
         Assert.DoesNotContain("Release M.Super.Extensions first", error.Message);
     }
 
+    [Theory]
+    [InlineData("RunContext.cs", false)]
+    [InlineData("PublicAPI.Shipped.txt", true)]
+    [InlineData("PublicAPI.Unshipped.txt", true)]
+    public void SourceCheckFailsOnlyForDependencyChangesSinceTheEligibleTag(string file, bool publicApi)
+    {
+        CommitFirstVersion();
+        Git("tag", "-a", Prefix + "1.0.1", "-m", "stable");
+        CommitFile("Super.Extensions.Abstractions", file);
+        Assert.Equal("1.0.1", CheckedPin());
+
+        CommitFile("Super.Extensions", file);
+        Git("branch", Prefix + "1.0.1"); // A same-named branch must not mask the release tag.
+        Git("tag", Prefix + "1.0.2-rc.1");
+        Assert.Equal("1.0.1", Select());
+        var error = Assert.Throws<InvalidOperationException>(() => CheckedPin());
+        Assert.Contains("src/Super.Extensions changed since " + Prefix + "1.0.1", error.Message);
+        Assert.Contains("Release M.Super.Extensions first", error.Message);
+        Assert.Equal(publicApi, error.Message.Contains("Public API"));
+        Assert.Equal("1.0.2-rc.1", CheckedPin("2.0.0-beta.1"));
+
+        Git("tag", Prefix + "1.0.2");
+        Assert.Equal("1.0.2", CheckedPin());
+    }
+
+    [Theory]
+    [InlineData("M.Super.X-v/../../Other-v")]
+    [InlineData("M.Super..X-v")]
+    [InlineData("M.Super.X-")]
+    [InlineData("Super.X-v")]
+    public void SourceCheckRequiresSiblingPrefix(string prefix) =>
+        Assert.Throws<ArgumentException>(() => DependencyPin.Select(_repo.FullName, prefix, "", checkSource: true));
+
+    private string CheckedPin(string version = "2.0.0") =>
+        DependencyPin.Select(_repo.FullName, Prefix, version, checkSource: true);
+
+    private void CommitFile(string project, string file)
+    {
+        var directory = _repo.CreateSubdirectory(Path.Combine("src", project));
+        File.WriteAllText(Path.Combine(directory.FullName, file), "new contents");
+        Git("add", "src");
+        Git("commit", "-m", $"Update {project}");
+    }
+
     private string Select(string version = "2.0.0") => DependencyPin.Select(_repo.FullName, Prefix, version);
 
     private void CommitFirstVersion()
