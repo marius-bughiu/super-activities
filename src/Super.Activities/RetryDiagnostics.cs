@@ -7,16 +7,63 @@ using TraceActivity = System.Diagnostics.Activity;
 
 namespace Super.Activities;
 
-internal static class RetryDiagnostics
+internal sealed class RetryDiagnostics(string name)
 {
-    private const string Name = "Super.Activities";
-    // Creating a source or instrument can itself invoke a listener. Keep each lazy
-    // initialization inside its own failure boundary and never cache a workflow or host.
-    private static readonly Lazy<ActivitySource> Source = new(() => new ActivitySource(Name));
-    private static readonly Lazy<Counter<long>> Retries = new(() =>
-        new Meter(Name).CreateCounter<long>("super.activities.retries", "{retry}"));
+    internal static readonly RetryDiagnostics Shared = new("Super.Activities");
+    // Publish only successfully initialized instruments. A failed callback during
+    // construction must not disable later retries or the other signal.
+    private ActivitySource? _source;
+    private Counter<long>? _retries;
+    private object? _sourceLock;
+    private object? _meterLock;
+    [ThreadStatic] private static bool _recording;
 
-    internal static void Record(ActivityContext context, int attempt, TimeSpan delay,
+    private Counter<long> CreateCounter()
+    {
+        var meter = new Meter(name);
+        try { return meter.CreateCounter<long>("super.activities.retries", "{retry}"); }
+        catch
+        {
+            meter.Dispose();
+            throw;
+        }
+    }
+
+    private ActivitySource CreateSource()
+    {
+        // .NET registers a source before calling ShouldListenTo, so a failed
+        // constructor can leave a source behind without returning it to us.
+        // Give this attempt its own string instance to identify only that source.
+        var identity = new string(name.AsSpan());
+        try { return new ActivitySource(identity); }
+        catch
+        {
+            ActivitySource? failed = null;
+            using var observer = new ActivityListener
+            {
+                ShouldListenTo = source =>
+                {
+                    if (ReferenceEquals(source.Name, identity)) failed ??= source;
+                    return false;
+                }
+            };
+            ActivitySource.AddActivityListener(observer);
+            failed?.Dispose();
+            throw;
+        }
+    }
+
+    internal void Record(ActivityContext context, int attempt, TimeSpan delay,
+        BackoffStrategy strategy, Exception? failure)
+    {
+        // Synchronous listeners can themselves invoke a workflow during publication.
+        if (_recording) return;
+        _recording = true;
+        try { Write(context, attempt, delay, strategy, failure); }
+        finally { _recording = false; }
+    }
+
+    private void Write(ActivityContext context, int attempt, TimeSpan delay,
         BackoffStrategy strategy, Exception? failure)
     {
         var reason = failure is null ? "condition" : "exception";
@@ -46,7 +93,8 @@ internal static class RetryDiagnostics
         try
         {
             // Attempt numbers and delays belong only on the event to bound metric cardinality.
-            Retries.Value.Add(1, new("retry.strategy", policy), new("retry.reason", reason));
+            var counter = LazyInitializer.EnsureInitialized(ref _retries, ref _meterLock, CreateCounter);
+            counter.Add(1, new("retry.strategy", policy), new("retry.reason", reason));
         }
         catch
         {
@@ -63,12 +111,13 @@ internal static class RetryDiagnostics
         }
     }
 
-    private static void WriteEvent(int attempt, TimeSpan delay, string policy, string reason)
+    private void WriteEvent(int attempt, TimeSpan delay, string policy, string reason)
     {
         var parent = TraceActivity.Current;
         try
         {
-            using var span = Source.Value.StartActivity("RetryWithBackoff");
+            var source = LazyInitializer.EnsureInitialized(ref _source, ref _sourceLock, CreateSource);
+            using var span = source.StartActivity("RetryWithBackoff");
             if (span?.IsAllDataRequested == true)
                 span.AddEvent(new ActivityEvent("retry", tags: new ActivityTagsCollection
                 {

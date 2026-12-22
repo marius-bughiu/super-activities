@@ -15,6 +15,74 @@ public sealed class RetryDiagnosticsCollection { }
 [Collection("Retry diagnostics")]
 public sealed class RetryDiagnosticsTests
 {
+    [Fact]
+    public async Task RecoversAfterFirstPublicationFailsWithoutRegisteringDuplicates()
+    {
+        const string name = "Super.Activities.Tests.Publication";
+        var signals = new RetryDiagnostics(name);
+        void Retry() => WorkflowInvoker.Invoke(new Probe(BackoffStrategy.Fixed, null, signals));
+        using var unrelated = new ActivitySource(name);
+        int sourceFailures = 0, metricFailures = 0;
+        using (var badTrace = new ActivityListener
+        {
+            ShouldListenTo = source =>
+            {
+                if (source.Name != name || source == unrelated) return false;
+                sourceFailures++;
+                throw new InvalidOperationException("Trace unavailable");
+            }
+        })
+        using (var badMeter = new MeterListener
+        {
+            InstrumentPublished = (instrument, _) =>
+            {
+                if (instrument.Meter.Name != name) return;
+                metricFailures++;
+                throw new InvalidOperationException("Metric unavailable");
+            }
+        })
+        {
+            ActivitySource.AddActivityListener(badTrace);
+            badMeter.Start();
+            Retry();
+        }
+        Assert.Equal(1, sourceFailures);
+        Assert.Equal(1, metricFailures);
+
+        var sources = new List<ActivitySource>();
+        var counters = new List<Instrument>();
+        int events = 0, increments = 0;
+        using var trace = new ActivityListener
+        {
+            ShouldListenTo = source =>
+            {
+                if (source.Name != name) return false;
+                sources.Add(source);
+                return true;
+            },
+            Sample = (ref ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = _ => Interlocked.Increment(ref events)
+        };
+        ActivitySource.AddActivityListener(trace);
+        using var meter = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name != name) return;
+                counters.Add(instrument);
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meter.SetMeasurementEventCallback<long>((_, _, _, _) => Interlocked.Increment(ref increments));
+        meter.Start();
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(Retry)));
+        Assert.Equal(8, events);
+        Assert.Equal(8, increments);
+        Assert.Equal(2, sources.Count);
+        Assert.Contains(unrelated, sources);
+        Assert.Single(counters);
+    }
+
     [Theory]
     [InlineData(BackoffStrategy.Fixed, "fixed", "exception")]
     [InlineData(BackoffStrategy.Exponential, "exponential", "condition")]
@@ -142,12 +210,12 @@ public sealed class RetryDiagnosticsTests
         invoker.Invoke();
     }
 
-    private sealed class Probe(BackoffStrategy strategy, Exception? failure) : CodeActivity
+    private sealed class Probe(BackoffStrategy strategy, Exception? failure, RetryDiagnostics? signals = null) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context)
         {
             using var parent = new TraceActivity("parent").Start();
-            RetryDiagnostics.Record(context, 2, TimeSpan.FromMilliseconds(125.5), strategy, failure);
+            (signals ?? RetryDiagnostics.Shared).Record(context, 2, TimeSpan.FromMilliseconds(125.5), strategy, failure);
             Assert.Same(parent, TraceActivity.Current);
         }
     }

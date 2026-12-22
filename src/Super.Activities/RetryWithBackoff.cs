@@ -211,7 +211,7 @@ public sealed class RetryWithBackoff : NativeActivity
 
     private void Wait(NativeActivityContext context, Run run)
     {
-        RetryDiagnostics.Record(context, run.Attempts, run.Delay, Strategy, run.AttemptFailed ? run.LastFailure : null);
+        RetryDiagnostics.Shared.Record(context, run.Attempts, run.Delay, Strategy, run.AttemptFailed ? run.LastFailure : null);
         run.AttemptFailed = false;
         _wait.Set(context, run.Delay);
         context.ScheduleActivity(_pause, OnDelay);
