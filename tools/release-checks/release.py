@@ -1,5 +1,6 @@
 """Build the approved packages from one checkout. Publishing runs separately after approval."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -68,6 +69,33 @@ def pins_for(dependencies, version, built):
     return pins
 
 
+def subjects(archive, inventory):
+    """Bind the attestation subjects to the same bytes as the validated SBOM."""
+    data = json.loads(inventory.read_bytes())
+    if not data.get("serialNumber") or inventory.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError(f"{inventory.name} cannot be attested")
+
+    def digest(component):
+        value, = (h["content"] for h in component["hashes"] if h["alg"] == "SHA-256")
+        return value
+
+    expected = {item["name"]: digest(item) for item in data["components"] if item["type"] == "file"}
+    files = {archive.name: digest(data["metadata"]["component"])}
+    with ZipFile(archive) as package:
+        actual = {name: hashlib.sha256(package.read(name)).hexdigest() for name in package.namelist()
+                  if name.lower().endswith(".dll")}
+    if (not actual or actual != expected or len(actual) + 3 > 1024 or
+            files[archive.name] != hashlib.sha256(archive.read_bytes()).hexdigest()):
+        raise ValueError(f"Mismatch or unsupported subject count for {archive.name}")
+    files.update(actual)
+    for kind in ("sbom", "provenance"):
+        if kind == "provenance":
+            for path in (inventory, archive.with_suffix(".snupkg")):
+                files[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        checksums = "".join(f"{value}  {name}\n" for name, value in files.items())
+        (archive.parent / f"{kind}.sha256").write_text(checksums, encoding="utf-8")
+
+
 def pack(package, version, pins, publish, target, commit):
     assembly = package.removeprefix("M.")
     project = ROOT / "src" / assembly / f"{assembly}.csproj"
@@ -102,6 +130,9 @@ def pack(package, version, pins, publish, target, commit):
         ("package_history.py", ["--check", target, "--notes-file", target / "RELEASE-NOTES.md"]),
     ]:
         subprocess.run([sys.executable, "-B", CHECKS / check, *args], check=True)
+    inventory = archive.with_suffix(".cdx.json")
+    subprocess.run([*TOOLS, "sbom", archive, project.parent / "obj/project.assets.json", inventory], check=True)
+    subjects(archive, inventory)
     return actual
 
 

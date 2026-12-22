@@ -5,6 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="CycloneDX.Core" />
     <PackageReference Include="NuGet.Versioning" />
     <InternalsVisibleTo Include="ReleaseTools.Tests" />
   </ItemGroup>

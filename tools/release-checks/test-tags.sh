@@ -12,6 +12,20 @@ yq -e '
   (.concurrency.cancel-in-progress != true) and (.on.workflow_dispatch.inputs.publish.default == false)
 ' "$workflow" >/dev/null || { echo "Keep one release queue and opt-in train publication." >&2; exit 1; }
 
+# The dry run must not create public attestations. Keep signing and release writes separate.
+yq -e '
+  ([.jobs | to_entries[] | select(.value.permissions.attestations == "write" or
+     .value.permissions.artifact-metadata == "write") | .key] | join(",") == "attest") and
+  (.jobs.attest.permissions.attestations == "write") and
+  (.jobs.attest.permissions.artifact-metadata == "write") and
+  (.jobs.attest.permissions.id-token == "write") and
+  (.jobs.attest.permissions.contents == "read") and
+  (.jobs.attest.needs | join(",") == "build,publish") and
+  (.jobs.verify.needs == "attest") and (.jobs.github-release.needs == "verify") and
+  ([.jobs.attest.steps[].uses | select(. != null and test("^actions/attest@"))] | length == 2) and
+  ([.jobs.attest.steps[].uses | select(. != null and test("^actions/checkout@"))] | length == 0)
+' "$workflow" >/dev/null || { echo "Expected isolated release-only attestations and verification." >&2; exit 1; }
+
 # Job order in YAML has no effect. Every other job must wait for the sole entry point.
 yq -e '
   ([.jobs[] | select((.needs // [] | length) == 0)] | length) == 1 and

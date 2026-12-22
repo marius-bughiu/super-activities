@@ -102,7 +102,7 @@ jobs:
             --artifacts-path artifacts/isolated -c DocsCheck -p:RestoreLockedMode=true -p:MinVerVersionOverride=1.0.0
           python -B tools/release-checks/check-docs.py artifacts/isolated/package/docscheck
 
-      - name: Verify package metadata, release notes, README, notices and symbols
+      - name: Verify metadata, release notes, README, notices, symbols and CycloneDX
         if: matrix.tfm == 'net10.0'
         shell: bash
         run: |
@@ -112,6 +112,10 @@ jobs:
           python -B tools/release-checks/notices.py --packages artifacts
           for package in artifacts/*.nupkg; do
             dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-symbols "$package" "$GITHUB_SHA"
+            assembly="${package#artifacts/M.}"
+            assembly="${assembly%.1.0.0.nupkg}"
+            dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll sbom \
+              "$package" "src/$assembly/obj/project.assets.json" "${package%.nupkg}.cdx.json"
           done
 
       - name: Check standalone assembly and dependencies

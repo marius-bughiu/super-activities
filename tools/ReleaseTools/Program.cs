@@ -20,8 +20,11 @@ try
         case ["verify-symbols", var archive, var commit]:
             Symbols.Verify(archive, commit);
             return 0;
+        case ["sbom", var packagePath, var assets, var output]:
+            Sbom.Generate(packagePath, assets, output);
+            return 0;
         default:
-            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> [--check-source] | verify <nupkg> <dependency-id> <version> | verify-pins <nupkg> [<dependency-id> <version>]... | verify-activities <nupkg> [--publish] | verify-symbols <nupkg> <commit>");
+            Console.Error.WriteLine("Usage: ReleaseTools pin <tag-prefix> <release-version> [--check-source] | verify <nupkg> <dependency-id> <version> | verify-pins <nupkg> [<dependency-id> <version>]... | verify-activities <nupkg> [--publish] | verify-symbols <nupkg> <commit> | sbom <nupkg> <project.assets.json> <output.cdx.json>");
             return 2;
     }
 }

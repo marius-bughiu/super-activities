@@ -35,6 +35,68 @@ still await release. Check the [release notes](https://github.com/marius-bughiu/
 and [published advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 before deploying an upgrade.
 
+## Verify a release
+
+For releases produced with [the attestation workflow](.github/workflows/release.yml),
+download the original package, symbols, CycloneDX 1.6 inventory and two Sigstore bundles
+from the [GitHub release](https://github.com/marius-bughiu/super-activities/releases).
+The older 1.0.1 packages predate these attestations.
+
+Use a recent [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) and the .NET SDK.
+From a full clone with release tags, pick the package version and check the successful
+**Release** run. For a [train](CLAUDE.md#release-trains), use the member tag that triggered
+that run as `source_tag`. It must be one of the reviewed tags at the same commit, even if it
+names a different package. This Bash example uses illustrative values.
+
+```bash
+set -euo pipefail
+repo=marius-bughiu/super-activities
+id=M.Super.Extensions
+version=2.0.0
+tag="$id-v$version"
+source_tag="$tag"
+commit="$(git rev-parse "refs/tags/$tag^{commit}")"
+test "$commit" = "$(git rev-parse "refs/tags/$source_tag^{commit}")"
+base="$id.$version"
+dir="$(mktemp -d)"
+gh release download "$tag" --repo "$repo" --dir "$dir"
+cd "$dir"
+checks=(--repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml"
+        --source-ref "refs/tags/$source_tag" --source-digest "$commit" --deny-self-hosted-runners)
+for file in "$base.nupkg" "$base.snupkg" "$base.cdx.json"; do
+  gh attestation verify "$file" "${checks[@]}"
+done
+gh attestation verify "$base.nupkg" "${checks[@]}" --predicate-type https://cyclonedx.org/bom
+```
+
+The default predicate verifies SLSA build provenance. The final command verifies the
+separate CycloneDX claim. For an offline copy add `--bundle "$base.provenance.sigstore.json"`
+or `--bundle "$base.sbom.sigstore.json"` to the corresponding command. The CLI's online
+lookup also checks current repository ownership. Bundles record ownership at signing time.
+
+NuGet.org adds a repository signature, which changes the archive digest. For a Gallery
+download, verify that signature, then check **each DLL** against the same workflow and tag.
+Continue in the same shell with an example for Extensions.
+
+```bash
+mkdir gallery
+lower="$(printf %s "$id" | tr '[:upper:]' '[:lower:]')"
+v="$(printf %s "$version" | tr '[:upper:]' '[:lower:]')"
+curl -fsSLo "gallery/$base.nupkg" "https://api.nuget.org/v3-flatcontainer/$lower/$v/$lower.$v.nupkg"
+dotnet nuget verify --all "gallery/$base.nupkg"
+unzip -p "gallery/$base.nupkg" lib/net6.0/Super.Extensions.dll > Super.Extensions.dll
+gh attestation verify Super.Extensions.dll "${checks[@]}"
+gh attestation verify Super.Extensions.dll "${checks[@]}" --predicate-type https://cyclonedx.org/bom
+```
+
+For another package, use the paths of all `file` components in its verified `.cdx.json`.
+Each lists a SHA-256 digest. The inventory follows the packed dependencies through the
+locked build graph, including sibling release pins. A Robot's host assemblies, project
+dependencies and runtime version choices can differ. The [release verifier](tools/release-checks/verify.py)
+also checks that the signed inventory matches the JSON asset and the Gallery DLLs match
+the original build byte for byte. See the [package signing decision](docs/package-signing.md).
+Stop installation if any check fails and [report discrepancies privately](#report-a-vulnerability-privately).
+
 ## If workflow data has already been sent
 
 Turn off argument capture in both Debug and Runtime. Follow the [telemetry remediation guide](docs/telemetry-remediation.md)

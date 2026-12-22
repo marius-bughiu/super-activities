@@ -85,3 +85,10 @@ the filtered live values. Review the [capture rules](https://github.com/marius-b
 before enabling capture. See [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
 if sensitive data may have been sent.
+
+## Verify the package
+
+Use the [release verification guide](https://github.com/marius-bughiu/super-activities/blob/main/SECURITY.md#verify-a-release)
+to check the original GitHub archive and CycloneDX inventory with `gh attestation verify`.
+For NuGet.org downloads, run `dotnet nuget verify --all` on the package, then verify the
+extracted `lib/net6.0/Super.Extensions.dll` against the release workflow and commit.

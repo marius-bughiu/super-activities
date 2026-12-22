@@ -110,6 +110,10 @@ For breaking changes, describe the migration and update the affected project's
 
 ## Releases
 
+Only the [release workflow](.github/workflows/release.yml) publishes these packages to NuGet.org.
+Use local feeds for development. Keep the CI archives, dependency inventory and verified
+[release attestations](SECURITY.md#verify-a-release) together.
+
 List each package and its direct sibling dependencies in [release.json](.github/release.json).
 After adding a package or project reference, run `python3 -B tools/release-checks/manifest.py --write`
 and commit the generated workflow changes. Choose a descriptive pull request title for the release notes.
