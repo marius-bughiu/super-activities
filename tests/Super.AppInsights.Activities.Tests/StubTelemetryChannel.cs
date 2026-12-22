@@ -17,5 +17,7 @@ public sealed class StubTelemetryChannel : ITelemetryChannel
 
     public void Flush() => OnFlush?.Invoke();
 
-    public void Dispose() { }
+    public bool Disposed { get; private set; }
+
+    public void Dispose() => Disposed = true;
 }

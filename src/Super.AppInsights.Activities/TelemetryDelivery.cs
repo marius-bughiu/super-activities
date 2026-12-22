@@ -10,7 +10,9 @@ namespace Super.AppInsights.Activities;
 /// <summary>Serializes flushes without ever waiting on the SDK's own send lock on the workflow thread.</summary>
 internal sealed class TelemetryDelivery : IDisposable
 {
-    private static readonly ConditionalWeakTable<TelemetryDelivery, object> Live = new();
+    // The SDK sender retains its diagnostic context. Keep the corresponding owned configuration
+    // reachable for shutdown even when the host has already released its extension instance.
+    private static readonly ConditionalWeakTable<DeliveryDiagnostics, TelemetryDelivery> Live = new();
     private static readonly DeliveryDiagnostics.Listener Listener = new();
     private static int _stopping;
 
@@ -19,6 +21,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private readonly TelemetryConfiguration? _owned;
     private readonly TelemetryClient _client;
     private readonly DeliveryDiagnostics _diagnostics = new();
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<int>? _current;
     private TaskCompletionSource<int>? _next;
     private bool _pending;
@@ -40,7 +43,7 @@ internal sealed class TelemetryDelivery : IDisposable
             _owned = configuration = _diagnostics.Observe(() => new TelemetryConfiguration { ConnectionString = connection });
         }
         _client = new TelemetryClient(configuration);
-        Live.Add(this, new object());
+        Live.Add(_diagnostics, this);
     }
 
     internal void Track(string name, IDictionary<string, string>? properties)
@@ -52,38 +55,38 @@ internal sealed class TelemetryDelivery : IDisposable
 
     internal void Flush() => Flush(disposing: false);
 
+    private Task<int>? RequestFlush(bool disposing)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return null;
+            if (disposing) Volatile.Write(ref _disposed, true);
+            // An earlier timed-out flush already owns this batch. Never pay its timeout twice.
+            if (!_pending)
+            {
+                if (disposing && _current == null)
+                    _ = Task.Run(DisposeConfiguration);
+                return null;
+            }
+            _pending = false;
+            // A timed-out send may still hold the SDK's lock. Allow one follow-up batch,
+            // without letting the previous batch's failure leak into its result.
+            if (_current != null)
+            {
+                _next ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                return _next.Task;
+            }
+            _current = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = Task.Run(Drain);
+            return _current.Task;
+        }
+    }
+
     private void Flush(bool disposing)
     {
         try
         {
-            Task<int> worker;
-            lock (_gate)
-            {
-                if (_disposed) return;
-                if (disposing) Volatile.Write(ref _disposed, true);
-                // An earlier timed-out flush already owns this batch. Never pay its timeout twice.
-                if (!_pending)
-                {
-                    if (disposing && _current == null && _owned != null)
-                        _ = Task.Run(DisposeConfiguration);
-                    return;
-                }
-                // A timed-out send may still hold the SDK's lock. Allow one follow-up batch,
-                // without letting the previous batch's failure leak into its result.
-                if (_current == null)
-                {
-                    _current = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    worker = _current.Task;
-                    _ = Task.Run(Drain);
-                }
-                else
-                {
-                    _next ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    worker = _next.Task;
-                }
-                _pending = false;
-            }
-
+            if (RequestFlush(disposing) is not { } worker) return;
             var seconds = _settings.FlushTimeoutSeconds;
             if (!worker.Wait(TimeSpan.FromSeconds(seconds)))
                 Warn($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
@@ -138,12 +141,21 @@ internal sealed class TelemetryDelivery : IDisposable
         // Disposing the owned channel itself can do synchronous network I/O.
         try { _owned?.Dispose(); }
         catch (Exception) { Warn("could not dispose the telemetry channel."); }
+        finally
+        {
+            Live.Remove(_diagnostics);
+            _closed.TrySetResult();
+        }
     }
 
-    public void Dispose()
+    public void Dispose() => Flush(disposing: true);
+
+    private Task CloseForShutdown()
     {
-        Live.Remove(this);
-        Flush(disposing: true);
+        // Even when a workflow has already timed out, allow the existing worker to finish its
+        // current and queued sends and release the owned SDK channel during the shutdown window.
+        RequestFlush(disposing: true);
+        return _closed.Task;
     }
 
     private static void OnExit(object? sender, EventArgs args) => Shutdown();
@@ -156,10 +168,10 @@ internal sealed class TelemetryDelivery : IDisposable
         try
         {
             // Multiple clients share one shutdown window. A hard kill cannot be recovered here.
-            var clients = Live.Select(pair => pair.Key).ToArray();
+            var clients = Live.Select(pair => pair.Value).ToArray();
             if (clients.Length == 0) return;
             var budget = TimeSpan.FromSeconds(clients.Max(client => client._settings.FlushTimeoutSeconds));
-            Task.WaitAll(clients.Select(client => Task.Run(client.Flush)).ToArray(), budget);
+            Task.WaitAll(clients.Select(client => client.CloseForShutdown()).ToArray(), budget);
         }
         catch (Exception) { Warn("could not finish the shutdown flush."); }
         finally { Listener.Dispose(); }

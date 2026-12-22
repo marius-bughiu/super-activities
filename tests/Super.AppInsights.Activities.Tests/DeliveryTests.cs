@@ -104,20 +104,102 @@ public sealed class DeliveryTests : IDisposable
     [Fact]
     public void UnloadingAPluginFlushesPendingCustomEvents()
     {
-        // Exercise the real Unloading handler without shutting down the test runner's copy.
-        var loadContext = new AssemblyLoadContext("appinsights-test", isCollectible: true);
-        var assembly = loadContext.LoadFromAssemblyPath(typeof(AppInsightsActivityExtension).Assembly.Location);
-        var type = assembly.GetType(typeof(AppInsightsActivityExtension).FullName!, throwOnError: true)!;
-        var settings = Activator.CreateInstance(assembly.GetType(typeof(AppInsightsSettings).FullName!)!);
         var calls = 0;
-        using var configuration = Configuration(new StubTelemetryChannel { OnFlush = () => Interlocked.Increment(ref calls) });
-        using var plugin = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
-        var track = type.GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),
-            [typeof(string), typeof(IDictionary<string, object>)])!;
-        track.Invoke(plugin, ["before unload", null]);
+        var channel = new StubTelemetryChannel { OnFlush = () => Interlocked.Increment(ref calls) };
+        using var configuration = Configuration(channel);
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
         Assert.Equal(0, calls);
-        loadContext.Unload();
+        plugin.Unload();
         Assert.Equal(1, calls);
+        Assert.False(channel.Disposed);
+    }
+
+    [Fact]
+    public void UnloadingAPluginStopsItsOwnedSenderEvenWithNoPendingEvents()
+    {
+        using var plugin = new Plugin();
+        var channel = plugin.OwnedConfiguration.TelemetryChannel;
+        var disposed = channel.GetType().GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.False((bool)disposed.GetValue(channel)!);
+        plugin.Unload();
+        Assert.True((bool)disposed.GetValue(channel)!);
+    }
+
+    [Fact]
+    public async Task UnloadWaitsForAnInFlightSendWithoutIssuingAnotherFlush()
+    {
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        using var configuration = Configuration(new StubTelemetryChannel
+        {
+            OnFlush = () =>
+            {
+                Interlocked.Increment(ref calls);
+                release.Wait(TimeSpan.FromSeconds(10));
+            },
+        });
+        using var plugin = new Plugin(configuration);
+        plugin.Track();
+        plugin.Flush();
+        Assert.Contains("timed out", Assert.Single(_log.Warnings));
+        plugin.DisposeClient(); // Explicit cleanup must not start another wait or lose the sender.
+        var unload = Task.Factory.StartNew(plugin.Unload, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await plugin.Unloading.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(100);
+            Assert.False(unload.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await unload.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, calls);
+        Assert.Single(_log.Warnings);
+    }
+
+    // Exercise the real Unloading handler without shutting down the test runner's copy.
+    private sealed class Plugin : IDisposable
+    {
+        private readonly AssemblyLoadContext _context = new("appinsights-test", isCollectible: true);
+        private readonly IDisposable _instance;
+        public TaskCompletionSource Unloading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Plugin(TelemetryConfiguration? configuration = null)
+        {
+            _context.Unloading += _ => Unloading.TrySetResult();
+            var assembly = _context.LoadFromAssemblyPath(typeof(AppInsightsActivityExtension).Assembly.Location);
+            var type = assembly.GetType(typeof(AppInsightsActivityExtension).FullName!, throwOnError: true)!;
+            var settingsType = assembly.GetType(typeof(AppInsightsSettings).FullName!, throwOnError: true)!;
+            var settings = Activator.CreateInstance(settingsType);
+            settingsType.GetProperty(nameof(AppInsightsSettings.InstrumentationKey))!.SetValue(settings, Guid.Empty.ToString());
+            settingsType.GetProperty(nameof(AppInsightsSettings.FlushTimeoutSeconds))!.SetValue(settings, BudgetSeconds);
+            _instance = (IDisposable)Activator.CreateInstance(type, settings, configuration)!;
+        }
+
+        public TelemetryConfiguration OwnedConfiguration
+        {
+            get
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var delivery = _instance.GetType().GetField("_delivery", flags)!.GetValue(_instance)!;
+                return (TelemetryConfiguration)delivery.GetType().GetField("_owned", flags)!.GetValue(delivery)!;
+            }
+        }
+
+        public void Track() => _instance.GetType().GetMethod(nameof(AppInsightsActivityExtension.TrackCustomEvent),
+            [typeof(string), typeof(IDictionary<string, object>)])!.Invoke(_instance, ["before unload", null]);
+        public void Flush() => _instance.GetType().GetMethod("Flush")!.Invoke(_instance, null);
+        public void DisposeClient() => _instance.Dispose();
+        public void Unload() => _context.Unload();
+        public void Dispose()
+        {
+            DisposeClient();
+            Unload();
+        }
     }
 
     private static TelemetryConfiguration Configuration(StubTelemetryChannel channel) => new()
