@@ -92,6 +92,9 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
 - **Sensitive data.** Enabling capture exposes filtered live values to all applicable extensions
   in that dispatcher. A credential in an ordinary string can survive filtering. Review the
   [capture rules](#what-capture-and-track-event-send) and installed extensions before enabling it.
+  If arguments may already have reached Application Insights, [stop capture and review stored events](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md).
+  Check [published security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+  for affected packages and upgrade instructions.
 
 ### What happens when a workflow ends
 

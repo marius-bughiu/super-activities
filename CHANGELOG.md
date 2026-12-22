@@ -1,0 +1,16 @@
+# Changelog
+
+Each package has its own versions. See [published releases](https://github.com/marius-bughiu/super-activities/releases)
+for the history of shipped packages and [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+for affected and patched versions.
+
+## Unreleased
+
+- **M.Super.Extensions** uses per-workflow registration. Follow the
+  [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
+- **M.Super.AppInsights.Activities** switches to Azure Monitor OpenTelemetry. Review
+  [identity and storage settings](docs/app-insights-connection.md) and
+  [runtime compatibility](docs/app-insights-exporter.md) before upgrading the pair.
+- Both package READMEs and release notes now point to the
+  [telemetry remediation guide](docs/telemetry-remediation.md) and advisory index.
+  No patched version is claimed by this unreleased entry.

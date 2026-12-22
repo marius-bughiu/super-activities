@@ -201,6 +201,34 @@ the deployment, then check both NuGet.org and the GitHub release. After a stable
 update the [supported version](SECURITY.md#supported-versions) of that package. A manual dry run cannot
 exercise the approval prompt or the NuGet trusted publishing exchange.
 
+### Coordinate security releases
+
+Keep unresolved reports in [private reporting](SECURITY.md). Follow the timing agreed with
+the reporter. For the upgrade from 1.0.1, [#110](https://github.com/marius-bughiu/super-activities/issues/110)
+requires the fixed packages to ship before publication of advisories or deprecation.
+
+1. In the private record for **each** fix, check the exact package IDs, tagged source,
+   published artifacts and configuration needed for exposure. Record the CVSS version,
+   vector, score, rationale and advisory decision, including reasons for any decision against
+   publication. The 1.0.1 tags for Extensions and App Insights resolve to `9346d2f`.
+   Track Event was absent from that release. Do not assign a range to unverified versions.
+2. Before packing, prepare any warranted [draft advisory](https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/write-security-advisories)
+   privately. Use one entry per NuGet ID and affected range, with its first patched version,
+   mitigations and the [remediation guide](docs/telemetry-remediation.md). Request a CVE through
+   GitHub if appropriate and none exists. Coordinate when to include assigned advisory URLs
+   in the package README and notes. Keep draft details private. A [published NuGet README](https://learn.microsoft.com/en-us/nuget/nuget-org/package-readme-on-nuget-org)
+   needs a new package version to change. Check the permanent public links in each packed artifact.
+3. Use the protected release workflow. Confirm both fixed packages are available from NuGet.org,
+   inspect the resolved versions in a clean project and record the upgrade test. Then finalize
+   each severity decision and [publish warranted advisories](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/publish-repository-advisory).
+   Link each public advisory from the GitHub release, [changelog](CHANGELOG.md), security policy
+   and package documentation. Verify the public URLs and any CVE status.
+4. On nuget.org, [deprecate](https://learn.microsoft.com/en-us/nuget/nuget-org/deprecate-packages)
+   only the verified affected releases. Select the matching reason and the exact fixed version
+   of the same ID as the alternate. Keep the packages listed. Verify the gallery, alternate ID
+   and version and `dotnet list package --deprecated` in an isolated sample. Record the results.
+   Studio consumers may need to check project dependencies manually.
+
 ## Restoring and updating dependencies
 
 Use the .NET 10 SDK (`global.json` selects the latest installed stable 10.0 feature band)

@@ -5,6 +5,7 @@ on:
     paths:
       - CONTRIBUTING.md
       - SECURITY.md
+      - docs/telemetry-remediation.md
       - .github/ISSUE_TEMPLATE/**
       - .github/workflows/community.yml
       - tools/community/**

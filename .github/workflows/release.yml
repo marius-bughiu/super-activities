@@ -151,6 +151,9 @@ jobs:
           fi
           dotnet pack "$PROJECT" "${args[@]}"
 
+      - name: Verify README and release notes in the release artifact
+        run: python tools/release-checks/check-readmes.py "$NuGetDirectory"
+
       - name: Verify the packed Extensions dependency
         if: needs.resolve.outputs.package == 'M.Super.AppInsights.Activities'
         env:
@@ -256,5 +259,6 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
             --verify-tag \
+            --notes '[Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)' \
             --generate-notes \
             "$NuGetDirectory"/*.nupkg
