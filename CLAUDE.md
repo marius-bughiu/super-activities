@@ -6,8 +6,8 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-Three NuGet packages ship from this repo. Their PackageId carries an `M.` prefix; the project
-folder/assembly name does **not** (e.g. PackageId `M.Super.Activities` ↔ `src/Super.Activities/`).
+Three NuGet packages ship from this repo. Follow the [package identity decision](docs/package-identity.md).
+Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
 | --- | --- | --- |

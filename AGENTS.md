@@ -41,6 +41,10 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 
 ## Add a package
 
+Use the [package identity rules](docs/package-identity.md) and add the ID to the
+[roadmap package map](ROADMAP.md#package-map). Run `python3 tools/release-checks/test-package-ids.py`
+after restore to check the evaluated project names and tag prefixes.
+
 1. Follow [Super.Activities.csproj](src/Super.Activities/Super.Activities.csproj). For ID
    `M.Super.X.Activities`, use `src/Super.X.Activities/Super.X.Activities.csproj`, target `net6.0`
    and set `MinVerTagPrefix` to `M.Super.X.Activities-v`. Keep [nullable enabled](Directory.Build.props)

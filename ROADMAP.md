@@ -284,10 +284,11 @@ earlier work, more demand or a spike.
 - [#1](https://github.com/marius-bughiu/super-activities/issues/1) `ENG-08` Tools: fix IconRender culture-sensitive parsing and non-truncating writes (P3, S)
 <!-- /GEN:HORIZONS -->
 
-How the epics build on each other. An arrow points from an epic to the epics whose items need it; the diagram shows the
-main links, and each issue lists its exact dependencies. Every new package also waits for the package-naming decision
-(ENG-10). Apart from that and the P0 fixes, most activity packs don't need the runtime work, so contributors can
-pick them up in parallel. The main exceptions are the configuration activities (COO-04 and COO-05), which expose
+An arrow points from an epic to the epics whose items need it. The diagram shows the
+main links, and each issue lists its exact dependencies. New packages follow the
+[ENG-10 naming decision](docs/package-identity.md). After the P0 fixes, contributors can work on
+most activity packs in parallel with the runtime. The main exceptions are the configuration activities
+(COO-04 and COO-05), which expose
 the shared resolver, the testing helpers (UTL-03), which build on Super Scope and the flight recorder, and the
 broker-to-Orchestrator bridge (MSG-04), which uses the shared Orchestrator client (PLT-15):
 
@@ -324,9 +325,10 @@ flowchart LR
 
 ## Package map
 
-Three packages exist today; the rest are proposals with working names. The `M.` prefix itself is under review in the
-naming spike (ENG-10). Provider packages (one per message broker in MSG-01 to MSG-03, and one per database driver in
-UTL-06) are not listed separately. Where an item reuses a piece that another package owns, such as the shared
+Three packages exist today. The remaining proposals use the same [`M.Super.*` family](docs/package-identity.md).
+Provider packages use `M.Super.<Feature>.<Provider>.Activities`. The table groups them by feature,
+including brokers in MSG-01 to MSG-03 and database drivers in UTL-06.
+Where an item reuses a piece that another package owns, such as the shared
 Orchestrator client (PLT-15) or the token core (API-01), its issue says so, and the package reference is settled when
 the item is built.
 

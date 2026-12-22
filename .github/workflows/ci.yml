@@ -79,6 +79,7 @@ jobs:
               --logger "trx;LogFileName=results.trx" --results-directory "TestResults/$suite"
           done
           python -B -m unittest discover tools/coverage
+          python -B tools/release-checks/test-package-ids.py
 
       # MinVer usually produces a prerelease on PRs. Force a stable version to exercise NU5104.
       - name: Check stable package dependencies
