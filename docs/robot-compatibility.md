@@ -56,6 +56,11 @@ python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
 
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 
+**Standalone** uses [one Track Event with a typed property](../tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml).
+The test first requires SUPER-001 on Main.xaml. Only for this project's pack step it passes
+`--ignored-rules SUPER-001` to CLI 1.208.0 and verifies the compiled package. This is a local
+fixture with no tenant policy. In a governed project follow the organization's analyzer policy.
+
 ## Workflow Analyzer
 
 When Studio loads M.Super.Extensions, **SUPER-001** checks each XAML entry point independently.
@@ -96,7 +101,7 @@ the Studio build, policy and results separately from CLI runs.
 
 1. Use a test environment with the matched Super packages available to the Robot. Open the generated projects in the indicated Studio version. Confirm the project target, package versions and the App Insights dependency after restore. Configure an isolated Application Insights resource in both Debug and Run settings. Keep argument capture off. Never commit the configured projects, credentials or raw logs.
 2. Run Control and Probe in Studio Run and Debug and on the applicable attended, unattended, container or serverless host. Check the same job outcome and the same sequence of 20 checkpoints. Verify a single runtime fingerprint, one extension inventory naming App Insights with its assembly version and SHA-256, and no attach or delivery warning. Group received events by workflow instance ID. Each numbered activity must have one Closed event. Record the full count separately to account for host wrapper activities.
-3. Repeat Probe with the allowed type set to a different full name. Expect an empty inventory and no Super telemetry. Restore the original setting. For Studio 2024.10, 2025.10 and 2026.10 also open Super Initialize and Track Event in a scratch sequence. Record whether the toolbox, designer and property editors render and whether settings survive save and reopen.
+3. Repeat Probe with the allowed type set to a different full name. Expect an empty inventory and no Super telemetry. Restore the original setting. For Studio 2024.10, 2025.10 and 2026.10 also open Super Initialize and Track Event in a scratch sequence. Record whether the toolbox, designer and property editors render and whether settings survive save and reopen. Check that the **Event Properties** grid in Standalone shows the integer row. Where policy permits, run it without Super Initialize and verify one `Child ran` event with `ItemCount` equal to 42 and no automatic completion events.
 4. For [Robot 2026.10 activity tracing](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls), verify the effective on state with UiPath. A platform policy can suppress tracing even if the machine override is absent. On an isolated machine where restarts are permitted, record the original system setting, set `UIPATH_DISABLE_ACTIVITY_TRACING=True` and restart the Robot Service to test the off state. Restore the original state and restart after measurement. Mark tracing unknown or unavailable on managed hosts or older builds where the switch cannot be verified.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 

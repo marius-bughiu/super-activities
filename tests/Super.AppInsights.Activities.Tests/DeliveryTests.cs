@@ -57,6 +57,67 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public void StandaloneRecordingErrorsAreReturnedToEachJob()
+    {
+        using var sink = new RecordingSink { OnSend = () => throw new InvalidOperationException("private") };
+        using var sender = Activate(() => new TelemetryDelivery(new(), sink, shared: true));
+        for (var job = 0; job < 2; job++)
+        {
+            var failure = sender.TrackAndFlush("Test", new Dictionary<string, string>());
+            Assert.Contains("could not record", failure);
+            Assert.DoesNotContain("private", failure);
+        }
+        Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
+    public async Task EachStandaloneCallerObservesASharedFlushFailure()
+    {
+        var caller = new AsyncLocal<string?> { Value = "ambient workflow" };
+        var observed = new ConcurrentQueue<string?>();
+        using var sink = new RecordingSink
+        {
+            OnSend = () => observed.Enqueue(caller.Value),
+            OnFlush = () => throw new IngestionException(403),
+        };
+        using var sender = Activate(() => new TelemetryDelivery(new() { FlushTimeoutSeconds = 15 }, sink, shared: true));
+        var jobs = Enumerable.Range(0, 4).Select(job => Task.Factory.StartNew(
+            () => sender.TrackAndFlush("Test", new Dictionary<string, string>()),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+        var results = await Task.WhenAll(jobs).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.All(results, failure => Assert.Contains("HTTP 403", failure));
+        Assert.Equal(4, observed.Count);
+        Assert.All(observed, Assert.Null);
+        Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
+    public void BlockedStandaloneFlushCannotConsumeTheFollowingJobsEvents()
+    {
+        using var release = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        var flushes = 0;
+        using var sink = new RecordingSink
+        {
+            OnFlush = () =>
+            {
+                if (Interlocked.Increment(ref flushes) == 1) release.Wait(TimeSpan.FromSeconds(15));
+                else finished.Set();
+            }
+        };
+        using var sender = new TelemetryDelivery(new() { FlushTimeoutSeconds = 1 }, sink, shared: true);
+        try
+        {
+            Assert.Contains("timed out", sender.TrackAndFlush("First", new Dictionary<string, string>()));
+            Assert.Contains("timed out", sender.TrackAndFlush("Second", new Dictionary<string, string>()));
+            Assert.Equal("First", Assert.Single(sink.Sent).Name);
+        }
+        finally { release.Set(); }
+        Assert.True(finished.Wait(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new[] { "First", "Second" }, sink.Sent.Select(e => e.Name));
+    }
+
+    [Fact]
     public async Task ForbiddenResponseLogsOneWarningWithTheStatusCode()
     {
         await RunAgainstEndpointAsync(reject: true);
@@ -96,7 +157,7 @@ public sealed class DeliveryTests
         using var host = Activate(() => new TelemetryHost());
         host.Sink.OnSend = () =>
         {
-            if (++sends <= 2) throw new InvalidOperationException("sensitive exception text");
+            if (++sends == 1) throw new InvalidOperationException("sensitive exception text");
         };
         host.Sink.OnFlush = () => Interlocked.Increment(ref flushes);
         host.Run(new Sequence

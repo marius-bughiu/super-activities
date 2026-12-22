@@ -26,8 +26,23 @@ public static partial class SuperExtensions
     /// <summary>Settings for the extension currently being constructed or dispatched on this thread.</summary>
     public static IActivitiesSettingsReader? CurrentSettings => RuntimeScope.Settings;
 
+    /// <summary>
+    /// Resolve a WF service supplied by an activity's default extension provider during synchronous
+    /// Super Initialize discovery. Outside that scope returns null. Never retain a workflow service
+    /// in a shared client.
+    /// </summary>
+    public static T? GetActivationExtension<T>() where T : class => RuntimeScope.Activation?.GetExtension<T>();
+
     /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
     public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
+
+    /// <summary>Check the project's discovery allow-list before using an extension outside discovery.</summary>
+    public static bool IsExtensionAllowed<T>(IActivitiesSettingsReader? settings) where T : IActivityExtension
+    {
+        // An unreadable list fails closed. Never direct a diagnostic to a surrounding workflow.
+        using var scope = new RuntimeScope(null);
+        return SuperExtensionsSettings.ReadAllowedExtensionTypes(settings)?.Contains(typeof(T).FullName!) ?? true;
+    }
 
     /// <summary>Looks up the outcome of Super Initialize for a recent workflow instance.</summary>
     public static SuperAttachStatus? GetAttachStatus(Guid workflowInstanceId) => AttachStatusStore.Get(workflowInstanceId);

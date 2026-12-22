@@ -1,6 +1,5 @@
 Step | 3 | Super Initialize | Super.Extensions.SuperInitialize | Closed
-Event | Child ran
-Step | 2.2 | Child checkpoint | Super.AppInsights.Activities.TrackEvent | Closed
+Event | Child ran | ItemCount=42
 Step | 2.1 | Child sequence | System.Activities.Statements.Sequence | Closed
 Step | 2 | DynamicActivity | System.Activities.DynamicActivity | Closed
 Step | 1 | Parent | System.Activities.Statements.Sequence | Closed

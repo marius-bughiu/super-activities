@@ -50,7 +50,7 @@ public sealed class RegistrationTests
         Assert.Empty(sink.Sent);
         attached.Invoke();
         Assert.Single(sink.Sent, item => item.Name == "OrderPlaced");
-        Assert.Contains(sink.Sent, item => item.Name == "Step");
+        Assert.DoesNotContain(sink.Sent, item => item.Name == "Step");
 
         extension.Dispose();
         Assert.False(sink.Disposed);

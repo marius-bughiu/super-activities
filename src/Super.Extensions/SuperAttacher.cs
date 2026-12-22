@@ -57,7 +57,7 @@ internal static class SuperAttacher
             settings = runtime == null
                 ? context.GetExtension<ExtensionDispatchTrackingParticipant>()?.HostSettings
                 : runtime.Settings;
-            using var scope = new RuntimeScope(runtime, settings);
+            using var scope = new RuntimeScope(runtime, settings, context);
 
             step = "attach the dispatcher";
             var previous = SuperExtensions.DispatcherFor(context);

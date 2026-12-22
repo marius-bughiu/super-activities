@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
+STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
@@ -52,6 +53,10 @@ def project(output, kind, target, platform, version):
         }]
     (folder / "project.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if kind == "Placement":
+        return folder
+    if kind == "Standalone":
+        child = STANDALONE.read_text(encoding="utf-8")
+        (folder / "Main.xaml").write_text(child.replace('x:Class="Child"', 'x:Class="Main"'), encoding="utf-8")
         return folder
     main = ET.Element("Activity", {
         "xmlns": "http://schemas.microsoft.com/netfx/2009/xaml/activities",
@@ -140,15 +145,17 @@ def main():
     config = sources(output, args.feed.resolve())
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing"):
+        for kind in ("Control", "Probe", "Missing", "Standalone"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             analysis = invoke(cli, config, folder, "analyze")
-            check_findings(analysis, folder, ("Main.xaml",) if kind == "Missing" else ())
+            check_findings(analysis, folder, ("Main.xaml",) if kind in ("Missing", "Standalone") else ())
             if kind == "Missing":
                 print(f"{folder.name} reported SUPER-001")
                 continue
-            data = invoke(cli, config, folder, "pack", output / "packages")
+            # Standalone deliberately omits Super Initialize. Check the finding before ignoring it for compilation.
+            options = ("--ignored-rules", "SUPER-001") if kind == "Standalone" else ()
+            data = invoke(cli, config, folder, "pack", output / "packages", *options)
             check_pack(data, folder, target)
             print(f"{folder.name} packed for {target}, minimum Robot {data['MinimumRobotVersion']}")
 

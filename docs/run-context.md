@@ -77,12 +77,13 @@ The legacy facade is obsolete. There is no process-wide last Robot or settings r
 | Identify it inside an activity | `SuperExtensions.ContextForRun(context)` |
 | Log directly from an activity, even before initialization | `SuperExtensions.Log(context, message, level)` |
 | Read settings in an extension constructor or callback | `SuperExtensions.CurrentSettings` during that synchronous call only |
+| Share a workflow service with an activity | `SuperExtensions.GetActivationExtension<T>()` during synchronous Super Initialize discovery. The activity supplies it through a default WF extension provider. |
 | Log asynchronously | Save the delegate from `SuperExtensions.CaptureLogger()` during construction or a callback. It references only that job's executor, weakly. |
 | Check recent initialization status | `SuperExtensions.GetAttachStatus(workflowInstanceId)` |
 
 The activity logging helper checks for the executor's LogMessage feature and tolerates
 missing or failing loggers. Track Event uses it to warn the correct job if App Insights
-is missing or an explicit property fails to serialize. Inside other activities use
+is inactive or an explicit property fails to serialize. Inside other activities use
 `ValueRedaction.ForRun(context).SerializeForRun(context, value)` to route serialization
 warnings to the activity's executor. Tests cover [the warnings](../tests/Super.AppInsights.Activities.Tests/TrackEventTests.cs)
 and [concurrent jobs, repeated initialization and callback failures](../tests/Super.Extensions.Tests/RunContextTests.cs).

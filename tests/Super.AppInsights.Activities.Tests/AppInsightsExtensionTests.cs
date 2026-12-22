@@ -62,17 +62,15 @@ public sealed class AppInsightsExtensionTests
     {
         using var host = new TelemetryHost();
 
-        var props = new Dictionary<string, object>
-        {
-            ["OrderId"] = 42,
-            ["Customer"] = "Acme",
-            ["Lines"] = new[] { 1, 2, 3 },
-        };
         var activity = new TrackEvent
         {
-            EventName = new InArgument<string>("OrderPlaced"),
-            // A Dictionary can't be a Literal, so supply it via an expression (as Studio does at runtime).
-            Properties = new InArgument<Dictionary<string, object>>(_ => props),
+            EventName = "OrderPlaced",
+            EventProperties =
+            {
+                ["OrderId"] = new InArgument<int>(42),
+                ["Customer"] = new InArgument<string>("Acme"),
+                ["Lines"] = new InArgument<int[]>(_ => new[] { 1, 2, 3 }),
+            }
         };
 
         host.Run(activity);

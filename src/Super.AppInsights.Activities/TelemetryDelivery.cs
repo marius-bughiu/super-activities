@@ -15,7 +15,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private static int _stopping;
 
     private readonly object _gate = new();
-    private readonly Action<string, TraceEventType> _log = SuperExtensions.CaptureLogger();
+    private readonly Action<string, TraceEventType> _log;
     private readonly AppInsightsSettings _settings;
     private readonly IDisposable? _owned;
     private readonly IAppInsightsEventSink _client;
@@ -36,8 +36,11 @@ internal sealed class TelemetryDelivery : IDisposable
         context.Unloading += OnUnload;
     }
 
-    internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false)
+    internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false,
+        bool shared = false)
     {
+        // Standalone calls return their own diagnostics. Never cache the first job's logger.
+        _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger();
         _settings = settings;
         _client = sink;
         _owned = ownsSink ? (IDisposable)sink : null;
@@ -73,14 +76,48 @@ internal sealed class TelemetryDelivery : IDisposable
 
     internal void Flush() => Flush(disposing: false);
 
+    // The SDK can export immediately on TrackEvent. Submit each standalone batch on the worker
+    // only after the previous flush has observed its HTTP result. Otherwise one job can be sent
+    // in the previous batch and miss its rejection. No workflow contexts enter this queue.
+    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties)
+    {
+        var item = new StandaloneEvent(name, properties);
+        Batch batch;
+        lock (_gate)
+        {
+            if (_disposed) return "could not record an event during shutdown.";
+            if (_next?.Events?.Count >= MaxStandaloneBatch)
+                return "could not record an event because the standalone queue is full.";
+            batch = QueueFlush(standalone: true);
+            (batch.Events ??= new()).Add(item);
+        }
+        // A later job can join a queued batch after an earlier caller's deadline has passed.
+        // Keep timeouts per waiter, and share only the result of the actual send.
+        var seconds = _settings.FlushTimeoutSeconds;
+        if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
+            return $"flush timed out after {seconds} s. Unsent telemetry may be lost.";
+        return item.Failed ? "could not record an event. Some telemetry may be lost." : batch.Warning;
+    }
+
+    private const int MaxStandaloneBatch = 512;
+
+    private sealed class StandaloneEvent(string name, IReadOnlyDictionary<string, string> properties)
+    {
+        public readonly string Name = name;
+        public readonly IReadOnlyDictionary<string, string> Properties = properties;
+        public bool Failed;
+    }
+
     private sealed class Batch(Action<string> warn)
     {
-        private int _warned;
+        private string? _warning;
+        public List<StandaloneEvent>? Events;
+        public string? Warning => Volatile.Read(ref _warning);
         public readonly TaskCompletionSource Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void WarnOnce(string message)
         {
-            if (Interlocked.Exchange(ref _warned, 1) == 0) warn(message);
+            if (Interlocked.CompareExchange(ref _warning, message, null) == null) warn(message);
         }
     }
 
@@ -108,33 +145,40 @@ internal sealed class TelemetryDelivery : IDisposable
                 return null;
             }
             _pending = false;
-            // A timed-out send may still hold the SDK's lock. Allow one follow-up batch,
-            // without letting the previous batch's failure leak into its result.
-            if (_current != null)
-            {
-                return _next ??= new Batch(Warn);
-            }
-            _current = new Batch(Warn);
-            // Concurrent workflows can block the pool waiting for their own network
-            // continuations. Keep at most one dedicated blocking drain per sender.
-            _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            return _current;
+            return QueueFlush(standalone: false);
         }
+    }
+
+    // Called with _gate held. Coalesce into one follow-up while a previous send is in flight.
+    private Batch QueueFlush(bool standalone)
+    {
+        if (_current != null) return _next ??= new Batch(Warn);
+        _current = new Batch(Warn);
+        // Keep one blocking drain per sender. A shared worker cannot inherit one caller's
+        // ambient Activity or AsyncLocal state for all the other workflows in the batch.
+        using var flow = standalone && !ExecutionContext.IsFlowSuppressed()
+            ? ExecutionContext.SuppressFlow() : (AsyncFlowControl?)null;
+        _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        return _current;
     }
 
     private void Flush(bool disposing)
     {
         try
         {
-            if (RequestFlush(disposing) is not { } batch) return;
-            var seconds = _settings.FlushTimeoutSeconds;
-            if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
-                batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
+            if (RequestFlush(disposing) is { } batch) WaitForFlush(batch);
         }
         catch (Exception)
         {
             Warn("could not flush telemetry.");
         }
+    }
+
+    private void WaitForFlush(Batch batch)
+    {
+        var seconds = _settings.FlushTimeoutSeconds;
+        if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
+            batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
     }
 
     private void Drain()
@@ -149,6 +193,18 @@ internal sealed class TelemetryDelivery : IDisposable
                 tracking = _trackingDone?.Task;
             }
             tracking?.GetAwaiter().GetResult();
+
+            if (batch.Events != null)
+            {
+                foreach (var item in batch.Events)
+                {
+                    try { _client.TrackEvent(item.Name, item.Properties); }
+                    catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
+                    {
+                        item.Failed = true;
+                    }
+                }
+            }
 
             try
             {

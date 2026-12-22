@@ -18,8 +18,11 @@ for affected and patched versions.
   for telemetry levels, argument allow-lists, static milestones and screenshot preferences.
   Legacy attached-property APIs are obsolete. No screenshots are captured.
 - **M.Super.Extensions** exposes [per-workflow job and trace identity](docs/run-context.md).
-  Replace obsolete SuperRuntime calls with the activity and callback APIs. **Track Event**
-  now warns through the current executor when it cannot find App Insights before initialization.
+  Replace obsolete SuperRuntime calls with the activity and callback APIs.
+- **M.Super.AppInsights.Activities** supports [standalone Track Event](docs/app-insights-connection.md#track-event)
+  with typed Event Properties rows, workflow identity and a run operation ID when available.
+  Blank event names are rejected and Track Event no longer generates an automatic event for itself.
+  Earlier source builds used a single `Properties` expression. Move its entries to `EventProperties`.
 - **M.Super.AppInsights.Activities** switches to Azure Monitor OpenTelemetry. Review
   [identity and storage settings](docs/app-insights-connection.md) and
   [runtime compatibility](docs/app-insights-exporter.md) before upgrading the pair.

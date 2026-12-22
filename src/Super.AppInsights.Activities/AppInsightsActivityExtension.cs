@@ -22,6 +22,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     public AppInsightsActivityExtension()
         : this(ResolveActivationSettings())
     {
+        // Automatic-only workflows need the original diagnostic too. When Track Event is
+        // present its WF service shares this warning with calls before or after discovery.
+        if (_settings.Enabled && string.IsNullOrWhiteSpace(_settings.InstrumentationKey) &&
+            (SuperExtensions.GetActivationExtension<TrackEvent.RunWarnings>()?.FirstSkip() ?? true))
+            SuperExtensions.CaptureLogger().Invoke(Dormant, TraceEventType.Warning);
     }
 
     public AppInsightsActivityExtension(AppInsightsSettings settings, IAppInsightsEventSink? sink = null)
@@ -34,51 +39,55 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         }
 
         // A disabled exporter must not start a sender or drain previously stored data.
-        if (!settings.Enabled) return;
+        if (settings.Enabled && !string.IsNullOrWhiteSpace(settings.InstrumentationKey))
+            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger());
+    }
 
-        if (string.IsNullOrWhiteSpace(settings.InstrumentationKey))
-        {
-            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. Set Connection string in Project Settings.", TraceEventType.Warning);
-            return;
-        }
+    internal const string Disabled = "App Insights is disabled in Project Settings.";
+    internal const string Dormant = "App Insights is dormant. Check Connection string in Project Settings.";
+    internal const string EmptyNameError = "Track Event requires a nonempty Event Name. No event was sent.";
+    internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
 
-        var connection = AppInsightsConnection.Parse(settings.InstrumentationKey);
+    internal static TelemetryDelivery? CreateDelivery(AppInsightsSettings settings, Action<string, TraceEventType> log,
+        bool shared = false)
+    {
+        TelemetryDelivery delivery;
+        var connection = AppInsightsConnection.Parse(settings.InstrumentationKey!);
         if (connection.Error != null)
         {
-            InvalidConnection(connection.Error);
-            return;
+            log($"App Insights is dormant. Invalid connection string. {connection.Error}", TraceEventType.Error);
+            return null;
         }
 
         try
         {
-            _delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!), ownsSink: true);
+            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!),
+                ownsSink: true, shared: shared);
         }
         catch (AppInsightsIdentityException ex)
         {
-            SuperExtensions.CaptureLogger().Invoke($"App Insights is dormant. {ex.Message}", TraceEventType.Error);
-            return;
+            log($"App Insights is dormant. {ex.Message}", TraceEventType.Error);
+            return null;
         }
         catch (Exception ex) when (ex is FileLoadException or FileNotFoundException or TypeLoadException or MissingMethodException)
         {
-            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. The Robot could not load an Azure Monitor dependency. " +
+            log("App Insights is dormant. The Robot could not load an Azure Monitor dependency. " +
                 "Check the runtime and System.Diagnostics.DiagnosticSource versions.", TraceEventType.Error);
-            return;
+            return null;
         }
         catch (Exception)
         {
             // Azure SDK and identity exceptions can include the endpoint or input.
-            SuperExtensions.CaptureLogger().Invoke("App Insights is dormant. Azure Monitor initialization failed. Check the connection string, " +
+            log("App Insights is dormant. Azure Monitor initialization failed. Check the connection string, " +
                 "identity settings and storage permissions.", TraceEventType.Error);
-            return;
+            return null;
         }
 
         if (connection.UsesGlobalEndpoint)
-            SuperExtensions.CaptureLogger().Invoke("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
+            log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
                 "from the Application Insights resource Overview in the Azure portal into Project Settings.", TraceEventType.Warning);
+        return delivery;
     }
-
-    private static void InvalidConnection(string reason)
-        => SuperExtensions.CaptureLogger().Invoke($"App Insights is dormant. Invalid connection string. {reason}", TraceEventType.Error);
 
     private static AppInsightsSettings ResolveActivationSettings()
         => SuperExtensions.CurrentSettings is { } reader
@@ -113,7 +122,8 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             return; // dormant (no instrumentation key, or telemetry disabled)
         }
 
-        if (context.Settings.ShouldEmit(context.State))
+        // Observe root completion for flushing even if Track Event itself is the root.
+        if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State))
         {
             _delivery.Track(_settings.EventName, ActivityProperties(context));
         }
@@ -166,25 +176,20 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
         => TrackCustomEvent(eventName, properties, ValueRedaction.FromSettings(SuperExtensions.CurrentSettings));
 
     /// <summary>
-    /// Sends a custom event with an explicit name and caller-supplied properties. Backs the
-    /// <see cref="TrackEvent"/> activity. The event name falls back to <see cref="AppInsightsSettings.EventName"/>
-    /// when empty. Properties are written under <paramref name="redaction"/>'s rules. No-op when dormant (no
-    /// instrumentation key) or disabled.
+    /// Sends an explicitly named event under the supplied redaction rules. Empty names are rejected.
     /// </summary>
     public void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties, ValueRedaction redaction)
-        => TrackCustomEvent(eventName, properties, redaction, null);
-
-    internal void TrackCustomEvent(string? eventName, IDictionary<string, object>? properties,
-        ValueRedaction redaction, ActivityContext? context)
     {
-        if (_delivery is null || !_settings.Enabled)
+        if (string.IsNullOrWhiteSpace(eventName))
         {
-            return; // dormant (no instrumentation key, or telemetry disabled)
+            SuperExtensions.CaptureLogger().Invoke(EmptyNameError, TraceEventType.Error);
+            return;
         }
-
-        var name = string.IsNullOrWhiteSpace(eventName) ? _settings.EventName : eventName;
-        _delivery.Track(name, SerializeProperties(properties, redaction ?? ValueRedaction.Default, context));
+        if (InactiveReason == null)
+            _delivery!.Track(eventName, SerializeProperties(properties, redaction ?? ValueRedaction.Default));
     }
+
+    internal void TrackFromActivity(string name, Dictionary<string, string> dimensions) => _delivery!.Track(name, dimensions);
 
     /// <summary>
     /// Converts caller-supplied property values to the string form App Insights stores, under

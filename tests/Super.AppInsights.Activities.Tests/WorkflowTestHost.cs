@@ -68,17 +68,27 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         return app;
     }
 
-    internal async Task<string[]> Events(Guid workflow)
+    internal async Task<(string[] Lines, string[] EventOperations)> Events(Guid workflow, bool expectDisabledWarning = false)
     {
         Assert.False(_deadline.IsCancellationRequested, "Timed out waiting for the workflow to flush.");
         await _deadline.CancelAsync();
         var lines = await _receiver;
-        Assert.DoesNotContain(Robot.Log, message => message.EventType is TraceEventType.Error or TraceEventType.Warning);
-        return lines.Select(line => Normalize(line, workflow)).ToArray();
+        Assert.DoesNotContain(Robot.Log, message => message.EventType == TraceEventType.Error);
+        var warnings = Robot.Log.Where(message => message.EventType == TraceEventType.Warning);
+        if (expectDisabledWarning)
+        {
+            var warning = Assert.Single(warnings);
+            Assert.Contains("Track Event", warning.Message);
+            Assert.Contains("disabled", warning.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        else Assert.Empty(warnings);
+        var operations = new List<string>();
+        var events = lines.Select(line => Normalize(line, workflow, operations)).ToArray();
+        return (events, operations.ToArray());
     }
 
     // Validate volatile identifiers and times, then retain only the stable event contract.
-    private string Normalize(string line, Guid workflow)
+    private string Normalize(string line, Guid workflow, List<string> operations)
     {
         using var document = JsonDocument.Parse(line);
         var envelope = document.RootElement;
@@ -88,9 +98,21 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         Assert.Equal("EventData", data.GetProperty("baseType").GetString());
         var item = data.GetProperty("baseData");
         var name = item.GetProperty("name").GetString();
-        if (name != "Step") return $"Event | {name}";
         var p = item.GetProperty("properties");
         Assert.Equal(workflow, p.GetProperty("WorkflowInstanceId").GetGuid());
+        if (name != "Step")
+        {
+            var operation = p.GetProperty("OperationId").GetString();
+            Assert.NotNull(operation);
+            Assert.Matches("^[0-9a-f]{32}$", operation);
+            Assert.NotEqual(Guid.Empty.ToString("N"), operation);
+            operations.Add(operation);
+            var dimensions = p.EnumerateObject()
+                .Where(property => property.Name is not ("OperationId" or "WorkflowInstanceId"))
+                .OrderBy(property => property.Name, StringComparer.Ordinal)
+                .Select(property => $"{property.Name}={property.Value.GetString()}");
+            return string.Join(" | ", dimensions.Prepend($"Event | {name}"));
+        }
         Assert.False(string.IsNullOrEmpty(p.GetProperty("ActivityInstanceId").GetString()));
         return string.Join(" | ", name, p.GetProperty("ActivityId").GetString(), p.GetProperty("ActivityName").GetString(),
             p.GetProperty("ActivityType").GetString(), p.GetProperty("State").GetString());
