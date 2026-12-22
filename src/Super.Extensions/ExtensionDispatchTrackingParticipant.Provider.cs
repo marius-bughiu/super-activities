@@ -22,7 +22,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
 
     internal WorkflowInstanceProxy? Instance { get; private set; }
     internal bool IsProvider { get; }
-    internal bool Ready => !_stopped && !_suspended && (!IsProvider || _bound);
+    internal bool Ready => !_stopped && !_suspended && Configuration?.Failed != true && (!IsProvider || _bound);
 
     private WorkflowReload? _persistence;
     IEnumerable<object> IWorkflowInstanceExtension.GetAdditionalExtensions() => [_persistence ??= new WorkflowReload(this)];

@@ -99,9 +99,9 @@ public static partial class SuperExtensions
         return TryDispatcherFor(context)?.Extensions is { } extensions ? extensions : Array.Empty<IActivityExtension>();
     }
 
-    internal static ExtensionDispatchTrackingParticipant? TryDispatcherFor(ActivityContext context)
+    internal static ExtensionDispatchTrackingParticipant? TryDispatcherFor(ActivityContext context, bool requireReady = true)
     {
-        try { return DispatcherFor(context) is { Ready: true } dispatcher ? dispatcher : null; }
+        try { return DispatcherFor(context) is { } dispatcher && (!requireReady || dispatcher.Ready) ? dispatcher : null; }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // The live hook may be unavailable on this host. Never fall back to another run.

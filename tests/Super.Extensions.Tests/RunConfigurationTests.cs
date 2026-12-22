@@ -390,6 +390,115 @@ public sealed class RunConfigurationTests
     }
 
     [Fact]
+    public void FirstActivityWithRobotServicesAlsoUpdatesHostCallbacks()
+    {
+        Host.Settings = new DictionarySettingsReader(new()
+        {
+            [Key] = "robot", [SuperExtensionsSettingKeys.MaxValueLength] = 77
+        });
+        var read = new Read();
+        var root = new Sequence { Activities = { read, new WriteMessage { Message = "after" } } };
+        var observer = new Counter();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add(_runtime);
+        invoker.Invoke();
+        Assert.Equal("robot", read.Selected);
+        Assert.Same(read.Resolver, observer.Resolver);
+        Assert.Equal(77, observer.Limit);
+    }
+
+    [Fact]
+    public void HostCallbacksAndActivitiesShareOnePolicyDecisionBeforeInitialization()
+    {
+        var host = new HostSettings();
+        var read = new Read();
+        var root = new Sequence { Activities = { read } };
+        var observer = new HostObserver();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: host).Invoke();
+        Assert.Same(observer.Resolver, read.Resolver);
+        Assert.Equal(1, host.Decisions);
+    }
+
+    [Theory]
+    [InlineData(SuperExtensionsSettingKeys.FailureThreshold, "3")]
+    [InlineData(SuperExtensionsSettingKeys.ActivityRules, "[]")]
+    [InlineData(SuperExtensionsSettingKeys.MaxValueLength, "64")]
+    public void HostSuspendsBeforeFirstCallbackAndPreservesObserversForRetry(string name, string corrected)
+    {
+        var reader = new DictionarySettingsReader(new() { [name] = "asset:Missing" });
+        var observer = new Counter();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new WriteMessage { Message = "before" },
+                new SuperInitialize
+                {
+                    Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                        new Dictionary<string, string> { { "Missing", corrected } })
+                },
+                new WriteMessage { Message = "after" }
+            }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: reader).Invoke();
+        Assert.Equal(1, observer.Count);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedReadAfterBindingStopsCallbacksAndCanRebindWithoutNewRegistry(bool retry)
+    {
+        Host.Settings = new DictionarySettingsReader(new() { [Key] = "asset:Missing" });
+        var first = new ReadFailure();
+        var last = new Read();
+        var root = new Sequence
+        {
+            Activities = { new SuperInitialize(), first, new WriteMessage { Message = "during" } }
+        };
+        if (retry)
+        {
+            root.Activities.Add(new SuperInitialize
+            {
+                Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                    new Dictionary<string, string> { { SuperExtensionsSettingKeys.FailureThreshold, "asset:Unavailable" } })
+            });
+            root.Activities.Add(new SuperInitialize
+            {
+                Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                    new Dictionary<string, string> { { "Missing", "fixed" }, { SuperExtensionsSettingKeys.MaxValueLength, "51" } })
+            });
+            root.Activities.Add(last);
+            root.Activities.Add(new WriteMessage { Message = "after" });
+        }
+        var observer = new Counter();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add(_runtime);
+        invoker.Invoke();
+        Assert.True(first.Failed);
+        Assert.Equal(retry ? 1 : 0, observer.Count);
+        if (!retry) return;
+        Assert.Equal("fixed", last.Selected);
+        Assert.Same(last.Resolver, observer.Resolver);
+        Assert.Equal(51, observer.Limit);
+        Assert.Same(first.Registry, last.Registry);
+        Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
+    }
+
+    private sealed class ReadFailure : CodeActivity
+    {
+        public bool Failed { get; private set; }
+        public object? Registry { get; private set; }
+        protected override void Execute(CodeActivityContext context)
+        {
+            Registry = SuperExtensions.ForRun(context);
+            try { SuperExtensions.ConfigurationForRun(context).Resolve(Key); }
+            catch (ConfigurationFailure) { Failed = true; }
+        }
+    }
+
+    [Fact]
     public void CustomHostCanSupplyServicesBeforeInitializationWithoutAProject()
     {
         var host = new HostSettings();
@@ -402,9 +511,15 @@ public sealed class RunConfigurationTests
         Assert.Equal(1, host.Calls);
     }
 
-    private sealed class HostSettings : UiPath.Activities.Api.Base.IActivitiesSettingsReader, IConfigurationAssetProvider
+    private sealed class HostSettings : UiPath.Activities.Api.Base.IActivitiesSettingsReader, IConfigurationAssetProvider, IConfigurationPolicy
     {
         public int Calls { get; private set; }
+        public int Decisions { get; private set; }
+        public bool Allows(string key, ConfigurationValue value)
+        {
+            if (key == Key) Decisions++;
+            return true;
+        }
         public string? GetValue(string name) { Calls++; return "private-result"; }
         public bool TryGetValue<T>(string key, out T value)
         {
@@ -423,17 +538,25 @@ public sealed class RunConfigurationTests
         public string Name => "Host observer";
         public string? Selected { get; private set; }
         public bool AppliesTo(Activity activity) => activity is Sequence;
-        public void OnActivityStarted(ExtensionExecutionContext context) =>
-            Selected = SuperExtensions.CurrentConfiguration?.Resolve(Key)?.GetValue();
+        public IConfigurationResolver? Resolver { get; private set; }
+        public void OnActivityStarted(ExtensionExecutionContext context)
+        {
+            Resolver = SuperExtensions.CurrentConfiguration;
+            Selected = Resolver?.Resolve(Key)?.GetValue();
+        }
     }
 
     private sealed class Read : CodeActivity
     {
+        public object? Registry { get; private set; }
+        public IConfigurationResolver? Resolver { get; private set; }
         public string? Selected { get; private set; }
         public string? Another { get; private set; }
         protected override void Execute(CodeActivityContext context)
         {
             var settings = SuperExtensions.ConfigurationForRun(context);
+            Registry = SuperExtensions.ForRun(context);
+            Resolver = settings;
             Selected = settings.Resolve(Key)?.GetValue();
             Another = settings.Resolve("Another")?.GetValue();
         }
@@ -473,7 +596,14 @@ public sealed class RunConfigurationTests
         public string Name => "Count";
         public int Count { get; private set; }
         public bool AppliesTo(Activity activity) => activity is WriteMessage;
-        public void OnActivityClosed(ExtensionExecutionContext context) => Count++;
+        public IConfigurationResolver? Resolver { get; private set; }
+        public int Limit { get; private set; }
+        public void OnActivityClosed(ExtensionExecutionContext context)
+        {
+            Resolver = SuperExtensions.CurrentConfiguration;
+            Limit = context.Redaction.MaxLength;
+            Count++;
+        }
     }
 }
 #pragma warning restore SUPEREXP001

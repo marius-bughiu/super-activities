@@ -46,7 +46,11 @@ An explicitly empty string overrides a lower default where the source supports
 empty strings. A rejected setting or missing asset never selects a lower value.
 The resolver caches requested values. A later Super Initialize with new inputs
 can replace a standalone reader created before binding. Subsequent initializers
-after a successful binding keep the original selection. A reload obtains fresh
+after a successful binding keep the original selection while it remains valid.
+If a later lookup fails, delivery pauses. A subsequent Super Initialize can
+supply corrected inputs. It updates callback settings, capture rules and the
+failure threshold together, keeping the existing extension instances. This
+doesn't recreate clients that read configuration in their constructors. A reload obtains fresh
 settings from the new host. Workflow-supplied dictionaries are not persisted by
 Super. Use job variables or a provider for values required after reload.
 
@@ -120,6 +124,11 @@ The experimental interfaces live in Abstractions. A custom host can register one
 Before Super Initialize, custom host callbacks do not yet have a workflow activity
 context. For callbacks that run early or without an initializer, implement these
 interfaces on the project's settings reader passed to `UseSuperExtensions`.
+The host validates its failure threshold and capture rules before the first
+callback. Activities share this resolver and its policy decisions. When a
+workflow first supplies Robot services through an activity or Super Initialize,
+both callbacks and activities switch to the workflow's resolver. A manual
+`AttachToCurrentWorkflow` also validates settings before delivery.
 A policy can veto the winning setting. It cannot replace values, enable disabled
 extensions or request a lower-priority source. Use trusted providers and keep
 lookups bounded. During synchronous activation or dispatch, use the current

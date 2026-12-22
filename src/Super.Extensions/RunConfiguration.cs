@@ -34,7 +34,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly HashSet<string> _sensitive = new(StringComparer.Ordinal);
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
-    private ConfigurationFailure? _failure;
+    private volatile ConfigurationFailure? _failure;
     private int _announced;
 
     internal IActivitiesSettingsReader? Project { get; }

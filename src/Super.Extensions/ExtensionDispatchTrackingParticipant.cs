@@ -36,7 +36,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     public ExtensionDispatchTrackingParticipant(Activity root, bool captureArguments,
         ExtensionRegistry? supplied = null, IActivitiesSettingsReader? settings = null)
-        : this(root, captureArguments, new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings)), supplied: supplied)
+        : this(root, captureArguments, new ExtensionFailureTracker(settings is RunConfiguration { Disabled: true }
+            ? ExtensionFailureTracker.DefaultThreshold : SuperExtensionsSettings.ReadFailureThreshold(settings)), supplied: supplied)
     {
         HostSettings = settings is RunConfiguration configuration ? configuration.Project : settings;
         _settings = settings;
@@ -55,12 +56,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     {
         // A host may never run Super Initialize. Apply process and machine controls before
         // the first callback, independently for each invocation of a reused definition.
-        var state = new RunConfigurationState();
-        var settings = new RunConfiguration(projectSettings, state: state);
-        var selected = settings.Disabled || settings.Failed ? ExtensionRegistry.ForHost([]) :
+        var state = new RunConfigurationState { HostOnly = true };
+        var settings = state.Current = new RunConfiguration(projectSettings, state: state);
+        var selected = settings.Disabled ? ExtensionRegistry.ForHost([]) :
             settings.HasExclusions ? ExtensionRegistry.ForHost(registry.Where(e =>
                 !settings.IsDisabled(ExtensionDiscovery.ImplementationType(e)))) : registry;
-        return new(root, captureArguments, selected, settings) { HostConfiguration = state };
+        var dispatcher = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings)
+            { HostConfiguration = state };
+        // Even AppliesTo and lifecycle callbacks must wait for a valid capture policy.
+        // Keep the host instances so an initializer can correct a missing binding.
+        if (!settings.Disabled && !settings.Failed) _ = dispatcher.Policy;
+        if (settings.Failed) dispatcher.Suspend();
+        return dispatcher;
     }
 
     internal IActivitiesSettingsReader? HostSettings { get; }
@@ -68,6 +75,20 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunConfiguration? Configuration => _settings as RunConfiguration;
     internal ExtensionRegistry Extensions { get; private set; } = SuperExtensions.Defaults;
     internal bool Initialized { get; private set; }
+
+    internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
+    {
+        settings.EnsureValid();
+        _settings = settings;
+        Policy = policy;
+        Failures.Threshold = threshold;
+        _matches = null;
+        _suspended = false;
+    }
+
+    private bool Skip(IActivityExtension extension) =>
+        Failures.IsDisabled(extension) || Configuration is { } config &&
+        (config.Failed || config.HasExclusions && config.IsDisabled(ExtensionDiscovery.ImplementationType(extension)));
 
     internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
         IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default)
@@ -158,8 +179,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private void TrackSafely(object record, DateTime time)
     {
-        if (_stopped || _suspended)
+        if (_stopped || _suspended || Configuration?.Failed == true)
         {
+            if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
+                WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
+                Dispose();
             return;
         }
 
@@ -220,7 +244,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             var candidate = candidates[i];
             var ext = candidate.Extension;
-            if (Failures.IsDisabled(ext))
+            if (Skip(ext))
             {
                 continue;
             }
@@ -239,7 +263,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                         revised[i] = candidate with { Match = applies };
                         excluded |= !applies;
                     }
-                    if (!applies) continue;
+                    if (!applies || Configuration?.Failed == true) continue;
                 }
 
                 policy ??= Policy;

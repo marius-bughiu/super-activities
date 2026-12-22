@@ -19,7 +19,9 @@ public static partial class SuperExtensions
     /// A workflow instance gets one dispatcher. Once one is attached, calling this again in the same
     /// instance does nothing, and so does calling it in a workflow whose host registered the dispatcher
     /// with UseSuperExtensions: a second dispatcher would repeat every event. The dispatcher already in
-    /// place keeps its own <paramref name="captureArguments"/> setting.
+    /// place keeps its own <paramref name="captureArguments"/> setting. A new registration resolves
+    /// the failure threshold and capture rules before enabling callbacks. If configuration fails,
+    /// callbacks stay off and a later <see cref="SuperInitialize"/> can retry with workflow inputs.
     /// </remarks>
     /// <exception cref="SuperAttachException">A CoreWF member the hook needs is missing or failed.</exception>
     public static void AttachToCurrentWorkflow(ActivityContext context, bool captureArguments = false)
@@ -27,7 +29,20 @@ public static partial class SuperExtensions
         ArgumentNullException.ThrowIfNull(context);
         var configuration = Configuration(context);
         if (configuration.Disabled || configuration.Failed) return;
+        var existing = DispatcherFor(context);
+        if (existing != null && (!existing.IsProvider || existing.Ready || existing.Initialized)) return;
+
+        // Settings readers can fall back to defaults after a failed asset lookup. Check the
+        // resolver before installing a late hook or replaying an unbound provider's records.
+        var threshold = SuperExtensionsSettings.ReadFailureThreshold(configuration);
+        var policy = CapturePolicy.Create(configuration, CapturePolicy.SelfHostedProjectDirectory());
+        if (configuration.Failed)
+        {
+            existing?.Suspend();
+            return;
+        }
         var (_, record) = AttachCore(context, captureArguments, configuration);
+        record.Dispatcher.ApplyConfiguration(configuration, policy, threshold);
         record.Dispatcher.BindProvider(captureArguments);
     }
 
@@ -45,11 +60,10 @@ public static partial class SuperExtensions
         if (_attached.TryGetValue(key, out var existing)) return (AttachOutcome.AlreadyAttached, existing);
 
         var root = LiveExecutionHook.GetRootActivity(context);
-        var failures = new ExtensionFailureTracker(SuperExtensionsSettings.ReadFailureThreshold(settings));
         var selected = settings is RunConfiguration { HasExclusions: true } config
             ? ExtensionRegistry.ForHost(Defaults.Where(e => !config.IsDisabled(ExtensionDiscovery.ImplementationType(e))))
             : Defaults;
-        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures, supplied: selected);
+        var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, selected, settings);
         try
         {
             if (pending != null) participant.Subscribe(pending);

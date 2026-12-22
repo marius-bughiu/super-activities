@@ -129,7 +129,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         foreach (var (listener, kinds) in _listeners)
         {
-            if ((kinds & kind) == 0 || Failures.IsDisabled(listener)) continue;
+            if ((kinds & kind) == 0 || Skip(listener)) continue;
             try
             {
                 call(listener, data);

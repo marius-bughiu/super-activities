@@ -10,6 +10,7 @@ namespace Super.Extensions;
 internal sealed class RunConfigurationState
 {
     internal RunConfiguration? Current { get; set; }
+    internal bool HostOnly { get; set; }
     internal Dictionary<string, string?> ProviderAssets { get; } = new(StringComparer.Ordinal);
 }
 
@@ -44,15 +45,38 @@ public static partial class SuperExtensions
         ArgumentNullException.ThrowIfNull(context);
         var dispatcher = context.GetExtension<ExtensionDispatchTrackingParticipant>();
         var state = dispatcher?.HostConfiguration ?? context.GetExtension<RunConfigurationState>();
-        if (state?.Current != null) return state.Current;
-        if (dispatcher?.Configuration is { } active && dispatcher.Initialized) return active;
+        if (state?.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed))
+            return current;
+        // The compatibility hook attaches to CoreWF's tracking provider. It does
+        // not appear in the host's public extension collection.
+        if (state == null && (dispatcher ?? TryDispatcherFor(context, requireReady: false))?.Configuration is { } active)
+            return active;
         var runtime = context.GetExtension<IExecutorRuntime>();
+        var host = state?.HostOnly == true;
+        if (host && runtime == null) return state!.Current!;
         var resolver = new RunConfiguration(runtime: runtime, state: state,
             provider: context.GetExtension<IConfigurationAssetProvider>(),
             policy: context.GetExtension<IConfigurationPolicy>(),
             getProject: () => runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true
                 ? runtime.Settings : dispatcher?.HostSettings);
-        if (state != null) state.Current = resolver;
+        if (state != null)
+        {
+            state.Current = resolver;
+            state.HostOnly = false;
+        }
+        // A standalone activity can be the first place the Robot becomes visible.
+        // Switch callbacks and activities together when replacing host-only defaults.
+        if (host && dispatcher != null)
+        {
+            if (resolver.Disabled) dispatcher.Stop();
+            else
+            {
+                var threshold = SuperExtensionsSettings.ReadFailureThreshold(resolver);
+                var policy = CapturePolicy.Create(resolver, CapturePolicy.SelfHostedProjectDirectory(), runtime);
+                if (resolver.Failed) dispatcher.Suspend();
+                else dispatcher.ApplyConfiguration(resolver, policy, threshold);
+            }
+        }
         return resolver;
     }
 #pragma warning restore SUPEREXP001

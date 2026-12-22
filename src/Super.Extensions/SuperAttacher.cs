@@ -77,9 +77,11 @@ internal static class SuperAttacher
             var registered = resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>();
             var state = registered?.HostConfiguration ?? Service<RunConfigurationState>();
             var resolver = state?.Current;
+            // A host can receive callbacks before any workflow services are available.
+            // At explicit initialization bind those services and the Robot's project.
             if (resolver == null || resolver.Failed ||
                 (!resolver.Disabled && !resolver.Bound &&
-                    (inputs != null || credentials != null)))
+                    (inputs != null || credentials != null || state?.HostOnly == true)))
             {
 #pragma warning disable SUPEREXP001
                 resolver = new RunConfiguration(null, runtime, inputs, credentials,
@@ -88,7 +90,11 @@ internal static class SuperAttacher
                         ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
                         : runtime.Settings);
 #pragma warning restore SUPEREXP001
-                if (state != null) state.Current = resolver;
+                if (state != null)
+                {
+                    state.Current = resolver;
+                    state.HostOnly = false;
+                }
             }
             if (resolver.Disabled)
             {
@@ -106,11 +112,15 @@ internal static class SuperAttacher
             var previous = resumed ?? SuperExtensions.DispatcherFor(context!);
             var job = JobInformation.Empty;
             string? directory = null;
+            bool applySettings = previous?.Initialized != true || !ReferenceEquals(previous.Configuration, resolver);
+            if (applySettings)
+            {
+                job = JobInformation.Read(runtime);
+                directory = runtime == null ? null : ProjectDirectory(job);
+            }
             if (previous?.Initialized != true)
             {
                 step = "discover extensions";
-                job = JobInformation.Read(runtime);
-                directory = runtime == null ? null : ProjectDirectory(job);
                 pending = ExtensionDiscovery.Discover(
                     runtime == null ? Array.Empty<Assembly>() : ExtensionDiscovery.Dependencies(directory),
                     SuperExtensionsSettings.ReadAllowedExtensionTypes(settings),
@@ -121,7 +131,8 @@ internal static class SuperAttacher
                 resolver.EnsureValid();
             }
 
-            var policy = pending == null ? null : CapturePolicy.Create(settings, runtime == null
+            step = "resolve configuration";
+            var policy = !applySettings ? null : CapturePolicy.Create(settings, runtime == null
                 ? CapturePolicy.SelfHostedProjectDirectory() : directory ?? Environment.CurrentDirectory, runtime);
             var threshold = SuperExtensionsSettings.ReadFailureThreshold(settings);
             resolver.EnsureValid();
@@ -155,15 +166,12 @@ internal static class SuperAttacher
                     TraceEventType.Verbose);
             }
 
-            // The first Super Initialize in an instance applies the run's failure threshold to its dispatcher,
-            // however it was attached: the host built its own (UseSuperExtensions) before the run's settings were
-            // known, and AttachToCurrentWorkflow had only defaults. Self-hosted dispatchers
-            // already have their own settings.
-            if (policy != null && record.FirstRunSettings())
+            // Replacing a failed resolver also replaces the dispatcher's capture
+            // policy. Keep the sealed registry and any open circuit breakers.
+            if (policy != null)
             {
-                record.Dispatcher.Failures.Threshold = threshold;
-                record.Dispatcher.Policy = policy;
-                if (runtime != null)
+                record.Dispatcher.ApplyConfiguration(resolver, policy, threshold);
+                if (record.FirstRunSettings() && runtime != null)
                 {
                     var binding = resumed == null ? "initial" : "reload";
                     RuntimeScope.LogTo(runtime, $"Super attached on {RuntimeFingerprint()}. path={path} binding={binding}");
