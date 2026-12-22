@@ -123,6 +123,28 @@ jobs:
         shell: bash
         run: dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll verify-activities artifacts/M.Super.Activities.*.nupkg
 
+      - name: Check dispatch allocations on framework and benchmark PRs
+        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.tfm == 'net10.0'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE_SHA" HEAD -- src/Super.Extensions/ bench/ Directory.Build.props \
+            Directory.Build.targets Directory.Packages.props nuget.config .github/workflows/ci.yml; then
+            exit 0
+          fi
+          python3 -B -m unittest discover bench
+          python3 -B bench/run.py --dispatch-only --output artifacts/dispatch
+
+      - name: Retain dispatch measurements
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.tfm == 'net10.0' && hashFiles('artifacts/dispatch/**') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dispatch-results
+          path: artifacts/dispatch
+          retention-days: 90
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

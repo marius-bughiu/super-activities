@@ -21,6 +21,10 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # Review upgrades that may need a newer compiler separately from product dependencies.
+      benchmark:
+        applies-to: version-updates
+        patterns: [ BenchmarkDotNet, Microsoft.CodeAnalysis.CSharp ]
       nuget:
         applies-to: version-updates
         patterns: [ "*" ]

@@ -13,6 +13,8 @@ For changes to [private workflow hooks](src/Super.Extensions/LiveExecutionHook.c
 results from [live Robot evidence](docs/robot-compatibility.md).
 Review the [workflow fixtures and expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
 when changing discovery, tracking or export.
+Check the [dispatch allocation budget](bench/README.md) with
+`python3 -B bench/run.py --dispatch-only` for framework changes.
 
 ## Add an activity
 
