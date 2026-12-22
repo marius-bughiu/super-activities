@@ -258,6 +258,9 @@ security updates. Keep the dependency graph, automatic dependency submission, al
 security updates enabled in repository settings. Handle alerts for the ignored UiPath
 Workflow, Activities API, ViewModels and test metadata packages manually. These must match
 Studio. Follow the [compatibility checks](docs/robot-compatibility.md) when changing them.
+Keep the anonymous Official feed in both `nuget.config` and the NuGet job's `registries`.
+[Dependabot's proxy](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/resolve-a-blocked-host)
+requires the explicit registry to restore the solution, including ignored dependencies.
 Check every bot PR for changes to central versions and all affected locks. If necessary,
 run `dotnet restore --force-evaluate --configfile nuget.config`, inspect the diff and
 commit the refreshed locks before merging.

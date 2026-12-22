@@ -1,4 +1,9 @@
 version: 2
+registries:
+  # Dependabot needs an explicit registry even for anonymous access through its proxy.
+  uipath-official:
+    type: nuget-feed
+    url: https://pkgs.uipath.com/official/index.json
 updates:
   # Keeps the commit-SHA pins in .github/workflows current (Dependabot updates the version comments too).
   - package-ecosystem: github-actions
@@ -12,6 +17,7 @@ updates:
       prefix: ci
   - package-ecosystem: nuget
     directory: /
+    registries: [ uipath-official ]
     schedule:
       interval: weekly
     groups:
