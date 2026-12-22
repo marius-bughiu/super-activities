@@ -15,6 +15,8 @@ jq -e '
     .groups.benchmark == {
       "applies-to": "version-updates", "patterns": ["BenchmarkDotNet", "Microsoft.CodeAnalysis.CSharp"]
     } and
+    .groups.nuget."exclude-patterns" == .groups.benchmark.patterns and
+    (.groups."nuget-security" | has("exclude-patterns") | not) and
     ([.groups[] | select(.patterns == ["*"]) | ."applies-to"] | sort)
       == ["security-updates", "version-updates"] and
     ([.ignore[] | select(keys == ["dependency-name"]) | ."dependency-name"] | sort)

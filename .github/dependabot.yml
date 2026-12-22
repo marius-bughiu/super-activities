@@ -28,6 +28,7 @@ updates:
       nuget:
         applies-to: version-updates
         patterns: [ "*" ]
+        exclude-patterns: [ BenchmarkDotNet, Microsoft.CodeAnalysis.CSharp ]
       nuget-security:
         applies-to: security-updates
         patterns: [ "*" ]
