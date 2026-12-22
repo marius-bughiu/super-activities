@@ -110,12 +110,18 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
     // A dormant client must not enable workflow-wide capture for other extensions.
     public bool CapturesArguments => _delivery != null && _settings.Enabled && _settings.CaptureArguments;
 
-    public void OnBeforeExecute(ExtensionExecutionContext context)
+    [Obsolete("Use OnActivityStarted.")]
+    public void OnBeforeExecute(ExtensionExecutionContext context) => OnActivityStarted(context);
+
+    [Obsolete("Use OnActivityClosed.")]
+    public void OnAfterExecute(ExtensionExecutionContext context) => OnActivityClosed(context);
+
+    public void OnActivityStarted(ExtensionExecutionContext context)
     {
         // One event per activity run, emitted on completion so the final state is included.
     }
 
-    public void OnAfterExecute(ExtensionExecutionContext context)
+    public void OnActivityClosed(ExtensionExecutionContext context)
     {
         if (_delivery is null || !_settings.Enabled)
         {

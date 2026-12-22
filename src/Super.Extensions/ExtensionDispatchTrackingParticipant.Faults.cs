@@ -55,31 +55,37 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var fault = _faults?.Remove(record.FaultSource.InstanceId, out var pending) == true
             ? pending
             : SnapshotFault(record, time, record.FaultSource, null, record.UnhandledException);
-        ReportFault(fault, handled: false);
+        ReportFault(fault, handled: false, record.RecordNumber, time);
     }
 
-    private void HandlerFinished(string handler)
+    private void HandlerFinished(string handler, long number, DateTime time)
     {
         if (_faults is not { Count: > 0 }) return;
         foreach (var (source, fault) in _faults)
         {
             if (fault.Handler != handler) continue;
             _faults.Remove(source);
-            ReportFault(fault, handled: true);
+            ReportFault(fault, handled: true, number, time);
         }
     }
 
-    private void FinishFaults()
+    private void FinishFaults(long number, DateTime time)
     {
         if (_faults == null) return;
-        foreach (var fault in _faults.Values) ReportFault(fault, handled: fault.Handler != null);
+        foreach (var fault in _faults.Values) ReportFault(fault, fault.Handler != null, number, time);
         _faults = null;
     }
 
-    private void ReportFault(PendingFault fault, bool handled)
+    private void ReportFault(PendingFault fault, bool handled, long number, DateTime time)
     {
-        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, fault.Source,
-            handled, fault.Kind, fault.Exception);
+        // A handler can run arbitrarily many activities before closing or rethrowing.
+        // Use the deciding record for ordering so those callbacks never need to wait.
+        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, fault.Source,
+            handled, fault.Kind, fault.Exception)
+        {
+            FirstPropagationRecordNumber = fault.Number,
+            DecisionTime = time
+        };
         Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
             e, static (extension, item) => extension.OnActivityFaulted(item));
     }

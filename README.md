@@ -108,8 +108,8 @@ The [full matrix](https://github.com/marius-bughiu/super-activities/blob/main/do
 separates compiler checks from actual Robot runs. The in-process tests use CoreWF on .NET 8 and 10.
 
 - **Observation only.** Super receives tracking records the runtime delivers for activities it
-  can match in the current workflow. Despite its name, `OnBeforeExecute` runs when the runtime
-  flushes the Executing record. The activity body may already have run. The hook cannot veto it.
+  can match in the current workflow. `OnActivityStarted` observes an Executing record when the
+  runtime delivers it. The body may already have run. The callback cannot veto execution.
   See [CallbackTimingTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/CallbackTimingTests.cs).
 - **Workflow boundaries.** The [in-process XAML tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
   cover nested definitions and a bookmark. On CoreWF, unloading releases the old exporter.
@@ -233,6 +233,13 @@ to observe run outcomes, handled and unhandled faults, parent activities, bookma
 cancellation requests. For automatic discovery, select the categories the extension needs under
 **Additional events** on Super Initialize. The default is empty. A self-hosted registration
 takes its subscriptions directly from the supplied extensions.
+
+Use `OnActivityStarted` and `OnActivityClosed` in new extensions. The old names
+`OnBeforeExecute` and `OnAfterExecute` are obsolete and still work. The runtime stamps
+`context.EventTime` in UTC and assigns `context.RecordNumber` before delivery.
+`context.Duration` measures the interval from Executing to Closed, Faulted or Canceled
+when both records were observed for that activity instance. Check for null before using it.
+See [timing and order](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md#timing-and-order).
 
 `context.ActivityState` is the typed activity state. Existing `context.State` strings still work.
 Argument capture uses the same activity visibility as ordinary tracking. Enabling capture can

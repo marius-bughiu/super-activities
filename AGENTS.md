@@ -30,7 +30,7 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
   the host. Self-hosted callers
   can [pass instances directly](src/Super.Extensions/SuperExtensions.Runtime.cs).
 - Follow the [Application Insights sink](src/Super.AppInsights.Activities/AppInsightsActivityExtension.cs).
-  Keep state per run. [OnBeforeExecute can follow the activity body](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
+  Keep state per run. [OnActivityStarted can follow the activity body](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
   The [dispatcher](src/Super.Extensions/ExtensionDispatchTrackingParticipant.cs) isolates exceptions
   from `AppliesTo` and both callbacks. Keep callbacks bounded.
 - One capture opt-in can expose [filtered live values](src/Super.Extensions/IActivityExtension.cs)

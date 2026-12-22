@@ -1,11 +1,11 @@
 # Workflow and job identity
 
-Read `context.Run` in an extension's before or after callback. Inside an activity, call
+Read `context.Run` in an extension's start or completion callback. Inside an activity, call
 `SuperExtensions.ContextForRun(context)`. It returns null until the dispatcher is ready.
 Capture the immutable snapshot if you need to use it later. Never cache an ActivityContext.
 
 ```csharp
-public void OnAfterExecute(ExtensionExecutionContext context)
+public void OnActivityClosed(ExtensionExecutionContext context)
 {
     RunContext run = context.Run;
     if (!context.Settings.ShouldEmit(context.State)) return;

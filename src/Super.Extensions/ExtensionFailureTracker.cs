@@ -245,7 +245,7 @@ internal sealed class ExtensionFailureTracker
         /// <summary>Whether the notice that further failures are only counted was given.</summary>
         public bool Quiet { get; set; }
 
-        /// <summary>Current failure streak per kind of call (AppliesTo, OnBeforeExecute, OnAfterExecute).</summary>
+        /// <summary>Current failure streak per kind of call (AppliesTo, OnActivityStarted, OnActivityClosed).</summary>
         public Dictionary<string, int> Streaks { get; } = new(StringComparer.Ordinal);
     }
 }

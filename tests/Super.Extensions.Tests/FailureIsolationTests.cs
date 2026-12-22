@@ -70,8 +70,8 @@ public sealed class FailureIsolationTests : IDisposable
 
     [Theory]
     [InlineData(FailAt.AppliesTo)]
-    [InlineData(FailAt.OnBeforeExecute)]
-    [InlineData(FailAt.OnAfterExecute)]
+    [InlineData(FailAt.OnActivityStarted)]
+    [InlineData(FailAt.OnActivityClosed)]
     public void FailingExtension_DoesNotAbortWorkflow_AndOtherExtensionsGetEveryEvent(FailAt failAt)
     {
         SuperExtensions.Register(new ThrowingExtension("Bad", failAt));
@@ -136,7 +136,7 @@ public sealed class FailureIsolationTests : IDisposable
     public void CallbackFailingEveryTime_IsDisabledAfterThreshold_EvenWhenOtherCallsSucceed()
     {
         const int threshold = 3;
-        var bad = new ThrowingExtension("Bad", FailAt.OnAfterExecute);
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityClosed);
         SuperExtensions.Register(bad);
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 10);
@@ -144,7 +144,7 @@ public sealed class FailureIsolationTests : IDisposable
 
         Run(root, participant);
 
-        // OnBeforeExecute keeps succeeding, but OnAfterExecute has its own streak.
+        // OnActivityStarted keeps succeeding, but OnActivityClosed has its own streak.
         Assert.Equal(threshold, bad.Calls);
         Assert.Equal(threshold + 1, _warnings.Count);
         Assert.Single(_warnings, w => w.Contains("disabled for the rest of this run"));
@@ -197,7 +197,7 @@ public sealed class FailureIsolationTests : IDisposable
     public void IntermittentFailures_KeepTheExtension_AndAreRateLimited()
     {
         const int threshold = 3;
-        var bad = new ThrowingExtension("Flaky", FailAt.OnAfterExecute, shouldFail: call => call % 2 == 1);
+        var bad = new ThrowingExtension("Flaky", FailAt.OnActivityClosed, shouldFail: call => call % 2 == 1);
         SuperExtensions.Register(bad);
         var root = Workflow(messages: 10);
         var participant = Participant(root, threshold);
@@ -215,7 +215,7 @@ public sealed class FailureIsolationTests : IDisposable
     [Fact]
     public void ExceptionWhoseMessageThrows_IsContained()
     {
-        SuperExtensions.Register(new ThrowingExtension("Hostile", FailAt.OnBeforeExecute, createException: _ => new HostileException()));
+        SuperExtensions.Register(new ThrowingExtension("Hostile", FailAt.OnActivityStarted, createException: _ => new HostileException()));
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 2);
 
@@ -229,7 +229,7 @@ public sealed class FailureIsolationTests : IDisposable
     [Fact]
     public void ThrowingLogSink_DoesNotAbortWorkflow()
     {
-        SuperExtensions.Register(new ThrowingExtension("Bad", FailAt.OnBeforeExecute));
+        SuperExtensions.Register(new ThrowingExtension("Bad", FailAt.OnActivityStarted));
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 2);
 
@@ -243,8 +243,8 @@ public sealed class FailureIsolationTests : IDisposable
     [Fact]
     public void UseSuperExtensions_GivesEachInvocationFreshBreakerState()
     {
-        // OnBeforeExecute is only ever called by the dispatcher, so Calls counts dispatcher calls alone.
-        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        // OnActivityStarted is only ever called by the dispatcher, so Calls counts dispatcher calls alone.
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityStarted);
         SuperExtensions.Register(bad);
         var root = Workflow(messages: 12);
         var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
@@ -286,7 +286,7 @@ public sealed class FailureIsolationTests : IDisposable
     public void OutOfMemoryInExtension_DisablesItAtOnce_AndWorkflowCompletes()
     {
         // Letting it escape Track would hang the run: CoreWF never completes the tracking flush.
-        var bad = new ThrowingExtension("Hungry", FailAt.OnBeforeExecute, createException: _ => new OutOfMemoryException("simulated"));
+        var bad = new ThrowingExtension("Hungry", FailAt.OnActivityStarted, createException: _ => new OutOfMemoryException("simulated"));
         SuperExtensions.Register(bad);
         SuperExtensions.Register(_recording);
         var root = Workflow(messages: 3);
@@ -359,7 +359,7 @@ public sealed class FailureIsolationTests : IDisposable
         {
             [SuperExtensionsSettingKeys.FailureThreshold] = 3,
         });
-        var bad = new ThrowingExtension("Bad", FailAt.OnBeforeExecute);
+        var bad = new ThrowingExtension("Bad", FailAt.OnActivityStarted);
         var root = Workflow(messages: 10);
 
         new WorkflowInvoker(root).UseSuperExtensions(root, [bad], projectSettings: settings).Invoke(TimeSpan.FromSeconds(30));
@@ -373,7 +373,7 @@ public sealed class FailureIsolationTests : IDisposable
         // Super Initialize may lower the threshold once the run's settings are known, after failures were logged.
         var tracker = new ExtensionFailureTracker(10, (message, _) => _warnings.Add(message));
         var flaky = new ThrowingExtension("Flaky", FailAt.None);
-        const string call = nameof(IActivityExtension.OnBeforeExecute);
+        const string call = nameof(IActivityExtension.OnActivityStarted);
         for (int n = 0; n < 3; n++)
         {
             tracker.RecordFailure(flaky, call, $"Message {n}", new InvalidOperationException("boom"));
@@ -402,7 +402,7 @@ public sealed class FailureIsolationTests : IDisposable
         var tracker = new ExtensionFailureTracker(3, (message, _) => _warnings.Add(message));
         var nameless = new ThrowingExtension("Nameless", FailAt.None) { ThrowOnName = true };
 
-        tracker.RecordFailure(nameless, nameof(IActivityExtension.OnBeforeExecute), "Message 1", new InvalidOperationException("boom"));
+        tracker.RecordFailure(nameless, nameof(IActivityExtension.OnActivityStarted), "Message 1", new InvalidOperationException("boom"));
 
         Assert.Contains(typeof(ThrowingExtension).FullName!, Assert.Single(_warnings));
         Assert.Equal(typeof(ThrowingExtension).FullName, Assert.Single(tracker.Snapshot()).Name);

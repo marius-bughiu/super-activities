@@ -89,6 +89,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     /// <summary>Failure counts and circuit-breaker state for this run.</summary>
     internal ExtensionFailureTracker Failures { get; }
+    internal ActivityTimings Timings { get; } = new();
 
     /// <summary>Whether this dispatcher may read argument values from the records.</summary>
     internal bool CapturesArguments => _captureArguments;
@@ -156,14 +157,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
     }
 
-    private void Dispatch(ActivityStateRecord asr)
+    private void Dispatch(ActivityStateRecord asr, DateTime time)
     {
         var key = asr.Activity.InstanceId;
         var position = _positions?.GetValueOrDefault(key) ?? default;
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
         {
             _positions?.Remove(key);
-            if (asr.State == ActivityStates.Closed) HandlerFinished(key);
+            if (asr.State == ActivityStates.Closed) HandlerFinished(key, asr.RecordNumber, time);
         }
         var map = EnsureMap();
         if (!map.TryGetValue(asr.Activity.Id, out var activity))
@@ -171,7 +172,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             return;
         }
 
-        bool isBefore = string.Equals(asr.State, ActivityStates.Executing, StringComparison.Ordinal);
+        bool started = asr.State == ActivityStates.Executing;
+        var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
@@ -198,16 +200,17 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
-                    parentInstanceId: position.Parent, depth: position.Depth);
-                if (isBefore)
+                    parentInstanceId: position.Parent, depth: position.Depth,
+                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration);
+                if (started)
                 {
-                    callback = nameof(IActivityExtension.OnBeforeExecute);
-                    ext.OnBeforeExecute(ctx);
+                    callback = nameof(IActivityExtension.OnActivityStarted);
+                    ext.OnActivityStarted(ctx);
                 }
                 else
                 {
-                    callback = nameof(IActivityExtension.OnAfterExecute);
-                    ext.OnAfterExecute(ctx);
+                    callback = nameof(IActivityExtension.OnActivityClosed);
+                    ext.OnActivityClosed(ctx);
                 }
 
                 Failures.RecordSuccess(ext, callback);
@@ -218,11 +221,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
         }
 
-        // The workflow outcome and even the root's fault can arrive after root activity completion.
-        if (!Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults) && ReferenceEquals(activity, _root) &&
+        // A host can track a subtree with several live instances. Observe removes just the
+        // matching start. Only the workflow root or dispatcher disposal ends the whole run.
+        // A workflow outcome and even the root's fault can follow its terminal activity record.
+        if (ReferenceEquals(activity, Instance?.WorkflowDefinition ?? _root) &&
             asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
-            Extensions.ReleaseOwned();
+            Timings.Clear();
+            if (!Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) Extensions.ReleaseOwned();
         }
     }
 

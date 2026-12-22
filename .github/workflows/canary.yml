@@ -10,6 +10,9 @@ on:
       - tools/canary/**
       - src/Super.Extensions/ExtensionDispatchTrackingParticipant*.cs
       - src/Super.Extensions/IWorkflowEventExtension.cs
+      - src/Super.Extensions/IActivityExtension.cs
+      - src/Super.Extensions/ActivityTimings.cs
+      - src/Super.Extensions/ExtensionExecutionContext.cs
       - src/Super.Extensions/LiveExecutionHook.cs
       - src/Super.Extensions/SuperInitialize.cs
       - src/Super.Extensions/SuperAttacher.cs
@@ -21,6 +24,8 @@ on:
       - tests/Super.Extensions.Tests/WorkflowProfileTests.cs
       - tests/Super.Extensions.Tests/WorkflowLifecycleTests.cs
       - tests/Super.Extensions.Tests/WorkflowFaultTests.cs
+      - tests/Super.Extensions.Tests/ActivityTimingTests.cs
+      - tests/Super.Extensions.Tests/StartTimeCapacityTests.cs
 
 # Both probes consume upstream code on disposable runners. Neither can publish,
 # write to this repository or populate the CI package cache.
@@ -77,7 +82,7 @@ jobs:
       - name: Verify registration, event delivery, reload and private contracts
         run: |
           dotnet test "$PROJECT" -f net10.0 -c Release --no-build \
-            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests' \
+            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests|FullyQualifiedName~ActivityTimingTests|FullyQualifiedName~StartTimeCapacityTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
   report:

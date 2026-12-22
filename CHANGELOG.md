@@ -24,6 +24,10 @@ for affected and patched versions.
   and typed activity states. For project discovery select the required **Additional events**
   on Super Initialize. Capture now includes the same activities as ordinary tracking. Review
   activity rules for newly visible implementation activities.
+- **M.Super.Extensions** reports [activity timing and delivery order](docs/workflow-events.md#timing-and-order).
+  Use `OnActivityStarted` and `OnActivityClosed`. The original names still work and are obsolete.
+  For delayed fault decisions in earlier source builds, read the first record number from
+  `FirstPropagationRecordNumber`. The callback's `RecordNumber` now identifies the decision.
 - **M.Super.Extensions** exposes [per-workflow job and trace identity](docs/run-context.md).
   Replace obsolete SuperRuntime calls with the activity and callback APIs.
 - **M.Super.AppInsights.Activities** supports [standalone Track Event](docs/app-insights-connection.md#track-event)

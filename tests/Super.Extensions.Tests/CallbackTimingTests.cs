@@ -16,7 +16,7 @@ public sealed class CallbackTimingTests
 
         new WorkflowInvoker(root).UseSuperExtensions(root, [new Observer(events)], captureArguments).Invoke();
 
-        Assert.Equal(new[] { "Body", "Before:Executing", "After:Closed" }, events);
+        Assert.Equal(new[] { "Body", "Started:Executing", "Closed:Closed" }, events);
     }
 
     private sealed class Probe(List<string> events) : CodeActivity
@@ -32,12 +32,12 @@ public sealed class CallbackTimingTests
         public bool AppliesTo(Activity activity) => activity is Probe;
         public IReadOnlyList<ExtensionPropertyDefinition> Properties => [];
 
-        public void OnBeforeExecute(ExtensionExecutionContext context)
+        public void OnActivityStarted(ExtensionExecutionContext context)
         {
-            events.Add("Before:" + context.State);
+            events.Add("Started:" + context.State);
             throw new InvalidOperationException("The observer failed.");
         }
 
-        public void OnAfterExecute(ExtensionExecutionContext context) => events.Add("After:" + context.State);
+        public void OnActivityClosed(ExtensionExecutionContext context) => events.Add("Closed:" + context.State);
     }
 }

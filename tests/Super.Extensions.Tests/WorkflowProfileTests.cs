@@ -44,6 +44,10 @@ public sealed class WorkflowProfileTests
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Faults), queries.OfType<FaultPropagationQuery>().Any());
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Bookmarks), queries.OfType<BookmarkResumptionQuery>().Any());
             var states = Assert.Single(queries.OfType<WorkflowInstanceQuery>()).States;
+            Assert.Contains(WorkflowInstanceStates.Completed, states);
+            Assert.Contains(WorkflowInstanceStates.Terminated, states);
+            Assert.Contains(WorkflowInstanceStates.Canceled, states);
+            Assert.Contains(WorkflowInstanceStates.Aborted, states);
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Lifecycle), states.Contains(WorkflowInstanceStates.Started));
             Assert.Equal((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0,
                 states.Contains(WorkflowInstanceStates.UnhandledException));
@@ -51,6 +55,32 @@ public sealed class WorkflowProfileTests
             Assert.DoesNotContain(WorkflowInstanceStates.Idle, states);
             Assert.Empty(queries.OfType<CustomTrackingQuery>());
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkflowEndCleansUpASubtreeWithoutLifecycleSubscriptions(bool fault)
+    {
+        var tracked = new Sequence();
+        var root = new Sequence { Activities = { tracked } };
+        if (fault) root.Activities.Add(new Fail());
+        var observer = new Observer { Events = WorkflowEvents.None };
+        var registry = new ExtensionRegistry.Builder([]);
+        registry.AddOwned(observer);
+        var dispatcher = new ExtensionDispatchTrackingParticipant(tracked, false, registry.Seal());
+        // Simulate a missing close record. Only the workflow outcome can reclaim this entry.
+        dispatcher.Timings.Observe("orphan", ActivityStates.Executing, DateTime.UtcNow);
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(dispatcher);
+        if (fault) Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Timeout));
+        else invoker.Invoke(Timeout);
+
+        Assert.Equal(2, observer.Calls.Count);
+        Assert.Empty(observer.Starts);
+        Assert.Empty(observer.Ends);
+        Assert.Equal(0, dispatcher.Timings.Count);
+        Assert.True(observer.Disposed);
     }
 
     [Fact]
@@ -154,7 +184,7 @@ public sealed class WorkflowProfileTests
                 }
             };
             var invoker = new WorkflowInvoker(root);
-            var raw = new Propagations();
+            var raw = new FaultRecords();
             invoker.Extensions.Add(raw);
             invoker.Extensions.Add(host);
             invoker.Invoke(Timeout);
@@ -177,9 +207,12 @@ public sealed class WorkflowProfileTests
             Assert.Equal(root.Id, observer.Scheduled[0].Activity.Id);
             var fault = Assert.Single(observer.Faults);
             // The inner catch declines the fault before Super Initialize. The outer one handles it.
-            Assert.Equal(2, raw.Records.Count);
-            Assert.Equal(raw.Records[0].RecordNumber, fault.RecordNumber);
-            Assert.Equal(raw.Records[0].EventTime, fault.EventTime);
+            Assert.Equal(2, raw.Propagations.Count);
+            Assert.Equal(raw.Propagations[0].RecordNumber, fault.FirstPropagationRecordNumber);
+            Assert.Equal(raw.Propagations[0].EventTime, fault.EventTime);
+            var decision = Assert.Single(raw.Closures, r => r.Activity.Id == root.Activities[0].Id);
+            Assert.Equal(decision.RecordNumber, fault.RecordNumber);
+            Assert.Equal(decision.EventTime, fault.DecisionTime);
             Assert.Same(start.Run, fault.Run);
             Assert.Null(fault.Exception.Message);
             Assert.True(fault.Handled);
@@ -188,15 +221,20 @@ public sealed class WorkflowProfileTests
         finally { project.Delete(recursive: true); }
     }
 
-    private sealed class Propagations : TrackingParticipant
+    private sealed class FaultRecords : TrackingParticipant
     {
-        internal List<FaultPropagationRecord> Records { get; } = [];
-        public Propagations() => TrackingProfile = new TrackingProfile
+        internal List<FaultPropagationRecord> Propagations { get; } = [];
+        internal List<ActivityStateRecord> Closures { get; } = [];
+        public FaultRecords() => TrackingProfile = new TrackingProfile
         {
             ImplementationVisibility = ImplementationVisibility.All,
-            Queries = { new FaultPropagationQuery() }
+            Queries = { new FaultPropagationQuery(), new ActivityStateQuery { States = { ActivityStates.Closed } } }
         };
-        protected override void Track(TrackingRecord record, TimeSpan timeout) => Records.Add((FaultPropagationRecord)record);
+        protected override void Track(TrackingRecord record, TimeSpan timeout)
+        {
+            if (record is FaultPropagationRecord fault) Propagations.Add(fault);
+            if (record is ActivityStateRecord state) Closures.Add(state);
+        }
     }
 
     private sealed class Composite : Activity

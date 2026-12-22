@@ -180,6 +180,10 @@ public sealed class WorkflowLifecycleTests
         var next = Assert.Single(after.Scheduled, e => e.Activity.Id == root.Activities[2].Id);
         Assert.Equal(wait.ParentInstanceId, next.ParentInstanceId);
         Assert.Null(next.Depth); // The new host never received the parent's schedule.
+        Assert.Null(Assert.Single(after.Calls, c => c.IsRoot && c.ActivityState == ActivityState.Closed).Duration);
+        Assert.Null(Assert.Single(after.Calls, c => c.Activity.InstanceId == wait.Activity.InstanceId).Duration);
+        Assert.NotNull(Assert.Single(after.Calls, c => c.Activity.InstanceId == next.Activity.InstanceId &&
+            c.ActivityState == ActivityState.Closed).Duration);
         Assert.True(unload.RecordNumber < resume.RecordNumber);
         Assert.True(resume.RecordNumber < bookmark.RecordNumber);
         Assert.True(bookmark.RecordNumber < next.RecordNumber);

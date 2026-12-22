@@ -62,6 +62,32 @@ namespace Super.Extensions.Tests
         }
 
         [Fact]
+        public void ExceptionInCatchDeliversBothFaultsInDecisionOrder()
+        {
+            var original = new Fail(new InvalidOperationException("Original"));
+            var replacement = new Fail(new ArgumentException("Replacement"));
+            var observer = new Observer();
+
+            Assert.Throws<ArgumentException>(() =>
+                Observe(Handle<InvalidOperationException>(original, replacement), observer).Invoke(Timeout));
+
+            // The replacement is unhandled. The original handler never closes, so its decision
+            // is only available at workflow completion, after the newer fault was reported.
+            observer.AssertOutcome(RunOutcome.Faulted);
+            Assert.Equal(2, observer.Faults.Count);
+            var first = observer.Faults[0];
+            var second = observer.Faults[1];
+            Assert.Equal(replacement.Id, first.FaultSource.Id);
+            Assert.False(first.Handled);
+            Assert.Equal(original.Id, second.FaultSource.Id);
+            Assert.True(second.Handled);
+            Assert.True(first.FirstPropagationRecordNumber > second.FirstPropagationRecordNumber);
+            Assert.True(first.RecordNumber < second.RecordNumber);
+            Assert.Equal(observer.Completion.RecordNumber, second.RecordNumber);
+            Assert.Equal(observer.Completion.EventTime, second.DecisionTime);
+        }
+
+        [Fact]
         public void ExplicitTerminationHasNoUnhandledFault()
         {
             var root = new Sequence { Activities = { new TerminateWorkflow { Reason = "Stop" } } };
@@ -160,28 +186,41 @@ namespace Super.Extensions.Tests
         private sealed class Observer : IWorkflowEventExtension
         {
             private readonly List<WorkflowEvent> _events = [];
+            private readonly List<long> _delivery = [];
             public IReadOnlyList<ActivityFaultEvent> Faults => _events.OfType<ActivityFaultEvent>().ToArray();
+            public RunCompletedEvent Completion => Assert.IsType<RunCompletedEvent>(_events[^1]);
             public string Name => nameof(Observer);
-            public WorkflowEvents Subscriptions => WorkflowEvents.Lifecycle | WorkflowEvents.Faults;
+            public WorkflowEvents Subscriptions => WorkflowEvents.Lifecycle | WorkflowEvents.Faults | WorkflowEvents.Hierarchy;
             public bool AppliesTo(Activity activity) => true;
-            public void OnBeforeExecute(ExtensionExecutionContext context) { }
-            public void OnAfterExecute(ExtensionExecutionContext context) { }
-            public void OnRunStarted(WorkflowEvent e) => _events.Add(e);
-            public void OnActivityFaulted(ActivityFaultEvent e) => _events.Add(e);
-            public void OnRunCompleted(RunCompletedEvent e) => _events.Add(e);
+            public void OnActivityStarted(ExtensionExecutionContext context) => _delivery.Add(context.RecordNumber);
+            public void OnActivityClosed(ExtensionExecutionContext context) => _delivery.Add(context.RecordNumber);
+            public void OnActivityScheduled(ActivityScheduledEvent e) => _delivery.Add(e.RecordNumber);
+            public void OnRunStarted(WorkflowEvent e) => Record(e);
+            public void OnActivityFaulted(ActivityFaultEvent e) => Record(e);
+            public void OnRunCompleted(RunCompletedEvent e) => Record(e);
+
+            private void Record(WorkflowEvent e)
+            {
+                _delivery.Add(e.RecordNumber);
+                _events.Add(e);
+            }
 
             public void AssertOutcome(RunOutcome outcome)
             {
                 Assert.Equal(Faults.Count + 2, _events.Count);
                 var start = Assert.IsType<WorkflowEvent>(_events[0]);
-                var end = Assert.IsType<RunCompletedEvent>(_events[^1]);
+                var end = Completion;
                 Assert.Equal(outcome, end.Outcome);
                 Assert.Same(start.Run, end.Run);
+                Assert.True(_delivery.Count > _events.Count);
+                Assert.Equal(_delivery.Order(), _delivery);
                 Assert.All(Faults, fault =>
                 {
                     Assert.Same(start.Run, fault.Run);
-                    Assert.NotEqual(default, fault.EventTime);
-                    Assert.InRange(fault.RecordNumber, start.RecordNumber + 1, end.RecordNumber - 1);
+                    Assert.Equal(DateTimeKind.Utc, fault.EventTime.Kind);
+                    Assert.Equal(DateTimeKind.Utc, fault.DecisionTime.Kind);
+                    Assert.InRange(fault.FirstPropagationRecordNumber, start.RecordNumber + 1, fault.RecordNumber - 1);
+                    Assert.InRange(fault.RecordNumber, fault.FirstPropagationRecordNumber + 1, end.RecordNumber);
                 });
             }
         }

@@ -4,7 +4,7 @@ using System.Activities.Tracking;
 namespace Super.Extensions;
 
 /// <summary>
-/// Passed to <see cref="IActivityExtension.OnBeforeExecute"/> / <see cref="IActivityExtension.OnAfterExecute"/>.
+/// Passed to <see cref="IActivityExtension.OnActivityStarted"/> / <see cref="IActivityExtension.OnActivityClosed"/>.
 /// Scoped to a single extension and a single activity-execution event.
 /// </summary>
 public sealed class ExtensionExecutionContext
@@ -23,12 +23,18 @@ public sealed class ExtensionExecutionContext
         bool isRoot = false,
         ActivitySettings? settings = null,
         string? parentInstanceId = null,
-        int? depth = null)
+        int? depth = null,
+        DateTime eventTime = default,
+        long recordNumber = 0,
+        TimeSpan? duration = null)
     {
         Activity = activity;
         State = state;
         ParentInstanceId = parentInstanceId;
         Depth = depth;
+        EventTime = eventTime;
+        RecordNumber = recordNumber;
+        Duration = duration;
         IsRoot = isRoot;
         Run = run;
         _activity = activityDefinition;
@@ -40,6 +46,18 @@ public sealed class ExtensionExecutionContext
 
     /// <summary>Identity of the activity (Name / Id / TypeName / InstanceId).</summary>
     public ActivityInfo Activity { get; }
+
+    /// <summary>UTC time CoreWF created this state record. Delivery can happen later.</summary>
+    public DateTime EventTime { get; }
+
+    /// <summary>Workflow instance sequence number. Filtered records can leave gaps.</summary>
+    public long RecordNumber { get; }
+
+    /// <summary>
+    /// Time from Executing to this terminal record for the same activity instance. Null on start,
+    /// without a matching start time, or if the workflow clock went backwards.
+    /// </summary>
+    public TimeSpan? Duration { get; }
 
     /// <summary>"Executing", "Closed", "Faulted", or "Canceled".</summary>
     public string State { get; }

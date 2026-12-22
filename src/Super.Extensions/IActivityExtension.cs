@@ -39,12 +39,28 @@ public interface IActivityExtension
     /// </summary>
     bool CapturesArguments => false;
 
+    // Call the original interface slots so extensions compiled against earlier packages keep working.
+#pragma warning disable CS0618
     /// <summary>
     /// Observes an Executing record when the runtime flushes it. The activity body may already
     /// have run. This callback cannot veto execution.
     /// </summary>
-    void OnBeforeExecute(ExtensionExecutionContext context);
+    void OnActivityStarted(ExtensionExecutionContext context) => OnBeforeExecute(context);
 
-    /// <summary>Observes delivered completion records, including Closed, Faulted and Canceled.</summary>
-    void OnAfterExecute(ExtensionExecutionContext context);
+    /// <summary>Observes a Closed, Faulted or Canceled record, with a duration when the start was observed.</summary>
+    void OnActivityClosed(ExtensionExecutionContext context) => OnAfterExecute(context);
+#pragma warning restore CS0618
+
+    [Obsolete("Use OnActivityStarted. The Executing record may arrive after the activity body runs.")]
+    void OnBeforeExecute(ExtensionExecutionContext context) => Forward(OnActivityStarted, context);
+
+    [Obsolete("Use OnActivityClosed for Closed, Faulted and Canceled records.")]
+    void OnAfterExecute(ExtensionExecutionContext context) => Forward(OnActivityClosed, context);
+
+    // Older hosts can call new implementations too. Skip the interface default itself when
+    // neither name is implemented. An adapter may forward the same context to another listener.
+    private static void Forward(Action<ExtensionExecutionContext> callback, ExtensionExecutionContext context)
+    {
+        if (callback.Method.DeclaringType != typeof(IActivityExtension)) callback(context);
+    }
 }
