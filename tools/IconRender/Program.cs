@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using SkiaSharp;
 
@@ -6,7 +7,7 @@ using SkiaSharp;
 // Usage: dotnet run --project tools/IconRender -- <in.png> <out.png> <size> [cornerRadiusPx]
 internal static class Program
 {
-    private static int Main(string[] args)
+    internal static int Main(string[] args)
     {
         if (args.Length < 3)
         {
@@ -16,8 +17,10 @@ internal static class Program
 
         var inPath = args[0];
         var outPath = args[1];
-        var size = int.Parse(args[2]);
-        var radius = args.Length > 3 ? float.Parse(args[3]) : 0f;
+        var size = int.Parse(args[2], CultureInfo.InvariantCulture);
+        var radius = args.Length > 3
+            ? float.Parse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture)
+            : 0f;
 
         using var src = SKBitmap.Decode(inPath);
         if (src is null)
@@ -51,10 +54,11 @@ internal static class Program
 
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        using var stream = File.OpenWrite(Path.GetFullPath(outPath));
+        using var stream = File.Create(Path.GetFullPath(outPath));
         data.SaveTo(stream);
 
-        Console.WriteLine($"Wrote {Path.GetFullPath(outPath)} ({size}x{size}, radius {radius}).");
+        Console.WriteLine(FormattableString.Invariant(
+            $"Wrote {Path.GetFullPath(outPath)} ({size}x{size}, radius {radius})."));
         return 0;
     }
 }
