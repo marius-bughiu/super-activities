@@ -15,6 +15,7 @@
     <!-- UiPath.Workflow brings UiPath.Workflow.Runtime + the bundled System.Xaml
          (ActivityXamlServices, XamlSchemaContext, AttachablePropertyServices).
          Private: the host supplies the workflow runtime, so it is not a package dependency. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="UiPath.Workflow" PrivateAssets="All" />
     <!-- Studio design API (the analyzer rule) + runtime API (IExecutorRuntime / project settings).
          Private/host-supplied, matching the UiPath.Examples.Activities pattern. -->

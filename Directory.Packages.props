@@ -20,7 +20,7 @@
     <!-- Build tools and tests -->
     <!-- Match the Studio compiler on the Official feed for the benchmark harness. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.5.0-2.22527.10"
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.9.2"
                     Condition="'$(MSBuildProjectName)' == 'Super.Benchmarks'" />
     <PackageVersion Include="System.Activities.Metadata" Version="6.0.0-20240517.13" />
     <PackageVersion Include="MinVer" Version="5.0.0" />
