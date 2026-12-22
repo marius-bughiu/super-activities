@@ -1,8 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
-    <!-- net6.0 matches the CoreWF packages; silence the EOL advisory since the target is deliberate. -->
+    <!-- Match the UiPath host even for framework versions outside .NET support. -->
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>

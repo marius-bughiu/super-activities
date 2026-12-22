@@ -42,7 +42,7 @@ defaults:
     shell: bash
 
 jobs:
-  build:
+  resolve:
     runs-on: windows-latest
     env:
       # <major>.<minor>.<patch>[-<prerelease>] by SemVer 2.0's rules: no leading zeroes in numbers (prerelease ones
@@ -86,6 +86,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Resolved package=$pkg version=${ver:-<minver>}"
 
+  # Reuse the matrix at the exact same SHA, only after validating the release ref.
+  test:
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [resolve, test]
+    runs-on: windows-latest
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # MinVer needs full history + tags to map the pushed tag to a version.
@@ -95,15 +104,12 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: |
-            6.0.x
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - name: Resolve the project
         id: project
         env:
-          PACKAGE: ${{ steps.resolve.outputs.package }}
+          PACKAGE: ${{ needs.resolve.outputs.package }}
         run: |
           set -euo pipefail
           # PackageId carries an "M." prefix; the project folder/assembly does not.
@@ -119,17 +125,14 @@ jobs:
       - name: Restore locked dependencies
         run: dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
 
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-
-      - name: Test
-        run: dotnet test --no-build --configuration Release --verbosity normal
+      - name: Build the release tool
+        run: dotnet build tools/ReleaseTools --no-restore --configuration Release
 
       - name: Compute cross-package dependency pin
         id: pin
-        if: steps.resolve.outputs.package == 'M.Super.AppInsights.Activities'
+        if: needs.resolve.outputs.package == 'M.Super.AppInsights.Activities'
         env:
-          VERSION: ${{ steps.resolve.outputs.version }}
+          VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
           ext_ver="$(dotnet tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll pin M.Super.Extensions-v "$VERSION")"
@@ -149,7 +152,7 @@ jobs:
           dotnet pack "$PROJECT" "${args[@]}"
 
       - name: Verify the packed Extensions dependency
-        if: steps.resolve.outputs.package == 'M.Super.AppInsights.Activities'
+        if: needs.resolve.outputs.package == 'M.Super.AppInsights.Activities'
         env:
           EXTENSIONS_VERSION: ${{ steps.pin.outputs.extensions-version }}
         run: |
@@ -160,8 +163,8 @@ jobs:
       - name: Verify packed version matches the tag
         if: github.event_name == 'push'
         env:
-          PACKAGE: ${{ steps.resolve.outputs.package }}
-          VERSION: ${{ steps.resolve.outputs.version }}
+          PACKAGE: ${{ needs.resolve.outputs.package }}
+          VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
           expected="$PACKAGE.$VERSION.nupkg"

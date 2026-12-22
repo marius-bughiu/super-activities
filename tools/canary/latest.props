@@ -1,0 +1,12 @@
+<Project>
+  <!-- Only the isolated feed canary selects floating versions. Include prerelease
+       builds because the Official Workflow packages are currently prereleases. -->
+  <Import Project="../../Directory.Packages.props" />
+  <PropertyGroup>
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Update="UiPath.Workflow;UiPath.Workflow.Runtime;UiPath.Activities.Api;System.Activities.ViewModels"
+                    Version="*-*" />
+  </ItemGroup>
+</Project>

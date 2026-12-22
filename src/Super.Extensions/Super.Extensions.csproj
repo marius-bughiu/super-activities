@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Extensions</PackageId>
     <Description>Supercharge your UiPath automations with cross-cutting extensions. Add telemetry, logging and auditing across every activity in a workflow from a single drop-in activity — with design-time project settings and a built-in Workflow Analyzer rule. The foundation behind the Super activity extensions.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities extensions extensibility telemetry logging auditing monitoring observability</PackageTags>

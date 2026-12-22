@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Activities</PackageId>
     <Description>Essential building-block activities for UiPath — simple, reliable helpers that speed up everyday RPA automation.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities productivity helpers</PackageTags>
