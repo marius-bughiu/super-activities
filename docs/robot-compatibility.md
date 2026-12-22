@@ -73,7 +73,9 @@ after restore. Probe references only `M.Super.AppInsights.Activities`. It must p
 `M.Super.Extensions`, which in turn supplies the dependency-free
 `M.Super.Extensions.Abstractions`. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
-target. Control restores no Super packages and Retry restores only `M.Super.Activities`.
+target. The check requires the selected .NET framework and a matching target for each
+runtime identifier in the restored project. A Windows project must resolve Windows assets.
+Control restores no Super packages and Retry restores only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 

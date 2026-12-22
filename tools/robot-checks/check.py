@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -142,6 +143,22 @@ def check_restore(folder, kind, hashes):
     if not path.is_file():
         raise ValueError(f"Missing restore assets for {folder.name}")
     assets = json.loads(path.read_text(encoding="utf-8-sig"))
+    project_data = json.loads((folder / "project.json").read_text(encoding="utf-8-sig"))
+    requested = project_data["dotNetVersion"]
+    windows = project_data["targetFramework"] == "Windows"
+    expected_os = "win" if windows or sys.platform == "win32" else "osx" if sys.platform == "darwin" else "linux"
+    frameworks = list(assets.get("project", {}).get("frameworks", {}))
+    runtimes = list(assets.get("project", {}).get("runtimes", {}))
+    # A Windows TFM can include a minimum OS version. Always match the complete
+    # selected .NET version and require a target for every requested runtime.
+    tfm = re.escape(requested) + (r"(?:-windows[0-9.]*)?" if windows else "")
+    if len(frameworks) != 1 or not re.fullmatch(tfm, frameworks[0]):
+        raise ValueError(f"Expected restore target {requested} for {folder.name}, found {frameworks}")
+    if not runtimes or any(not re.fullmatch(expected_os + r"[0-9.]*-[a-z0-9-]+", rid) for rid in runtimes):
+        raise ValueError(f"Expected {expected_os} runtime targets for {folder.name}, found {runtimes}")
+    targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
+    if set(assets["targets"]) != targets:
+        raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
     graph = {SINK: {EXTENSIONS}, EXTENSIONS: {ABSTRACTIONS}, ABSTRACTIONS: set()}
     if kind == "Control":
         graph = {}
@@ -149,7 +166,7 @@ def check_restore(folder, kind, hashes):
         graph = {ACTIVITIES: set()}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
-    if len(expected) != len(graph) or actual != expected or not assets["targets"]:
+    if len(expected) != len(graph) or actual != expected:
         raise ValueError(f"{folder.name} did not restore the expected local packages")
     for target in assets["targets"].values():
         for key in expected:

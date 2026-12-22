@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -30,7 +31,10 @@ def restore_assets(folder, feed, version):
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
     path = folder / ".local/AllDependencies.json"
     path.parent.mkdir()
-    path.write_text(json.dumps({"libraries": libraries, "targets": {target: resolved, target + "/win-x64": resolved}}))
+    runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
+        "osx-arm64" if sys.platform == "darwin" else "linux-x64")
+    path.write_text(json.dumps({"libraries": libraries, "targets": {target: resolved, target + "/" + runtime: resolved},
+                                "project": {"frameworks": {target: {}}, "runtimes": {runtime: {}}}}))
     return path
 
 
@@ -167,6 +171,18 @@ class RobotCheckTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, standalone, hashes)
         original = path.read_text()
+        for targets in (["net6.0", "net6.0/win-x64"], ["net8.0"], ["net8.0/win-x64"],
+                        ["net8.0", "net6.0/win-x64"], ["net8.0", "net8.0/linux-x64"]):
+            with self.subTest(targets=targets):
+                assets = json.loads(original)
+                assets["targets"] = {name: assets["targets"]["net8.0"] for name in targets}
+                if "net8.0/linux-x64" in targets:
+                    assets["project"]["runtimes"] = {"linux-x64": {}}
+                if "net6.0" in targets:
+                    assets["project"]["frameworks"] = {"net6.0": {}}
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, "target"):
+                    check.check_restore(folder, "Probe", hashes)
         for failure in ("missing", "stale", "runtime", "edge", "host"):
             with self.subTest(failure=failure):
                 assets = json.loads(original)
