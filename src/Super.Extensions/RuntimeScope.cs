@@ -13,19 +13,22 @@ internal readonly ref struct RuntimeScope
 {
     [ThreadStatic] private static Bindings _current;
     private readonly Bindings _previous;
-    private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings, ActivityContext? Activation);
+    private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings,
+        ActivityContext? Activation, Func<Type, object?>? Reload);
 
-    internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null, ActivityContext? activation = null)
+    internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
+        ActivityContext? activation = null, Func<Type, object?>? reload = null)
     {
         _previous = _current;
-        _current = new(host, settings, activation);
+        _current = new(host, settings, activation, reload);
     }
 
     public void Dispose() => _current = _previous;
 
     internal static IExecutorRuntime? Host => _current.Host;
     internal static IActivitiesSettingsReader? Settings => _current.Settings;
-    internal static ActivityContext? Activation => _current.Activation;
+    internal static T? GetActivationExtension<T>() where T : class =>
+        _current.Activation?.GetExtension<T>() ?? _current.Reload?.Invoke(typeof(T)) as T;
 
     internal static void Log(string message, TraceEventType level = TraceEventType.Information) =>
         LogTo(Host, message, level);

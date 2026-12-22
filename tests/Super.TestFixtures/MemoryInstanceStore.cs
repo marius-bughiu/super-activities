@@ -17,6 +17,9 @@ public sealed class MemoryInstanceStore : InstanceStore
         new DataContractSerializerSettings { PreserveObjectReferences = true, DataContractResolver = new SavedTypes() });
     private long _version;
 
+    /// <summary>Fail one nonterminal unload before changing the saved snapshot or releasing its lock.</summary>
+    public bool FailNextUnload { get; set; }
+
     // WorkflowApplication uses the asynchronous store API for the final unload, even
     // when the host explicitly called the synchronous Persist, Unload and Load methods.
     protected override IAsyncResult BeginTryCommand(InstancePersistenceContext context,
@@ -42,6 +45,11 @@ public sealed class MemoryInstanceStore : InstanceStore
             case DeleteWorkflowOwnerCommand:
                 return true;
             case SaveWorkflowCommand save:
+                if (FailNextUnload && save.UnlockInstance && !save.CompleteInstance)
+                {
+                    FailNextUnload = false;
+                    throw new InstancePersistenceException("Simulated retryable unload failure.");
+                }
                 if (!view.IsBoundToLock) context.BindAcquiredLock(++_version);
                 if (save.CompleteInstance)
                 {

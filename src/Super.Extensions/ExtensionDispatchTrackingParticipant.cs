@@ -18,13 +18,13 @@ namespace Super.Extensions;
 /// own, failures are counted per extension in <see cref="Failures"/>, and an extension that keeps
 /// failing, or throws a fatal exception, is disabled for the rest of the run.
 /// </remarks>
-internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
+internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingParticipant
 {
     private static readonly IReadOnlyDictionary<string, object?> EmptyArguments =
         new Dictionary<string, object?>();
 
-    private readonly Activity _root;
-    private readonly bool _captureArguments;
+    private Activity? _root;
+    private bool _captureArguments;
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
     private Dictionary<string, Activity>? _byId;
@@ -91,7 +91,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
     /// <summary>Failure counts and circuit-breaker state for this run.</summary>
     internal ExtensionFailureTracker Failures { get; }
 
-    /// <summary>Whether this dispatcher asks CoreWF for argument values. Fixed once tracking starts.</summary>
+    /// <summary>Whether this dispatcher may read argument values from the records.</summary>
     internal bool CapturesArguments => _captureArguments;
 
     private CapturePolicy? _policy;
@@ -131,6 +131,18 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         using var scope = new RuntimeScope(_runtime, _settings);
         try
         {
+            if (record is WorkflowInstanceRecord instance)
+            {
+                if (_persistence != null)
+                    _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
+                if (instance.State == WorkflowInstanceStates.Aborted) Dispose();
+                return;
+            }
+            if (!Ready)
+            {
+                if (record is ActivityStateRecord early) Buffer(early);
+                return;
+            }
             Dispatch(record);
         }
         catch (Exception ex)
@@ -246,7 +258,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
             if (_byId is null)
             {
                 var map = new Dictionary<string, Activity>(StringComparer.Ordinal);
-                BuildMap(_root, map, new HashSet<Activity>());
+                if (_root != null) BuildMap(_root, map, new HashSet<Activity>());
                 _byId = map;
             }
         }
@@ -290,6 +302,10 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         var query = new ActivityStateQuery { ActivityName = "*" };
         query.States.Add("*");
         query.Arguments.Add("*");
-        return new TrackingProfile { Queries = { query } };
+        var lifetime = new WorkflowInstanceQuery
+        {
+            States = { WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded, WorkflowInstanceStates.Aborted }
+        };
+        return new TrackingProfile { Queries = { query, lifetime } };
     }
 }

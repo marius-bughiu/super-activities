@@ -1,5 +1,16 @@
 namespace Super.Extensions;
 
+/// <summary>How the tracking participant entered the workflow instance.</summary>
+public enum SuperAttachPath
+{
+    /// <summary>A default extension supplied by Super Initialize at metadata time.</summary>
+    Provider,
+    /// <summary>A host registration such as UseSuperExtensions.</summary>
+    Host,
+    /// <summary>The compatibility hook attached to a running workflow.</summary>
+    Reflection,
+}
+
 /// <summary>How attaching Super to a workflow run went.</summary>
 public enum SuperAttachState
 {
@@ -18,4 +29,8 @@ public enum SuperAttachState
 /// <param name="Step">What Super was doing when it failed, for example "find the tracking provider".</param>
 /// <param name="Member">The runtime member involved, for example "WorkflowInstance._trackingProvider".</param>
 /// <param name="Reason">A readable explanation, including the runtime fingerprint.</param>
-public sealed record SuperAttachStatus(SuperAttachState State, string? Step = null, string? Member = null, string? Reason = null);
+public sealed record SuperAttachStatus(SuperAttachState State, string? Step = null, string? Member = null, string? Reason = null)
+{
+    /// <summary>The selected path, if known. Preserves the original constructor and deconstruction.</summary>
+    public SuperAttachPath? Path { get; init; }
+}

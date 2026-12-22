@@ -7,8 +7,7 @@ namespace Super.Extensions;
 /// <summary>
 /// Reaches into the live CoreWF executor (via reflection over UiPath.Workflow internals) from inside a
 /// running activity, and attaches a <see cref="TrackingParticipant"/> to the workflow instance's tracking
-/// pipeline. This lets the framework receive tracking records in hosts that do not call the
-/// public registration API, provided the workflow runtime supports the members below.
+/// pipeline. Only used when there is no usable provider or host registration.
 ///
 /// Internals used (UiPath.Workflow 6.0.x): ActivityContext._executor -> ActivityExecutor._host ->
 /// WorkflowInstance.{WorkflowDefinition, _trackingProvider, HasTrackingParticipant} and
@@ -47,6 +46,9 @@ internal static class LiveExecutionHook
         const string flagMember = "WorkflowInstance.HasTrackingParticipant";
         var providerField = Resolver.FindField(hostType, "_trackingProvider")
             ?? throw Missing("find the tracking provider", providerMember);
+        if (providerField.IsInitOnly || providerField.FieldType.FullName != "System.Activities.Tracking.TrackingProvider")
+            throw new SuperAttachException("find the tracking provider", providerMember,
+                $"{providerMember} is not a writable tracking provider field.");
 
         var provider = Invoke("find the tracking provider", providerMember, () => providerField.GetValue(host));
         if (provider is not null)
@@ -157,6 +159,9 @@ internal static class LiveExecutionHook
         const string member = "TrackingProvider.AddParticipant";
         var addParticipant = Resolver.FindMethod(provider.GetType(), "AddParticipant")
             ?? throw Missing(step, member);
+        if (addParticipant.ReturnType != typeof(void) || addParticipant.ContainsGenericParameters ||
+            addParticipant.GetParameters() is not [var parameter] || parameter.ParameterType != typeof(TrackingParticipant))
+            throw new SuperAttachException(step, member, $"{member} must accept a single tracking participant and return void.");
         Invoke(step, member, () => addParticipant.Invoke(provider, new object[] { participant }));
     }
 

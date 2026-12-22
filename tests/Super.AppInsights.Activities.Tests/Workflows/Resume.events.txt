@@ -1,6 +1,6 @@
-Step | 1.8 | First attach | Super.Extensions.SuperInitialize | Closed
+Step | 1.7 | First attach | Super.Extensions.SuperInitialize | Closed
 Event | Started
-Step | 1.4 | Attach after load | Super.Extensions.SuperInitialize | Closed
+Resumed step | 1.4 | Wait for signal | Super.TestFixtures.WaitForSignal | Closed
 Event | Resumed
-Step | 1.1 | Durable sequence | System.Activities.Statements.Sequence | Closed
-Step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed
+Resumed step | 1.1 | Durable sequence | System.Activities.Statements.Sequence | Closed
+Resumed step | 1 | DynamicActivity | System.Activities.DynamicActivity | Closed

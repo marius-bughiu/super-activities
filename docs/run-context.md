@@ -1,7 +1,7 @@
 # Workflow and job identity
 
 Read `context.Run` in an extension's before or after callback. Inside an activity, call
-`SuperExtensions.ContextForRun(context)`. It returns null before a dispatcher exists.
+`SuperExtensions.ContextForRun(context)`. It returns null until the dispatcher is ready.
 Capture the immutable snapshot if you need to use it later. Never cache an ActivityContext.
 
 ```csharp
@@ -15,8 +15,8 @@ public void OnAfterExecute(ExtensionExecutionContext context)
 ```
 
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
-extensions.** The bundled App Insights client keeps its existing event shape. It does not
-automatically export account names, machine names, paths or these additional identifiers.
+extensions.** The bundled App Insights client correlates events with workflow and operation
+IDs. It does not automatically export account names, machine names, paths or optional labels.
 
 ## What is available
 
@@ -64,8 +64,11 @@ The first successful Super Initialize binds the job. Repeating the activity keep
 snapshot and labels. A dispatcher registered by the host can report records earlier.
 Those records have workflow identity only. Initialization can replace this preliminary
 snapshot with one containing job details. Earlier callbacks keep their original snapshot.
-When no job GUID becomes available the preliminary trace ID is preserved. A new host
-after unloading a workflow needs its own initialization.
+When no job GUID becomes available the preliminary trace ID is preserved.
+
+The default provider replays early records with the bound snapshot. [Reloading a workflow](workflow-attachment.md#persistence)
+keeps the workflow ID. Super takes a new job snapshot and derives the trace ID again.
+The first execution's input labels are absent after a reload. They are never persisted by Super.
 
 ## Migrating from SuperRuntime
 
@@ -77,7 +80,7 @@ The legacy facade is obsolete. There is no process-wide last Robot or settings r
 | Identify it inside an activity | `SuperExtensions.ContextForRun(context)` |
 | Log directly from an activity, even before initialization | `SuperExtensions.Log(context, message, level)` |
 | Read settings in an extension constructor or callback | `SuperExtensions.CurrentSettings` during that synchronous call only |
-| Share a workflow service with an activity | `SuperExtensions.GetActivationExtension<T>()` during synchronous Super Initialize discovery. The activity supplies it through a default WF extension provider. |
+| Share a workflow service with an activity | `SuperExtensions.GetActivationExtension<T>()` during synchronous discovery at initialization or reload. The activity supplies it through a default WF extension provider. |
 | Log asynchronously | Save the delegate from `SuperExtensions.CaptureLogger()` during construction or a callback. It references only that job's executor, weakly. |
 | Check recent initialization status | `SuperExtensions.GetAttachStatus(workflowInstanceId)` |
 

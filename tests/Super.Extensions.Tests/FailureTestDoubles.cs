@@ -517,3 +517,9 @@ public sealed class PoisonedStaticConstructor
 {
     static PoisonedStaticConstructor() => throw new OutOfMemoryException("test: static constructor");
 }
+
+/// <summary>Simulates a host that did not install the default provider. Uses the real binding path.</summary>
+internal sealed class FallbackInitialize : CodeActivity
+{
+    protected override void Execute(CodeActivityContext context) => SuperInitialize.Bind(context, default);
+}

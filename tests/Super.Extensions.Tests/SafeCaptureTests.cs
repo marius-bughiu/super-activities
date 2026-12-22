@@ -1465,13 +1465,31 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
+    public void BufferedRecordsContainIdentityOnlyAndOptInStartsAtBinding()
+    {
+        var recorder = Register();
+        var root = new Sequence
+        {
+            Activities = { Probe.Create("Earlier"), new SuperInitialize(), Probe.Create("Later") }
+        };
+        new WorkflowInvoker(root).Invoke(TimeSpan.FromSeconds(30));
+        Assert.Empty(Assert.Single(recorder.Calls, c => c.DisplayName == "Earlier" && c.State == "Closed").Arguments);
+        var after = Assert.Single(recorder.Calls, c => c.DisplayName == "Later" && c.State == "Closed");
+        Assert.Equal("hello", after.Arguments["Message"]);
+    }
+
+    [Fact]
     public void CaptureProfile_AsksForArgumentsOnly_NeverVariables()
     {
         var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), captureArguments: true);
 
-        var query = Assert.IsType<ActivityStateQuery>(Assert.Single(dispatcher.TrackingProfile.Queries));
+        var query = Assert.Single(dispatcher.TrackingProfile.Queries.OfType<ActivityStateQuery>());
         Assert.Contains("*", query.Arguments);
         Assert.Empty(query.Variables);
+        var lifetime = Assert.Single(dispatcher.TrackingProfile.Queries.OfType<WorkflowInstanceQuery>());
+        Assert.Contains(WorkflowInstanceStates.Persisted, lifetime.States);
+        Assert.Contains(WorkflowInstanceStates.Unloaded, lifetime.States);
+        Assert.Contains(WorkflowInstanceStates.Aborted, lifetime.States);
     }
 
     // ---------- helpers

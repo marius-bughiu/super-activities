@@ -6,7 +6,7 @@ namespace Super.Extensions;
 /// <summary>
 /// Place first in the main workflow to read project settings, select declared extensions and
 /// attach a tracking dispatcher. It observes records delivered for activities it can match in
-/// this instance. Invoked, isolated, persisted and coded workflows have unverified coverage.
+/// this instance. The runtime can prepare the tracking participant before the first activity runs.
 /// Repeating Super Initialize keeps the original dispatcher and registry after a successful
 /// attach. After a failed attach the next call retries. Separate instances need their own dispatcher.
 /// </summary>
@@ -36,8 +36,22 @@ public sealed class SuperInitialize : CodeActivity
     /// <summary>Optional organization ID supplied by this workflow for its extensions.</summary>
     public InArgument<string>? OrganizationId { get; set; }
 
+    protected override void CacheMetadata(CodeActivityMetadata metadata)
+    {
+        base.CacheMetadata(metadata);
+        try { RegisterProvider(metadata); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // Hosts that lack the provider API still get the guarded compatibility path in Execute.
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void RegisterProvider(CodeActivityMetadata metadata)
+        => metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
+
     /// <remarks>
-    /// Attaching relies on CoreWF internals that a Robot update can change. If it fails, the workflow
+    /// The fallback uses CoreWF internals that a Robot update can change. If attachment fails, the workflow
     /// continues without extensions and one warning is logged, unless the project setting "Fail the job if
     /// Super can't attach" is on: then this throws a <see cref="SuperAttachException"/>, which a Try Catch
     /// around Super Initialize can handle. The outcome is kept in <see cref="SuperExtensions.GetAttachStatus"/>.
@@ -51,6 +65,11 @@ public sealed class SuperInitialize : CodeActivity
         }
         var labels = new RunLabels(Read(context, RobotName), Read(context, FolderName),
             Read(context, TenantName), Read(context, OrganizationId));
+        Bind(context, labels);
+    }
+
+    internal static void Bind(CodeActivityContext context, RunLabels labels)
+    {
         var (status, error, failJob) = SuperAttacher.Attach(context, labels);
         if (failJob)
         {

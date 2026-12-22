@@ -112,11 +112,13 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   flushes the Executing record. The activity body may already have run. The hook cannot veto it.
   See [CallbackTimingTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/CallbackTimingTests.cs).
 - **Workflow boundaries.** The [in-process XAML tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
-  cover nested definitions and a bookmark. After unload and reload into a new host, the workflow
-  keeps its ID but needs Super Initialize again. The test explicitly flushes the old exporter.
+  cover nested definitions and a bookmark. On CoreWF, unloading releases the old exporter.
+  A new host keeps the workflow ID and discovers extensions again before the bookmark resumes.
+  [See how the dispatcher attaches](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md).
   Live Robot persistence, Invoke Workflow File, isolated processes and coded workflows remain unverified.
 - **Analyzer scope.** SUPER-001 defaults to Error if Super Initialize is missing, disabled or
-  runs late. Activities that run before it can escape monitoring. SUPER-007 reports coded entry
+  runs late. The provider can replay up to 256 early activity records without their arguments.
+  A skipped initializer leaves automatic monitoring inactive. SUPER-007 reports coded entry
   points at Info. See [placement rules and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#workflow-analyzer).
   A clean analysis cannot establish that initialization ran or that Azure received events.
 - **Sensitive data.** Enabling capture exposes filtered live values to all applicable extensions
@@ -206,7 +208,8 @@ for an assembly with the package ID as its simple name. For `M.Super.*` it drops
 It skips design assemblies and never searches folders. The host resolves the version.
 If the host cannot resolve the package assembly, check the installed version and the run log.
 The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
-separates CLI checks from live verification. Successful attachment logs the runtime versions and OS. In-process tests cover .NET 8 and 10 with a Robot API test double.
+separates CLI checks from live verification. Look for `path=Provider binding=initial` in the
+runtime fingerprint and `binding=reload` after a persisted workflow loads again.
 
 Extension authors should declare each public, concrete implementation in its own assembly.
 It needs a public parameterless constructor.
@@ -218,8 +221,8 @@ using Super.Extensions;
 
 Super checks the allow-list before constructing an extension. In a name collision it keeps the
 first instance and logs both assemblies. Only assembly metadata is cached between jobs. The
-run releases discovered disposable extensions after its final root record. An abort may skip
-that record. Install only packages you trust. Extension code runs inside the Robot, and a type
+dispatcher releases discovered disposable extensions at root completion, on unload or on abort
+when the runtime delivers the corresponding record. Install only packages you trust. Extension code runs inside the Robot, and a type
 name or file digest cannot authenticate its publisher. Review your feeds and
 [package signature settings](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
 
@@ -250,10 +253,14 @@ before moving their workflows to a standard XAML reader.
 
 ## What happens if initialization or an extension fails
 
-Super attaches through internal workflow runtime members that may change between versions.
+Super Initialize registers a default workflow extension. If the provider is unavailable or
+fails its instance check, Super tries a compatibility hook and logs `path=Reflection` on success.
+That hook and service lookup after a reload depend on internal runtime members.
 By default, the workflow continues after an attach failure. Check the Robot warning for the
 failed step, runtime member and version. Enable **Project Settings → Super Extensions → Fail
-the job if Super can't attach** to throw a `SuperAttachException` that a Try Catch can handle.
+the job if Super can't attach** to have Super Initialize throw a `SuperAttachException` that
+a Try Catch can handle. A failed automatic rebind during load always lets the workflow continue.
+Check `SuperExtensions.GetAttachStatus(workflowInstanceId)` if no executor logger is available.
 
 [IdempotentAttachTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/IdempotentAttachTests.cs)
 cover retries after failure and repeated initialization. The first successful Super Initialize

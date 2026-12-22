@@ -20,6 +20,14 @@ The CLI checks above predate the Azure Monitor migration. Its [binding experimen
 found a runtime conflict when the host had already loaded DiagnosticSource 6 or 8. Record the
 actual assembly versions and exporter behavior on each live Robot.
 
+For the [dispatcher provider](workflow-attachment.md), a later local check used
+CLI 1.208.0 and the XAML extracted from each Portable Probe package. Six concurrent macOS
+CoreWF hosts per runtime (.NET 6.0.36, 8.0.34 and 10.0.10) used a Robot API double.
+Half also supplied a participant subscribed only to workflow instance events. Each reported
+`path=Provider binding=initial` once and sent its one selected checkpoint, milestone and input
+value to its own loopback receiver. The [automated provider tests](../tests/Super.Extensions.Tests/WorkflowProviderTests.cs)
+check root entry and every activity in both host configurations.
+
 ## Live Robot matrix
 
 Every cell below describes actual execution. **Unverified** means the test has no recorded run on that target. The CLI results above cannot fill these cells. Windows-Legacy is unsupported. Studio Web is outside the tested scope. The 22.4 minimum remains unverified on a live executor.
@@ -100,7 +108,7 @@ the Studio build, policy and results separately from CLI runs.
 ## Verify execution on a licensed test Robot
 
 1. Use a test environment with the matched Super packages available to the Robot. Open the generated projects in the indicated Studio version. Confirm the project target, package versions and the App Insights dependency after restore. Configure an isolated Application Insights resource in both Debug and Run settings. Keep argument capture off. Never commit the configured projects, credentials or raw logs.
-2. Run Control and Probe in Studio Run and Debug and on the applicable attended, unattended, container or serverless host. Check the same job outcome and the same sequence of 20 checkpoints. Verify a single runtime fingerprint, one extension inventory naming App Insights with its assembly version and SHA-256, and no attach or delivery warning. Group received events by workflow instance ID. Each numbered activity must have one Closed event. Record the full count separately to account for host wrapper activities.
+2. Run Control and Probe in Studio Run and Debug and on the applicable attended, unattended, container or serverless host. Check the same job outcome and the same sequence of 20 checkpoints. On both Robot 24.10 and 2026.10, verify a single runtime fingerprint with `path=Provider binding=initial`, one extension inventory naming App Insights with its assembly version and SHA-256, and no attach or delivery warning. Group received events by workflow instance ID. Each numbered activity must have one Closed event. Record the full count separately to account for host wrapper activities. Save the redacted version and path line with each result. A fallback log with `path=Reflection` needs investigation. For a suspended job, verify `path=Provider binding=reload` and a fresh inventory before the first resumed step.
 3. Repeat Probe with the allowed type set to a different full name. Expect an empty inventory and no Super telemetry. Restore the original setting. For Studio 2024.10, 2025.10 and 2026.10 also open Super Initialize and Track Event in a scratch sequence. Record whether the toolbox, designer and property editors render and whether settings survive save and reopen. Check that the **Event Properties** grid in Standalone shows the integer row. Where policy permits, run it without Super Initialize and verify one `Child ran` event with `ItemCount` equal to 42 and no automatic completion events.
 4. For [Robot 2026.10 activity tracing](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls), verify the effective on state with UiPath. A platform policy can suppress tracing even if the machine override is absent. On an isolated machine where restarts are permitted, record the original system setting, set `UIPATH_DISABLE_ACTIVITY_TRACING=True` and restart the Robot Service to test the off state. Restore the original state and restart after measurement. Mark tracing unknown or unavailable on managed hosts or older builds where the switch cannot be verified.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.

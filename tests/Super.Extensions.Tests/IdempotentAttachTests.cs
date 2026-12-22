@@ -260,7 +260,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         LiveExecutionHook.Resolver = new FaultyResolver(missing: "_trackingProvider");
 
-        Run(new Sequence { Activities = { new SuperInitialize(), new RestoreResolver(), new SuperInitialize(), Greeting("Greet") } });
+        Run(new Sequence { Activities = { new FallbackInitialize(), new RestoreResolver(), new FallbackInitialize(), Greeting("Greet") } });
 
         Assert.Equal(1, Recorded("Greet", "Closed"));
         Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
@@ -273,7 +273,7 @@ public sealed class IdempotentAttachTests : IDisposable
     {
         LiveExecutionHook.Resolver = new FaultyResolver(missing: "_host");
 
-        Run(new Sequence { Activities = { new SuperInitialize(), Greeting("Greet") } });
+        Run(new Sequence { Activities = { new FallbackInitialize(), Greeting("Greet") } });
 
         Assert.Equal(SuperAttachState.Failed, AttachStatusStore.Last!.State);
         Assert.Equal("ActivityExecutor._host", AttachStatusStore.Last.Member);

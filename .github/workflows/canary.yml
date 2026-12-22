@@ -8,6 +8,15 @@ on:
     paths:
       - .github/workflows/canary.yml
       - tools/canary/**
+      - src/Super.Extensions/ExtensionDispatchTrackingParticipant*.cs
+      - src/Super.Extensions/LiveExecutionHook.cs
+      - src/Super.Extensions/SuperInitialize.cs
+      - src/Super.Extensions/SuperAttacher.cs
+      - src/Super.Extensions/SuperExtensions.LiveAttach.cs
+      - src/Super.Extensions/WorkflowReload.cs
+      - tests/Super.Extensions.Tests/WorkflowContractTests.cs
+      - tests/Super.Extensions.Tests/WorkflowProviderTests.cs
+      - tests/Super.Extensions.Tests/WorkflowReloadTests.cs
 
 # Both probes consume upstream code on disposable runners. Neither can publish,
 # write to this repository or populate the CI package cache.
@@ -61,10 +70,11 @@ jobs:
           cp "$src/UiPath.Workflow.Runtime/bin/Debug/net6.0/"{System.Activities,System.Xaml}.dll \
             "$PROJECT/bin/Release/net10.0/"
 
-      - name: Verify the runtime members used by LiveExecutionHook
+      - name: Verify registration, reload and the private compatibility contracts
         run: |
           dotnet test "$PROJECT" -f net10.0 -c Release --no-build \
-            --filter FullyQualifiedName~WorkflowContractTests -- RunConfiguration.TreatNoTestsAsError=true
+            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests' \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
   report:
     if: failure() && github.event_name == 'schedule'

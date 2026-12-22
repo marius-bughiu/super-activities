@@ -29,7 +29,7 @@ public sealed class ExtensionFrameworkTests : IDisposable
     public void SuperInitialize_InjectsDispatcher_WithoutHostWireUp()
     {
         // Simulates the UiPath Robot: the host runs the workflow but never calls UseSuperExtensions.
-        // The Super Initialize activity reflects into the live executor and attaches the dispatcher.
+        // Super Initialize provides a default participant when the runtime prepares the definition.
         var greet = new WriteMessage { DisplayName = "Greet", Message = new InArgument<string>("hi") };
         var root = new Sequence { Activities = { new SuperInitialize(), greet } };
 
