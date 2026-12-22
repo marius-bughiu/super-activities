@@ -58,6 +58,20 @@ public static class SuperRuntime
     public static void Log(string message, TraceEventType level = TraceEventType.Information)
         => LogTo(Host, message, level);
 
+    /// <summary>
+    /// Capture during extension activation to log from background workers to this job alone.
+    /// The callback does not keep the Robot alive and becomes a no-op if it disappears.
+    /// </summary>
+    public static Action<string, TraceEventType> CaptureLogger()
+    {
+        if (Host is not { } runtime) return static (_, _) => { };
+        var host = new WeakReference<IExecutorRuntime>(runtime);
+        return (message, level) =>
+        {
+            if (host.TryGetTarget(out var target)) LogTo(target, message, level);
+        };
+    }
+
     /// <summary>Writes a diagnostic line through a specific run's runtime, such as the one Super Initialize bound.</summary>
     internal static void LogTo(IExecutorRuntime? runtime, string message, TraceEventType level = TraceEventType.Information)
     {

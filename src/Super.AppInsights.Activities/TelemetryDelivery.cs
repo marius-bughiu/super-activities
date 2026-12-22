@@ -15,6 +15,7 @@ internal sealed class TelemetryDelivery : IDisposable
     private static int _stopping;
 
     private readonly object _gate = new();
+    private readonly Action<string, TraceEventType> _log = SuperRuntime.CaptureLogger();
     private readonly AppInsightsSettings _settings;
     private readonly IDisposable? _owned;
     private readonly IAppInsightsEventSink _client;
@@ -64,14 +65,14 @@ internal sealed class TelemetryDelivery : IDisposable
 
     internal void Flush() => Flush(disposing: false);
 
-    private sealed class Batch
+    private sealed class Batch(Action<string> warn)
     {
         private int _warned;
         public readonly TaskCompletionSource Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void WarnOnce(string message)
         {
-            if (Interlocked.Exchange(ref _warned, 1) == 0) Warn(message);
+            if (Interlocked.Exchange(ref _warned, 1) == 0) warn(message);
         }
     }
 
@@ -103,10 +104,12 @@ internal sealed class TelemetryDelivery : IDisposable
             // without letting the previous batch's failure leak into its result.
             if (_current != null)
             {
-                return _next ??= new Batch();
+                return _next ??= new Batch(Warn);
             }
-            _current = new Batch();
-            _ = Task.Run(Drain);
+            _current = new Batch(Warn);
+            // Concurrent workflows can block the pool waiting for their own network
+            // continuations. Keep at most one dedicated blocking drain per sender.
+            _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             return _current;
         }
     }
@@ -126,7 +129,7 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private async Task Drain()
+    private void Drain()
     {
         while (true)
         {
@@ -137,7 +140,7 @@ internal sealed class TelemetryDelivery : IDisposable
                 batch = _current!;
                 tracking = _trackingDone?.Task;
             }
-            if (tracking != null) await tracking.ConfigureAwait(false);
+            tracking?.GetAwaiter().GetResult();
 
             try
             {
@@ -164,8 +167,8 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private static void Warn(string message) =>
-        SuperRuntime.Log("App Insights " + message, TraceEventType.Warning);
+    private void Warn(string message) =>
+        _log("App Insights " + message, TraceEventType.Warning);
 
     private void DisposeSink()
     {
@@ -210,10 +213,11 @@ internal sealed class TelemetryDelivery : IDisposable
     {
         if (Interlocked.Exchange(ref _stopping, 1) != 0) return;
         AppDomain.CurrentDomain.ProcessExit -= OnExit;
+        TelemetryDelivery[] clients = [];
         try
         {
             // Multiple clients share one shutdown window. A hard kill cannot be recovered here.
-            var clients = Live.Select(pair => pair.Value).ToArray();
+            clients = Live.Select(pair => pair.Value).ToArray();
             if (clients.Length == 0) return;
             var budget = TimeSpan.FromSeconds(clients.Max(client => client._settings.FlushTimeoutSeconds));
             if (!Task.WaitAll(clients.Select(client => client.CloseForShutdown()).ToArray(), budget))
@@ -221,6 +225,9 @@ internal sealed class TelemetryDelivery : IDisposable
                 foreach (var client in clients) client.ReportShutdownTimeout();
             }
         }
-        catch (Exception) { Warn("could not finish the shutdown flush."); }
+        catch (Exception)
+        {
+            foreach (var client in clients) client.Warn("could not finish the shutdown flush.");
+        }
     }
 }

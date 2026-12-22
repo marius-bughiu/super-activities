@@ -100,7 +100,9 @@ the buffered events on a worker thread. **Project Settings → App Insights → 
 limits how long the workflow waits. The default is **5 seconds**. Choose 1–30 seconds. An invalid
 setting falls back to 5. A slow send can continue in the background after the workflow returns.
 
-When the Robot logger is available, a timed-out batch or observed send failure produces one warning.
+When the Robot logger bound at activation is available, a timed-out batch or observed send failure
+produces one warning for that job. Super uses a dedicated worker for a blocking flush, with at most
+one such worker per sender. This leaves thread-pool workers available for HTTP responses.
 An observed HTTP rejection includes the status code. Delivery warnings omit response bodies and
 exception text. A successful flush cannot confirm that every event was ingested. The default queue
 is in memory. **Allow offline storage** lets Azure Monitor retry unsent events from readable files

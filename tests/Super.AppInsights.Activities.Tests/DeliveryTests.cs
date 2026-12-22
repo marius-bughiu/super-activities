@@ -94,6 +94,41 @@ public sealed class DeliveryTests : IDisposable
     }
 
     [Fact]
+    public void DeliveryFailuresGoOnlyToTheActivatingJob()
+    {
+        using var sink = new RecordingSink { OnFlush = () => throw new InvalidOperationException() };
+        using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
+        SuperRuntime.Host = DispatchProxy.Create<IExecutorRuntime, RobotLog>();
+        extension.TrackCustomEvent("test", null);
+        extension.Flush();
+        Assert.Single(_log.Warnings);
+        Assert.Empty(((RobotLog)SuperRuntime.Host).Warnings);
+    }
+
+    [Fact]
+    public void SenderCreatedWithoutARobotCannotLogToALaterRobot()
+    {
+        SuperRuntime.Host = null;
+        using var sink = new RecordingSink { OnFlush = () => throw new InvalidOperationException() };
+        using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
+        SuperRuntime.Host = (IExecutorRuntime)_log;
+        extension.TrackCustomEvent("test", null);
+        extension.Flush();
+        Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
+    public void BlockingFlushLeavesThreadPoolWorkersAvailableForHttpContinuations()
+    {
+        bool? onPool = null;
+        using var sink = new RecordingSink { OnFlush = () => onPool = Thread.CurrentThread.IsThreadPoolThread };
+        using var extension = AppInsights.Create(new AppInsightsSettings(), sink);
+        extension.TrackCustomEvent("test", null);
+        extension.Flush();
+        Assert.False(onPool);
+    }
+
+    [Fact]
     public async Task OverlappingTimeoutsLeaveOnlyOneWorkerAndOneFollowUpBatch()
     {
         using var release = new ManualResetEventSlim();
