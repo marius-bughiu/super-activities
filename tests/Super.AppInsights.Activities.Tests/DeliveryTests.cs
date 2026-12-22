@@ -328,7 +328,9 @@ public sealed class DeliveryTests : IDisposable
             FlushTimeoutSeconds = BudgetSeconds,
         });
 
-        var root = new Sequence { Activities = { new Sequence() } };
+        // Emit exactly one event. The SDK's initial background dequeue and the root's
+        // explicit flush can race, but only one can take that event for the single POST.
+        var root = new Sequence();
         var invoker = new WorkflowInvoker(root).UseSuperExtensions(root);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var workflow = Task.Factory.StartNew(() =>
