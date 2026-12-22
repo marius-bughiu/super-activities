@@ -87,17 +87,16 @@ public sealed class TrackEvent : CodeActivity
                 return;
             }
 
-            var log = SuperExtensions.CaptureLogger(context);
             using var lease = StandaloneSender.Shared.Acquire(settings, (message, level) =>
-                warnings.Configuration(log, message, level));
+                warnings.Configuration(context, message, level));
             if (lease == null)
             {
                 warnings.Skip(context, AppInsightsActivityExtension.Dormant);
                 return;
             }
-            lease.Delivery.Track(name, Dimensions(context, ValueRedaction.FromSettings(reader)), log);
             // Without a dispatcher there is no root completion callback.
-            lease.Delivery.Flush(log);
+            var failure = lease.Delivery.TrackAndFlush(name, Dimensions(context, ValueRedaction.FromSettings(reader)));
+            if (failure != null) warnings.Delivery(context, failure);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
         {
@@ -121,6 +120,7 @@ public sealed class TrackEvent : CodeActivity
     {
         private int _skipped;
         private int _configuration;
+        private int _delivery;
 
         internal void Skip(ActivityContext context, string reason)
         {
@@ -128,9 +128,15 @@ public sealed class TrackEvent : CodeActivity
                 SuperExtensions.Log(context, $"Track Event skipped. {reason}", TraceEventType.Warning);
         }
 
-        internal void Configuration(Action<string, TraceEventType> log, string message, TraceEventType level)
+        internal void Configuration(ActivityContext context, string message, TraceEventType level)
         {
-            if (Interlocked.Exchange(ref _configuration, 1) == 0) log(message, level);
+            if (Interlocked.Exchange(ref _configuration, 1) == 0) SuperExtensions.Log(context, message, level);
+        }
+
+        internal void Delivery(ActivityContext context, string failure)
+        {
+            if (Interlocked.Exchange(ref _delivery, 1) == 0)
+                SuperExtensions.Log(context, "App Insights " + failure, TraceEventType.Warning);
         }
     }
 }

@@ -39,7 +39,7 @@ internal sealed class TelemetryDelivery : IDisposable
     internal TelemetryDelivery(AppInsightsSettings settings, IAppInsightsEventSink sink, bool ownsSink = false,
         bool shared = false)
     {
-        // A shared sender outlives the workflow that first used it. Only a batch can own its weak logger.
+        // Standalone calls return their own diagnostics. Never cache the first job's logger.
         _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger();
         _settings = settings;
         _client = sink;
@@ -49,46 +49,62 @@ internal sealed class TelemetryDelivery : IDisposable
         if (Volatile.Read(ref _stopping) != 0) RequestFlush(disposing: true);
     }
 
-    internal void Track(string name, IReadOnlyDictionary<string, string>? properties,
-        Action<string, TraceEventType>? log = null)
+    internal void Track(string name, IReadOnlyDictionary<string, string>? properties)
+        => Record(name, properties, standalone: false);
+
+    // Every standalone caller observes its batch's outcome, even when several jobs share a flush.
+    // The calling activity owns warning suppression and the executor. Neither goes into the cache.
+    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties)
+        => Record(name, properties, standalone: true);
+
+    private string? Record(string name, IReadOnlyDictionary<string, string>? properties, bool standalone)
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed) return "could not record an event during shutdown.";
             _tracking++;
         }
+        Batch? batch = null;
+        string? failure = null;
         try { _client.TrackEvent(name, properties ?? Empty); }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
         {
             // Explicit Track Event activities also use this path outside the dispatcher.
             // Keep the sender available for recovery and never include caller data here.
-            if (Interlocked.Exchange(ref _recordFailureReported, 1) == 0)
-                (log ?? _log)("App Insights could not record an event. Some telemetry may be lost.", TraceEventType.Warning);
+            failure = "could not record an event. Some telemetry may be lost.";
+            if (!standalone && Interlocked.Exchange(ref _recordFailureReported, 1) == 0)
+                Warn(failure);
         }
         finally
         {
             lock (_gate)
             {
                 if (!_disposed) _pending = true;
+                // Claim the batch before another caller can flush it. A shutdown in progress
+                // already queued the final batch and waits for admitted calls to finish.
                 if (--_tracking == 0) _trackingDone?.TrySetResult();
+                if (standalone) batch = _disposed ? _next ?? _current : RequestFlush(disposing: false);
             }
         }
+        if (batch != null) WaitForFlush(batch);
+        return failure ?? batch?.Warning;
     }
 
-    internal void Flush(Action<string, TraceEventType>? log = null) => Flush(disposing: false, log);
+    internal void Flush() => Flush(disposing: false);
 
     private sealed class Batch(Action<string> warn)
     {
-        private int _warned;
+        private string? _warning;
+        public string? Warning => Volatile.Read(ref _warning);
         public readonly TaskCompletionSource Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void WarnOnce(string message)
         {
-            if (Interlocked.Exchange(ref _warned, 1) == 0) warn(message);
+            if (Interlocked.CompareExchange(ref _warning, message, null) == null) warn(message);
         }
     }
 
-    private Batch? RequestFlush(bool disposing, Action<string, TraceEventType>? log = null)
+    private Batch? RequestFlush(bool disposing)
     {
         lock (_gate)
         {
@@ -109,18 +125,16 @@ internal sealed class TelemetryDelivery : IDisposable
             {
                 if (disposing && _current == null)
                     _ = Task.Run(DisposeSink);
-                // Another standalone caller may already be flushing the event just admitted.
-                return log != null ? _next ?? _current : null;
+                return null;
             }
             _pending = false;
-            void Report(string message) => (log ?? _log)("App Insights " + message, TraceEventType.Warning);
             // A timed-out send may still hold the SDK's lock. Allow one follow-up batch,
             // without letting the previous batch's failure leak into its result.
             if (_current != null)
             {
-                return _next ??= new Batch(Report);
+                return _next ??= new Batch(Warn);
             }
-            _current = new Batch(Report);
+            _current = new Batch(Warn);
             // Concurrent workflows can block the pool waiting for their own network
             // continuations. Keep at most one dedicated blocking drain per sender.
             _ = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -128,19 +142,23 @@ internal sealed class TelemetryDelivery : IDisposable
         }
     }
 
-    private void Flush(bool disposing, Action<string, TraceEventType>? log = null)
+    private void Flush(bool disposing)
     {
         try
         {
-            if (RequestFlush(disposing, log) is not { } batch) return;
-            var seconds = _settings.FlushTimeoutSeconds;
-            if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
-                batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
+            if (RequestFlush(disposing) is { } batch) WaitForFlush(batch);
         }
         catch (Exception)
         {
-            (log ?? _log)("App Insights could not flush telemetry.", TraceEventType.Warning);
+            Warn("could not flush telemetry.");
         }
+    }
+
+    private void WaitForFlush(Batch batch)
+    {
+        var seconds = _settings.FlushTimeoutSeconds;
+        if (!batch.Completed.Task.Wait(TimeSpan.FromSeconds(seconds)))
+            batch.WarnOnce($"flush timed out after {seconds} s. Unsent telemetry may be lost.");
     }
 
     private void Drain()

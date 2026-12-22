@@ -57,6 +57,42 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public void StandaloneRecordingErrorsAreReturnedToEachJob()
+    {
+        using var sink = new RecordingSink { OnSend = () => throw new InvalidOperationException("private") };
+        using var sender = Activate(() => new TelemetryDelivery(new(), sink, shared: true));
+        for (var job = 0; job < 2; job++)
+        {
+            var failure = sender.TrackAndFlush("Test", new Dictionary<string, string>());
+            Assert.Contains("could not record", failure);
+            Assert.DoesNotContain("private", failure);
+        }
+        Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
+    public async Task EachStandaloneCallerObservesASharedFlushFailure()
+    {
+        using var submitted = new CountdownEvent(4);
+        using var sink = new RecordingSink
+        {
+            OnSend = () => submitted.Signal(),
+            OnFlush = () =>
+            {
+                if (!submitted.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                throw new IngestionException(403);
+            },
+        };
+        using var sender = Activate(() => new TelemetryDelivery(new() { FlushTimeoutSeconds = 15 }, sink, shared: true));
+        var jobs = Enumerable.Range(0, 4).Select(job => Task.Factory.StartNew(
+            () => sender.TrackAndFlush("Test", new Dictionary<string, string>()),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+        var results = await Task.WhenAll(jobs).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.All(results, failure => Assert.Contains("HTTP 403", failure));
+        Assert.Empty(_log.Warnings);
+    }
+
+    [Fact]
     public async Task ForbiddenResponseLogsOneWarningWithTheStatusCode()
     {
         await RunAgainstEndpointAsync(reject: true);

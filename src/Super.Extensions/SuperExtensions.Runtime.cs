@@ -9,20 +9,17 @@ public static partial class SuperExtensions
 {
     /// <summary>Log to this activity's executor, even before Super Initialize. No-op without a Robot logger.</summary>
     public static void Log(ActivityContext context, string message, TraceEventType level = TraceEventType.Information)
-        => RuntimeScope.LogTo(LoggerFor(context), message, level);
-
-    private static IExecutorRuntime? LoggerFor(ActivityContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         try
         {
             var runtime = context.GetExtension<IExecutorRuntime>();
-            return runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true ? runtime : null;
+            if (runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true)
+                RuntimeScope.LogTo(runtime, message, level);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // A host without the optional logging API must still run this activity.
-            return null;
         }
     }
 
@@ -31,10 +28,6 @@ public static partial class SuperExtensions
 
     /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
     public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
-
-    /// <summary>Capture this activity's weak Robot logger for work that can outlive Execute.</summary>
-    public static Action<string, TraceEventType> CaptureLogger(ActivityContext context)
-        => RuntimeScope.CaptureLogger(LoggerFor(context));
 
     /// <summary>Check the project's discovery allow-list before using an extension outside discovery.</summary>
     public static bool IsExtensionAllowed<T>(IActivitiesSettingsReader? settings) where T : IActivityExtension
