@@ -162,6 +162,11 @@ job binding. New sink activities must honor the disable switches on standalone a
 registered paths. Test named asset failure under both attach policies, isolated
 settings on concurrent jobs, synthetic endpoints and the absence of values in logs.
 
+Automatic sinks share the dispatcher's [volume policy](docs/volume-control.md).
+Call `SinkPipeline.TryEnqueue` inside `OnActivityClosed` and `context.FlushOnCompletion`
+at the root even when filtered. The [XAML fixtures](tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
+request immediate submission to check event order. Test defaults separately.
+
 ## Cross-package dependency (important)
 
 The extension registration change is breaking. Publish **M.Super.Extensions.Abstractions**

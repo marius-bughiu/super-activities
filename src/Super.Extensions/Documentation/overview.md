@@ -19,5 +19,11 @@ Extensions → Allowed extension types** accepts exact, case-sensitive full type
 names. A blank list permits every valid declaration. If an extension enables
 argument capture, all applicable extensions can see the filtered values.
 
+**Volume policy** controls automatic events submitted to Super's sink queues.
+On short successful runs, the default keeps the root and up to ten of the
+slowest other activities, skipping nested `Sequence` completions. To submit all
+eligible events immediately, enter `{"successPercent":100,"exclude":[]}`.
+Activity rules and rate limits still apply.
+
 The intended hosts are Studio Desktop and Robot. Verification covers UiPath CLI
 project checks and in-process CoreWF tests. Live host validation is pending.

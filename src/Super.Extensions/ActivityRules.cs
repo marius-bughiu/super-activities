@@ -27,6 +27,16 @@ internal sealed class ActivityRules
         if (rules.Length > 0) _matches = new(ReferenceEqualityComparer.Instance);
     }
 
+    internal ActivityRules WithVolume(VolumePolicy volume)
+    {
+        if (volume.Invalid) return Invalid;
+        if (volume.DefaultLevel == ActivityTelemetryLevel.Inherit) return this;
+        return new(_rules.Select(rule => rule with
+        {
+            Settings = rule.Settings.WithDefault(volume.DefaultLevel)
+        }).ToArray(), _fallback.WithDefault(volume.DefaultLevel));
+    }
+
     internal ActivitySettings For(Activity activity) =>
         _matches?.GetOrAdd(activity, static (item, rules) => rules.Match(item), this) ?? _fallback;
 
@@ -117,16 +127,7 @@ internal sealed class ActivityRules
                     foreach (var name in value.EnumerateArray()) names.Add(Text(name));
                     break;
                 case "level":
-                    level = Text(value) switch
-                    {
-                        "Inherit" => ActivityTelemetryLevel.Inherit,
-                        "Off" => ActivityTelemetryLevel.Off,
-                        "Summary" => ActivityTelemetryLevel.Summary,
-                        "Errors" => ActivityTelemetryLevel.Errors,
-                        "Span" => ActivityTelemetryLevel.Span,
-                        "Span+Arguments" => ActivityTelemetryLevel.SpanWithArguments,
-                        _ => throw new FormatException("Choose Inherit, Off, Summary, Errors, Span or Span+Arguments."),
-                    };
+                    level = ActivitySettings.ParseLevel(Text(value));
                     break;
                 default: throw new FormatException("Unknown field. Check the spelling and case of each name.");
             }

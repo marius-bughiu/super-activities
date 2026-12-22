@@ -163,13 +163,14 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State)
             && context.Redaction.RedactEventName(_settings.EventName) is { } eventName)
         {
-            _delivery.Track(eventName, ActivityProperties(context), context.EventTime);
+            _delivery.TrackActivity(eventName, ActivityProperties(context), context.EventTime);
         }
 
         // Even a filtered root can have pending child or explicit Track Event telemetry.
+        // Wait for the run's volume decision before draining the sender.
         if (context.IsRoot && context.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
-            _delivery.Flush();
+            context.FlushOnCompletion(_delivery.Flush);
         }
     }
 
@@ -247,10 +248,11 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         var names = Dimensions;
         var dimensions = SerializeProperties(properties, redaction, names: names);
         if (names.Versioned) (dimensions ??= new())[Names.SchemaVersion] = TelemetrySchema.Version;
-        _delivery!.Track(safeName, dimensions);
+        _delivery!.TrackExplicit(safeName, dimensions);
     }
 
-    internal void TrackFromActivity(string name, Dictionary<string, string> dimensions) => _delivery!.Track(name, dimensions);
+    internal void TrackFromActivity(ActivityContext context, string name, Dictionary<string, string> dimensions) =>
+        _delivery!.TrackExplicit(name, dimensions, context);
 
     /// <summary>
     /// Converts caller-supplied property values to the string form App Insights stores, under

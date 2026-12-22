@@ -106,7 +106,10 @@ and test what leaves the process using synthetic data.
 Use [activity rules](docs/activity-rules.md) for per-activity settings. Read `context.Settings`
 and check `ShouldEmit(context.State)` before exporting an individual activity event.
 For network or disk delivery, follow the [bounded sink guide](docs/sink-delivery.md).
-Format and redact before queueing. Dispose the pipeline with the extension.
+Format and redact before calling `SinkPipeline.TryEnqueue` inside `OnActivityClosed`.
+All sinks then share one [volume decision](docs/volume-control.md) per activity. At the
+root, request `context.FlushOnCompletion` even if the root event is hidden. Dispose
+the pipeline with the extension.
 
 ## Submit a pull request
 

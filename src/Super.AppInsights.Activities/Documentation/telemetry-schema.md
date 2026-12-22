@@ -53,7 +53,8 @@ customEvents
 
 ## Duration by activity type with versioned dimensions
 
-This query excludes events with no measured duration.
+This query excludes events with no measured duration. The default **Volume policy**
+favors slower activities, so the percentile can overstate typical durations.
 
 ```kusto
 customEvents

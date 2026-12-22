@@ -1,3 +1,4 @@
+using ActivityContext = System.Activities.ActivityContext;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Super.Extensions;
@@ -36,7 +37,9 @@ internal sealed class TelemetryDelivery : IDisposable
         Live.Add(_registration, this);
         _pipeline = new SinkPipeline(new Adapter(this), new SinkOptions
         {
-            Capacity = 512,
+            // A standalone sender sees only explicit calls. A run can release the
+            // entire default tail at once, even while the worker is in an SDK call.
+            Capacity = shared ? 512 : new SinkOptions().Capacity,
             BatchSize = 64,
             DrainTimeout = TimeSpan.FromSeconds(_seconds),
             ReportShutdownTimeout = !shared,
@@ -52,9 +55,15 @@ internal sealed class TelemetryDelivery : IDisposable
     private SinkEvent Snapshot(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime) =>
         new(name, properties, eventTime ?? (_client is AzureMonitorEventSink ? DateTime.UtcNow : null));
 
-    internal void Track(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime = null)
+    internal void TrackActivity(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime) =>
+        CheckSubmission(_pipeline.TryEnqueue(Snapshot(name, properties, eventTime)));
+
+    internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ActivityContext? context = null) =>
+        CheckSubmission(_pipeline.TryEnqueueExplicit(Snapshot(name, properties, null), context));
+
+    private void CheckSubmission(bool submitted)
     {
-        if (!_pipeline.TryEnqueue(Snapshot(name, properties, eventTime)) && !_pipeline.IsClosing &&
+        if (!submitted && !_pipeline.IsClosing &&
             Interlocked.Exchange(ref _admissionFailureReported, 1) == 0)
             Warn(QueueRejection);
     }
@@ -75,13 +84,13 @@ internal sealed class TelemetryDelivery : IDisposable
         public string? Warning;
     }
 
-    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties)
+    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties, ActivityContext? context = null)
     {
         var item = Snapshot(name, properties, null);
         var receipt = new Receipt();
         // The mandatory queue filter can replace a snapshot. The worker must find
         // the receipt on the final event, even when it starts before this call returns.
-        return _pipeline.EnqueueAndFlush(item, prepared => _receipts!.Add(prepared, receipt)) switch
+        return _pipeline.EnqueueAndFlush(item, prepared => _receipts!.Add(prepared, receipt), context) switch
         {
             SinkDrainResult.Rejected => QueueRejection,
             SinkDrainResult.TimedOut => TimeoutMessage,

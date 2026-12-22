@@ -37,8 +37,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
 
         string? message = null;
-        if (Ready && EnsureMap().TryGetValue(source.Id, out var activity) &&
-            !SuppressesCapture(activity) && !Policy.Excludes(activity) &&
+        if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
+            !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
             !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.

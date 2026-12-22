@@ -88,6 +88,19 @@ public sealed class ExtensionExecutionContext
     /// <summary>Whether this record belongs to the root activity tracked by this dispatcher.</summary>
     public bool IsRoot { get; }
 
+    /// <summary>
+    /// Request a flush after the run selects and queues its automatic activity events.
+    /// Call at the tracked root even if its own event is hidden. During a terminal callback
+    /// the last request per extension wins. Outside that callback the action runs immediately.
+    /// </summary>
+    public void FlushOnCompletion(Action flush)
+    {
+        ArgumentNullException.ThrowIfNull(flush);
+        if (ReferenceEquals(RuntimeScope.Terminal, this))
+            RuntimeScope.Dispatcher!.RequestFlush(_extension, flush);
+        else flush();
+    }
+
     /// <summary>Job, workflow and trace identity for this callback.</summary>
     public RunContext Run { get; }
 

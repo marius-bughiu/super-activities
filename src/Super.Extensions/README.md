@@ -78,12 +78,22 @@ Use [SinkPipeline](https://github.com/marius-bughiu/super-activities/blob/main/d
 to deliver redacted events on a worker. Implement `IStaticActivityFilter` only for filters
 whose results stay constant for an activity definition across a run.
 
+Calls to `SinkPipeline.TryEnqueue` inside `OnActivityClosed` share one
+[volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
+decision per activity across destinations. On short successful runs the default
+keeps the root and up to ten of the slowest other activities. At the root, use
+`context.FlushOnCompletion` to drain after selection, even if the root event
+is hidden. Read the dispatcher's live counters through `context.Run.Volume`.
+
 ## Upgrading from 1.0.1
 
 Upgrade this package and App Insights together. Replace copied extension DLLs
 with declared project dependencies. In custom hosts, replace global `Register`
 and `Clear` with `UseSuperExtensions` per host. The host owns the supplied
 instances. Migrate attached settings to [activity rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md).
+For immediate submission of eligible completions, including nested `Sequence`
+activities, set `Super.Extensions.VolumePolicy` to `{"successPercent":100,"exclude":[]}`.
+Rate and queue limits still apply.
 
 ## Limits and data handling
 

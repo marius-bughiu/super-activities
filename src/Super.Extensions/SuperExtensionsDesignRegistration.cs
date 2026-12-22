@@ -66,6 +66,15 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
+            Key = SuperExtensionsSettingKeys.VolumePolicy,
+            Label = "Volume policy",
+            Description = "JSON filters, sampling and limits for automatic activity telemetry, or asset:Name. By default Super keeps the root and ten slowest activities on routine successful runs and skips nested Sequence containers.",
+            DefaultValue = string.Empty,
+            Validate = VolumePolicy.Validate,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
             Key = SuperExtensionsSettingKeys.RedactionPolicy,
             Label = "Redaction policy",
             Description = "JSON privacy policy or asset:Name. Use allowListOnly with Activity rules for regulated arguments. Leave blank for built-in masking.",

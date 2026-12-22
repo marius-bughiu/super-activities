@@ -15,9 +15,12 @@
    [Studio defaults](settings.md). A blank or invalid connection leaves
    the extension dormant even if the inventory lists it. A bare instrumentation
    key uses global ingestion. Use the complete string from the resource's Overview.
-4. Check **Activity rules** for exclusions. In the destination resource, use
-   the [query for the selected dimensions](telemetry-schema.md) and check the
-   configured event name and time range.
+4. Check **Activity rules** and **Volume policy** in Super Extensions. Invalid
+   policy JSON disables automatic events. The default policy can hold events
+   until workflow completion. For immediate submission including nested sequences,
+   use `{"successPercent":100,"exclude":[]}`. Rules and rate limits still apply.
+5. In the destination resource, use the [query for the selected dimensions](telemetry-schema.md)
+   and check the configured event name and time range.
 
 ## Named events missing
 

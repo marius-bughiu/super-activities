@@ -100,6 +100,9 @@ time. This includes time spent waiting. Callback delays and replay do not change
   order, including [early replay](workflow-attachment.md#initial-execution). Filtering can
   leave gaps. Several callbacks can share a number when one record settles a fault and
   closes an activity. Compare record numbers for delivery order even if wall clocks tie.
+- The [volume policy](volume-control.md) can hold automatic events after their callbacks
+  return. Track Event submits independently, so an explicit event can arrive before an
+  earlier completion. Use the original event timestamps when inspecting the exported timeline.
 
 ### Migrating callbacks
 

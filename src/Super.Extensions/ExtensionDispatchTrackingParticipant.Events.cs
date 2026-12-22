@@ -23,6 +23,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private void Deliver(object record, DateTime time)
     {
+        _firstEvent ??= time;
         switch (record)
         {
             case ActivityStateRecord state:
@@ -44,9 +45,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                     canceled, static (extension, e) => extension.OnCancelRequested(e));
                 break;
             case FaultPropagationRecord fault when Has(WorkflowEvents.Faults):
+                KeepVolume();
                 Propagate(fault, time);
                 break;
             case PendingFault early when Has(WorkflowEvents.Faults):
+                KeepVolume();
                 ReplayFault(early);
                 break;
             case WorkflowInstanceRecord instance:
@@ -82,6 +85,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         if (record.State == WorkflowInstanceStates.UnhandledException)
         {
             _unhandled = true;
+            KeepVolume();
             if (record is WorkflowInstanceUnhandledExceptionRecord fault && Has(WorkflowEvents.Faults))
                 Unhandled(fault, time);
             return;
@@ -102,6 +106,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             try
             {
                 FinishFaults(record.RecordNumber, time);
+                CompleteVolume(outcome.Value != RunOutcome.Closed, time - _firstEvent);
                 if (Has(WorkflowEvents.Lifecycle))
                 {
                     var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome.Value);
@@ -113,6 +118,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             return;
         }
 
+        if (record.State is WorkflowInstanceStates.Persisted or WorkflowInstanceStates.Unloaded)
+            _tail?.PartialFlush();
         if (!Has(WorkflowEvents.Lifecycle)) return;
         var e = new WorkflowEvent(ContextFor(record.InstanceId), time, record.RecordNumber);
         switch (record.State)

@@ -195,6 +195,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         string? text = null;
         var reader = Project ?? (key is SuperExtensionsSettingKeys.RedactionPolicy or
             SuperExtensionsSettingKeys.RedactionHmacKey or SuperExtensionsSettingKeys.ActivityRules or
+            SuperExtensionsSettingKeys.VolumePolicy or
             SuperExtensionsSettingKeys.SensitiveNames or SuperExtensionsSettingKeys.SensitiveTypes or
             SuperExtensionsSettingKeys.MaxValueLength ? _hostPrivacy : null);
         if (reader != null && reader.TryGetValue(key, out string setting)) text = setting;

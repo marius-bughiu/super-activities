@@ -26,6 +26,12 @@ to supply asset references, isolate credentials and disable monitoring per deplo
 Both automatic events and standalone Track Event calls honor `SUPER_DISABLED` and
 `SUPER_DISABLED_EXTENSIONS`.
 
+For short successful runs, the [default volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
+keeps the root and up to ten of the slowest other activities. It excludes nested
+`Sequence` completions. A fault or a run lasting at least 30 seconds keeps all
+eligible events within the configured limits. Track Event bypasses this selection
+and can arrive before earlier activity completions.
+
 With the default event name and dimensions, run this query to see recent
 completions. `DurationMs` includes waits and is absent without a valid matching
 start. Adding parent and child durations together counts some work twice.
@@ -75,11 +81,16 @@ string**. Replace bare keys with the resource's full regional string. Missing
 or invalid settings leave the sender dormant. For Entra authentication and
 custom host changes, see the [connection and migration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md).
 
+To submit every eligible completion immediately, set **Project Settings → Super
+Extensions → Volume policy** to `{"successPercent":100,"exclude":[]}`. Activity
+rules, rate limits and queue capacity still apply.
+
 ## Delivery and privacy
 
-Delivery is best effort. A worker exports up to 64 events per batch. A full queue
-of 512 pending events drops new events. Custom hosts can check `DroppedEventCount`.
-At root completion the default flush wait is five seconds. Check the Robot log
+Delivery is best effort. A worker exports up to 64 events per batch. The queue
+holds 4,096 pending events for a registered extension or 512 for standalone
+Track Event. A full queue drops new events. Custom hosts can check `DroppedEventCount`.
+At run completion the default flush wait is five seconds. Check the Robot log
 for warnings. An executor that preloads
 DiagnosticSource 6 or 8 may fail to load the Azure Monitor exporter. Live Robot
 and Azure ingestion checks are pending. Windows-Legacy is unsupported.

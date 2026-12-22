@@ -59,8 +59,12 @@ These instructions describe this source revision. If you use published 1.0.1 pac
    | order by timestamp desc
    ```
 
-Look for one completion event per tracked activity instance. Delivery is best effort. The
-packages supply event data. You can build queries, dashboards and alerts in Azure using that data.
+On a short, successful run, look for the root and up to ten of the slowest other activities.
+The [default volume policy](docs/volume-control.md) excludes nested `Sequence` completions
+and keeps all eligible events on a fault or a run lasting at least 30 seconds, within limits.
+For immediate submission of all eligible completions, including nested sequences, set
+**Project Settings → Super Extensions → Volume policy** to `{"successPercent":100,"exclude":[]}`.
+Activity rules, rate limits and best-effort delivery still apply.
 
 All queries in this README use the default legacy dimensions. For the
 [versioned names and query](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md),
@@ -78,7 +82,8 @@ would count some work twice.
 
 To find the slowest activity types by [95th percentile](https://learn.microsoft.com/en-us/kusto/query/percentiles-aggregation-function),
 run this query in Application Insights Logs. Replace `Activity` if you changed the event name.
-The query counts only events with a measured duration and includes all three outcomes.
+The query counts only exported events with a measured duration and includes all three outcomes.
+The default policy favors slower activities, so the percentile can overstate typical durations.
 
 ```kusto
 customEvents
@@ -105,7 +110,8 @@ An inactive sender warns the Robot once per workflow.
 If the whole project intentionally uses only explicit events and your policy allows it, set
 SUPER-001 to Warning in [Workflow Analyzer](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-workflow-analyzer).
 Otherwise keep Super Initialize first. Track Event works in both cases and produces no extra
-automatic completion event for itself.
+automatic completion event for itself. Its named event bypasses automatic sampling and can
+arrive before earlier activity completions.
 
 ```kusto
 customEvents
@@ -187,8 +193,9 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
 
 ### What happens when a workflow ends
 
-When the tracked root closes, faults or is canceled, Super asks Application Insights to send
-the buffered events on a worker thread. **Project Settings → App Insights → Flush timeout (seconds)**
+At run completion, Super queues the selected automatic events and asks Application Insights
+to drain the queue on a worker thread, even when the root event is hidden.
+**Project Settings → App Insights → Flush timeout (seconds)**
 limits how long the workflow waits. The default is **5 seconds**. Choose 1–30 seconds. An invalid
 setting falls back to 5. A slow send can continue in the background after the workflow returns.
 
@@ -331,7 +338,7 @@ The host owns the supplied instances. Registration takes a snapshot of the list.
 `SuperExtensions.ContextForRun(context)` inside an activity for
 [job and trace identity](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-context.md).
 The new fields are available locally to extensions. Pass a settings reader
-to the host overload to configure redaction, capture and the failure threshold. In an activity,
+to the host overload to configure redaction, capture, volume and the failure threshold. In an activity,
 use `SuperExtensions.ForRun(context)` to read the current registry. In extension callbacks,
 read `context.Settings`. The legacy attached-property APIs are obsolete.
 [Migrate existing custom hosts](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md#decision-for-existing-extensions)

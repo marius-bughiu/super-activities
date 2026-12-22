@@ -51,7 +51,9 @@ messages even with capture off. The App Insights extension skips these fault cal
 activity definitions and [run metadata](run-context.md). For new properties, call
 `context.Redaction.SerializeProperties` with the complete set so Super can check label pairs.
 `SinkPipeline` checks event names and properties before queuing. Enqueue within the callback
-to use the run policy. Outside a run's scope, the queue uses the built-in defaults.
+to use the run policy. [Volume selection](volume-control.md) runs after redaction, so
+sampling cannot restrict what an extension sees in a callback. Outside a run's scope,
+the queue uses the built-in defaults.
 
 ## Shared filtering rules
 

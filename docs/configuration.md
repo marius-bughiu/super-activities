@@ -70,6 +70,7 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
+| [`Super.Extensions.VolumePolicy`](volume-control.md) | `SUPER_EXTENSIONS_VOLUME_POLICY` |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
 
@@ -77,8 +78,9 @@ For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference
 the key setting, even in the environment. Bind that name through **Credentials** or
 a trusted provider. A literal key prevents the HMAC policy from activating.
 
-When a Robot has no settings reader, a custom host's redaction policy, credential
-reference, activity rules, sensitive names and types and value length still apply.
+When a Robot has no settings reader, Super retains the custom host's redaction policy,
+credential reference, activity rules, volume policy, sensitive names and types,
+and value length.
 The host's capture switches, routing and failure thresholds stay host-specific.
 
 The [connection guide](app-insights-connection.md) explains the original 1.0.1

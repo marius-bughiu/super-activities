@@ -45,20 +45,22 @@ to protect data, since a later, more general rule could match instead.
 
 | `level` | Automatic App Insights events |
 | --- | --- |
-| `Inherit` or omitted | Keep normal completion events |
+| `Inherit` or omitted | Use the volume policy's `defaultLevel`. The built-in default permits completions and eligible arguments. |
 | `Off` | Suppress individual events |
 | `Summary` | Suppress individual events, reserving this level for summary consumers. This package sends no summary. |
 | `Errors` | Emit only for `Faulted` records |
 | `Span` | Emit completion events without arguments |
 | `Span+Arguments` | Emit completion events with eligible listed arguments. Requires a nonempty `arguments` array. |
 
-Levels describe detail. App Insights still emits custom events. **Track Event** sends explicit
-events independently of these rules. To allow explicit properties in `allowListOnly` mode,
+Levels determine which events and arguments are eligible. The [volume policy](volume-control.md)
+then selects automatic events for export. A milestone label alone does not guarantee delivery.
+**Track Event** sends explicit events independently of both settings.
+To allow explicit properties in `allowListOnly` mode,
 list their exact names in the [redaction policy](redaction-policy.md) under `properties`.
 
 - **`arguments`** lists exact, case-sensitive names for `Inherit` or `Span+Arguments`.
   With any rules present, only names on the first matching rule are eligible. An unmatched
-  activity keeps its usual events with zero arguments. The dispatcher applies
+  activity uses the default level with zero arguments. The dispatcher applies
   [capture restrictions and redaction](telemetry-capture.md) before delivering read-only
   string snapshots to extensions. An unlisted `Key` or `Name` can still cause Super to
   withhold a listed `Value`.
@@ -73,8 +75,10 @@ withholds arguments and selects `Off` for the run. The workflow continues.
 
 Extension authors receive the resolved `context.Settings` on both callbacks, including on
 hidden roots. Check `ShouldEmit(context.State)` before exporting an individual activity.
-Finish pending work when the root closes even if it emits no event. Third-party extensions
-are responsible for honoring the requested levels. The dispatcher enforces the argument limits.
+Use `context.FlushOnCompletion` at the root even if it emits no event. This lets the dispatcher
+finish selection before the [sink drains](sink-delivery.md#waiting-and-shutdown).
+Extensions that export directly must honor the requested levels. The dispatcher enforces
+the argument limits.
 These lists do not suppress [fault messages](workflow-events.md#faults).
 
 ## Decision for existing extensions

@@ -54,6 +54,21 @@ public sealed class ActivitySettings
         _ => true,
     };
 
+    internal static ActivityTelemetryLevel ParseLevel(string? name) => name switch
+    {
+        "Inherit" => ActivityTelemetryLevel.Inherit,
+        "Off" => ActivityTelemetryLevel.Off,
+        "Summary" => ActivityTelemetryLevel.Summary,
+        "Errors" => ActivityTelemetryLevel.Errors,
+        "Span" => ActivityTelemetryLevel.Span,
+        "Span+Arguments" => ActivityTelemetryLevel.SpanWithArguments,
+        _ => throw new FormatException("Choose Inherit, Off, Summary, Errors, Span or Span+Arguments."),
+    };
+
+    internal ActivitySettings WithDefault(ActivityTelemetryLevel level) =>
+        Level != ActivityTelemetryLevel.Inherit || level == ActivityTelemetryLevel.Inherit
+            ? this : new(level, _arguments, Milestone, ScreenshotRequested);
+
     internal bool AllowsArgument(string name, bool requireList = false) =>
         Level is ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments &&
         (_arguments?.Contains(name) ?? !requireList);

@@ -42,6 +42,11 @@ can continue while queued work drains.
 The [package upgrade instructions](../README.md#how-super-finds-extensions) cover the separate
 change to extension registration.
 
+Automatic events now follow the [volume policy](volume-control.md). On short successful
+runs the default selection keeps the root and up to ten of the slowest other activities.
+For immediate submission including nested sequences, set `Super.Extensions.VolumePolicy`
+to `{"successPercent":100,"exclude":[]}`. Activity rules and rate limits still apply.
+
 Studio and Super Initialize validate the [connection string format](https://learn.microsoft.com/en-us/azure/azure-monitor/app/connection-strings).
 Super trims surrounding whitespace and one matching pair of single or double quotes. The limit
 is 4,096 characters after trimming. Use unique, semicolon-separated `name=value` fields with a
@@ -151,7 +156,8 @@ The [redaction rules](telemetry-capture.md) apply to explicit properties even wi
 capture disabled. The default format reserves `WorkflowInstanceId` for the workflow GUID and `OperationId`
 for the [run's TraceId](run-context.md). The latter is omitted when no dispatcher exists.
 These are custom dimensions. This version does not set Azure's native `operation_Id` from them.
-A Track Event step never generates a second automatic event for itself.
+A Track Event step never generates a second automatic event for itself. Its named event
+bypasses automatic sampling and can arrive before earlier buffered completions.
 
 - If the workflow has a registered App Insights extension, Track Event uses it exclusively.
   The worker can export during a run. Root completion requests an immediate drain.
@@ -179,7 +185,7 @@ before publishing. Keep the default error for workflows that depend on automatic
 ## Legacy events
 
 With **Use versioned dimensions** off, keep the existing [customEvents query](../README.md#quick-start).
-Each observed completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
+Each exported completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
 `State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Its timestamp comes
 from the terminal tracking record, even on replay. The optional `DurationMs` dimension
 is a string in invariant culture and can include fractional milliseconds. Use `todouble`
@@ -204,12 +210,14 @@ all caller keys. In legacy events, Super also prefixes reserved routing and iden
 `super.property.`. This applies
 to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
 and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion
-limits still apply. The exporter uses sampling ratio 1.0 and keeps logs from unsampled traces.
+limits still apply. After Super selects events, the exporter uses sampling ratio 1.0 and
+keeps logs from unsampled traces.
 
 ## Delivery settings by Robot
 
 The [shared delivery worker](sink-delivery.md) gathers up to 64 events per batch,
-allowing up to 100 ms for a partial batch to fill. The queue holds another 512 events.
+allowing up to 100 ms for a partial batch to fill. A registered extension can queue
+another 4,096 events. The standalone Track Event queue holds 512.
 A full queue rejects the newest event and warns. Custom hosts can inspect
 `AppInsightsActivityExtension.DroppedEventCount`. Each batch hands events to the SDK in order,
 then checks the flush result before starting the next batch. Azure Monitor owns retry

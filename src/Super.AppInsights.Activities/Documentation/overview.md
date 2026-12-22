@@ -16,6 +16,11 @@ at a business step, with or without automatic monitoring.
 4. Check the Robot log for connection warnings and query `customEvents` in
    Application Insights Logs.
 
+On short successful runs, expect the root and up to ten of the slowest other
+activities. Nested `Sequence` completions are excluded by default. A fault or a
+run lasting at least 30 seconds keeps all eligible events within the configured
+limits. For other selections, check **Volume policy** in Super Extensions.
+
 The intended hosts are Studio Desktop and Robot. Validation covers UiPath CLI
 project checks and in-process workflows with a local HTTP receiver. Live Studio,
 Robot and Azure ingestion checks are pending.
