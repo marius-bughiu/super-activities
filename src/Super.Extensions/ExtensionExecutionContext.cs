@@ -5,8 +5,7 @@ namespace Super.Extensions;
 
 /// <summary>
 /// Passed to <see cref="IActivityExtension.OnBeforeExecute"/> / <see cref="IActivityExtension.OnAfterExecute"/>.
-/// Scoped to a single extension and a single activity-execution event, so <see cref="GetProperty{T}"/>
-/// reads from the invoking extension's own configured values.
+/// Scoped to a single extension and a single activity-execution event.
 /// </summary>
 public sealed class ExtensionExecutionContext
 {
@@ -21,7 +20,8 @@ public sealed class ExtensionExecutionContext
         IActivityExtension extension,
         IReadOnlyDictionary<string, object?> arguments,
         ValueRedaction? redaction = null,
-        bool isRoot = false)
+        bool isRoot = false,
+        ActivitySettings? settings = null)
     {
         Activity = activity;
         State = state;
@@ -31,6 +31,7 @@ public sealed class ExtensionExecutionContext
         _extension = extension;
         Arguments = arguments;
         Redaction = redaction ?? ValueRedaction.Default;
+        Settings = settings ?? ActivitySettings.Default;
     }
 
     /// <summary>Identity of the activity (Name / Id / TypeName / InstanceId).</summary>
@@ -43,6 +44,9 @@ public sealed class ExtensionExecutionContext
     public bool IsRoot { get; }
 
     public Guid WorkflowInstanceId { get; }
+
+    /// <summary>The first matching project rule, or the defaults for this run.</summary>
+    public ActivitySettings Settings { get; }
 
     /// <summary>
     /// Filtered input arguments when a capture profile is enabled, otherwise empty. Output and In/Out
@@ -57,7 +61,8 @@ public sealed class ExtensionExecutionContext
     /// <summary>This run's rules for writing values safely: use <see cref="ValueRedaction.Format"/> on argument values.</summary>
     public ValueRedaction Redaction { get; }
 
-    /// <summary>Reads a configured value of one of THIS extension's properties.</summary>
+    /// <summary>Reads a legacy attached value supplied by a custom host.</summary>
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public T? GetProperty<T>(string name)
     {
         if (ActivityExtensionData.TryGet(_activity, _extension, name, out var value) && value is not null)
@@ -69,23 +74,13 @@ public sealed class ExtensionExecutionContext
             return (T)Convert.ChangeType(value, typeof(T));
         }
 
-        var def = FindDefinition(name);
-        if (def?.DefaultValue is T typedDefault)
-        {
-            return typedDefault;
-        }
-        return default;
-    }
-
-    private ExtensionPropertyDefinition? FindDefinition(string name)
-    {
         foreach (var def in _extension.Properties)
         {
             if (def.Name == name)
             {
-                return def;
+                return def.DefaultValue is T typedDefault ? typedDefault : default;
             }
         }
-        return null;
+        return default;
     }
 }

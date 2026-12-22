@@ -139,6 +139,10 @@ variables. Super omits captured values for activities exposing a true **Private*
 names matching the project's `excludedLoggedData` patterns. The fallback patterns are `Private:*`
 and `*password*`.
 
+Use **Project Settings → Super Extensions → Activity rules** to limit automatic events by
+type, display name or retained designer ID. With any rules configured, only explicitly listed
+arguments can reach extensions. See [levels, milestones and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md).
+
 **Track Event** sends the event name and explicit properties you supply, even with argument
 capture off. Automatic capture exclusions do not suppress those properties. Keep sensitive data
 out of display names, event names, property names, free text and exception messages.
@@ -210,9 +214,10 @@ invoker.Invoke();
 The host owns the supplied instances. Registration takes a snapshot of the list.
 `SuperRuntime.Host` and `ProjectSettings` are read-only to callers. Pass a settings reader
 to the host overload to configure redaction, capture and the failure threshold. In an activity,
-use `SuperExtensions.ForRun(context)` to read the current registry. For property grids or XAML,
-call `SuperExtensions.EnableDesignTime(extensions)` once. `SuperExtensions.All` exposes the
-design-time list, separate from Robot jobs.
+use `SuperExtensions.ForRun(context)` to read the current registry. In extension callbacks,
+read `context.Settings`. The legacy attached-property APIs are obsolete.
+[Migrate existing custom hosts](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md#decision-for-existing-extensions)
+before moving their workflows to a standard XAML reader.
 
 ## What happens if initialization or an extension fails
 

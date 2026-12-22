@@ -14,6 +14,9 @@ for affected and patched versions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.
   [Review placement](docs/robot-compatibility.md#workflow-analyzer) before publishing.
   Coded entries receive an informational SUPER-007 message.
+- **M.Super.Extensions and M.Super.AppInsights.Activities** support [activity rules](docs/activity-rules.md)
+  for telemetry levels, argument allow-lists, static milestones and screenshot preferences.
+  Legacy attached-property APIs are obsolete. No screenshots are captured.
 - **M.Super.AppInsights.Activities** switches to Azure Monitor OpenTelemetry. Review
   [identity and storage settings](docs/app-insights-connection.md) and
   [runtime compatibility](docs/app-insights-exporter.md) before upgrading the pair.

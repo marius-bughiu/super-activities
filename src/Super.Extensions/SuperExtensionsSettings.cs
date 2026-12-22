@@ -24,6 +24,9 @@ public static class SuperExtensionsSettingKeys
     /// <summary>Full names of extension types the project allows. Blank allows all declared extensions.</summary>
     public const string AllowedExtensionTypes = "Super.Extensions.AllowedExtensionTypes";
 
+    /// <summary>Ordered JSON rules for individual activity definitions. Blank keeps the run defaults.</summary>
+    public const string ActivityRules = "Super.Extensions.ActivityRules";
+
     /// <summary>
     /// More name fragments that mark an argument or property as secret, separated by commas or semicolons, in
     /// addition to password, pwd, secret, token, key, credential, authorization and cookie.

@@ -17,6 +17,8 @@ If capture was already enabled, [review stored events, restrict access and rotat
 
 The dispatcher requests argument records if any selected extension opts in during attachment. A host that creates the dispatcher chooses this explicitly. Inputs are eligible by default. **Capture output arguments** also permits Output and In/Out values. The workflow profile requests no variables.
 
+A nonempty list of [Activity rules](activity-rules.md) restricts delivery to explicitly listed argument names on the first matching rule. An omitted or empty list of names allows no values. Label checks still consider the original arguments, including labels omitted from the list.
+
 An activity exposing a true **Private** flag or a display name matching a project exclusion contributes no captured values. Super reads `runtimeOptions.excludedLoggedData` from the process's `project.json`, with `Private:*` and `*password*` as fallbacks. Activity identity and state can still be emitted. **Track Event** uses a separate path for the explicit properties you give it. These are independent of automatic argument capture and its activity exclusions.
 
 Every applicable extension on a capturing dispatcher can access the filtered arguments. Other than omitted names and masked types, they are live objects. An object may contain nested credentials. Only install extensions you trust. Extension authors should apply `context.Redaction.WriteProperties` to the complete set of values with `context.Redaction.Format` before exporting them. Formatting one property at a time loses the relationship between a label and its value.

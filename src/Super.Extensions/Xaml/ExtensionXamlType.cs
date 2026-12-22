@@ -6,6 +6,7 @@ namespace Super.Extensions.Xaml;
 /// Represents an extension's <see cref="IActivityExtension.DeclaringType"/> as a XAML attach owner,
 /// surfacing the extension's properties as dynamic attachable members.
 /// </summary>
+[Obsolete("For legacy SuperXaml compatibility only.")]
 internal sealed class ExtensionXamlType : XamlType
 {
     private readonly IActivityExtension _extension;

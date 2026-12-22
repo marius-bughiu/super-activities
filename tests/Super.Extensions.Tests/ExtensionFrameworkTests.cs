@@ -83,6 +83,7 @@ public sealed class ExtensionFrameworkTests : IDisposable
         Assert.False(SuperInitializeAnalyzerRule.IsSuperInitialize(null));
     }
 
+#pragma warning disable CS0618 // These four tests cover existing hosts that use legacy attached properties.
     [Fact]
     public void RuntimeHooks_FireBeforeAndAfter_WithConfiguredValue()
     {
@@ -141,6 +142,7 @@ public sealed class ExtensionFrameworkTests : IDisposable
         Assert.True(ActivityExtensionData.TryGet(loadedTarget!, _ext, "MaxRetries", out var reloaded));
         Assert.Equal(5, reloaded);
     }
+#pragma warning restore CS0618
 
     private static WriteMessage? FindWriteMessage(Activity root)
     {

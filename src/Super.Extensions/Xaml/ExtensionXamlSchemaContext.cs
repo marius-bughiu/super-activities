@@ -7,6 +7,7 @@ namespace Super.Extensions.Xaml;
 /// <see cref="ExtensionXamlType"/> so dynamic attachable members round-trip through XAML. Intercepts
 /// both the by-type lookup (serialize) and the by-name lookup (deserialize).
 /// </summary>
+[Obsolete("For legacy SuperXaml compatibility only.")]
 internal sealed class ExtensionXamlSchemaContext : XamlSchemaContext
 {
     private readonly Dictionary<Type, ExtensionXamlType> _cache = new();

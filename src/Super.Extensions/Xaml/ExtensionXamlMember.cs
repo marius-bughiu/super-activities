@@ -7,6 +7,7 @@ namespace Super.Extensions.Xaml;
 /// A dynamic attachable XAML member representing one extension property. It has no underlying CLR
 /// accessor methods; get/set go through <see cref="ExtensionXamlMemberInvoker"/>.
 /// </summary>
+[Obsolete("For legacy SuperXaml compatibility only.")]
 internal sealed class ExtensionXamlMember : XamlMember
 {
     private readonly IActivityExtension _extension;

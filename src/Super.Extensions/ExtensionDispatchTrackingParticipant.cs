@@ -141,6 +141,7 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
         bool isBefore = string.Equals(asr.State, ActivityStates.Executing, StringComparison.Ordinal);
         IReadOnlyDictionary<string, object?>? arguments = null;
         CapturePolicy? policy = null;
+        ActivitySettings? settings = null;
 
         foreach (var ext in Extensions)
         {
@@ -160,9 +161,10 @@ internal sealed class ExtensionDispatchTrackingParticipant : TrackingParticipant
                 }
 
                 policy ??= Policy;
+                settings ??= policy.Rules.For(activity);
                 arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, asr.InstanceId, activity, ext,
-                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root));
+                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings);
                 if (isBefore)
                 {
                     callback = nameof(IActivityExtension.OnBeforeExecute);

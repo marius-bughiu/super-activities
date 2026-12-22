@@ -27,9 +27,11 @@ public sealed class RecordingExtension : IActivityExtension
         },
     };
 
+#pragma warning disable CS0618 // Record the attached value for legacy custom-host tests.
     public void OnBeforeExecute(ExtensionExecutionContext context)
         => Events.Add((context.Activity.Name, context.State, context.GetProperty<int>("MaxRetries")));
 
     public void OnAfterExecute(ExtensionExecutionContext context)
         => Events.Add((context.Activity.Name, context.State, context.GetProperty<int>("MaxRetries")));
+#pragma warning restore CS0618
 }

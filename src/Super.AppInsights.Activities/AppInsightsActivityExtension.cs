@@ -7,7 +7,8 @@ namespace Super.AppInsights.Activities;
 
 /// <summary>
 /// Sends an Application Insights custom event (named per <see cref="AppInsightsSettings.EventName"/>,
-/// "Activity" by default) for observed activity completions when telemetry is enabled and configured.
+/// "Activity" by default) for activity completions selected by the project's activity rules
+/// when telemetry is enabled and configured.
 /// </summary>
 public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposable
 {
@@ -86,12 +87,15 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
 
     public string Name => "AppInsights";
 
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public Type DeclaringType => typeof(AppInsightsActivityExtension);
 
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public string XmlNamespace => "clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities";
 
     public bool AppliesTo(Activity activity) => true;
 
+    [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public IReadOnlyList<ExtensionPropertyDefinition> Properties { get; } = Array.Empty<ExtensionPropertyDefinition>();
 
     // A dormant client must not enable workflow-wide capture for other extensions.
@@ -109,6 +113,20 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             return; // dormant (no instrumentation key, or telemetry disabled)
         }
 
+        if (context.Settings.ShouldEmit(context.State))
+        {
+            _delivery.Track(_settings.EventName, ActivityProperties(context));
+        }
+
+        // Even a filtered root can have pending child or explicit Track Event telemetry.
+        if (context.IsRoot && context.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
+        {
+            _delivery.Flush();
+        }
+    }
+
+    private Dictionary<string, string> ActivityProperties(ExtensionExecutionContext context)
+    {
         var properties = new Dictionary<string, string>
         {
             ["ActivityName"] = context.Activity.Name,
@@ -118,6 +136,11 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             ["State"] = context.State,
             ["WorkflowInstanceId"] = context.WorkflowInstanceId.ToString(),
         };
+
+        if (context.Settings.Milestone is { } milestone && !context.Redaction.IsSensitiveName("Milestone"))
+        {
+            properties["Milestone"] = context.Redaction.Format(milestone);
+        }
 
         if (_settings.CaptureArguments)
         {
@@ -130,12 +153,7 @@ public sealed class AppInsightsActivityExtension : IActivityExtension, IDisposab
             }
         }
 
-        _delivery.Track(_settings.EventName, properties);
-
-        if (context.IsRoot && context.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
-        {
-            _delivery.Flush();
-        }
+        return properties;
     }
 
     /// <summary>

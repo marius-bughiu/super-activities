@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.AppInsights.Activities</PackageId>
-    <PackageReleaseNotes>Breaking change. Upgrade M.Super.Extensions together with this package. App Insights now uses Azure Monitor OpenTelemetry. Self-hosted callers can provide an IAppInsightsEventSink in place of TelemetryConfiguration. See the README for migration and runtime checks.</PackageReleaseNotes>
+    <PackageReleaseNotes>Breaking change. Upgrade M.Super.Extensions together with this package. App Insights now uses Azure Monitor OpenTelemetry. Self-hosted callers can provide an IAppInsightsEventSink in place of TelemetryConfiguration. Automatic events honor Activity rules. See the README for migration and runtime checks.</PackageReleaseNotes>
     <Description>Send observed UiPath activity completions to Azure Application Insights as custom events with activity name, state and workflow instance ID. Argument capture is optional. Track Event sends a named event with explicit properties.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities ApplicationInsights AppInsights Azure monitoring telemetry observability logging diagnostics</PackageTags>
     <!-- Released independently by pushing a tag like `M.Super.AppInsights.Activities-v1.2.0`. -->
