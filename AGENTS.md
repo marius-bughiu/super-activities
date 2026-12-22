@@ -2,14 +2,9 @@
 
 ## Build and test
 
-Use the [.NET 10 SDK](global.json) and the .NET 8 runtime. From the repository root, leave
-`NUGET_PACKAGES` unset so [NuGet](nuget.config) uses the local cache and source mappings.
-
-```sh
-dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
-dotnet build -c Release --no-restore
-dotnet test -c Release --no-build
-```
+Run the [clean build and test commands](CONTRIBUTING.md#build-and-test) from the repository root.
+Use the [PR checklist](.github/pull_request_template.md) for ordinary changes.
+Report suspected vulnerabilities [privately](SECURITY.md).
 
 Add a regression test for each fix. Exercise success, failure and disabled paths where applicable.
 Keep the [coverage floor](tests/coverage-floor.txt) intact on [both runtimes and OSes](.github/workflows/ci.yml).
@@ -19,21 +14,16 @@ results from [live Robot evidence](docs/robot-compatibility.md).
 
 ## Add an activity
 
-- Follow [Write Message](src/Super.Activities/WriteMessage.cs) for a standalone activity.
-  Choose distinct type and display names. Avoid UiPath activity names and the `uip` namespace.
-  Use [`SUPER-` rule IDs](src/Super.Extensions/SuperInitializeAnalyzerRule.cs) for analyzers.
-- Match argument names, directions and types in a [DesignPropertiesViewModel](src/Super.Activities/ViewModels/WriteMessageViewModel.cs).
-  Register the activity, designer, category and icon in [ActivitiesMetadata.json](src/Super.Activities/Resources/ActivitiesMetadata.json).
-  Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
-  [designer activation and binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
+Follow [activity and analyzer naming, registration and designer conventions](CONTRIBUTING.md#add-an-activity).
+Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
+[designer activation and binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
 
 ## Add an extension
 
-- The [Extensions framework](src/Super.Extensions/SuperAttacher.cs) attaches a dispatcher per workflow.
+- Follow the [extension authoring guide](CONTRIBUTING.md#add-an-extension).
+  The [Extensions framework](src/Super.Extensions/SuperAttacher.cs) attaches a dispatcher per workflow.
   [Discovery](src/Super.Extensions/ExtensionDiscovery.cs) resolves direct project dependencies through
-  the host. Implement [IActivityExtension](src/Super.Extensions/IActivityExtension.cs) on a public
-  concrete class with a public parameterless constructor. Declare it with the assembly attribute
-  shown in [AppInsights.cs](src/Super.AppInsights.Activities/AppInsights.cs). Self-hosted callers
+  the host. Self-hosted callers
   can [pass instances directly](src/Super.Extensions/SuperExtensions.Runtime.cs).
 - Follow the [Application Insights sink](src/Super.AppInsights.Activities/AppInsightsActivityExtension.cs).
   Keep state per run. [OnBeforeExecute can follow the activity body](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
@@ -63,7 +53,8 @@ results from [live Robot evidence](docs/robot-compatibility.md).
    and the escaped `packages` pattern in `resolve`. Extend [tag tests](tools/release-checks/test-tags.sh).
    For sibling dependencies, extend both [release pinning and package verification](CLAUDE.md#cross-package-dependency-important).
    Give each new dependency project a [version override](src/Super.Extensions/Super.Extensions.csproj).
-5. Update [README packages](README.md#packages), the [roadmap package map](ROADMAP.md#package-map)
+5. Update [README packages](README.md#packages), the [project map](CONTRIBUTING.md#find-the-right-project),
+   [roadmap package map](ROADMAP.md#package-map), [supported releases](SECURITY.md#supported-versions)
    and [package and tag tables](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing
    policy](CLAUDE.md#one-time-setup-already-required-for-publishing) and [GitHub release controls](tools/release-checks/check-settings.sh).
    Use the [manual dry run](CLAUDE.md#workflows) to verify packaging without publishing.

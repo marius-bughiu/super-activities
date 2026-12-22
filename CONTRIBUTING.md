@@ -1,0 +1,87 @@
+# Contributing to Super Activities
+
+Start with the [open issues](https://github.com/marius-bughiu/super-activities/issues) or
+[roadmap](ROADMAP.md). Look for `good first issue` for a small change or `help wanted` for a
+self-contained activity. Check for an existing discussion before proposing a new feature.
+Use the [issue forms](https://github.com/marius-bughiu/super-activities/issues/new/choose) for
+bugs, features and activity requests.
+
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report suspected vulnerabilities
+[privately](SECURITY.md). Remove credentials, connection strings and personal data from
+logs, screenshots and sample workflows before sharing them.
+
+## Build and test
+
+Clone the repository with Git. Install the [.NET 10 SDK](global.json) and the .NET 8 runtime.
+Leave `NUGET_PACKAGES` unset so [NuGet](nuget.config) uses the repository's package cache.
+Run these commands from the repository root in PowerShell or Bash.
+
+```sh
+dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+dotnet build -c Release --no-restore
+dotnet test -c Release --no-build
+```
+
+The activity libraries target `net6.0` for the UiPath host. The tests run in-process without
+Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
+and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
+
+For changes to these instructions or the issue forms, run `python3 tools/community/test_guidance.py`
+with [Mike Farah's yq v4](https://github.com/mikefarah/yq) on your path. The
+[contributor checks](.github/workflows/community.yml) also run the build commands above on
+fresh Windows and Linux checkouts.
+
+## Find the right project
+
+| Directory | What to change here |
+| --- | --- |
+| [Super.Activities](src/Super.Activities) | Standalone activities, starting with the Write Message sample |
+| [Super.Extensions](src/Super.Extensions) | Super Initialize, discovery, tracking, redaction and the SUPER-001 analyzer |
+| [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
+| [tests](tests) | xUnit tests for activities, designers, extensions and tools |
+| [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |
+
+### Add an activity
+
+1. Follow [Write Message](src/Super.Activities/WriteMessage.cs) for a simple activity. Choose a
+   distinct type and display name. Avoid UiPath activity names and the `uip` namespace. Give
+   Workflow Analyzer rules a unique [`SUPER-` ID](src/Super.Extensions/SuperInitializeAnalyzerRule.cs).
+2. Match each argument's name, direction and type in the
+   [designer view model](src/Super.Activities/ViewModels/WriteMessageViewModel.cs). Register the
+   activity and view model in the package's [ActivitiesMetadata.json](src/Super.Activities/Resources/ActivitiesMetadata.json),
+   including the display name, category and icon.
+3. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
+   For a new package, follow the [package checklist](AGENTS.md#add-a-package).
+
+### Add an extension
+
+Implement [IActivityExtension](src/Super.Extensions/IActivityExtension.cs) in a public concrete
+class with a public parameterless constructor. Give it a stable, unique name. Declare the class
+in its own assembly as in [AppInsights.cs](src/Super.AppInsights.Activities/AppInsights.cs).
+For [automatic discovery](README.md#how-super-finds-extensions), add the package as a direct
+dependency of the UiPath project.
+
+Keep state per run and callbacks short. Tracking records can arrive
+[after the activity body runs](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
+If any extension requests argument capture, every applicable extension on that dispatcher can
+see filtered live values. Follow the [capture and redaction rules](docs/telemetry-capture.md)
+and test what leaves the process using synthetic data.
+
+## Submit a pull request
+
+Work on a branch and open a focused pull request against `main`. Link the issue, explain the
+user-visible change and record the commands you ran. Add a regression test for a fix. For new
+behavior, cover success, failure and disabled settings where relevant. [CI](.github/workflows/ci.yml)
+checks activity tests and the [coverage floor](tests/coverage-floor.txt) on Windows and Linux
+with .NET 8 and 10. Identify any [Studio or Robot checks](docs/robot-compatibility.md) separately.
+
+Update the relevant docs and include a short changelog entry in the pull request for users.
+For breaking changes, describe the migration and update the affected project's
+[`PackageReleaseNotes`](src/Super.AppInsights.Activities/Super.AppInsights.Activities.csproj).
+
+## Releases
+
+Maintainers tag each package independently. MinVer derives its version from Git history.
+The [release workflow](.github/workflows/release.yml) runs CI, verifies the package, publishes to
+NuGet after approval and generates GitHub release notes. Choose a descriptive pull request title
+for those notes. See the [release guide](CLAUDE.md#workflows) for dry runs and release ordering.

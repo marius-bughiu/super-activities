@@ -207,3 +207,8 @@ dotnet restore --locked-mode
 .\pack.ps1   # builds local packages in .\artifacts
 dotnet nuget add source <repo>\artifacts -n super-local
 ```
+
+See the [contribution guide](https://github.com/marius-bughiu/super-activities/blob/main/CONTRIBUTING.md)
+for build and test commands, activity examples and pull request guidance. Follow the
+[security policy](https://github.com/marius-bughiu/super-activities/security/policy)
+to report suspected vulnerabilities privately.
