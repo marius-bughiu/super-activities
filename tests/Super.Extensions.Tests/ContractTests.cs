@@ -15,10 +15,12 @@ public sealed class ContractTests
         var contracts = typeof(ISink).Assembly;
         Assert.Equal("Super.Extensions.Abstractions", contracts.GetName().Name);
         Assert.Empty(contracts.GetManifestResourceNames());
-        Assert.All(contracts.GetReferencedAssemblies(), reference => Assert.StartsWith("System.", reference.Name));
+        // Coverlet-instrumented assemblies also reference the .NET Standard facade.
+        static bool Framework(string? name) =>
+            name == "netstandard" || name?.StartsWith("System.", StringComparison.Ordinal) == true;
+        Assert.All(contracts.GetReferencedAssemblies(), reference => Assert.True(Framework(reference.Name), reference.Name));
         Assert.All(typeof(RecordingSink).Assembly.GetReferencedAssemblies(), reference =>
-            Assert.True(reference.Name!.StartsWith("System.", StringComparison.Ordinal) ||
-                reference.Name == contracts.GetName().Name, reference.Name));
+            Assert.True(Framework(reference.Name) || reference.Name == contracts.GetName().Name, reference.Name));
         var forwards = typeof(SuperInitialize).Assembly.GetForwardedTypes();
         Assert.All(new[] { typeof(ISink), typeof(SinkEvent), typeof(SuperExtensionAttribute),
             typeof(RunOutcome), typeof(ActivityState) }, type => Assert.Contains(type, forwards));
@@ -71,6 +73,23 @@ public sealed class ContractTests
         new WorkflowInvoker(root).UseSuperExtensions(root,
             [New("last", 1), New("tie", 0), new Legacy(calls), New("first", -1)]).Invoke();
         Assert.Equal(new[] { "first", "tie", "legacy", "last" }, calls);
+    }
+
+    [Fact]
+    public void DiscoveryCanInsertALifecycleObserverBeforeAHostListener()
+    {
+        var calls = new List<string>();
+        var host = SuperExtensions.Adapt(new Observer("host", 0, calls) { Capabilities = ObserverCapabilities.Lifecycle });
+        var root = new Sequence();
+        using var dispatcher = new ExtensionDispatchTrackingParticipant(root, false, ExtensionRegistry.ForHost([host]));
+        _ = dispatcher.TrackingProfile; // Selected before project discovery.
+        var builder = new ExtensionRegistry.Builder([host]);
+        builder.AddOwned(new Observer("discovered", -5, calls) { Capabilities = ObserverCapabilities.Lifecycle });
+        dispatcher.Initialize(builder.Seal(), Guid.NewGuid(), JobInformation.Empty, null, null);
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(dispatcher);
+        invoker.Invoke();
+        Assert.Equal(new[] { "discovered", "host", "discovered", "host" }, calls);
     }
 
     [Fact]
@@ -145,7 +164,11 @@ public sealed class ContractTests
         public List<RunObservation> Lifecycle { get; } = new();
         public List<ActivityObservation> Terminal { get; } = new();
         public bool Disposed { get; private set; }
-        public void OnRun(RunObservation observation) => Lifecycle.Add(observation);
+        public void OnRun(RunObservation observation)
+        {
+            calls?.Add(name);
+            Lifecycle.Add(observation);
+        }
         public void OnActivityClosed(ActivityObservation activity)
         {
             calls?.Add(name);

@@ -5,8 +5,7 @@ namespace Super.Extensions;
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
-    private readonly Dictionary<IWorkflowEventExtension, WorkflowEvents> _listeners =
-        new(ReferenceEqualityComparer.Instance);
+    private readonly List<(IWorkflowEventExtension Listener, WorkflowEvents Kinds)> _listeners = new();
     private WorkflowEvents _subscribed;
     private WorkflowEvents _requested;
 
@@ -36,10 +35,25 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     internal void Subscribe(ExtensionRegistry registry)
     {
+        // A newly discovered observer can precede a host listener. Rebuild in registry
+        // order without re-reading user subscription getters during initialization.
+        Dictionary<IWorkflowEventExtension, WorkflowEvents>? previous = null;
+        if (_listeners.Count != 0)
+        {
+            previous = new(ReferenceEqualityComparer.Instance);
+            foreach (var (extension, events) in _listeners) previous.Add(extension, events);
+            _listeners.Clear();
+            _subscribed = WorkflowEvents.None;
+        }
         foreach (var extension in registry)
         {
-            if (extension is not IWorkflowEventExtension listener || _listeners.ContainsKey(listener))
+            if (extension is not IWorkflowEventExtension listener) continue;
+            if (previous != null && previous.TryGetValue(listener, out var existing))
+            {
+                _listeners.Add((listener, existing));
+                _subscribed |= existing;
                 continue;
+            }
             var kinds = WorkflowEvents.None;
             try { kinds = listener.Subscriptions & WorkflowEvents.All; }
             catch (Exception ex)
@@ -56,7 +70,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                         "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
                 kinds &= _requested;
             }
-            _listeners.Add(listener, kinds);
+            _listeners.Add((listener, kinds));
             _subscribed |= kinds;
         }
     }
