@@ -70,6 +70,10 @@ in its own assembly as in [AppInsights.cs](src/Super.AppInsights.Activities/AppI
 For [automatic discovery](README.md#how-super-finds-extensions), add the package as a direct
 dependency of the UiPath project.
 
+For [optional workflow events](docs/workflow-events.md), implement `IWorkflowEventExtension`.
+Declare only the categories you consume. Include the **Additional events** selections in
+your package instructions for Studio users. Keep exception messages out of logs.
+
 Keep state per run and callbacks short. Tracking records can arrive
 [after the activity body runs](tests/Super.Extensions.Tests/CallbackTimingTests.cs).
 Read [job identity](docs/run-context.md) from `context.Run`. For background diagnostics,

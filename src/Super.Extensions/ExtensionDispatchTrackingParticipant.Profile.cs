@@ -1,0 +1,99 @@
+using System.Activities.Tracking;
+using TraceEventType = System.Diagnostics.TraceEventType;
+
+namespace Super.Extensions;
+
+internal sealed partial class ExtensionDispatchTrackingParticipant
+{
+    private readonly Dictionary<IWorkflowEventExtension, WorkflowEvents> _listeners =
+        new(ReferenceEqualityComparer.Instance);
+    private WorkflowEvents _subscribed;
+    private WorkflowEvents _requested;
+
+    public override TrackingProfile TrackingProfile
+    {
+        get
+        {
+            // CoreWF reads this once, typically at root entry, before a project can be discovered.
+            // A late mutation cannot change the runtime's already compiled filter.
+            if (base.TrackingProfile == null)
+            {
+                _requested = _subscribed;
+                if (!Initialized && Instance != null)
+                {
+                    // CoreWF keeps just one provider per concrete type. Read the union from
+                    // the validated definition so a repeated initializer cannot erase a selection.
+                    foreach (var activity in EnsureMap().Values)
+                        if (activity is SuperInitialize init)
+                            _requested |= init.AdditionalEvents & WorkflowEvents.All;
+                }
+                base.TrackingProfile = BuildProfile(_requested);
+            }
+            return base.TrackingProfile;
+        }
+        set => base.TrackingProfile = value;
+    }
+
+    internal void Subscribe(ExtensionRegistry registry)
+    {
+        foreach (var extension in registry)
+        {
+            if (extension is not IWorkflowEventExtension listener || _listeners.ContainsKey(listener))
+                continue;
+            var kinds = WorkflowEvents.None;
+            try { kinds = listener.Subscriptions & WorkflowEvents.All; }
+            catch (Exception ex)
+            {
+                ExceptionGuard.ThrowIfFatal(ex);
+                RuntimeScope.Log($"Cannot read workflow event subscriptions for {listener.GetType().FullName}. " +
+                    "Optional events are disabled for this extension.", TraceEventType.Warning);
+            }
+            var missing = kinds & ~_requested;
+            if (base.TrackingProfile != null && missing != WorkflowEvents.None)
+            {
+                RuntimeScope.Log($"The workflow profile lacks {missing} for {listener.GetType().FullName}. " +
+                    (IsProvider ? "Select these additional events on Super Initialize." :
+                        "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
+                kinds &= _requested;
+            }
+            _listeners.Add(listener, kinds);
+            _subscribed |= kinds;
+        }
+    }
+
+    private static TrackingProfile BuildProfile(WorkflowEvents kinds)
+    {
+        // A definition can be reused with different hosts. CoreWF caches by profile name and
+        // definition ID, ignoring query contents. Keep the names distinct and bounded.
+        var profile = new TrackingProfile
+        {
+            Name = $"Super.Workflow.v1.{(int)kinds}",
+            ImplementationVisibility = ImplementationVisibility.All
+        };
+        profile.Queries.Add(new ActivityStateQuery { ActivityName = "*", States = { "*" } });
+
+        // Our own persistence/disposal logic consumes these even with no public subscribers.
+        var instance = new WorkflowInstanceQuery
+        {
+            States = { WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded, WorkflowInstanceStates.Aborted }
+        };
+        if ((kinds & WorkflowEvents.Lifecycle) != 0)
+        {
+            instance.States.Add(WorkflowInstanceStates.Started);
+            instance.States.Add(WorkflowInstanceStates.Resumed);
+        }
+        if ((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0)
+        {
+            instance.States.Add(WorkflowInstanceStates.UnhandledException);
+            instance.States.Add(WorkflowInstanceStates.Completed);
+            instance.States.Add(WorkflowInstanceStates.Terminated);
+            instance.States.Add(WorkflowInstanceStates.Canceled);
+        }
+        profile.Queries.Add(instance);
+        if ((kinds & WorkflowEvents.Hierarchy) != 0) profile.Queries.Add(new ActivityScheduledQuery());
+        if ((kinds & WorkflowEvents.Faults) != 0) profile.Queries.Add(new FaultPropagationQuery());
+        if ((kinds & WorkflowEvents.Cancellation) != 0) profile.Queries.Add(new CancelRequestedQuery());
+        if ((kinds & WorkflowEvents.Bookmarks) != 0) profile.Queries.Add(new BookmarkResumptionQuery { Name = "*" });
+        return profile;
+    }
+}

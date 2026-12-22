@@ -1,0 +1,88 @@
+using System.Activities.Tracking;
+
+namespace Super.Extensions;
+
+internal sealed partial class ExtensionDispatchTrackingParticipant
+{
+    private sealed record PendingFault(Guid InstanceId, DateTime Time, long Number, ActivityInfo Source,
+        string? Handler, FaultKind Kind, ExceptionInfo Exception);
+
+    // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
+    private Dictionary<string, PendingFault>? _faults;
+
+    private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
+    {
+        var handler = record.FaultHandler?.InstanceId;
+        // A rethrow may visit several handlers. Read the original message at most once.
+        return _faults?.TryGetValue(record.FaultSource.InstanceId, out var first) == true
+            ? first with { Handler = handler }
+            : SnapshotFault(record, time, record.FaultSource, handler, record.Fault);
+    }
+
+    private PendingFault SnapshotFault(TrackingRecord record, DateTime time, ActivityInfo source, string? handler, Exception error)
+    {
+        var type = error.GetType();
+        var kind = FaultKind.System;
+        for (var current = type; current != null; current = current.BaseType)
+        {
+            // UiPath.System.Activities is optional and loaded by the Robot.
+            if (current.FullName == "UiPath.Core.BusinessRuleException")
+            {
+                kind = FaultKind.Business;
+                break;
+            }
+        }
+
+        string? message = null;
+        if (Ready && EnsureMap().TryGetValue(source.Id, out var activity) && !Policy.Excludes(activity) &&
+            !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
+        {
+            // The Message getter is virtual. Do not retain or log the actual exception if it fails.
+            try { message = Policy.Redaction.Format(error.Message); }
+            catch (Exception) { }
+        }
+        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind,
+            new ExceptionInfo(type.FullName ?? type.Name, message));
+    }
+
+    private void NoteFault(PendingFault fault)
+    {
+        _faults ??= new(StringComparer.Ordinal);
+        _faults[fault.Source.InstanceId] = fault;
+    }
+
+    private void Unhandled(WorkflowInstanceUnhandledExceptionRecord record, DateTime time)
+    {
+        if (record.FaultSource == null) return;
+        var fault = _faults?.Remove(record.FaultSource.InstanceId, out var pending) == true
+            ? pending
+            : SnapshotFault(record, time, record.FaultSource, null, record.UnhandledException);
+        ReportFault(fault, handled: false);
+    }
+
+    private void HandlerFinished(string handler)
+    {
+        if (_faults is not { Count: > 0 }) return;
+        foreach (var (source, fault) in _faults)
+        {
+            if (fault.Handler != handler) continue;
+            _faults.Remove(source);
+            ReportFault(fault, handled: true);
+        }
+    }
+
+    private void FinishFaults()
+    {
+        if (_faults == null) return;
+        foreach (var fault in _faults.Values) ReportFault(fault, handled: fault.Handler != null);
+        _faults = null;
+    }
+
+    private void ReportFault(PendingFault fault, bool handled)
+    {
+        var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, fault.Source,
+            handled, fault.Kind, fault.Exception);
+        Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
+            e, static (extension, item) => extension.OnActivityFaulted(item));
+    }
+}

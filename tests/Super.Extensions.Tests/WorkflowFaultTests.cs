@@ -1,0 +1,195 @@
+using System.Activities;
+using System.Activities.Statements;
+using Xunit;
+
+namespace Super.Extensions.Tests
+{
+    public sealed class WorkflowFaultTests
+    {
+        private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnlyTheMatchingCatchHandlesTheOriginalFault(bool unmatchedInnerCatch)
+        {
+            var failure = new Fail(new InvalidOperationException("Bad input")) { DisplayName = "Check" };
+            Activity inner = new Sequence { Activities = { failure } };
+            if (unmatchedInnerCatch) inner = Handle<ArgumentException>(inner);
+            var root = Handle<InvalidOperationException>(inner);
+            var observer = new Observer();
+
+            Observe(root, observer).Invoke(Timeout);
+
+            var fault = Assert.Single(observer.Faults);
+            Assert.True(fault.Handled);
+            Assert.Equal(failure.Id, fault.FaultSource.Id);
+            Assert.Equal("Check", fault.FaultSource.Name);
+            Assert.Equal(FaultKind.System, fault.Kind);
+            Assert.Equal(typeof(InvalidOperationException).FullName, fault.Exception.TypeName);
+            Assert.Equal("Bad input", fault.Exception.Message);
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Theory]
+        [InlineData("root")]
+        [InlineData("nested")]
+        [InlineData("unmatched")]
+        [InlineData("rethrow")]
+        public void UncaughtFaultKeepsItsSourceAndCompletesOnce(string path)
+        {
+            var error = new InvalidOperationException("Invalid order");
+            var failure = new Fail(error);
+            var nested = new Sequence { Activities = { failure } };
+            Activity root = path switch
+            {
+                "root" => failure,
+                "nested" => nested,
+                "unmatched" => Handle<ArgumentException>(nested),
+                "rethrow" => Handle<InvalidOperationException>(nested, new Rethrow()),
+                _ => throw new ArgumentOutOfRangeException(nameof(path))
+            };
+            var observer = new Observer();
+
+            var thrown = Assert.Throws<InvalidOperationException>(() => Observe(root, observer).Invoke(Timeout));
+
+            Assert.Same(error, thrown);
+            var fault = Assert.Single(observer.Faults);
+            Assert.False(fault.Handled);
+            Assert.Equal(failure.Id, fault.FaultSource.Id);
+            Assert.Equal("Invalid order", fault.Exception.Message);
+            observer.AssertOutcome(RunOutcome.Faulted);
+        }
+
+        [Fact]
+        public void ExplicitTerminationHasNoUnhandledFault()
+        {
+            var root = new Sequence { Activities = { new TerminateWorkflow { Reason = "Stop" } } };
+            var observer = new Observer();
+
+            Assert.Throws<WorkflowTerminatedException>(() => Observe(root, observer).Invoke(Timeout));
+
+            Assert.Empty(observer.Faults);
+            observer.AssertOutcome(RunOutcome.Terminated);
+        }
+
+        [Fact]
+        public void AnUnrelatedExceptionWithTheSameShortNameIsASystemFault()
+        {
+            var observer = new Observer();
+
+            Observe(Handle<Exception>(new Fail(new BusinessRuleException())), observer).Invoke(Timeout);
+
+            Assert.Equal(FaultKind.System, Assert.Single(observer.Faults).Kind);
+        }
+
+        private sealed class BusinessRuleException : Exception;
+
+        [Fact]
+        public void ReusingAnExceptionAndDefinitionInALoopKeepsBothSourceInstances()
+        {
+            var failure = new Fail(new UiPath.Core.BusinessRuleException("Order rejected"));
+            var root = new ForEach<int>
+            {
+                Values = new InArgument<IEnumerable<int>>(_ => new[] { 1, 2 }),
+                Body = new ActivityAction<int> { Handler = Handle<Exception>(failure) }
+            };
+            var observer = new Observer();
+
+            Observe(root, observer).Invoke(Timeout);
+
+            Assert.Equal(2, observer.Faults.Count);
+            Assert.NotEqual(observer.Faults[0].FaultSource.InstanceId, observer.Faults[1].FaultSource.InstanceId);
+            Assert.All(observer.Faults, fault =>
+            {
+                Assert.True(fault.Handled);
+                Assert.Equal(failure.Id, fault.FaultSource.Id);
+                Assert.Equal(FaultKind.Business, fault.Kind);
+                Assert.Equal("UiPath.Core.BusinessRuleException", fault.Exception.TypeName);
+            });
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Theory]
+        [InlineData("Check", true)]
+        [InlineData("Private: Check", false)]
+        public void PrivateOrExcludedFaultsOmitMessages(string name, bool isPrivate)
+        {
+            var failure = new Fail(new InvalidOperationException("Withheld")) { DisplayName = name, Private = isPrivate };
+            var observer = new Observer();
+
+            Observe(Handle<Exception>(failure), observer).Invoke(Timeout);
+
+            Assert.Null(Assert.Single(observer.Faults).Exception.Message);
+        }
+
+        [Fact]
+        public void FaultMessagesHonorProjectRedactionRules()
+        {
+            var error = new InvalidOperationException("""{"account":"sample","reason":"invalid"}""");
+            var root = Handle<Exception>(new Fail(error));
+            var observer = new Observer();
+            var settings = new DictionarySettingsReader(new Dictionary<string, object>
+            {
+                [SuperExtensionsSettingKeys.SensitiveNames] = "account"
+            });
+
+            new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: settings).Invoke(Timeout);
+
+            var message = Assert.Single(observer.Faults).Exception.Message;
+            Assert.Contains(ValueRedaction.RedactedValue, message);
+            Assert.Contains("invalid", message);
+            Assert.DoesNotContain("sample", message);
+        }
+
+        private static WorkflowInvoker Observe(Activity root, Observer observer)
+            => new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+
+        private static TryCatch Handle<T>(Activity child, Activity? handler = null) where T : Exception => new()
+        {
+            Try = child,
+            Catches = { new Catch<T> { Action = new ActivityAction<T> { Handler = handler ?? new Sequence() } } }
+        };
+
+        private sealed class Fail(Exception error) : CodeActivity
+        {
+            public bool Private { get; init; }
+            protected override void Execute(CodeActivityContext context) => throw error;
+        }
+
+        private sealed class Observer : IWorkflowEventExtension
+        {
+            private readonly List<WorkflowEvent> _events = [];
+            public IReadOnlyList<ActivityFaultEvent> Faults => _events.OfType<ActivityFaultEvent>().ToArray();
+            public string Name => nameof(Observer);
+            public WorkflowEvents Subscriptions => WorkflowEvents.Lifecycle | WorkflowEvents.Faults;
+            public bool AppliesTo(Activity activity) => true;
+            public void OnBeforeExecute(ExtensionExecutionContext context) { }
+            public void OnAfterExecute(ExtensionExecutionContext context) { }
+            public void OnRunStarted(WorkflowEvent e) => _events.Add(e);
+            public void OnActivityFaulted(ActivityFaultEvent e) => _events.Add(e);
+            public void OnRunCompleted(RunCompletedEvent e) => _events.Add(e);
+
+            public void AssertOutcome(RunOutcome outcome)
+            {
+                Assert.Equal(Faults.Count + 2, _events.Count);
+                var start = Assert.IsType<WorkflowEvent>(_events[0]);
+                var end = Assert.IsType<RunCompletedEvent>(_events[^1]);
+                Assert.Equal(outcome, end.Outcome);
+                Assert.Same(start.Run, end.Run);
+                Assert.All(Faults, fault =>
+                {
+                    Assert.Same(start.Run, fault.Run);
+                    Assert.NotEqual(default, fault.EventTime);
+                    Assert.InRange(fault.RecordNumber, start.RecordNumber + 1, end.RecordNumber - 1);
+                });
+            }
+        }
+    }
+}
+
+namespace UiPath.Core
+{
+    // Keep UiPath.System.Activities out of the test dependency graph.
+    internal sealed class BusinessRuleException(string message) : Exception(message);
+}

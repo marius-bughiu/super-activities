@@ -36,6 +36,13 @@ public sealed class SuperInitialize : CodeActivity
     /// <summary>Optional organization ID supplied by this workflow for its extensions.</summary>
     public InArgument<string>? OrganizationId { get; set; }
 
+    /// <summary>
+    /// Additional record categories needed by project extensions. CoreWF builds the profile before
+    /// execution, so this must be a literal on the workflow definition.
+    /// </summary>
+    [DefaultValue(WorkflowEvents.None)]
+    public WorkflowEvents AdditionalEvents { get; set; }
+
     protected override void CacheMetadata(CodeActivityMetadata metadata)
     {
         base.CacheMetadata(metadata);

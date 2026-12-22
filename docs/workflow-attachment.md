@@ -21,15 +21,17 @@ receives an instance proxy through `IWorkflowInstanceExtension`. At execution, S
 checks the instance ID and definition, discovers the project's extensions and binds settings.
 Repeating it in the same execution does not register another dispatcher.
 
-The default provider keeps the first 256 activity state records delivered before binding,
-including the root's Executing record. It copies identity and state, retaining neither live
-activity instances nor argument values. It replays in delivery order after discovery and logs
+The default provider keeps the first 256 selected tracking records delivered before binding,
+including the root's Executing record. It copies identity, state and timing. Early fault
+records retain the exception type. No live activity instances, argument values, exception
+messages or bookmark payloads enter the buffer. It replays in delivery order after discovery and logs
 one overflow warning if it dropped records. A skipped initializer leaves this provider inactive.
 An explicit host registration can already be observing the workflow before initialization.
 
 The pinned runtime can [read arguments lazily](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Tracking/ActivityStateRecord.cs#L115-L125)
-for a participant without a tracking profile. The provider reads them only after an extension
-opts in and replay finishes. It requests no variables. See [capture rules](telemetry-capture.md).
+from a fresh activity state record built with the live activity identity. The
+[tracking profile](workflow-events.md#tracking-profile) requests neither variables nor argument
+values. Super reads arguments only after an extension opts in and replay finishes. See [capture rules](telemetry-capture.md).
 Delivery time can differ from execution time. A callback cannot prevent the activity from running.
 
 ## Persistence

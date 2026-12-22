@@ -21,10 +21,14 @@ public sealed class ExtensionExecutionContext
         IReadOnlyDictionary<string, object?> arguments,
         ValueRedaction? redaction = null,
         bool isRoot = false,
-        ActivitySettings? settings = null)
+        ActivitySettings? settings = null,
+        string? parentInstanceId = null,
+        int? depth = null)
     {
         Activity = activity;
         State = state;
+        ParentInstanceId = parentInstanceId;
+        Depth = depth;
         IsRoot = isRoot;
         Run = run;
         _activity = activityDefinition;
@@ -39,6 +43,22 @@ public sealed class ExtensionExecutionContext
 
     /// <summary>"Executing", "Closed", "Faulted", or "Canceled".</summary>
     public string State { get; }
+
+    /// <summary>Typed state corresponding to <see cref="State"/>.</summary>
+    public ActivityState ActivityState => State switch
+    {
+        ActivityStates.Executing => ActivityState.Executing,
+        ActivityStates.Closed => ActivityState.Closed,
+        ActivityStates.Faulted => ActivityState.Faulted,
+        ActivityStates.Canceled => ActivityState.Canceled,
+        _ => ActivityState.Unknown
+    };
+
+    /// <summary>Parent activity instance when hierarchy tracking observed the schedule.</summary>
+    public string? ParentInstanceId { get; }
+
+    /// <summary>Zero at the workflow root. Null when the parent chain was not observed.</summary>
+    public int? Depth { get; }
 
     /// <summary>Whether this record belongs to the root activity tracked by this dispatcher.</summary>
     public bool IsRoot { get; }

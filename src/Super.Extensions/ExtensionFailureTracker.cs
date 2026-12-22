@@ -98,12 +98,13 @@ internal sealed class ExtensionFailureTracker
     /// extension are logged; after that they are only counted. When one kind of call has failed
     /// <see cref="Threshold"/> times in a row, the extension is disabled and one more warning says so.
     /// </summary>
-    public void RecordFailure(IActivityExtension extension, string call, string? activityName, Exception exception)
+    public void RecordFailure(IActivityExtension extension, string call, string? activityName, Exception exception,
+        bool includeMessage = true)
     {
         string? warning = null;
         string? disabledWarning = null;
         string name = SafeName(extension);
-        string description = Describe(exception);
+        string description = includeMessage ? Describe(exception) : exception.GetType().FullName ?? exception.GetType().Name;
 
         lock (_gate)
         {

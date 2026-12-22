@@ -8,18 +8,16 @@ namespace Super.Extensions;
 internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowInstanceExtension, IDisposable
 {
     internal const int BufferCapacity = 256;
-    private List<ActivityStateRecord>? _early;
+    private List<(object Record, DateTime Time)>? _early;
     private int _dropped;
     private bool _bound;
 
-    // The factory runs before Execute and before a Robot settings reader is available. Leave
-    // TrackingProfile null: CoreWF materializes Arguments lazily on first read for such records.
-    // ReadArguments only touches them after an extension opts in. Never ask for Variables.
     internal ExtensionDispatchTrackingParticipant()
     {
         IsProvider = true;
         Failures = new ExtensionFailureTracker();
         _getChildren = WorkflowInspectionServices.GetActivities;
+        Subscribe(Extensions);
     }
 
     internal WorkflowInstanceProxy? Instance { get; private set; }
@@ -39,7 +37,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     internal bool ConfirmProvider(Guid id) =>
         !_stopped && Instance?.Id == id && _root != null && ReferenceEquals(Instance.WorkflowDefinition, _root);
 
-    private void Buffer(ActivityStateRecord record)
+    private void Buffer(TrackingRecord record)
     {
         // WF delivers tracking records serially and waits for each flush before continuing.
         // Copy identity only. A raw ActivityInfo retains the live instance and its environment.
@@ -49,9 +47,22 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
             _dropped++;
             return;
         }
-        var a = record.Activity;
-        var identity = new ActivityInfo(a.Name, a.Id, a.InstanceId, a.TypeName);
-        _early.Add(new ActivityStateRecord(record.InstanceId, record.RecordNumber, identity, record.State));
+        var id = record.InstanceId;
+        var number = record.RecordNumber;
+        object? snapshot = record switch
+        {
+            ActivityStateRecord a => new ActivityStateRecord(id, number, Identity(a.Activity), a.State),
+            ActivityScheduledRecord s => new ActivityScheduledRecord(id, number,
+                s.Activity == null ? null : Identity(s.Activity), Identity(s.Child)),
+            CancelRequestedRecord c => new CancelRequestedRecord(id, number,
+                c.Activity == null ? null : Identity(c.Activity), Identity(c.Child)),
+            BookmarkResumptionRecord b => new BookmarkResumptionRecord(id, number,
+                b.BookmarkScope, b.BookmarkName, Identity(b.Owner)),
+            FaultPropagationRecord f => SnapshotFault(f, f.EventTime),
+            WorkflowInstanceRecord w => new WorkflowInstanceRecord(id, number, w.ActivityDefinitionId, w.State),
+            _ => null
+        };
+        if (snapshot != null) _early.Add((snapshot, record.EventTime));
     }
 
     internal void BindProvider(bool captureArguments)
@@ -59,13 +70,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         if (Ready) return;
         _bound = true;
         if (_dropped > 0)
-            RuntimeScope.Log($"Super pre-binding buffer full. Dropped {_dropped} activity records. Move Super Initialize first.",
+            RuntimeScope.Log($"Super pre-binding buffer full. Dropped {_dropped} tracking records. Move Super Initialize first.",
                 TraceEventType.Warning);
 
         // Route replay through the same failure guards. No arguments are available before binding.
         if (_early != null)
         {
-            foreach (var record in _early) Track(record, TimeSpan.Zero);
+            foreach (var (record, time) in _early) TrackSafely(record, time);
             _early = null;
         }
         _captureArguments = captureArguments;
@@ -74,6 +85,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     public void Dispose()
     {
         _early = null;
+        _positions = null;
+        _faults = null;
         using var scope = new RuntimeScope(_runtime, _settings);
         Extensions.ReleaseOwned();
     }

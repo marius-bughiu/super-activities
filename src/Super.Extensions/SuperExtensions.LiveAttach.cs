@@ -32,7 +32,8 @@ public static partial class SuperExtensions
     /// <summary>Attaches the dispatcher to the running workflow, unless it has one already.</summary>
     /// <param name="settings">This run's project settings, for the failure threshold; null means defaults.</param>
     /// <returns>What happened, and the record of the workflow's dispatcher.</returns>
-    internal static (AttachOutcome Outcome, AttachRecord Record) AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings)
+    /// <param name="pending">Subscriptions available before a late compatibility registration.</param>
+    internal static (AttachOutcome Outcome, AttachRecord Record) AttachCore(ActivityContext context, bool captureArguments, IActivitiesSettingsReader? settings, ExtensionRegistry? pending = null)
     {
         var key = AttachKey(context);
         if (key is ExtensionDispatchTrackingParticipant registered)
@@ -44,6 +45,7 @@ public static partial class SuperExtensions
         var participant = new ExtensionDispatchTrackingParticipant(root, captureArguments, failures);
         try
         {
+            if (pending != null) participant.Subscribe(pending);
             LiveExecutionHook.AddTrackingParticipant(context, participant);
         }
         catch

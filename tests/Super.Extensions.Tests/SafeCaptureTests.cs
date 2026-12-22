@@ -1479,12 +1479,12 @@ public sealed class SafeCaptureTests : IDisposable
     }
 
     [Fact]
-    public void CaptureProfile_AsksForArgumentsOnly_NeverVariables()
+    public void CaptureProfile_NeverMaterializesValuesEagerly()
     {
         var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), captureArguments: true);
 
         var query = Assert.Single(dispatcher.TrackingProfile.Queries.OfType<ActivityStateQuery>());
-        Assert.Contains("*", query.Arguments);
+        Assert.Empty(query.Arguments);
         Assert.Empty(query.Variables);
         var lifetime = Assert.Single(dispatcher.TrackingProfile.Queries.OfType<WorkflowInstanceQuery>());
         Assert.Contains(WorkflowInstanceStates.Persisted, lifetime.States);

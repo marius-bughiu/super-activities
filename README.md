@@ -117,7 +117,7 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   [See how the dispatcher attaches](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md).
   Live Robot persistence, Invoke Workflow File, isolated processes and coded workflows remain unverified.
 - **Analyzer scope.** SUPER-001 defaults to Error if Super Initialize is missing, disabled or
-  runs late. The provider can replay up to 256 early activity records without their arguments.
+  runs late. The provider can replay up to 256 early tracking records without their arguments.
   A skipped initializer leaves automatic monitoring inactive. SUPER-007 reports coded entry
   points at Info. See [placement rules and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#workflow-analyzer).
   A clean analysis cannot establish that initialization ran or that Azure received events.
@@ -225,6 +225,20 @@ dispatcher releases discovered disposable extensions at root completion, on unlo
 when the runtime delivers the corresponding record. Install only packages you trust. Extension code runs inside the Robot, and a type
 name or file digest cannot authenticate its publisher. Review your feeds and
 [package signature settings](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
+
+### Observing workflow events
+
+Implement [IWorkflowEventExtension](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md)
+to observe run outcomes, handled and unhandled faults, parent activities, bookmark resumptions or
+cancellation requests. For automatic discovery, select the categories the extension needs under
+**Additional events** on Super Initialize. The default is empty. A self-hosted registration
+takes its subscriptions directly from the supplied extensions.
+
+`context.ActivityState` is the typed activity state. Existing `context.State` strings still work.
+Argument capture uses the same activity visibility as ordinary tracking. Enabling capture can
+now include matched implementation activities that were previously hidden. Review your
+[activity rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/activity-rules.md)
+before enabling it. The bundled App Insights extension continues to emit activity completions.
 
 ### Migrating a self-hosted workflow
 

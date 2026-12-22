@@ -91,7 +91,7 @@ internal static class SuperAttacher
             step = "attach the dispatcher";
             var capturing = ExtensionsCapturingArguments(pending ?? previous!.Extensions);
             var (outcome, record) = resumed == null
-                ? SuperExtensions.AttachCore(context!, capturing.Count > 0, settings)
+                ? SuperExtensions.AttachCore(context!, capturing.Count > 0, settings, pending)
                 : SuperExtensions.ConfirmRegistration(resumed);
             path = record.Path;
             if (pending != null)

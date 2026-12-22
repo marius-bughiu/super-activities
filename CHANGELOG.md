@@ -20,6 +20,10 @@ for affected and patched versions.
 - **M.Super.Extensions** [registers a workflow provider](docs/workflow-attachment.md) before
   execution and can discover extensions again at load. Keep Super Initialize first. Early
   records replay without arguments. Verify the attachment path on your Robot before rollout.
+- **M.Super.Extensions** adds [workflow event subscriptions](docs/workflow-events.md)
+  and typed activity states. For project discovery select the required **Additional events**
+  on Super Initialize. Capture now includes the same activities as ordinary tracking. Review
+  activity rules for newly visible implementation activities.
 - **M.Super.Extensions** exposes [per-workflow job and trace identity](docs/run-context.md).
   Replace obsolete SuperRuntime calls with the activity and callback APIs.
 - **M.Super.AppInsights.Activities** supports [standalone Track Event](docs/app-insights-connection.md#track-event)

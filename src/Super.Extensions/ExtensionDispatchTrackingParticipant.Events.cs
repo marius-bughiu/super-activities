@@ -1,0 +1,145 @@
+using System.Activities.Tracking;
+
+namespace Super.Extensions;
+
+internal sealed partial class ExtensionDispatchTrackingParticipant
+{
+    private readonly record struct Position(string? Parent, int? Depth);
+    private Dictionary<string, Position>? _positions;
+    private bool _started;
+    private bool _completed;
+    private bool _unhandled;
+
+    private bool Has(WorkflowEvents kinds) => (_subscribed & kinds) != 0;
+
+    private static ActivityInfo Identity(ActivityInfo info)
+        => new(info.Name, info.Id, info.InstanceId, info.TypeName);
+
+    private void Deliver(object record, DateTime time)
+    {
+        switch (record)
+        {
+            case ActivityStateRecord state:
+                Dispatch(state);
+                break;
+            case ActivityScheduledRecord scheduled when Has(WorkflowEvents.Hierarchy):
+                Scheduled(scheduled, time);
+                break;
+            case BookmarkResumptionRecord bookmark when Has(WorkflowEvents.Bookmarks):
+                var resumed = new BookmarkResumedEvent(ContextFor(bookmark.InstanceId), time, bookmark.RecordNumber,
+                    bookmark.BookmarkName, Identity(bookmark.Owner));
+                Notify(WorkflowEvents.Bookmarks, nameof(IWorkflowEventExtension.OnBookmarkResumed),
+                    resumed, static (extension, e) => extension.OnBookmarkResumed(e));
+                break;
+            case CancelRequestedRecord cancel when Has(WorkflowEvents.Cancellation):
+                var canceled = new CancelRequestedEvent(ContextFor(cancel.InstanceId), time, cancel.RecordNumber,
+                    Identity(cancel.Child), cancel.Activity == null ? null : Identity(cancel.Activity));
+                Notify(WorkflowEvents.Cancellation, nameof(IWorkflowEventExtension.OnCancelRequested),
+                    canceled, static (extension, e) => extension.OnCancelRequested(e));
+                break;
+            case FaultPropagationRecord fault when Has(WorkflowEvents.Faults):
+                NoteFault(SnapshotFault(fault, time));
+                break;
+            case PendingFault early when Has(WorkflowEvents.Faults):
+                NoteFault(early);
+                break;
+            case WorkflowInstanceRecord instance:
+                WorkflowState(instance, time);
+                break;
+        }
+    }
+
+    private void Scheduled(ActivityScheduledRecord scheduled, DateTime time)
+    {
+        // Parallel branches can be scheduled in the opposite order from execution.
+        // Definition IDs repeat in a loop. Only the live instance IDs identify this edge.
+        _positions ??= new(StringComparer.Ordinal);
+        var parent = scheduled.Activity?.InstanceId;
+        int? depth = parent == null ? 0 : _positions.GetValueOrDefault(parent).Depth + 1;
+        _positions[scheduled.Child.InstanceId] = new Position(parent, depth);
+        var e = new ActivityScheduledEvent(ContextFor(scheduled.InstanceId), time, scheduled.RecordNumber,
+            Identity(scheduled.Child), parent, depth);
+        Notify(WorkflowEvents.Hierarchy, nameof(IWorkflowEventExtension.OnActivityScheduled),
+            e, static (extension, item) => extension.OnActivityScheduled(item));
+    }
+
+    private void WorkflowState(WorkflowInstanceRecord record, DateTime time)
+    {
+        if (_completed) return;
+        if (record.State == WorkflowInstanceStates.UnhandledException)
+        {
+            _unhandled = true;
+            if (record is WorkflowInstanceUnhandledExceptionRecord fault && Has(WorkflowEvents.Faults))
+                Unhandled(fault, time);
+            return;
+        }
+
+        // CoreWF reports Terminated both for explicit termination and for an uncaught fault.
+        RunOutcome? outcome = record.State switch
+        {
+            WorkflowInstanceStates.Completed => RunOutcome.Closed,
+            WorkflowInstanceStates.Aborted => RunOutcome.Aborted,
+            WorkflowInstanceStates.Canceled => RunOutcome.Canceled,
+            WorkflowInstanceStates.Terminated => _unhandled ? RunOutcome.Faulted : RunOutcome.Terminated,
+            _ => null
+        };
+        if (outcome != null)
+        {
+            _completed = true;
+            try
+            {
+                FinishFaults();
+                if (Has(WorkflowEvents.Lifecycle))
+                {
+                    var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome.Value);
+                    Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnRunCompleted),
+                        completed, static (extension, item) => extension.OnRunCompleted(item));
+                }
+            }
+            finally { Dispose(); }
+            return;
+        }
+
+        if (!Has(WorkflowEvents.Lifecycle)) return;
+        var e = new WorkflowEvent(ContextFor(record.InstanceId), time, record.RecordNumber);
+        switch (record.State)
+        {
+            case WorkflowInstanceStates.Started when !_started:
+                _started = true;
+                Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnRunStarted),
+                    e, static (extension, item) => extension.OnRunStarted(item));
+                break;
+            case WorkflowInstanceStates.Persisted:
+                Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnPersisted),
+                    e, static (extension, item) => extension.OnPersisted(item));
+                break;
+            case WorkflowInstanceStates.Unloaded:
+                Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnUnloaded),
+                    e, static (extension, item) => extension.OnUnloaded(item));
+                break;
+            case WorkflowInstanceStates.Resumed:
+                Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnResumed),
+                    e, static (extension, item) => extension.OnResumed(item));
+                break;
+        }
+    }
+
+    private void Notify<T>(WorkflowEvents kind, string callback, T data, Action<IWorkflowEventExtension, T> call)
+        where T : WorkflowEvent
+    {
+        foreach (var (listener, kinds) in _listeners)
+        {
+            if ((kinds & kind) == 0 || Failures.IsDisabled(listener)) continue;
+            try
+            {
+                call(listener, data);
+                Failures.RecordSuccess(listener, callback);
+            }
+            catch (Exception ex)
+            {
+                // Observer errors can include the fault message or a bookmark name.
+                Failures.RecordFailure(listener, callback, _root?.DisplayName, ex, includeMessage: false);
+            }
+        }
+    }
+}
