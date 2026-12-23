@@ -119,23 +119,200 @@ public sealed class ForwarderTests
         Assert.Equal(("run.completed", "Closed"), (End.Kind(), End.Outcome()));
     }
 
+    // The runtime also ends steps that it scheduled and never ran. A record would claim a read that did not happen.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStepThatNeverRanLeavesNoRecord(bool fault)
+    {
+        Activity first = fault ? new Fixture { Action = _ => throw new TimeoutException() } : new GetRobotCredential();
+        Activity root = new System.Activities.Statements.Parallel
+        {
+            CompletionCondition = true, Branches = { first, new GetRobotCredential(), new GetRobotCredential() }
+        };
+        Assert.Null(Run(fault ? Catch(root, new SendMail()) : root));
+        Assert.Equal([fault ? "mail.send Closed" : "credential.read Closed"], Actions);
+    }
+
+    [Fact]
+    public void AnUnhandledFaultRecordsOnlyTheSiblingsThatWereRunning()
+    {
+        string map = $$"""{"{{typeof(Scope).FullName}}":"http.request"}""";
+        static Scope Request(string name) => new() { DisplayName = name, Body = new Delay { Duration = TimeSpan.FromMinutes(5) } };
+        Assert.IsType<TimeoutException>(Run(new System.Activities.Statements.Parallel
+        {
+            Branches = { Request("Running"), new StartProcess { Error = new TimeoutException() }, Request("Never started") }
+        }, map));
+        Assert.Equal(["process.start StartProcess", "http.request Running"],
+            _memory.Actions.Select(record => record.Kind() + " " + record.Step()));
+        Assert.All(_memory.Actions, record => Assert.Equal("Faulted", record.Outcome()));
+        // Only the step that failed has an exception of its own.
+        Assert.Equal([typeof(TimeoutException).FullName, null], _memory.Actions.Select(record => record.Text(ExceptionType)));
+    }
+
+    [Fact]
+    public void AStepWhoseInputCannotBeEvaluatedLeavesOnlyTheRunsFailure()
+    {
+        var request = new NetHttpRequest { RequestUrl = new InArgument<string>(_ => new Uri("not a url").Host) };
+        Assert.IsType<UriFormatException>(Run(new Sequence { Activities = { request } }));
+        Assert.Equal(["run.started", "run.faulted"], _memory.Records.Select(record => record.Kind()));
+        Assert.Equal(typeof(UriFormatException).FullName, End.Text(ExceptionType));
+    }
+
+    // A dispatcher that starts in the middle of a run cannot tell whether the step ran before.
+    [Fact]
+    public async Task AStepThatStartedBeforeASuspensionIsRecordedWithoutADuration()
+    {
+        var store = new MemoryInstanceStore();
+        string map = $$"""{"{{typeof(Scope).FullName}}":"http.request"}""";
+        var root = new System.Activities.Statements.Parallel
+        {
+            CompletionCondition = true, Branches = { new Scope { Body = new Wait("Never") }, new Wait() }
+        };
+        WorkflowApplication Host(TaskCompletionSource idle, TaskCompletionSource unloaded) => new WorkflowApplication(root)
+        {
+            InstanceStore = store, Idle = _ => idle.TrySetResult(), Unloaded = _ => unloaded.TrySetResult()
+        }.UseSuperExtensions(root, [Forwarder(_memory, map: map)]);
+
+        var (idle, unloaded) = (Signal(), Signal());
+        var first = Host(idle, unloaded);
+        first.Run(Limit);
+        await idle.Task.WaitAsync(Limit);
+        first.Unload(Limit);
+        await unloaded.Task.WaitAsync(Limit);
+        Assert.Empty(_memory.Actions);
+
+        unloaded = Signal();
+        var second = Host(Signal(), unloaded);
+        second.Load(first.Id, Limit);
+        Assert.Equal(BookmarkResumptionResult.Success, second.ResumeBookmark(nameof(Wait), null, Limit));
+        await unloaded.Task.WaitAsync(Limit);
+        Assert.Equal(["http.request Canceled"], Actions);
+        Assert.False(_memory.Actions[0].TryGetProperty(ActivityDurationMs, out _));
+    }
+
+    // CoreWF reports nothing more about a running step when the host aborts the instance.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAbortRecordsTheActionsThatWereRunning(bool terminate)
+    {
+        string map = $$"""{"{{typeof(Scope).FullName}}":"http.request"}""";
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new GetRobotCredential(),
+                new Scope { DisplayName = "Outer", Body = new Scope { DisplayName = "Inner", Body = new Wait() } }, new SendMail()
+            }
+        };
+        var (idle, done) = (Signal(), Signal());
+        var app = new WorkflowApplication(root)
+        {
+            Idle = _ => idle.TrySetResult(), Aborted = _ => done.TrySetResult(), Unloaded = _ => done.TrySetResult()
+        }.UseSuperExtensions(root, [Forwarder(_memory, map: map)]);
+        app.Run(Limit);
+        await idle.Task.WaitAsync(Limit);
+        if (terminate) app.Terminate(new TimeoutException(), Limit);
+        else app.Abort();
+        await done.Task.WaitAsync(Limit);
+
+        Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == 5, Limit));
+        string outcome = terminate ? "Terminated" : "Aborted";
+        Assert.Equal(["credential.read Closed", .. Enumerable.Repeat("http.request " + (terminate ? "Faulted" : outcome), 2)], Actions);
+        Assert.Equal(terminate ? ["Inner", "Outer"] : ["Outer", "Inner"], _memory.Actions[1..].Select(record => record.Step()));
+        Assert.All(_memory.Actions, record => Assert.True(record.GetProperty(ActivityDurationMs).GetDouble() >= 0));
+        Assert.Equal(("run.completed", outcome), (End.Kind(), End.Outcome()));
+    }
+
+    // An input is cut to its limit when the step starts, so it can hold part of a credential that is resolved later.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAbortedActionKeepsItsInputsUnlessACredentialBecameKnown(bool resolve)
+    {
+        const string variable = "SUPER_SIEM_TEST_ABORT";
+        Environment.SetEnvironmentVariable(variable, "synthetic-credential");
+        try
+        {
+            var root = new Scope
+            {
+                AssetName = "Portal",
+                Body = new Sequence
+                {
+                    Activities =
+                    {
+                        new Fixture
+                        {
+#pragma warning disable SUPEREXP001
+                            Action = context => _ = resolve
+                                ? SuperExtensions.ConfigurationForRun(context).Resolve("Probe.Secret", secret: true, environmentVariable: variable) : null
+#pragma warning restore SUPEREXP001
+                        },
+                        new Wait()
+                    }
+                }
+            };
+            var (idle, done) = (Signal(), Signal());
+            var app = new WorkflowApplication(root) { Idle = _ => idle.TrySetResult(), Aborted = _ => done.TrySetResult() }
+                .UseSuperExtensions(root, [Forwarder(_memory, captureInputs: true, $$"""{"{{typeof(Scope).FullName}}":"credential.read"}""")],
+                    captureArguments: true);
+            app.Run(Limit);
+            await idle.Task.WaitAsync(Limit);
+            app.Abort();
+            await done.Task.WaitAsync(Limit);
+
+            Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == 3, Limit));
+            Assert.Equal(["credential.read Aborted"], Actions);
+            Assert.Equal(resolve ? null : "Portal", _memory.Actions[0].Input("AssetName"));
+        }
+        finally { Environment.SetEnvironmentVariable(variable, null); }
+    }
+
+    // A Robot attaches in the middle of the run and replays the earlier records.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(200, 3)]
+    public void ARobotJobRecordsAnUnstartedStepOnlyWhenEarlierRecordsWereLost(int earlierSteps, int records)
+    {
+        using var job = new RobotJob();
+        var root = new Sequence();
+        for (int i = 0; i < earlierSteps; i++) root.Activities.Add(new Fixture());
+        root.Activities.Add(new SuperInitialize());
+        root.Activities.Add(new System.Activities.Statements.Parallel
+        {
+            CompletionCondition = true, Branches = { new GetRobotCredential(), new GetRobotCredential(), new GetRobotCredential() }
+        });
+        Assert.Null(job.Run(root));
+
+        var actions = job.Records.Where(record => record.Kind() == "credential.read").ToArray();
+        Assert.Equal(records, actions.Length);
+        Assert.Equal("Closed", actions[0].Outcome());
+        Assert.True(actions[0].TryGetProperty(ActivityDurationMs, out _));
+        // Super cannot tell whether these two ran. The missing duration says so.
+        Assert.All(actions[1..], record => Assert.Equal(("Canceled", false),
+            (record.Outcome(), record.TryGetProperty(ActivityDurationMs, out _))));
+    }
+
     [Theory]
     [InlineData(UnhandledExceptionAction.Abort, "Aborted")]
     [InlineData(UnhandledExceptionAction.Cancel, "Canceled")]
     [InlineData(UnhandledExceptionAction.Terminate, "Faulted")]
     public async Task TheHostsDecisionAboutAFaultIsTheRunsOutcome(UnhandledExceptionAction decision, string outcome)
     {
-        var root = new Sequence { Activities = { new StartProcess { Error = new TimeoutException() } } };
+        var root = new Scope { Body = new StartProcess { Error = new TimeoutException() } };
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var app = new WorkflowApplication(root)
         {
             OnUnhandledException = _ => decision, Unloaded = _ => done.TrySetResult(), Aborted = _ => done.TrySetResult()
         };
-        app.UseSuperExtensions(root, [Forwarder(_memory)]).Run(Limit);
+        app.UseSuperExtensions(root, [Forwarder(_memory, map: $$"""{"{{typeof(Scope).FullName}}":"http.request"}""")]).Run(Limit);
         await done.Task.WaitAsync(Limit);
 
-        Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == 3, Limit));
-        Assert.Equal(["process.start Faulted"], Actions);
+        Assert.True(SpinWait.SpinUntil(() => _memory.Records.Length == 4, Limit));
+        // The step around the failure ends as the run does and has no exception of its own.
+        Assert.Equal(["process.start Faulted", "http.request " + outcome], Actions);
+        Assert.Equal([typeof(TimeoutException).FullName, null], _memory.Actions.Select(record => record.Text(ExceptionType)));
         Assert.Equal((outcome == "Faulted" ? "run.faulted" : "run.completed", outcome), (End.Kind(), End.Outcome()));
         Assert.Equal(typeof(TimeoutException).FullName, End.Text(ExceptionType));
     }
@@ -268,7 +445,6 @@ public sealed class ForwarderTests
         {
             InstanceStore = store, Idle = _ => idle.TrySetResult(), Unloaded = _ => unloaded.TrySetResult()
         }.UseSuperExtensions(root, [Forwarder(_memory)]);
-        static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var (idle, unloaded) = (Signal(), Signal());
         var first = Host(idle, unloaded);
@@ -310,6 +486,8 @@ public sealed class ForwarderTests
         finally { release.Set(); }
     }
 
+    private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private static TryCatch Catch(Activity source, Activity handler) => new()
     {
         Try = source,
@@ -338,14 +516,15 @@ public sealed class ForwarderTests
 
     private sealed class Scope : NativeActivity
     {
+        public InArgument<string> AssetName { get; set; } = new();
         public Activity? Body { get; set; }
         protected override void Execute(NativeActivityContext context) => context.ScheduleActivity(Body);
     }
 
-    private sealed class Wait : NativeActivity
+    private sealed class Wait(string bookmark = nameof(Wait)) : NativeActivity
     {
         protected override bool CanInduceIdle => true;
-        protected override void Execute(NativeActivityContext context) => context.CreateBookmark(nameof(Wait), Resumed);
+        protected override void Execute(NativeActivityContext context) => context.CreateBookmark(bookmark, Resumed);
         // A saved bookmark can refer only to a method of its activity.
         private void Resumed(NativeActivityContext context, Bookmark bookmark, object value) { }
     }

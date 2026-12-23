@@ -1,6 +1,8 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.XamlIntegration;
 using System.Text.Json;
+using System.Xaml;
 using Super.Extensions;
 using UiPath.Core.Activities;
 using Xunit;
@@ -25,7 +27,7 @@ public sealed class SecurityActivityTests
                 new SendSecurityEvent
                 {
                     EventName = new InArgument<string>(_ => name!),
-                    EventProperties = new InArgument<Dictionary<string, object>>(_ => properties!),
+                    EventProperties = properties?.ToDictionary(row => row.Key, row => (InArgument)new InArgument<object>(_ => row.Value)),
                     Accepted = result
                 },
                 new AddToCollection<bool> { Collection = new InArgument<ICollection<bool>>(_ => accepted), Item = result }
@@ -117,6 +119,106 @@ public sealed class SecurityActivityTests
         Assert.Null(Run(Job(Send(name, _results), Send("PasswordReset", _results)), [Allowing()]));
         Assert.Equal([false, true], _results);
         Assert.Equal("PasswordReset", Business.Text(Security + "label"));
+    }
+
+    // An asset can hold the list. The text of an ordinary setting is no secret, so an event can contain it.
+    [Fact]
+    public void AnAssetWithTheAllowedNamesHidesNoEvent()
+    {
+        using var job = new RobotJob();
+        job.Assets["Names"] = "Order";
+        job.ProjectSettings[SiemSettingKeys.Properties] = "asset:Names";
+        Assert.Null(job.Run(Job(Send("OrderApproved", _results, new() { ["Order"] = 5 }))));
+        Assert.Equal([true], _results);
+        var record = Assert.Single(job.Records, record => record.Kind() == "business");
+        Assert.Equal(("OrderApproved", "5"), (record.Text(Security + "label"), record.Text(PropertyPrefix + "Order")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AShortAssetValueHidesNoField(bool captureInputs)
+    {
+        using var job = new RobotJob();
+        job.Assets["Limit"] = "1";
+        job.ProjectSettings[SuperExtensionsSettingKeys.FailureThreshold] = "asset:Limit";
+        if (captureInputs) RobotJob.Set("CAPTURE_INPUTS", "true");
+        Assert.Null(job.Run(Job(new GetRobotCredential { DisplayName = "Read login 1", AssetName = "Portal 1" })));
+
+        var records = job.Records;
+        Assert.Equal(["run.started", "credential.read", "run.completed"], records.Select(record => record.Kind()));
+        Assert.All(records, record => Assert.Equal("1.2.3", record.Text(ServiceVersion)));
+        Assert.Equal(("Read login 1", captureInputs ? "Portal 1" : null), (records[1].Step(), records[1].Input("AssetName")));
+    }
+
+    // Failure snapshots hide every text that repeats a setting from an asset, in all extensions of the run.
+    [Fact]
+    public void AShortAssetValueHidesNoEventWhileFailureSnapshotsAreOn()
+    {
+        var root = new Sequence { Activities = { new GetRobotCredential(), Send("RobotRetired", _results, new() { ["Region"] = "Robot hall" }) } };
+        var settings = new RobotJob.Reader(new() { [SuperExtensionsSettingKeys.SensitiveNames] = "asset:Names" }, new() { ["Names"] = "Robot" });
+        new WorkflowInvoker(root).UseSuperExtensions(root, [new Snapshots(), Allowing("Region")], projectSettings: settings).Invoke(Limit);
+        Assert.Equal([true], _results);
+        Assert.Equal(("RobotRetired", "Robot hall"), (Business.Text(Security + "label"), Business.Text(PropertyPrefix + "Region")));
+        // The dispatcher has already hidden the step's name from every extension. The type still identifies the step.
+        Assert.Equal(("Configuration details withheld.", typeof(GetRobotCredential).FullName),
+            (_memory.Actions[0].Step(), _memory.Actions[0].Text(ActivityClrType)));
+    }
+
+    [Theory]
+    [InlineData("mask")]
+    [InlineData("drop")]
+    public void ANameThatTheRedactionPolicyMatchesSendsNothingAndSaysWhy(string mode)
+    {
+        using var job = new RobotJob();
+        job.ProjectSettings[SuperExtensionsSettingKeys.RedactionPolicy] = $$"""{"mode":"{{mode}}","patterns":["Jane"]}""";
+        Assert.Null(job.Run(Job(Send("ApprovedByJane", _results), Send("two words", _results), Send("Approved", _results))));
+        Assert.Equal([false, false, true], _results);
+        Assert.Equal("Approved", Assert.Single(job.Records, record => record.Kind() == "business").Text(Security + "label"));
+        var reasons = job.Messages.Where(message => message.Contains("SUPER-D014")).ToArray();
+        Assert.Equal(2, reasons.Length);
+        Assert.Contains("matches the redaction policy", reasons[0]);
+        Assert.Contains("needs a short fixed event name", reasons[1]);
+        Assert.DoesNotContain(job.Messages, message => message.Contains("Jane"));
+    }
+
+    [Fact]
+    public void ClearingTheOptionalFieldsDoesNotPreventTheEvent()
+    {
+        Assert.Null(Run(Job(new SendSecurityEvent { EventName = "AccessApproved", EventProperties = null, Accepted = null }),
+            [Allowing("Region")]));
+        Assert.Equal("AccessApproved", Business.Text(Security + "label"));
+    }
+
+    // Studio stores a row as a typed argument with a key, as it does for Track Event.
+    [Fact]
+    public void RowsKeepTheirTypeWhenAWorkflowIsSavedAndOpened()
+    {
+        string xaml = """
+            <siem:SendSecurityEvent EventName="OrderExported"
+                xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:siem="clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities">
+              <siem:SendSecurityEvent.EventProperties>
+                <InArgument x:TypeArguments="x:Int32" x:Key="ItemCount">42</InArgument>
+              </siem:SendSecurityEvent.EventProperties>
+            </siem:SendSecurityEvent>
+            """;
+        SendSecurityEvent Open() => Assert.IsType<SendSecurityEvent>(ActivityXamlServices.Load(new StringReader(xaml)));
+        xaml = XamlServices.Save(Open());
+        var activity = Open();
+        Assert.IsType<InArgument<int>>(Assert.Single(activity.EventProperties, row => row.Key == "ItemCount").Value);
+        Assert.Null(Run(Job(activity), [Allowing("ItemCount")]));
+        Assert.Equal("42", Business.Text(PropertyPrefix + "ItemCount"));
+    }
+
+    [Fact]
+    public void ARowWithoutAValueFailsValidationWithoutEchoingItsKey()
+    {
+        var activity = new SendSecurityEvent { EventName = "AccessApproved", EventProperties = { ["private-key"] = null! } };
+        var error = Assert.Throws<InvalidWorkflowException>(() => WorkflowInvoker.Invoke(activity));
+        Assert.Contains("value expression", error.Message);
+        Assert.DoesNotContain("private-key", error.Message);
     }
 
     [Fact]
@@ -214,6 +316,13 @@ public sealed class SecurityActivityTests
         public string Name => "Security test receiver";
         public bool AppliesTo(Activity activity) => false;
         public void EnqueueRecord(SinkEvent record) => Events.Add(record);
+    }
+
+    private sealed class Snapshots : IActivityExtension, IFaultEvidenceConsumer
+    {
+        public string Name => "Failure snapshots";
+        public bool AppliesTo(Activity activity) => false;
+        FaultDetailOptions? IFaultEvidenceConsumer.FaultDetails => new(Messages: true, Stack: false);
     }
 
     private sealed class Broken : IActivityExtension, IRunRecordSink

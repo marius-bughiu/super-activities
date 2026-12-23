@@ -19,6 +19,7 @@ internal sealed class RobotJob : IDisposable
     internal JsonElement[] Records => Output.Exists ? SecurityTestData.Read(Output) : [];
     internal List<string> Messages => ((RecordingExecutorRuntime)_runtime).Messages;
     internal Dictionary<string, string> ProjectSettings { get; } = [];
+    internal Dictionary<string, string> Assets { get; } = [];
 
     internal RobotJob()
     {
@@ -34,7 +35,7 @@ internal sealed class RobotJob : IDisposable
             [nameof(information.ProjectDirectory)] = project.FullName
         };
         ((RecordingExecutorRuntime)_runtime).JobInformation = information;
-        ((RecordingExecutorRuntime)_runtime).Settings = new Reader(ProjectSettings);
+        ((RecordingExecutorRuntime)_runtime).Settings = new Reader(ProjectSettings, Assets);
         Set("ENABLED", "true");
         Set("FILE_DIRECTORY", Output.FullName);
     }
@@ -54,8 +55,12 @@ internal sealed class RobotJob : IDisposable
         _root.Delete(recursive: true);
     }
 
-    private sealed class Reader(Dictionary<string, string> values) : IActivitiesSettingsReader
+#pragma warning disable SUPEREXP001 // Supply assets as a Robot host can.
+    internal sealed class Reader(Dictionary<string, string> values, Dictionary<string, string> assets)
+        : IActivitiesSettingsReader, IConfigurationAssetProvider
     {
+        public string? GetValue(string name) => assets.GetValueOrDefault(name);
+
         public bool TryGetValue<T>(string key, out T value)
         {
             bool found = values.TryGetValue(key, out var text) & text is T;
@@ -63,6 +68,7 @@ internal sealed class RobotJob : IDisposable
             return found;
         }
     }
+#pragma warning restore SUPEREXP001
 
     public class Information : DispatchProxy
     {

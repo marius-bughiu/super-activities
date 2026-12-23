@@ -71,6 +71,9 @@ produce no records.
 - Passwords, secrets, asset values and activity outputs are never recorded.
 - Exception messages are never recorded. A failure has the exception type only.
 - Input values, including asset names and URLs, need your consent as described below.
+- A text that repeats a credential from Super's own settings is left out or reads
+  `Configuration details withheld.` With [failure snapshots](failure-snapshot.md) on, the same
+  happens to a step name or input that repeats any setting from an asset.
 - A workflow cannot turn the forwarder on or choose its folder.
 
 Display names, process names and user names are part of a record. Keep secrets
@@ -78,16 +81,23 @@ and personal data out of them.
 
 ## Record selected inputs
 
-Set `SUPER_SIEM_CAPTURE_INPUTS=true` to record inputs. A step that reads a
-credential, asset or secret then adds its asset name and folder. It never adds
-anything else. Every other step needs an [activity rule](activity-rules.md) that
-lists the input. This project setting allows two more inputs:
+Set `SUPER_SIEM_CAPTURE_INPUTS=true` to record inputs. `GetRobotCredential`,
+`GetRobotAsset` and `GetSecret` then add their asset name and folder. They never add
+anything else. The other three activities that read a credential do not name it:
+
+- `GetUsernamePasswordX` adds at most its Orchestrator folder. By default it adds nothing while
+  its display name contains `password`, as its label in Studio does. Super
+  [skips the inputs of such steps](telemetry-capture.md#where-filtering-takes-place).
+- `GetSecureCredential` and `GetCredential` read the Windows Credential Manager and add nothing.
+
+Every other step needs an [activity rule](activity-rules.md) that lists the input.
+This project setting allows two more inputs:
 
 ```json
 [
   {"type":"UiPath.Core.Activities.StartProcess","arguments":["FileName"]},
   {"type":"UiPath.Web.Activities.Http.NetHttpRequest","arguments":["RequestUrl"]},
-  {"displayName":"*","arguments":["AssetName","FolderPath"]}
+  {"displayName":"*","arguments":["AssetName","FolderPath","OrchestratorFolderPath"]}
 ]
 ```
 
@@ -116,6 +126,9 @@ The activity map adds, changes or removes whole types:
 {"Company.Activities.UploadFile":"http.request","UiPath.Core.Activities.MoveFile":"off"}
 ```
 
+The `activity.clr_type` of a record is the name to use in the map, in the `type` of a rule
+and in the volume policy.
+
 A rule selects single steps. Use one for Integration Service connectors. All
 connectors share one activity class, so its name cannot tell an MCP tool from a
 mail service:
@@ -130,12 +143,44 @@ purpose. Consider these additions: `UiPath.Core.Activities.CopyFile`, `RenameFil
 `UiPath.UIAutomationNext.Activities.NGoToUrl`. Clicks and typing are possible too,
 but each one becomes a record.
 
-A project can remove events with these settings. To prevent that, set
-`SUPER_SIEM_ACTIVITY_MAP={}`, `SUPER_EXTENSIONS_ACTIVITY_RULES=[]` and
-`SUPER_EXTENSIONS_VOLUME_POLICY={}` in the environment of the Robot. The environment
-always wins over the project. An empty rule list also removes the project's argument
-lists. If another extension captures arguments, put the rules you need into the variable.
-A project can still leave out the package or **Super Initialize**, so check that before you publish.
+### Keep a project from removing events
+
+The map, the rules and other settings belong to the project, so its developer can hide steps
+or stop the forwarder. The environment of the Robot always wins over the project. These
+values take that choice away from every process on the machine:
+
+```text
+SUPER_SIEM_ACTIVITY_MAP={}
+SUPER_SIEM_PROPERTIES=Region,OrderNumber
+SUPER_EXTENSIONS_ACTIVITY_RULES=[]
+SUPER_EXTENSIONS_VOLUME_POLICY={}
+SUPER_EXTENSIONS_REDACTION_POLICY={}
+SUPER_EXTENSIONS_ALLOWED_EXTENSION_TYPES=Super.Siem.Activities.SecurityEventForwarder
+```
+
+Adapt them first, because they apply to all Super extensions:
+
+- List the business properties that you accept, or set a single comma to accept none. The names
+  above are examples.
+- Empty rules and an empty redaction policy also remove the project's own privacy rules. Another
+  extension that captures arguments, such as App Insights, can then send inputs that the project
+  had withheld. The built-in redaction stays. Put the rules that you need into the variables.
+- Add every other extension that your processes use to the allow-list. If a project's own list
+  leaves out the forwarder, nothing is recorded and no warning appears. The extension inventory
+  in the [startup line](diagnostics.md#reading-the-log) then lacks the forwarder.
+
+Some versions of Orchestrator can [set variables for a process](configuration.md#set-variables-in-orchestrator).
+They win over the machine file. Treat the right to edit them like the right to change every
+setting in this guide.
+
+Some gaps remain. A project can leave out the package or **Super Initialize**. A Super setting that
+refers to a missing asset stops all Super extensions for the run and logs `SUPER-D004`. Set
+`SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
+Compare the jobs in Orchestrator with the records to find the others.
+
+A project's sensitive names still hide inputs and business properties with these names. The
+extensions that `RegisteredSinks` includes also apply the project's rules for whole events and
+can leave some out. The files keep them.
 
 ### Filters and sampling
 
@@ -148,10 +193,10 @@ and business events have no filter.
 ## Record business events
 
 Place **Send Security Event** after a decision that matters to your SOC and give it a fixed
-**Event Name**, such as `AccessApproved`. To add details, bind **Event Properties** to a
-dictionary and list the allowed names under **Project Settings → Super Security Events →
-Business properties**. Other names are dropped. Only text, numbers, Booleans, dates, GUIDs
-and time spans up to 256 characters are recorded.
+**Event Name**, such as `AccessApproved`. To add details, add rows to **Event Properties**.
+Each row has a fixed name and a value expression. List the allowed names under **Project
+Settings → Super Security Events → Business properties**. Other names are dropped. Only text,
+numbers, Booleans, dates, GUIDs and time spans up to 256 characters are recorded.
 
 **Accepted** is true when a destination has queued the event. It does not confirm delivery.
 
@@ -172,7 +217,9 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value turns the forwarder off for the run and logs `SUPER-D014` without the value.
+An invalid value for one of the first six keys turns the forwarder off for the run. An invalid
+map or property list falls back to its default and recording continues. Both cases log
+`SUPER-D014` without the value.
 
 ## Read the files
 
@@ -213,10 +260,12 @@ then written and flushed to disk. The end of the run waits up to two seconds for
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
 | `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
-| `SUPER-D014` | A setting is invalid, cleanup was incomplete or an event was withheld | Compare the settings with the table above. |
+| `SUPER-D014` | A setting or an event name is invalid, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |
 
-If a process is killed or the machine stops, records from the last moment can be lost and
-there is no `run.completed` or `run.faulted`. Treat a run without a final record as unknown.
+If the host aborts a run, the actions that were still running are recorded with the outcome
+`Aborted` before the final record. Their result is unknown. If a process is killed or the
+machine stops, records from the last moment can be lost and there is no `run.completed` or
+`run.faulted`. Treat a run without a final record as unknown.
 
 ## Limits
 
@@ -224,10 +273,18 @@ there is no `run.completed` or `run.faulted`. Treat a run without a final record
   [analyzer rules](governance.md) and compare the job keys with Orchestrator to find gaps.
 - The contents of Invoke Code, scripts and programs are not visible. Integration Service
   connectors run in UiPath Cloud, so the record shows only the local step.
-- `Closed` means that the activity ended without an exception. An HTTP request can still
-  have returned an error status. The Office 365 and Google Workspace send activities can
-  [save a draft](https://docs.uipath.com/activities/other/latest/productivity/office365-email-send-mail-connections)
-  instead of sending.
+- `Closed` on an action does not prove success. A step with **Continue on error** hides its
+  failure and also ends as `Closed`. UiPath's
+  [HTTP Request](https://docs.uipath.com/activities/other/latest/developer/http-request) has
+  this option on by default. Set it to `False` wherever a failure matters to you. An HTTP
+  request can also have returned an error status.
+- `mail.send` means sent or saved as a draft. Of the mapped activities, only the SMTP one has
+  no draft option. Office 365 **Send Email** saves a draft
+  [by default](https://docs.uipath.com/activities/other/latest/productivity/office365-email-send-mail-connections).
+- A step that never ran leaves no record, for example a canceled branch of **Parallel**. If
+  the forwarder could not see whether a step ran, it records `Canceled` or `Faulted` without a
+  duration. This can happen after a suspended job resumes or if **Super Initialize** runs late.
+  An abort after a resume leaves out the steps that had started before the suspension.
 - `ui.target` records that a step attached to an application. The path or URL is not an
   activity input, so it cannot be recorded.
 - A new or renamed activity class is not recognized until a map entry exists.

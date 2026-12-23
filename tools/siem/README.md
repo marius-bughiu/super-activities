@@ -14,7 +14,9 @@ checks the default map against these expectations offline. The
 It reads the pinned archives from the [UiPath official feed](https://pkgs.uipath.com/official/index.json),
 verifies each digest and package identity, then checks the assembly name and
 public type definitions with `PEReader`. It never loads an assembly or invokes
-an activity. The downloads live in a temporary directory.
+an activity. The downloads live in a temporary directory. The job `activity-metadata` runs
+every Monday, on demand and on pull requests that change this folder or the default map.
+A failure on Monday opens the same tracking issue as the other canary jobs.
 
 Run the canary check from the repository root with Python 3, curl and the .NET 10 SDK.
 

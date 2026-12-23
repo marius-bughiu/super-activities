@@ -117,6 +117,9 @@ public sealed class SecuritySettingsTests : IDisposable
         Assert.Null(settings.Map.Classify("UiPath.Core.Activities.StartProcess"));
         Assert.Equal("credential.read", settings.Map.Classify("UiPath.Core.Activities.GetRobotCredential"));
         Assert.Equal(["Region"], settings.Properties);
+        // Windows has no empty variables, so the guide suggests a comma to accept no names.
+        Assert.Empty(Read(environment: Operator(("Properties", ",")), workflow: new() { ["Properties"] = "Region" }).Properties);
+        Assert.Equal(0, Warnings);
     }
 
     [Theory]
@@ -131,15 +134,36 @@ public sealed class SecuritySettingsTests : IDisposable
     [InlineData("File.MaxFiles", " 5")]
     [InlineData("File.RetentionDays", "3651")]
     [InlineData("File.RetentionDays", "-1")]
-    [InlineData("Properties", "private canary")]
-    [InlineData("Properties", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q")]
-    [InlineData("ActivityMap", "[]")]
-    [InlineData("ActivityMap", """{"private-canary":"http.request"}""")]
-    public void AnInvalidSettingTurnsTheForwarderOffWithoutDisclosingIt(string name, string value)
+    public void AnInvalidOperatorSettingTurnsTheForwarderOffWithoutDisclosingIt(string name, string value)
     {
         Assert.Same(SecuritySettings.Off, Read(environment: Operator((name, value))));
         Assert.Equal(1, Warnings);
         Assert.DoesNotContain(_robot.Messages, message => message.Contains("canary") || message.Contains(_folder.Name));
+    }
+
+    // A project can set both of these. Its mistake must not turn off what the operator enabled.
+    [Theory]
+    [InlineData("Properties", "private canary")]
+    [InlineData("Properties", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q")]
+    [InlineData("ActivityMap", "[]")]
+    [InlineData("ActivityMap", """{"private-canary":"http.request"}""")]
+    [InlineData("ActivityMap", """{"Private.Canary\ud800":"http.request"}""")]
+    public void AnInvalidMapOrPropertyListFallsBackWithoutDisclosingIt(string name, string value)
+    {
+        var valid = Operator(("Properties", "Region"), ("ActivityMap", """{"UiPath.Core.Activities.MoveFile":"off"}"""));
+        foreach (bool environment in new[] { false, true })
+        {
+            _robot.Messages.Clear();
+            var values = new Dictionary<string, string>(valid) { [name] = value };
+            var settings = environment ? Read(environment: values) : Read(machine: valid, workflow: new() { [name] = value });
+            Assert.True(settings.Enabled);
+            Assert.Single(settings.Destinations);
+            // The other setting still applies.
+            Assert.Equal(name == "Properties" ? [] : ["Region"], settings.Properties);
+            Assert.Equal(name == "Properties" ? null : "file.move", settings.Map.Classify("UiPath.Core.Activities.MoveFile"));
+            Assert.Single(_robot.Messages, message => message.Contains("SUPER-D014") && message.Contains(SecuritySettings.Prefix + name));
+            Assert.DoesNotContain(_robot.Messages, message => message.Contains("canary", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]

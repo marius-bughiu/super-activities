@@ -1,6 +1,8 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
+using System.Activities.Statements;
 using System.Activities.ViewModels;
+using System.Activities.ViewModels.Widgets;
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
@@ -19,10 +21,48 @@ public sealed class DesignerTests
         Verify<SendSecurityEventViewModel>(new SendSecurityEvent
         {
             EventName = new InArgument<string>(new Variable<string>("businessEvent")),
-            EventProperties = new InArgument<Dictionary<string, object>>(new Variable<Dictionary<string, object>>("approvedFields")),
+            EventProperties = { ["Region"] = new InArgument<string>(new Variable<string>("region")) },
             Accepted = new OutArgument<bool>(new Variable<bool>("queued"))
         }, "Send Security Event", ("EventName", "Event Name", true), ("EventProperties", "Event Properties", false),
             ("Accepted", "Accepted", false));
+
+    // The same rows as in Track Event, so that they can be copied between both activities.
+    [Fact]
+    public async Task EventPropertiesAreRowsWithAFixedKeyAndATypedExpression()
+    {
+        var activity = new SendSecurityEvent { EventName = "OrderExported" };
+        using var model = new SendSecurityEventViewModel(new DesignServices());
+        await model.InitializeAsync([new DisplayPropertyValue
+        {
+            Name = nameof(SendSecurityEvent.EventProperties), Value = activity.EventProperties, IsVisible = true
+        }]);
+        var grid = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == nameof(SendSecurityEvent.EventProperties));
+        Assert.True(grid.IsCollection);
+        Assert.Equal(ViewModelWidgetType.Dictionary, grid.Widget.Type);
+        Assert.Equal(["Event Properties", "Key", "Value"], new[]
+        {
+            WidgetMetadataConstants.DictionaryCt.WindowTitle, WidgetMetadataConstants.DictionaryCt.ColumnKeyTitle,
+            WidgetMetadataConstants.DictionaryCt.ColumnValueTitle
+        }.Select(key => grid.Widget.Metadata[key]));
+
+        var count = new Variable<int>("count", 6);
+        // A row can have the name of an activity input.
+        model.EventProperties.Value = new()
+        {
+            [nameof(SendSecurityEvent.EventName)] = new InArgument<string>("Batch"),
+            ["ItemCount"] = new InArgument<int>(context => count.Get(context) + 1)
+        };
+        var changes = await model.AcceptChangesAsync();
+        Assert.Contains(nameof(SendSecurityEvent.EventProperties), changes.ChangedPropertyNames);
+        activity.EventProperties = Assert.IsType<Dictionary<string, InArgument>>(grid.Value);
+
+        var memory = new Memory();
+        Assert.Null(SecurityTestData.Run(new Sequence { Variables = { count }, Activities = { activity } }, [new SecurityEventForwarder(
+            new SecuritySettings { Enabled = true, Destinations = [memory.Open], Properties = new HashSet<string> { "EventName", "ItemCount" } })]));
+        var record = Assert.Single(memory.Actions);
+        Assert.Equal(("OrderExported", "Batch", "7"), (record.Text(SecurityTestData.Security + "label"),
+            record.Text(TelemetryConventions.PropertyPrefix + "EventName"), record.Text(TelemetryConventions.PropertyPrefix + "ItemCount")));
+    }
 
     [Fact]
     public Task TestBindsOnlyItsResult() =>
@@ -100,7 +140,7 @@ public sealed class DesignerTests
             Assert.Equal(name == "EventName", property.IsDefined(typeof(RequiredArgumentAttribute)));
             Assert.Equal(name == "EventName", control.IsRequired);
             Assert.Equal(principal, control.IsPrincipal);
-            Assert.True(control.SupportsExpressions || typeof(OutArgument).IsAssignableFrom(property.PropertyType));
+            Assert.True(control.SupportsExpressions || control.IsCollection || typeof(OutArgument).IsAssignableFrom(property.PropertyType));
         }
     }
 

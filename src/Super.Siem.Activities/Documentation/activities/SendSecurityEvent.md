@@ -17,13 +17,15 @@ nothing and **Accepted** is false. It never stops the workflow.
 
 **Event Name** is a fixed label. It starts with a letter and has up to 64
 letters, digits, underscores and hyphens. An event with another name is not
-sent. The Robot log then contains `SUPER-D014`.
+sent. The same applies to a name that the redaction policy of the project
+matches. The Robot log then contains `SUPER-D014` with the reason.
 
 ## Add details
 
-Bind **Event Properties** to a dictionary, for example with the key `Region` and
-the value `West`. List the allowed names under **Project Settings → Super
-Security Events → Business properties**. All other names are left out.
+Add a row to **Event Properties** for each value. The key is fixed text, such as
+`Region`, and the value is an expression, as in **Track Event**. List the allowed
+keys under **Project Settings → Super Security Events → Business properties**.
+All other keys are left out.
 
 Text, numbers, Booleans, dates, GUIDs and time spans up to 256 characters are
 recorded. The redaction policy of the project applies. Keep personal data and

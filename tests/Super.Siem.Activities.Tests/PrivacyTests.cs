@@ -2,7 +2,9 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Security;
 using Super.Extensions;
+using UiPath.Activities.System;
 using UiPath.Core.Activities;
+using UiPath.Credentials.Activities;
 using UiPath.Mail.SMTP.Activities;
 using UiPath.Web.Activities.Http;
 using Xunit;
@@ -18,11 +20,12 @@ public sealed class PrivacyTests
     private readonly Observer _observer = new();
 
     private void Run(Activity root, bool captureInputs = true, string? rules = null, string? map = null, bool outputs = false,
-        string? sensitive = null)
+        string? sensitive = null, string? policy = null)
     {
         var inputs = new Dictionary<string, string>();
         if (rules != null) inputs[SuperExtensionsSettingKeys.ActivityRules] = rules;
         if (sensitive != null) inputs[SuperExtensionsSettingKeys.SensitiveNames] = sensitive;
+        if (policy != null) inputs[SuperExtensionsSettingKeys.RedactionPolicy] = policy;
         if (outputs) inputs[SuperExtensionsSettingKeys.CaptureOutputArguments] = "true";
         Assert.Null(SecurityTestData.Run(root, [_observer, Forwarder(_memory, captureInputs, map)], inputs, captureArguments: true));
     }
@@ -71,6 +74,32 @@ public sealed class PrivacyTests
         // A listed input of a sensitive type leaves only the marker that every other destination shows.
         Assert.Equal("[redacted:SecureString]", _memory.Actions[3].Input("Certificate"));
         Assert.Equal(("Portal", "Training"), (_memory.Actions[0].Input("AssetName"), _memory.Actions[0].Input("FolderPath")));
+    }
+
+    // These activities name the credential in another input. Their real argument names are in tools/siem.
+    [Theory]
+    [InlineData("Get Username/Password", null)]
+    [InlineData("Get Username/Password", """[{"displayName":"*","arguments":["OrchestratorCredentialName","OrchestratorFolderPath","Target"]}]""")]
+    [InlineData("Read the portal login", null, "OrchestratorFolderPath")]
+    [InlineData("Read the portal login", """[{"displayName":"*","arguments":["OrchestratorCredentialName","OrchestratorFolderPath","Target"]}]""",
+        "OrchestratorFolderPath")]
+    public void OtherCredentialActivitiesNeverRecordTheNameOfTheCredential(string displayName, string? rules, params string[] recorded)
+    {
+        Run(new Sequence
+        {
+            Activities =
+            {
+                new GetUsernamePasswordX
+                {
+                    DisplayName = displayName, CredentialName = Canary + 1, OrchestratorCredentialName = Canary + 2, OrchestratorFolderPath = "Training"
+                },
+                new GetSecureCredential { Target = Canary + 3 }
+            }
+        }, rules: rules);
+        Assert.Equal(["credential.read", "credential.read"], _memory.Actions.Select(record => record.Kind()));
+        // UiPath's default exclusion *password* matches the label of the first activity, so none of its inputs are read.
+        Assert.Equal([recorded, []], _memory.Actions.Select(Inputs));
+        Assert.DoesNotContain(Canary, _memory.Text);
     }
 
     [Fact]
@@ -136,11 +165,28 @@ public sealed class PrivacyTests
         finally { Environment.SetEnvironmentVariable(variable, null); }
     }
 
-    [Fact]
-    public void APolicyThatWithholdsRecordsStopsEveryEvent()
+    // The project owns these rules and the operator owns the destination.
+    [Theory]
+    [InlineData("Record,service.name,host.name,user.name,activity.clr_type", null)]
+    [InlineData(null, """{"mode":"drop","patterns":["security"]}""")]
+    public void RulesForNamesAndWholeEventsCannotWithholdARecord(string? sensitive, string? policy)
     {
-        Run(new Sequence { Activities = { new GetRobotCredential() } }, sensitive: "Record");
-        Assert.Empty(_memory.Records);
+        Run(new GetRobotCredential(), captureInputs: false, sensitive: sensitive, policy: policy);
+        var record = Assert.Single(_memory.Actions);
+        Assert.Equal((typeof(GetRobotCredential).FullName, Environment.MachineName), (record.Text(ActivityClrType), record.Text(HostName)));
+    }
+
+    // A project can still hide a text from every destination.
+    [Theory]
+    [InlineData("mask", "Read [redacted]")]
+    [InlineData("drop", "[redacted]")]
+    public void TheRedactionPolicyStillAppliesToEachText(string mode, string step)
+    {
+        Run(new GetRobotCredential { DisplayName = "Read Jane", AssetName = "Jane" }, policy: $$"""{"mode":"{{mode}}","patterns":["Jane"]}""");
+        var record = Assert.Single(_memory.Actions);
+        Assert.Equal("credential.read", record.Kind());
+        Assert.Equal(step, record.Step());
+        Assert.DoesNotContain("Jane", _memory.Text);
     }
 
     [Fact]

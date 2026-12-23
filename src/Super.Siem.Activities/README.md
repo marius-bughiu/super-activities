@@ -35,9 +35,11 @@ has a JSON schema and a compatibility policy.
 
 ## Know the limits
 
-Only runs that start with **Super Initialize** are covered. A completed HTTP step
-can still have returned an error status. A local administrator can change or delete
-the files. Compare the records with the jobs in Orchestrator to find gaps.
+Only runs that start with **Super Initialize** are covered. The outcome `Closed` does
+not prove that a step succeeded. A step with **Continue on error** hides its failure,
+and HTTP Request has that option on by default. A project can remove events unless the
+environment of the Robot overrides its settings. A local administrator can change or
+delete the files. Compare the records with the jobs in Orchestrator to find gaps.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

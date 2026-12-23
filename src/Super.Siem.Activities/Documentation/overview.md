@@ -12,8 +12,9 @@ the job, process version, machine, user and outcome.
    workflow or project cannot set these values.
 3. Use **Test Security Sink** to check that a record reaches the folder.
 
-Each run writes one file named `super-security-*.jsonl` with one JSON object per
-line. Old files are removed when a new one is created.
+Each run writes its own files named `super-security-*.jsonl` with one JSON object
+per line. A long or busy run and a resumed job start further files. Old files are
+removed when a new one is created.
 
 ## What the project decides
 
@@ -28,6 +29,7 @@ values are left out unless the operator allows them. Display names and process
 names are part of each record, so keep private data out of them.
 
 Only runs with **Super Initialize** are covered, and a local administrator can
-change the files. Check the results on your own Robot before you rely on them.
+change the files. A step with **Continue on error** is recorded as `Closed` even if
+it failed. Check the results on your own Robot before you rely on them.
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists every setting, event and limit.

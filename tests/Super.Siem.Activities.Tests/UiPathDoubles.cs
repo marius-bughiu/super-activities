@@ -2,7 +2,7 @@ using System.Activities;
 using System.Security;
 
 // Inert stand-ins with the exact public type names that tools/siem checks in the real packages.
-// They have the properties that samples/security-events/Main.xaml sets.
+// They have the properties that samples/security-events/Main.xaml sets or that the privacy tests need.
 namespace UiPath.Core.Activities
 {
     public sealed class GetRobotCredential : CodeActivity
@@ -57,6 +57,26 @@ namespace UiPath.Core.Activities
         {
             if (Error != null) throw Error;
         }
+    }
+}
+
+namespace UiPath.Activities.System
+{
+    public sealed class GetUsernamePasswordX : CodeActivity
+    {
+        public InArgument<string> CredentialName { get; set; } = new();
+        public InArgument<string> OrchestratorCredentialName { get; set; } = new();
+        public InArgument<string> OrchestratorFolderPath { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) { }
+    }
+}
+
+namespace UiPath.Credentials.Activities
+{
+    public sealed class GetSecureCredential : CodeActivity
+    {
+        public InArgument<string> Target { get; set; } = new();
+        protected override void Execute(CodeActivityContext context) { }
     }
 }
 

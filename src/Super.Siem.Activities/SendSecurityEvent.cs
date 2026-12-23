@@ -1,5 +1,6 @@
 using System.Activities;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using Super.Extensions;
 
 namespace Super.Siem.Activities;
@@ -11,7 +12,7 @@ public sealed class SendSecurityEvent : CodeActivity, ISuppressArgumentCapture
 {
     private const string DefaultDisplayName = "Send Security Event";
     internal const string EventNameDescription = "Required fixed label, such as AccessApproved. Use letters, digits, underscores and hyphens. Keep personal data and secrets out.";
-    internal const string PropertiesDescription = "Optional names and simple values. Only names that the Super.Siem.Properties setting allows are recorded.";
+    internal const string PropertiesDescription = "Optional details. Each row has a fixed key and a value expression. Only keys that the Super.Siem.Properties setting allows are recorded.";
     internal const string AcceptedDescription = "True when a destination accepted the event into its queue. Delivery can still fail.";
 
     /// <summary>Creates a Send Security Event activity.</summary>
@@ -22,9 +23,10 @@ public sealed class SendSecurityEvent : CodeActivity, ISuppressArgumentCapture
     [Description(EventNameDescription)]
     public InArgument<string> EventName { get; set; } = new();
 
-    /// <summary>Optional values. Names outside the configured allow-list are left out.</summary>
+    /// <summary>Optional details. Each row has a fixed key and its own typed input expression. Keys outside the configured allow-list are left out.</summary>
     [Description(PropertiesDescription)]
-    public InArgument<Dictionary<string, object>>? EventProperties { get; set; } = new();
+    [AllowNull]
+    public Dictionary<string, InArgument> EventProperties { get; set => field = value ?? new(); } = new();
 
     /// <summary>True when a destination accepted the event into its queue.</summary>
     [Description(AcceptedDescription)]
@@ -33,14 +35,32 @@ public sealed class SendSecurityEvent : CodeActivity, ISuppressArgumentCapture
     /// <inheritdoc />
     protected override void CacheMetadata(CodeActivityMetadata metadata)
     {
-        base.CacheMetadata(metadata);
+        var name = new RuntimeArgument(nameof(EventName), typeof(string), ArgumentDirection.In, isRequired: true);
+        metadata.Bind(EventName, name);
+        metadata.AddArgument(name);
+        var accepted = new RuntimeArgument(nameof(Accepted), typeof(bool), ArgumentDirection.Out);
+        metadata.Bind(Accepted, accepted);
+        metadata.AddArgument(accepted);
+        // As in Track Event, a row can have the name of an argument.
+        foreach (var (key, value) in EventProperties)
+        {
+            if (value == null)
+            {
+                metadata.AddValidationError("Each Event Properties row needs a value expression.");
+                continue;
+            }
+            var row = new RuntimeArgument($"EventProperties[{key}]", value.ArgumentType, ArgumentDirection.In);
+            metadata.Bind(value, row);
+            metadata.AddArgument(row);
+        }
         SuperExtensions.RegisterConfiguration(metadata);
     }
 
     /// <inheritdoc />
     protected override void Execute(CodeActivityContext context)
     {
-        bool accepted = SecurityEventForwarder.Send(context, EventName.Get(context), EventProperties?.Get(context));
+        bool accepted = SecurityEventForwarder.Send(context, EventName.Get(context),
+            EventProperties.ToDictionary(row => row.Key, row => (object?)row.Value.Get(context)));
         Accepted?.Set(context, accepted);
     }
 }

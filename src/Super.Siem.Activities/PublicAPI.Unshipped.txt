@@ -15,7 +15,7 @@ Super.Siem.Activities.SendSecurityEvent.Accepted.get -> System.Activities.OutArg
 Super.Siem.Activities.SendSecurityEvent.Accepted.set -> void
 Super.Siem.Activities.SendSecurityEvent.EventName.get -> System.Activities.InArgument<string!>!
 Super.Siem.Activities.SendSecurityEvent.EventName.set -> void
-Super.Siem.Activities.SendSecurityEvent.EventProperties.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Siem.Activities.SendSecurityEvent.EventProperties.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
 Super.Siem.Activities.SendSecurityEvent.EventProperties.set -> void
 Super.Siem.Activities.SendSecurityEvent.SendSecurityEvent() -> void
 Super.Siem.Activities.SiemDesignRegistration
@@ -31,7 +31,7 @@ Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.get -> Syst
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.set -> void
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventName.set -> void
-Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.set -> void
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.set -> void

@@ -366,15 +366,17 @@ each result.
 | --- | --- |
 | Run the sample unattended on Windows with Robot 24.10 and 2026.10 | Six records in one file. One for each of the four activities, with the job key, process version, machine and user of the job in Orchestrator. |
 | Compare each recorded type with the default map | The runtime reports the same type names as the archives. Pay attention to HTTP Request and the generic Invoke PowerShell. |
-| Add Get Username/Password with an Orchestrator credential and with the Windows Credential Manager | One `credential.read` each and no credential value or name |
+| Add Get Username/Password with an Orchestrator credential and with the Windows Credential Manager. Allow inputs and rename one of the steps to a name without `password`. | One `credential.read` each and no credential value or name. Only the renamed step can show the Orchestrator folder. |
 | Add Office 365 Send Email and Use Application/Browser | One `mail.send`, also for a saved draft, and one `ui.target` for each card |
 | Add an Integration Service step with a `securityEvent` rule for its display name | One record with the event from the rule. Without the rule there is none. |
 | Allow inputs with `SUPER_SIEM_CAPTURE_INPUTS=true` | Only the asset name and folder are added to the credential record |
 | Let Start Process fail, once inside and once outside a Try Catch | One `Faulted` record with the exception type. `run.faulted` follows only outside the Try Catch. |
-| Stop a job from Orchestrator and kill another one | Note which final record is missing. Records written before the stop remain. |
+| Send HTTP Request to a host that does not exist, once with **Continue on error** set to `True` and once to `False` | `Closed` with `True`, although the request failed. `Faulted` with an exception type with `False`. Note any difference. |
+| Put three Get Credential steps into a **Parallel** whose condition is true after the first one | One record. The two steps that never ran leave none. |
+| Stop a job from Orchestrator during a long HTTP request and kill another one | Note which outcome the request gets and which final record is missing. Records written before the stop remain. |
 | Suspend and resume a long-running process | A new file after the resume, with the same workflow instance ID |
 | Run several jobs at once with a small MaxFiles value | No running job loses its file. The number of files falls to the limit afterwards. |
 | Read, move and delete files with a log collector on Windows | The collector can read a file while the job writes. The job continues in a new file after a move. |
 | Inspect the folder permissions on Windows and in a Linux container | Only the Robot user, the collector and administrators can read the files |
-| Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
+| Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
 | Call a coded workflow that uses these services | Document whether any record appears |

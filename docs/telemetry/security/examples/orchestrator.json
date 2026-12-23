@@ -1,0 +1,14 @@
+{
+  "io.github.marius_bughiu.super.security.time": "2026-03-19T12:30:05.0000000Z",
+  "io.github.marius_bughiu.super.security.id": "6a3f7c52-1d0e-4b39-8a75-0f5f2f0c9d44",
+  "io.github.marius_bughiu.super.security.event": "orchestrator.audit",
+  "io.github.marius_bughiu.super.security.category_uid": 3,
+  "io.github.marius_bughiu.super.security.outcome": "Reported",
+  "io.github.marius_bughiu.super.security.version": "1.0.0",
+  "io.github.marius_bughiu.super.schema.version": "1.0.0",
+  "user.name": "demo-admin",
+  "io.github.marius_bughiu.super.folder.name": "Training",
+  "io.github.marius_bughiu.super.tenant.name": "demo-tenant",
+  "io.github.marius_bughiu.super.orchestrator.component": "Assets",
+  "io.github.marius_bughiu.super.orchestrator.action": "Update"
+}

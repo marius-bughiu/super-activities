@@ -19,11 +19,16 @@ public sealed class SampleProcessTests : IDisposable
     private static readonly string[] Private = ["SuperSecurityTest", "localhost:8080", "whoami", "example.invalid", "Security event test",
         "This step", GetRobotCredential.DefaultUser, GetRobotCredential.DefaultSecret];
     private readonly RobotJob _job = new();
+    private static Activity? _sample;
 
     public void Dispose() => _job.Dispose();
 
-    // Run samples/security-events with inert stand-ins in place of the four UiPath assemblies.
-    private static Activity Sample()
+    // Compile the expressions only once. On Arm64 the Visual Basic compiler that UiPath pins can rarely
+    // throw a NullReferenceException, because its threads read a shared field without a barrier.
+    private static Activity Sample() => _sample ??= Load();
+
+    // The process of samples/security-events with inert stand-ins in place of the four UiPath assemblies.
+    private static Activity Load()
     {
         string xaml = Regex.Replace(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "siem", "Main.xaml")),
             @"(?<=;assembly=)UiPath\.\w+\.Activities", typeof(GetRobotCredential).Assembly.GetName().Name!);
@@ -37,8 +42,7 @@ public sealed class SampleProcessTests : IDisposable
         Assert.Null(_job.Run(Sample()));
 
         var records = _job.Records;
-        Assert.Equal(["run.started", "credential.read", "http.request", "process.start", "mail.send", "run.completed"],
-            records.Select(record => record.Kind()));
+        Assert.Equal(Everything, records.Select(record => record.Kind()));
         Assert.Equal(["Started", "Closed", "Closed", "Closed", "Closed", "Closed"], records.Select(record => record.Outcome()));
         Assert.Equal([null, typeof(GetRobotCredential).FullName, typeof(NetHttpRequest).FullName, typeof(StartProcess).FullName,
             typeof(SendMail).FullName, null], records.Select(record => record.Text(ActivityClrType)));
@@ -104,33 +108,78 @@ public sealed class SampleProcessTests : IDisposable
         Assert.Equal(others, Inputs(rules.ToJsonString()));
     }
 
-    [Fact]
-    public void AProjectCanHideItsStepsUnlessTheEnvironmentDecides()
-    {
-        _job.ProjectSettings[SiemSettingKeys.ActivityMap] = """{"UiPath.Core.Activities.StartProcess":"off"}""";
-        _job.ProjectSettings[SuperExtensionsSettingKeys.ActivityRules] = """[{"displayName":"Read *","level":"Off"}]""";
-        _job.ProjectSettings[SuperExtensionsSettingKeys.VolumePolicy] = """{"exclude":["UiPath.Web.*"]}""";
-        Assert.Null(_job.Run(Sample()));
-        Assert.Equal(["run.started", "mail.send", "run.completed"], _job.Records.Select(record => record.Kind()));
+    private static readonly string[] Everything =
+        ["run.started", "credential.read", "http.request", "process.start", "mail.send", "run.completed"];
+    private static readonly string[] Steps = ["credential.read", "http.request", "process.start", "mail.send"];
 
-        // The values that docs/security-events.md recommends.
-        (string Name, string Value)[] variables = [("SUPER_SIEM_ACTIVITY_MAP", "{}"), ("SUPER_EXTENSIONS_ACTIVITY_RULES", "[]"),
-            ("SUPER_EXTENSIONS_VOLUME_POLICY", "{}")];
+    // Each of these project settings removes records. The second run has the variables of docs/security-events.md.
+    [Theory]
+    [InlineData(SiemSettingKeys.ActivityMap, """{"UiPath.Core.Activities.StartProcess":"off"}""", "process.start")]
+    [InlineData(SuperExtensionsSettingKeys.ActivityRules, """[{"displayName":"Read *","level":"Off"}]""", "credential.read")]
+    [InlineData(SuperExtensionsSettingKeys.VolumePolicy, """{"exclude":["UiPath.Web.*"]}""", "http.request")]
+    [InlineData(SuperExtensionsSettingKeys.AllowedExtensionTypes, "Company.OtherExtension", "everything")]
+    [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, "{", "everything", true)]
+    [InlineData(SiemSettingKeys.Properties, "asset:Missing", "everything", true)]
+    public void TheEnvironmentStopsAProjectFromRemovingRecords(string key, string value, string removed, bool logged = false)
+    {
+        _job.ProjectSettings[key] = value;
+        Assert.Null(_job.Run(Sample()));
+        Assert.Equal(removed == "everything" ? [] : Everything.Where(kind => kind != removed), _job.Records.Select(record => record.Kind()));
+        // Every run logs a startup line and a summary. Of these settings, only a failed attachment adds a warning.
+        var codes = _job.Messages.SelectMany(message => Regex.Matches(message, "SUPER-D[0-9]+")).Select(code => code.Value)
+            .Except(["SUPER-D001", "SUPER-D016"]).ToArray();
+        Assert.Equal(logged, codes.Contains("SUPER-D004"));
+        Assert.Equal(logged, codes.Length > 0);
+
+        string block = Regex.Match(Guide, "^```text\n(SUPER_SIEM_ACTIVITY_MAP=.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value;
+        var variables = block.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('=', 2)).ToArray();
+        Assert.Contains(variables, variable => variable[0] == RunConfiguration.Variable(key));
         try
         {
-            foreach (var (name, value) in variables)
-            {
-                Assert.Contains($"`{name}={value}`", Guide);
-                Environment.SetEnvironmentVariable(name, value);
-            }
-            _job.Output.Delete(recursive: true);
+            foreach (var variable in variables) Environment.SetEnvironmentVariable(variable[0], variable[1]);
+            if (_job.Output.Exists) _job.Output.Delete(recursive: true);
             Assert.Null(_job.Run(Sample()));
-            Assert.Equal(6, _job.Records.Length);
+            Assert.Equal(Everything, _job.Records.Select(record => record.Kind()));
         }
         finally
         {
-            foreach (var (name, _) in variables) Environment.SetEnvironmentVariable(name, null);
+            foreach (var variable in variables) Environment.SetEnvironmentVariable(variable[0], null);
         }
+    }
+
+    // The guide names this as a gap that the variables above do not close. An operator can only fail the job.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMissingAssetInAnySettingStopsTheForwarderAndCanFailTheJob(bool failJob)
+    {
+        string variable = RunConfiguration.Variable(SuperExtensionsSettingKeys.FailJobOnAttachFailure);
+        _job.ProjectSettings[SuperExtensionsSettingKeys.FailureThreshold] = "asset:Missing";
+        try
+        {
+            if (failJob) Environment.SetEnvironmentVariable(variable, "true");
+            Assert.Equal(failJob, _job.Run(Sample()) != null);
+        }
+        finally { Environment.SetEnvironmentVariable(variable, null); }
+        Assert.Empty(_job.Records);
+        Assert.Contains(_job.Messages, message => message.Contains("SUPER-D004"));
+    }
+
+    // These settings serve the project's own extensions or hold a mistake.
+    [Theory]
+    [InlineData(SiemSettingKeys.Properties, "not valid")]
+    [InlineData(SiemSettingKeys.ActivityMap, "[]")]
+    [InlineData(SuperExtensionsSettingKeys.SensitiveNames, "Record,service.name,host.name,user.name")]
+    [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, """{"mode":"drop","patterns":["security"]}""")]
+    [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, """{"allowListOnly":true}""")]
+    public void OtherProjectSettingsKeepEveryRecordAndItsOrigin(string key, string value)
+    {
+        _job.ProjectSettings[key] = value;
+        Assert.Null(_job.Run(Sample()));
+        Assert.Equal(Everything, _job.Records.Select(record => record.Kind()));
+        Assert.All(_job.Records, record => Assert.Equal(("Sample process", Environment.MachineName, Environment.UserName),
+            (record.Text(ServiceName), record.Text(HostName), record.Text("user.name"))));
+        Assert.All(_job.Records.Where(record => Steps.Contains(record.Kind())), record => Assert.NotNull(record.Text(ActivityClrType)));
     }
 
     [Fact]
@@ -188,7 +237,11 @@ public sealed class SampleProcessTests : IDisposable
             var results = new List<bool>();
             Assert.Null(_job.Run(new Sequence
             {
-                Activities = { Sample(), SecurityActivityTests.Send("AccessApproved", results), SecurityActivityTests.Test(results) }
+                Activities =
+                {
+                    new SuperInitialize { AdditionalEvents = WorkflowEvents.Lifecycle }, new GetRobotCredential(),
+                    SecurityActivityTests.Send("AccessApproved", results), SecurityActivityTests.Test(results)
+                }
             }));
             Assert.Equal([false, false], results);
             Assert.False(_job.Output.Exists);

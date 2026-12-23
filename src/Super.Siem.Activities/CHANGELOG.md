@@ -10,7 +10,8 @@
   to check that every destination works.
 - Add project settings for the activity map and the allowed business properties.
 - Publish version 1.0.0 of the [record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.0.0.md)
-  with a JSON schema, a compatibility policy and reserved fields for hash chains and AI records.
+  with a JSON schema, a compatibility policy and reserved fields for hash chains, AI records,
+  agent commands and Orchestrator events.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

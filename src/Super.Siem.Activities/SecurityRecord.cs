@@ -1,4 +1,5 @@
 using System.Activities.Tracking;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -62,7 +63,7 @@ internal sealed class SecurityRecord
     private ValueRedaction Policy => _owner.Policy.Redaction;
 
     /// <summary>The spelling of a label, or of the last part of a field name. Log stores read a dot as nesting.</summary>
-    internal static bool ValidName(string? name) => name != null && Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z");
+    internal static bool ValidName([NotNullWhen(true)] string? name) => name != null && Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z");
 
     internal void Activity(ActivityInfo info, string clrType, TimeSpan? duration)
     {
@@ -91,16 +92,18 @@ internal sealed class SecurityRecord
         }
     }
 
-    /// <summary>Add a workflow's own label and its allowed scalar values. Returns false for an unusable label.</summary>
-    internal bool Business(string? label, Dictionary<string, object>? properties, IReadOnlySet<string> allowed)
+    /// <summary>Add a workflow's own label and its allowed scalar values. Returns false if the label must stay out.</summary>
+    internal bool Business(string label, Dictionary<string, object?> properties, IReadOnlySet<string> allowed)
     {
-        if (!ValidName(label) || !Text(Prefix + "label", label)) return false;
-        if (properties is not { Count: > 0 and <= 256 } || allowed.Count == 0) return true;
+        using var scope = PolicyScope();
+        // A partly masked label would no longer name the event.
+        if (Discloses(label) || Policy.Redact(label) != label) return false;
+        _fields[Prefix + "label"] = label;
+        if (properties.Count is 0 or > 256 || allowed.Count == 0) return true;
         // Judge the whole set. An entry that is not allowed can still name what Value holds.
-        var all = properties.Select(pair => new KeyValuePair<string, object?>(pair.Key, pair.Value)).ToArray();
-        bool hideValue = Policy.PairWithholdsValue(all);
+        bool hideValue = Policy.PairWithholdsValue(properties);
         // Never call ToString on a workflow object or read its members.
-        var selected = all.Where(item => allowed.Contains(item.Key) &&
+        var selected = properties.Where(item => allowed.Contains(item.Key) &&
             !(hideValue && item.Key.Equals("Value", StringComparison.OrdinalIgnoreCase)) &&
             !(item.Value is string text && Discloses(text)) &&
             item.Value is string or bool or char or byte or sbyte or short or ushort or int or uint
@@ -110,10 +113,9 @@ internal sealed class SecurityRecord
         return true;
     }
 
-    /// <summary>The finished event, or null if the run's policy withholds records or this one is too large.</summary>
+    /// <summary>The finished event, or null if it is too large.</summary>
     internal SinkEvent? Build()
     {
-        if (Policy.ExcludeName("Record") || Policy.RedactEventName(Name) != Name) return null;
         string json = _fields.ToJsonString();
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes) return null;
         var fields = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -126,14 +128,18 @@ internal sealed class SecurityRecord
         return new(Name, fields, _time);
     }
 
-    private bool Text(string key, string? value)
+    // The schema names these fields, so the project's list of sensitive names does not apply to them.
+    private void Text(string key, string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || Policy.IsSensitiveName(key) || Discloses(value) ||
-            Policy.Redact(value) is not { Length: > 0 and <= MaxTextLength } text) return false;
-        _fields[key] = text;
-        return true;
+        using var scope = PolicyScope();
+        if (!string.IsNullOrWhiteSpace(value) && !Discloses(value) &&
+            Policy.Redact(value) is { Length: > 0 and <= MaxTextLength } text) _fields[key] = text;
     }
 
-    // Whether the text repeats a credential or asset value that this run's settings resolved.
-    private bool Discloses(string text) => _owner.Configuration is { } settings && settings.Scrub(text) != text;
+    // While failure snapshots are on, the policy hides every text that repeats a setting from an asset. Even a
+    // value such as "1" counts. That rule needs a dispatcher and protects exception texts, which no record holds.
+    private RuntimeScope PolicyScope() => new(_owner.Configuration?.Runtime, _owner.Configuration);
+
+    // Whether the text repeats a credential that this run's settings resolved.
+    private bool Discloses(string text) => _owner.Configuration is { } settings && settings.Scrub(text, credentialsOnly: true) != text;
 }

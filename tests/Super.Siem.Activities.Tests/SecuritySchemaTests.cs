@@ -35,6 +35,7 @@ public sealed class SecuritySchemaTests
     [InlineData("chain", "http.request")]
     [InlineData("ai", "ai.invoke")]
     [InlineData("agent", "agent.command")]
+    [InlineData("orchestrator", "orchestrator.audit")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
     {
         var example = Example(name);
@@ -48,17 +49,31 @@ public sealed class SecuritySchemaTests
     }
 
     [Fact]
-    public void WorkflowRecordsCarryTheirRunAndAgentCommandsNeedNone()
+    public void OnlyRunsAndActivitiesNeedAWorkflow()
     {
-        foreach (var field in new[] { WorkflowInstanceId, TraceId })
+        var run = Example("ai");
+        run[SecurityRecord.Name] = "run.faulted";
+        var step = Example("activity");
+        Assert.True(step.Remove(ActivityId));
+        foreach (var record in new[] { run, step, Example("activity"), Example("chain") })
         {
-            Assert.False(Example("agent").ContainsKey(field));
-            foreach (var name in new[] { "activity", "chain", "ai" })
+            Assert.True(IsValid(record));
+            foreach (var field in new[] { WorkflowInstanceId, TraceId })
             {
-                var record = Example(name);
-                Assert.True(record.Remove(field));
-                Assert.False(IsValid(record), name + " without " + field);
+                var partial = record.DeepClone().AsObject();
+                Assert.True(partial.Remove(field));
+                Assert.False(IsValid(partial), $"{partial[SecurityRecord.Name]} without {field}");
             }
+        }
+        // Audit entries and job events read from Orchestrator can use the same event names without a workflow.
+        foreach (var name in new[] { "agent", "orchestrator" })
+        {
+            var record = Example(name);
+            Assert.False(record.ContainsKey(WorkflowInstanceId) || record.ContainsKey(TraceId));
+            foreach (var kind in new[] { "job.faulted", "asset.read" }) Accepts(record, SecurityRecord.Name, kind);
+            Rejects(record, SecurityRecord.Name, "run.faulted");
+            Rejects(record, WorkflowInstanceId, "e026fb18-329e-4551-83f9-95934f74e1d7");
+            Rejects(record, ActivityInstanceId, "8");
         }
     }
 
@@ -105,7 +120,8 @@ public sealed class SecuritySchemaTests
         const string prefix = TelemetrySchema.Prefix;
         var record = Example("activity");
         Accepts(record, Security + "version", "1.4.2");
-        Accepts(record, SchemaVersion, "1.1.0");
+        // The shared conventions have a version of their own.
+        Accepts(record, SchemaVersion, "2.0.0");
         Accepts(record, Security + "event", "secret.leak_prevented");
         Accepts(record, Security + "category_uid", 2);
         Accepts(record, prefix + "executor.pid", 4120);
@@ -114,7 +130,7 @@ public sealed class SecuritySchemaTests
         Accepts(record, "mcp.method.name", "tools/call");
 
         Rejects(record, Security + "version", "2.0.0");
-        Rejects(record, SchemaVersion, "2.0.0");
+        Rejects(record, SchemaVersion, "2.0");
         Rejects(record, Security + "event", "Not An Event");
         Rejects(record, Security + "outcome", "Succeeded");
         Rejects(record, Security + "category_uid", "3");

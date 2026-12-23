@@ -26,7 +26,17 @@ internal sealed class SecuritySettings
             var settings = reader as RunConfiguration ?? new RunConfiguration(reader);
             if (settings.Disabled || settings.Failed) return Off;
             string? Operator(string name) => settings.ResolveOperator(Prefix + name);
-            string? Project(string key) => settings.Resolve(key)?.GetValue();
+            // A mistake in the project must not turn off what the operator enabled.
+            T Project<T>(string key, Func<string?, T> parse, string fallback)
+            {
+                string? text = settings.Resolve(key)?.GetValue();
+                try { return parse(text); }
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+                {
+                    RunHealth.Warn("SUPER-D014", $"{key} is invalid. This run uses {fallback}.");
+                    return parse(null);
+                }
+            }
 
             if (!Flag(Operator("Enabled"))) return Off;
             var destinations = new List<Func<SinkPipeline>>();
@@ -42,8 +52,8 @@ internal sealed class SecuritySettings
                 Destinations = destinations,
                 RegisteredSinks = sinks,
                 CaptureInputs = Flag(Operator("CaptureInputs")),
-                Map = SecurityActivityMap.Parse(Project(SiemSettingKeys.ActivityMap)),
-                Properties = Names(Project(SiemSettingKeys.Properties))
+                Map = Project(SiemSettingKeys.ActivityMap, SecurityActivityMap.Parse, "the default activity map"),
+                Properties = Project(SiemSettingKeys.Properties, Names, "no business properties")
             };
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))

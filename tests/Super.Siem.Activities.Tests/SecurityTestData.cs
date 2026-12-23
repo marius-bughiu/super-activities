@@ -51,6 +51,9 @@ internal static class SecurityTestData
         Assert.Contains(record.Kind(), Declared[SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>()));
         Assert.Equal(SecurityRecord.Version, record.Text(Security + "version"));
         Assert.Equal(TelemetrySchema.Version, record.Text(SchemaVersion));
+        // Other producers can lack a workflow. This one always has a run.
+        Assert.True(Guid.TryParse(record.Text(WorkflowInstanceId), out _));
+        Assert.True(Guid.TryParseExact(record.Text(TraceId), "N", out _));
         // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
         Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
         Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
