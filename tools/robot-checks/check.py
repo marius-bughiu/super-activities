@@ -437,7 +437,7 @@ def main():
     try:
         hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, CALENDAR,
                                                          GUARDRAILS, CONFIG, DIAGNOSTICS, HTTP, OPENTELEMETRY, SIEM,
-                                                             COORDINATION))
+                                                         COORDINATION))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():

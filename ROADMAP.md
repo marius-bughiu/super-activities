@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 15 existing and 20 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 16 existing and 19 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.

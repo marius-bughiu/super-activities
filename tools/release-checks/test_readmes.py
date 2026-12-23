@@ -62,7 +62,7 @@ class PackageReadmeTests(unittest.TestCase):
                            "M.Super.Guardrails.Activities", "M.Super.Config.Activities",
                            "M.Super.Coordination.Activities", "M.Super.Diagnostics.Activities",
                            "M.Super.Http.Activities", "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities",
-                               "M.Super.Cli"):
+                           "M.Super.Cli"):
             with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, "own README"):
                 self.verify(package_id, packed=f"{logo}\n\n# Super Activities for UiPath\n")
 

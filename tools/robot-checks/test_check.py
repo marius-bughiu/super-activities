@@ -592,7 +592,7 @@ class RobotCheckTests(unittest.TestCase):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.CALENDAR, check.GUARDRAILS,
                         check.CONFIG, check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM,
-                            check.COORDINATION):
+                        check.COORDINATION):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
