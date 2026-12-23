@@ -67,8 +67,7 @@ internal static class TextPreparation
                     element.LocalName is "script" or "style" or "noscript" or "template" or "iframe" or "svg" or
                     "math" or "object" or "embed" or "img" or "video" or "audio" or "canvas" or "form" or "picture")
                     continue;
-                if (element.LocalName is "p" or "br" or "div" or "li" or "tr" or "td" or "th" or "section" or "article"
-                    or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "blockquote" or "pre")
+                if (SeparatesText(element.LocalName))
                 {
                     result.Append(' ');
                     pending.Push(null); // Separate trailing text at the closing tag too.
@@ -98,6 +97,16 @@ internal static class TextPreparation
             throw new FormatException("Could not convert the supplied markup to plain text.");
         }
     }
+
+    // Approximate default HTML layout without loading styles. Preserve inline
+    // emphasis inside words, but separate sections, list items and table cells.
+    private static bool SeparatesText(string name) => name is
+        "address" or "article" or "aside" or "blockquote" or "br" or "center" or "details" or "dialog" or
+        "div" or "fieldset" or "figcaption" or "figure" or "footer" or "header" or "hgroup" or "hr" or
+        "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "legend" or "listing" or "main" or "nav" or
+        "p" or "plaintext" or "pre" or "search" or "section" or "summary" or "xmp" or
+        "dd" or "dir" or "dl" or "dt" or "li" or "menu" or "ol" or "ul" or
+        "caption" or "table" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr";
 
     // A reference-style link can expand to the same long destination many
     // times. Cap the intermediate HTML before building the document.
