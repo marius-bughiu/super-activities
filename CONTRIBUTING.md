@@ -50,7 +50,7 @@ fresh Windows and Linux checkouts.
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |
-| [Super.Extensions](src/Super.Extensions) | Super Initialize, Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
+| [Super.Extensions](src/Super.Extensions) | Super Initialize, [Super Scope](docs/super-scope.md), Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection and Orchestrator job listings |
 | [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |

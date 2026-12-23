@@ -1,4 +1,4 @@
-"""Measure workflow costs and enforce the dispatch and sink allocation budgets."""
+"""Measure workflow costs and enforce the dispatch, sink and scope allocation budgets."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -18,7 +18,11 @@ BUDGET = {
     "SinkBenchmarks.Enqueue(Full: False)": (216, 250),
     "SinkBenchmarks.Enqueue(Full: True)": (216, 250),
 }
-SUITE = set(BUDGET) | {"ArgumentCaptureBenchmarks.CaptureInput"} | {
+SCOPE_STEPS = 100
+SEQUENCE = f"ScopeBenchmarks.Sequence(Steps: {SCOPE_STEPS})"
+SCOPE = f"ScopeBenchmarks.NoInterceptors(Steps: {SCOPE_STEPS})"
+PR_CASES = set(BUDGET) | {SEQUENCE, SCOPE}
+SUITE = PR_CASES | {"ArgumentCaptureBenchmarks.CaptureInput"} | {
     f"WorkflowBenchmarks.{method}(Steps: 100)"
     for method in ("Plain", "Super0", "Super1", "Super8", "Super0Capture", "Super1Capture", "Super8Capture",
                    "Existing", "ExistingSuper1", "ExistingSuper1Capture")
@@ -40,8 +44,8 @@ def measurements(directory, dispatch_only):
             if (stats["N"] < 3 or memory["TotalOperations"] <= 1 or
                     not math.isfinite(mean) or mean <= 0 or type(size) is not int or size <= 0):
                 raise ValueError(f"Invalid measurement for {name}")
-            results[name] = {"ns": round(mean, 2), "bytes": size}
-    expected = set(BUDGET) if dispatch_only else SUITE
+            results[name] = {"ns": mean, "bytes": size}
+    expected = PR_CASES if dispatch_only else SUITE
     if results.keys() != expected:
         raise ValueError(f"Missing or unexpected benchmarks: {sorted(results.keys() ^ expected)}")
     return results
@@ -83,13 +87,26 @@ def assess(results, previous):
             if elapsed > max_ns:
                 messages.append(f"::warning::{name} averaged {elapsed:.2f} ns per record (target {max_ns} ns)")
     rows.extend(["", "Dispatch counts one record. Enqueue counts one event construction and admission attempt. "
-                     "Workflow methods count one complete 100-step invocation."])
+                     "Workflow and scope methods count one complete 100-step invocation."])
+    if SCOPE in results:
+        # Compare whole invocations before rounding. Charge one capture-off budget per direct child.
+        max_bytes, max_ns = BUDGET["DispatchBenchmarks.Dispatch(Capture: False)"]
+        size = results[SCOPE]["bytes"] - results[SEQUENCE]["bytes"]
+        elapsed = results[SCOPE]["ns"] - results[SEQUENCE]["ns"]
+        rows.extend(["", "Compared with Sequence, Super Scope without interceptors averaged "
+                         f"{size / SCOPE_STEPS:+.2f} B and {elapsed / SCOPE_STEPS:+.2f} ns per direct child."])
+        if size > SCOPE_STEPS * max_bytes:
+            messages.append(f"::error::{SCOPE} allocated {size} B above Sequence "
+                            f"(budget {max_bytes} B per direct child)")
+        if elapsed > SCOPE_STEPS * max_ns:
+            messages.append(f"::warning::{SCOPE} averaged {elapsed:.4f} ns above Sequence "
+                            f"(target {max_ns} ns per direct child)")
     return "\n".join(rows), messages
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dispatch-only", action="store_true", help="Run the dispatch and sink PR cases")
+    parser.add_argument("--dispatch-only", action="store_true", help="Run the dispatch, sink and scope PR cases")
     parser.add_argument("--previous", type=Path, help="Previous full run's metrics.json for comparison")
     parser.add_argument("--output", type=Path, help="Fresh artifact directory")
     args = parser.parse_args()
@@ -98,7 +115,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     subprocess.run(["dotnet", "restore", PROJECT, "--locked-mode", "--configfile", "nuget.config",
                     "-warnaserror:NU1603"], cwd=ROOT, check=True)
-    filters = ["*DispatchBenchmarks*", "*SinkBenchmarks*"] if args.dispatch_only else ["*"]
+    filters = ["*DispatchBenchmarks*", "*SinkBenchmarks*", "*ScopeBenchmarks*"] if args.dispatch_only else ["*"]
     subprocess.run(["dotnet", "run", "--project", PROJECT, "--no-restore", "-c", "Release", "--",
                     "--filter", *filters,
                     "--job", "Short", "--exporters", "JSON", "--artifacts", str(output)], cwd=ROOT, check=True)

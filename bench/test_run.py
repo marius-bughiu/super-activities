@@ -23,7 +23,7 @@ class Benchmarks(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.cases = [case(name) for name in run.BUDGET]
+        self.cases = [case(name) for name in (*run.BUDGET, run.SEQUENCE, run.SCOPE)]
 
     def write(self, cases, directory=None):
         report = (directory or self.root) / "probe-report-full-compressed.json"
@@ -31,12 +31,12 @@ class Benchmarks(unittest.TestCase):
 
     def test_requires_complete_requested_suite(self):
         self.write(self.cases)
-        self.assertEqual(run.measurements(self.root, True).keys(), run.BUDGET.keys())
+        self.assertEqual(run.measurements(self.root, True).keys(), run.PR_CASES)
         with self.assertRaises(ValueError):
             run.measurements(self.root, False)
         self.cases = [case(name) for name in run.SUITE]
         self.write(self.cases)
-        self.assertEqual(len(run.measurements(self.root, False)), 15)
+        self.assertEqual(len(run.measurements(self.root, False)), 17)
         with self.assertRaises(ValueError):
             run.measurements(self.root, True)
         self.assertEqual(self.invoke(dispatch_only=False), 0)
@@ -52,6 +52,46 @@ class Benchmarks(unittest.TestCase):
             self.assertIn("one event construction", summary)
             self.assertTrue(messages[0].startswith(f"::error::{name}"))
 
+    def test_requires_both_scope_measurements(self):
+        for dispatch_only in (True, False):
+            names = run.PR_CASES if dispatch_only else run.SUITE
+            for missing in ("ScopeBenchmarks.Sequence(Steps: 100)", "ScopeBenchmarks.NoInterceptors(Steps: 100)"):
+                with self.subTest(dispatch_only=dispatch_only, missing=missing):
+                    self.write([case(name) for name in names if name != missing])
+                    with self.assertRaisesRegex(ValueError, "ScopeBenchmarks"):
+                        run.measurements(self.root, dispatch_only)
+
+    def test_scope_budget_counts_only_incremental_cost_per_child(self):
+        sequence = {"ns": 15000, "bytes": 39040}
+        scope = {"ns": 40000, "bytes": 57440}
+        results = {run.SEQUENCE: sequence, run.SCOPE: scope}
+        report, messages = run.assess(results, {})
+        self.assertEqual(messages, [])
+        self.assertIn("+184.00 B and +250.00 ns", report)
+        scope["ns"] += 1
+        self.assertTrue(run.assess(results, {})[1][0].startswith(f"::warning::{run.SCOPE}"))
+        scope["bytes"] += 1
+        self.assertTrue(run.assess(results, {})[1][0].startswith(f"::error::{run.SCOPE}"))
+        scope.update(ns=14900, bytes=39032)
+        report, messages = run.assess(results, {})
+        self.assertEqual(messages, [])
+        self.assertIn("-0.08 B and -1.00 ns", report)
+
+    def test_scope_allocation_regression_fails_pr_and_retains_raw_totals(self):
+        scope = next(row for row in self.cases if row["FullName"].endswith(run.SCOPE))
+        scope["Memory"]["BytesAllocatedPerOperation"] += 18401
+        self.assertEqual(self.invoke(), 1)
+        self.assertIn(f"::error::{run.SCOPE}", self.log)
+        results = json.loads((self.root / "out" / "metrics.json").read_text())["measurements"]
+        self.assertEqual(results[run.SEQUENCE]["bytes"], 184)
+        self.assertEqual(results[run.SCOPE]["bytes"], 18585)
+
+    def test_scope_timing_warning_uses_unrounded_totals(self):
+        scope = next(row for row in self.cases if row["FullName"].endswith(run.SCOPE))
+        scope["Statistics"]["Mean"] += 25000.004
+        self.assertEqual(self.invoke(), 0)
+        self.assertIn(f"::warning::{run.SCOPE}", self.log)
+
     def test_missing_duplicates_and_unexpected_cases_fail(self):
         for invalid in [[], self.cases[:1], self.cases * 2, self.cases + [case("Unknown")]]:
             self.write(invalid)
@@ -65,7 +105,7 @@ class Benchmarks(unittest.TestCase):
                 ("Memory", "BytesAllocatedPerOperation", [0, -1, 1.2, True, None])]:
             for value in values:
                 with self.subTest(key=key, value=value):
-                    cases = [case(name) for name in run.BUDGET]
+                    cases = [case(name) for name in run.PR_CASES]
                     cases[0][field][key] = value
                     self.write(cases)
                     with self.assertRaises(ValueError):
@@ -119,7 +159,7 @@ class Benchmarks(unittest.TestCase):
         def fake_process(command, **kwargs):
             if command[:2] == ["dotnet", "run"]:
                 filters = command[command.index("--filter") + 1:command.index("--job")]
-                expected = ["*DispatchBenchmarks*", "*SinkBenchmarks*"] if dispatch_only else ["*"]
+                expected = ["*DispatchBenchmarks*", "*SinkBenchmarks*", "*ScopeBenchmarks*"] if dispatch_only else ["*"]
                 self.assertEqual(filters, expected)
                 (output / "results").mkdir()
                 self.write(self.cases, output / "results")

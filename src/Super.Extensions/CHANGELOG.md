@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [Super Scope](https://github.com/marius-bughiu/super-activities/blob/main/docs/super-scope.md)
+  checks direct children before scheduling. Register an `ISuperScopeInterceptor` for policy
+  checks, timing or bounded retries. Catch `SuperPolicyViolationException` for a denial.
+  Read the enclosing scope with `SuperExtensions.ScopeForRun` or `ExtensionExecutionContext.Scope`.
 - [Read jobs or Robot assets](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator.md)
   with `SuperExtensions.OrchestratorForRunAsync`. Only an explicit call uses an external application.
   NuGet brings in the portable client and the shared HTTP factory through M.Super.Extensions.Core.

@@ -118,7 +118,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D002` | Used the reflection compatibility path | Verify the provider on this Robot build and keep the runtime fingerprint. |
 | `SUPER-D003` | Attachment failed | Check the named step, runtime support and [attachment guide](workflow-attachment.md). |
 | `SUPER-D004` | Configuration resolution failed | Check asset availability, source policy, machine settings and redaction credentials. Retry explicitly. |
-| `SUPER-D005` | An extension callback or capability getter threw | Locate the extension and method. Reproduce with synthetic inputs. |
+| `SUPER-D005` | An extension callback or capability getter failed, including an invalid [scope decision](super-scope.md) | Locate the extension and method. Reproduce with synthetic inputs. |
 | `SUPER-D006` | The circuit breaker disabled an extension | Correct repeated callback failures before starting another run. |
 | `SUPER-D007` | Dispatcher failure | Check the reported stage, definition mapping, capture or drain callback. |
 | `SUPER-D008` | A destination rejected events | Compare drops with queue capacity, shutdown order and redaction settings. |

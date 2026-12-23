@@ -40,6 +40,14 @@ For activity defaults and XAML examples, open `content/docs/overview.md` in the
 package. Studio versions that mirror package docs also expose it at
 `.local/docs/packages/M.Super.Extensions/overview.md`.
 
+## Check a step before it starts
+
+Place steps directly inside [Super Scope](https://github.com/marius-bughiu/super-activities/blob/main/docs/super-scope.md)
+after Super Initialize. An `ISuperScopeInterceptor` can allow, deny or wrap each child.
+Catch `SuperPolicyViolationException` around the scope to handle a denial. Wrappers can
+measure asynchronous work and request up to two retries on an eligible fault. Wrapped
+steps cannot persist. Without registered interceptors, every step runs normally.
+
 ## Check tracking and delivery
 
 Place [Get Super Status](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
@@ -118,7 +126,7 @@ Rate and queue limits still apply.
 
 ## Limits and data handling
 
-Tracking records can arrive after the activity runs. A callback cannot prevent
+Tracking records can arrive after the activity runs. A tracking callback cannot prevent
 execution. An attachment failure normally logs a warning and lets the workflow
 continue. Review [attachment behavior](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md)
 and the [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)

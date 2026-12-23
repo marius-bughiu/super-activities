@@ -78,6 +78,25 @@ class RobotCheckTests(unittest.TestCase):
             self.assertEqual(json.loads((project / "project.json").read_text())["dependencies"],
                              {check.SINK: "[2.0.0-probe.5]", "Super.RobotProbe": "[2.0.0-probe.5]"})
 
+    def test_scope_uses_direct_extensions_dependency_and_nested_content(self):
+        wf = "{http://schemas.microsoft.com/netfx/2009/xaml/activities}"
+        extensions = "{clr-namespace:Super.Extensions;assembly=Super.Extensions}"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Scope", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Extensions": "[2.0.0-probe.5]"})
+                main = ET.parse(folder / manifest["main"])
+                sequence, = main.getroot()
+                self.assertEqual(sequence.tag, wf + "Sequence")
+                init, outer = sequence
+                self.assertEqual(init.tag, extensions + "SuperInitialize")
+                self.assertEqual(outer.tag, extensions + "SuperScope")
+                self.assertEqual([step.tag for step in outer],
+                                 [wf + "WriteLine", extensions + "SuperScope", wf + "WriteLine"])
+                self.assertEqual([step.tag for step in outer[1]], [wf + "Delay", wf + "WriteLine"])
+                self.assertEqual(outer[1][0].get("Duration"), "00:00:01")
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")
@@ -121,10 +140,12 @@ class RobotCheckTests(unittest.TestCase):
                 "--observer", str(observer)]
         standalone = {}
         retry = {}
+        scope = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
             retry[target] = []
+            scope[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -134,6 +155,8 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertNotIn("--ignored-rules", options)
                 if folder.name.startswith("SuperRetry"):
                     retry[target].append(verb)
+                if folder.name.startswith("SuperScope"):
+                    scope[target].append((verb, options))
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":
@@ -155,6 +178,8 @@ class RobotCheckTests(unittest.TestCase):
         for target, calls in standalone.items():
             with self.subTest(target=target):
                 self.assertEqual(retry[target], ["restore", "analyze", "pack"])
+                self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
+                                                ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
@@ -173,9 +198,9 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for standalone in ("Control", "Retry"):
+        for kind in ("Control", "Retry", "Inject", "Scope"):
             with self.assertRaises(ValueError):
-                check.check_restore(folder, standalone, hashes)
+                check.check_restore(folder, kind, hashes)
         original = path.read_text()
         for targets in (["net6.0", "net6.0/win-x64"], ["net8.0"], ["net8.0/win-x64"],
                         ["net8.0", "net6.0/win-x64"], ["net8.0", "net8.0/linux-x64"]):

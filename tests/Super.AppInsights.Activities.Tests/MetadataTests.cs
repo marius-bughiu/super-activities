@@ -1,9 +1,12 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
+using System.Activities.Statements;
+using System.Activities.XamlIntegration;
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
+using Super.Extensions;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -23,6 +26,27 @@ public sealed class MetadataTests
             foreach (var registration in registrations)
                 await Validate(assembly, registration, icons);
         }
+    }
+
+    [Fact]
+    public void SuperScopeLoadsDirectXamlChildrenInOrderWithItsRegisteredDisplayName()
+    {
+        var type = typeof(SuperScope);
+        var registration = Assert.Single(ActivityMetadata.Read(type.Assembly), entry => entry.FullName == type.FullName);
+        Assert.Equal("Super Scope", registration.DisplayNameKey);
+        Assert.Equal(registration.DisplayNameKey, type.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName);
+
+        using var xaml = new StringReader("""
+            <super:SuperScope xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+                xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+              <WriteLine DisplayName="First" Text="One" />
+              <WriteLine DisplayName="Second" Text="Two" />
+            </super:SuperScope>
+            """);
+        var scope = Assert.IsType<SuperScope>(ActivityXamlServices.Load(xaml));
+        Assert.Equal(registration.DisplayNameKey, scope.DisplayName);
+        Assert.Equal(new[] { "First", "Second" }, scope.Activities.Select(child => child.DisplayName));
+        Assert.All(scope.Activities, child => Assert.IsType<WriteLine>(child));
     }
 
     [Fact]
@@ -159,7 +183,8 @@ public sealed class MetadataTests
 
 internal sealed record ActivityMetadata(string AssemblyRelativePath, ActivityMetadata.Entry[] Activities)
 {
-    internal sealed record Entry(string FullName, string IconKey, string ViewModelType, string DescriptionKey)
+    internal sealed record Entry(string FullName, string IconKey, string ViewModelType, string DescriptionKey,
+        string DisplayNameKey)
     {
         internal DesignPropertiesViewModel CreateDesigner(Assembly assembly)
         {

@@ -86,6 +86,12 @@ The [injection check](../tools/robot-checks/inject.py) compares the Core and Abs
 bundled in the local Super CLI with the corresponding library packages byte for byte.
 Injected projects reference Extensions directly and must restore both portable libraries.
 
+**Scope** uses the same direct `M.Super.Extensions` dependency as the injected projects.
+Super Initialize comes first. The outer Super Scope has a Write Line before and after a
+nested Super Scope containing a Delay and a Write Line. The hosted CLI checks restore,
+analyze and pack this workflow for each selected target without suppressing analyzer rules.
+The licensed Robot job runs a separate set of workflows.
+
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 
 **Evidence** uses Probe's XAML and adds a [test observer](../tools/robot-checks/observer/Observer.cs)

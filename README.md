@@ -27,7 +27,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | Package | Contents | Verification |
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
-| **M.Super.Extensions** | **Super Initialize**, [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
+| **M.Super.Extensions** | **Super Initialize**, [Super Scope](docs/super-scope.md), [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
 | **M.Super.Extensions.Core** (unreleased) | [Orchestrator API client](docs/orchestrator.md) and shared HTTP transport for .NET applications without a workflow engine | [Core tests](tests/Super.Extensions.Core.Tests) and [design decision](docs/orchestrator-client.md) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
@@ -193,7 +193,7 @@ Source builds use stable version `1.20251103.2`. See the [build guide](https://g
 The [full matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
 separates compiler checks from actual Robot runs. The in-process tests use CoreWF on .NET 8 and 10.
 
-- **Observation only.** Super receives tracking records the runtime delivers for activities it
+- **Tracking callbacks.** Super receives tracking records the runtime delivers for activities it
   can match in the current workflow. `OnActivityStarted` observes an Executing record when the
   runtime delivers it. The body may already have run. The callback cannot veto execution.
   See [CallbackTimingTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/CallbackTimingTests.cs).
@@ -321,6 +321,14 @@ dispatcher releases discovered disposable extensions at root completion, on unlo
 when the runtime delivers the corresponding record. Install only packages you trust. Extension code runs inside the Robot, and a type
 name or file digest cannot authenticate its publisher. Review your feeds and
 [package signature settings](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
+
+### Checking a step before it starts
+
+Put each step directly inside [Super Scope](docs/super-scope.md). An extension implementing
+`ISuperScopeInterceptor` can allow, deny or wrap each child before argument evaluation.
+Catch `SuperPolicyViolationException` around the scope to handle a denial. Use a nested scope
+to check individual steps inside another container. Without registered interceptors all steps
+run normally. Check the extension inventory before relying on a policy.
 
 ### Observing workflow events
 

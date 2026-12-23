@@ -4,8 +4,8 @@ namespace Super.Extensions;
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
-    private readonly record struct Position(string? Parent, int? Depth);
-    private Dictionary<string, Position>? _positions;
+    private HashSet<string>? _scopeChildren;
+    private Dictionary<string, ActivityPosition>? _positions;
     private bool _started;
     private bool _completed;
     private bool _unhandled;
@@ -29,7 +29,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             case ActivityStateRecord state:
                 Dispatch(state, time);
                 break;
-            case ActivityScheduledRecord scheduled when Has(WorkflowEvents.Hierarchy):
+            case ActivityScheduledRecord scheduled when _scopeChildren != null || Has(WorkflowEvents.Hierarchy):
                 Scheduled(scheduled, time);
                 break;
             case BookmarkResumptionRecord bookmark when Has(WorkflowEvents.Bookmarks):
@@ -69,10 +69,26 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         // Parallel branches can be scheduled in the opposite order from execution.
         // Definition IDs repeat in a loop. Only the live instance IDs identify this edge.
-        _positions ??= new(StringComparer.Ordinal);
         var parent = scheduled.Activity?.InstanceId;
-        int? depth = parent == null ? 0 : _positions.GetValueOrDefault(parent).Depth + 1;
-        _positions[scheduled.Child.InstanceId] = new Position(parent, depth);
+        var inherited = parent == null ? null : _positions?.GetValueOrDefault(parent);
+        var scope = inherited?.Scope;
+        if (parent != null && _scopeChildren?.Contains(scheduled.Child.Id) == true)
+            scope = new SuperScopeInfo(parent, scope);
+
+        if (!Has(WorkflowEvents.Hierarchy))
+        {
+            if (scope == null) return;
+            // Tracking can run after the execution property has already gone out of
+            // scope. Keep the instance chain without exposing parent/depth metadata.
+            (_positions ??= new(StringComparer.Ordinal))[scheduled.Child.InstanceId] =
+                inherited is { Parent: null, Depth: null } && inherited.Scope == scope
+                    ? inherited
+                    : new ActivityPosition(null, null, scope);
+            return;
+        }
+
+        int? depth = parent == null ? 0 : inherited?.Depth + 1;
+        (_positions ??= new(StringComparer.Ordinal))[scheduled.Child.InstanceId] = new ActivityPosition(parent, depth, scope);
         var e = new ActivityScheduledEvent(ContextFor(scheduled.InstanceId), time, scheduled.RecordNumber,
             SafeIdentity(Identity(scheduled.Child)), parent, depth);
         Notify(WorkflowEvents.Hierarchy, nameof(IWorkflowEventExtension.OnActivityScheduled),

@@ -14,7 +14,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
-| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
+| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
 
@@ -432,8 +432,10 @@ void methods and missing or duplicate workflow names. Default security queries a
 
 For a ViewModels update, build a local feed with `pack.ps1`. In each of Studio 2024.10, 2025.10
 and 2026.10, enable the local and Official feeds, install that AppInsights build in a Windows
-project, and drag **Super Initialize**, **Get Super Status** and **Track Event** into Main.
-Check the initialization note, event name, all three SVG icons, property tooltips and
+project, and drag **Super Initialize**, **Super Scope**, **Get Super Status** and **Track Event** into Main.
+Drop two Write Line steps and a nested scope into the outer scope. Save, reopen and
+check each direct child's order against the [scope fixture](docs/robot-compatibility.md).
+Check the initialization note, event name, all four SVG icons, property tooltips and
 **Event Properties** dictionary editor. Bind **Status** to a `Super.Extensions.SuperStatus`
 variable. Set an event name and add an integer row with key `ItemCount`. Save, reopen,
 validate and check the status binding and exported dimension.

@@ -516,3 +516,70 @@ Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.set -> void
 Super.Extensions.ISinkExtension.RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader! settings) -> void
 static Super.Extensions.SuperExtensions.OrchestratorForRunAsync(System.Activities.ActivityContext! context, string! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.OrchestratorClient!>!
 static Super.Extensions.SuperExtensions.OrchestratorWithExternalApplicationForRun(System.Activities.ActivityContext! context, Super.Orchestrator.OrchestratorDeployment! deployment, string! scope) -> Super.Orchestrator.OrchestratorClient!
+Super.Extensions.ExtensionExecutionContext.Scope.get -> Super.Extensions.SuperScopeInfo?
+Super.Extensions.ISuperScopeInterceptor
+Super.Extensions.ISuperScopeInterceptor.BeforeSchedule(Super.Extensions.SuperScopeContext! context) -> Super.Extensions.SuperScopeDecision!
+Super.Extensions.SuperPolicyViolationException
+Super.Extensions.SuperPolicyViolationException.ChildId.get -> string!
+Super.Extensions.SuperScope
+Super.Extensions.SuperScope.Activities.get -> System.Collections.ObjectModel.Collection<System.Activities.Activity!>!
+Super.Extensions.SuperScope.SuperScope() -> void
+Super.Extensions.SuperScopeAction
+Super.Extensions.SuperScopeAction.Continue = 0 -> Super.Extensions.SuperScopeAction
+Super.Extensions.SuperScopeAction.Retry = 1 -> Super.Extensions.SuperScopeAction
+Super.Extensions.SuperScopeContext
+Super.Extensions.SuperScopeContext.<Clone>$() -> Super.Extensions.SuperScopeContext!
+Super.Extensions.SuperScopeContext.Attempt.get -> int
+Super.Extensions.SuperScopeContext.Attempt.init -> void
+Super.Extensions.SuperScopeContext.ChildId.get -> string!
+Super.Extensions.SuperScopeContext.ChildId.init -> void
+Super.Extensions.SuperScopeContext.ChildType.get -> System.Type!
+Super.Extensions.SuperScopeContext.ChildType.init -> void
+Super.Extensions.SuperScopeContext.Deconstruct(out Super.Extensions.RunContext! Run, out Super.Extensions.SuperScopeInfo! Scope, out string! ChildId, out System.Type! ChildType, out string! DisplayName, out int Attempt) -> void
+Super.Extensions.SuperScopeContext.DisplayName.get -> string!
+Super.Extensions.SuperScopeContext.DisplayName.init -> void
+Super.Extensions.SuperScopeContext.Equals(Super.Extensions.SuperScopeContext? other) -> bool
+Super.Extensions.SuperScopeContext.Run.get -> Super.Extensions.RunContext!
+Super.Extensions.SuperScopeContext.Run.init -> void
+Super.Extensions.SuperScopeContext.Scope.get -> Super.Extensions.SuperScopeInfo!
+Super.Extensions.SuperScopeContext.Scope.init -> void
+Super.Extensions.SuperScopeContext.SuperScopeContext(Super.Extensions.RunContext! Run, Super.Extensions.SuperScopeInfo! Scope, string! ChildId, System.Type! ChildType, string! DisplayName, int Attempt) -> void
+Super.Extensions.SuperScopeDecision
+Super.Extensions.SuperScopeInfo
+Super.Extensions.SuperScopeInfo.InstanceId.get -> string!
+Super.Extensions.SuperScopeInfo.Parent.get -> Super.Extensions.SuperScopeInfo?
+Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeOutcome.Aborted = 4 -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeOutcome.Canceled = 2 -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeOutcome.Closed = 0 -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeOutcome.Denied = 3 -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeOutcome.Faulted = 1 -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeResult
+Super.Extensions.SuperScopeResult.<Clone>$() -> Super.Extensions.SuperScopeResult!
+Super.Extensions.SuperScopeResult.Deconstruct(out Super.Extensions.SuperScopeOutcome Outcome, out System.TimeSpan Duration, out System.Type? FaultType) -> void
+Super.Extensions.SuperScopeResult.Duration.get -> System.TimeSpan
+Super.Extensions.SuperScopeResult.Duration.init -> void
+Super.Extensions.SuperScopeResult.Equals(Super.Extensions.SuperScopeResult? other) -> bool
+Super.Extensions.SuperScopeResult.FaultType.get -> System.Type?
+Super.Extensions.SuperScopeResult.FaultType.init -> void
+Super.Extensions.SuperScopeResult.Outcome.get -> Super.Extensions.SuperScopeOutcome
+Super.Extensions.SuperScopeResult.Outcome.init -> void
+Super.Extensions.SuperScopeResult.SuperScopeResult(Super.Extensions.SuperScopeOutcome Outcome, System.TimeSpan Duration, System.Type? FaultType) -> void
+Super.Extensions.ViewModels.SuperScopeViewModel
+Super.Extensions.ViewModels.SuperScopeViewModel.Activities.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.ObjectModel.Collection<System.Activities.Activity!>!>!
+Super.Extensions.ViewModels.SuperScopeViewModel.Activities.set -> void
+Super.Extensions.ViewModels.SuperScopeViewModel.SuperScopeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+override Super.Extensions.SuperScopeContext.Equals(object? obj) -> bool
+override Super.Extensions.SuperScopeContext.GetHashCode() -> int
+override Super.Extensions.SuperScopeContext.ToString() -> string!
+override Super.Extensions.SuperScopeResult.Equals(object? obj) -> bool
+override Super.Extensions.SuperScopeResult.GetHashCode() -> int
+override Super.Extensions.SuperScopeResult.ToString() -> string!
+static Super.Extensions.SuperExtensions.ScopeForRun(System.Activities.ActivityContext! context) -> Super.Extensions.SuperScopeInfo?
+static Super.Extensions.SuperScopeContext.operator !=(Super.Extensions.SuperScopeContext? left, Super.Extensions.SuperScopeContext? right) -> bool
+static Super.Extensions.SuperScopeContext.operator ==(Super.Extensions.SuperScopeContext? left, Super.Extensions.SuperScopeContext? right) -> bool
+static Super.Extensions.SuperScopeDecision.Allow.get -> Super.Extensions.SuperScopeDecision!
+static Super.Extensions.SuperScopeDecision.Deny.get -> Super.Extensions.SuperScopeDecision!
+static Super.Extensions.SuperScopeDecision.Wrap(System.Func<Super.Extensions.SuperScopeResult!, Super.Extensions.SuperScopeAction>! after) -> Super.Extensions.SuperScopeDecision!
+static Super.Extensions.SuperScopeResult.operator !=(Super.Extensions.SuperScopeResult? left, Super.Extensions.SuperScopeResult? right) -> bool
+static Super.Extensions.SuperScopeResult.operator ==(Super.Extensions.SuperScopeResult? left, Super.Extensions.SuperScopeResult? right) -> bool

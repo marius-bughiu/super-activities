@@ -272,7 +272,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     {
         if (asr.State == ActivityStates.Faulted) KeepVolume();
         var key = asr.Activity.InstanceId;
-        var position = _positions?.GetValueOrDefault(key) ?? default;
+        var position = _positions?.GetValueOrDefault(key);
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
         {
             _positions?.Remove(key);
@@ -332,7 +332,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
-                    parentInstanceId: position.Parent, depth: position.Depth,
+                    position: position,
                     eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName);
                 if (started)
                 {
@@ -440,6 +440,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             map[activity.Id] = new(activity, depth);
             if (suppressed)
                 (_suppressedInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
+            // Only the activities a scope schedules enter it. Its own argument
+            // expressions, like the scope activity itself, belong to the outer scope.
+            if (activity is SuperScope scope)
+                foreach (var child in scope.Activities)
+                    if (!string.IsNullOrEmpty(child.Id))
+                        (_scopeChildren ??= new(StringComparer.Ordinal)).Add(child.Id);
         }
 
         List<Activity> children;
