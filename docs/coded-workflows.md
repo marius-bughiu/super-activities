@@ -111,7 +111,9 @@ failure limits, sinks and status. Existing extensions need no change.
 ### Exceptions
 
 `Step` rethrows the original exception with its stack trace. Asynchronous code puts it in the returned
-task, so await that task.
+task, so await that task. It has the same status and exceptions as your own task. If several parts of a
+`Task.WhenAll` failed, `await` throws the first one, `Task.Wait` throws all of them, and the step reports
+the first failure that no other step reported.
 
 - An exception that ends the run has `Handled = false` and names the step where it started. An exception
   from code outside any step belongs to the run itself.

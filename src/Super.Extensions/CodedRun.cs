@@ -58,19 +58,41 @@ public sealed class CodedRun : IDisposable
         internal void End(Exception? error)
         {
             if (ReferenceEquals(SuperCode.Current, this)) SuperCode.Current = Outer;
-            Run.End(this, error);
+            Run.End(this, error, error);
+        }
+
+        /// <summary>End with the outcome of a task that has completed.</summary>
+        internal void EndWith(Task task)
+        {
+            if (task.Exception is { InnerExceptions.Count: > 1 } group)
+            {
+                // The caller gets the first one from await and all of them from Wait.
+                Run.End(this, group, null);
+                return;
+            }
+            Exception? error = task.Exception?.InnerException;
+            if (task.IsCanceled)
+            {
+                // Only this returns the exception that canceled the task.
+                try { task.GetAwaiter().GetResult(); }
+                catch (Exception ex) { error = ex; }
+            }
+            Run.End(this, error, error);
         }
 
         // A using statement does not tell whether an exception is passing through.
         public void Dispose() => End(null);
     }
 
-    private sealed class Fault(Exception error, Frame source, Frame at)
+    private sealed class Fault(Exception[] causes, Frame source, Frame at)
     {
-        internal Exception Error { get; } = error;
+        /// <summary>What the step raised, without the exceptions of steps that it waited for.</summary>
+        internal Exception[] Causes { get; } = causes;
         internal Frame Source { get; } = source;
-        /// <summary>The frame whose code has the exception now.</summary>
+        /// <summary>The frame whose code has the exceptions now.</summary>
         internal Frame At { get; set; } = at;
+
+        internal bool Raised(Exception cause) => Causes.Any(item => ReferenceEquals(item, cause));
     }
 
     private sealed class Unobserved : IDisposable
@@ -203,50 +225,43 @@ public sealed class CodedRun : IDisposable
     public Task Step(string name, Func<Task> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return StepAsync(name, () => Finished(action()));
-
-        static async Task<bool> Finished(Task task)
-        {
-            await task.ConfigureAwait(false);
-            return true;
-        }
+        return StepAsync(name, action, static ended => ended.Unwrap());
     }
 
     /// <inheritdoc cref="Step(string, Action)"/>
     public Task<T> Step<T>(string name, Func<Task<T>> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return StepAsync(name, action);
+        return StepAsync(name, action, static ended => ended.Unwrap());
     }
 
     // Not async itself. C# also picks Func<Task> for () => { throw ...; }, and the caller of such a step has no
     // reason to await it. An exception from the synchronous part must reach the caller at once.
-    private Task<T> StepAsync<T>(string name, Func<Task<T>> action)
+    private TTask StepAsync<TTask>(string name, Func<TTask> action, Func<Task<TTask>, TTask> unwrap) where TTask : Task
     {
         var frame = Open(name, scope: false)?.Enter();
-        Task<T> task;
+        TTask task;
         try { task = action(); }
         catch (Exception ex)
         {
             frame?.End(ex);
             throw;
         }
+        if (frame == null) return task;
         // Parallel siblings keep their common parent.
-        frame?.Leave();
-        return Observe(frame, task);
-
-        static async Task<T> Observe(Frame? frame, Task<T> task)
+        frame.Leave();
+        if (task == null)
         {
-            T result;
-            try { result = await task.ConfigureAwait(false); }
-            catch (Exception ex)
-            {
-                frame?.End(ex);
-                throw;
-            }
-            frame?.End(null);
-            return result;
+            frame.End(null);
+            return task!;
         }
+        // The caller receives a copy of the task that completes after the step was reported. An async method would
+        // keep only the first of several exceptions and end as canceled if a failure contains a cancellation.
+        return unwrap(task.ContinueWith(_ =>
+        {
+            frame.EndWith(task);
+            return task;
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
     }
 
     /// <summary>
@@ -296,11 +311,8 @@ public sealed class CodedRun : IDisposable
         // parallel steps can end a run together. A step that was repeated can raise one exception again,
         // for example by awaiting the same task. Then only the last attempt ended the run. A step that waited
         // for others counts only for what no other step raised, and so does the run.
-        var carried = _faults.Where(fault => Carries(exception, fault.Error)).ToArray();
-        var ended = Causes(exception).Where(cause => !IsCancellation(cause)).Select(cause =>
-            carried.LastOrDefault(fault => ReferenceEquals(fault.Error, cause)) ??
-            carried.LastOrDefault(fault => Carries(fault.Error, cause))).ToHashSet();
-        var known = carried.Where(ended.Contains).Select(fault => fault.Source).ToList();
+        var ended = Failures(exception).Select(cause => _faults.LastOrDefault(fault => fault.Raised(cause))).ToHashSet();
+        var known = _faults.Where(ended.Contains).Select(fault => fault.Source).ToList();
         if (known.Count == 0) Emit(State(_root!, ActivityStates.Faulted));
         else if (ended.Contains(null)) known.Add(_root!);
         foreach (var frame in known.DefaultIfEmpty(_root!))
@@ -336,7 +348,11 @@ public sealed class CodedRun : IDisposable
         lock (_gate)
         {
             if (!Observed) return null;
-            var parent = Living(SuperCode.Current is { } current && current.Run == this ? current : _root!);
+            // The closest frame of this run. Code inside a nested run, also when it is late, belongs to the step
+            // that began that run.
+            var around = SuperCode.Current;
+            while (around != null && around.Run != this) around = around.Outer;
+            var parent = Living(around ?? _root!);
             var item = Define(parent.Item, name, scope);
             item.Uses++;
             var frame = new Frame(this, parent, item,
@@ -347,7 +363,8 @@ public sealed class CodedRun : IDisposable
         }
     }
 
-    private void End(Frame frame, Exception? error)
+    // Reports the given exception for the step. Without one, the first that no other step raised.
+    private void End(Frame frame, Exception? error, Exception? reported)
     {
         lock (_gate)
         {
@@ -359,10 +376,11 @@ public sealed class CodedRun : IDisposable
             var state = error == null ? ActivityStates.Closed
                 : IsCancellation(error) ? ActivityStates.Canceled : ActivityStates.Faulted;
             // A step decides about the exceptions of its own steps when it ends. A scope cannot see them.
+            var failures = Failures(error).ToArray();
             var passed = new HashSet<Fault>();
             foreach (var fault in _faults.Where(fault => fault.At == frame).ToArray())
             {
-                if (frame.Item.Definition.Activity is not CodeScope && !Carries(error, fault.Error))
+                if (frame.Item.Definition.Activity is not CodeScope && !failures.Any(fault.Raised))
                 {
                     Settle(fault);
                     continue;
@@ -373,17 +391,19 @@ public sealed class CodedRun : IDisposable
             Emit(State(frame, state));
             if (state != ActivityStates.Faulted) return;
             // A step can also wait for the tasks of steps beside it or beside the steps around it.
-            var source = Covering(error!, _faults.Where(fault =>
-                passed.Contains(fault) || error is AggregateException && Around(fault.At, frame)));
-            if (source == null)
+            var known = _faults.Where(fault => failures.Any(fault.Raised) &&
+                (passed.Contains(fault) || error is AggregateException && Around(fault.At, frame))).ToArray();
+            var own = failures.Where(cause => !known.Any(fault => fault.Raised(cause))).ToArray();
+            var source = known.LastOrDefault();
+            if (own.Length > 0)
             {
                 if (_faults.Count == MaxFaults) Settle(_faults[0]);
-                _faults.Add(source = new(error!, frame, Living(frame.Parent!)));
+                _faults.Add(source = new(own, frame, Living(frame.Parent!)));
                 frame.Item.Uses++;
             }
             // Parallel steps can fail before their common parent does, and a handler can hold one fault only.
             // So each fault waits under its own key instead of its parent's.
-            Emit(Propagation(source.Source.Info, source.Source.Info, error!));
+            Emit(Propagation(source!.Source.Info, source.Source.Info, reported ?? own.Append(failures[0]).First()));
         }
     }
 
@@ -392,21 +412,10 @@ public sealed class CodedRun : IDisposable
         ? group.InnerExceptions.All(IsCancellation)
         : error is OperationCanceledException { InnerException: not TimeoutException };
 
-    // Parallel, Task.Wait and Task.Result wrap the exceptions of their steps.
-    private static bool Carries(Exception? error, Exception fault) => ReferenceEquals(error, fault) ||
-        error is AggregateException group && group.InnerExceptions.Any(inner => Carries(inner, fault));
-
-    // The exceptions that are no wrappers.
-    private static IEnumerable<Exception> Causes(Exception error) => error is AggregateException { InnerExceptions.Count: > 0 } group
-        ? group.InnerExceptions.SelectMany(Causes) : [error];
-
-    // The last of the faults that make up an error, or null if something without a step failed too.
-    private static Fault? Covering(Exception error, IEnumerable<Fault> candidates)
-    {
-        var faults = candidates.Where(fault => Carries(error, fault.Error)).ToArray();
-        return Causes(error).All(cause => IsCancellation(cause) || faults.Any(fault => Carries(fault.Error, cause)))
-            ? faults.LastOrDefault() : null;
-    }
+    // The exceptions that are neither cancellations nor wrappers. Parallel, Task.Wait and Task.Result wrap those of their steps.
+    private static IEnumerable<Exception> Failures(Exception? error) =>
+        error is AggregateException { InnerExceptions.Count: > 0 } group ? group.InnerExceptions.SelectMany(Failures)
+        : error == null || IsCancellation(error) ? [] : [error];
 
     private static bool Around(Frame outer, Frame? frame)
     {

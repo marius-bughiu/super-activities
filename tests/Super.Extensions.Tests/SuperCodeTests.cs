@@ -368,6 +368,68 @@ public sealed class SuperCodeTests
     }
 
     [Fact]
+    public async Task AStepPassesOnTheOutcomeOfItsTaskUnchanged()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        Exception[] both = [new ArgumentException("One"), new FormatException("Two")];
+        var tasks = both.Select(Task.FromException<int>).ToArray();
+        Task several = SuperCode.Step("Several", () => (Task)Task.WhenAll(tasks)), results = SuperCode.Step("Results", () => Task.WhenAll(tasks));
+        Assert.Same(both[0], await Assert.ThrowsAsync<ArgumentException>(() => several));
+        Assert.Equal(both, several.Exception!.InnerExceptions);
+        Assert.Equal(both, results.Exception!.InnerExceptions);
+
+        // A task can fail with an exception that would end an async method as canceled.
+        var pending = new TaskCompletionSource<int>();
+        var timeout = SuperCode.Step("Timeout", () => pending.Task);
+        var reported = timeout.ContinueWith(_ => events.Log.Contains("Timeout Faulted"), TaskContinuationOptions.ExecuteSynchronously);
+        pending.SetException(new TaskCanceledException("", new TimeoutException()));
+        Assert.True(await reported);
+        Assert.Equal((TaskStatus.Faulted, 1), (timeout.Status, timeout.Exception!.InnerExceptions.Count));
+
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var stopped = new OperationCanceledException("Stopped", source.Token);
+        var canceled = SuperCode.Step("Canceled", async () => { await Task.Yield(); Fail(stopped); });
+        Assert.Same(stopped, await Assert.ThrowsAsync<OperationCanceledException>(() => canceled));
+        Assert.True(canceled.IsCanceled);
+        Assert.Null(SuperCode.Step("Nothing", () => (Task)null!));
+        run.Complete();
+
+        Assert.Equal(["Faulted", "Faulted", "Faulted", "Canceled", "Closed"], new[] { "Several", "Results", "Timeout", "Canceled", "Nothing" }
+            .Select(name => events.Closed(name).State));
+    }
+
+    [Theory]
+    [InlineData("await")]
+    [InlineData("wait")]
+    [InlineData("caught")]
+    public async Task AStepWithSeveralFailuresIsOneFault(string caller)
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        // Only the second one is a failure. An await of the step still throws the first.
+        Task Start() => SuperCode.Step("Several", () => Task.WhenAll(
+            Task.FromException(new OperationCanceledException()), Task.FromException(new FormatException("Two")),
+            Task.FromException(new ArgumentException("Three"))));
+        Exception? error = null;
+        await SuperCode.Step("Outer", async () =>
+        {
+            await Task.Yield();
+            if (caller == "wait") Start().Wait();
+            else if (caller == "caught") await Assert.ThrowsAsync<OperationCanceledException>(Start);
+            else await Start().ContinueWith(task => Fail(task.Exception!.InnerExceptions[^1]));
+        }).ContinueWith(task => error = task.Exception?.InnerException);
+        run.Complete(error);
+
+        var fault = Assert.Single(events.Faults);
+        Assert.Equal(("Several", caller == "caught", typeof(FormatException).FullName, "Two"),
+            (fault.FaultSource.Name, fault.Handled, fault.Exception.TypeName, fault.Exception.Message));
+        Assert.Equal("Faulted", events.Closed("Several").State);
+        Assert.Equal(caller == "caught" ? "run Closed" : "run Faulted", events.Log[^1]);
+    }
+
+    [Fact]
     public void AnExceptionOutsideAnyStepBelongsToTheRun()
     {
         var events = new Recorder();
@@ -573,6 +635,39 @@ public sealed class SuperCodeTests
         Assert.Contains("Inside Closed", inner.Log);
         Assert.DoesNotContain("Inside Closed", outer.Log);
         Assert.Equal(outer.Started("Invoke").Activity.InstanceId, outer.Started("Afterwards").ParentInstanceId);
+    }
+
+    [Fact]
+    public async Task WorkAroundANestedRunBelongsToTheStepThatBeganIt()
+    {
+        Recorder outer = new(), inner = new();
+        using var run = Begin(outer);
+        await SuperCode.Step("Invoke", async () =>
+        {
+            await Task.Yield();
+            var release = new TaskCompletionSource();
+            Task late = null!;
+            using (var nested = Begin(inner, name: "Nested"))
+            {
+                SuperCode.Step("Inside", () =>
+                {
+                    late = Task.Run(async () =>
+                    {
+                        await release.Task;
+                        SuperCode.Step("Late", () => { });
+                    });
+                });
+                run.Step("Explicit", () => { });
+                nested.Complete();
+            }
+            release.SetResult();
+            await late;
+        });
+        run.Complete();
+
+        Assert.All(["Explicit", "Late"], name =>
+            Assert.Equal(outer.Started("Invoke").Activity.InstanceId, outer.Started(name).ParentInstanceId));
+        Assert.Equal(["Nested Executing", "Inside Executing", "Inside Closed", "Nested Closed"], inner.Log[1..^1]);
     }
 
     [Fact]
