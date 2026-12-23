@@ -238,6 +238,27 @@ public sealed class OAuthCacheTests
         Assert.Same(next, await cache.GetAsync(Id(1), false, TimeSpan.Zero, _ => Task.FromResult(next), default));
     }
 
+    [Theory]
+    [InlineData(200, 2)]
+    [InlineData(199, 1)]
+    public async Task AFullCacheKeepsBothKeysOfARotationThatExpiresFirst(int next, int evicted)
+    {
+        var cache = new OAuthCache(() => Now);
+        static string Id(int n) => n.ToString("X64", CultureInfo.InvariantCulture);
+        for (int i = 1; i <= 128; i++)
+            await cache.GetAsync(Id(i), false, TimeSpan.Zero, _ => Task.FromResult(Result(60 + i)), default);
+        var rotated = Result(5);
+        await cache.GetAsync(Id(199), false, TimeSpan.Zero, _ => Task.FromResult(rotated), default, _ => Id(next));
+        foreach (int key in new[] { 199, next })
+            Assert.Same(rotated, await cache.GetAsync(Id(key), false, TimeSpan.Zero, Unexpected, default));
+        for (int i = 1; i <= 3; i++)
+        {
+            var read = () => cache.GetAsync(Id(i), false, TimeSpan.Zero, Unexpected, default);
+            if (i <= evicted) await Assert.ThrowsAsync<InvalidOperationException>(read);
+            else await read();
+        }
+    }
+
     [Fact]
     public async Task RejectsInvalidInputAndOversizedOrExpiredResultsWithoutEchoingValues()
     {

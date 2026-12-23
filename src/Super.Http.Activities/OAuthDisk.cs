@@ -43,12 +43,7 @@ internal sealed class OAuthDisk(string? testRoot)
             if (token == null) return entries.GetValueOrDefault(keys[0]);
             foreach (var old in entries.Where(item => item.Value.ExpiresAt <= now).ToArray())
                 entries.Remove(old.Key);
-            foreach (string key in keys)
-            {
-                if (entries.Count >= Capacity && !entries.ContainsKey(key))
-                    entries.Remove(entries.MinBy(item => item.Value.ExpiresAt).Key);
-                entries[key] = token;
-            }
+            OAuthCache.Put(entries, Capacity, token, keys);
             Store(path, temporary, entries);
             return null;
         }

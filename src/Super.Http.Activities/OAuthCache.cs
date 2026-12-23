@@ -53,7 +53,7 @@ internal sealed class OAuthCache
                     if (_tokens.TryGetValue(id, out var hit) && hit.ExpiresAt - _now() > skew) return hit;
                     if (disk && _disk.Read(key) is { } stored && stored.ExpiresAt - _now() > skew)
                     {
-                        Remember(id, stored);
+                        Put(_tokens, Capacity, stored, id);
                         return stored;
                     }
                     if (_active >= Capacity)
@@ -105,7 +105,7 @@ internal sealed class OAuthCache
                 if (flight.Generation == _generation && result.ExpiresAt != null)
                 {
                     if (id.Disk) _disk.Write(keys, result, now);
-                    foreach (string key in keys) Remember((key, id.Disk), result);
+                    Put(_tokens, Capacity, result, keys.Select(key => (key, id.Disk)).ToArray());
                 }
             }
         }
@@ -141,11 +141,16 @@ internal sealed class OAuthCache
         }
     }
 
-    private void Remember((string Key, bool Disk) id, OAuthResult result)
+    // Make room for all keys before adding any. The two keys of a rotation must not
+    // evict each other, or the next call could send a refresh token that is already spent.
+    internal static void Put<TKey>(Dictionary<TKey, OAuthResult> entries, int capacity, OAuthResult result,
+        params TKey[] keys) where TKey : notnull
     {
-        if (_tokens.Count >= Capacity && !_tokens.ContainsKey(id))
-            _tokens.Remove(_tokens.MinBy(pair => pair.Value.ExpiresAt).Key);
-        _tokens[id] = result;
+        foreach (var key in keys) entries.Remove(key);
+        int excess = entries.Count + keys.Distinct().Count() - capacity;
+        foreach (var old in entries.OrderBy(entry => entry.Value.ExpiresAt).Take(excess).ToArray())
+            entries.Remove(old.Key);
+        foreach (var key in keys) entries[key] = result;
     }
 
     internal static bool ValidKey(string key) =>
