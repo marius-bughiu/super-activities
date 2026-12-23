@@ -4,7 +4,24 @@ namespace Super.Cli;
 
 internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
 {
-    internal Change[] Changes => Projects.SelectMany(p => p.Changes).ToArray();
+    internal Change[] Changes { get; } = Merge(Projects.SelectMany(p => p.Changes));
+
+    // Two manifests can identify the same workflow. Preview and apply an
+    // identical edit once, retaining both reports. Refuse ambiguous writes.
+    private static Change[] Merge(IEnumerable<Change> changes)
+    {
+        var files = new Dictionary<string, Change>(StringComparer.OrdinalIgnoreCase);
+        foreach (var change in changes)
+        {
+            string path = change.Source.Path;
+            if (files.TryAdd(path, change)) continue;
+            var previous = files[path];
+            if (previous.Source.Path != path || previous.Updated != change.Updated ||
+                previous.Source.Text != change.Source.Text || !previous.Source.SameEncoding(change.Source))
+                throw new InvalidDataException($"Conflicting edits to {path}. Review the overlapping project paths.");
+        }
+        return files.Values.ToArray();
+    }
 
     internal static Batch[] Plan(Options options)
     {
@@ -24,6 +41,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
         if (roots.Length == 0 || roots.Distinct(StringComparer.OrdinalIgnoreCase).Count() != roots.Length)
             throw new InvalidDataException("List each local Git root exactly once.");
         var batches = new List<Batch>();
+        var repositories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)
         {
             SourceFile.RequireOrdinaryPath(root);
@@ -33,6 +51,13 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
                 UiProject.Find(root, singleRepository: true).Select(Inspect).ToArray());
             if (batch.Branch != null && batch.Changes.Length != 0)
             {
+                // Linked worktrees share refs. Detect a collision before switching
+                // branches or committing any changes in the first worktree.
+                var common = Git(root, "rev-parse", "--path-format=absolute", "--git-common-dir");
+                if (!Path.IsPathFullyQualified(common))
+                    throw new InvalidDataException("Use a Git version supporting rev-parse --path-format=absolute.");
+                if (!repositories.Add(common))
+                    throw new InvalidDataException("Choose only one worktree per repository for injection.");
                 Git(root, "check-ref-format", "--branch", batch.Branch);
                 if (Git(root, "branch", "--list", batch.Branch).Length > 0)
                     throw new InvalidDataException($"Branch already exists in {root}. Choose a new --branch.");

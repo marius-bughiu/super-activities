@@ -40,11 +40,10 @@ internal sealed class SourceFile
             throw new InvalidDataException("Symbolic links and junctions are not editable project paths.");
     }
 
+    internal bool SameEncoding(SourceFile other) => _encoding.Equals(other._encoding);
+
     internal void Replace(string expected, string replacement)
     {
-        var current = Read(Path);
-        if (current.Text != expected || !_encoding.Equals(current._encoding))
-            throw new InvalidDataException("A file changed during planning. Review the project before retrying.");
         string temporary = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -54,6 +53,10 @@ internal sealed class SourceFile
                 using var writer = new StreamWriter(stream, _encoding);
                 writer.Write(replacement);
             }
+            // Check immediately before renaming, including edits made while writing the temporary file.
+            var current = Read(Path);
+            if (current.Text != expected || !SameEncoding(current))
+                throw new InvalidDataException($"The file changed during planning. Review {Path} before retrying.");
             File.Move(temporary, Path, overwrite: true);
         }
         finally { File.Delete(temporary); }
@@ -62,25 +65,34 @@ internal sealed class SourceFile
 
 internal sealed record Change(SourceFile Source, string Updated)
 {
-    internal static void Apply(IReadOnlyList<Change> changes)
+    internal static void Apply(IEnumerable<Change> changes)
     {
-        int done = 0;
+        var applied = new Stack<Change>();
         try
         {
-            for (; done < changes.Count; done++)
+            foreach (var change in changes)
             {
-                var change = changes[done];
                 change.Source.Replace(change.Source.Text, change.Updated);
+                applied.Push(change);
             }
         }
-        catch
+        catch (Exception failure)
         {
-            // Keep a concurrent edit intact even if it arrived during rollback.
-            while (done > 0)
+            // A concurrent edit can prevent one restore. Keep it intact and
+            // continue with the other files, including the project manifest.
+            var conflicts = new List<string>();
+            foreach (var change in applied)
             {
-                var change = changes[--done];
-                change.Source.Replace(change.Updated, change.Source.Text);
+                try { change.Source.Replace(change.Updated, change.Source.Text); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                    InvalidDataException or ArgumentException or NotSupportedException)
+                {
+                    conflicts.Add(change.Source.Path);
+                }
             }
+            if (conflicts.Count > 0)
+                throw new InvalidDataException("Edit failed and rollback was incomplete. Inspect these files before retrying." +
+                    Environment.NewLine + string.Join(Environment.NewLine, conflicts), failure);
             throw;
         }
     }

@@ -57,6 +57,26 @@ public sealed partial class XamlWorkflowTests
     }
 
     [Fact]
+    public void ExplicitNullActionDoesNotHideTheFirstExecutableStep()
+    {
+        var text = Project("""
+            <Flowchart>
+              <Flowchart.StartNode>
+                <FlowStep x:Name="empty">
+                  <FlowStep.Action><x:Null /></FlowStep.Action>
+                  <FlowStep.Next>
+                    <FlowStep x:Name="next"><s:SuperInitialize RobotName="Test" /></FlowStep>
+                  </FlowStep.Next>
+                </FlowStep>
+              </Flowchart.StartNode>
+              <x:Reference>empty</x:Reference>
+              <x:Reference>next</x:Reference>
+            </Flowchart>
+            """);
+        CheckResult(text);
+    }
+
+    [Fact]
     public void EmptyAndDisabledStepsFollowOnlyTheDeclaredPath()
     {
         var text = Project("""

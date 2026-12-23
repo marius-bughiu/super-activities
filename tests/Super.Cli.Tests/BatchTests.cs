@@ -148,6 +148,32 @@ public sealed class BatchTests : IDisposable
     }
 
     [Fact]
+    public void NestedProjectsSharingAnEntryPointProduceOneEdit()
+    {
+        var root = _root.FullName;
+        Project(Path.Combine(root, "Child"));
+        File.WriteAllText(Path.Combine(root, "project.json"), Manifest.Replace("Main.xaml", "Child/Main.xaml"));
+        var preview = Run(0, "inject", "--tree", root, "--version", "2.0.0", "--dry-run");
+        Assert.Single(preview.Output.Split('\n'), line => line.TrimEnd() == "+++ b/Child/Main.xaml");
+        Run(0, "inject", "--tree", root, "--version", "2.0.0");
+        Run(0, "verify", "--tree", root);
+        Assert.Empty(Run(0, "inject", "--tree", root).Output);
+    }
+
+    [Fact]
+    public void LinkedWorktreesCannotBothCreateTheSameBranch()
+    {
+        var root = Repository("main checkout", ".");
+        var linked = Path.Combine(_root.FullName, "linked checkout");
+        Git(root, "worktree", "add", "--detach", linked, "HEAD");
+        var list = List(root, linked);
+        Run(1, "verify", "--repos", list);
+        Run(2, "inject", "--repos", list, "--version", "2.0.0");
+        AssertPristine(root);
+        AssertUnchanged(linked);
+    }
+
+    [Fact]
     public void RepositoryDoesNotClaimProjectsInNestedWorktrees()
     {
         var root = Repository("parent", ".");

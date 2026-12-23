@@ -65,7 +65,7 @@ internal sealed partial class XamlWorkflow
             {
                 _initial = Resolve(_root, "StartNode");
                 start = Placement.FlowAction<XElement, XElement>(_initial, TypeOf,
-                    node => One(Content(Container(node, "Action"))), TypeOf, node => Resolve(node, "Next"));
+                    FlowAction, TypeOf, node => Resolve(node, "Next"));
             }
             else
             {
@@ -140,6 +140,12 @@ internal sealed partial class XamlWorkflow
     private static IEnumerable<XElement> Content(XElement owner) => owner.Elements().Where(e =>
         !e.Name.LocalName.Contains('.') && e.Name.Namespace != Presentation && e.Name.Namespace != Design &&
         (e.Name.Namespace != X || e.Name.LocalName is "Reference" or "Null"));
+
+    private static XElement? FlowAction(XElement node)
+    {
+        var action = One(Content(Container(node, "Action")));
+        return action?.Name == X + "Null" ? null : action;
+    }
 
     private static XElement? Entry(XElement state) =>
         Property(state, "Entry") is { } entry ? One(Content(entry)) : null;

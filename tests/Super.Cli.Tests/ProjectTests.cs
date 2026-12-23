@@ -218,6 +218,44 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public void ConflictingPlansAreRejectedBeforeAnyWrite()
+    {
+        var first = UiProject.Inspect(Folder, true, "2.0.0");
+        var second = UiProject.Inspect(Folder, true, "2.1.0");
+        var error = Assert.Throws<InvalidDataException>(() => new Batch(Folder, null, [first, second]));
+        Assert.Contains(Manifest, error.Message);
+        Assert.Equal(Header, File.ReadAllText(Manifest));
+        Assert.Equal(Workflow, File.ReadAllText(Main));
+    }
+
+    [Fact]
+    public void RollbackContinuesAfterAConcurrentEditAndReportsTheConflict()
+    {
+        string last = Path.Combine(Folder, "Last.xaml");
+        File.WriteAllText(last, Workflow);
+        var plan = UiProject.Inspect(Folder, true, "2.0.0");
+        var final = new Change(SourceFile.Read(last), "never written");
+        IEnumerable<Change> Edits()
+        {
+            foreach (var change in plan.Changes) yield return change;
+            Assert.NotEqual(Header, File.ReadAllText(Manifest));
+            Assert.NotEqual(Workflow, File.ReadAllText(Main));
+            File.WriteAllText(Main, "concurrent edit");
+            File.WriteAllText(last, "another edit");
+            yield return final;
+        }
+
+        var error = Assert.Throws<InvalidDataException>(() => Change.Apply(Edits()));
+        Assert.Contains("rollback was incomplete", error.Message);
+        Assert.Contains(Main, error.Message);
+        Assert.DoesNotContain(Manifest, error.Message);
+        Assert.Equal(Header, File.ReadAllText(Manifest));
+        Assert.Equal("concurrent edit", File.ReadAllText(Main));
+        Assert.Equal("another edit", File.ReadAllText(last));
+        Assert.Empty(Directory.GetFiles(Folder, "*.tmp"));
+    }
+
+    [Fact]
     public void RejectsUnknownEncodingsAndLinkTargets()
     {
         File.WriteAllBytes(Main, [0x81, 0x82, 0x83]);

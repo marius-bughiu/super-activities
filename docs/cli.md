@@ -146,7 +146,10 @@ super verify --repos ./repos.txt --json
 ```
 
 Tree mode searches recursively and edits files in place, including nested
-projects. It skips linked directories, `.git`, `.local`, `.settings`, `.nuget`,
+projects. When two manifests name the same workflow, both reports include it
+and injection edits the file once. Conflicting edits or ambiguous differences
+in path casing stop planning before any file is written. The search skips linked directories,
+`.git`, `.local`, `.settings`, `.nuget`,
 `node_modules`, `bin` and `obj`. It performs no Git operations.
 
 Repository mode reads one trusted local Git worktree root per line. Relative
@@ -159,13 +162,20 @@ paths start at the list file's directory. Blank lines and lines beginning with
 ./Returns
 ```
 
-The tool plans every edit first. A repository with changes to apply must have a
+The tool plans every edit first. Select one worktree per repository for
+injection. Linked worktrees share branch names. Use Git with
+[`rev-parse --path-format=absolute`](https://git-scm.com/docs/git-rev-parse)
+so the tool can identify the common Git directory before switching branches.
+A repository with changes to apply must have a
 clean worktree, tracked target files and a new branch name. Preview creates no
 branch. Applying creates and checks out `codex/super-initialize` by default,
 then commits only the affected paths once per changed repository. No command
 pushes. Local Git hooks and signing settings apply. If a commit fails, inspect
 the indicated branch and worktree. Earlier repositories can already have local
-commits. A second run over cleanly initialized files creates no commit.
+commits. If a file write fails, the tool attempts to restore every earlier
+edit in that batch. A concurrent change can prevent restoration. The command
+exits 2 and lists any files it could not restore. A second run over cleanly
+initialized files creates no commit.
 
 ## Enforce placement in Studio
 
