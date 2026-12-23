@@ -1,0 +1,19 @@
+<Activity x:Class="Main" mc:Ignorable="sap2010" sap2010:ExpressionActivityEditor.ExpressionActivityEditor="VB"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">
+  <Sequence DisplayName="Register ticket" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="ticket" Default="T-123" />
+    </Sequence.Variables>
+    <!-- Preserve the existing Studio annotation and the expression language. -->
+    <WriteLine DisplayName="Log ticket" Text="[&quot;Ticket &quot; &amp; ticket]" sap2010:WorkflowViewState.IdRef="WriteLine_1" />
+  </Sequence>
+  <sap2010:WorkflowViewState.ViewStateManager>
+    <sap2010:ViewStateManager>
+      <sap2010:ViewStateData Id="Sequence_1" />
+      <sap2010:ViewStateData Id="WriteLine_1" />
+    </sap2010:ViewStateManager>
+  </sap2010:WorkflowViewState.ViewStateManager>
+</Activity>

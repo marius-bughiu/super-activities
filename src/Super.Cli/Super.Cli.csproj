@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>super</ToolCommandName>
+    <PackageId>M.Super.Cli</PackageId>
+    <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
+    <GenerateStudioDocs>false</GenerateStudioDocs>
+    <Description>Verify Super Initialize placement and add it to UiPath workflow projects from the command line.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Super.Cli.Tests" />
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

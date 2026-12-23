@@ -29,6 +29,7 @@ public sealed class SbomTests : IDisposable
         Assert.True(Guid.TryParseExact(serial["urn:uuid:".Length..], "D", out _));
         var root = bom.GetProperty("metadata").GetProperty("component");
         Assert.Equal(Id, root.GetProperty("name").GetString());
+        Assert.Equal("library", root.GetProperty("type").GetString());
         Assert.Equal("2.2.0", root.GetProperty("version").GetString());
         CheckHash(root, File.ReadAllBytes(Package));
 
@@ -42,6 +43,34 @@ public sealed class SbomTests : IDisposable
         var second = Path.Combine(_directory.FullName, "repeat.cdx.json");
         Sbom.Generate(Package, Assets, second);
         Assert.Equal(File.ReadAllBytes(Output), File.ReadAllBytes(second));
+    }
+
+    [Fact]
+    public void FrameworkDependentToolIsAnApplicationWithOnlyItsPackagedDll()
+    {
+        const string dll = "tools/net10.0/any/Super.Cli.dll";
+        using (var archive = ZipFile.Open(Package, ZipArchiveMode.Create))
+        {
+            using (var stream = archive.CreateEntry(dll).Open()) stream.Write("cli"u8);
+            using var spec = new StreamWriter(archive.CreateEntry("M.Super.Cli.nuspec").Open());
+            spec.Write("""
+                <package xmlns="urn:test"><metadata><id>M.Super.Cli</id><version>1.0.0</version>
+                <packageTypes><packageType name="DotnetTool" /></packageTypes>
+                </metadata></package>
+                """);
+        }
+        File.WriteAllText(Assets, """
+            {"project":{"restore":{"projectName":"M.Super.Cli"},"frameworks":{"net10.0":{}}},
+             "targets":{"net10.0":{"MinVer/5.0.0":{"type":"package"}}}}
+            """);
+
+        var bom = Generate();
+        var root = bom.GetProperty("metadata").GetProperty("component");
+        Assert.Equal("application", root.GetProperty("type").GetString());
+        Assert.Equal("M.Super.Cli", root.GetProperty("name").GetString());
+        var file = Assert.Single(bom.GetProperty("components").EnumerateArray());
+        Assert.Equal(dll, file.GetProperty("name").GetString());
+        CheckHash(file, "cli"u8.ToArray());
     }
 
     [Fact]

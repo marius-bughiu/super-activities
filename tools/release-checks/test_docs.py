@@ -117,6 +117,34 @@ class PackageDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "catalog"):
             verify([dll])
 
+    def test_cli_is_a_standalone_framework_dependent_tool_without_studio_pages(self):
+        folder = "tools/net10.0/any/"
+
+        def verify(*, kind="DotnetTool", command="super", entry="Super.Cli.dll", runner="dotnet",
+                   extra=None, dependency="", missing=None):
+            with ZipFile(self.package, "w") as archive:
+                archive.writestr("test.nuspec", '<package xmlns="urn:test"><metadata><id>M.Super.Cli</id>'
+                                 f'<packageTypes><packageType name="{kind}"/></packageTypes>'
+                                 f'<dependencies>{dependency}</dependencies></metadata></package>')
+                for name in ("Super.Cli.dll", "Super.Cli.deps.json", "Super.Cli.runtimeconfig.json"):
+                    if name != missing:
+                        archive.writestr(folder + name, "test")
+                archive.writestr(folder + "DotnetToolSettings.xml",
+                                 f'<DotNetCliTool><Commands><Command Name="{command}" EntryPoint="{entry}" '
+                                 f'Runner="{runner}" /></Commands></DotNetCliTool>')
+                if extra:
+                    archive.writestr(extra, "test")
+            check(self.package, self.src)
+
+        verify()
+        for invalid in [{"kind": "Dependency"}, {"command": "other"}, {"entry": "Other.dll"},
+                        {"runner": "other"}, {"extra": "content/docs/overview.md"},
+                        {"extra": folder + "Host.dll"}, {"dependency": '<dependency id="SomeRuntime"/>'},
+                        {"missing": "Super.Cli.dll"}, {"missing": "Super.Cli.deps.json"},
+                        {"missing": "Super.Cli.runtimeconfig.json"}]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                verify(**invalid)
+
     def test_empty_package_still_needs_overview_and_settings(self):
         self.assembly = "Super.Empty"
         self.pages = {"overview.md": "# Standalone", "settings.md": "No settings."}

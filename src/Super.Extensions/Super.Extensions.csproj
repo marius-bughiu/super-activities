@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="../Super.Extensions.Abstractions/ExperimentalAttribute.cs" Link="ExperimentalAttribute.cs" />
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <!-- UiPath.Workflow brings UiPath.Workflow.Runtime + the bundled System.Xaml
          (ActivityXamlServices, XamlSchemaContext, AttachablePropertyServices).

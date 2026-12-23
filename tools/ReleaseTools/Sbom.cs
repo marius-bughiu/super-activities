@@ -21,6 +21,9 @@ internal static class Sbom
         var ns = metadata.Name.Namespace;
         var name = metadata.Element(ns + "id")!.Value;
         var root = Library(name, metadata.Element(ns + "version")!.Value);
+        if (metadata.Element(ns + "packageTypes")?.Elements(ns + "packageType")
+            .Any(type => (string?)type.Attribute("name") == "DotnetTool") == true)
+            root.Type = Component.Classification.Application;
         root.Hashes = [Checksum(digest)];
         if (metadata.Element(ns + "license") is { } license && (string?)license.Attribute("type") == "expression")
             root.Licenses = [new LicenseChoice { Expression = license.Value }];
@@ -29,7 +32,7 @@ internal static class Sbom
         var project = restore.RootElement.GetProperty("project");
         if (project.GetProperty("restore").GetProperty("projectName").GetString() != name)
             throw new InvalidDataException($"Wrong restore for {name}.");
-        // Shipping libraries target a single framework. Fail if that changes rather than losing a group.
+        // Shipping projects target a single framework. Fail if that changes rather than losing a group.
         var framework = project.GetProperty("frameworks").EnumerateObject().Single().Name;
         var target = restore.RootElement.GetProperty("targets").GetProperty(framework);
         var direct = Dependencies(metadata, framework);

@@ -1,0 +1,196 @@
+# Check and initialize UiPath projects
+
+Use `super verify` to find XAML entry points and tests that start work before
+**Super Initialize**. Use `super inject` to preview and apply the edits. Both run
+offline without Studio on Windows, Linux and macOS. They read project files
+without loading project assemblies, evaluating expressions or running a workflow.
+
+## Try one project
+
+`M.Super.Cli` is an unreleased .NET 10 tool. It runs outside the Robot. To try
+the source version from this repository, use the .NET 10 SDK and a fresh local
+tool directory. In a POSIX shell at the repository root, run
+
+```sh
+dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+dotnet pack -c Release --no-restore -o artifacts/cli-feed -p:MinVerVersionOverride=2.0.0-preview.1
+dotnet tool install M.Super.Cli --version 2.0.0-preview.1 --tool-path artifacts/cli-tools --source artifacts/cli-feed
+export PATH="$PWD/artifacts/cli-tools:$PATH"
+```
+
+Use a new preview version for each local build so a cached package cannot stand
+in for changed code. Configure the local feed and the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
+in Studio before restoring the workflow. The tool and the workflow dependency
+have independent versions. In these examples the local build supplies both.
+
+```sh
+super verify ./Orders
+super inject ./Orders --version 2.0.0-preview.1 --dry-run
+super inject ./Orders --version 2.0.0-preview.1
+super verify ./Orders --json
+```
+
+Use either a project directory or its `project.json`. Review the diff before
+editing. A changed line can contain existing expressions or sensitive values.
+Keep previews off shared logs. The tool adds a direct, exact
+`M.Super.Extensions` dependency, for example `[2.0.0-preview.1]`. Supply a
+version available on your feed when the dependency is missing. To keep an
+existing version or range, omit `--version`. A conflicting request stops the edit.
+Use Studio or its [Project Dependencies Mass Update tool](https://docs.uipath.com/studio/standalone/latest/user-guide/project-dependencies-mass-update)
+to change package versions.
+
+**After editing**, restore dependencies and review [Project Settings → Super Extensions](https://docs.uipath.com/studio/standalone/2026.10/user-guide/configuring-activity-project-settings)
+in Studio. Accept the defaults or configure the allowed extensions and capture
+policy there. Studio owns the undocumented `.settings` files. The tool reports
+this step and leaves that directory untouched. It adds no credentials, exporter
+or telemetry destination. Check which direct dependencies declare extensions
+before running the project. See [configuration](configuration.md).
+
+## What changes
+
+The CLI reads `main`, `entryPoints[].filePath` and the non-template test cases
+in `designOptions.fileInfoCollection` with a `testCaseId`. Duplicate paths are
+processed once. Libraries are skipped. Coded entries get a SUPER-007 reminder
+for [manual review](https://github.com/marius-bughiu/super-activities/issues/117).
+Child workflows are outside the edit unless listed separately.
+
+| Root | Placement |
+| --- | --- |
+| Sequence | Before the first activity, after declarations. |
+| Flowchart | A new start step runs the initializer and connects to the old start node. Existing back edges retain their targets. |
+| State Machine | First in the initial state's Entry. A single existing action gets a Sequence wrapper. Other states are unchanged. |
+
+The analyzer and CLI share the [first-activity rule](../src/Shared/Placement.cs).
+A disabled initializer, one in a later branch or a similarly named activity
+from another assembly cannot satisfy the rule. A correctly initialized workflow
+stays byte-for-byte unchanged. An existing later initializer with settings
+requires a manual move to preserve its configuration. An unconfigured one is
+left in place. In a [Robotic Enterprise Framework](https://github.com/UiPath/ReFrameWork)
+process, returning to Init can repeat initialization. Use a framework version
+with [idempotent attachment](workflow-attachment.md).
+
+Only the inserted elements and required graph connections change. The tool
+reuses in-scope namespaces or adds local declarations, selects unused designer
+IDs, preserves ViewState and keeps source encoding and line endings. Use UTF-8
+or BOM-marked UTF-16. Each source file is limited to 32 MiB. XAML is limited
+to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
+nodes, unsupported roots, DTDs, links in project paths and paths outside the
+project require manual review.
+
+## Use verification in CI
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All applicable checks passed, or injection or preview succeeded. Review skipped projects and manual steps. |
+| 1 | Verification found missing initialization or a missing direct dependency. |
+| 2 | Invalid input, unsupported edit, unreadable file or Git failure. |
+
+`verify --json` writes one object to stdout. Each item in `projects` includes the
+project directory, dependency, settings folder presence, skip reason, manual
+steps, files and findings. An error at exit 2 has an `error` message and an empty
+`projects` array. Files contain `activities` in document order with the relative file,
+one-based opening line, designer `idRef` (null when absent) and type. Graph nodes
+with designer IDs are also included. This is a source map. It cannot infer the
+runtime type of every custom XAML object. Findings point to the first step or
+the root if there is no executable step. For example, an entry in `findings` is
+
+```json
+{
+  "code": "SUPER-001",
+  "file": "Tests/Checkout.xaml",
+  "line": 12,
+  "idRef": "WriteLine_2",
+  "message": "Place Super Initialize at the first executable step."
+}
+```
+
+In a workflow repository, pin the CLI from your feed in a local tool manifest
+and commit the manifest. For a repository without a manifest, run
+
+```sh
+dotnet new tool-manifest
+dotnet tool install M.Super.Cli --local --version 2.0.0-preview.1
+```
+
+On a runner with checkout, the .NET 10 SDK and that feed configured, add
+
+```yaml
+- name: Verify UiPath initialization
+  shell: bash
+  run: |
+    dotnet tool restore
+    dotnet tool run super verify --tree ./Processes --json > super-verify.json
+```
+
+To check the staged files locally, restore the tool once and add the following
+to a POSIX pre-commit hook. Set the executable bit and adjust `Processes` to
+match your repository.
+
+```sh
+#!/bin/sh
+set -eu
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+dotnet tool run super verify --tree "$snapshot/Processes"
+```
+
+## Roll out in batches
+
+```sh
+super verify --tree ./Processes
+super inject --tree ./Processes --version 2.0.0-preview.1 --dry-run
+super inject --repos ./repos.txt --version 2.0.0-preview.1 --dry-run
+super inject --repos ./repos.txt --version 2.0.0-preview.1 --branch codex/add-initializer
+super verify --repos ./repos.txt --json
+```
+
+Tree mode searches recursively and edits files in place, including nested
+projects. It skips linked directories, `.git`, `.local`, `.settings`, `.nuget`,
+`node_modules`, `bin` and `obj`. It performs no Git operations.
+
+Repository mode reads one trusted local Git worktree root per line. Relative
+paths start at the list file's directory. Blank lines and lines beginning with
+`#` are ignored. List nested repositories separately. For example
+
+```text
+# repos.txt
+./Orders
+./Returns
+```
+
+The tool plans every edit first. A repository with changes to apply must have a
+clean worktree, tracked target files and a new branch name. Preview creates no
+branch. Applying creates and checks out `codex/super-initialize` by default,
+then commits only the affected paths once per changed repository. No command
+pushes. Local Git hooks and signing settings apply. If a commit fails, inspect
+the indicated branch and worktree. Earlier repositories can already have local
+commits. A second run over cleanly initialized files creates no commit.
+
+## Enforce placement in Studio
+
+In [Automation Ops Studio policies](https://docs.uipath.com/automation-ops/automation-cloud/latest/user-guide/settings-for-studio-policies),
+merge the SUPER-001 rule in [RuleConfig.json](RuleConfig.json) into the shared
+Studio rules. On the Workflow Analyzer tab select **Referenced** and supply the
+shared file. Enable **Enforce Analyzer before Publish**. Leave **Analyze RPA XAML
+Files Only** off to include tests. The project needs the Extensions package for
+the rule to load.
+
+The sample contains just one rule. Passing it alone selects only that rule
+in UiPath CLI 1.208.0. Keep the team's other rules in the shared file. Test a
+project that has the dependency and a misplaced initializer before enabling
+enforcement. With [UiPath CLI](https://docs.uipath.com/uipath-cli/standalone/latest/user-guide/uip-rpa-analyze),
+run the sample separately from the normal checks
+
+```sh
+uip rpa analyze ./Orders --policy-file-type Studio --policy-file ./RuleConfig.json
+uip rpa build ./Orders
+uip rpa analyze ./Orders
+```
+
+Inspect the findings even when the analyzer command succeeds. The
+[round-trip test](../tools/robot-checks/inject.py) checks for SUPER-001 errors
+on the original VB and C# workflows, then builds and analyzes the edited projects
+on Windows and Linux. It also checks line mappings, designer IDs, repeat runs,
+test cases, skipped libraries and restored package hashes. These checks do
+not run jobs on a Robot.

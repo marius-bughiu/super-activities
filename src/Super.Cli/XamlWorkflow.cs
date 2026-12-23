@@ -1,0 +1,181 @@
+using System.Xml;
+using System.Xml.Linq;
+using Super.Shared;
+
+namespace Super.Cli;
+
+internal sealed record ActivityLocation(string File, int Line, string? IdRef, string Type);
+
+internal sealed partial class XamlWorkflow
+{
+    private static readonly XNamespace Wf = "http://schemas.microsoft.com/netfx/2009/xaml/activities";
+    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XNamespace Ui = "http://schemas.uipath.com/workflow/activities";
+    private static readonly XNamespace Design = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation";
+    private static readonly XNamespace Presentation = "http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation";
+    private static readonly XNamespace Super = "clr-namespace:Super.Extensions;assembly=Super.Extensions";
+    private static readonly XNamespace Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private static readonly XName IdRef = Design + "WorkflowViewState.IdRef";
+    private readonly XamlSource _source;
+    private readonly XElement _root;
+    private readonly XElement? _initial;
+    private readonly Dictionary<string, XElement?> _nodes = new(StringComparer.Ordinal);
+
+    internal IReadOnlyList<ActivityLocation> Activities { get; }
+    internal bool IsInitialized { get; }
+    internal ActivityLocation First { get; }
+
+    internal static XamlWorkflow Parse(string file, string text)
+    {
+        try { return new XamlWorkflow(file, new XamlSource(text)); }
+        catch (XmlException)
+        {
+            // XML exceptions can quote an expression, an attribute or a file path.
+            throw new InvalidDataException("Invalid or unsupported XML in the workflow.");
+        }
+    }
+
+    private XamlWorkflow(string file, XamlSource source)
+    {
+        _source = source;
+        var document = source.Root;
+        _root = document.Name == Wf + "Activity"
+            ? One(Content(Container(document, "Implementation"))) ?? throw Unsupported()
+            : document;
+
+        ActivityLocation Location(XElement element) => new(file, ((IXmlLineInfo)element).LineNumber,
+            DesignerId(element), Placement.TypeName(TypeOf(element))!);
+        var activities = _root.DescendantsAndSelf().Where(IsActivity);
+        // Studio can assign an ID to the Activity wrapper as well as its implementation.
+        if (document != _root && DesignerId(document) != null) activities = activities.Prepend(document);
+        Activities = Array.AsReadOnly(activities.Select(Location).ToArray());
+
+        XElement? start = _root;
+        if (_root.Name == Wf + "Flowchart" || _root.Name == Wf + "StateMachine")
+        {
+            // Forward references are common. Collection order does not identify a start node.
+            foreach (var node in _root.Descendants().Where(IsNode))
+            {
+                if (node.Attribute(X + "Name") is not { } name ||
+                    node.Ancestors().First(a => a.Name == Wf + "Flowchart" || a.Name == Wf + "StateMachine") != _root)
+                    continue;
+                if (!_nodes.TryAdd(name.Value, node)) _nodes[name.Value] = null;
+            }
+            if (_root.Name == Wf + "Flowchart")
+            {
+                _initial = Resolve(_root, "StartNode");
+                start = Placement.FlowAction<XElement, XElement>(_initial, TypeOf,
+                    node => One(Content(Container(node, "Action"))), TypeOf, node => Resolve(node, "Next"));
+            }
+            else
+            {
+                _initial = Resolve(_root, "InitialState");
+                start = _initial?.Name == Wf + "State" ? Entry(_initial) : null;
+            }
+        }
+        var first = Placement.First(start, TypeOf, sequence => Content(Container(sequence, "Activities")));
+        IsInitialized = first != null && Placement.IsSuperInitialize(TypeOf(first));
+        var position = first ?? start;
+        First = Location(position != null && IsActivity(position) ? position : _root);
+    }
+
+    private static bool IsNode(XElement element) => element.Name.Namespace == Wf &&
+        element.Name.LocalName is "FlowStep" or "FlowDecision" or "FlowSwitch" or "State";
+
+    private static string? DesignerId(XElement element) => (string?)element.Attribute(IdRef) ??
+        (element.Element(IdRef) is { HasElements: false } property ? property.Value.Trim() : null);
+
+    // Include disabled activities in the source map. Only placement skips them.
+    private static bool IsActivity(XElement element)
+    {
+        var name = element.Name;
+        if (name.LocalName.Contains('.') || name.Namespace == X ||
+            name.Namespace == Presentation || name.Namespace == Design) return false;
+        // Studio can assign an IdRef to graph objects as well as activities.
+        // Keep those locations without treating the objects as executable steps.
+        if (DesignerId(element) != null) return true;
+        if (IsNode(element)) return false;
+        if (name.Namespace == Wf && name.LocalName is "Variable" or "InArgument" or "OutArgument" or
+            "InOutArgument" or "DelegateInArgument" or "DelegateOutArgument" or "ActivityAction" or
+            "ActivityFunc" or "Catch" or "Transition" or "Literal") return false;
+        if (name.NamespaceName.StartsWith("clr-namespace:System.", StringComparison.Ordinal) ||
+            name.NamespaceName.StartsWith("clr-namespace:Microsoft.", StringComparison.Ordinal))
+            return false;
+        return !element.Ancestors().Any(a => a.Name.Namespace == Presentation || a.Name.Namespace == Design ||
+            a.Name.Namespace == X || a.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal));
+    }
+
+    private static string TypeOf(XElement element)
+    {
+        var name = element.Name;
+        if (name == Wf + "Activity") return "System.Activities.Activity";
+        if (name.Namespace == Wf) return "System.Activities.Statements." + name.LocalName;
+        if (name.Namespace == Ui) return "UiPath.Core.Activities." + name.LocalName;
+        const string prefix = "clr-namespace:";
+        if (!name.NamespaceName.StartsWith(prefix, StringComparison.Ordinal)) return name.LocalName;
+        var parts = name.NamespaceName[prefix.Length..].Split(";assembly=", 2);
+        // An omitted assembly is local to the workflow, not the Super package.
+        return $"{parts[0]}.{name.LocalName}, {(parts.Length == 2 ? parts[1] : "")}";
+    }
+
+    private static XElement? One(IEnumerable<XElement> elements)
+    {
+        using var items = elements.GetEnumerator();
+        if (!items.MoveNext()) return null;
+        var first = items.Current;
+        return items.MoveNext() ? throw Unsupported() : first;
+    }
+
+    private static XElement? Property(XElement owner, string name) =>
+        One(owner.Elements(owner.Name.Namespace + $"{owner.Name.LocalName}.{name}"));
+
+    private static XElement Container(XElement owner, string property)
+    {
+        var explicitProperty = Property(owner, property);
+        if (explicitProperty == null) return owner;
+        if (Content(owner).Any()) throw Unsupported();
+        return explicitProperty;
+    }
+
+    private static IEnumerable<XElement> Content(XElement owner) => owner.Elements().Where(e =>
+        !e.Name.LocalName.Contains('.') && e.Name.Namespace != Presentation && e.Name.Namespace != Design &&
+        (e.Name.Namespace != X || e.Name.LocalName is "Reference" or "Null"));
+
+    private static XElement? Entry(XElement state) =>
+        Property(state, "Entry") is { } entry ? One(Content(entry)) : null;
+
+    private XElement? Resolve(XElement owner, string property)
+    {
+        var container = Property(owner, property);
+        string? reference;
+        if (owner.Attribute(property) is { } attribute)
+        {
+            if (container != null) throw Unsupported();
+            reference = Markup(owner, attribute, "Reference");
+            if (reference?.StartsWith("Name=", StringComparison.Ordinal) == true)
+                reference = reference[5..].Trim();
+        }
+        else
+        {
+            var value = container == null ? null : One(Content(container));
+            if (value?.Name != X + "Reference") return value;
+            reference = ((string?)value.Attribute("Name") ?? value.Value).Trim();
+        }
+        return reference == null ? null : _nodes.GetValueOrDefault(reference);
+    }
+
+    private static string? Markup(XElement owner, XAttribute attribute, string kind)
+    {
+        string markup = attribute.Value.Trim();
+        if (!markup.StartsWith('{') || !markup.EndsWith('}')) return null;
+        var parts = markup[1..^1].Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return null;
+        int colon = parts[0].IndexOf(':');
+        if (colon < 1 || parts[0][(colon + 1)..] != kind || owner.GetNamespaceOfPrefix(parts[0][..colon]) != X)
+            return null;
+        return parts.Length == 1 ? "" : parts[1].Trim();
+    }
+
+    private static InvalidDataException Unsupported() =>
+        new("The workflow has no unambiguous supported initialization position.");
+}

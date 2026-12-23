@@ -15,7 +15,8 @@ API = "M.Super.Extensions.Abstractions"
 CORE = "M.Super.Extensions"
 SINK = "M.Super.AppInsights.Activities"
 OTHER = "M.Super.Activities"
-PACKAGES = {SINK: [CORE], CORE: [API], API: [], OTHER: []}
+CLI = "M.Super.Cli"
+PACKAGES = {SINK: [CORE], CORE: [API], API: [], OTHER: [], CLI: []}
 TRAIN = {SINK: "2.2.0", CORE: "2.1.3", API: "1.1.0"}
 TAG = CORE + "-v2.1.3"
 
@@ -74,6 +75,21 @@ class TrainTests(unittest.TestCase):
 
     def test_planned_dry_run_uses_requested_versions_without_tags(self):
         self.assertEqual(TRAIN, release.selection(self.root, self.data, "train", "", False, "main"))
+
+    def test_preview_includes_both_projects_compiling_the_changed_source_but_tool_can_release_alone(self):
+        for package in PACKAGES:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        shared = self.root / "src/Shared/Workflow.cs"
+        shared.parent.mkdir()
+        shared.write_text("// change")
+        self.git("add", "src/Shared/Workflow.cs")
+        self.git("commit", "-m", "Shared workflow change")
+        self.assertEqual({CLI: "", CORE: ""}, release.preview(self.root, PACKAGES))
+        self.git("tag", CLI + "-v1.0.2")
+        self.assertEqual({CLI: "1.0.2"}, release.selection(
+            self.root, self.data, CLI, "1.0.2", True, CLI + "-v1.0.2"))
 
     @staticmethod
     def parent(path, child, pin):

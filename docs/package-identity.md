@@ -24,8 +24,8 @@ Use these rules for the [package map](../ROADMAP.md#package-map) and new proposa
 - `M.Super.Extensions` keeps its historical ID even though it contains Super Initialize.
   The [contract library](extension-contracts.md) `M.Super.Extensions.Abstractions`
   supplies `Super.Extensions.Abstractions.dll` with no UiPath dependency, activities or
-  designer metadata. The proposed tool `M.Super.Cli` and template pack `M.Super.Templates`
-  also omit the activity suffix.
+  designer metadata. The unreleased [.NET tool](cli.md) `M.Super.Cli` uses the command
+  `super`. It and the proposed template pack `M.Super.Templates` omit the activity suffix.
 - Drop only `M.` for the project directory, project name and assembly. For example,
   `M.Super.AppInsights.Activities` supplies `Super.AppInsights.Activities.dll`.
   Keep existing CLR namespaces, including those in [XAML](../tests/Super.AppInsights.Activities.Tests/Workflows/VisualBasicCatch.xaml).

@@ -1,0 +1,162 @@
+using System.Xml.Linq;
+using Xunit;
+
+namespace Super.Cli.Tests;
+
+public sealed partial class XamlWorkflowTests
+{
+    [Theory]
+    [InlineData("<Flowchart.StartNode><x:Reference>start</x:Reference></Flowchart.StartNode>")]
+    [InlineData("<Flowchart.StartNode><x:Reference Name='start' /></Flowchart.StartNode>")]
+    [InlineData("StartNode = '{x:Reference start}'")]
+    [InlineData("StartNode=\"{x:Reference Name=start}\"")]
+    public void FlowchartInsertsOneStepAndPreservesTheOldStartAndItsBackEdge(string start)
+    {
+        const string nodes = """
+            <FlowStep x:Name='superInitialize1'><s:SuperInitialize /></FlowStep>
+            <FlowStep x:Name='start' Next='{x:Reference start}'><WriteLine Text='A &amp; B' /></FlowStep>
+            """;
+        string graph = start.StartsWith('<')
+            ? $"<Flowchart>{start}{nodes}</Flowchart>"
+            : $"<Flowchart {start} DisplayName='Root > chart'>{nodes}</Flowchart>";
+        var workflow = Read(Project(graph));
+        Assert.False(workflow.IsInitialized);
+        Assert.Equal("System.Activities.Statements.WriteLine", workflow.First.Type);
+        var result = workflow.Inject();
+        Assert.Contains(nodes, result);
+        var chart = XElement.Parse(result).Elements().Single();
+        Assert.Null(chart.Attribute("StartNode"));
+        var step = chart.Element(XName.Get("Flowchart.StartNode", Wf))!.Elements().Single();
+        Assert.Equal("superInitialize2", (string?)step.Attribute(XName.Get("Name", Xaml)));
+        Assert.Equal(Initialize, step.Elements().First().Name);
+        var reference = step.Element(XName.Get("FlowStep.Next", Wf))!.Elements().Single();
+        Assert.Equal(XName.Get("Reference", Xaml), reference.Name);
+        Assert.Equal("start", (string?)reference.Attribute("Name") ?? reference.Value);
+        Assert.Equal("superInitialize2", chart.Elements().Last().Value);
+        CheckResult(result);
+    }
+
+    [Fact]
+    public void PrefixedInlineFlowchartPreservesCommentsAndExplicitNodeCollection()
+    {
+        const string old = "<w:FlowDecision q:Name='choice' Condition='[a > b]' />";
+        var workflow = Read($"""
+            <w:Flowchart xmlns:w="{Wf}" xmlns:q="{Xaml}">
+              <w:Flowchart.StartNode>
+                <!-- first branch decision -->
+                {old}
+              </w:Flowchart.StartNode>
+              <w:Flowchart.Nodes><q:Reference>choice</q:Reference></w:Flowchart.Nodes>
+            </w:Flowchart>
+            """);
+        var result = workflow.Inject();
+        Assert.Contains("<!-- first branch decision -->", result);
+        Assert.Contains($"<w:FlowStep.Next>{old}</w:FlowStep.Next>", result);
+        Assert.Contains("<q:Reference>superInitialize1</q:Reference>", result);
+        CheckResult(result);
+    }
+
+    [Fact]
+    public void EmptyAndDisabledStepsFollowOnlyTheDeclaredPath()
+    {
+        var text = Project("""
+            <Flowchart>
+              <Flowchart.StartNode>
+                <FlowStep x:Name="empty" Next="{x:Reference disabled}" />
+              </Flowchart.StartNode>
+              <FlowStep><WriteLine Text="Unreachable" /></FlowStep>
+              <FlowStep x:Name="disabled">
+                <FlowStep.Action><ui:CommentOut /></FlowStep.Action>
+                <FlowStep.Next><x:Reference>first</x:Reference></FlowStep.Next>
+              </FlowStep>
+              <FlowStep x:Name="first"><Sequence><s:SuperInitialize /></Sequence></FlowStep>
+              <x:Reference>empty</x:Reference>
+            </Flowchart>
+            """);
+        CheckResult(text);
+        var cycle = Read(text.Replace(">first</x:Reference>", ">empty</x:Reference>"));
+        Assert.False(cycle.IsInitialized);
+        CheckResult(cycle.Inject());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<State.Entry />")]
+    [InlineData("<State.Entry><x:Null /></State.Entry>")]
+    [InlineData("<State.Entry><WriteLine Text='Do work' /></State.Entry>")]
+    [InlineData("<State.Entry><Sequence><WriteLine Text='Do work' /></Sequence></State.Entry>")]
+    public void EditsOnlyTheReferencedInitialStatesEntry(string entry)
+    {
+        const string other = "<State x:Name='end'><State.Entry><s:SuperInitialize /></State.Entry></State>";
+        const string transitions = "<State.Transitions><!-- keep transitions --></State.Transitions>";
+        var workflow = Read(Project($"""
+            <StateMachine>
+              <StateMachine.InitialState><x:Reference>begin</x:Reference></StateMachine.InitialState>
+              {other}
+              <State x:Name='begin'>{entry}{transitions}</State>
+            </StateMachine>
+            """));
+        Assert.False(workflow.IsInitialized);
+        Assert.Contains(workflow.First, workflow.Activities);
+        var result = workflow.Inject();
+        Assert.Contains(other, result);
+        Assert.Contains(transitions, result);
+        var initial = XElement.Parse(result).Descendants(XName.Get("State", Wf)).Last();
+        var contents = Assert.Single(initial.Elements(XName.Get("State.Entry", Wf)));
+        Assert.Single(contents.Descendants(Initialize));
+        if (entry.Contains("WriteLine"))
+        {
+            Assert.Single(contents.Descendants(XName.Get("Sequence", Wf)));
+            Assert.Contains("<WriteLine Text='Do work' />", result);
+        }
+        CheckResult(result);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Entry='{x:Null}'")]
+    public void InitialStateAttributeResolvesEvenWhenTheStateIsSelfClosing(string entry)
+    {
+        var text = Project($$"""
+            <StateMachine InitialState="{x:Reference first}">
+              <State x:Name="first" {{entry}} DisplayName="A > B" />
+            </StateMachine>
+            """);
+        var result = Read(text).Inject();
+        Assert.Contains("InitialState=\"{x:Reference first}\"", result);
+        Assert.Contains("<State.Entry><s:SuperInitialize", result);
+        Assert.DoesNotContain("Entry=", result);
+        CheckResult(result);
+    }
+
+    [Fact]
+    public void GraphIdsRemainAddressableButOnlyActionsCountForPlacement()
+    {
+        var workflow = Read(Project($"""
+            <Flowchart xmlns:d="{Design}">
+              <Flowchart.StartNode>
+                <FlowStep x:Name="first" d:WorkflowViewState.IdRef="FlowStep_1">
+                  <WriteLine d:WorkflowViewState.IdRef="WriteLine_1" />
+                </FlowStep>
+              </Flowchart.StartNode>
+              <x:Reference>first</x:Reference>
+            </Flowchart>
+            """));
+        Assert.Contains(workflow.Activities, location => location.IdRef == "FlowStep_1" && location.Line == 3);
+        Assert.Equal("WriteLine_1", workflow.First.IdRef);
+    }
+
+    [Theory]
+    [InlineData("<If Condition='True'><If.Then><s:SuperInitialize /></If.Then></If>")]
+    [InlineData("<Flowchart><FlowStep><s:SuperInitialize /></FlowStep></Flowchart>")]
+    [InlineData("<Flowchart StartNode='{x:Reference missing}'><FlowStep x:Name='other' /></Flowchart>")]
+    [InlineData("<Flowchart StartNode='{x:Reference a}'><FlowStep x:Name='a' /><FlowStep x:Name='a' /></Flowchart>")]
+    [InlineData("<StateMachine><State><State.Entry><s:SuperInitialize /></State.Entry></State></StateMachine>")]
+    [InlineData("<StateMachine InitialState='{x:Reference missing}'><State x:Name='other' /></StateMachine>")]
+    public void AmbiguousGraphsAndUnsupportedRootsAreNeverRewritten(string document)
+    {
+        var workflow = Read(Project(document));
+        Assert.False(workflow.IsInitialized);
+        Assert.Throws<InvalidDataException>(() => workflow.Inject());
+    }
+}

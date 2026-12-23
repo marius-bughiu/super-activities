@@ -76,7 +76,8 @@ def check(archive, root, commit):
                 or repo.get("type") != "git" or repo.get("url") != REPO or repo.get("commit") != commit):
             raise ValueError(f"Incomplete or inconsistent package metadata for {name}")
         assembly = name.removeprefix("M.")
-        docs = ElementTree.fromstring(package.read(f"lib/net6.0/{assembly}.xml"))
+        directory = "tools/net10.0/any" if name == "M.Super.Cli" else "lib/net6.0"
+        docs = ElementTree.fromstring(package.read(f"{directory}/{assembly}.xml"))
         if docs.findtext("assembly/name") != assembly:
             raise ValueError(f"Wrong XML documentation in {name}")
         changelog = root / "src" / assembly / "obj/package-history/CHANGELOG.md"

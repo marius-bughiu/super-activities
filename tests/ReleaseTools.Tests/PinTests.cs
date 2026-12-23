@@ -98,6 +98,24 @@ public sealed class PinTests : IDisposable
     }
 
     [Theory]
+    [InlineData("M.Super.Extensions-v", true)]
+    [InlineData("M.Super.Cli-v", true)]
+    [InlineData("M.Super.Extensions.Abstractions-v", false)]
+    public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, bool usesSharedSource)
+    {
+        CommitFirstVersion();
+        Git("tag", prefix + "1.0.1");
+        string Check() => DependencyPin.Select(_repo.FullName, prefix, "2.0.0", checkSource: true);
+        CommitFile("Shared", "README.md");
+        Assert.Equal("1.0.1", Check());
+        CommitFile("Shared", "Workflow.cs");
+        if (usesSharedSource)
+            Assert.Contains("changed since", Assert.Throws<InvalidOperationException>(() => Check()).Message);
+        else
+            Assert.Equal("1.0.1", Check());
+    }
+
+    [Theory]
     [InlineData("M.Super.X-v/../../Other-v")]
     [InlineData("M.Super..X-v")]
     [InlineData("M.Super.X-")]

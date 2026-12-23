@@ -1,0 +1,129 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+
+namespace Super.Cli;
+
+internal static class Program
+{
+    internal const string Usage = """
+        super verify <project> [--json]
+        super inject <project> [--version <Extensions version>] [--dry-run]
+        super verify --tree <folder> [--json]
+        super inject --tree <folder> [--version <version>] [--dry-run]
+        super verify --repos <list> [--json]
+        super inject --repos <list> [--branch <name>] [--version <version>] [--dry-run]
+
+        A project is its folder or project.json. Supply --version when adding the package.
+        --repos reads one local Git root per line. Only repository mode creates branches and commits.
+        No command pushes commits or installs workflow dependencies.
+        """;
+
+    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+
+    internal static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        if (args is ["-h"] or ["--help"] or ["verify" or "inject", "--help"])
+        {
+            output.WriteLine(Usage);
+            return 0;
+        }
+
+        try
+        {
+            var options = Options.Parse(args);
+            var batches = Batch.Plan(options);
+            var reports = batches.SelectMany(batch => batch.Projects).Select(project => project.Report).ToArray();
+            if (options.Json)
+                output.WriteLine(JsonSerializer.Serialize(new { projects = reports }, JsonSerializerOptions.Web));
+            else
+            {
+                foreach (var batch in batches)
+                {
+                    if (options.Inject) batch.Apply(options.DryRun, output);
+                    foreach (var project in batch.Projects)
+                    {
+                        var report = project.Report;
+                        if (report.Skipped != null)
+                        {
+                            error.WriteLine($"Skipped {report.Skipped} project {report.Project}");
+                            continue;
+                        }
+                        foreach (var message in report.Manual) error.WriteLine($"{report.Project}  {message}");
+                        if (options.Inject) continue;
+                        foreach (var problem in report.Findings)
+                        {
+                            var file = Path.Combine(report.Project, problem.File);
+                            output.WriteLine($"{file}({problem.Line}) {problem.Code} IdRef={problem.IdRef ?? "(none)"}  {problem.Message}");
+                        }
+                        if (report.Findings.Count == 0) output.WriteLine($"Verified {report.Files.Count} workflows in {report.Project}");
+                    }
+                }
+            }
+            return !options.Inject && reports.Any(project => project.Findings.Count != 0) ? 1 : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or JsonException or ArgumentException or Win32Exception or NotSupportedException)
+        {
+            string message = ex switch
+            {
+                InvalidDataException => ex.Message,
+                FileNotFoundException missing => $"File not found: {missing.FileName}",
+                JsonException parse => $"Invalid project.json near line {parse.LineNumber + 1}.",
+                DecoderFallbackException => "Unsupported source encoding. Use UTF-8 or UTF-16 with a byte order mark.",
+                Win32Exception => "Git is required for repository mode.",
+                _ => "Cannot read or update the selected path. Check its location and permissions."
+            };
+            if (args.Contains("--json"))
+                output.WriteLine(JsonSerializer.Serialize(new { error = message, projects = Array.Empty<ProjectReport>() }));
+            else error.WriteLine(message);
+            return 2;
+        }
+    }
+}
+
+internal sealed record Options(bool Inject, string Target, string Path, string? Version, bool DryRun, bool Json, string Branch)
+{
+    internal static Options Parse(string[] args)
+    {
+        if (args.Length < 2 || args[0] is not ("inject" or "verify")) throw Invalid();
+        bool inject = args[0] == "inject", json = false, dryRun = false;
+        string? path = null, version = null, branch = null;
+        string target = "project";
+        for (int i = 1; i < args.Length; i++)
+        {
+            string Value()
+            {
+                if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-')) throw Invalid();
+                return args[i];
+            }
+
+            switch (args[i])
+            {
+                case "--json" when !inject && !json: json = true; break;
+                case "--dry-run" when inject && !dryRun: dryRun = true; break;
+                case "--version" when inject && version == null:
+                    version = Value();
+                    if (!ProjectManifest.ValidVersion(version))
+                        throw new InvalidDataException("Use an exact three-part Extensions version, optionally with a prerelease suffix.");
+                    break;
+                case "--branch" when inject && branch == null:
+                    branch = Value();
+                    if (branch.StartsWith("@{", StringComparison.Ordinal)) throw Invalid();
+                    break;
+                case "--tree" or "--repos" when path == null:
+                    target = args[i];
+                    path = Value();
+                    break;
+                default:
+                    if (path != null || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-')) throw Invalid();
+                    path = args[i];
+                    break;
+            }
+        }
+        if (path == null || branch != null && target != "--repos") throw Invalid();
+        return new(inject, target, path, version, dryRun, json, branch ?? "codex/super-initialize");
+
+        static InvalidDataException Invalid() => new(Program.Usage);
+    }
+}
