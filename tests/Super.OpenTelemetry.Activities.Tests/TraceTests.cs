@@ -209,6 +209,35 @@ public sealed class TraceTests
         Assert.Equal("Card 411111******1111 declined", Assert.Single(failed.Events).Attributes[Names.ExceptionMessage]);
     }
 
+    [Theory]
+    [InlineData(Keys.CaptureArguments)]
+    [InlineData(Keys.CaptureExceptionMessages)]
+    public void CapturedTextNeverHoldsACredentialThatSuperResolved(string optIn)
+    {
+        const string header = "x-key=synthetic-credential";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[optIn] = true;
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", header)))
+            job.Run(Workflow(Work("Log", "Sent " + header), Recover(new Throw
+            {
+                DisplayName = "Fail",
+                Exception = new InArgument<Exception>(_ => new InvalidOperationException("Refused " + header))
+            })));
+
+        var spans = receiver.Spans;
+        AssertOneTrace(spans);
+        var log = spans.Single(span => span.Name == "Log");
+        var failed = spans.Single(span => span.Name == "Fail");
+        bool arguments = optIn == Keys.CaptureArguments;
+        Assert.Equal(arguments, log.Attributes.ContainsKey(Names.ArgumentPrefix + "Message"));
+        Assert.Equal(arguments, failed.StatusMessage == null);
+        // The exception is also an input here. Its text has a switch of its own.
+        Assert.DoesNotContain(Names.ArgumentPrefix + "Exception", failed.Attributes.Keys);
+        Assert.DoesNotContain("synthetic-credential", string.Join(' ', spans.SelectMany(span =>
+            span.Attributes.Values.Concat(span.Events.SelectMany(fault => fault.Attributes.Values)).Append(span.StatusMessage))));
+    }
+
     [Fact]
     public void VariablesOfTheProcessOverrideProjectSettings()
     {

@@ -204,7 +204,8 @@ name and the resource fields above. Activity names can contain business data. Th
 **Capture arguments** adds filtered argument values. It also makes them visible to other
 extensions of the job. Read the [capture rules](telemetry-capture.md) first. **Capture exception
 messages** adds the filtered message to failed spans. Both are off by default. Super never
-sends a stack trace.
+sends a stack trace. With either switch on, a text that repeats a credential from Super's own
+settings reads `Configuration details withheld.`, and an input that holds an exception is left out.
 
 ## Backends
 

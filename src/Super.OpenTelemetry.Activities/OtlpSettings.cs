@@ -95,7 +95,8 @@ internal sealed class OtlpSettings
             return null;
         }
         // The transport never sends a loopback request through a proxy, so it stays on this computer.
-        if (address is { Scheme: "http", IsLoopback: false } && !AllowsPlainHttp(run))
+        if (address is { Scheme: "http", IsLoopback: false } &&
+            !(bool.TryParse(run.ResolveOperator(PlainHttp), out bool allowed) && allowed))
         {
             warn("OpenTelemetry is dormant. The collector address sends traces and headers to another host " +
                 $"without encryption. Use https or set {RunConfiguration.Variable(PlainHttp)}=true on the Robot.");
@@ -106,10 +107,6 @@ internal sealed class OtlpSettings
         var path = address.AbsolutePath;
         return new UriBuilder(address) { Path = path + (path.EndsWith('/') ? "" : "/") + "v1/traces" }.Uri;
     }
-
-    private static bool AllowsPlainHttp(RunConfiguration run) =>
-        run.Resolve(PlainHttp) is { Source: ConfigurationSource.Environment or ConfigurationSource.Machine } choice &&
-        bool.TryParse(choice.GetValue(), out bool allowed) && allowed;
 
     private static bool Protocol(RunConfiguration run, Action<string> warn)
     {

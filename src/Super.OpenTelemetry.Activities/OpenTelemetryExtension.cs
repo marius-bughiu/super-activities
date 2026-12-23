@@ -14,7 +14,7 @@ namespace Super.OpenTelemetry.Activities;
 /// activity that the project's rules select is a span below it. Add <c>Hierarchy, Faults</c> under
 /// Additional events on Super Initialize for exact nesting and exception details.
 /// </summary>
-public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, ISinkExtension, IDisposable
+public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, ISinkExtension, IProtectedRecordConsumer, IDisposable
 {
     internal const string SinkName = "OpenTelemetry";
     private readonly OtlpSettings? _settings;
@@ -64,6 +64,9 @@ public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, I
 
     /// <summary>Requests capture only when a configured, enabled sink needs arguments.</summary>
     public bool CapturesArguments => _settings?.Arguments == true;
+
+    // Spans bypass the queue's own filter, and an exception's text needs its own switch.
+    bool IProtectedRecordConsumer.ProtectRecords => _settings is { Arguments: true } or { Messages: true };
 
     bool ISpanSink.AcceptsSpans => _pipeline != null;
 

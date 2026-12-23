@@ -14,10 +14,10 @@ public sealed class SettingsTests
 
     internal static OtlpSettings? Read((string Name, string Value)[] variables, List<string>? warnings = null,
         Dictionary<string, object>? project = null, Dictionary<string, string>? machine = null,
-        Dictionary<string, SecureString>? credentials = null)
+        Dictionary<string, SecureString>? credentials = null, Dictionary<string, string>? workflow = null)
     {
         var environment = variables.ToDictionary(static pair => pair.Name, static pair => pair.Value);
-        var run = new RunConfiguration(project == null ? null : new ProjectSettings(project), credentials: credentials,
+        var run = new RunConfiguration(project == null ? null : new ProjectSettings(project), inputs: workflow, credentials: credentials,
             environment: environment.GetValueOrDefault, machine: () => machine ?? []);
         return OtlpSettings.Read(run, message => (warnings ?? []).Add(message));
     }
@@ -161,6 +161,9 @@ public sealed class SettingsTests
             Assert.Contains("SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true", Assert.Single(warnings));
         }
         Assert.Null(Read([(Base, remote), ("SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP", "yes")]));
+        Assert.Null(Read([(Base, remote)], workflow: new() { [key] = "true" }));
+        // The workflow cannot take the permission away either.
+        Assert.NotNull(Read([(Base, remote)], machine: new() { [key] = "true" }, workflow: new() { [key] = "false" }));
     }
 
     [Theory]
