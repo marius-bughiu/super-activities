@@ -7,6 +7,10 @@ namespace Super.Calendar.Activities;
 /// The time zone, business hours and holidays that all calendar activities share.
 /// A calendar never changes. Keep it in one workflow variable.
 /// </summary>
+/// <remarks>
+/// A UTC value, such as <see cref="DateTimeOffset.UtcDateTime"/> of a result, is converted to the calendar's time
+/// zone. A value without a time zone is read in that zone. Methods for dates take <see cref="DateTime.Today"/> as written.
+/// </remarks>
 [DataContract]
 public sealed partial class BusinessCalendar
 {

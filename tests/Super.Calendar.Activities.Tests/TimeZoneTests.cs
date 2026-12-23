@@ -24,6 +24,11 @@ public sealed class TimeZoneTests
                 var next = calendar.GetNextOccurrence("30 2 * * *", match.UtcDateTime);
                 Assert.True(next > match && zone.GetUtcOffset(next) == next.Offset, $"{zone.Id} goes from {match:O} to {next:O}");
                 match = next;
+
+                // Midnight UTC is a moment as well. In zones west of Greenwich it belongs to the day before.
+                var midnight = DateTime.SpecifyKind(clock.Date, DateTimeKind.Utc);
+                Assert.True(calendar.AddBusinessDays(midnight, 0) == TimeZoneInfo.ConvertTimeFromUtc(midnight, zone).Date,
+                    $"{zone.Id} has another date at {midnight:O}");
             }
             // One match on each of the 365 days.
             Assert.InRange(match, new(2026, 12, 30, 0, 0, 0, TimeSpan.Zero), new(2027, 1, 2, 0, 0, 0, TimeSpan.Zero));

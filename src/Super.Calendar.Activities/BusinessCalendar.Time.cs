@@ -81,11 +81,12 @@ public sealed partial class BusinessCalendar
         ? TimeZones.At(_zone, value)
         : TimeZoneInfo.ConvertTime(new DateTimeOffset(value), _zone);
 
-    // A date without a time of day means the same day everywhere. A moment such as DateTime.Now is
-    // moved to the calendar's time zone first, because the robot's clock can already show another day.
+    // A value without a time zone keeps its date, and so does DateTime.Today, which is Local and at midnight.
+    // A moment such as DateTime.Now is moved to the calendar's time zone first, because the robot's clock can
+    // already show another day. A Utc value is always a moment. Midnight UTC is 17:00 in Los Angeles in summer.
     private DateTime ToDay(DateTime value)
     {
-        if (Assigned(value).Kind != DateTimeKind.Unspecified && value.TimeOfDay != TimeSpan.Zero)
+        if (Assigned(value).Kind == DateTimeKind.Utc || value.Kind == DateTimeKind.Local && value.TimeOfDay != TimeSpan.Zero)
             value = ToInstant(value).DateTime;
         return DateTime.SpecifyKind(value.Date, DateTimeKind.Unspecified);
     }

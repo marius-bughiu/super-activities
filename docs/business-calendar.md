@@ -57,13 +57,19 @@ so use the current name, `Asia/Kolkata`.
 | Value | Meaning |
 | --- | --- |
 | `DateTime.Now`, `DateTime.UtcNow` | This moment, converted to the calendar's time zone |
-| `New DateTime(2026, 12, 24, 15, 0, 0)`, an Excel cell or a parsed text | 15:00 on a clock in the calendar's time zone |
-| `DateTime.Today` or any other date at midnight | For the date activities, that date as written |
+| `New DateTime(2026, 12, 24, 15, 0, 0)`, an Excel cell or a text without a time zone | 15:00 on a clock in the calendar's time zone |
+| `DateTime.Today` | For the date activities, the date on the Robot's clock |
+| A UTC value at midnight, such as `DateTime.UtcNow.Date` | 00:00 UTC, which is still the day before in New York |
 | A `DateTimeOffset` | Pass its `UtcDateTime`. |
 
 Results of **Calculate SLA Deadline** and **Get Next Cron Occurrence** are `DateTimeOffset`
-values. Use `LocalDateTime` for the clock of the Robot, `DateTime` for the clock of the
-business and `UtcDateTime` for UTC.
+values. Use `LocalDateTime` for the clock of the Robot and `DateTime` for the clock of the
+business. To pass a result to another calendar activity, use `UtcDateTime`. A `LocalDateTime`
+at midnight would count as a date, like `DateTime.Today`.
+
+Some services write a plain date as midnight UTC, such as `2026-12-25T00:00:00Z` in JSON. If a
+UTC value means a date, pass `DateTime.SpecifyKind(value, DateTimeKind.Unspecified)`. Holidays
+need no such step, because a holiday is always a date.
 
 The operating system supplies the rules of each time zone. Keep it up to date. If a country
 changes its rules, two Robots with different updates calculate different times. CI expects

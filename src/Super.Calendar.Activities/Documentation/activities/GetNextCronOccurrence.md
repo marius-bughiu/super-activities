@@ -19,8 +19,8 @@ activity therefore accepts only day names in a six-field expression.
 
 ## Result
 
-**Result** is always later than **After**. To list several times, use the previous result as
-the next **After**, with `Result.UtcDateTime`.
+**Result** is always later than **After**. Pass `Result.UtcDateTime` to other calendar
+activities. To list several times, use it as the next **After**.
 
 **Business days only** skips matches on holidays and days off. It does not move them to
 another day. The business hours do not matter.

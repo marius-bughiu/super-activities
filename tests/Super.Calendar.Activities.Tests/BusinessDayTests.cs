@@ -61,9 +61,33 @@ public sealed class BusinessDayTests
         Assert.Equal(new(2026, 12, 28), calendar.GetNextBusinessDay(utc));
     }
 
+    // Many offices in America close at midnight UTC. The guide says to pass a result on with UtcDateTime.
+    [Theory]
+    [InlineData("America/Los_Angeles", 17, "2026-07-06")]
+    [InlineData("America/Los_Angeles", 16, "2026-12-14")]
+    [InlineData("America/Denver", 17, "2026-12-14")]
+    [InlineData("America/New_York", 20, "2026-07-06")]
+    [InlineData("America/New_York", 19, "2026-12-14")]
+    public void AResultAtMidnightUtcKeepsItsDateInTheNextStep(string zone, int closing, string monday)
+    {
+        var calendar = new BusinessCalendar(zone, $"Mon-Fri 09:00-{closing}:00");
+        foreach (var day in Enumerable.Range(0, 5).Select(number => Day(monday).AddDays(number)))
+        {
+            var deadline = calendar.CalculateDeadline(day, TimeSpan.FromHours(closing - 9));
+            Assert.Equal(deadline, calendar.GetNextOccurrence($"0 {closing} * * MON-FRI", day));
+            Assert.Equal((day.AddDays(1), day.AddHours(closing)), (deadline.UtcDateTime, deadline.DateTime));
+            foreach (var value in new[] { deadline.UtcDateTime, deadline.DateTime })
+            {
+                Assert.True(calendar.IsBusinessDay(value));
+                Assert.Equal(day, calendar.GetNextBusinessDay(value, includeDate: true));
+                Assert.Equal(calendar.AddBusinessDays(day, 1), calendar.AddBusinessDays(value, 1));
+                Assert.Equal(0, calendar.CountBusinessDays(day, value));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(DateTimeKind.Unspecified)]
-    [InlineData(DateTimeKind.Utc)]
     [InlineData(DateTimeKind.Local)]
     public void ADateWithoutATimeOfDayStaysTheSameDay(DateTimeKind kind)
     {

@@ -16,8 +16,9 @@ clocks go forward and nine when they go back.
 Set **Start** to `DateTime.Now` on a Robot in any time zone. A value without a time zone is
 read as the time in the calendar's time zone.
 
-**Result** is a `DateTimeOffset`. Use `Result.LocalDateTime` for the clock of the Robot,
-`Result.DateTime` for the clock of the business and `Result.UtcDateTime` for UTC.
+**Result** is a `DateTimeOffset`. Use `Result.LocalDateTime` for the clock of the Robot and
+`Result.DateTime` for the clock of the business. Pass `Result.UtcDateTime` to other calendar
+activities, such as [Add Business Days](AddBusinessDays.md).
 
 The search ends with an error after 100 years, for example if holidays cover every working
 day.
