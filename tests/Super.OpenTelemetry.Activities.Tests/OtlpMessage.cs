@@ -123,6 +123,10 @@ internal sealed class ReceivedSpan(OtlpMessage group, OtlpMessage scope, OtlpMes
     internal int Status => span.Get<OtlpMessage>("status")?.Get<int>("code") ?? 0;
     internal string? StatusMessage => span.Get<OtlpMessage>("status")?.Get<string>("message");
     internal Dictionary<string, object> Attributes => span.Attributes;
+    internal string? TraceState => span.Get<string>("trace_state");
+    internal SpanReference[] Links => span.All("links").Select(static link => new SpanReference(
+        Hex(link.Get<byte[]>("trace_id"))!, Hex(link.Get<byte[]>("span_id"))!, link.Get<string>("trace_state"),
+        link.Get<uint>("flags"), link.Attributes)).ToArray();
     internal OtlpMessage[] Events => span.All("events").ToArray();
     internal Dictionary<string, object> Resource => group.Get<OtlpMessage>("resource")!.Attributes;
     internal OtlpMessage Scope => scope.Get<OtlpMessage>("scope")!;
@@ -139,3 +143,6 @@ internal sealed class ReceivedSpan(OtlpMessage group, OtlpMessage scope, OtlpMes
 
     private static string? Hex(byte[]? value) => value == null ? null : Convert.ToHexString(value).ToLowerInvariant();
 }
+
+internal sealed record SpanReference(string TraceId, string SpanId, string? TraceState, uint Flags,
+    Dictionary<string, object> Attributes);

@@ -161,6 +161,74 @@ public sealed class AnalyzerHandoffsTests
         Assert.False(AnalyzerHandoffs.MissingTrace(Activity(Job, arguments: [unrelated, both])));
     }
 
+    [Theory]
+    [InlineData("itemInformation", "itemInformation", false)]
+    [InlineData(" itemInformation ", "itemInformation", false)]
+    [InlineData("headers", "itemInformation", true)]
+    [InlineData("Nothing", "Nothing", true)]
+    [InlineData(null, null, true)]
+    public void InjectTraceContextOnTheSameDictionaryIsEvidence(string? target, string? dictionary, bool missing)
+    {
+        var inject = Activity(typeof(InjectTraceContext).FullName!, arguments: [Member<IArgumentModel>("Target", target)]);
+        var add = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", dictionary)]);
+        Assert.Equal(missing, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, add))));
+        // One covered handoff says nothing about another, and a disabled step adds nothing.
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, add, Activity(Job)))));
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml",
+            Sequence(Activity("UiPath.Core.Activities.CommentOut", [inject]), add))));
+    }
+
+    [Theory]
+    [InlineData(Queue, "Item Collection", false)]
+    [InlineData(Queue, "ItemInformationCollection", false)]
+    [InlineData("UiPath.Persistence.Activities.Queue.AddQueueItemAndGetReference", "Item information collection", false)]
+    [InlineData("UiPath.Core.Activities.InvokeProcess", "Arguments variable", false)]
+    [InlineData("UiPath.Core.Activities.StartJob", "Arguments Variable", false)]
+    [InlineData("UiPath.Activities.System.Jobs.RunJob", "Input", false)]
+    // The started process gets the context inside its business data, where nothing looks for it.
+    [InlineData("UiPath.Core.Activities.StartJob", "in_Payload", true)]
+    [InlineData("UiPath.Core.Activities.StartJob", "Input", true)]
+    [InlineData(Queue, "Customer", true)]
+    public void OnlyTheInputForTheWholeDictionaryPassesTheContextOn(string type, string name, bool missing)
+    {
+        var inject = Inject("data", type.Contains(".Queue") || type == Queue ? "Message" : "JobArguments");
+        var handoff = Activity(type, arguments: [Member<IArgumentModel>(name, "data")]);
+        Assert.Equal(missing, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, handoff))));
+    }
+
+    [Theory]
+    [InlineData(null, true, false)]
+    [InlineData("", true, false)]
+    [InlineData("Message", true, false)]
+    [InlineData("JobArguments", false, true)]
+    [InlineData("\"Job arguments\"", false, true)]
+    [InlineData("TraceContextKeys.JobArguments", false, true)]
+    // A later value or a binding that nobody can read here proves nothing against the step.
+    [InlineData("7", true, true)]
+    [InlineData("[keys]", true, true)]
+    public void TheNamesMustFitTheReceiver(string? keys, bool fitsQueue, bool fitsJob)
+    {
+        var queue = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", "data")]);
+        var job = Activity("UiPath.Activities.System.Jobs.RunJob", arguments: [Member<IArgumentModel>("Input", "data")]);
+        Assert.Equal(!fitsQueue, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(Inject("data", keys), queue))));
+        Assert.Equal(!fitsJob, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(Inject("data", keys), job))));
+        // Each receiver can have its own step.
+        Assert.False(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml",
+            Sequence(Inject("data", "Message"), Inject("data", "JobArguments"), queue, job))));
+    }
+
+    [Fact]
+    public void AnOutputOrAnotherPropertyWithTheSameVariableIsNoEvidence()
+    {
+        var type = typeof(InjectTraceContext).FullName!;
+        var add = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", "item")]);
+        var result = Activity(type, arguments: [Member<IArgumentModel>("Injected", "item", direction: ArgumentDirection.Out)]);
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(result, add))));
+        var inject = Activity(type, arguments: [Member<IArgumentModel>("Target", "item")]);
+        var output = Activity(Queue, arguments: [Member<IArgumentModel>("Result", "item", direction: ArgumentDirection.Out)]);
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, output))));
+    }
+
     private static IProjectModel Project(params IWorkflowModel[] workflows) => For<IProjectModel>((name, _) => name switch
     {
         "get_Workflows" => workflows,
@@ -177,6 +245,10 @@ public sealed class AnalyzerHandoffsTests
 
     private static IActivityModel Sequence(params IActivityModel[] steps) =>
         Activity("System.Activities.Statements.Sequence", steps);
+
+    private static IActivityModel Inject(string target, string? keys) => Activity(typeof(InjectTraceContext).FullName!,
+        arguments: [Member<IArgumentModel>("Target", target)],
+        properties: keys == null ? [] : [Member<IPropertyModel>("Keys", keys)]);
 
     private static IActivityModel Isolated(string? path, bool? literal = true, string member = "Workflow file name") =>
         Activity(Invoke, arguments: [Member<IArgumentModel>(member, path, literal)],

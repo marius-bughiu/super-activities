@@ -15,6 +15,9 @@ internal static class TestEnvironment
         Environment.SetEnvironmentVariable("SUPER_DISABLED", null);
         Environment.SetEnvironmentVariable("SUPER_DIAGNOSTICS", null);
         Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", null);
+        // A build tool can trace its own steps this way.
+        Environment.SetEnvironmentVariable("TRACEPARENT", null);
+        Environment.SetEnvironmentVariable("TRACESTATE", null);
         foreach (var field in typeof(SuperExtensionsSettingKeys).GetFields())
             if (field.IsLiteral && field.GetRawConstantValue() is string key)
                 Environment.SetEnvironmentVariable(RunConfiguration.Variable(key), null);

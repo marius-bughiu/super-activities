@@ -111,11 +111,15 @@ case-insensitive hosts.
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
 | [`Super.Extensions.VolumePolicy`](volume-control.md) | `SUPER_EXTENSIONS_VOLUME_POLICY` |
+| [`Super.Extensions.TraceIdFromJobKey`](trace-context.md#use-the-job-key) | `SUPER_EXTENSIONS_TRACE_ID_FROM_JOB_KEY` |
 | [`Super.Extensions.OutboundHttp`](outbound-http.md) | `SUPER_EXTENSIONS_OUTBOUND_HTTP` |
 | `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
+
+`TRACEPARENT` and `TRACESTATE` are not settings. They hold the
+[trace context of the job's caller](trace-context.md#continue-the-callers-trace).
 
 The settings that turn on [security events](security-events.md#settings) and choose their
 destinations accept only the environment and the machine file. Values from a workflow, an

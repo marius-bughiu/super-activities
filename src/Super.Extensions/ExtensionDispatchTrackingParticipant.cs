@@ -50,7 +50,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunContext ContextFor(Guid instanceId)
     {
         if (Volatile.Read(ref _run) is { } current) return current;
-        lock (_gate) return _run ??= new RunContext(instanceId, _metadata ??= new(), null, Policy.Redaction);
+        lock (_gate) return _run ??= new RunContext(instanceId, _metadata ??= new(), Policy.Redaction);
     }
 
     internal static ExtensionDispatchTrackingParticipant ForHost(Activity root, bool captureArguments,
@@ -116,7 +116,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 EndProvenance();
                 if (_run is { } current && _metadata is { } source)
                     ReplaceContext(new RunContext(current.WorkflowInstanceId, source,
-                        current.TraceId, policy.Redaction));
+                        policy.Redaction));
                 ForgetPendingMessages();
                 DiscardVolume();
             }
@@ -158,7 +158,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     }
 
     internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
-        IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default)
+        IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default,
+        TraceContext? caller = null, bool useJobKey = true)
     {
         if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
         lock (_gate)
@@ -166,12 +167,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             _metadata ??= new();
             _metadata.Job = job;
             _metadata.Labels = labels;
+            _metadata.Trace.Bind(caller, useJobKey ? job.JobId : null);
             if (!ReferenceEquals(_settings, settings))
             {
                 ForgetPendingMessages();
                 DiscardVolume();
             }
-            ReplaceContext(new RunContext(instanceId, _metadata, _run?.TraceId,
+            ReplaceContext(new RunContext(instanceId, _metadata,
                 ValueRedaction.FromSettings(settings)));
         }
         _runtime = runtime;
@@ -312,7 +314,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         bool started = asr.State == ActivityStates.Executing;
         if (!map.TryGetValue(asr.Activity.Id, out var definition))
         {
-            if (!started) _spans?.Forget(key);
+            if (!started)
+            {
+                _spans?.Forget(key);
+                ApplyLink(key, null);
+            }
             Configuration?.Health.Unmapped();
             return;
         }
@@ -525,6 +531,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = new(activity, depth, parentId);
+            if (activity is LinkTraceFromItem) _forSpans = WorkflowEvents.Hierarchy | WorkflowEvents.Faults;
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
             if (activity is SuperScope scope)

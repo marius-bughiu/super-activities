@@ -8,7 +8,7 @@ namespace Super.OpenTelemetry.Activities.Tests;
 public sealed class EncoderTests
 {
     private static readonly DateTime Start = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567);
-    private static readonly RunContext Run = new(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+    private static readonly RunContext Run = new(Guid.NewGuid(), new(), ValueRedaction.Default);
     private static readonly KeyValuePair<string, string>[] Resource = [new("service.name", "orders"), new("empty", "")];
 
     private static SpanRecord Span(string name = "Step", string? parent = "00f067aa0ba902b7") =>
@@ -58,7 +58,8 @@ public sealed class EncoderTests
         // Workflow records use ticks of 100 nanoseconds. 1767323045 is the start in Unix seconds.
         Assert.Equal(1767323045_123456700ul, span.Start);
         Assert.Equal(1767323045_123456800ul, span.End);
-        Assert.Equal(0x101u, span.Flags);
+        // Sampled with a random trace ID, and a parent in the same process.
+        Assert.Equal(0x103u, span.Flags);
         Assert.Equal(new() { ["text"] = "value", ["blank"] = "", ["yes"] = true, ["no"] = false, [Names.ArgumentPrefix + "Path"] = "C:\\in" },
             span.Attributes);
         Assert.Equal((2, "Disk full"), (span.Status, span.StatusMessage));

@@ -147,9 +147,11 @@ public sealed class WorkflowProfileTests
     }
 
     [Theory]
-    [InlineData(WorkflowEvents.All)]
-    [InlineData(WorkflowEvents.None)]
-    public void DiscoveryReplaysOnlyDeclaredRecordsWithBoundIdentity(WorkflowEvents events)
+    [InlineData(WorkflowEvents.All, false)]
+    [InlineData(WorkflowEvents.None, false)]
+    // Link Trace From Item collects two of these events for the trace. No other listener gets them.
+    [InlineData(WorkflowEvents.None, true)]
+    public void DiscoveryReplaysOnlyDeclaredRecordsWithBoundIdentity(WorkflowEvents events, bool link)
     {
         var project = Directory.CreateTempSubdirectory();
         try
@@ -182,6 +184,7 @@ public sealed class WorkflowProfileTests
                     probe
                 }
             };
+            if (link) root.Activities.Add(new LinkTraceFromItem { SpecificContent = new(_ => new Dictionary<string, object>()) });
             var invoker = new WorkflowInvoker(root);
             var raw = new FaultRecords();
             invoker.Extensions.Add(raw);

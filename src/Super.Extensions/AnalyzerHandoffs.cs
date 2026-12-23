@@ -61,6 +61,49 @@ internal static class AnalyzerHandoffs
         return path;
     }
 
+    internal static bool MissingTrace(IWorkflowModel workflow)
+    {
+        var activities = AnalyzerModels.Active(workflow).ToArray();
+        var injected = activities.Where(static item => AnalyzerModels.TypeName(item) == "Super.Extensions.InjectTraceContext")
+            .SelectMany(static item => AnalyzerModels.Members(item).OfType<IArgumentModel>()
+                .Where(static member => string.Equals(member.DisplayName, "Target", StringComparison.OrdinalIgnoreCase))
+                .Select(Expression).OfType<string>().SelectMany(text => Receivers(item).Select(isProcess => (text, isProcess))))
+            .ToHashSet();
+        // The same variable on both activities is evidence, with the names that the receiver looks for.
+        // The order of the steps stays with the reviewer.
+        return activities.Any(item => MissingTrace(item) &&
+            !AnalyzerModels.Members(item).OfType<IArgumentModel>().Any(member => TakesDictionary(item, member) &&
+                member.Direction != ArgumentDirection.Out && Expression(member) is { } text &&
+                injected.Contains((text, LaunchesProcess(AnalyzerModels.TypeName(item))))));
+    }
+
+    // Who finds the names that this step adds: a started process, a reader of queue items or, if the model
+    // shows an unknown value, perhaps both.
+    private static bool[] Receivers(IActivityModel inject)
+    {
+        var keys = AnalyzerModels.Members(inject).FirstOrDefault(static member =>
+            string.Equals(member.DisplayName, nameof(InjectTraceContext.Keys), StringComparison.OrdinalIgnoreCase));
+        string value = keys?.DefinedExpression?.Trim().Trim('"') ?? "";
+        if (value.Length == 0) return [false];
+        return Enum.TryParse<TraceContextKeys>(value[(value.LastIndexOf('.') + 1)..].Replace(" ", ""), true, out var names) &&
+            Enum.IsDefined(names) ? [names == TraceContextKeys.JobArguments] : [false, true];
+    }
+
+    // The input for a whole dictionary, by its property name or its English label. One entry of a static
+    // dictionary has the name of a process argument or queue item value. The receiver does not look inside that.
+    private static bool TakesDictionary(IActivityModel activity, IArgumentModel member) =>
+        member.DisplayName?.Replace(" ", "").ToUpperInvariant() switch
+        {
+            "ARGUMENTSVARIABLE" or "ITEMCOLLECTION" or "ITEMINFORMATIONCOLLECTION" => true,
+            "INPUT" => AnalyzerModels.TypeName(activity) == "UiPath.Activities.System.Jobs.RunJob",
+            _ => false
+        };
+
+    // The expression text without a value that means nothing was supplied.
+    private static string? Expression(IArgumentModel member) => member.DefinedExpression?.Trim() is { } text &&
+        !string.IsNullOrWhiteSpace(text.Trim('"')) && !text.Equals("Nothing", StringComparison.OrdinalIgnoreCase) &&
+        !text.Equals("null", StringComparison.OrdinalIgnoreCase) ? text : null;
+
     internal static bool MissingTrace(IActivityModel activity)
     {
         string type = AnalyzerModels.TypeName(activity);
@@ -77,10 +120,6 @@ internal static class AnalyzerHandoffs
     {
         if (!string.Equals(member.DisplayName, "traceparent", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(member.DisplayName, "in_TraceParent", StringComparison.OrdinalIgnoreCase)) return false;
-        if (member.Direction == ArgumentDirection.Out) return false;
-        var expression = member.DefinedExpression?.Trim();
-        return expression != null && !string.IsNullOrWhiteSpace(expression.Trim('"')) &&
-            !expression.Equals("Nothing", StringComparison.OrdinalIgnoreCase) &&
-            !expression.Equals("null", StringComparison.OrdinalIgnoreCase);
+        return member.Direction != ArgumentDirection.Out && Expression(member) != null;
     }
 }

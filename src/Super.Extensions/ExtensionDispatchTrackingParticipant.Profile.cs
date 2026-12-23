@@ -15,6 +15,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private readonly List<(IWorkflowEventExtension Listener, WorkflowEvents Kinds)> _listeners = new();
     private WorkflowEvents _subscribed;
     private WorkflowEvents _requested;
+    // Link Trace From Item needs the exact container and the faults that leave it, whatever the workflow selects.
+    private WorkflowEvents _forSpans;
     internal bool CapturingFailures { get; private set; }
     internal bool ProtectingRecords { get; private set; }
 
@@ -38,8 +40,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 // A late attachment has no WorkflowInstanceProxy. Its root is already validated.
                 else if (_root?.Id is { Length: > 0 }) _ = EnsureMap();
 
-                // Internal scope tracking does not opt listeners into hierarchy events.
-                base.TrackingProfile = BuildProfile(_scopeChildren == null ? _requested : _requested | WorkflowEvents.Hierarchy);
+                // Internal scope and queue item tracking does not opt other listeners into these events.
+                base.TrackingProfile = BuildProfile(_requested | _forSpans |
+                    (_scopeChildren == null ? WorkflowEvents.None : WorkflowEvents.Hierarchy));
             }
             return base.TrackingProfile;
         }
@@ -80,13 +83,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 RunHealth.Warn("SUPER-D010", $"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
                     "Optional events are disabled for this extension.", TraceEventType.Warning);
             }
-            var missing = kinds & ~_requested;
+            var collected = listener is ISpanSink ? _requested | _forSpans : _requested;
+            var missing = kinds & ~collected;
             if (base.TrackingProfile != null && missing != WorkflowEvents.None)
             {
                 RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
                     (IsProvider ? "Select these additional events on Super Initialize." :
                         "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
-                kinds &= _requested;
+                kinds &= collected;
             }
             _listeners.Add((listener, kinds));
             _subscribed |= kinds;

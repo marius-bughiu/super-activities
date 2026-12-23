@@ -34,6 +34,18 @@ Super Extensions**. The default uses system proxy and trust settings. To connect
 directly, enter `{"proxyMode":"none"}`. Keep passwords out of this JSON. For
 proxy credentials use a named asset or the Credentials input.
 
+## Connect the traces of several jobs
+
+A job continues the trace in its `TRACEPARENT` variable or in its `in_TraceParent` argument.
+Use [Inject Trace Context](activities/InjectTraceContext.md) on HTTP headers, job arguments or
+the content of a queue item, and [Get Trace Context](activities/GetTraceContext.md) for single
+values. In the job that processes a queue item, use
+[Link Trace From Item](activities/LinkTraceFromItem.md). An exporter such as
+M.Super.OpenTelemetry.Activities sends the spans.
+
+A job without a caller uses its job key without hyphens as the trace ID. Turn off **Project
+Settings → Super Extensions → Trace ID from job key** for a random ID.
+
 ## Control automatic events
 
 Only trusted packages should run in the Robot process. **Project Settings → Super

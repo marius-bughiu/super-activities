@@ -78,6 +78,14 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
             Validate = VolumePolicy.Validate,
         });
 
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = SuperExtensionsSettingKeys.TraceIdFromJobKey,
+            Label = "Trace ID from job key",
+            Description = "By default a job that does not continue a caller's trace uses its job key without hyphens as the trace ID. Turn this off for a random ID. Then the workflow instances and the resumed runs of one job have separate traces unless a caller supplies one.",
+            DefaultValue = true,
+        });
+
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
             Key = SuperExtensionsSettingKeys.OutboundHttp,

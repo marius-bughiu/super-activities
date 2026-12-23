@@ -43,7 +43,7 @@ public sealed class SampleTests
         workflow.DisplayName = "Main";
         var error = Record.Exception(() => job.Run(workflow));
 
-        var expected = Tree(tree).ToArray();
+        var expected = Tree(Sample("README.md"), tree).ToArray();
         Assert.Equal(expected[0].Failed ? exception : null, error?.GetType().FullName);
         var spans = receiver.Spans;
         var names = spans.ToDictionary(span => span.Id, span => span.ParentId == null ? "Process name" : span.Name);
@@ -55,11 +55,11 @@ public sealed class SampleTests
     }
 
     /// <summary>The parent, name and failure of each line in one of the README's trees.</summary>
-    private static IEnumerable<(string Parent, string Name, bool Failed)> Tree(int index)
+    internal static IEnumerable<(string Parent, string Name, bool Failed)> Tree(string readme, int index)
     {
         const string error = " (Error)";
         var path = new List<string>();
-        foreach (var line in File.ReadAllText(Sample("README.md")).ReplaceLineEndings("\n")
+        foreach (var line in File.ReadAllText(readme).ReplaceLineEndings("\n")
             .Split("```text\n")[index].Split("\n```")[0].Split('\n'))
         {
             var name = line.TrimStart();

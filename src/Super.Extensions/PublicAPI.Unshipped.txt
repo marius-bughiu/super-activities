@@ -306,8 +306,8 @@ const Super.Extensions.TelemetryConventions.TransactionStatus = "io.github.mariu
 const Super.Extensions.TelemetryConventions.WorkflowFile = "io.github.marius_bughiu.super.workflow.file" -> string!
 const Super.Extensions.TelemetryConventions.WorkflowInstanceId = "io.github.marius_bughiu.super.workflow.instance.id" -> string!
 const Super.Extensions.TelemetrySchema.Prefix = "io.github.marius_bughiu.super." -> string!
-const Super.Extensions.TelemetrySchema.Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/schemas/1.1.0" -> string!
-const Super.Extensions.TelemetrySchema.Version = "1.1.0" -> string!
+const Super.Extensions.TelemetrySchema.Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/schemas/1.2.0" -> string!
+const Super.Extensions.TelemetrySchema.Version = "1.2.0" -> string!
 const Super.Extensions.ValueRedaction.DefaultMaxLength = 1024 -> int
 const Super.Extensions.ValueRedaction.RedactedValue = "[redacted]" -> string!
 override Super.Extensions.ActivityFaultEvent.<Clone>$() -> Super.Extensions.ActivityFaultEvent!
@@ -590,3 +590,72 @@ Super.Extensions.IRunRecordSink
 Super.Extensions.IRunRecordSink.EnqueueRecord(Super.Extensions.SinkEvent! record) -> void
 Super.Extensions.IRunRecordSink.TryEnqueueRecord(Super.Extensions.SinkEvent! record) -> bool
 Super.Extensions.RunContext.ProvenanceId.get -> System.Guid
+Super.Extensions.GetTraceContext
+Super.Extensions.GetTraceContext.GetTraceContext() -> void
+Super.Extensions.GetTraceContext.TraceParent.get -> System.Activities.OutArgument<string!>?
+Super.Extensions.GetTraceContext.TraceParent.set -> void
+Super.Extensions.GetTraceContext.TraceState.get -> System.Activities.OutArgument<string!>?
+Super.Extensions.GetTraceContext.TraceState.set -> void
+Super.Extensions.InjectTraceContext
+Super.Extensions.InjectTraceContext.InjectTraceContext() -> void
+Super.Extensions.InjectTraceContext.Injected.get -> System.Activities.OutArgument<bool>?
+Super.Extensions.InjectTraceContext.Injected.set -> void
+Super.Extensions.InjectTraceContext.Keys.get -> Super.Extensions.TraceContextKeys
+Super.Extensions.InjectTraceContext.Keys.set -> void
+Super.Extensions.InjectTraceContext.Overwrite.get -> bool
+Super.Extensions.InjectTraceContext.Overwrite.set -> void
+Super.Extensions.InjectTraceContext.Target.get -> System.Activities.InArgument<System.Collections.IDictionary!>?
+Super.Extensions.InjectTraceContext.Target.set -> void
+Super.Extensions.LinkTraceFromItem
+Super.Extensions.LinkTraceFromItem.ItemId.get -> System.Activities.InArgument<string!>?
+Super.Extensions.LinkTraceFromItem.ItemId.set -> void
+Super.Extensions.LinkTraceFromItem.LinkTraceFromItem() -> void
+Super.Extensions.LinkTraceFromItem.Linked.get -> System.Activities.OutArgument<bool>?
+Super.Extensions.LinkTraceFromItem.Linked.set -> void
+Super.Extensions.LinkTraceFromItem.QueueName.get -> System.Activities.InArgument<string!>?
+Super.Extensions.LinkTraceFromItem.QueueName.set -> void
+Super.Extensions.LinkTraceFromItem.SpecificContent.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Extensions.LinkTraceFromItem.SpecificContent.set -> void
+Super.Extensions.SuperInitialize.TraceParent.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.TraceParent.set -> void
+Super.Extensions.SuperInitialize.TraceState.get -> System.Activities.InArgument<string!>?
+Super.Extensions.SuperInitialize.TraceState.set -> void
+Super.Extensions.TraceContextKeys
+Super.Extensions.TraceContextKeys.JobArguments = 1 -> Super.Extensions.TraceContextKeys
+Super.Extensions.TraceContextKeys.Message = 0 -> Super.Extensions.TraceContextKeys
+Super.Extensions.ViewModels.GetTraceContextViewModel
+Super.Extensions.ViewModels.GetTraceContextViewModel.GetTraceContextViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Extensions.ViewModels.GetTraceContextViewModel.TraceParent.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Extensions.ViewModels.GetTraceContextViewModel.TraceParent.set -> void
+Super.Extensions.ViewModels.GetTraceContextViewModel.TraceState.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Extensions.ViewModels.GetTraceContextViewModel.TraceState.set -> void
+Super.Extensions.ViewModels.InjectTraceContextViewModel
+Super.Extensions.ViewModels.InjectTraceContextViewModel.InjectTraceContextViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Injected.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Injected.set -> void
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Keys.get -> System.Activities.DesignViewModels.DesignProperty<Super.Extensions.TraceContextKeys>!
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Keys.set -> void
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Overwrite.get -> System.Activities.DesignViewModels.DesignProperty<bool>!
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Overwrite.set -> void
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Target.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.IDictionary!>!
+Super.Extensions.ViewModels.InjectTraceContextViewModel.Target.set -> void
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.ItemId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.ItemId.set -> void
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.LinkTraceFromItemViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.Linked.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.Linked.set -> void
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.QueueName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.QueueName.set -> void
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.SpecificContent.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Extensions.ViewModels.LinkTraceFromItemViewModel.SpecificContent.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.TraceParent.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.TraceParent.set -> void
+Super.Extensions.ViewModels.SuperInitializeViewModel.TraceState.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Extensions.ViewModels.SuperInitializeViewModel.TraceState.set -> void
+const Super.Extensions.SuperExtensionsSettingKeys.TraceIdFromJobKey = "Super.Extensions.TraceIdFromJobKey" -> string!
+const Super.Extensions.TelemetryConventions.MessagingDestinationName = "messaging.destination.name" -> string!
+const Super.Extensions.TelemetryConventions.MessagingMessageId = "messaging.message.id" -> string!
+const Super.Extensions.TelemetryConventions.MessagingOperationName = "messaging.operation.name" -> string!
+const Super.Extensions.TelemetryConventions.MessagingOperationType = "messaging.operation.type" -> string!
+const Super.Extensions.TelemetryConventions.MessagingSystemName = "messaging.system.name" -> string!

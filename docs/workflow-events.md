@@ -61,6 +61,8 @@ even when the host tracks only a subtree. Public lifecycle callbacks still requi
 When a workflow includes [Super Scope](super-scope.md) children, the dispatcher also collects
 schedule records internally to populate `ExtensionExecutionContext.Scope`. Public scheduling
 callbacks and parent and depth fields still require a hierarchy subscription.
+In a workflow with [Link Trace From Item](trace-context.md#connect-queue-items) it also collects schedule and
+fault records. Only trace exporters receive them without a selection.
 Other queries depend on the requested categories. For example, the unhandled-exception state
 classifies the outcome of every run, but propagation details need a request for faults.
 [Implementation visibility](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/tracking-profiles)

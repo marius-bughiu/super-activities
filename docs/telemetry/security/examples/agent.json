@@ -5,7 +5,7 @@
   "io.github.marius_bughiu.super.security.category_uid": 1,
   "io.github.marius_bughiu.super.security.outcome": "Reported",
   "io.github.marius_bughiu.super.security.version": "1.1.0",
-  "io.github.marius_bughiu.super.schema.version": "1.1.0",
+  "io.github.marius_bughiu.super.schema.version": "1.2.0",
   "host.name": "DEV-07",
   "user.name": "developer",
   "io.github.marius_bughiu.super.agent.name": "example-agent",

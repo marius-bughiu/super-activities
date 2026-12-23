@@ -36,6 +36,33 @@
       "CategoryKey": "Super",
       "IconKey": "CheckSuperConnections.svg",
       "ViewModelType": "Super.Extensions.ViewModels.CheckSuperConnectionsViewModel"
+    },
+    {
+      "FullName": "Super.Extensions.GetTraceContext",
+      "ShortName": "GetTraceContext",
+      "DisplayNameKey": "Get Trace Context",
+      "DescriptionKey": "Gets the W3C trace context of this job, to continue its trace in another job, process or service.",
+      "CategoryKey": "Super",
+      "IconKey": "GetTraceContext.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.GetTraceContextViewModel"
+    },
+    {
+      "FullName": "Super.Extensions.InjectTraceContext",
+      "ShortName": "InjectTraceContext",
+      "DisplayNameKey": "Inject Trace Context",
+      "DescriptionKey": "Adds the W3C trace context of this job to a dictionary of HTTP headers, queue item values or job arguments.",
+      "CategoryKey": "Super",
+      "IconKey": "InjectTraceContext.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.InjectTraceContextViewModel"
+    },
+    {
+      "FullName": "Super.Extensions.LinkTraceFromItem",
+      "ShortName": "LinkTraceFromItem",
+      "DisplayNameKey": "Link Trace From Item",
+      "DescriptionKey": "Links the container of this step to the trace that added a queue item. Place it first in the Sequence that processes the item.",
+      "CategoryKey": "Super",
+      "IconKey": "LinkTraceFromItem.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.LinkTraceFromItemViewModel"
     }
   ]
 }

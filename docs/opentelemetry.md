@@ -120,7 +120,7 @@ Use the [volume policy](#choose-activities) instead.
 Backends group traces by `service.name`. It is the process name unless you set **Service name** or
 `OTEL_SERVICE_NAME`. Each request also carries the process version, the job key and the host name,
 plus the folder, Robot, tenant and organization that you enter on Super Initialize. See the
-[list of resource fields](telemetry/1.1.0.md#resource-and-correlation-fields).
+[list of resource fields](telemetry/1.2.0.md#resource-and-correlation-fields).
 
 Set a service name in an application that passes its own exporter to `UseSuperExtensions`. If a span
 leaves before Super Initialize has read the job, the whole trace belongs to `unknown_service:` and the
@@ -138,7 +138,9 @@ Values leave exactly as you enter them, so keep secrets out.
 
 ## Read a trace
 
-The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes of each span.
+The [conventions](telemetry/1.2.0.md#spans) list the name, kind and attributes of each span.
+A workflow with [Link Trace From Item](trace-context.md#connect-queue-items) always records both event
+categories below for the trace.
 
 - **Nesting.** The parent of a span is the nearest activity around it that is also in the trace,
   otherwise the job. Without **Activity hierarchy** the parent comes from the workflow definition.
@@ -163,8 +165,13 @@ The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes o
   workflow that runs in its own instance needs its own Super Initialize. In the same job it then
   adds a second job span to the same trace. A resumed job does so too.
   [Linking them](https://github.com/marius-bughiu/super-activities/issues/94) is planned.
+- **Queue items.** A container with [Link Trace From Item](trace-context.md#connect-queue-items) has a
+  consumer span named after the queue. It is sent outside the limits of the volume policy.
 
-The trace ID is the [job key without hyphens](run-context.md#trace-identity-and-lifetime).
+The trace ID is the job key without hyphens, unless the job
+[continues the trace of its caller](trace-context.md). Then the job span is below the caller's span.
+The same guide shows how to pass the trace to HTTP services and other jobs and how to link queue items.
+If the caller does not record its trace, Super sends no spans for the job.
 Robot 2026.10 also sends [its own activity traces](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls)
 to UiPath. Super neither reads nor changes them.
 

@@ -19,7 +19,7 @@ public void OnActivityClosed(ExtensionExecutionContext context)
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
 extensions.** The bundled App Insights client correlates events with workflow and operation
 IDs. Ordinary activity events omit account names, machine names, paths and optional labels.
-With [versioned dimensions](telemetry/1.1.0.md) enabled, the client also includes the
+With [versioned dimensions](telemetry/1.2.0.md) enabled, the client also includes the
 executor job GUID in `io.github.marius_bughiu.super.job.key` when available.
 
 The optional [Audit package](job-provenance.md) sends separate records that include
@@ -63,21 +63,24 @@ executors has yet to be verified.
 
 ## Trace identity and lifetime
 
-A nonempty executor JobId GUID becomes 32 lowercase hexadecimal digits in displayed order.
+If Super Initialize finds the [trace context of a caller](trace-context.md), the run has the caller's
+trace ID. Otherwise a nonempty executor JobId GUID becomes 32 lowercase hexadecimal digits in displayed order.
 For example, `813bc423-dc95-4196-9094-f0dca4d57a4e` gives
 `813bc423dc9541969094f0dca4d57a4e`. Multiple workflows reporting the same job GUID therefore
-share a trace ID and retain distinct workflow instance IDs. Without a usable GUID, Super
+share a trace ID and retain distinct workflow instance IDs. Without a usable GUID, or with
+**Trace ID from job key** off, Super
 uses [ActivityTraceId.CreateRandom](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitytraceid.createrandom)
-per dispatcher. Both forms use the [W3C trace ID format](https://www.w3.org/TR/trace-context/#trace-id).
-The [OpenTelemetry exporter](opentelemetry.md) sends its spans with this ID. Super does not
-propagate it in headers yet. The SDK calls JobId a job identifier.
+per dispatcher. All forms use the [W3C trace ID format](https://www.w3.org/TR/trace-context/#trace-id).
+The [OpenTelemetry exporter](opentelemetry.md) sends its spans with this ID. Use
+[Inject Trace Context](trace-context.md#pass-the-context-on) to pass it to other systems. The SDK calls JobId a job identifier.
 Verify that it equals your Orchestrator job key before using it for an external join.
 
 The first successful Super Initialize binds the job. Repeating the activity keeps the same
 snapshot and labels. A dispatcher registered by the host can report records earlier.
 Those records have workflow identity only. Initialization can replace this preliminary
 snapshot with one containing job details. Earlier callbacks keep their original snapshot.
-When no job GUID becomes available the preliminary trace ID is preserved.
+When no job GUID or caller becomes available the preliminary trace ID is preserved. It is also
+preserved after a span or a request to another system has used it.
 
 If a host later binds Robot settings or a successful retry replaces a failed
 configuration, Super applies the new redaction policy to the original metadata.

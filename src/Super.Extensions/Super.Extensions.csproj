@@ -5,7 +5,7 @@
     <PackageId>M.Super.Extensions</PackageId>
     <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
     <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
-    <Description>Super Initialize connects declared project extensions to UiPath workflow tracking records. Super Scope lets registered interceptors check each direct child before it starts. Check Super Connections tests registered HTTP destinations. Get Super Status reads the latest attachment result, connectivity checks and delivery counts. Includes project settings and Workflow Analyzer rules for initialization, telemetry coverage, handoffs and capture settings.</Description>
+    <Description>Super Initialize connects declared project extensions to UiPath workflow tracking records. Super Scope lets registered interceptors check each direct child before it starts. Check Super Connections tests registered HTTP destinations. Get Super Status reads the latest attachment result, connectivity checks and delivery counts. Get Trace Context, Inject Trace Context and Link Trace From Item connect the W3C traces of jobs, HTTP calls and queue items. Includes project settings and Workflow Analyzer rules for initialization, telemetry coverage, handoffs and capture settings.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities extensions extensibility telemetry logging auditing monitoring observability</PackageTags>
     <!-- Released independently by pushing a tag like `M.Super.Extensions-v1.2.0`. -->
     <MinVerTagPrefix>M.Super.Extensions-v</MinVerTagPrefix>

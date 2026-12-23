@@ -568,3 +568,39 @@ record the Robot build, the project target and the operating system with each re
 | Download an official list with **HTTP Request** and pass its text to **Holiday text** | The same holidays as with the saved file |
 | Compare **Get Next Cron Occurrence** with the next runs that Orchestrator shows for a trigger in the same time zone | The same times, also in a week with a clock change |
 | Open the eight designers in Studio 2024.10, 2025.10 and 2026.10. Create a variable from the **Calendar** output and bind it to the other activities. | Icons, labels and tooltips are visible. The variable has the type `BusinessCalendar`. All values survive saving and reopening. |
+
+## Verify trace context
+
+**Every check below is unverified.** The automated tests of [trace context](trace-context.md) use a workflow
+host, a local HTTP server and queue content that a test stores as JSON. Use a test collector, synthetic data
+and the [sample](../samples/trace-context/README.md). Record the Robot build and the way each job was started.
+
+1. **Job variable.** With Robot 25.10 or later, enter a valid `TRACEPARENT` and `TRACESTATE` in the
+   **Environment Configuration** of one job. The job span must be below that parent. Start a second job of the
+   same process without the variables on the same machine, also with an executor that stays open. It must not
+   have the first job's trace. Repeat in the foreground, in the background, attended and on a serverless robot.
+2. **API.** Start a job through the Orchestrator API with the field `EnvironmentVariables` in the start
+   information and compare with step 1. Super's documentation names no supported field until this works.
+3. **Arguments.** Start a job with `in_TraceParent` as an input argument from Orchestrator, from the API and
+   with **Run Job** and **Start Job** after **Inject Trace Context**. Repeat with Robot 24.10. The job span
+   must be below the caller's span.
+4. **Queue.** Replace the marked steps of the sample with **Add Queue Item** and **Get Transaction Item**.
+   Compare both traces with the README. Check that the item shows the added entries, and record the
+   result for a queue with a JSON schema. Set **Additional events** to none and repeat with a failed item and
+   with parallel items. Add a `tracestate` with `[` or a double quote by hand and record whether the step fails.
+5. **Invoked workflow.** Put Link Trace From Item into a workflow that **Invoke Workflow File** runs, isolated and
+   not isolated, as in the REFramework. Record which span gets the link.
+6. **Platform variables.** List the names of the variables that begin with `TRACE` or `UIPATH_` in an RPA
+   executor on Robot 24.10 and 2026.10, started by a user, a trigger, Maestro and an agent. Record
+   whether one holds a trace context. Do not record values.
+7. **HTTP.** Call a test service with **HTTP Request** and the injected headers. Record whether the activity
+   accepts the dictionary and which `traceparent` arrives.
+8. **Suspended job.** Suspend and resume a job, once with a `TRACEPARENT` variable and once without. Both parts must
+   have the same trace ID.
+9. **Studio.** In 2024.10, 2025.10 and 2026.10 add the three activities to a Visual Basic and a C# project. Bind
+   **Target** to a `Dictionary(Of String, Object)` and a `Dictionary(Of String, String)`. Check that
+   Studio accepts both without a cast. Save, reopen and check the icons, tooltips, the **Keys** list and
+   **Trace ID from job key** in Project Settings.
+10. **Analyzer.** Add **Add Queue Item** and **Run Job** with and without **Inject Trace Context** on the same dictionary
+    variable, with **Keys** set to **Message** for the item and **Job arguments** for the job. SUPER-008 must report only
+    the ones without it. Then swap the two values of **Keys**. The rule must report all of them.

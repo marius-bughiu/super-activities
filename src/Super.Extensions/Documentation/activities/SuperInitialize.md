@@ -41,6 +41,18 @@ would violate **SUPER-001**. A process environment variable for the same key tak
 precedence. Super excludes the initializer's inputs and their expressions from
 argument capture. Review how the workflow handles those values in other steps.
 
+## Continue the trace of a caller
+
+The job continues the first valid W3C `traceparent` from these places:
+
+1. **Trace parent**, with **Trace state** if the caller sent one
+2. The arguments `in_TraceParent` and `in_TraceState` of this workflow
+3. The variables `TRACEPARENT` and `TRACESTATE` of the job, with Robot 25.10 or later
+
+Without one, the trace ID is the job key without hyphens. A malformed value is ignored
+and logs one `SUPER-D022` warning without the value. To pass the trace on, use
+[Inject Trace Context](InjectTraceContext.md).
+
 ## Minimal XAML
 
 ```xml

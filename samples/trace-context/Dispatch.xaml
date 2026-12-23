@@ -1,0 +1,22 @@
+<Activity x:Class="Dispatch"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <x:Members>
+    <x:Property Name="SpecificContent" Type="OutArgument(scg:Dictionary(x:String, x:Object))" />
+  </x:Members>
+  <Sequence DisplayName="Dispatch invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <Assign DisplayName="Describe the invoice">
+      <Assign.To>
+        <OutArgument x:TypeArguments="scg:Dictionary(x:String, x:Object)">[SpecificContent]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="scg:Dictionary(x:String, x:Object)">[New Dictionary(Of String, Object) From {{"InvoiceNumber", "A17"}}]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <super:InjectTraceContext DisplayName="Add the trace context" Target="[SpecificContent]" />
+    <WriteLine DisplayName="Replace with Add Queue Item" Text="Ready to enqueue" />
+  </Sequence>
+</Activity>

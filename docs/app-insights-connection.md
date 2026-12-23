@@ -228,7 +228,7 @@ is a string in invariant culture and can include fractional milliseconds. Use `t
 when [querying durations](../README.md#activity-duration). Activities already running before
 a reload have no matching start in the new dispatcher.
 
-Enable **Use versioned dimensions** to switch to [telemetry conventions 1.1.0](telemetry/1.1.0.md).
+Enable **Use versioned dimensions** to switch to [telemetry conventions 1.2.0](telemetry/1.2.0.md).
 This changes keys in `customDimensions` and sends the job GUID when the dispatcher has one.
 For programmatic use, set `AppInsightsSettings.UseVersionedDimensions` to `true`.
 The table, event names and timestamps stay the same. Track Event chooses the format for
