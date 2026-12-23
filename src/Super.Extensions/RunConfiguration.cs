@@ -34,6 +34,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
     private volatile ConfigurationFailure? _failure;
+    private int _reportedLookupFailure;
     internal RunHealth Health { get; }
     internal IReadOnlyList<string> Sources()
     {
@@ -152,7 +153,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         {
             // A late lookup can fail after a successful attach. Report outside the
             // resolver lock and never include the key, asset name or provider error.
-            if (Bound && Health.Allow("SUPER-D004", 1))
+            if (Bound && Interlocked.Exchange(ref _reportedLookupFailure, 1) == 0 && Health.Allow("SUPER-D004"))
                 DiagnosticLog.Write(Runtime, "SUPER-D004",
                     "Super configuration lookup failed. Check the source and retry initialization.",
                     TraceEventType.Warning);

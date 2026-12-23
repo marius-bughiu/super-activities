@@ -38,7 +38,7 @@ public static partial class SuperExtensions
         try
         {
             var state = StateFor(context);
-            if (!state.Health.Allow(code, 3)) return;
+            if (!state.Health.Allow(code)) return;
             DiagnosticLog.Write(context.GetExtension<IExecutorRuntime>(), code,
                 state.Current?.Scrub(message) ?? message, level);
         }
@@ -72,7 +72,7 @@ public static partial class SuperExtensions
     public static bool IsExtensionAllowed<T>(IActivitiesSettingsReader? settings) where T : IActivityExtension
     {
         // An unreadable list fails closed. Never direct a diagnostic to a surrounding workflow.
-        using var scope = new RuntimeScope(null);
+        using var scope = new RuntimeScope((settings as RunConfiguration)?.Runtime, settings);
         return SuperExtensionsSettings.ReadAllowedExtensionTypes(settings)?.Contains(typeof(T).FullName!) ?? true;
     }
 

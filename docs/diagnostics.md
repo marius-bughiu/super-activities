@@ -88,8 +88,10 @@ this process-wide channel. Use the diagnostic code for alert matching.
 ## Stable diagnostic codes
 
 Keep published numbers assigned to their original meaning. Use the text for details.
-The shared warning limiter allows three reports per code per activation. Some sources
-report once. A sender created outside a run limits its own captured logger to three
+The shared warning limiter allows three reports per code per activation across all
+initialization attempts. A failed startup consumes one report for its own code.
+Some sources report once. The final summary always runs independently of the
+warning limit. A sender created outside a run limits its own captured logger to three
 coded reports. Circuit breakers use their configured threshold and a separate trip notice.
 Counters continue after warnings stop.
 

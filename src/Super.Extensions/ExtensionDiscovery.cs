@@ -140,8 +140,10 @@ internal static class ExtensionDiscovery
     private static bool IsExtension(Type type) =>
         typeof(IActivityExtension).IsAssignableFrom(type) || typeof(IActivityObserver).IsAssignableFrom(type);
 
-    internal static Type ImplementationType(IActivityExtension instance) =>
-        instance is ObserverAdapter adapter ? adapter.Observer.GetType() : instance.GetType();
+    internal static object Unwrap(IActivityExtension instance) =>
+        instance is ObserverAdapter adapter ? adapter.Observer : instance;
+
+    internal static Type ImplementationType(IActivityExtension instance) => Unwrap(instance).GetType();
 
 #pragma warning restore SUPEREXP001
 

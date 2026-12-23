@@ -60,6 +60,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         // the first callback, independently for each invocation of a reused definition.
         var state = new RunConfigurationState { HostOnly = true, HostDefaults = projectSettings };
         var settings = state.Current = new RunConfiguration(projectSettings, state: state);
+        using var scope = new RuntimeScope(null, settings);
         var selected = settings.Disabled ? ExtensionRegistry.ForHost([]) :
             settings.HasExclusions ? ExtensionRegistry.ForHost(registry.Where(e =>
                 !settings.IsDisabled(ExtensionDiscovery.ImplementationType(e)))) : registry;

@@ -32,10 +32,11 @@ public static partial class SuperExtensions
         var existing = DispatcherFor(context);
         if (existing != null && (!existing.IsProvider || existing.Ready || existing.Initialized)) return;
 
+        using var scope = new RuntimeScope(configuration.Runtime, configuration);
         // Settings readers can fall back to defaults after a failed asset lookup. Check the
         // resolver before installing a late hook or replaying an unbound provider's records.
         var threshold = SuperExtensionsSettings.ReadFailureThreshold(configuration);
-        var policy = CapturePolicy.Create(configuration, CapturePolicy.SelfHostedProjectDirectory());
+        var policy = CapturePolicy.Create(configuration, CapturePolicy.SelfHostedProjectDirectory(), configuration.Runtime);
         if (configuration.Failed)
         {
             existing?.Suspend();

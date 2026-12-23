@@ -55,7 +55,7 @@ internal readonly ref struct RuntimeScope
                 // A background worker may outlive its binding. Never log without
                 // the rules that protected its original settings.
                 if (!configuration.TryGetTarget(out var current)) return;
-                if (code.Length > 0 && !current.Health.Allow(code, 3)) return;
+                if (code.Length > 0 && !current.Health.Allow(code)) return;
                 if (host != null) message = current.Scrub(message);
             }
             // A sender created outside any run has no shared budget. Bound its own warnings.

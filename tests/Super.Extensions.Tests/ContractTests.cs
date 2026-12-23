@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using Super.ContractSample;
 using Super.TestFixtures;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.Extensions.Tests;
@@ -40,6 +41,51 @@ public sealed class ContractTests
         Assert.Equal(DateTimeKind.Utc, item.EventTime?.Kind);
         Assert.Matches("^[0-9a-f]{32}$", item.Properties["TraceId"]);
         Assert.False(observer.Disposed);
+    }
+
+    [Fact]
+    public void AdaptedHostObserverReportsItsIdleSinkAtStartupAndInGetSuperStatus()
+    {
+        var host = JobRuntime.Create(ExecutorFeatureKeys.LogMessage);
+        var sink = new RecordingSink();
+        using var observer = new IdleObserver(sink);
+        var snapshots = new List<SuperStatus>();
+        var status = new Variable<SuperStatus>("status");
+        var root = new Sequence
+        {
+            Variables = { status },
+            Activities =
+            {
+                new SuperInitialize(),
+                new GetSuperStatus { Status = new OutArgument<SuperStatus>(status) },
+                new AddToCollection<SuperStatus>
+                {
+                    Collection = new InArgument<ICollection<SuperStatus>>(_ => snapshots),
+                    Item = new InArgument<SuperStatus>(status)
+                }
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [SuperExtensions.Adapt(observer)]);
+        invoker.Extensions.Add(host.Executor);
+        invoker.Invoke(TimeSpan.FromSeconds(10));
+
+        var startup = Assert.Single(host.Messages, line => line.Contains("binding=initial status=Attached"));
+        Assert.Contains("sinks=Orders ", startup);
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(SuperAttachPath.Host, snapshot.Attach?.Path);
+        Assert.Equal(typeof(IdleObserver).FullName, Assert.Single(snapshot.Extensions));
+        Assert.Equal(new SuperSinkStatus("Orders", 0, 0, 0, 0), Assert.Single(snapshot.Sinks));
+        Assert.Empty(sink.Events);
+    }
+
+    private sealed class IdleObserver(RecordingSink sink) : IActivityObserver, ISinkExtension, IDisposable
+    {
+        private const string Label = "Orders";
+        private readonly SinkPipeline _pipeline = new(sink, new SinkOptions { DiagnosticName = Label });
+        public string Name => "Order observer";
+        public string SinkName => Label;
+        public ObserverCapabilities Capabilities => ObserverCapabilities.None;
+        public void Dispose() => _pipeline.Dispose();
     }
 
     [Fact]

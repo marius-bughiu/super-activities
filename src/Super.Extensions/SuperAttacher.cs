@@ -267,7 +267,9 @@ internal static class SuperAttacher
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                SuperExtensions.LogFailureOnce(extension, nameof(IActivityExtension.CapturesArguments), ex, "argument capture is not turned on for it");
+                RunHealth.Warn("SUPER-D005", $"extension {ExtensionDiscovery.ImplementationType(extension).FullName} " +
+                    $"threw {ex.GetType().FullName} in {nameof(IActivityExtension.CapturesArguments)}. " +
+                    "This extension did not enable argument capture.");
             }
         }
         return names;

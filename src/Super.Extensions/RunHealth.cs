@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 
 namespace Super.Extensions;
@@ -23,13 +24,13 @@ internal sealed class RunHealth
                 "Activity outside the tracked definition tree. Further misses are counted.", TraceEventType.Verbose);
     }
 
-    internal bool Allow(string code, int limit)
+    internal bool Allow(string code)
     {
         if (!DiagnosticLog.IsCode(code)) return false;
         lock (_warnings)
         {
             int count = _warnings.GetValueOrDefault(code);
-            if (count >= limit) return false;
+            if (count >= 3) return false;
             _warnings[code] = count + 1;
             return true;
         }
@@ -38,8 +39,21 @@ internal sealed class RunHealth
     internal static void Warn(string code, string message, TraceEventType level = TraceEventType.Warning)
     {
         if (level == TraceEventType.Verbose && !DiagnosticLog.VerboseEnabled) return;
-        if (RuntimeScope.Settings is RunConfiguration run && !run.Health.Allow(code, 3)) return;
+        if (RuntimeScope.Settings is RunConfiguration run && !run.Health.Allow(code)) return;
         DiagnosticLog.Write(RuntimeScope.Host, code, message, level);
+    }
+
+    // Policy readers can run outside dispatch. Each retry may replace the reader,
+    // but the workflow's budget must survive until the activation ends.
+    internal static void WarnPolicy(IActivitiesSettingsReader? reader, IExecutorRuntime? runtime, string message)
+    {
+        const string code = "SUPER-D013";
+        if (reader is RunConfiguration run)
+        {
+            if (!run.Health.Allow(code)) return;
+            runtime = run.Runtime ?? runtime;
+        }
+        DiagnosticLog.Write(runtime, code, message, TraceEventType.Warning);
     }
 
     private ExtensionDispatchTrackingParticipant? Dispatcher =>
@@ -97,8 +111,9 @@ internal sealed class RunHealth
             Dispatcher is { } dispatcher)
         {
             using var scope = new RuntimeScope(runtime, settings);
-            foreach (var extension in dispatcher.Extensions.OfType<ISinkExtension>())
+            foreach (var instance in dispatcher.Extensions)
             {
+                if (ExtensionDiscovery.Unwrap(instance) is not ISinkExtension extension) continue;
                 try
                 {
                     if (extension.SinkName is { } name && SinkOptions.ValidName(name))
@@ -111,24 +126,26 @@ internal sealed class RunHealth
             }
         }
 
-        if (Interlocked.Exchange(ref _started, 1) != 0)
-        {
-            if (failure != null && Allow("SUPER-D003", 2))
-                DiagnosticLog.Write(runtime, configurationError ? "SUPER-D004" : "SUPER-D003",
-                    settings?.Scrub(failure) ?? failure, TraceEventType.Warning);
-            else if (prior?.State == SuperAttachState.Failed && attach.State == SuperAttachState.Attached)
-                DiagnosticLog.Write(runtime, "SUPER-D001", $"Super recovered after retry. path={attach.Path}",
-                    TraceEventType.Information, "Super recovered after retry.");
-            return;
-        }
-
-        var status = Snapshot(settings);
         string code = attach.State switch
         {
             SuperAttachState.Disabled => "SUPER-D018",
             SuperAttachState.Failed => configurationError ? "SUPER-D004" : "SUPER-D003",
             _ => attach.Path == SuperAttachPath.Reflection ? "SUPER-D002" : "SUPER-D001"
         };
+        if (Interlocked.Exchange(ref _started, 1) != 0)
+        {
+            if (failure != null && Allow(code))
+                DiagnosticLog.Write(runtime, code, settings?.Scrub(failure) ?? failure, TraceEventType.Warning);
+            else if (prior?.State == SuperAttachState.Failed && attach.State == SuperAttachState.Attached)
+                DiagnosticLog.Write(runtime, "SUPER-D001", $"Super recovered after retry. path={attach.Path}",
+                    TraceEventType.Information, "Super recovered after retry.");
+            return;
+        }
+
+        // Always write the startup line, counting a failed first attempt against
+        // the same code as its retries and any later resolver failures.
+        if (failure != null) Allow(code);
+        var status = Snapshot(settings);
         var binding = reload ? "reload" : "initial";
         string policy = status.RedactionPolicyId ?? "none";
         if (policy != RedactionSettings.Default.Id) policy = settings?.Scrub(policy) ?? policy;

@@ -88,6 +88,23 @@ public sealed class DiagnosticLogTests
     }
 
     [Fact]
+    public void HostSubscriptionsSpendTheirOwnBudgetOutsideTheCallingRobot()
+    {
+        using var listener = new Listener();
+        var host = JobRuntime.Create(ExecutorFeatureKeys.LogMessage);
+        using var scope = new RuntimeScope(host.Executor, new RunConfiguration(runtime: host.Executor));
+        var registry = ExtensionRegistry.ForHost(Enumerable.Range(1, 6).Select(i =>
+            new WorkflowProfileTests.Observer { Name = $"Observer{i}", ThrowOnSubscribe = true }));
+        using var dispatcher = ExtensionDispatchTrackingParticipant.ForHost(
+            new System.Activities.Statements.Sequence(), false, registry, null);
+
+        Assert.Equal(3, listener.Events.Count(e => Equals(e.Payload?[0], "SUPER-D010")));
+        Assert.Empty(host.Messages);
+        RunHealth.Warn("SUPER-D010", "Outer run");
+        Assert.Contains("Outer run", Assert.Single(host.Messages));
+    }
+
+    [Fact]
     public void WarningsOutsideARunAreLimitedPerLogger()
     {
         using var listener = new Listener();

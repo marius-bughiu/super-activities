@@ -147,6 +147,65 @@ public sealed class RunHealthTests
     }
 
     [Fact]
+    public void ReusingAHostExtensionDoesNotSilenceItsCaptureFailureOnLaterRuns()
+    {
+        var extension = new ThrowingExtension("Broken capability", FailAt.None) { ThrowOnCapturesArguments = true };
+        var root = new Sequence { Activities = { new SuperInitialize() } };
+        for (int i = 0; i < 2; i++)
+        {
+            var log = Invoke(root, null, extension);
+            var warning = Assert.Single(log.Messages, line => line.EndsWith("[SUPER-D005]"));
+            Assert.Contains("in CapturesArguments", warning);
+            Assert.Contains("status=Attached", Startup(log));
+        }
+    }
+
+    [Fact]
+    public void ConfigurationAndAttachmentHaveSeparateBudgetsIncludingStartupAndLateFailures()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var log = (RecordingExecutorRuntime)runtime;
+        var run = new RunConfiguration(runtime: runtime, inputs: new()
+        {
+            [SuperExtensionsSettingKeys.AllowedExtensionTypes] = $"asset:{Secret}"
+        });
+        var failed = new SuperAttachStatus(SuperAttachState.Failed);
+        run.Health.Start(failed, runtime, run, failure: "Invalid setting", configurationError: true);
+        run.Bound = true;
+        Assert.False(SuperExtensions.IsExtensionAllowed<Destination>(run));
+
+        for (int i = 0; i < 8; i++)
+        {
+            run.Health.Start(failed, runtime, run, failure: "Invalid setting", configurationError: true);
+            run.Health.Start(failed, runtime, run, failure: "Attachment failed");
+        }
+
+        Assert.Single(log.Messages, line => line.Contains("lookup failed"));
+        Assert.Equal(3, log.Messages.Count(line => line.EndsWith("[SUPER-D004]")));
+        Assert.Equal(3, log.Messages.Count(line => line.EndsWith("[SUPER-D003]")));
+        Assert.DoesNotContain(log.Messages, line => line.Contains(Secret));
+    }
+
+    [Fact]
+    public void StandaloneAllowListWarningsUseTheSuppliedWorkflowAcrossRepeatedChecks()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var outer = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        using var scope = new RuntimeScope(outer, new RunConfiguration(runtime: outer));
+        var run = new RunConfiguration(runtime: runtime, inputs: new()
+        {
+            [SuperExtensionsSettingKeys.AllowedExtensionTypes] = $"asset:{Secret}"
+        });
+
+        for (int i = 0; i < 9; i++) Assert.False(SuperExtensions.IsExtensionAllowed<Destination>(run));
+
+        var messages = ((RecordingExecutorRuntime)runtime).Messages;
+        Assert.Equal(3, messages.Count(line => line.EndsWith("[SUPER-D013]")));
+        Assert.DoesNotContain(messages, line => line.Contains(Secret));
+        Assert.Empty(((RecordingExecutorRuntime)outer).Messages);
+    }
+
+    [Fact]
     public void RepeatedAssetLookupFailuresAfterAttachWarnOnceAndLeaveTheInitialSnapshotIntact()
     {
         var snapshots = new List<SuperStatus>();
