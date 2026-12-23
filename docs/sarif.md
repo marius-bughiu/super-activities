@@ -106,10 +106,13 @@ point to `project.json`. Missing files, links inside the project and paths
 outside the selected project or repository fail conversion.
 
 SARIF 2.1.0 uses escaped, repository-relative paths. The
-`superActivity/v1` partial fingerprint hashes the rule ID, file, activity ID
-and occurrence number. Without a designer ID it falls back to the label,
-item identity or message. Moving an identified activity within a file leaves
-that fingerprint stable. The [GitHub upload action](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/fingerprints.ts)
+`superActivity/v1` partial fingerprint hashes the rule ID, file, activity ID,
+item type and name, and occurrence number within that item. Without a designer
+ID it falls back to the label, item identity or message. Moving an identified
+activity within a file or fixing another variable on it leaves that fingerprint
+stable. Named items appear in the message. The result also preserves
+`properties.itemType` and `properties.itemName` when supplied.
+The [GitHub upload action](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/fingerprints.ts)
 also computes GitHub's line fingerprint from the checkout. Each importer
 applies its own matching rules.
 

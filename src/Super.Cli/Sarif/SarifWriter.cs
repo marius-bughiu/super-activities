@@ -64,15 +64,22 @@ internal static class SarifWriter
             // moves. upload-sarif adds GitHub's separate primaryLocationLineHash.
             string identity = !string.IsNullOrEmpty(location.IdRef) ? "id:" + location.IdRef :
                 !string.IsNullOrEmpty(finding.DisplayName) ? "name:" + finding.DisplayName :
-                !string.IsNullOrEmpty(finding.ItemName) ? $"{finding.ItemType}:{finding.ItemName}" :
+                finding.ItemName is not null ? "item" :
                 "message:" + finding.Description;
-            string key = JsonSerializer.Serialize(new[] { finding.RuleId, location.Uri, identity });
+            // A single activity can own several variables or arguments with
+            // the same rule violation. Count repeats only within one item.
+            string key = JsonSerializer.Serialize(new[]
+            {
+                finding.RuleId, location.Uri, identity, finding.ItemType, finding.ItemName
+            });
             int occurrence = occurrences.GetValueOrDefault(key);
             occurrences[key] = occurrence + 1;
             var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{key}:{occurrence}"));
 
             // Informational rules can place per-file statistics in the recommendation.
             string message = finding.Description;
+            if (finding.ItemName is not null)
+                message += $" ({finding.ItemType ?? "Item"} {finding.ItemName})";
             if (perFindingHelp.Contains(finding.RuleId) && !string.IsNullOrWhiteSpace(finding.Recommendation))
                 message += "\n" + finding.Recommendation;
             // SARIF uses numbered message arguments. Analyzer text is literal.
@@ -101,7 +108,7 @@ internal static class SarifWriter
                     }
                 },
                 partialFingerprints = new Dictionary<string, string> { ["superActivity/v1"] = Convert.ToHexStringLower(digest) },
-                properties = new { locationKind = location.Kind }
+                properties = new { locationKind = location.Kind, itemType = finding.ItemType, itemName = finding.ItemName }
             };
         }).ToArray();
         var run = new

@@ -247,6 +247,29 @@ public sealed class SarifWriterTests : IDisposable
         Assert.Equal(Fingerprint(Single(item)), Fingerprint(Single(item with { Description = "Reworded." })));
     }
 
+    [Theory]
+    [InlineData("Sequence_1", "Process")]
+    [InlineData(null, "Wait")]
+    [InlineData(null, null)]
+    public void FixingOneItemLeavesSiblingFingerprintsUnchanged(string? id, string? displayName)
+    {
+        var item = Finding with
+        {
+            RuleId = "ST-NMG-001", IdRef = id, DisplayName = displayName, Description = "Check the name.",
+            ItemType = "Variable", ItemName = "order"
+        };
+        var before = Run(Write(new SourceMap(_project, null), item,
+            item with { ItemName = "customer" }, item with { ItemType = "Argument" }));
+        var results = before.GetProperty("results").EnumerateArray().ToArray();
+        Assert.Distinct(results.Select(Fingerprint));
+        var order = Assert.Single(results, x =>
+            x.GetProperty("properties").GetProperty("itemName").GetString() == "order" &&
+            x.GetProperty("properties").GetProperty("itemType").GetString() == "Variable");
+        Assert.Equal(Fingerprint(order), Fingerprint(Single(item)));
+        var unnamedType = Single(item with { ItemType = null, ItemName = "order{1}" });
+        Assert.Contains("(Item order{{1}})", unnamedType.GetProperty("message").GetProperty("text").GetString());
+    }
+
     private JsonElement Single(AnalyzerFinding finding) =>
         Assert.Single(Run(Write(new SourceMap(_project, null), finding)).GetProperty("results").EnumerateArray());
 

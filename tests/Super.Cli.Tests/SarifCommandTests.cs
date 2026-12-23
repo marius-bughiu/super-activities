@@ -59,7 +59,9 @@ public sealed class SarifCommandTests : IDisposable
     {
         File.WriteAllText(Input, """
             {"arbitrary-key":{"ErrorSeverity":"Warning","ErrorCode":"ST-PRR-004","Description":"Delay",
-             "FilePath":"Main.xaml","ActivityIdRef":"Sequence_1"}}
+             "FilePath":"Main.xaml","ActivityIdRef":"Sequence_1"},
+             "other":{"ErrorSeverity":"Warning","ErrorCode":"ST-NMG-001","Description":"Check the name.",
+             "FilePath":"Main.xaml","Item":{"Type":"Variable","Name":"amount"}}}
             """, Encoding.Unicode);
         string[] command = ["sarif", Path.Combine(Project, "project.json"), "--input", Input];
         Assert.Contains("--studio", await Invoke(2, command));
@@ -67,6 +69,7 @@ public sealed class SarifCommandTests : IDisposable
         Assert.Contains("Studio.CommandLine.exe", report);
         Assert.Contains("unknown", report);
         Assert.Contains("Main.xaml", report);
+        Assert.Contains("Check the name. (Variable amount) (File-level finding.)", report);
         Assert.DoesNotContain("Orders/", report);
     }
 
