@@ -23,8 +23,9 @@ has a small workflow, a command that starts a collector and the trace to expect.
 
 ## Configure a published process
 
-The standard variables of the job win over project settings. In Orchestrator, store headers with
-an API key in a secret asset.
+The standard variables of the job win over project settings. With **Robot 25.10 or later**, enter them
+in the **Environment Configuration** of the process in Orchestrator. Store headers with an API key in a
+secret asset.
 
 ```text
 OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.org:4318
@@ -32,6 +33,8 @@ OTEL_EXPORTER_OTLP_HEADERS=%ASSETS/OtlpHeaders%
 OTEL_SERVICE_NAME=invoice-import
 OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test
 ```
+
+For an older Robot, see [how to use project settings or machine variables](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md#supply-an-api-key).
 
 `OTEL_SDK_DISABLED=true` and `SUPER_DISABLED=true` turn the exporter off. Use the collector's HTTP
 port. gRPC is not supported. Plain `http` to another computer needs
@@ -43,12 +46,13 @@ A trace holds activity names, types, states and times, the type of an exception,
 file name, the job key and the host name. Argument values and exception messages are separate
 options, both off by default. Super filters them, but no filter recognizes every sensitive value.
 
-A failed activity has the status Error. A job that handles its faults has no status, which means
-that it did not fail. By default a short successful job sends its root activity and the ten
-slowest others.
+A failed activity has the status Error. With **Activity faults** it also names the exception. A job
+that handles its faults has no status, which means that it did not fail. By default a short
+successful job sends its root activity and the ten slowest others.
 
-At the end a job waits for unsent spans, 5 seconds at most by default. An unavailable collector
-never changes the result of the job. Spans that are still unsent are lost.
+Each workflow instance that runs Super Initialize waits at its end for unsent spans, 5 seconds at
+most by default. An unavailable collector never changes the result of the job. Spans that are still
+unsent are lost.
 
 See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
 for every setting, delivery rules and notes on common backends. Runs on a Robot, in Studio and

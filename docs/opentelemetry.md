@@ -53,18 +53,24 @@ the exporter stays dormant. It warns once and opens no connection.
 ## Supply an API key
 
 Hosted backends expect a request header. Write headers as `name=value`, separate them with commas
-and percent-encode a comma inside a value.
+and percent-encode a comma inside a value. With **Robot 25.10 or later**, enter the variables in the
+**Environment Configuration** of the process in Orchestrator.
 
 ```text
 OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.org:4318
 OTEL_EXPORTER_OTLP_HEADERS=%ASSETS/OtlpHeaders%
 ```
 
-This example is for the **Environment Configuration** of a process in Orchestrator. `OtlpHeaders`
-is a [secret asset](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-processes)
+`OtlpHeaders` is a [secret asset](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-processes)
 in the same folder and holds the whole text, such as `x-api-key=...`. Orchestrator hides a value
 only if the variable's name ends in a word such as `API_KEY` or `TOKEN`. It would show a key that
 you type into `OTEL_EXPORTER_OTLP_HEADERS`.
+
+Older Robots do not support this field. Set **Endpoint** in the project settings and **Headers asset**
+to `asset:OtlpHeaders`. Then [pass the asset's value](configuration.md#supply-assets-from-the-workflow)
+to Super Initialize in **Credentials** under the name `OtlpHeaders`. You can also set both variables on
+the machine. All its processes can then read the key, and the Robot Service
+[needs a restart](configuration.md#set-variables-in-orchestrator).
 
 Headers are credentials. Super accepts them from the environment, from an asset or from
 **Credentials** on Super Initialize. The project setting **Headers asset** accepts only
@@ -134,9 +140,12 @@ The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes o
 - **Time.** A span starts when its activity or the first of its arguments starts and includes all
   waits.
 - **Failure.** A faulted activity has the status Error, and the job does too if nothing handled the
-  fault. The activity where the exception started has an `exception` event with the exception's type.
-  Every other span has no status, which means that it did not fail. OpenTelemetry leaves the
-  status OK to developers and operators, so a job that handled its faults has no status either.
+  fault. With **Activity faults**, the activity where the exception started has an `exception` event,
+  and the failed spans give the exception's type in `error.type`. Without it there is no event, and
+  `error.type` is `_OTHER` on activities and `Faulted` on the job.
+- **No status.** Every other span has no status, which means that it did not fail. OpenTelemetry
+  leaves the status OK to developers and operators, so a job that handled its faults has no status
+  either.
 - **Unfinished work.** If the job is aborted or unloaded, open activities get a span with the state
   `Executing` that ends with the last record.
 - **Other workflows.** The trace covers the workflow instance where Super Initialize runs. A
@@ -154,6 +163,7 @@ to UiPath. Super neither reads nor changes them.
 activity around it. The [volume policy](volume-control.md) makes one decision for all destinations.
 By default a short successful job sends its root activity and the ten slowest others, without nested
 sequences. A job with a fault or a duration of 30 seconds or more sends every eligible activity.
+A failed activity is eligible even if it is a nested sequence.
 
 To send everything during a test, set **Project Settings → Super Extensions → Volume policy** to
 `{"successPercent":100,"exclude":[]}`.
@@ -169,9 +179,11 @@ span do not count toward the limits of the policy.
 - The exporter repeats a request after a lost connection or a status of 408, 429, 502, 503 or 504.
   It follows `Retry-After`. **Request timeout** covers one request with all repeats. Zero allows up
   to one hour. The request timeout in Outbound HTTP still ends a single attempt.
-- At the end the job waits until all spans are sent, but never longer than **Flush timeout**. With
-  a collector that is down, expect the full wait once per job and a warning. The job keeps its
-  own result. The waits of several sinks, such as Application Insights, add up.
+- At its end a workflow waits until all spans are sent, but never longer than **Flush timeout**. With
+  a collector that is down, expect the full wait and a warning. The job keeps its own result. The
+  waits of several sinks, such as Application Insights, add up.
+- This wait repeats for each workflow instance that runs Super Initialize. If a job runs three of them
+  one after the other, it can wait three times. A persisted job also waits each time it unloads.
 - Unsent spans are lost when the process ends. Nothing is stored on disk. For outages, run a
   collector near the Robots with a [persistent queue](https://opentelemetry.io/docs/collector/resiliency/).
 - A request can arrive even if its answer does not. The repeat then duplicates its spans.
@@ -208,7 +220,7 @@ backends. [Presets](https://github.com/marius-bughiu/super-activities/issues/13)
 ## If no trace arrives
 
 Messages with `SUPER-D021` are about settings and those with `SUPER-D009` about delivery.
-Each one appears once per job.
+Each one appears once for every workflow instance that runs Super Initialize.
 
 | Robot log | What to do |
 | --- | --- |
@@ -220,9 +232,13 @@ Each one appears once per job.
 | `rejected some of its spans` | Look in the collector's own log. Super does not repeat the server's text. |
 | `flush timed out` | The collector is down or slow. Compare **Flush timeout** with its response time. |
 
-If the trace is there but lacks activities, compare `Volume` in
-[Get Super Status](diagnostics.md) with your rules. If activities appear directly below the job
-instead of their container, check the additional events and look for `SUPER-D010`.
+If a trace arrives but something in it is missing, check the following.
+
+| Trace | What to do |
+| --- | --- |
+| It lacks activities | Compare `Volume` in [Get Super Status](diagnostics.md) with your rules. |
+| Activities are below the job or below the wrong container | Select **Activity hierarchy** on the first Super Initialize. `SUPER-D010` in the Robot log names missing events. |
+| A failed activity has no `exception` event and the `error.type` `_OTHER` | Select **Activity faults** in the same place. |
 
 ## Use it in a test host
 
@@ -241,10 +257,14 @@ new WorkflowInvoker(root).UseSuperExtensions(root, [traces]).Invoke();
 ## What is verified
 
 The [tests](../tests/Super.OpenTelemetry.Activities.Tests) run workflows on .NET 8 and .NET 10 and
-decode every request with Google's protobuf reader. A [Linux CI job](../tools/integration/README.md)
-sends a job to an official OpenTelemetry Collector and compares the trace that it received. The
+decode every request with Google's protobuf reader. The
 [binding check](../tools/robot-checks/binding/README.md) loads the exporter on .NET 6, 8 and 10
-beside the runtime's own diagnostics library. Runs on a Robot, in Studio and against hosted
-backends are [not verified yet](robot-compatibility.md#verify-opentelemetry-traces).
+beside the runtime's own diagnostics library.
+
+A [Linux CI job](../tools/integration/README.md) is set up to send a job to an official OpenTelemetry
+Collector and compare the trace that it received. It had not run when this page was written on
+2026-12-23. Look at [its runs](https://github.com/marius-bughiu/super-activities/actions/workflows/ci.yml)
+for the current result. Runs on a Robot, in Studio and against hosted backends are
+[not verified yet](robot-compatibility.md#verify-opentelemetry-traces).
 
 The package does not use the OpenTelemetry SDK. The [decision](opentelemetry-exporter.md) explains why.

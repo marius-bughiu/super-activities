@@ -84,6 +84,7 @@ The experimental connection spans of .NET 9 and later are separate and not cover
 
 [OtlpMessage](../tests/Super.OpenTelemetry.Activities.Tests/OtlpMessage.cs) reads requests with
 Google's protobuf reader and a table of the official field numbers. It shares nothing with the encoder.
-The [collector job](../tools/integration/README.md) in CI is a second, independent check. For a new
-field, copy its number and type from the [definitions](https://github.com/open-telemetry/opentelemetry-proto/tree/v1.12.0/opentelemetry/proto)
-into the table first.
+For a new field, copy its number and type from the
+[definitions](https://github.com/open-telemetry/opentelemetry-proto/tree/v1.12.0/opentelemetry/proto) into the
+table first. The [collector job](../tools/integration/README.md) in CI is meant as a second check that does
+not depend on this table. It had not run when this decision was recorded.

@@ -454,14 +454,17 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    and not isolated, and record which activities appear and below which span.
 3. **Outcomes.** Let one job fail, stop another from Orchestrator and kill a third. Record the status
    of the job span or the absence of a trace.
-4. **Variables.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` in the **Environment
-   Configuration** of the process, then of the job, and finally on the machine. Confirm that they
-   override project settings and record which place wins. Repeat with an attended job, which can use an
-   executor that started before the job. Check whether standalone Orchestrator offers the field.
-5. **Secrets.** Supply the headers as `%ASSETS/OtlpHeaders%`. Confirm that the collector receives the
-   asset's value and that the Robot log at Verbose level and the job details do not show it.
+4. **Variables.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` on the machine. With Robot
+   25.10 or later also set them in the **Environment Configuration** of the process and then of the job.
+   Older Robots do not support that field. Confirm that the variables override project settings and record
+   which place wins. Repeat with an attended job, which can use an executor that started before the job.
+   Check whether standalone Orchestrator offers the field.
+5. **Secrets.** With Robot 25.10 or later supply the headers as `%ASSETS/OtlpHeaders%`. With an older Robot
+   use **Headers asset** and **Credentials**. Confirm that the collector receives the asset's value and that
+   the Robot log at Verbose level and the job details do not show it.
 6. **Outage.** Stop the collector. Compare the job's duration with **Flush timeout** and check that the
-   job keeps its result. Repeat with a collector that accepts connections and never answers.
+   job keeps its result. Repeat with a collector that accepts connections and never answers. Then run a job
+   that starts two isolated workflows with a Super Initialize of their own, and expect one wait for each.
 7. **UiPath tracing.** On Robot 2026.10 run with the platform's activity tracing on and off, as in the
    [execution checks](#verify-execution-on-a-licensed-test-robot). Confirm that both traces arrive and that
    neither contains requests of the other.

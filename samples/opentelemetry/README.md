@@ -40,9 +40,27 @@ Process name
 - The sequence **Import invoices** has no span. The [default volume policy](../../docs/volume-control.md)
   leaves out nested sequences, and their steps move up one level.
 
-Now remove the Catch and run the process again. The job fails, and every span from
-**Call the price service** up to the job has the status Error.
+## Let the job fail
 
-The [test](../../tests/Super.OpenTelemetry.Activities.Tests/SampleTests.cs) runs this workflow without
-a Robot and compares the result with the tree above. A run in Studio is not verified yet.
+Change the **Exception** of **Call the price service** to
+`New System.InvalidOperationException("Synthetic failure")` and run the process again. The Catch
+handles a `TimeoutException` only, so the job fails.
+
+```text
+Process name (Error)
+  Main (Error)
+    Import invoices (Error)
+      Attach monitoring
+      Prepare the import (Error)
+        Wait for the portal (Error)
+        Read the price (Error)
+          Call the price service (Error)
+```
+
+- Only **Call the price service** has the `exception` event. The failure started there.
+- The job stops every activity that still runs, so **Wait for the portal** is an error too.
+- **Import invoices** has a span this time, because the volume policy keeps failed activities.
+
+The [tests](../../tests/Super.OpenTelemetry.Activities.Tests/SampleTests.cs) run both versions without
+a Robot and compare the results with the trees above. A run in Studio is not verified yet.
 See the [guide](../../docs/opentelemetry.md) for settings, headers and limits.

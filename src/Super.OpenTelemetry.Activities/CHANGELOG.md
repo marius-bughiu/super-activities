@@ -4,11 +4,12 @@
 
 - Send one [trace per job](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   over OTLP/HTTP. The job is the root span and the activities that your rules select are
-  the spans below it. Failed activities have the status Error and an exception event.
+  the spans below it. Failed activities have the status Error. With Activity faults the
+  source of a failure also has an exception event.
 - Read the standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`
   and `OTEL_SDK_DISABLED` variables. They win over project settings.
-- Wait for unsent spans at the end of a job, 5 seconds at most by default. An unavailable
-  collector never changes the result of the job.
+- Wait for unsent spans at the end of each workflow instance that runs Super Initialize,
+  5 seconds at most by default. An unavailable collector never changes the result of the job.
 - Leave out argument values and exception messages unless you enable them. Refuse plain
   HTTP to another computer unless an operator allows it. Never send a request for a loopback
   address through a proxy.

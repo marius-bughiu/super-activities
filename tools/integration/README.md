@@ -1,8 +1,9 @@
 # Test against real services
 
 Some tests need a real server, such as the OpenTelemetry Collector. The `integration` job in
-[ci.yml](../../.github/workflows/ci.yml) runs them on Linux for every pull request and release.
-A normal test run reports them as skipped.
+[ci.yml](../../.github/workflows/ci.yml) runs them on Linux for every pull request and release. If a
+service cannot be downloaded or started, the job fails and also stops a release. A normal test run
+reports these tests as skipped.
 
 ## Run them locally
 

@@ -24,6 +24,7 @@ Argument values and exception messages are off by default. Keep display names fr
 ## If no trace arrives
 
 Look for `SUPER-D021` for a problem with a setting and `SUPER-D009` for a problem with delivery. The
-messages never contain the address, a header or text from the server. At the end a job waits for the
-collector no longer than **Flush timeout**. Unsent spans are then lost. Verify delivery on the intended
-Robot before relying on traces.
+messages never contain the address, a header or text from the server. If a failed activity has no
+exception event, select **Activity faults** on Super Initialize. Each workflow instance that runs Super
+Initialize waits at its end for the collector, but no longer than **Flush timeout**. Unsent spans are then
+lost. Verify delivery on the intended Robot before relying on traces.
