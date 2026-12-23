@@ -116,7 +116,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         using var scope = new RuntimeScope(run.Runtime, run);
         foreach (var extension in Extensions)
         {
-            if (extension is not ISinkExtension sink || Skip(extension)) continue;
+            if (ExtensionDiscovery.Unwrap(extension) is not ISinkExtension sink || Skip(extension)) continue;
             try { sink.RegisterConnectivity(run); }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {

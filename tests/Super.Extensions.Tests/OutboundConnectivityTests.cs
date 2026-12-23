@@ -149,8 +149,10 @@ public sealed class OutboundConnectivityTests
         Assert.Empty(status.Sinks);
     }
 
-    [Fact]
-    public async Task WorkflowStartsChecksOnlyOnRequestAndALaterReadPreservesTheResult()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WorkflowStartsChecksOnlyOnRequestAndALaterReadPreservesTheResult(bool adapted)
     {
         await using var server = new OutboundTestServer();
         var observed = new List<SuperStatus>();
@@ -165,13 +167,18 @@ public sealed class OutboundConnectivityTests
                     Configuration = new InArgument<Dictionary<string, string>>(_ =>
                         Configuration(server.Bundle))
                 },
-                new Register(server.Endpoint),
                 new GetSuperStatus { Status = new OutArgument<SuperStatus>(status) },
                 Save(), new CheckSuperConnections { Status = new OutArgument<SuperStatus>(status) },
                 Save(), new GetSuperStatus { Status = new OutArgument<SuperStatus>(status) }, Save()
             }
         };
-        new WorkflowInvoker(root).Invoke(Limit);
+        if (!adapted) root.Activities.Insert(1, new Register(server.Endpoint));
+        var invoker = new WorkflowInvoker(root);
+#pragma warning disable SUPEREXP001
+        if (adapted)
+            invoker.UseSuperExtensions(root, [SuperExtensions.Adapt(new Observer(server.Endpoint))]);
+#pragma warning restore SUPEREXP001
+        invoker.Invoke(Limit);
         Assert.Equal(3, observed.Count);
         Assert.Null(Assert.Single(observed[0].Sinks).Connectivity);
         var result = Assert.Single(observed[1].Sinks);
@@ -201,6 +208,17 @@ public sealed class OutboundConnectivityTests
     {
         [SuperExtensionsSettingKeys.OutboundHttp] = JsonSerializer.Serialize(new { proxyMode = "none", caBundle = path })
     };
+
+#pragma warning disable SUPEREXP001
+    private sealed class Observer(Uri endpoint) : IActivityObserver, ISinkExtension
+    {
+        public string Name => "Adapted";
+        public string SinkName => "Fixture";
+        public ObserverCapabilities Capabilities => ObserverCapabilities.None;
+        public void RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader settings) =>
+            OutboundHttp.Resolve(settings).RegisterSink(settings, SinkName, endpoint);
+    }
+#pragma warning restore SUPEREXP001
 
     private sealed class Register(Uri endpoint) : CodeActivity
     {
