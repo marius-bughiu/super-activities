@@ -11,6 +11,15 @@
       "ViewModelType": "Super.Extensions.ViewModels.SuperInitializeViewModel"
     },
     {
+      "FullName": "Super.Extensions.SuperScope",
+      "ShortName": "SuperScope",
+      "DisplayNameKey": "Super Scope",
+      "DescriptionKey": "Runs steps in order. Registered interceptors check each direct child before it starts. Without interceptors, no policy checks run.",
+      "CategoryKey": "Super",
+      "IconKey": "SuperScope.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.SuperScopeViewModel"
+    },
+    {
       "FullName": "Super.Extensions.GetSuperStatus",
       "ShortName": "GetSuperStatus",
       "DisplayNameKey": "Get Super Status",

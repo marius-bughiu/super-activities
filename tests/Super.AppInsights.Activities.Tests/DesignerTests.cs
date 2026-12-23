@@ -3,6 +3,7 @@ using System.Activities.DesignViewModels;
 using System.Activities.Statements;
 using System.Activities.ViewModels;
 using System.Activities.ViewModels.Widgets;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Security;
 using Super.Activities;
@@ -43,6 +44,28 @@ public sealed class DesignerTests
         Assert.Equal(["Fixed", "Exponential", "Decorrelated jitter"], model.Strategy.DataSource.Items.Select(x => x.Label));
         model.Strategy.Value = BackoffStrategy.DecorrelatedJitter;
         Assert.Contains(nameof(scope.Strategy), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
+    [Fact]
+    public async Task SuperScopeDesignerBindsTheDirectChildrenAsOneOrderedContainer()
+    {
+        var first = new WriteLine { Text = "First" };
+        var nested = new SuperScope { Activities = { new WriteLine { Text = "Nested" } } };
+        var scope = new SuperScope { Activities = { first, nested } };
+        using var model = Assert.IsType<SuperScopeViewModel>(CreateDesigner(typeof(SuperScope)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(scope.Activities), Value = scope.Activities, IsVisible = true }
+        ]);
+
+        var children = model.Activities;
+        Assert.Equal(typeof(Collection<Activity>), children.PropertyType);
+        Assert.Equal(ViewModelWidgetType.Container, children.Widget.Type);
+        Assert.True(children.IsPrincipal);
+        Assert.True(children.IsCollection);
+        Assert.False(children.IsRequired);
+        Assert.Contains("direct child", children.Tooltip);
+        Assert.Same(scope.Activities, children.Value);
+        Assert.Collection(children.Value, item => Assert.Same(first, item), item => Assert.Same(nested, item));
     }
 
     [Fact]

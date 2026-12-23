@@ -31,6 +31,12 @@ python3 -B -m unittest discover bench
   that match the steps. A separate preflight counts callbacks and checks the value. The existing
   participant independently subscribes to executing and closed states. It approximates the cost
   of a second tracking consumer. Actual Robot trace costs need [live measurements](../docs/robot-compatibility.md).
+- **Scope** compares a `SuperScope` without interceptors against a `Sequence`. Each invokes
+  100 direct no-op children with no arguments, tracking or host extensions. Setup verifies
+  that both run every child once in order, then warms separate invokers with no counters.
+  The reports retain both whole invocations. The summary subtracts `Sequence` from
+  `NoInterceptors` and divides by 100 to show the extra cost per child, including a share
+  of the fixed cost of entering and leaving the scope.
 - **Dispatch** counts one record. The benchmark replays a real child start and close into a warm
   dispatcher with one matching extension and divides by two (`OperationsPerInvoke`). It includes
   context creation, timing, filtering and two counter increments per pair. It excludes host
@@ -46,7 +52,7 @@ python3 -B -m unittest discover bench
   growth on admission. They exclude worker startup, export and application-specific
   formatting. Short iterations can trigger a BenchmarkDotNet timing warning.
 
-## Per-record budget
+## Allocation and timing budgets
 
 | Operation | Maximum managed bytes | Advisory mean |
 | --- | ---: | ---: |
@@ -54,6 +60,10 @@ python3 -B -m unittest discover bench
 | Dispatch to one matching extension, capture on, one string | 1,424 B | 1,000 ns |
 | Construct and enqueue one event | 216 B | 250 ns |
 | Construct and reject one event on a full queue | 216 B | 250 ns |
+| Super Scope without interceptors, increase over Sequence per direct child | 184 B | 250 ns |
+
+Super Scope uses one capture-off dispatch budget per direct child. The runner compares
+the total difference against 18,400 B and 25,000 ns before rounding per-child results.
 
 [The runner](run.py) fails on excess allocations or missing, invalid or duplicate measurements.
 The default dispatch path has no allocation headroom. Capture allows for runtime variation in argument
@@ -64,7 +74,7 @@ JIT decisions can move the mean substantially. Repeat on the same host and inspe
 distributions before acting on a change. Document repeated measurements and the reason in
 the PR before raising a limit.
 
-The required [Ubuntu .NET 10 CI job](../.github/workflows/ci.yml) runs all four cases
+The required [Ubuntu .NET 10 CI job](../.github/workflows/ci.yml) runs all six cases
 on PRs touching `src/Super.Extensions/`, the harness, shared build settings, feeds or CI itself.
 Download `dispatch-results` from that run, including on budget failure.
 [Workflow benchmarks](../.github/workflows/benchmarks.yml) runs all cases every Tuesday at

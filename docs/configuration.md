@@ -23,6 +23,9 @@ never binds it or replays buffered records. A host that installs its own dispatc
 gets the same switches before the first callback. Super's standalone activities,
 such as Retry With Backoff, continue to execute their workflow logic.
 
+These switches also remove [Super Scope](super-scope.md) interceptors. A scope with no
+registered interceptor runs every child normally. Check the inventory before relying on a policy.
+
 ## Choose a source
 
 For each requested logical key the resolver uses the first applicable source.

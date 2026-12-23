@@ -81,6 +81,7 @@ public static partial class SuperExtensions
 
         var record = new AttachRecord(participant, SuperAttachPath.Reflection);
         _attached.AddOrUpdate(key, record);
+        if (context.GetExtension<ScopeBinding>() is { } binding) binding.Fallback = participant;
         return (AttachOutcome.Attached, record);
     }
 

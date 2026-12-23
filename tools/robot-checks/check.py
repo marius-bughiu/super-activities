@@ -43,7 +43,7 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = ACTIVITIES if kind == "Retry" else SINK
+    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -81,12 +81,21 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind in ("Probe", "Evidence"):
+    if kind in ("Probe", "Evidence", "Scope"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
+    if kind in ("Probe", "Evidence"):
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Repeat initialization")
-    for step in range(1, 21):
-        ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
+    if kind == "Scope":
+        outer = ET.SubElement(root, "super:SuperScope", DisplayName="Outer scope")
+        ET.SubElement(outer, "WriteLine", DisplayName="Before nested scope", Text="Before")
+        inner = ET.SubElement(outer, "super:SuperScope", DisplayName="Inner scope")
+        ET.SubElement(inner, "Delay", DisplayName="Pause", Duration="00:00:01")
+        ET.SubElement(inner, "WriteLine", DisplayName="Inside nested scope", Text="Inside")
+        ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
+    else:
+        for step in range(1, 21):
+            ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
     ET.indent(main)
     ET.ElementTree(main).write(folder / "Main.xaml", encoding="utf-8")
     return folder
@@ -160,14 +169,14 @@ def check_restore(folder, kind, hashes):
     targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
     if set(assets["targets"]) != targets:
         raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
-    # Injected workflows reference Extensions directly. The App Insights probes
-    # exercise the same portable libraries through the sink's transitive graph.
+    # Scope and injected workflows reference Extensions directly. The App Insights
+    # probes exercise the same portable libraries through the sink's transitive graph.
     graph = {EXTENSIONS: {CORE, ABSTRACTIONS}, CORE: {ABSTRACTIONS}, ABSTRACTIONS: set()}
     if kind == "Control":
         graph = {}
     elif kind == "Retry":
         graph = {ACTIVITIES: set()}
-    elif kind != "Inject":
+    elif kind not in ("Inject", "Scope"):
         graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
@@ -250,7 +259,7 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Evidence"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

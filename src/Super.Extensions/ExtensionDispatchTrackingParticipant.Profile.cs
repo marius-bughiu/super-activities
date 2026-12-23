@@ -26,7 +26,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                         if (activity is SuperInitialize init)
                             _requested |= init.AdditionalEvents & WorkflowEvents.All;
                 }
-                base.TrackingProfile = BuildProfile(_requested);
+                // A late attachment has no WorkflowInstanceProxy. Its root is already validated.
+                else if (_root?.Id is { Length: > 0 }) _ = EnsureMap();
+
+                // Internal scope tracking does not opt listeners into hierarchy events.
+                base.TrackingProfile = BuildProfile(_scopeChildren == null ? _requested : _requested | WorkflowEvents.Hierarchy);
             }
             return base.TrackingProfile;
         }

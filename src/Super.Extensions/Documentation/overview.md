@@ -2,6 +2,10 @@
 direct dependencies. An extension receives the activity records the runtime delivers
 for this workflow instance. A start record can arrive after the activity body runs.
 
+Use [Super Scope](activities/SuperScope.md) when a policy needs to check a step
+before it runs. The scope checks only direct children. Without a registered
+interceptor it runs them in order without policy checks.
+
 ## Project setup
 
 1. Install the extension package as a direct dependency. For example,

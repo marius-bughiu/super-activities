@@ -15,6 +15,7 @@ masked if its random digits match a card number pattern.
 | Ordered batches of formatted string events | Abstractions, using `ISink` and `SinkEvent` |
 | Activity observations, run lifecycle, enrichment or redaction | Abstractions, with `SUPEREXP001` opt-in |
 | [Orchestrator API requests](orchestrator.md) without a workflow host | Core, which restores Abstractions |
+| Checking a child before it is scheduled, or wrapping its execution | Extensions, using [Super Scope](super-scope.md) and `ISuperScopeInterceptor` |
 | Access to definitions, filtered argument snapshots, bookmarks, fault details or the queue implementation | Extensions, with the corresponding host APIs |
 
 ## Observe completions

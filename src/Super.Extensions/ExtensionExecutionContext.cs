@@ -3,6 +3,10 @@ using System.Activities.Tracking;
 
 namespace Super.Extensions;
 
+// Shared by the callbacks for one scheduled instance. Without public hierarchy
+// events a whole scope can share the same position, and unscoped calls need none.
+internal sealed record ActivityPosition(string? Parent, int? Depth, SuperScopeInfo? Scope);
+
 /// <summary>
 /// Passed to <see cref="IActivityExtension.OnActivityStarted"/> / <see cref="IActivityExtension.OnActivityClosed"/>.
 /// Scoped to a single extension and a single activity-execution event.
@@ -11,6 +15,7 @@ public sealed class ExtensionExecutionContext
 {
     private readonly Activity _activity;
     private readonly IActivityExtension _extension;
+    private readonly ActivityPosition? _position;
     private readonly string _name, _id, _instanceId, _typeName;
     private ActivityInfo? _identity;
 
@@ -24,8 +29,7 @@ public sealed class ExtensionExecutionContext
         ValueRedaction? redaction = null,
         bool isRoot = false,
         ActivitySettings? settings = null,
-        string? parentInstanceId = null,
-        int? depth = null,
+        ActivityPosition? position = null,
         DateTime eventTime = default,
         long recordNumber = 0,
         TimeSpan? duration = null, string? safeName = null)
@@ -37,8 +41,7 @@ public sealed class ExtensionExecutionContext
         _instanceId = activity.InstanceId;
         _typeName = activity.TypeName;
         State = state;
-        ParentInstanceId = parentInstanceId;
-        Depth = depth;
+        _position = position;
         EventTime = eventTime;
         RecordNumber = recordNumber;
         Duration = duration;
@@ -80,10 +83,16 @@ public sealed class ExtensionExecutionContext
     };
 
     /// <summary>Parent activity instance when hierarchy tracking observed the schedule.</summary>
-    public string? ParentInstanceId { get; }
+    public string? ParentInstanceId => _position?.Parent;
 
     /// <summary>Zero at the workflow root. Null when the parent chain was not observed.</summary>
-    public int? Depth { get; }
+    public int? Depth => _position?.Depth;
+
+    /// <summary>
+    /// Nearest enclosing Super Scope at scheduling time. Null outside a scope or when
+    /// its schedule was unavailable, for example after a workflow reload.
+    /// </summary>
+    public SuperScopeInfo? Scope => _position?.Scope;
 
     /// <summary>Whether this record belongs to the root activity tracked by this dispatcher.</summary>
     public bool IsRoot { get; }
