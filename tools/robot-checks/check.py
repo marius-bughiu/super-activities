@@ -20,22 +20,24 @@ ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 DIAGNOSTICS = "M.Super.Diagnostics.Activities"
 HTTP = "M.Super.Http.Activities"
-HTTP_LOCK = ROOT / "src/Super.Http.Activities/packages.lock.json"
 OPENTELEMETRY = "M.Super.OpenTelemetry.Activities"
 SIEM = "M.Super.Siem.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
-COORDINATION_LOCK = ROOT / "src/Super.Coordination.Activities/packages.lock.json"
 AUDIT = "M.Super.Audit.Activities"
 CALENDAR = "M.Super.Calendar.Activities"
-CALENDAR_LOCK = ROOT / "src/Super.Calendar.Activities/packages.lock.json"
 CONFIG = "M.Super.Config.Activities"
-CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
 GOVERNANCE = "M.Super.Governance.Activities"
 GUARDRAILS = "M.Super.Guardrails.Activities"
-GUARDRAILS_LOCK = ROOT / "src/Super.Guardrails.Activities/packages.lock.json"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
-JSON_LOCK = ROOT / "src/Super.Json.Activities/packages.lock.json"
 RUNTIME_PACKAGES = (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES)
+DEPENDENCIES = json.loads((ROOT / ".github/release.json").read_text(encoding="utf-8"))["packages"]
+# Every other activity package gets a project with the last part of its name, such as Json.
+FEATURES = {package.split(".")[-2]: package for package in DEPENDENCIES
+            if package.endswith(".Activities") and package not in RUNTIME_PACKAGES}
+# The libraries of other publishers that a package brings along.
+LIBRARIES = {JSON_ACTIVITIES: ("Corvus.Text.Json", "Newtonsoft.Json"), CONFIG: ("YamlDotNet",),
+             CALENDAR: ("Cronos", "TimeZoneConverter"), COORDINATION: ("StackExchange.Redis",),
+             GUARDRAILS: ("Markdig", "AngleSharp"), HTTP: ("System.Security.Cryptography.ProtectedData",)}
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
@@ -43,9 +45,27 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
+# Two of these packages have no activities. Calendar brings a sample as a second workflow.
+WITHOUT_WORKFLOW = {"Calendar", "Governance", "OpenTelemetry"}
 SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
+
+
+def tested_package(kind):
+    """Return the package that a project of this kind installs."""
+    if kind in BUILDING_BLOCKS:
+        return ACTIVITIES
+    # Injected workflows also reference Extensions directly. The other probes reach it through App Insights.
+    return EXTENSIONS if kind in ("Scope", "Policy", "Inject") else FEATURES.get(kind, SINK)
+
+
+def closure(package):
+    """Return the package and all Super packages below it, each with its direct ones."""
+    graph = {package: set(DEPENDENCIES[package])}
+    for dependency in DEPENDENCIES[package]:
+        graph.update(closure(dependency))
+    return graph
 
 
 def compile_only(main, root, **variables):
@@ -85,11 +105,7 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = ACTIVITIES if kind in BUILDING_BLOCKS else {
-        "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Calendar": CALENDAR,
-        "Diagnostics": DIAGNOSTICS, "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM,
-        "Governance": GOVERNANCE, "Guardrails": GUARDRAILS, "Config": CONFIG,
-        "Coordination": COORDINATION}.get(kind, SINK)
+    package = tested_package(kind)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -217,6 +233,8 @@ def project(output, kind, target, platform, version):
                       Document='[CObj("{""amount"":7}")]', Query="amount", Language="JmesPath")
         ET.SubElement(root, "json:CompareJson", DisplayName="Compare amounts", Expected='[CObj("7")]',
                       Actual='[CObj("7.0")]')
+    elif kind in FEATURES and kind not in WITHOUT_WORKFLOW:
+        raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {package}")
     else:
         for step in range(1, 21):
             ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
@@ -270,18 +288,24 @@ def package_hashes(feed, version, packages=RUNTIME_PACKAGES):
     return hashes
 
 
-def check_runtime_dependencies(assets, lock, packages):
-    """Require the reviewed runtime binaries and allow compatible host Newtonsoft.Json patches."""
+def locked_libraries(package):
+    """Return the lock file entries of the libraries that the package brings along."""
+    lock = ROOT / "src" / package.removeprefix("M.") / "packages.lock.json"
     locked = json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+    return {library: locked[library] for library in LIBRARIES.get(package, ())}
+
+
+def check_runtime_dependencies(assets, locked):
+    """Require the reviewed runtime binaries and allow compatible host Newtonsoft.Json patches."""
     unexpected = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator", "corvus.text.json"}
-    unexpected.difference_update(package.lower() for package in packages)
+    unexpected.difference_update(package.lower() for package in locked)
     unexpected_dlls = {name + ".dll" for name in unexpected}
     for target, entries in assets["targets"].items():
         if (unexpected.intersection(key.split("/")[0].lower() for key in entries)
                 or any(path.split("/")[-1].lower() in unexpected_dlls
                        for entry in entries.values() for path in entry.get("runtime", {}))):
             raise ValueError(f"Unexpected JSON schema evaluator on {target}")
-        for package in packages:
+        for package in locked:
             matches = [key for key in entries if key.startswith(package + "/")]
             if len(matches) != 1:
                 raise ValueError(f"Expected one {package} package on {target}, found {matches}")
@@ -323,44 +347,10 @@ def check_restore(folder, kind, hashes):
     targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
     if set(assets["targets"]) != targets:
         raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
-    # Scope and injected workflows reference Extensions directly. The App Insights
-    # probes exercise the same portable libraries through the sink's transitive graph.
-    graph = {EXTENSIONS: {CORE, ABSTRACTIONS}, CORE: {ABSTRACTIONS}, ABSTRACTIONS: set()}
-    if kind == "Control":
-        graph = {}
-    elif kind in BUILDING_BLOCKS:
-        graph = {ACTIVITIES: set()}
-    elif kind == "Diagnostics":
-        graph[DIAGNOSTICS] = {EXTENSIONS}
-    elif kind == "Http":
-        graph[HTTP] = {EXTENSIONS}
-        check_runtime_dependencies(assets, HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",))
-    elif kind == "OpenTelemetry":
-        graph[OPENTELEMETRY] = {EXTENSIONS}
-    elif kind == "Siem":
-        graph[SIEM] = {EXTENSIONS}
-    elif kind == "Audit":
-        graph[AUDIT] = {EXTENSIONS}
-    elif kind == "Calendar":
-        graph = {CALENDAR: set()}
-        check_runtime_dependencies(assets, CALENDAR_LOCK, ("Cronos", "TimeZoneConverter"))
-    elif kind == "Config":
-        graph[CONFIG] = {EXTENSIONS, JSON_ACTIVITIES}
-        graph[JSON_ACTIVITIES] = set()
-        check_runtime_dependencies(assets, CONFIG_LOCK, ("YamlDotNet", "Corvus.Text.Json", "Newtonsoft.Json"))
-    elif kind == "Governance":
-        graph = {GOVERNANCE: set()}
-    elif kind == "Guardrails":
-        graph[GUARDRAILS] = {EXTENSIONS}
-        check_runtime_dependencies(assets, GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))
-    elif kind == "Json":
-        graph = {JSON_ACTIVITIES: set()}
-        check_runtime_dependencies(assets, JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json"))
-    elif kind == "Coordination":
-        graph = {COORDINATION: set()}
-        check_runtime_dependencies(assets, COORDINATION_LOCK, ("StackExchange.Redis",))
-    elif kind not in ("Inject", "Scope", "Policy"):
-        graph[SINK] = {EXTENSIONS}
+    graph = {} if kind == "Control" else closure(tested_package(kind))
+    libraries = {name: entry for package in graph for name, entry in locked_libraries(package).items()}
+    if libraries:
+        check_runtime_dependencies(assets, libraries)
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
     if len(expected) != len(graph) or actual != expected:
@@ -382,23 +372,25 @@ def check_restore(folder, kind, hashes):
 
 
 # UiPath's own compiler and analyzer sometimes end this way on Windows: the exit code of a process that
-# read invalid memory and a fatal error inside the .NET runtime.
-CRASHES = ("3221225477", "0x80131506")
+# read invalid memory, as a number or in hexadecimal, and a fatal error inside the .NET runtime.
+CRASHES = ("3221225477", "0xC0000005", "0x80131506")
 
 
 def run_cli(cli, config, folder, verb, *arguments, report=None):
     cmd = [cli, "rpa", verb, str(folder), *map(str, arguments), "--exclude-configured-sources",
            "--nuget-sources-config-path", str(config), "--output", "json"]
-    result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", timeout=240)
-    (folder.parent / f"{folder.name}-{report or verb}.json").write_text(result.stdout, encoding="utf-8")
-    return result, json.loads(result.stdout)
+    for last in (False, True):
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", timeout=240)
+        (folder.parent / f"{folder.name}-{report or verb}.json").write_text(result.stdout, encoding="utf-8")
+        response = json.loads(result.stdout)
+        crashed = response["Result"] != "Success" and any(crash in response.get("Message", "") for crash in CRASHES)
+        if last or not crashed:
+            return result, response
+        print(f"::warning::The UiPath CLI crashed during {verb} of {folder.name}. Trying once more.")
 
 
 def invoke(cli, config, folder, verb, *arguments):
     result, response = run_cli(cli, config, folder, verb, *arguments)
-    if response["Result"] != "Success" and any(crash in response.get("Message", "") for crash in CRASHES):
-        print(f"::warning::The UiPath CLI crashed during {verb} of {folder.name}. Trying once more.")
-        result, response = run_cli(cli, config, folder, verb, *arguments)
     if response["Result"] != "Success" or not response["Data"]["Success"]:
         raise RuntimeError(f"{verb} failed for {folder.name}. See the saved CLI response.")
     if verb != "analyze":
@@ -446,9 +438,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, CALENDAR,
-                                                         GOVERNANCE, GUARDRAILS, CONFIG, DIAGNOSTICS, HTTP,
-                                                         OPENTELEMETRY, SIEM, COORDINATION))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, *FEATURES.values()))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -458,9 +448,7 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Json", "Audit",
-                     "Calendar", "Governance", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem",
-                     "Coordination", "Evidence"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", *FEATURES, "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

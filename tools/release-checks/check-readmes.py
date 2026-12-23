@@ -1,5 +1,6 @@
 """Check each package's own README, Gallery image and telemetry support links."""
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -11,6 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/"
 REPO = "https://github.com/marius-bughiu/super-activities"
 SUPPORT = (REPO + "/security/advisories", REPO + "/blob/main/docs/telemetry-remediation.md")
+EXTENSIONS = "M.Super.Extensions"
+PACKAGES = json.loads((ROOT / ".github/release.json").read_text(encoding="utf-8"))["packages"]
+
+
+def sends_telemetry(package):
+    """Whether the package is the framework or brings it along."""
+    return package == EXTENSIONS or any(map(sends_telemetry, PACKAGES[package]))
 
 
 def check(package, root=ROOT):
@@ -45,9 +53,7 @@ def check(package, root=ROOT):
         for target in re.findall(r"\]\(([^)]+)\)", prose):
             if not target.startswith(("https://", "#")):
                 raise SystemExit(f"{package.name} README has a relative or unsupported link to {target}")
-        if package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Audit.Activities",
-                          "M.Super.Guardrails.Activities", "M.Super.Config.Activities", "M.Super.Diagnostics.Activities",
-                          "M.Super.Http.Activities", "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities"):
+        if sends_telemetry(package_id):
             notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:
                 if f"]({url})" not in prose:

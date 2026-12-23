@@ -10,6 +10,8 @@ from zipfile import ZipFile
 checker = runpy.run_path(str(Path(__file__).with_name("check-readmes.py")))
 check = checker["check"]
 support = checker["SUPPORT"]
+packages = checker["PACKAGES"]
+telemetry = [package for package in packages if checker["sends_telemetry"](package)]
 logo = f'![Super]({checker["RAW"]}assets/super-activities.png)'
 
 
@@ -40,30 +42,22 @@ class PackageReadmeTests(unittest.TestCase):
         check(package, self.root)
 
     def test_package_specific_readmes_and_release_link_formats(self):
-        self.verify()
-        self.verify("M.Super.AppInsights.Activities", notes="\n".join(support))
-        self.verify("M.Super.Audit.Activities", notes="\n".join(support))
-        self.verify("M.Super.Guardrails.Activities", notes="\n".join(support))
-        self.verify("M.Super.Config.Activities", notes="\n".join(support))
-        self.verify("M.Super.Diagnostics.Activities", notes="\n".join(support))
-        self.verify("M.Super.Http.Activities", notes="\n".join(support))
-        self.verify("M.Super.OpenTelemetry.Activities", notes="\n".join(support))
-        self.verify("M.Super.Siem.Activities", notes="\n".join(support))
-        self.verify("M.Super.Activities", links=(), notes="")
-        self.verify("M.Super.Json.Activities", links=(), notes="")
-        self.verify("M.Super.Calendar.Activities", links=(), notes="")
-        self.verify("M.Super.Coordination.Activities", links=(), notes="")
-        self.verify("M.Super.Governance.Activities", links=(), notes="")
-        self.verify("M.Super.Extensions.Core", links=(), notes="")
-        self.verify("M.Super.Cli", links=(), notes="")
+        for package_id in packages:
+            with self.subTest(package_id=package_id):
+                if package_id in telemetry:
+                    self.verify(package_id)
+                    self.verify(package_id, notes="\n".join(support))
+                else:
+                    self.verify(package_id, links=(), notes="")
+
+    def test_packages_that_use_the_framework_send_telemetry(self):
+        self.assertIn("M.Super.Extensions", telemetry)
+        self.assertIn("M.Super.AppInsights.Activities", telemetry)
+        self.assertNotIn("M.Super.Extensions.Core", telemetry)
+        self.assertNotIn("M.Super.Json.Activities", telemetry)
 
     def test_swapping_packages_or_using_repository_readme_fails(self):
-        for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Activities",
-                           "M.Super.Json.Activities", "M.Super.Audit.Activities", "M.Super.Calendar.Activities",
-                           "M.Super.Guardrails.Activities", "M.Super.Config.Activities",
-                           "M.Super.Coordination.Activities", "M.Super.Diagnostics.Activities",
-                           "M.Super.Governance.Activities", "M.Super.Http.Activities",
-                           "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities", "M.Super.Cli"):
+        for package_id in packages:
             with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, "own README"):
                 self.verify(package_id, packed=f"{logo}\n\n# Super Activities for UiPath\n")
 
@@ -89,9 +83,7 @@ class PackageReadmeTests(unittest.TestCase):
             self.verify(links=(*support, "../../docs/robot-compatibility.md"))
 
     def test_support_urls_required_in_telemetry_packages(self):
-        for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Audit.Activities",
-                           "M.Super.Guardrails.Activities", "M.Super.Config.Activities", "M.Super.Diagnostics.Activities",
-                           "M.Super.Http.Activities", "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities"):
+        for package_id in telemetry:
             for url in support:
                 with self.subTest(package_id=package_id, url=url):
                     with self.assertRaisesRegex(SystemExit, "README must link"):

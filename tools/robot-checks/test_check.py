@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,58 +20,19 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-            check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM}.intersection(project["dependencies"]):
-        packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
-                                          "M.Super.Extensions.Abstractions": version,
-                                          "System.Activities.ViewModels": "1.20251103.2"},
-                    "M.Super.Extensions.Core": {"M.Super.Extensions.Abstractions": version},
-                    "M.Super.Extensions.Abstractions": {}}
-        if check.SINK in project["dependencies"]:
-            packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
-        if check.DIAGNOSTICS in project["dependencies"]:
-            packages[check.DIAGNOSTICS] = {check.EXTENSIONS: version}
-        if check.HTTP in project["dependencies"]:
-            packages[check.HTTP] = {check.EXTENSIONS: version}
-        if check.OPENTELEMETRY in project["dependencies"]:
-            packages[check.OPENTELEMETRY] = {check.EXTENSIONS: version}
-        if check.SIEM in project["dependencies"]:
-            packages[check.SIEM] = {check.EXTENSIONS: version}
-        if check.AUDIT in project["dependencies"]:
-            packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
-        if check.GUARDRAILS in project["dependencies"]:
-            packages["M.Super.Guardrails.Activities"] = {"M.Super.Extensions": version}
-        if check.CONFIG in project["dependencies"]:
-            packages["M.Super.Config.Activities"] = {"M.Super.Extensions": version, "M.Super.Json.Activities": version}
-            packages["M.Super.Json.Activities"] = {}
-    elif check.ACTIVITIES in project["dependencies"]:
-        packages = {"M.Super.Activities": {}}
-    elif check.JSON_ACTIVITIES in project["dependencies"]:
-        packages = {"M.Super.Json.Activities": {}}
-    elif check.CALENDAR in project["dependencies"]:
-        packages = {check.CALENDAR: {}}
-    elif check.COORDINATION in project["dependencies"]:
-        packages = {check.COORDINATION: {}}
-    elif check.GOVERNANCE in project["dependencies"]:
-        packages = {"M.Super.Governance.Activities": {}}
+    for package in check.DEPENDENCIES.keys() & project["dependencies"].keys():
+        packages.update(check.closure(package))
+    packages = {package: dict.fromkeys(sorted(dependencies), version) for package, dependencies in packages.items()}
+    if check.EXTENSIONS in packages:
+        packages[check.EXTENSIONS]["System.Activities.ViewModels"] = "1.20251103.2"
     libraries, resolved = {}, {}
     for package, dependencies in packages.items():
         key = f"{package}/{version}"
         archive = feed / f"{package}.{version}.nupkg"
         libraries[key] = {"sha512": base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()}
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
-    for owner, lock, dependencies in (
-            (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
-            (check.CALENDAR, check.CALENDAR_LOCK, ("Cronos", "TimeZoneConverter")),
-            (check.CONFIG, check.CONFIG_LOCK, ("YamlDotNet",)),
-            (check.HTTP, check.HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",)),
-            (check.COORDINATION, check.COORDINATION_LOCK, ("StackExchange.Redis",)),
-            (check.GUARDRAILS, check.GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))):
-        if owner not in packages:
-            continue
-        locked = json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
-        for package in dependencies:
-            pin = locked[package]
+    for owner in packages:
+        for package, pin in check.locked_libraries(owner).items():
             key = f"{package}/{pin['resolved']}"
             resolved[f"{owner}/{version}"]["dependencies"][package] = pin["resolved"]
             libraries[key] = {"sha512": pin["contentHash"]}
@@ -499,15 +461,32 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(step.get("ConnectionString"), "[server]")
                 self.assertEqual({step.get("Handle") for step in steps[3:5]}, {"[handle]"})
 
+    def test_every_package_has_a_project_with_its_own_dependencies(self):
+        self.assertEqual(check.FEATURES["Json"], check.JSON_ACTIVITIES)
+        self.assertEqual({check.ACTIVITIES, check.SINK, *check.FEATURES.values()},
+                         {package for package in check.DEPENDENCIES if package.endswith(".Activities")})
+        self.assertEqual(check.closure(check.tested_package("Config")), {
+            check.CONFIG: {check.EXTENSIONS, check.JSON_ACTIVITIES}, check.JSON_ACTIVITIES: set(),
+            check.EXTENSIONS: {check.CORE, check.ABSTRACTIONS}, check.CORE: {check.ABSTRACTIONS}, check.ABSTRACTIONS: set()})
+        self.assertEqual([check.tested_package(kind) for kind in ("Poll", "Policy", "Probe")],
+                         [check.ACTIVITIES, check.EXTENSIONS, check.SINK])
+
+    def test_a_package_needs_a_workflow_with_its_activities(self):
+        with patch.dict(check.FEATURES, {"New": "M.Super.New.Activities"}), \
+                self.assertRaisesRegex(ValueError, "no workflow with the activities of M.Super.New.Activities"):
+            check.project(self.root, "New", "net8.0", "Windows", "2.0.0-probe.6")
+
     def test_repeats_a_command_once_after_a_crash_of_the_cli(self):
         crash = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 3221225477"}
         fatal = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\nInternal CLR error. (0x80131506)"}
+        memory = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\n0xC0000005"}
         failure = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 1"}
         success = {"Result": "Success", "Data": {"Success": True}}
-        for responses, calls, passes in (([crash, success], 2, True), ([fatal, success], 2, True),
+        for responses, calls, passes in (([crash, success], 2, True), ([fatal, success], 2, True), ([memory, success], 2, True),
                                          ([crash, fatal], 2, False), ([failure], 1, False)):
             with self.subTest(responses=responses), contextlib.redirect_stdout(io.StringIO()) as output, \
-                    patch.object(check, "run_cli", side_effect=[(None, item) for item in responses]) as run:
+                    patch("subprocess.run", side_effect=[
+                        subprocess.CompletedProcess([], 0, json.dumps(item)) for item in responses]) as run:
                 if passes:
                     self.assertEqual(check.invoke("uip", "config", self.root / "Probe", "analyze"), success["Data"])
                 else:
@@ -613,9 +592,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.CALENDAR, check.GOVERNANCE,
-                        check.GUARDRAILS, check.CONFIG, check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM,
-                        check.COORDINATION):
+        for package in (*check.RUNTIME_PACKAGES, *check.FEATURES.values()):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -761,9 +738,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Poll", "Validate", "Inject", "Scope", "Json", "Audit", "Calendar",
-                     "Governance", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem",
-                     "Coordination"):
+        for kind in ("Control", *check.BUILDING_BLOCKS, "Inject", "Scope", *check.FEATURES):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

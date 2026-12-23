@@ -1,7 +1,8 @@
 from io import StringIO
+from pathlib import Path
 import unittest
 
-from check import check, line_counts
+from check import check, line_counts, suites
 
 
 def report(path, hits, source=""):
@@ -16,6 +17,14 @@ def report(path, hits, source=""):
 
 
 class CoverageTests(unittest.TestCase):
+    def test_every_package_with_a_library_has_a_suite(self):
+        self.assertEqual(["Super.Extensions.Tests", "Super.New.Activities.Tests"], suites(
+            ["M.Super.Extensions.Abstractions", "M.Super.Extensions", "M.Super.New.Activities", "M.Super.Cli"]))
+        tests = Path(__file__).resolve().parents[2] / "tests"
+        for suite in suites():
+            with self.subTest(suite=suite):
+                self.assertTrue((tests / suite / f"{suite}.csproj").is_file())
+
     def test_counts_each_line_once_across_suites(self):
         reports = [report("src/file.cs", 2), report(r"src\file.cs", 0), report("src/other.cs", 0)]
         self.assertEqual((1, 4), line_counts(reports))
