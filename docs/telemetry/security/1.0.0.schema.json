@@ -134,7 +134,12 @@
     }
   },
   "additionalProperties": false,
-  "propertyNames": { "maxLength": 112 },
+  "propertyNames": {
+    "description": "Inputs and business properties have one name part. The room for later fields does not cover them.",
+    "maxLength": 112,
+    "if": { "pattern": "^io\\.github\\.marius_bughiu\\.super\\.(activity\\.argument|property)\\." },
+    "then": { "pattern": "^io\\.github\\.marius_bughiu\\.super\\.(activity\\.argument|property)\\.[A-Za-z][A-Za-z0-9_-]{0,63}$" }
+  },
   "dependentRequired": {
     "io.github.marius_bughiu.super.workflow.instance.id": ["io.github.marius_bughiu.super.trace.id"],
     "io.github.marius_bughiu.super.activity.id": ["io.github.marius_bughiu.super.workflow.instance.id"],

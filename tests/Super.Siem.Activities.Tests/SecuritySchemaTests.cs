@@ -152,6 +152,7 @@ public sealed class SecuritySchemaTests
     [InlineData("", false)]
     [InlineData("2nd", false)]
     [InlineData("A.B", false)]
+    [InlineData("region.code", false)]
     [InlineData("A B", false)]
     [InlineData("Name\n", false)]
     [InlineData("Größe", false)]
@@ -166,7 +167,11 @@ public sealed class SecuritySchemaTests
                 Rejects(record, prefix + name, new string('a', 257));
                 Rejects(record, prefix + name, 1);
             }
-            else Rejects(record, prefix + name, "value");
+            else
+            {
+                Rejects(record, prefix + name, "value");
+                Rejects(record, prefix + name, 1);
+            }
     }
 
     [Fact]
