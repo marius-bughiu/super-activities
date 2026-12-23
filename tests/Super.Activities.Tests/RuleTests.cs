@@ -131,9 +131,14 @@ public sealed class RuleTests
     [InlineData("en-US", "2/1/2026 08:30:00 PM", 20.5)]
     [InlineData("en-US", "February 1, 2026 12:30 PM", 12.5)]
     [InlineData("en-GB", "01/02/2026 8:30 pm", 20.5)]
-    [InlineData("ko-KR", "2026. 2. 1. \uC624\uD6C4 8:30", 20.5)]
-    public void AMarkerForMorningOrAfternoonFollowsTheCulture(string culture, string text, double hours) =>
-        Assert.Equal(new DateTime(2026, 2, 1).AddHours(hours), new ValueReader(CultureInfo.GetCultureInfo(culture)).Date(text));
+    [InlineData("ko-KR", "2026. 2. 1. {pm} 8:30", 20.5)]
+    public void AMarkerForMorningOrAfternoonFollowsTheCulture(string culture, string text, double hours)
+    {
+        var format = CultureInfo.GetCultureInfo(culture);
+        // The operating system supplies the markers. The Korean ones differ between Linux and macOS.
+        text = text.Replace("{pm}", format.DateTimeFormat.PMDesignator);
+        Assert.Equal(new DateTime(2026, 2, 1).AddHours(hours), new ValueReader(format).Date(text));
+    }
 
     // These calendars count their years differently.
     [Theory]

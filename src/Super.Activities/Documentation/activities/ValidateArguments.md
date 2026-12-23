@@ -65,7 +65,8 @@ patterns only from a source you trust.
 - Every culture accepts ISO dates such as `2026-12-31` and `2026-12-31T08:30`.
   Other dates follow the culture. The invariant culture reads `01/02/2026` as
   2 January. Set **Culture** if the text uses the day first. A time after the date
-  can use 24 hours, as in `20:30`, or AM and PM as the culture writes them.
+  can use 24 hours, as in `20:30`, or AM and PM as the culture writes them. The
+  operating system supplies these two words, so they can differ between Windows and Linux.
 - A number in text cannot have thousands separators. Otherwise `1,5` would become
   15 in the invariant culture.
 - The time of a date with an offset is not converted to another time zone.
