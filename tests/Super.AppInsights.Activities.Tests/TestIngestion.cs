@@ -7,25 +7,26 @@ using Azure.Core.Pipeline;
 namespace Super.AppInsights.Activities.Tests;
 
 /// <summary>Intercepts the real Azure Monitor exporter after its Azure.Core pipeline has run.</summary>
-internal sealed class TestIngestion : HttpMessageHandler
+internal sealed class TestIngestion : IDisposable
 {
-    private readonly HttpClient _client;
     internal HttpClientTransport Transport { get; }
     internal ConcurrentQueue<Uri> Destinations { get; } = new();
     internal ConcurrentQueue<JsonElement> Events { get; } = new();
     internal ConcurrentQueue<string?> Authorization { get; } = new();
     internal HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
 
-    internal TestIngestion()
+    internal TestIngestion() => Transport = new HttpClientTransport(new Receiver(this));
+
+    private sealed class Receiver(TestIngestion owner) : HttpMessageHandler
     {
-        _client = new HttpClient(this, disposeHandler: false);
-        Transport = new HttpClientTransport(_client);
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken token)
+            => owner.ReceiveAsync(request, token).GetAwaiter().GetResult();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => owner.ReceiveAsync(request, token);
     }
 
-    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken token)
-        => SendAsync(request, token).GetAwaiter().GetResult();
-
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    private async Task<HttpResponseMessage> ReceiveAsync(HttpRequestMessage request, CancellationToken token)
     {
         Destinations.Enqueue(request.RequestUri!);
         Authorization.Enqueue(request.Headers.Authorization?.ToString());
@@ -42,13 +43,5 @@ internal sealed class TestIngestion : HttpMessageHandler
         };
     }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            Transport.Dispose();
-            _client.Dispose();
-        }
-        base.Dispose(disposing);
-    }
+    public void Dispose() => Transport.Dispose();
 }

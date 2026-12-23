@@ -86,6 +86,20 @@ To submit every eligible completion immediately, set **Project Settings → Supe
 Extensions → Volume policy** to `{"successPercent":100,"exclude":[]}`. Activity
 rules, rate limits and queue capacity still apply.
 
+## Check the network route
+
+The built-in sender uses **Super Extensions → Outbound HTTP** for ingestion and
+offline retries. The defaults use .NET's system proxy and trust settings. See the
+[outbound HTTP guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
+for forward proxies, custom trust and client certificates. The Azure SDK's
+[Statsbeat diagnostics](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md#http-transport)
+use independent clients.
+
+Run **Check Super Connections** after **Super Initialize** or the first standalone
+**Track Event**. Inspect `Connectivity` on the `AppInsights` entry in `Status.Sinks`.
+The check sends a HEAD request to the ingestion path. A reply confirms network
+reachability only. **Get Super Status** reads the last result without another request.
+
 ## Delivery and privacy
 
 Delivery is best effort. A worker exports up to 64 events per batch. The queue

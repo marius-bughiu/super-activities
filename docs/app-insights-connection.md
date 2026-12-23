@@ -33,7 +33,8 @@ The source revision replaces the classic SDK. Upgrade App Insights and Extension
 Rebuild custom hosts. Remove the `TelemetryConfiguration` argument to use the built-in exporter,
 or pass an [IAppInsightsEventSink](../src/Super.AppInsights.Activities/IAppInsightsEventSink.cs)
 to `AppInsights.Create` or `CreateFromProjectSettings`. A supplied sink takes precedence over
-connection, credential and storage settings. The caller owns its lifetime.
+connection, credential and storage settings. The caller owns its lifetime and network
+configuration. Super cannot infer a connectivity check address for a supplied sink.
 Use one sink per extension. Both `TrackEvent` and `Flush` now run serially on a worker.
 After a manual `TrackCustomEvent`, call `Flush` before inspecting the destination.
 Dispose the extension before releasing the caller-owned sink. After a timeout, wait for
@@ -52,8 +53,10 @@ Super trims surrounding whitespace and one matching pair of single or double quo
 is 4,096 characters after trimming. Use unique, semicolon-separated `name=value` fields with a
 hyphenated GUID for `InstrumentationKey`. A final semicolon is fine. Keep portal fields such as
 `ApplicationId`. Endpoint overrides must be absolute HTTP or HTTPS base URLs without embedded
-credentials, query strings or fragments. Use HTTPS in production. For a proxy with a base path,
-end the path with a slash so the SDK preserves it when appending the ingestion route.
+credentials, query strings or fragments. Use HTTPS in production. For a reverse proxy,
+set the base path without a final slash. The [pinned exporter](app-insights-exporter.md#http-transport)
+sends to `/monitor/v2.1/track` for `/monitor` and `/monitor//v2.1/track` for `/monitor/`.
+A host with no base path uses `/v2.1/track` with or without a final slash.
 The exporter also needs 45 characters for a per-sender identifier after removing portal
 metadata. A very long ingestion URL can exceed this budget and leave the sender dormant.
 
@@ -91,6 +94,34 @@ The suffix is a DNS name. Omit the scheme, port and path. If the string includes
 with the suffix, the SDK prefixes that location to the generated host. Use the endpoints
 assigned to the resource in its own cloud.
 
+## Configure and check the route
+
+Set **Project Settings → Super Extensions → Outbound HTTP** or supply
+`Super.Extensions.OutboundHttp` through the [configuration resolver](configuration.md).
+The built-in exporter uses the [shared HTTP settings](outbound-http.md) for automatic
+events, Track Event and offline retries. The defaults use .NET's system proxy and system trust.
+For a forward proxy, keep the resource's ingestion endpoint and configure the proxy in
+Outbound HTTP. Supply the proxy password separately. An invalid profile leaves the sender
+dormant. A host-created sender uses the profile resolved at construction.
+
+Run **Check Super Connections** after **Super Initialize**, or after the first standalone
+**Track Event** has created a sender. It checks each registered HTTP destination. For
+`AppInsights` it sends a `HEAD` to the configured ingestion route through the same proxy
+and TLS settings, including any client certificate. It sends no event body or Entra
+token and does not follow redirects.
+
+Find `AppInsights` in the activity's `Status.Sinks` output. Its `Connectivity` is null
+until checked. **Get Super Status** reads the last result without sending another request.
+
+| Result | What to check |
+| --- | --- |
+| `CheckedAt` | UTC completion time. Run the check again after a network change. |
+| `Stage` | For `Dns`, check name resolution. For `Proxy`, check the route and proxy credentials. For `Tls`, check host name, trust, certificate dates and any client certificate. |
+| `Reachable` and `StatusCode` | A 405 at `Http` means the server replied but refused HEAD. A 407 indicates a proxy challenge. A status may be absent if the connection failed. |
+
+Verify a test event in Application Insights Logs separately. A reachable endpoint can
+still reject a POST or the Robot's identity.
+
 ## Resources with local authentication disabled
 
 An instrumentation key identifies the destination. It cannot authenticate the Robot to
@@ -117,12 +148,16 @@ process memory.
 Keep tokens and secrets out of project settings, connection strings, XAML, logs and packages.
 Isolate the Robot account and process from untrusted workflows, which can read its environment.
 Restart the executor after rotating its environment. A missing secret or invalid mode leaves the
-extension dormant. There is no fallback to local authentication. Allow the host's managed identity
-endpoint or the appropriate Entra login service through the network and proxy. On a 401 or 403,
-check the execution identity, role scope, cloud and local authentication policy.
+extension dormant. There is no fallback to local authentication. Allow the host's managed
+identity endpoint or the appropriate Entra login service. Token requests use a separate
+client with the same trust settings and no ingestion client certificate. A custom CA
+bundle must cover both HTTPS destinations. Calls to the
+[Azure instance metadata service](https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service#proxies)
+at `169.254.169.254` bypass the proxy. On an ingestion 401 or 403, check the execution
+identity, role scope, cloud and local authentication policy.
 
 Use the resource's regional HTTPS endpoint on port 443. In Entra modes, Super checks the cloud
-before supplying the credential. Custom ingestion hosts and proxy URL overrides require
+before supplying the credential. Custom ingestion hosts and reverse proxy URLs require
 `ConnectionString` mode. Keep the portal's `AADAudience`, including any trailing slash.
 If absent, Super uses the exporter default for public Azure and selects the matching
 [Azure Monitor audience](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/azure-monitor-rest-api-index)
@@ -168,7 +203,8 @@ bypasses automatic sampling and can arrive before earlier buffered completions.
 - Connection string and managed identity modes share one standalone sender per loaded
   copy of the package. Service principal mode keeps a separate sender per workflow and
   replaces it when a late initializer binds new configuration. A change
-  in connection, authentication mode, client or tenant ID, storage choice or timeout replaces it.
+  in connection, authentication mode, client or tenant ID, storage choice, timeout or effective
+  HTTP profile replaces it. Each workflow registers its own check even when reusing a sender.
   In-flight calls finish on their original sender. A workflow never uses another workflow's
   redaction rules. Restart the Robot after changing machine environment variables.
 - Standalone sends wait behind an in-flight batch. Up to 512 events can wait in the queue.
@@ -244,6 +280,9 @@ the Robot type. The timeout bounds the workflow wait. A send may continue after 
 data**, including explicit properties and captured arguments, under the Robot account's local
 application data directory in `Super.Activities/AppInsights/<hash>`. Protect the directory with
 account permissions and encrypted storage. The hash separates connection and identity settings.
+The default HTTP profile keeps the existing directory. Non-default profiles also partition
+replay by outbound settings such as proxy, trust anchors, client certificate and timeouts.
+Rotating only the proxy password leaves that directory unchanged.
 The SDK adds a subdirectory for the user, application and resource. Use the same settings, account
 and installation to retry after an outage. Changes can strand a backlog. Disabling storage stops
 new use of the files and leaves old files on disk. Stop the sender before removing retired queues
@@ -252,9 +291,10 @@ under your retention policy.
 The [exporter](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/README.md)
 limits a store to 50 MiB. Ingestion rejects events older than 48 hours. A later run must stay
 alive long enough to retry. Disk failures, a full queue, expired events and forced termination can
-lose data. A retry can duplicate events. The SDK can send its own diagnostics separately. Hosts
-that require those disabled can set `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` and
-`APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before launch. Leave the SDK's multi-endpoint
+lose data. A retry can duplicate events. The SDK's [Statsbeat diagnostics](app-insights-exporter.md#http-transport)
+use independent HTTP clients outside Super's proxy and trust settings. To disable them for
+the executor, set `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` or
+`APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true` before launch. Leave the SDK's multi-endpoint
 routing switch off. Super uses one destination per workflow.
 
 ## Verification
@@ -267,5 +307,7 @@ cover environment precedence, credential isolation, asset failures and operation
 a local receiver using the original settings key. [Delivery tests](../tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs)
 check the SDK's selected destinations and capture events in memory. [Validation tests](../tests/Super.AppInsights.Activities.Tests/ConnectionTests.cs)
 cover the length limit and diagnostic messages. [Sender tests](../tests/Super.AppInsights.Activities.Tests/AzureMonitorEventSinkTests.cs)
-use synthetic tokens. [Offline replay](../tests/Super.AppInsights.Activities.Tests/OfflineReplayTests.cs)
+use synthetic tokens. [Outbound tests](../tests/Super.AppInsights.Activities.Tests/OutboundDeliveryTests.cs)
+exercise a local forward proxy, standalone reuse and separate per-run checks.
+[Offline replay](../tests/Super.AppInsights.Activities.Tests/OfflineReplayTests.cs)
 simulates an outage and restart. These checks do not contact Azure.

@@ -75,6 +75,25 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
+            Key = SuperExtensionsSettingKeys.OutboundHttp,
+            Label = "Outbound HTTP",
+            Description = "JSON for proxy mode, bypass hosts, TLS certificates and timeouts, or asset:Name. Never include a password. Blank uses system proxy and trust settings.",
+            DefaultValue = string.Empty,
+            Validate = OutboundSettings.Validate,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.ProxyPassword,
+            Label = "Proxy credential asset",
+            Description = "For explicit proxy authentication enter only asset:Name. Supply the actual password through a credential provider or the Credentials input.",
+            DefaultValue = string.Empty,
+            Validate = value => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
+                ? string.Empty : "Enter only asset:Name.",
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
             Key = SuperExtensionsSettingKeys.RedactionPolicy,
             Label = "Redaction policy",
             Description = "JSON privacy policy or asset:Name. Use allowListOnly with Activity rules for regulated arguments. Leave blank for built-in masking.",

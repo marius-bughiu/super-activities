@@ -71,6 +71,8 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
 | [`Super.Extensions.VolumePolicy`](volume-control.md) | `SUPER_EXTENSIONS_VOLUME_POLICY` |
+| [`Super.Extensions.OutboundHttp`](outbound-http.md) | `SUPER_EXTENSIONS_OUTBOUND_HTTP` |
+| `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
 

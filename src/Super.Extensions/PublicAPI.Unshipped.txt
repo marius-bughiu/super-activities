@@ -470,3 +470,47 @@ static Super.Extensions.SuperSinkStatus.operator ==(Super.Extensions.SuperSinkSt
 static Super.Extensions.SuperExtensions.CaptureLogger(string! diagnosticCode) -> System.Action<string!, System.Diagnostics.TraceEventType>!
 static Super.Extensions.SuperExtensions.LogDiagnostic(System.Activities.ActivityContext! context, string! code, string! message, System.Diagnostics.TraceEventType level = System.Diagnostics.TraceEventType.Warning) -> void
 Super.Extensions.SuperStatus.ConfigurationFailed.get -> bool
+Super.Extensions.ConnectivityResult
+Super.Extensions.ConnectivityResult.<Clone>$() -> Super.Extensions.ConnectivityResult!
+Super.Extensions.ConnectivityResult.CheckedAt.get -> System.DateTimeOffset
+Super.Extensions.ConnectivityResult.CheckedAt.init -> void
+Super.Extensions.ConnectivityResult.ConnectivityResult(Super.Extensions.ConnectivityStage Stage, int? StatusCode, bool Reachable, System.DateTimeOffset CheckedAt) -> void
+Super.Extensions.ConnectivityResult.Deconstruct(out Super.Extensions.ConnectivityStage Stage, out int? StatusCode, out bool Reachable, out System.DateTimeOffset CheckedAt) -> void
+Super.Extensions.ConnectivityResult.Equals(Super.Extensions.ConnectivityResult? other) -> bool
+Super.Extensions.ConnectivityResult.Reachable.get -> bool
+Super.Extensions.ConnectivityResult.Reachable.init -> void
+Super.Extensions.ConnectivityResult.Stage.get -> Super.Extensions.ConnectivityStage
+Super.Extensions.ConnectivityResult.Stage.init -> void
+Super.Extensions.ConnectivityResult.StatusCode.get -> int?
+Super.Extensions.ConnectivityResult.StatusCode.init -> void
+Super.Extensions.ConnectivityStage
+Super.Extensions.ConnectivityStage.Dns = 0 -> Super.Extensions.ConnectivityStage
+Super.Extensions.ConnectivityStage.Http = 3 -> Super.Extensions.ConnectivityStage
+Super.Extensions.ConnectivityStage.Proxy = 1 -> Super.Extensions.ConnectivityStage
+Super.Extensions.ConnectivityStage.Tls = 2 -> Super.Extensions.ConnectivityStage
+Super.Extensions.OutboundHttp
+Super.Extensions.OutboundHttp.CheckAsync(System.Uri! endpoint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Extensions.ConnectivityResult!>!
+Super.Extensions.OutboundHttp.CreateClient() -> System.Net.Http.HttpClient!
+Super.Extensions.OutboundHttp.CreateIdentityClient() -> System.Net.Http.HttpClient!
+Super.Extensions.OutboundHttp.CreateTlsOptions(string! targetHost) -> System.Net.Security.SslClientAuthenticationOptions!
+Super.Extensions.OutboundHttp.RegisterSink(UiPath.Activities.Api.Base.IActivitiesSettingsReader? settings, string! name, System.Uri! endpoint) -> void
+Super.Extensions.OutboundHttp.SharesTransportWith(Super.Extensions.OutboundHttp! other) -> bool
+Super.Extensions.OutboundHttp.StoragePartition.get -> string?
+Super.Extensions.SuperSinkStatus.Connectivity.get -> Super.Extensions.ConnectivityResult?
+const Super.Extensions.SuperExtensionsSettingKeys.OutboundHttp = "Super.Extensions.OutboundHttp" -> string!
+const Super.Extensions.SuperExtensionsSettingKeys.ProxyPassword = "Super.Extensions.ProxyPassword" -> string!
+override Super.Extensions.ConnectivityResult.Equals(object? obj) -> bool
+override Super.Extensions.ConnectivityResult.GetHashCode() -> int
+override Super.Extensions.ConnectivityResult.ToString() -> string!
+static Super.Extensions.ConnectivityResult.operator !=(Super.Extensions.ConnectivityResult? left, Super.Extensions.ConnectivityResult? right) -> bool
+static Super.Extensions.ConnectivityResult.operator ==(Super.Extensions.ConnectivityResult? left, Super.Extensions.ConnectivityResult? right) -> bool
+static Super.Extensions.OutboundHttp.Resolve(UiPath.Activities.Api.Base.IActivitiesSettingsReader? settings) -> Super.Extensions.OutboundHttp!
+Super.Extensions.CheckSuperConnections
+Super.Extensions.CheckSuperConnections.CheckSuperConnections() -> void
+Super.Extensions.CheckSuperConnections.Status.get -> System.Activities.OutArgument<Super.Extensions.SuperStatus!>?
+Super.Extensions.CheckSuperConnections.Status.set -> void
+Super.Extensions.ViewModels.CheckSuperConnectionsViewModel
+Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.CheckSuperConnectionsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Extensions.SuperStatus!>!
+Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.set -> void
+Super.Extensions.ISinkExtension.RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader! settings) -> void

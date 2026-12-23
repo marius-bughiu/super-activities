@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- [Outbound HTTP](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
+  supplies shared connection pools, proxy settings, TLS trust and client certificates.
+  Run Check Super Connections to populate the optional per-sink connectivity result.
 - [Get Super Status](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
   reads a `SuperStatus` snapshot. Use `SuperExtensions.StatusForRun(context)` in activities
   and `SuperExtensions.CurrentStatus` in callbacks. Check the

@@ -23,6 +23,12 @@ result, loaded extensions and delivery counters. A new read gives a fresh snapsh
 After the run, check `Super run summary` for dropped, failed or pending events.
 Set `SUPER_DIAGNOSTICS=1` in the job environment for additional Verbose detail.
 
+Use [Check Super Connections](activities/CheckSuperConnections.md) to test
+registered HTTP destinations. Configure **Outbound HTTP** in **Project Settings →
+Super Extensions**. The default uses system proxy and trust settings. To connect
+directly, enter `{"proxyMode":"none"}`. Keep passwords out of this JSON. For
+proxy credentials use a named asset or the Credentials input.
+
 ## Control automatic events
 
 Only trusted packages should run in the Robot process. **Project Settings → Super

@@ -7,13 +7,14 @@ internal sealed class AppInsightsConnection
     private const string KeyName = "InstrumentationKey";
     private const string KeyError = "InstrumentationKey must be a GUID with hyphens.";
 
-    private AppInsightsConnection(string? error, string? value = null, bool global = false)
-        => (Error, Value, UsesGlobalEndpoint) = (error, value, global);
+    private AppInsightsConnection(string? error, string? value = null, bool global = false, Uri? endpoint = null)
+        => (Error, Value, UsesGlobalEndpoint, Endpoint) = (error, value, global, endpoint);
 
     // Error messages are suitable for Studio and Robot logs. Never include a supplied name or value.
     internal string? Error { get; }
     internal string? Value { get; }
     internal bool UsesGlobalEndpoint { get; }
+    internal Uri? Endpoint { get; }
 
     internal static AppInsightsConnection Parse(string input)
     {
@@ -29,7 +30,7 @@ internal sealed class AppInsightsConnection
         if (!text.Contains('='))
         {
             if (!Guid.TryParseExact(text, "D", out _)) return new(KeyError);
-            return new(null, $"{KeyName}={text}", global: true);
+            return new(null, $"{KeyName}={text}", global: true, endpoint: GlobalEndpoint);
         }
 
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -64,8 +65,26 @@ internal sealed class AppInsightsConnection
                 return new($"{name} must be an absolute HTTP or HTTPS base URL without credentials, query or fragment.");
         }
 
+        // Match Azure Monitor's connection string precedence and the path appended by
+        // ApplicationInsightsRestClient. The probe never needs the instrumentation key.
+        bool global = suffix == null && !fields.ContainsKey("IngestionEndpoint");
+        var endpoint = GlobalEndpoint;
+        if (!global)
+        {
+            var prefix = fields.TryGetValue("Location", out var region) ? region + "." : string.Empty;
+            string url = fields.GetValueOrDefault("IngestionEndpoint") ?? $"https://{prefix}dc.{suffix}";
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var address))
+                return new("The ingestion endpoint is invalid.");
+            // The SDK treats "/" as an empty base path but retains every slash on
+            // a non-root path before appending its own separator.
+            string separator = address.AbsolutePath == "/" ? string.Empty : "/";
+            endpoint = new Uri(address.AbsoluteUri + separator + "v2.1/track");
+        }
+
         // Preserve portal-supplied fields such as ApplicationId and AADAudience.
         return new(null, string.Join(";", fields.Select(f => $"{f.Key}={f.Value}")),
-            global: suffix == null && !fields.ContainsKey("IngestionEndpoint"));
+            global, endpoint);
     }
+
+    private static readonly Uri GlobalEndpoint = new("https://dc.services.visualstudio.com/v2.1/track");
 }

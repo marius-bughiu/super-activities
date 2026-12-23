@@ -140,6 +140,11 @@ It is null before the first initialization attempt. The snapshot includes loaded
 extensions, any disabled by the circuit breaker, and delivery counts for each sink.
 Read again to see updated counts. The activity leaves tracking and delivery unchanged.
 
+For an on-demand network check, run **Check Super Connections**. Inspect
+`Connectivity` on each registered sink for the time, stage and HTTP status.
+Configure [outbound HTTP](docs/outbound-http.md) for a proxy, private certificate
+authority, mutual TLS or custom timeouts.
+
 At run completion, look for `Super run summary` in the Robot log. Its code is
 `SUPER-D009` for failed batches, `SUPER-D008` for drops without failures or
 `SUPER-D016` otherwise. A nonzero `pending` count means the worker still had events

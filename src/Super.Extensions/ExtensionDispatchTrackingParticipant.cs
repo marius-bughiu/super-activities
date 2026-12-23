@@ -108,6 +108,30 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         Failures.IsDisabled(extension) || Configuration is { } config &&
         (config.Failed || config.HasExclusions && config.IsDisabled(ExtensionDiscovery.ImplementationType(extension)));
 
+    // A successful retry keeps live senders. Ask those in the accepted registry
+    // for their actual routes instead of rebuilding them from new settings.
+    internal void RegisterConnectivity(RunConfiguration run, Action<string, OutboundHttp, Uri> include)
+    {
+        if (!Ready || run.Disabled || run.Failed) return;
+        foreach (var extension in Extensions)
+        {
+            if (ExtensionDiscovery.Unwrap(extension) is not ISinkExtension sink || Skip(extension)) continue;
+            var registration = new OutboundHttp.Registration();
+            using var scope = new RuntimeScope(run.Runtime, run, registration: registration);
+            try
+            {
+                if (sink.SinkName is not { } name || !SinkOptions.ValidName(name)) continue;
+                sink.RegisterConnectivity(run);
+                if (registration.Destination is { } route && route.Name == name)
+                    include(name, route.Transport, route.Endpoint);
+            }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                RunHealth.Warn("SUPER-D014", "Could not register a connectivity check.");
+            }
+        }
+    }
+
     internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
         IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default)
     {

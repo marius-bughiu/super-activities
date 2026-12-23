@@ -16,6 +16,9 @@ unchanged and never retries a failed attachment.
 - Check each entry in `Sinks` for accepted, exported, failed, dropped and
   pending events. Delivery can continue in the background. Read again for
   updated counts.
+- To request a connection test, use [Check Super Connections](CheckSuperConnections.md).
+  Then read each sink's `Connectivity` result. Get Super Status itself never
+  sends a network request.
 - Use `ConfigurationSources` and `RedactionPolicyId` to check which sources
   and policy the workflow used. Setting values stay private.
 

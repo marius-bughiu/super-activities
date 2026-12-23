@@ -17,6 +17,10 @@ at a business step, with or without automatic monitoring.
    Query `customEvents` in Application Insights Logs. For missing events, check
    [delivery counters and warnings](troubleshooting.md).
 
+Set **Outbound HTTP** in Super Extensions for a forward proxy, custom trust
+or a client certificate. Use **Check Super Connections** to test the ingestion
+route. **Get Super Status** reads the last result without sending a request.
+
 On short successful runs, expect the root and up to ten of the slowest other
 activities. Nested `Sequence` completions are excluded by default. A fault or a
 run lasting at least 30 seconds keeps all eligible events within the configured

@@ -24,6 +24,15 @@ values, exception messages and references to the executor. The attach reason rem
 available through the existing `GetAttachStatus` API for troubleshooting. Review
 diagnostics before sharing them outside your organization.
 
+## Check connectivity on demand
+
+Run [Check Super Connections](../src/Super.Extensions/Documentation/activities/CheckSuperConnections.md)
+to send HEAD requests through the configured [outbound HTTP profile](outbound-http.md).
+Inspect each sink's `Connectivity` for `CheckedAt`, `Stage`, `StatusCode` and
+`Reachable`. Get Super Status reads that result without contacting the destination.
+Null means no result is available for this binding. An HTTP response confirms
+the route only. Verify authorization and delivery with the destination.
+
 ## Reading the log
 
 Super writes one startup line for the first initialization attempt, even if it fails.

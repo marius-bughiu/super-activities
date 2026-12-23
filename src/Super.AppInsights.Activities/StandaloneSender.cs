@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Super.Extensions;
 using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
@@ -18,16 +19,21 @@ internal sealed class StandaloneSender
     internal Lease? Acquire(AppInsightsSettings settings, Action<string, TraceEventType> report,
         IActivitiesSettingsReader? configuration = null)
     {
+        // Resolve even on a cache hit. An invalid profile must never fall back
+        // to the sender that happened to be used by another workflow.
+        var http = AppInsightsActivityExtension.ResolveHttp(configuration, report);
+        if (http == null) return null;
+
         Entry? retire = null;
         Lease? lease = null;
         (string Message, TraceEventType Level)? diagnostic = null;
         lock (_gate)
         {
             var entry = _current;
-            if (entry == null || !entry.Matches(settings))
+            if (entry == null || !entry.Matches(settings, http))
             {
                 var delivery = AppInsightsActivityExtension.CreateDelivery(settings,
-                    (message, level) => diagnostic = (message, level), shared: true, configuration: configuration);
+                    (message, level) => diagnostic = (message, level), shared: true, configuration: configuration, http: http);
                 if (delivery != null)
                 {
                     if (entry is { Users: 0 }) retire = entry;
@@ -44,16 +50,17 @@ internal sealed class StandaloneSender
         }
         // Never call Robot code or wait for a flush while holding the cache lock.
         retire?.Delivery.Dispose();
-        if (diagnostic is { } message)
+        try
         {
-            try { report(message.Message, message.Level); }
-            catch
-            {
-                lease?.Dispose();
-                throw;
-            }
+            lease?.Delivery.Ingestion?.Register(configuration);
+            if (diagnostic is { } message) report(message.Message, message.Level);
+            return lease;
         }
-        return lease;
+        catch
+        {
+            lease?.Dispose();
+            throw;
+        }
     }
 
     internal void Retire()
@@ -83,13 +90,14 @@ internal sealed class StandaloneSender
         internal int Users;
 
         // The workflow scopes service principal credentials before reaching this cache.
-        internal bool Matches(AppInsightsSettings other) =>
+        internal bool Matches(AppInsightsSettings other, OutboundHttp http) =>
             settings.InstrumentationKey == other.InstrumentationKey &&
             settings.Authentication == other.Authentication &&
             settings.TenantId == other.TenantId &&
             settings.ClientId == other.ClientId &&
             settings.OfflineStorage == other.OfflineStorage &&
-            settings.FlushTimeoutSeconds == other.FlushTimeoutSeconds;
+            settings.FlushTimeoutSeconds == other.FlushTimeoutSeconds &&
+            Delivery.Ingestion!.Http.SharesTransportWith(http);
     }
 
     internal sealed class Lease(StandaloneSender owner, Entry entry) : IDisposable

@@ -501,6 +501,8 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.Empty(key.Validate("asset:Key"));
         Assert.NotEmpty(key.Validate("literal"));
         Assert.NotEmpty(key.Validate("asset: "));
-        Assert.Equal(11, settings.Settings.Count);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.OutboundHttp].DefaultValue);
+        Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.ProxyPassword].DefaultValue);
+        Assert.Equal(13, settings.Settings.Count);
     }
 }

@@ -18,6 +18,11 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 {
     string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
 
+    void ISinkExtension.RegisterConnectivity(IActivitiesSettingsReader settings)
+    {
+        if (_settings.Enabled) _delivery?.Ingestion?.Register(settings);
+    }
+
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
     private readonly ValueRedaction? _manualRedaction;
@@ -62,8 +67,18 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
     internal AppInsightsDimensions Dimensions => new(_settings.UseVersionedDimensions);
 
+    internal static OutboundHttp? ResolveHttp(IActivitiesSettingsReader? configuration, Action<string, TraceEventType> log)
+    {
+        try { return OutboundHttp.Resolve(configuration); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            log("App Insights is dormant. Check the outbound HTTP settings and credentials.", TraceEventType.Error);
+            return null;
+        }
+    }
+
     internal static TelemetryDelivery? CreateDelivery(AppInsightsSettings settings, Action<string, TraceEventType> log,
-        bool shared = false, IActivitiesSettingsReader? configuration = null)
+        bool shared = false, IActivitiesSettingsReader? configuration = null, OutboundHttp? http = null)
     {
         TelemetryDelivery delivery;
         var connection = AppInsightsConnection.Parse(settings.InstrumentationKey!);
@@ -73,10 +88,15 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             return null;
         }
 
+        http ??= ResolveHttp(configuration, log);
+        if (http == null) return null;
         try
         {
-            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!, configuration),
-                ownsSink: true, shared: shared);
+            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!, http, configuration),
+                ownsSink: true, shared: shared)
+            {
+                Ingestion = new(http, connection.Endpoint!),
+            };
         }
         catch (AppInsightsIdentityException ex)
         {

@@ -2,6 +2,11 @@
 
 ## Migration from 1.0.1
 
+- Azure Monitor ingestion and replay now use the [shared HTTP settings](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md).
+  Non-default profiles use separate offline directories. **Check Super Connections**
+  records ingestion reachability for **Get Super Status**. Review the
+  [SDK transport limits](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md#http-transport)
+  before enforcing a proxy policy.
 - Workflow submissions now contribute to the `AppInsights` delivery counters in
   [Get Super Status and the run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md).
 - Short successful runs now keep the root and up to ten of the slowest other activities.

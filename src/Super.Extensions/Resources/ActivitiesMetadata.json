@@ -18,6 +18,15 @@
       "CategoryKey": "Super",
       "IconKey": "GetSuperStatus.svg",
       "ViewModelType": "Super.Extensions.ViewModels.GetSuperStatusViewModel"
+    },
+    {
+      "FullName": "Super.Extensions.CheckSuperConnections",
+      "ShortName": "CheckSuperConnections",
+      "DisplayNameKey": "Check Super Connections",
+      "DescriptionKey": "Checks registered destinations with HEAD requests and updates Get Super Status.",
+      "CategoryKey": "Super",
+      "IconKey": "CheckSuperConnections.svg",
+      "ViewModelType": "Super.Extensions.ViewModels.CheckSuperConnectionsViewModel"
     }
   ]
 }

@@ -168,6 +168,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             throw new ArgumentException("Supply a logical setting key and an optional environment variable name.");
         if (key == Connection) environmentVariable = "APPLICATIONINSIGHTS_CONNECTION_STRING";
         if (key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.RedactionHmacKey, StringComparison.OrdinalIgnoreCase)) secret = true;
         lock (_gate)
         {
