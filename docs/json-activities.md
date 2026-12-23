@@ -77,7 +77,8 @@ Some details that the specification leaves open or that often cause mistakes:
 - `==`, `!=` and `contains` compare numbers by value. `100`, `100.0` and `1e2` are equal, as in Compare JSON.
 - `<` and `>` also compare two texts by their characters. This works for dates in the same ISO format, for
   example `orders[?due < '2026-12-31']`. An item with a number instead of a text is skipped.
-- `sum` and `avg` add fractions as decimals, so `0.1` and `0.2` make `0.3`.
+- `sum` and `avg` add fractions as decimals, so `0.1` and `0.2` make `0.3`. A sum of whole numbers is exact. If a
+  whole number or a `Decimal` token has more digits than a double holds, other results keep up to 28 digits.
 - `to_number` returns null for a text that is not a JSON number, such as `12,5`.
 - A step behind `[*]`, `[]`, `*`, a slice or a filter applies to each item, not to the list. `orders[?open][0]` and
   `orders[?open][?urgent]` therefore find nothing. Write `orders[?open] | [0]` for the first open order and

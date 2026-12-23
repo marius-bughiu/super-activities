@@ -132,25 +132,35 @@ internal static partial class JmesPathEngine
     };
 
     // Adds whole numbers of any size exactly and fractions as decimals: 0.1 and 0.2 make 0.3.
-    private static JValue Total(List<object?> numbers, int divisor)
+    private static JValue Total(List<object?> items, int divisor)
     {
-        if (divisor == 1 && numbers.All(number => ((JValue)number!).Type == JTokenType.Integer))
-            return ToNumber(numbers.Aggregate(BigInteger.Zero, (sum, number) => sum + Whole((JValue)number!)!.Value));
+        var numbers = items.ConvertAll(item => (JValue)item!);
+        if (numbers.All(number => number.Type == JTokenType.Integer))
+        {
+            var sum = numbers.Aggregate(BigInteger.Zero, (sum, number) => sum + Whole(number)!.Value);
+            if (sum % divisor == 0) return ToNumber(sum / divisor);
+        }
         try
         {
-            var total = numbers.Sum(number => ToDecimal((JValue)number!)) / divisor;
-            return ToNumber(double.Parse(total.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
+            var total = numbers.Sum(ToDecimal) / divisor;
+            return numbers.Exists(ExceedsDouble) ? new JValue(total)
+                : ToNumber(double.Parse(total.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
         }
         // A number is too large or has too many digits for a decimal.
         catch (OverflowException)
         {
-            var values = numbers.ConvertAll(number => ToDouble((JValue)number!));
+            var values = numbers.ConvertAll(ToDouble);
             var total = values.Sum() / divisor;
             // The average, or large numbers that cancel each other, can fit although an intermediate sum does not.
             if (!double.IsFinite(total)) total = values.Sum(value => value / values.Count) * (values.Count / divisor);
             return double.IsFinite(total) ? ToNumber(total) : throw new FormatException("The total is outside the range of a double.");
         }
     }
+
+    // Whether a whole number or a decimal has more digits than a double can hold.
+    private static bool ExceedsDouble(JValue number) =>
+        number.Value is not (double or float or long and >= -(1L << 53) and <= 1L << 53) &&
+        JsonScalar.CompareNotation(number, new JValue(ToDouble(number))) != 0;
 
     private static decimal ToDecimal(JValue number)
     {

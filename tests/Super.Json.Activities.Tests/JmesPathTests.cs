@@ -71,6 +71,10 @@ public sealed class JmesPathTests
     [InlineData("sort(@)", "[9007199254740992,9007199254740993,12345678901234567890,12345678901234567891]")]
     [InlineData("max(@)", "12345678901234567891")]
     [InlineData("sum(@)", "24709372200978617766")]
+    [InlineData("avg([[1], [1]][])", "9007199254740993")]
+    [InlineData("avg(@[0:2])", "9007199254740992.5")]
+    [InlineData("avg(@[2:4])", "12345678901234567890.5")]
+    [InlineData("sum([[1], `0.5`])", "9007199254740993.5")]
     public void KeepsAllDigitsOfLargeIntegers(string query, string expected) =>
         Assert.Equal(expected, Evaluate("[9007199254740992,9007199254740993,12345678901234567891,12345678901234567890]", query));
 
@@ -104,6 +108,9 @@ public sealed class JmesPathTests
     [InlineData("ceil(@)", "2.5", "3")]
     [InlineData("floor(@)", "-2.5", "-3")]
     [InlineData("sum([@, @])", "0.1", "0.2")]
+    [InlineData("sum([@, @])", "2.50", "5")]
+    [InlineData("avg([@, @])", "12345678901234567.89", "12345678901234567.89")]
+    [InlineData("sum([@, `0.01`])", "12345678901234567.89", "12345678901234567.90")]
     [InlineData("[@] == `[12.5]`", "12.50", "true")]
     [InlineData("@ > `12.4`", "12.5", "true")]
     public void ReadsDecimalTokens(string query, string value, string expected) =>
