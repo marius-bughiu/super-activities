@@ -1,0 +1,4 @@
+# Optional Parquet conversion only. CPython 3.12 on Linux x86-64 or macOS arm64.
+duckdb==1.5.4 \
+    --hash=sha256:0cda263d8c20addb8d4f95464787cbe0af1144f7ab7e21db3709fb826ee01725 \
+    --hash=sha256:ff96d2a342b200e1ec6f1f19986c77f4ac16a49b6112f71c5b763989203a9d60

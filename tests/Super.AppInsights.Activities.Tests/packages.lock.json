@@ -497,6 +497,15 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Guardrails.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "AngleSharp": "[1.11.3, )",
+          "M.Super.Extensions": "[1.0.0, )",
+          "Markdig": "[1.8.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Json.Activities": {
         "type": "Project",
         "dependencies": {
@@ -510,6 +519,12 @@
         "dependencies": {
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.11.3, )",
+        "resolved": "1.11.3",
+        "contentHash": "VTXXf7DLTrve51pM1oXc6FyzDc+vR5mQdbQnbDV5KWiO/QzwbdwSrCSdm6TajLH4eSvIb9ss86i/tbBEH9aZcw=="
       },
       "Azure.Identity": {
         "type": "CentralTransitive",
@@ -530,6 +545,12 @@
           "OpenTelemetry.Extensions.Hosting": "1.18.0",
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
         }
+      },
+      "Markdig": {
+        "type": "CentralTransitive",
+        "requested": "[1.8.0, )",
+        "resolved": "1.8.0",
+        "contentHash": "FSbvOVANd1gIM1kPUaMnAQra4kxmvy/OVj3tS7ZpijDH5rk8Hs253y7aMpmQwGy8myOXM/a6VMcACu45hzP/OQ=="
       },
       "Microsoft.Extensions.Logging": {
         "type": "CentralTransitive",
@@ -1126,6 +1147,16 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Guardrails.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "AngleSharp": "[1.11.3, )",
+          "M.Super.Extensions": "[1.0.0, )",
+          "Markdig": "[1.8.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
+        }
+      },
       "M.Super.Json.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1140,6 +1171,12 @@
         "dependencies": {
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.11.3, )",
+        "resolved": "1.11.3",
+        "contentHash": "VTXXf7DLTrve51pM1oXc6FyzDc+vR5mQdbQnbDV5KWiO/QzwbdwSrCSdm6TajLH4eSvIb9ss86i/tbBEH9aZcw=="
       },
       "Azure.Identity": {
         "type": "CentralTransitive",
@@ -1160,6 +1197,12 @@
           "OpenTelemetry.Extensions.Hosting": "1.18.0",
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
         }
+      },
+      "Markdig": {
+        "type": "CentralTransitive",
+        "requested": "[1.8.0, )",
+        "resolved": "1.8.0",
+        "contentHash": "FSbvOVANd1gIM1kPUaMnAQra4kxmvy/OVj3tS7ZpijDH5rk8Hs253y7aMpmQwGy8myOXM/a6VMcACu45hzP/OQ=="
       },
       "Microsoft.Extensions.Logging": {
         "type": "CentralTransitive",

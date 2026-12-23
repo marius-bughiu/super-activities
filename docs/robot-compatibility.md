@@ -92,6 +92,12 @@ nested Super Scope containing a Delay and a Write Line. The hosted CLI checks re
 analyze and pack this workflow for each selected target without suppressing analyzer rules.
 The licensed Robot job runs a separate set of workflows.
 
+**Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
+[all four offline activities](guardrails.md) after Super Initialize. The restore
+check compares the two parser packages with the lock file and checks that no
+schema evaluator entered the graph. For desktop qualification, bind the decision
+outputs, save and reopen the output policy, and run once without network access.
+
 **Audit** references only `M.Super.Audit.Activities`. Restore checks the Audit archive
 and its Extensions, Core and Abstractions dependencies before the CLI analyzes and packs
 Super Initialize followed by Get Job Provenance. For licensed execution, check

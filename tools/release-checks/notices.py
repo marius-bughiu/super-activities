@@ -121,11 +121,18 @@ def verify_archive(path, projects):
         exported = [dep for dep in metadata.findall(".//{*}dependency") if runtime_reference(dep.attrib)]
         direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
         assembly = {"m.super.json.activities": "Super.Json.Activities",
+                    "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
         if assembly:
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
+        if name == "m.super.guardrails.activities":
+            # Keep JSON Schema validation in the separately installed JSON package.
+            allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json", "markdig", "anglesharp"}
+            declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}
+            if declared != allowed:
+                raise ValueError(f"{path.name} unexpected Guardrails dependency set {sorted(declared ^ allowed)}")
         if name == "m.super.json.activities":
             ranges = [dep.get("version", "").replace(" ", "") for dep in exported
                       if dep.attrib["id"].lower() == "corvus.text.json"]

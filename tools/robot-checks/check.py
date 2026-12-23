@@ -19,6 +19,8 @@ CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 AUDIT = "M.Super.Audit.Activities"
+GUARDRAILS = "M.Super.Guardrails.Activities"
+GUARDRAILS_LOCK = ROOT / "src/Super.Guardrails.Activities/packages.lock.json"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
 JSON_LOCK = ROOT / "src/Super.Json.Activities/packages.lock.json"
 RUNTIME_PACKAGES = (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES)
@@ -48,7 +50,7 @@ def project(output, kind, target, platform, version):
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
-               "Json": JSON_ACTIVITIES, "Audit": AUDIT}.get(kind, SINK)
+               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Guardrails": GUARDRAILS}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -86,7 +88,7 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
     if kind in ("Probe", "Evidence"):
@@ -101,6 +103,12 @@ def project(output, kind, target, platform, version):
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
+    elif kind == "Guardrails":
+        main.set("xmlns:guard", "clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities")
+        ET.SubElement(root, "guard:ScreenPromptInjection", DisplayName="Screen ticket", Text="Review ticket details.")
+        ET.SubElement(root, "guard:WrapUntrustedText", DisplayName="Wrap ticket", Text="A sample request.")
+        ET.SubElement(root, "guard:CheckOutputPolicy", DisplayName="Check reply", Text="Ticket received.")
+        ET.SubElement(root, "guard:SanitizeMarkup", DisplayName="Clean reply", Text="**Status** <em>received</em>")
     elif kind == "Json":
         main.set("xmlns:json", "clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities")
         ET.SubElement(root, "json:ValidateJsonSchema", DisplayName="Validate amount", Data='[CObj("{""amount"":7}")]',
@@ -158,14 +166,18 @@ def package_hashes(feed, version, packages=RUNTIME_PACKAGES):
     return hashes
 
 
-def check_json_dependencies(assets):
-    """Require the reviewed Corvus binary and a compatible host Newtonsoft.Json."""
-    locked = json.loads(JSON_LOCK.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+def check_runtime_dependencies(assets, lock, packages):
+    """Require the reviewed runtime binaries and allow compatible host Newtonsoft.Json patches."""
+    locked = json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+    unexpected = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator", "corvus.text.json"}
+    unexpected.difference_update(package.lower() for package in packages)
+    unexpected_dlls = {name + ".dll" for name in unexpected}
     for target, entries in assets["targets"].items():
-        other = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator"}
-        if other.intersection(key.split("/")[0].lower() for key in entries):
+        if (unexpected.intersection(key.split("/")[0].lower() for key in entries)
+                or any(path.split("/")[-1].lower() in unexpected_dlls
+                       for entry in entries.values() for path in entry.get("runtime", {}))):
             raise ValueError(f"Unexpected JSON schema evaluator on {target}")
-        for package in ("Corvus.Text.Json", "Newtonsoft.Json"):
+        for package in packages:
             matches = [key for key in entries if key.startswith(package + "/")]
             if len(matches) != 1:
                 raise ValueError(f"Expected one {package} package on {target}, found {matches}")
@@ -216,9 +228,12 @@ def check_restore(folder, kind, hashes):
         graph = {ACTIVITIES: set()}
     elif kind == "Audit":
         graph[AUDIT] = {EXTENSIONS}
+    elif kind == "Guardrails":
+        graph[GUARDRAILS] = {EXTENSIONS}
+        check_runtime_dependencies(assets, GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))
     elif kind == "Json":
         graph = {JSON_ACTIVITIES: set()}
-        check_json_dependencies(assets)
+        check_runtime_dependencies(assets, JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json"))
     elif kind not in ("Inject", "Scope", "Policy"):
         graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
@@ -296,7 +311,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -306,7 +321,8 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit", "Evidence"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit",
+                     "Guardrails", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

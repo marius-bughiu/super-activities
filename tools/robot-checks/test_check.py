@@ -17,7 +17,7 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if {check.SINK, check.EXTENSIONS, check.AUDIT}.intersection(project["dependencies"]):
+    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -27,6 +27,8 @@ def restore_assets(folder, feed, version):
             packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
         if check.AUDIT in project["dependencies"]:
             packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
+        if check.GUARDRAILS in project["dependencies"]:
+            packages["M.Super.Guardrails.Activities"] = {"M.Super.Extensions": version}
     elif check.ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Activities": {}}
     elif check.JSON_ACTIVITIES in project["dependencies"]:
@@ -37,13 +39,18 @@ def restore_assets(folder, feed, version):
         archive = feed / f"{package}.{version}.nupkg"
         libraries[key] = {"sha512": base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()}
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
-    if check.JSON_ACTIVITIES in packages:
-        locked = json.loads(check.JSON_LOCK.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
-        for package in ("Corvus.Text.Json", "Newtonsoft.Json"):
+    for owner, lock, dependencies in (
+            (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
+            (check.GUARDRAILS, check.GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))):
+        if owner not in packages:
+            continue
+        locked = json.loads(lock.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+        for package in dependencies:
             pin = locked[package]
             key = f"{package}/{pin['resolved']}"
+            resolved[f"{owner}/{version}"]["dependencies"][package] = pin["resolved"]
             libraries[key] = {"sha512": pin["contentHash"]}
-            resolved[key] = {"runtime": {f"lib/netstandard2.1/{package}.dll": {}}}
+            resolved[key] = {"runtime": {f"lib/netstandard2.0/{package}.dll": {}}}
     path = folder / ".local/AllDependencies.json"
     path.parent.mkdir()
     runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
@@ -107,6 +114,67 @@ class RobotCheckTests(unittest.TestCase):
                                  [wf + "WriteLine", extensions + "SuperScope", wf + "WriteLine"])
                 self.assertEqual([step.tag for step in outer[1]], [wf + "Delay", wf + "WriteLine"])
                 self.assertEqual(outer[1][0].get("Duration"), "00:00:01")
+
+    def test_guardrails_uses_one_direct_package_and_four_literal_inputs_after_initialization(self):
+        guard = "{clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities}"
+        extensions = "{clr-namespace:Super.Extensions;assembly=Super.Extensions}"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Guardrails", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Guardrails.Activities": "[2.0.0-probe.5]"})
+                main = ET.parse(folder / manifest["main"])
+                init, *steps = main.find("{*}Sequence")
+                self.assertEqual(init.tag, extensions + "SuperInitialize")
+                self.assertEqual([step.tag for step in steps], [
+                    guard + name for name in ("ScreenPromptInjection", "WrapUntrustedText", "CheckOutputPolicy",
+                                              "SanitizeMarkup")])
+                for step in steps:
+                    self.assertEqual(set(step.attrib), {"DisplayName", "Text"})
+                    self.assertRegex(step.get("Text"), r"^[A-Za-z*]")
+                    self.assertEqual(len(step), 0)
+                self.assertIn("**Status** <em>received</em>", steps[-1].get("Text"))
+
+    def test_guardrails_requires_both_markup_parsers_without_schema_evaluators_on_every_target(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Guardrails", "net8.0", "Windows", version)
+        packages = (check.GUARDRAILS, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS)
+        for package in packages:
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, version, packages)
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Guardrails", hashes)
+        for target in ("net8.0", "net8.0/win-x64"):
+            with self.subTest(target=target, bundled=True):
+                assets = json.loads(original)
+                owner = assets["targets"][target][f"{check.GUARDRAILS}/{version}"]
+                owner["runtime"]["lib/net6.0/Corvus.Text.Json.dll"] = {}
+                path.write_text(json.dumps(assets))
+                with self.assertRaisesRegex(ValueError, "Unexpected JSON schema"):
+                    check.check_restore(folder, "Guardrails", hashes)
+            for package in ("Corvus.Text.Json", "JsonSchema.Net", "Newtonsoft.Json.Schema", "Corvus.Json.Validator"):
+                with self.subTest(target=target, package=package):
+                    assets = json.loads(original)
+                    assets["targets"][target][f"{package}/1.0.0"] = {}
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaisesRegex(ValueError, "Unexpected JSON schema"):
+                        check.check_restore(folder, "Guardrails", hashes)
+            for package in ("Markdig", "AngleSharp"):
+                for failure in ("missing", "runtime", "hash"):
+                    with self.subTest(target=target, package=package, failure=failure):
+                        assets = json.loads(original)
+                        entries = assets["targets"][target]
+                        key, = [name for name in entries if name.startswith(package + "/")]
+                        if failure == "missing":
+                            del entries[key]
+                        elif failure == "runtime":
+                            del entries[key]["runtime"]
+                        else:
+                            assets["libraries"][key]["sha512"] = "stale"
+                        path.write_text(json.dumps(assets))
+                        with self.assertRaisesRegex(ValueError, package):
+                            check.check_restore(folder, "Guardrails", hashes)
 
     def test_json_is_an_independent_package_with_a_literal_schema_and_object_input(self):
         for platform in ("Windows", "Portable"):
@@ -197,7 +265,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -208,6 +276,7 @@ class RobotCheckTests(unittest.TestCase):
         scope = {}
         schema = {}
         audit = {}
+        guardrails = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
@@ -215,6 +284,7 @@ class RobotCheckTests(unittest.TestCase):
             scope[target] = []
             schema[target] = []
             audit[target] = []
+            guardrails[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -228,6 +298,8 @@ class RobotCheckTests(unittest.TestCase):
                     scope[target].append((verb, options))
                 if folder.name.startswith("SuperJson"):
                     schema[target].append((verb, options))
+                if folder.name.startswith("SuperGuardrails"):
+                    guardrails[target].append((verb, options))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -258,6 +330,7 @@ class RobotCheckTests(unittest.TestCase):
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
                 self.assertEqual(audit[target], scope[target])
+                self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
@@ -276,7 +349,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

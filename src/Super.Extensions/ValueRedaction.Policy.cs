@@ -29,11 +29,11 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         return output;
     }
 
-    // Called only for a freshly serialized, typed Audit record whose variable
+    // Called only for a freshly serialized, typed companion record whose variable
     // text was already filtered by this policy. Running detectors on the entire
     // document would rewrite schema keys, numbers and previously masked values.
     // A caller-supplied event of the same name receives no exemption.
-    internal string PrepareProvenance(string json) => PreparedResult(json);
+    internal string PrepareRecord(string json) => PreparedResult(json);
 
     internal static ValueRedaction Create(IActivitiesSettingsReader reader, IReadOnlyList<string> names,
         IReadOnlyList<string> types, int maxLength)
