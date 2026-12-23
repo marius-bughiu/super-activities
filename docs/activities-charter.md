@@ -80,11 +80,12 @@ sides before changing a public name.
 
 - When the [circuit breaker](https://github.com/marius-bughiu/super-activities/issues/74)
   is open, it throws `Super.Coordination.Activities.CircuitOpenException`.
-  [Retry With Backoff](https://github.com/marius-bughiu/super-activities/issues/73)
-  compares the exception's `GetType().FullName` to that exact string using ordinal
-  comparison. On a match, propagate the original exception immediately, without
-  another attempt or delay. A same-named exception in another namespace follows
-  the ordinary retry policy.
+  [Retry With Backoff](https://github.com/marius-bughiu/super-activities/issues/73) and
+  [Poll Until](https://github.com/marius-bughiu/super-activities/issues/72) compare the
+  exception's `GetType().FullName` to that exact string using ordinal comparison. On a
+  match, propagate the original exception immediately, without another attempt or delay,
+  even if a listed type matches. A same-named exception in another namespace follows
+  the ordinary rules of each scope.
 - For optional telemetry use the built-in `System.Diagnostics.ActivitySource` and
   `System.Diagnostics.Metrics.Meter`. Name both `Super.Activities` for this package
   and `Super.Coordination.Activities` for Coordination. Listeners subscribe by name.

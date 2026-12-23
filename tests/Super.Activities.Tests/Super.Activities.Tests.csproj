@@ -13,6 +13,7 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Activities/Super.Activities.csproj" />
+    <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
     <None Include="../../tools/robot-checks/retry/*.xaml" Link="Retry/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/robot-checks/poll/*.xaml" Link="Poll/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/poll-*/*.xaml" Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
