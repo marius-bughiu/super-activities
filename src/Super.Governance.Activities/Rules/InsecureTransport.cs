@@ -90,9 +90,22 @@ internal static class InsecureTransport
         return false;
     }
 
-    // New RemoteCertificateValidationCallback(AddressOf Accept)
-    private static bool IsCreated(Expression code, int index) =>
-        code.At(index + 1).Is("(") && code.IsWord(code.Start(index + 1), "New", "new");
+    // New RemoteCertificateValidationCallback(AddressOf Accept), or a function that is cast to the type.
+    private static bool IsCreated(Expression code, int index)
+    {
+        if (code.At(index + 1).Is("("))
+            return code.IsWord(code.Start(index + 1), "New", "new");
+        if (!code.At(index + 1).Is(")") || !code.IsWord(index, Callbacks[2]))
+            return false;
+        int open = code.Enclosing(index);
+        return code.CSharp
+            ? code.IsGroup(open) && code.Start(index + 1) == open + 1 && StartsValue(code.At(index + 2)) && IsFunction(code, index + 2)
+            : code.IsWord(open - 1, Casts) && code.Argument(index) == 1 && IsFunction(code, open + 1);
+    }
+
+    private static readonly string[] Casts = ["CType", "DirectCast", "TryCast"];
+
+    private static bool StartsValue(Token token) => token.Kind == TokenKind.Word || token.Is("(");
 
     // A property or a variable of the delegate type gets a function. Reading the callback changes
     // nothing, and Nothing or null restores the default validation.
@@ -107,12 +120,27 @@ internal static class InsecureTransport
             next++;
         if (code.At(next).Is("??")) // ??=
             next++;
-        if (!code.At(next).Is("=") && !code.At(next).Is("+=") || code.IsNothing(next + 1))
+        return (code.At(next).Is("=") || code.At(next).Is("+=")) && IsFunction(code, next + 1, copies: !type);
+    }
+
+    // The value is neither empty nor, unless copies count, the callback of another object.
+    private static bool IsFunction(Expression code, int start, bool copies = false)
+    {
+        // Look behind brackets and casts to the delegate type.
+        while (true)
+            if (code.CSharp && code.At(start).Is("(") && code.After(start) is var end && code.IsWord(end - 2, Callbacks[2]) && StartsValue(code.At(end)))
+                start = end;
+            else if (code.At(start).Is("("))
+                start++;
+            else if (!code.CSharp && code.IsWord(start, Casts) && code.At(start + 1).Is("("))
+                start += 2;
+            else
+                break;
+        if (code.IsNothing(start))
             return false;
-        int last = next + 1;
-        while (code.At(last).Kind == TokenKind.Word && code.At(last + 1).Is("."))
-            last += 2;
-        return !type || !code.IsWord(last, Callbacks);
+        while (code.At(start).Kind == TokenKind.Word && code.At(start + 1).Is("."))
+            start += 2;
+        return copies || !code.IsWord(start, Callbacks);
     }
 
     private static Regex Create(string pattern) =>

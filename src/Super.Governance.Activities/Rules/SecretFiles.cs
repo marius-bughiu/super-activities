@@ -24,7 +24,7 @@ internal static class SecretFiles
         var findings = new List<FileFinding>();
         try
         {
-            if (ProjectFiles.Read(file) is { } entries)
+            if (ProjectFiles.Read(file, settings.Scanner) is { } entries)
                 foreach (var entry in entries)
                     foreach (string kind in settings.Scanner.Find(entry.Value, entry.Name))
                         findings.Add(new($"hardcoded {kind} in {entry.Location}.", path, entry.Location));

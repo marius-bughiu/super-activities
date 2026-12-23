@@ -20,7 +20,8 @@ internal sealed class Expression
     private readonly Dictionary<string, bool> _locals;
     private readonly List<Literal> _literals = [];
     // Index of the other bracket of a pair, and of the bracket that opens around a token, or -1.
-    private readonly int[] _partners, _parents;
+    // The last one counts the commas between that bracket and the token.
+    private readonly int[] _partners, _parents, _arguments;
     // The members from this index on end in a length or a count, so only a number remains.
     private readonly bool[] _measured;
 
@@ -37,7 +38,7 @@ internal sealed class Expression
         var tokens = TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp);
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
-        (_partners, _parents, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
+        (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
         _locals = new(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < Tokens.Count; i++)
             if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
@@ -54,7 +55,7 @@ internal sealed class Expression
     {
         (_declares, _locals) = (static _ => null, []);
         Tokens = [new(TokenKind.Text, literal)];
-        (_partners, _parents, _measured) = ([-1], [-1], [false, false]);
+        (_partners, _parents, _arguments, _measured) = ([-1], [-1], [0], [false, false]);
         _literals.Add(new(literal));
     }
 
@@ -68,16 +69,16 @@ internal sealed class Expression
         var token = At(index);
         if (token.Kind != TokenKind.Word || token.Member || _measured[index + 1])
             return false;
-        // A named argument or an initializer gives a name to a value and does not read one. Only the
-        // argument can share its name with a variable, as in Connect(password:=password).
+        // A named argument, an initializer or an assignment gives a value to a name and does not read it.
+        // The name can be that of a variable, as in Connect(password:=password).
         Token previous = At(index - 1), next = At(index + 1);
-        if (next.Is(":=") || _csharp && next.Is(":") && (previous.Is("(") || previous.Is(",")))
+        if (next.Is(":=") || _csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))))
             return false;
         if (_locals.TryGetValue(token.Value, out bool variable))
             return variable;
         if (_declares(token.Value) is { } text)
             return text;
-        return !Vocabulary.Known.Contains(token.Value, _csharp) && !(_csharp && next.Is("="));
+        return !Vocabulary.Known.Contains(token.Value, _csharp);
     }
 
     // A call that reads a file, the environment or another source, as in File.ReadAllText("command.txt").
@@ -102,6 +103,9 @@ internal sealed class Expression
 
     // The bracket that opens around a token, or -1.
     internal int Enclosing(int index) => index >= 0 && index < Tokens.Count ? _parents[index] : -1;
+
+    // Position of the argument that a token belongs to, in the bracket around it.
+    internal int Argument(int index) => _arguments[index];
 
     // Start and end of each argument in the bracket at open.
     internal IEnumerable<(int Start, int End)> Arguments(int open)
@@ -147,11 +151,15 @@ internal sealed class Expression
     {
         Array.Fill(_partners, -1);
         var open = new Stack<int>();
+        var commas = new int[Tokens.Count];
         for (int i = 0; i < Tokens.Count; i++)
         {
             if (Tokens[i].IsClose && open.TryPop(out int start))
                 (_partners[start], _partners[i]) = (i, start);
-            _parents[i] = open.TryPeek(out int parent) ? parent : -1;
+            if (open.TryPeek(out int parent))
+                (_parents[i], _arguments[i]) = (parent, Tokens[i].Is(",") ? commas[parent]++ : commas[parent]);
+            else
+                _parents[i] = -1;
             if (Tokens[i].IsOpen)
                 open.Push(i);
         }
@@ -165,7 +173,7 @@ internal sealed class Expression
     private sealed class Level
     {
         internal string Call = "", Separator = "";
-        internal bool Group, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number;
+        internal bool Group, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type;
         internal int Open, Argument, Chains, FirstLiteral;
         internal string? Outer, Name, Key, Target, Part;
         internal readonly StringBuilder Text = new();
@@ -184,8 +192,9 @@ internal sealed class Expression
             else if (token.Kind == TokenKind.Word)
             {
                 (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i) | IsExternal(i), true);
-                // "Dim password As String" declares the name before its type.
-                if (_csharp || !IsWord(i - 1, "As") && !IsWord(i, "As"))
+                // "Dim password As System.String" declares the name before its type.
+                level.Type = !_csharp && (IsWord(i - 1, "As") || IsWord(i, "As") || level.Type && token.Member);
+                if (!level.Type)
                     level.Target = token.Value;
             }
             else if (token.IsOpen)
@@ -297,6 +306,6 @@ internal sealed class Expression
             (level.Argument, level.Key) = (0, null);
         level.Chains++;
         level.Text.Clear();
-        (level.HasText, level.Dynamic, level.Target, level.Separator) = (false, false, null, separator);
+        (level.HasText, level.Dynamic, level.Type, level.Target, level.Separator) = (false, false, false, null, separator);
     }
 }

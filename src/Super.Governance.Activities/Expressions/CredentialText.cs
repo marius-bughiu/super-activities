@@ -107,12 +107,36 @@ internal sealed class CredentialText
     private static bool IsText(string? type) => WorkflowScan.TypeName(type) is "System.String" or "System.Object";
 
     // A length, a null check or a comparison reveals nothing worth reporting.
-    private static bool OnlyChecks(Expression value, int start, int end)
+    private bool OnlyChecks(Expression value, int start, int end)
     {
         (start, end) = Unwrap(value, start, end);
-        return value.At(end).Is(".") && (value.IsWord(end + 1, "Length", "Count") || value.IsWord(end + 1, Checks))
-            || IsComparison(value, end) || IsComparison(value, start - 1)
-            || value.Enclosing(start) is >= 0 and var open && value.IsWord(open - 1, Checks);
+        return IsMeasured(value, end) || IsComparison(value, end) || IsComparison(value, start - 1)
+            || value.Enclosing(start) is >= 0 and var open
+                && (value.IsWord(open - 1, Checks) || IsMeasured(value, value.After(open)) || IsSearched(value, open, start));
+    }
+
+    // Only a number or a Boolean remains of the value that ends before end.
+    private static bool IsMeasured(Expression value, int end) =>
+        value.At(end).Is(".") && (value.IsWord(end + 1, "Length", "Count", "Success") || value.IsWord(end + 1, Checks));
+
+    // The text that Replace looks for never reaches the result, so text.Replace(password, "***") masks
+    // it. Regex.Replace and the function of VB take it as the second argument. A Regex object takes none.
+    private bool IsSearched(Expression value, int open, int start)
+    {
+        if (!value.IsWord(open - 1, "Replace") || value.At(start - 1).Is(":=") || value.At(start - 1).Is(":") || IsRegex(value, open - 3))
+            return false;
+        bool function = !value.At(open - 1).Member || value.IsWord(open - 3, "Regex", "Strings", "VisualBasic");
+        return value.Argument(start) == (function ? 1 : 0);
+    }
+
+    // The receiver that ends at last is a variable of that type, or New Regex("...").
+    private bool IsRegex(Expression value, int last)
+    {
+        if (value.At(last) is { Kind: TokenKind.Word, Member: false } variable)
+            return _scan.TypeOf(variable.Value) == "System.Text.RegularExpressions.Regex";
+        if (value.At(last).Is(")") && value.IsGroup(value.Open(last)))
+            last--;
+        return value.At(last).Is(")") && value.IsWord(value.Open(last) - 1, "Regex");
     }
 
     // Functions that only return a number, a Boolean or a name, whichever argument is the credential.
@@ -120,6 +144,7 @@ internal sealed class CredentialText
     [
         "Equals", "ReferenceEquals", "Contains", "StartsWith", "EndsWith", "IsMatch", "Compare", "CompareOrdinal", "CompareTo", "StrComp",
         "IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull", "Len", "NameOf", "nameof",
+        "IndexOf", "IndexOfAny", "LastIndexOf", "LastIndexOfAny", "InStr", "InStrRev", "Any", "All",
     ];
 
     private static readonly string[] SameText =
@@ -142,6 +167,11 @@ internal sealed class CredentialText
                 return (start, end);
     }
 
-    private static bool IsComparison(Expression value, int index) => value.At(index) is { Kind: TokenKind.Symbol, Value: "=" or "==" or "!=" or "<>" }
-        || (value.CSharp ? value.IsWord(index, "is") : value.IsWord(index, "Is", "IsNot", "Like"));
+    private static bool IsComparison(Expression value, int index) => value.At(index).Kind == TokenKind.Symbol
+        ? value.At(index).Value is "==" or "!=" or "<>" || value.At(index).Is("=") && !value.CSharp && !IsInitializer(value, index)
+        : value.CSharp ? value.IsWord(index, "is") : value.IsWord(index, "Is", "IsNot", "Like");
+
+    // New With {.pass = password} stores the value, like every "=" in C#.
+    private static bool IsInitializer(Expression value, int index) => value.At(value.Enclosing(index)).Is("{") && value.At(index - 2).Is(".")
+        && (value.At(index - 3).Is("{") || value.At(index - 3).Is(",") || value.IsWord(index - 3, "Key"));
 }

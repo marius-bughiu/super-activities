@@ -158,8 +158,9 @@ internal sealed class WorkflowScan
                 yield return (name, member.Model.DefinedExpression, member.Model.HasLiteralExpression);
     }
 
-    // The assignment that a value belongs to, as one statement, or null for any other member.
-    internal Expression? ReadAssignment(ActivityMember member) => member.Target is { DefinedExpression: { } target }
+    // The assignment that a value belongs to, as one statement, or null for any other member. A
+    // literal is text and no source.
+    internal Expression? ReadAssignment(ActivityMember member) => member.Target is { DefinedExpression: { } target } && member.Model.HasLiteralExpression != true
         ? Read($"{target} = {member.Model.DefinedExpression}") : null;
 
     // An assignment stores its value under the name of a variable, a property or a dictionary key.

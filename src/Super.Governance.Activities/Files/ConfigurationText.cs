@@ -22,7 +22,7 @@ internal static class ConfigurationText
         @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*\s+)*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    internal static List<FileEntry> Read(string fileName, string text)
+    internal static List<FileEntry> Read(string fileName, string text, SecretScanner names)
     {
         var entries = new List<FileEntry>();
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -43,7 +43,7 @@ internal static class ConfigurationText
         {
             entries.Clear();
         }
-        ReadLines(text, extension is ".yaml" or ".yml", entries);
+        ReadLines(text, extension is ".yaml" or ".yml" ? names : null, extension is not (".ini" or ".properties"), entries);
         return entries;
     }
 
@@ -94,36 +94,58 @@ internal static class ConfigurationText
         void Add(string name, string value) => entries.Add(new(name, name, value));
     }
 
-    private static void ReadLines(string text, bool yaml, List<FileEntry> entries)
+    // yaml finds the credential names of a YAML file and is null for any other format. Comments can
+    // follow a value in YAML, TOML and .env files. In the older formats "#" belongs to the value.
+    private static void ReadLines(string text, SecretScanner? yaml, bool comments, List<FileEntry> entries)
     {
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
-        {
-            string line = lines[i].Trim();
-            if (line.Length == 0 || yaml && ReadYamlText(lines, ref i, entries))
-                continue;
-            // A private key spans lines.
-            if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
-                entries.Add(new($"line {i + 1}", null, string.Join('\n', lines, i, Math.Min(100, lines.Length - i))));
-            else if (Assignment.Match(line) is { Success: true } match)
-                entries.Add(new(match.Groups["name"].Value, match.Groups["name"].Value, match.Groups["value"].Value.TrimEnd(',').Trim('"', '\'')));
-            else
-                entries.Add(new($"line {i + 1}", null, line));
-        }
+            if (yaml is null || !ReadYamlText(lines, ref i, yaml, entries))
+                ReadLine(lines, i, comments, entries);
     }
 
-    // Reads the indented text below a key as its value and moves to the last line of it. Lines with
-    // names of their own stay separate, because they are nested keys or an embedded file.
-    private static bool ReadYamlText(string[] lines, ref int index, List<FileEntry> entries)
+    private static void ReadLine(string[] lines, int index, bool comments, List<FileEntry> entries)
     {
-        if (YamlKey.Match(lines[index]) is not { Success: true } key)
+        string line = lines[index].Trim();
+        if (line.Length == 0)
+            return;
+        // A private key spans lines.
+        if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
+            entries.Add(new($"line {index + 1}", null, string.Join('\n', lines, index, Math.Min(100, lines.Length - index))));
+        else if (Assignment.Match(line) is { Success: true } match)
+        {
+            string name = match.Groups["name"].Value, value = match.Groups["value"].Value;
+            if (comments && Comment(value) is >= 0 and var comment)
+            {
+                entries.Add(new(name, null, value[comment..]));
+                value = value[..comment].TrimEnd();
+            }
+            entries.Add(new(name, name, value.TrimEnd(',').Trim('"', '\'')));
+        }
+        else
+            entries.Add(new($"line {index + 1}", null, line));
+    }
+
+    // Reads the indented text below a credential name as its value and moves to the last line of it.
+    // A block under any other key can be a script, and its lines say more one by one. Lines with
+    // names of their own stay separate too, because they are nested keys or an embedded file.
+    private static bool ReadYamlText(string[] lines, ref int index, SecretScanner names, List<FileEntry> entries)
+    {
+        if (YamlKey.Match(lines[index]) is not { Success: true } key || !names.IsCredentialName(key.Groups["name"].Value))
             return false;
         bool block = key.Groups["block"].Success;
         var text = new List<string>();
+        var comments = new List<int> { index };
         int last = index;
         for (int i = index + 1; i < lines.Length; i++)
         {
             string line = lines[i].Trim();
+            // "#" is part of a block and starts a comment anywhere else.
+            if (!block && Comment(line) is >= 0 and var comment)
+            {
+                comments.Add(i);
+                line = line[..comment].TrimEnd();
+            }
             if (line.Length == 0)
                 continue;
             if (lines[i].Length - lines[i].TrimStart().Length <= key.Groups["indent"].Length)
@@ -140,7 +162,21 @@ internal static class ConfigurationText
             return false;
         string name = key.Groups["name"].Value;
         entries.Add(new(name, name, string.Join('\n', text).Trim('"', '\'')));
+        // An old credential can still stand in a comment. Later lines are read after this value.
+        foreach (int i in comments)
+            if (i <= last && lines[i].IndexOf('#') is >= 0 and var start)
+                entries.Add(new($"line {i + 1}", null, lines[i][start..].TrimEnd()));
         index = last;
         return true;
+    }
+
+    // Start of the comment behind a value, or -1. A quoted value can contain the sign.
+    private static int Comment(string value)
+    {
+        int from = value.Length > 0 && value[0] is '"' or '\'' ? value.IndexOf(value[0], 1) + 1 : 0;
+        for (int i = value.IndexOf('#', from); i >= 0; i = value.IndexOf('#', i + 1))
+            if (i == 0 || char.IsWhiteSpace(value[i - 1]))
+                return i;
+        return -1;
     }
 }

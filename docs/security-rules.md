@@ -62,7 +62,8 @@ This rule needs the whole project. It reads `project.json` and files with these 
 `.pem` and `.key`. It also reads `.xlsx` and `.xlsm` workbooks with `config` or `settings` in their name.
 A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
 a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
-In YAML, a value can also start on the line below its key, plain or after `|` or `>`.
+In YAML, a value can also start on the line below a credential name, plain or after `|` or `>`. A comment is not the
+value of a key, but a [recognized format](#recognized-formats) in it still gives a finding.
 
 Store the name of an asset in the file, as [Load Configuration](configuration-activities.md) expects.
 
@@ -86,8 +87,8 @@ The rule reports
   **Disable SSL verification** set to True in the current one,
 - **Accept all certificates** set to True in the FTP session scope,
 - `TrustServerCertificate=True` in a connection string,
-- an assignment, code or a script that replaces certificate validation, for example `ServerCertificateValidationCallback = ...`.
-  Reading the callback is fine, and so is setting it back to `Nothing` or `null`.
+- an assignment, code or a script that replaces certificate validation, for example `ServerCertificateValidationCallback = ...`
+  or a cast to `RemoteCertificateValidationCallback`. Reading the callback is fine, and so is setting it back to `Nothing` or `null`.
 
 The message names the host only, never a user name or password in the address.
 The rule ignores local addresses, XML namespaces and documentation hosts such as `example.com`. Add an
@@ -158,7 +159,8 @@ The rule reports **Log Message**, **Add Log Fields** and **Write Line** when the
   `row.Item("Password")`.
 
 A length, a comparison or an empty check reveals no value and gives no finding, also after `ToString` or `Trim`. Comparisons
-include functions such as `String.Equals`, `Contains` and `Regex.IsMatch`.
+include functions such as `String.Equals`, `Contains` and `Regex.IsMatch`. Text that masks the credential, as in
+`text.Replace(in_Password, "***")`, is fine too.
 The message shows the name of the entry. For a name with a digit it shows `Config(...)`, because that text could be
 the credential itself.
 

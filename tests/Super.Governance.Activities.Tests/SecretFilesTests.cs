@@ -91,6 +91,22 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("run: |\n  echo start\n  password: @@password@@\n", "password")]
     [InlineData("run: |\n  db_password: @@password@@\n  echo end\n", "db_password")]
     [InlineData("password:\n  region:\n    name: @@password@@\n", null)]
+    // A comment is no value, neither below the key nor behind it.
+    [InlineData("smtp:\n  password:\n    # Filled at deployment by the release pipeline\n  port: 25\n", null)]
+    [InlineData("password: # set in Orchestrator\n# by the release pipeline\nuser: orders\n", null)]
+    [InlineData("password: \"\" # set in Orchestrator\n", null)]
+    [InlineData("password: null  # set in Orchestrator\n", null)]
+    [InlineData("password:\n  '' # set in Orchestrator\n", null)]
+    [InlineData("password:\n  # production\n  @@password@@ # until May\n", "password")]
+    [InlineData("password:\n# production\n  @@password@@\n", "password")]
+    [InlineData("password: |\n  #@@password@@\n", "password")]
+    [InlineData("password: |\n  # @@password@@\n", "password")]
+    [InlineData("password: \"a #@@password@@\"\n", "password")]
+    [InlineData("password: |\n  $orders-@@password@@\n", "password")]
+    // Lines of a script that read a password and hold none.
+    [InlineData("- powershell: |\n    $server = $env:ORDER_SERVER\n    $password = ConvertTo-SecureString $env:ORDER_LOGIN -AsPlainText -Force\n    Deploy -Server $server\n  displayName: Deploy\n", null)]
+    [InlineData("run: |\n  $user = $env:ROBOT_USER\n  $password = Read-Host -AsSecureString\n", null)]
+    [InlineData("run: >\n  $database = \"orders\"\n  $pwd = Get-Location\n", null)]
     public void NamesYamlValuesBelowTheirKey(string yaml, string? location)
     {
         Write("settings.yaml", Synthetic.Fill(yaml));
@@ -98,16 +114,45 @@ public sealed class SecretFilesTests : IDisposable
         Assert.Equal(location is null ? [] : [$"settings.yaml: hardcoded password in {location}."], Messages());
     }
 
+    // The older formats have no comment behind a value.
+    [Theory]
+    [InlineData(".env.local", "DB_PASSWORD= # set in Orchestrator", false)]
+    [InlineData("settings.toml", "password = \"\" # set in Orchestrator", false)]
+    [InlineData("settings.toml", "password = \"@@password@@\" # until May", true)]
+    [InlineData("settings.ini", "password=a #@@password@@", true)]
+    [InlineData("settings.properties", "password=a #@@password@@", true)]
+    public void CommentsBehindAValueDependOnTheFormat(string file, string text, bool found)
+    {
+        Write(file, Synthetic.Fill(text));
+        Assert.Equal(found ? 1 : 0, Messages().Length);
+    }
+
+    // An old token in a comment is still in the package.
+    [Theory]
+    [InlineData("password: # @@github@@\n", "password")]
+    [InlineData("password: \"\" # @@github@@\n", "password")]
+    [InlineData("password: | # @@github@@\n  ${PASSWORD}\n", "line 1")]
+    [InlineData("password:\n  # @@github@@\n  ${PASSWORD}\n", "line 2")]
+    [InlineData("password:\n  ${PASSWORD} # @@github@@\n", "line 2")]
+    [InlineData("password:\n  ${PASSWORD}\n  # @@github@@\n", "line 3")]
+    public void ReadsTokensInYamlComments(string yaml, string location)
+    {
+        Write("settings.yaml", Synthetic.Fill(yaml));
+        Assert.Equal([$"settings.yaml: hardcoded GitHub token in {location}."], Messages());
+    }
+
     // Each level looks at the lines below it, so nesting must not multiply the work.
     [Fact]
     public void DeepOrLongYamlDoesNotStallTheLineReader()
     {
-        string nested = string.Concat(Enumerable.Range(0, 1500).Select(depth => $"{new string(' ', depth)}key:\n"));
-        string blank = string.Concat(Enumerable.Repeat("key: |\n\n", 100_000)), text = "key:\n" + string.Concat(Enumerable.Repeat(" a\n", 300_000));
+        string nested = string.Concat(Enumerable.Range(0, 1500).Select(depth => $"{new string(' ', depth)}password:\n"));
+        string blank = string.Concat(Enumerable.Repeat("password: |\n\n", 100_000)), text = "password:\n" + string.Concat(Enumerable.Repeat(" a\n", 300_000));
         Write("a.yaml", nested);
         Write("b.yaml", blank);
         Write("c.yaml", text);
         Write("d.yaml", $"password:{new string(' ', 250_000)}x\n{new string(' ', 250_000)}\npassword: |\n  {Password}\n");
+        Write("e.yaml", string.Concat(Enumerable.Repeat("password:\n# a\n# b\n", 80_000)));
+        Write("f.yaml", $"password: {new string('#', 250_000)}\npassword: '{string.Concat(Enumerable.Repeat("a#", 125_000))}\n");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(["d.yaml: hardcoded password in password."], Messages());
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());

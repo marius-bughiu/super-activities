@@ -165,6 +165,20 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("handler.ServerCertificateCustomValidationCallback = null;", true, 0)]
     [InlineData("ServicePointManager.ServerCertificateValidationCallback -= accept;", true, 0)]
     [InlineData("bool Check(RemoteCertificateValidationCallback callback) { return callback != null; }", true, 0)]
+    [InlineData("var s = new SslStream(stream, false, (RemoteCertificateValidationCallback)((a, b, c, d) => true));", true, 1)]
+    [InlineData("Use((System.Net.Security.RemoteCertificateValidationCallback)Accept);", true, 1)]
+    [InlineData("Use((RemoteCertificateValidationCallback)null);", true, 0)]
+    [InlineData("handler.RemoteCertificateValidationCallback = (RemoteCertificateValidationCallback)null;", true, 0)]
+    [InlineData("handler.RemoteCertificateValidationCallback = (RemoteCertificateValidationCallback)Accept;", true, 1)]
+    [InlineData("handler.RemoteCertificateValidationCallback = default(RemoteCertificateValidationCallback);", true, 0)]
+    [InlineData("var type = typeof(RemoteCertificateValidationCallback); Use(type);", true, 0)]
+    [InlineData("if (current is RemoteCertificateValidationCallback) return;", true, 0)]
+    [InlineData("var copy = (RemoteCertificateValidationCallback)ServicePointManager.ServerCertificateValidationCallback;", true, 0)]
+    [InlineData("Dim s = New SslStream(client.GetStream(), False, CType(AddressOf Accept, RemoteCertificateValidationCallback))", false, 1)]
+    [InlineData("Use(directcast(accept, System.Net.Security.RemoteCertificateValidationCallback))", false, 1)]
+    [InlineData("Use(CType(Nothing, RemoteCertificateValidationCallback))", false, 0)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback = CType(Nothing, RemoteCertificateValidationCallback)", false, 0)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback = CType(AddressOf Accept, RemoteCertificateValidationCallback)", false, 1)]
     [InlineData("ServicePointManager.ServerCertificateValidationCallback = Function(a, b, c, d) True", false, 1)]
     [InlineData("servicepointmanager.servercertificatevalidationcallback = addressof Accept", false, 1)]
     [InlineData("Dim accept As New RemoteCertificateValidationCallback(AddressOf Check)", false, 1)]
@@ -195,6 +209,14 @@ public sealed class WorkflowRuleTests : IDisposable
     public void AssigningTheCertificateCallbackCounts(string to, string value, int count) =>
         Assert.Equal(count, Count("SUPER-SEC-003", $"""<Assign To="[{to}]" Value="[{value}]" />"""));
 
+    // Studio does not escape the quotes in a literal, so its text cannot be read as an expression.
+    [Theory]
+    [InlineData("$null", 0)]
+    [InlineData("{ $true }", 1)]
+    public void AssignedScriptsAreText(string value, int count) => Assert.Equal(count, Count("SUPER-SEC-003", $"""
+        <Assign To="[script]"><Assign.Value><InArgument x:TypeArguments="x:String">powershell -Command "[Net.ServicePointManager]::ServerCertificateValidationCallback = {value}"</InArgument></Assign.Value></Assign>
+        """));
+
     // Studio analyzes on every edit. These sources have no line that a person would write.
     [Theory]
     [InlineData("String.Equals(", "password,", ")")]
@@ -203,6 +225,10 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("New NetworkCredential(", "a,", "b).Password")]
     [InlineData("", "RemoteCertificateValidationCallback = a.", "")]
     [InlineData("", "a.ServerCertificateValidationCallback(", "")]
+    [InlineData("", "CType(RemoteCertificateValidationCallback)=", "")]
+    [InlineData("text.Replace(", "password&amp;", "1)")]
+    [InlineData("", "((", "New Regex(1)).Replace(password, 1)")]
+    [InlineData("Dim x As ", "a.", "b")]
     public void RepeatedSourceDoesNotStallTheRules(string start, string unit, string end)
     {
         string source = start + string.Concat(Enumerable.Repeat(unit, 100_000 / unit.Length)) + end;
@@ -297,6 +323,34 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("(&quot;a&quot;, password)", 1)]
     [InlineData("(New NetworkCredential(&quot;&quot;, login)).Password.Length", 0)]
     [InlineData("marshal.ptrtostringbstr(marshal.securestringtobstr(login))", 1)]
+    // Replace drops the text that it looks for, and keeps the other arguments.
+    [InlineData("text.Replace(password, &quot;***&quot;)", 0)]
+    [InlineData("text.Replace(password.Trim &amp; &quot;;&quot;, &quot;***&quot;)", 0)]
+    [InlineData("exception.Message.Replace(CStr(Config(&quot;ApiToken&quot;)), &quot;***&quot;)", 0)]
+    [InlineData("System.Text.RegularExpressions.Regex.Replace(text, password, &quot;***&quot;)", 0)]
+    [InlineData("Replace(text, password, &quot;***&quot;)", 0)]
+    [InlineData("Microsoft.VisualBasic.Strings.Replace(text, password, &quot;***&quot;)", 0)]
+    [InlineData("text.Replace(&quot;***&quot;, password)", 1)]
+    [InlineData("text.Replace(newValue:=password, oldValue:=&quot;***&quot;)", 1)]
+    [InlineData("password.Replace(&quot;a&quot;, &quot;b&quot;)", 1)]
+    [InlineData("Replace(password, &quot;a&quot;, &quot;b&quot;)", 1)]
+    [InlineData("Regex.Replace(password, &quot;a&quot;, &quot;b&quot;)", 1)]
+    [InlineData("Regex.Replace(text, &quot;a&quot;, password)", 1)]
+    [InlineData("New Regex(&quot;a&quot;).Replace(password, &quot;b&quot;)", 1)]
+    [InlineData("(New Regex(&quot;a&quot;)).Replace(password, &quot;b&quot;)", 1)]
+    [InlineData("pattern.Replace(password, &quot;b&quot;)", 1)]
+    // A position, a number of matches and the success of a search say as little as a length.
+    [InlineData("password.IndexOf(&quot;x&quot;)", 0)]
+    [InlineData("InStr(password, &quot;x&quot;)", 0)]
+    [InlineData("password.Any(AddressOf Char.IsDigit)", 0)]
+    [InlineData("Regex.Match(password, &quot;[0-9]&quot;).Success", 0)]
+    [InlineData("Regex.Match(password, &quot;[0-9]&quot;).Value", 1)]
+    [InlineData("(password &amp; &quot;a&quot;).Length", 0)]
+    // The sign compares in an expression and stores a value in an initializer.
+    [InlineData("JsonConvert.SerializeObject(New With {.pass = password})", 1)]
+    [InlineData("JsonConvert.SerializeObject(New With {.user = &quot;a&quot;, Key .pass = password})", 1)]
+    [InlineData("JsonConvert.SerializeObject(New With {.valid = password = &quot;a&quot;})", 0)]
+    [InlineData("JsonConvert.SerializeObject({password = &quot;a&quot;})", 0)]
     // Only the password argument can hold a protected password.
     [InlineData("New NetworkCredential(user, &quot;&quot;).Password", 0)]
     [InlineData("New NetworkCredential(user, String.Empty, domain).Password", 0)]
@@ -310,9 +364,28 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("(&quot;Password&quot;)", 0)]
     [InlineData("Wrap(New NetworkCredential(&quot;&quot;, login)).Password", 0)]
     public void LogsOfAValueDifferFromLogsOfACheck(string message, int count) => Assert.Equal(count, Count("SUPER-SEC-006", $"""
-        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" /></Sequence.Variables>
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" />
+        <Variable x:TypeArguments="str:Regex" Name="pattern" xmlns:str="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" /></Sequence.Variables>
         <ui:LogMessage Message="[{message}]" /></Sequence>
         """));
+
+    // A masked copy is no credential, and "=" in C# never compares.
+    [Theory]
+    [InlineData("safe", 0)]
+    [InlineData("text.Replace(password, &quot;***&quot;)", 0)]
+    [InlineData("JsonConvert.SerializeObject(new { user = &quot;a&quot;, pass = password })", 1)]
+    [InlineData("JsonConvert.SerializeObject(new { password = &quot;a&quot; })", 0)]
+    [InlineData("JsonConvert.SerializeObject(new { valid = password == &quot;a&quot; })", 0)]
+    public void LogsOfAValueDifferFromLogsOfACheckInCSharp(string message, int count)
+    {
+        static string Value(string text) => $"""<InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">{text}</CSharpValue></InArgument>""";
+        Assert.Equal(count, RuleRunner.Run("SUPER-SEC-006", Workflow($"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" /><Variable x:TypeArguments="x:String" Name="safe" /></Sequence.Variables>
+            <Assign><Assign.To><OutArgument x:TypeArguments="x:String"><CSharpReference x:TypeArguments="x:String">safe</CSharpReference></OutArgument></Assign.To>
+            <Assign.Value>{Value("text.Replace(password, &quot;***&quot;)")}</Assign.Value></Assign>
+            <ui:LogMessage><ui:LogMessage.Message>{Value(message)}</ui:LogMessage.Message></ui:LogMessage></Sequence>
+            """, csharp: true)).InspectionMessages.Count);
+    }
 
     // Studio analyzes while people type. An error in one expression would end the check of the workflow.
     [Theory]

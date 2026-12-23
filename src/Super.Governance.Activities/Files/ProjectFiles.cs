@@ -103,7 +103,7 @@ internal static class ProjectFiles
 
     // Values of one configuration file, or null if it cannot be read. A longer text file is
     // read up to the limit. Half a workbook is useless, so a larger one counts as unreadable.
-    internal static List<FileEntry>? Read(FileInfo file)
+    internal static List<FileEntry>? Read(FileInfo file, SecretScanner names)
     {
         try
         {
@@ -113,7 +113,7 @@ internal static class ProjectFiles
                 return stream.Length > MaxBytes ? null : WorkbookText.Read(stream);
             using var reader = new StreamReader(stream);
             var text = new char[Math.Min(stream.Length, MaxBytes)];
-            return ConfigurationText.Read(file.Name, new(text, 0, reader.ReadBlock(text)));
+            return ConfigurationText.Read(file.Name, new(text, 0, reader.ReadBlock(text)), names);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or XmlException)
         {
