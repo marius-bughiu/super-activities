@@ -94,10 +94,19 @@ can lose the summary.
 | `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |
 | `cloud-key`, `github`, `sas` | AWS and Google prefixes, values after `AccountKey=`, `SharedAccessKey=` or `aws_secret_access_key=`, signed Azure keys, GitHub token prefixes and Azure signature parameters. |
 | `token` | Tokens of [other providers](security-rules.md#recognized-formats), such as GitLab, Slack, Stripe, OpenAI, Anthropic, npm and UiPath. |
-| `password` | The value after `Password=` or `Pwd=`, and the password in `://user:password@host`. The text around it stays readable. |
+| `password` | The value after `Password=` or `Pwd=` with its quotes or braces, and the password in `://user:password@host`. A value without quotes or braces ends at a semicolon or the end of the line, so the mask can cover the rest of a form body. |
 | `regex-1` through `regex-8` | Additional culture-invariant .NET regular expressions in configuration order. Each must consume the text to protect, with at most 512 characters per pattern. |
 | `overlap` | Intersecting matches coalesce. A partial card mask cannot expose an overlapping match. |
 | `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match or a regex timeout. |
+
+Some unusual passwords can stay readable, completely or in part:
+
+- an ODBC password without braces that starts with `=` or a quote,
+- a quoted password in source code that doubles the quotes, if the password starts with a quote, a space or a
+  separator such as `;`,
+- a URL password with characters that a URL has to escape, for example `/` at the start.
+
+If your data has one of these forms, add the name of the argument or property to **More sensitive names**.
 
 Regex operations have a [50 ms timeout](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex).
 Use patterns from a trusted source. See [table, JSON and output limits](telemetry-capture.md#limits).

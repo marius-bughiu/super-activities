@@ -30,8 +30,22 @@ internal static class SecretFormats
     private const string Start = "(?<![A-Za-z0-9])";
     private const string End = "(?![A-Za-z0-9])";
     private const string AzureKey = "(?<value>[A-Za-z0-9+/]{43,86}={1,2})";
+    // "password == null" compares. An ODBC password can still start with an equals sign.
+    private const string PasswordLabel = @"(?i:(?:password|pwd)\s*=(?!=(?:[\s=""']|null\b))\s*)";
     // A quoted value can contain separators. Any other value ends at the next one.
-    private const string Password = @"(?i:(?:password|pwd)\s*=\s*)(?<value>""[^""]+""|'[^']+'|[^\s;&""'][^;&""'\r\n]*)";
+    private const string Password = PasswordLabel + @"(?<value>""[^""]+""|'[^']+'|[^\s;&""'][^;&""'\r\n]*)";
+    // The whole value as connection strings write it. ADO.NET doubles a quote inside quotes and ODBC
+    // a brace inside braces. JSON, XML and source code can escape the quotes once more. A value without
+    // its closing quote was cut off, so the rest of the text belongs to it. Any other value runs to the
+    // semicolon or the end of the line, because "&" and quotes can be part of it.
+    private const string WholePassword = PasswordLabel + "(?<value>"
+        + @"(?<quote>""""(?!" + Stop + @")|\\*[""']|\\+u002[27]|&(?:quot|apos|#3[49]|#x2[27]);)(?!\k<quote>(?!\k<quote>)" + Stop + ")"
+        + @"(?>(?:(?!\k<quote>)[\s\S]|\k<quote>\k<quote>)*)(?:\k<quote>(?:(?=" + Stop + ")|" + Rest + @")|\z)"
+        + @"|\{(?!\}(?!\})" + Stop + @")(?>(?:[^}]+|\}\})*)(?:\}" + Rest + @"|\z)"
+        + @"|(?=[^\s;""'{])" + Rest + ")";
+    // Quotes mean nothing to ODBC. Other text right after a closing quote is still the password.
+    private const string Stop = @"(?:[\s;,)\]}>/\\""']|\z)";
+    private const string Rest = @"(?>(?:[^;&\r\n]+|&(?:amp|quot|apos|lt|gt|#\w+);|&)*)";
 
     internal static readonly SecretFormat[] All =
     [
@@ -75,14 +89,17 @@ internal static class SecretFormats
         new("token", "Microsoft Entra client secret", '~', ["Q~"],
             @"(?<![\w~.-])[A-Za-z0-9_~.-]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34}(?![\w~.-])"),
         new("token", "UiPath personal access token", '_', ["rt_"], Start + "rt_[0-9A-Fa-f]{32,}(?:-[0-9]+)?"),
-        new("password", "URL password", '@', ["://"], @"://[^\s/:@?#""'<>]*:(?<value>[^\s/@""'<>]+)(?=@)"),
+        // The last @ ends the password. A port in front of a path is no password. Redaction also
+        // covers a slash that should have been escaped.
+        new("password", "URL password", '@', ["://"], @"://[^\s/:@?#""'<>]*:(?<value>[^\s/?#""'<>]+)(?=@)",
+            @"://[^\s/:@?#""'<>]*:(?![0-9]*(?:[/?#\s]|\z))(?<value>[^\s/""<>]+|[^\s""<>]{1,256})(?=@)"),
         // "Password=" alone also occurs in prose. A rule needs a second connection keyword.
         new("password", "connection string password", '=', ["password", "pwd"],
             @"\A(?=[\s\S]*?(?i:\b(?:data source|server|host|address|user id|uid|user|username|database|" +
-            @"initial catalog|driver|dsn)\s*=))[\s\S]*?" + Password, Password),
+            @"initial catalog|driver|dsn)\s*=))[\s\S]*?" + Password, WholePassword),
     ];
 
     // Every label has its own pattern. In a shared one, a value that runs into the next label hides it.
     private static SecretFormat Labeled(string kind, string label, string value) =>
-        new("cloud-key", kind, '=', [label], $@"(?i:\b{label}\s*=\s*){value}", $@"(?i:\b{label}\s*=\s*)[^\s;""'&]+");
+        new("cloud-key", kind, '=', [label], $@"(?i:\b{label}\s*=(?!=)\s*){value}", $@"(?i:\b{label}\s*=(?!=)\s*\\*[""']?)[^\s;""'&]+");
 }
