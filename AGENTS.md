@@ -15,6 +15,8 @@ Review the [workflow fixtures and expected events](tests/Super.AppInsights.Activ
 when changing discovery, tracking or export.
 Check the [dispatch allocation budget](bench/README.md) with
 `python3 -B bench/run.py --dispatch-only` for framework changes.
+For new or changed cryptography, follow the [rules](docs/security/cryptography.md#rules), update the
+inventory on that page and run `python3 -B tools/release-checks/crypto.py`.
 
 ## Add an activity
 

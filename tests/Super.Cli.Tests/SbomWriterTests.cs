@@ -202,6 +202,14 @@ public sealed class SbomWriterTests
         }
     }
 
+    [Fact]
+    public void OnlySpdxNeedsTheSha1OfAFile()
+    {
+        var inventory = Sample with { Packages = [Leaf with { Files = [Shared with { Sha1 = null }] }, Parent] };
+        Assert.Throws<InvalidDataException>(() => SbomWriter.Write(inventory, BomFormat.Spdx23));
+        Assert.Equal(SbomWriter.Write(Sample, BomFormat.CycloneDx16), SbomWriter.Write(inventory, BomFormat.CycloneDx16));
+    }
+
     private static string Property(JsonElement component, string name) =>
         Value(Assert.Single(component.GetProperty("properties").EnumerateArray(), p => Value(p, "name") == name), "value");
 

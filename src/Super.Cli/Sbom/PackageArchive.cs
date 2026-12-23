@@ -14,7 +14,9 @@ internal static class PackageArchive
     private const int MaxManifestBytes = 32 * 1024 * 1024;
     private const int MaxAssemblyBytes = 512 * 1024 * 1024;
 
-    internal static InventoryPackage Read(string file, IReadOnlyList<string> dependencies, bool spdx = false) =>
+    // Only SPDX supplies a SHA-1 function. Other formats never compute one.
+    internal static InventoryPackage Read(string file, IReadOnlyList<string> dependencies,
+        Func<Stream, string>? sha1 = null) =>
         Inspect<InventoryPackage>(file, hash: true, (archive, metadata, digest) =>
         {
             XNamespace ns = metadata.Name.Namespace;
@@ -36,24 +38,24 @@ internal static class PackageArchive
                 var path = EntryPath(entry);
                 ValidatePath(path);
                 if (files.Count > 0 && files[^1].Path == path) throw new InvalidDataException();
-                files.Add(Assembly(entry, path));
+                files.Add(Assembly(entry, path, sha1));
             }
 
             return new(Required("id"), Required("version"), digest, signed ? "signed-unverified" : "unsigned",
                 type == "expression" ? value : null, type == "file" ? value : null,
                 files, dependencies.Order(StringComparer.Ordinal).ToArray())
             {
-                Verification = spdx && files.Count > 0 ? Verification(archive, files) : null
+                Verification = sha1 != null && files.Count > 0 ? Verification(archive, files, sha1) : null
             };
         });
 
     // SPDX 2.3 §7.9 covers the complete uncompressed package, even though
     // the file inventory itself only lists DLLs. Preserve duplicate hashes.
-    private static VerificationCode Verification(ZipArchive archive, List<AssemblyFile> files)
+    private static VerificationCode Verification(ZipArchive archive, List<AssemblyFile> files, Func<Stream, string> sha1)
     {
         string[] extensions = [".spdx", ".spdx.json", ".spdx.yaml", ".spdx.yml", ".spdx.rdf", ".spdx.xml"];
         var excluded = new List<string>();
-        var hashes = files.Select(f => f.Sha1).ToList();
+        var hashes = files.Select(f => f.Sha1!).ToList();
         foreach (var entry in archive.Entries)
         {
             string path = EntryPath(entry);
@@ -65,12 +67,11 @@ internal static class PackageArchive
                 continue;
             }
             using var stream = entry.Open();
-            hashes.Add(Convert.ToHexStringLower(SHA1.HashData(stream)));
+            hashes.Add(sha1(stream));
         }
         hashes.Sort(StringComparer.Ordinal);
         excluded.Sort(StringComparer.Ordinal);
-        var digest = SHA1.HashData(Encoding.ASCII.GetBytes(string.Concat(hashes)));
-        return new(Convert.ToHexStringLower(digest), excluded);
+        return new(sha1(new MemoryStream(Encoding.ASCII.GetBytes(string.Concat(hashes)))), excluded);
     }
 
     internal static Automation ReadProject(string file, string? runtime = null) =>
@@ -110,9 +111,10 @@ internal static class PackageArchive
             if (root.Name.LocalName != "package") throw new InvalidDataException();
             return inspect(archive, root.Elements(root.Name.Namespace + "metadata").Single(), digest);
         }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        catch (Exception ex) when (ex is not CryptographicException && !ExceptionGuard.IsFatal(ex))
         {
             // XML, ZIP and file errors can contain private paths or document content.
+            // A hash refused by the operating system isn't a fault in the archive.
             throw new InvalidDataException(hash
                 ? "Unable to inventory the NuGet archive. Check the package and its manifest."
                 : "Expected a UiPath archive with a NuGet manifest and one project.json.");
@@ -137,7 +139,7 @@ internal static class PackageArchive
         return bytes;
     }
 
-    private static AssemblyFile Assembly(ZipArchiveEntry entry, string path)
+    private static AssemblyFile Assembly(ZipArchiveEntry entry, string path, Func<Stream, string>? sha1)
     {
         // Inspect one decompressed image at a time. Never load a package assembly.
         var image = Bytes(entry, MaxAssemblyBytes);
@@ -158,6 +160,6 @@ internal static class PackageArchive
             // Non-PE payloads with a DLL extension still belong in the inventory.
         }
         return new(path, name, version, Convert.ToHexStringLower(SHA256.HashData(image)),
-            Convert.ToHexStringLower(SHA1.HashData(image))); // SPDX 2.3 file checksums include SHA-1.
+            sha1?.Invoke(new MemoryStream(image, writable: false)));
     }
 }

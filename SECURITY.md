@@ -108,6 +108,11 @@ also checks that the signed inventory matches the JSON asset and the Gallery DLL
 the original build byte for byte. See the [package signing decision](docs/package-signing.md).
 Stop installation if any check fails and [report discrepancies privately](#report-a-vulnerability-privately).
 
+## Cryptography
+
+The [cryptography inventory](docs/security/cryptography.md) lists every algorithm in shipped code
+with its key, its implementation and where it runs. Super is not FIPS validated or certified.
+
 ## If workflow data has already been sent
 
 Turn off argument capture in both Debug and Runtime. Follow the [telemetry remediation guide](docs/telemetry-remediation.md)

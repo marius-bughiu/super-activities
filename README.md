@@ -197,6 +197,7 @@ Source builds use stable version `1.20251103.2`. See the [build guide](https://g
 | --- | --- |
 | Windows | CLI packaging passed on Windows for .NET 6, 8 and 10. Studio Run, Debug and attended and unattended Robot execution remain unverified. |
 | Cross-platform | CLI packaging passed on Linux and macOS for the same targets. Studio, attended and unattended Robots, Linux containers and serverless execution remain unverified. |
+| Windows FIPS policy | A [CI job](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#windows-fips-policy) runs the test suites with the policy on. Studio and Robots remain unverified. Super is not FIPS validated. The [cryptography inventory](https://github.com/marius-bughiu/super-activities/blob/main/docs/security/cryptography.md) lists each algorithm. |
 | Windows-Legacy | Unsupported. |
 | Studio Web | Outside the project targets and untested. |
 

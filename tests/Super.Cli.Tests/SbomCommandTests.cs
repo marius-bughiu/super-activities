@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -246,6 +247,33 @@ public sealed class SbomCommandTests : IDisposable
         Assert.DoesNotContain(Feed, result.Error);
     }
 
+    [Fact]
+    public async Task ARefusedSha1StopsSpdxWithoutAnotherHashAndLeavesCycloneDxWorking()
+    {
+        Package("Only", "1.0.0");
+        File.WriteAllText(Input, Project(new() { ["Only"] = "[1.0.0]" }));
+        string file = Path.Combine(_root.FullName, "report.json");
+        int calls = 0;
+        string Refuse(Stream content)
+        {
+            calls++;
+            throw new CryptographicException("private platform detail");
+        }
+
+        var spdx = await Run(Refuse, "sbom", Input, "--offline", Feed, "--format", "spdx-2.3", "--output", file);
+        Assert.Equal(2, spdx.Code);
+        Assert.Equal(1, calls);
+        Assert.Contains("SPDX 2.3 requires SHA-1", spdx.Error);
+        Assert.Contains("--format cyclonedx-1.6", spdx.Error);
+        Assert.DoesNotContain("private", spdx.Error);
+        Assert.Empty(spdx.Output);
+        Assert.False(File.Exists(file));
+
+        var cycloneDx = await Run(Refuse, "sbom", Input, "--offline", Feed);
+        Assert.True(cycloneDx.Code == 0, cycloneDx.Error);
+        Assert.Equal(1, calls);
+    }
+
     private static string Project(Dictionary<string, string> dependencies, string platform = "Portable", string? tfm = null)
     {
         var manifest = new Dictionary<string, object> { ["name"] = "Order Process", ["targetFramework"] = platform,
@@ -278,12 +306,14 @@ public sealed class SbomCommandTests : IDisposable
         writer.Write(value);
     }
 
-    private static async Task<(int Code, string Output, string Error)> Run(params string[] args)
+    private static Task<(int Code, string Output, string Error)> Run(params string[] args) => Run(sha1: null, args);
+
+    private static async Task<(int Code, string Output, string Error)> Run(Func<Stream, string>? sha1, params string[] args)
     {
         using var output = new StringWriter();
         using var errors = new StringWriter();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        int code = await SbomCommand.RunAsync(args, output, errors, timeout.Token);
+        int code = await SbomCommand.RunAsync(args, output, errors, timeout.Token, sha1);
         return (code, output.ToString(), errors.ToString());
     }
 

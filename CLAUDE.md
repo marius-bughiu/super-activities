@@ -108,6 +108,10 @@ an isolated project with `dotnet list package --deprecated`.
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
+  The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
+  after the build and runs every suite. The [cryptography check](tools/release-checks/test_crypto.py) runs
+  with the .NET 10 tool tests. It compares the [inventory](docs/security/cryptography.md) with `src/`
+  and proves that weak algorithms stop the build of every shipped project.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -363,6 +367,8 @@ dotnet nuget add source <repo>\artifacts -n super-local   # one-time, to consume
   updates and deletion of `M.Super.*-v*` to repository administrators. Keep published tags fixed.
 - Under **Settings → Actions → General**, require full-length commit SHAs for actions.
   The `main` branch also requires all four activity test jobs from GitHub Actions.
+  An administrator can add **Windows FIPS policy** once it passes there. Releases already
+  wait for it, because they call the same workflow.
 
 Run `bash tools/release-checks/check-settings.sh` from the checkout with an administrator's GitHub CLI
 login and `jq` to check the live release controls. This reads settings and the secret name only.
