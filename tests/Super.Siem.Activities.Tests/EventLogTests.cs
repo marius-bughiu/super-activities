@@ -66,7 +66,7 @@ public sealed class RegisteredEventLog : IDisposable
 }
 
 [SupportedOSPlatform("windows")]
-public sealed class EventLogTests : IClassFixture<RegisteredEventLog>
+public sealed class EventLogTests(Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<RegisteredEventLog>
 {
     private const string Log = SecurityEventLogSink.Log;
     private readonly List<bool> _results = [];
@@ -258,21 +258,26 @@ public sealed class EventLogTests : IClassFixture<RegisteredEventLog>
     {
         try
         {
-            EventLogSession.GlobalSession.ClearLog(Log);
-            Configure(log => (log.LogMode, log.MaximumSizeInBytes) = (EventLogMode.Retain, 1 << 20));
+            // An event needs about 60 KB. In CI, Windows once went on replacing old events after this change.
+            // Clear the log and change it again if it is not full after 500 events.
+            string large = EventLogContractTests.Largest("activity", texts: 512);
             int written = 0;
-            // Large events first and then tiny ones, until nothing fits any more.
-            foreach (string record in new[]
+            Exception? error = null;
+            for (int attempt = 1; error == null; attempt++)
             {
-                EventLogContractTests.Largest("activity", texts: 512),
-                $$"""{"{{SecurityRecord.Name}}":"test","{{SecurityRecord.Outcome}}":"Tiny"}"""
-            })
-            {
-                const int logFileFull = 1502;
-                Exception? error;
-                while ((error = Record.Exception(() => Write(record))) == null) Assert.InRange(++written, 1, 5_000);
-                Assert.Equal(logFileFull, Assert.IsType<Win32Exception>(error).NativeErrorCode);
+                Assert.InRange(attempt, 1, 3);
+                EventLogSession.GlobalSession.ClearLog(Log);
+                Configure(log => (log.LogMode, log.MaximumSizeInBytes) = (EventLogMode.Retain, 1 << 20));
+                for (written = 0; written < 500 && (error = Record.Exception(() => Write(large))) == null; written++) { }
+                using var settings = new EventLogConfiguration(Log);
+                output.WriteLine($"Attempt {attempt}: {written} events, {settings.LogMode}, {settings.MaximumSizeInBytes} bytes, {settings.SecurityDescriptor}");
             }
+            const int logFileFull = 1502;
+            Assert.Equal(logFileFull, Assert.IsType<Win32Exception>(error).NativeErrorCode);
+            // Tiny events still fit until the last byte is used.
+            while ((error = Record.Exception(() => Write(
+                $$"""{"{{SecurityRecord.Name}}":"test","{{SecurityRecord.Outcome}}":"Tiny"}"""))) == null) Assert.InRange(++written, 1, 5_000);
+            Assert.Equal(logFileFull, Assert.IsType<Win32Exception>(error).NativeErrorCode);
             Assert.Equal(written, Find("", written).Length);
 
             using var job = Robot();

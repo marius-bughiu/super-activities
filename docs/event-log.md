@@ -157,6 +157,9 @@ logman stop SuperSecurity -ets
 A session [loses events that are larger than its buffer](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/ns-evntrace-event_trace_properties).
 A buffer of 64 KB holds every event of the forwarder.
 
+Code inside the executor can also listen with a .NET `EventListener`. As with every .NET event source,
+the job waits while such a listener handles an event. The forwarder writes to the other destinations first.
+
 ## If the log is not registered
 
 The job continues in every case.

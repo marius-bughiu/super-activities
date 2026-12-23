@@ -175,6 +175,20 @@ public sealed class DestinationTests : IDisposable
         Assert.Equal(SampleProcessTests.Everything, _job.Records.Select(record => record.Kind()));
     }
 
+    [Fact]
+    public async Task AListenerThatBlocksDoesNotKeepARecordFromTheFile()
+    {
+        using var blocking = new Blocking();
+        RobotJob.Set("EVENT_LOG_ENABLED", "true");
+        var job = Task.Run(() => _job.Run(SampleProcessTests.Sample()));
+        Assert.True(blocking.Called.Wait(Limit));
+        Assert.True(SpinWait.SpinUntil(() => _job.Output.Exists && _job.Records.Length == 1, Limit));
+        Assert.False(job.IsCompleted);
+        blocking.Released.Set();
+        Assert.Null(await job.WaitAsync(Limit));
+        Assert.Equal(SampleProcessTests.Everything, _job.Records.Select(record => record.Kind()));
+    }
+
     private sealed class Lookup : IActivityExtension
     {
         public string Name => nameof(Lookup);
@@ -198,6 +212,21 @@ public sealed class DestinationTests : IDisposable
         {
             Calls++;
             throw new InvalidOperationException("private");
+        }
+    }
+    private sealed class Blocking : EventListener
+    {
+        internal readonly ManualResetEventSlim Called = new(), Released = new();
+
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name == "M.Super.Siem") EnableEvents(source, EventLevel.Verbose);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs item)
+        {
+            Called.Set();
+            Released.Wait(Limit);
         }
     }
 }

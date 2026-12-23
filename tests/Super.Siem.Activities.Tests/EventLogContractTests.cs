@@ -239,7 +239,7 @@ public sealed class EventLogContractTests
     }
 
     /// <summary>A record with a new ID. With 512 as the length of its texts it is the largest one that a forwarder can build.</summary>
-    internal static string Largest(string example, int texts)
+    internal static string Largest(string example, int texts, char id = 'é')
     {
         var record = Example(example);
         record[SecurityRecord.Prefix + "id"] = Guid.NewGuid().ToString("D");
@@ -247,18 +247,19 @@ public sealed class EventLogContractTests
         record[SecurityRecord.Label] = new string('L', 64);
         // Each of these characters becomes six in JSON.
         foreach (var field in JsonNode.Parse(Schema)!["properties"]!.AsObject().Where(field => (string?)field.Value!["$ref"] == "#/$defs/text" &&
-            field.Value["description"]?.GetValue<string>().StartsWith("Reserved") != true)) record[field.Key] = new string('é', texts);
+            field.Value["description"]?.GetValue<string>().StartsWith("Reserved") != true)) record[field.Key] = new string(field.Key.EndsWith(".id") ? id : 'é', texts);
         foreach (var prefix in new[] { TelemetryConventions.ArgumentPrefix, TelemetryConventions.PropertyPrefix })
             for (char first = 'A'; first < 'Q'; first++) record[prefix + first + new string('n', 63)] = new string('%', texts / 2);
         return record.ToJsonString();
     }
 
     [Theory]
-    [InlineData(4095)]
-    [InlineData(SecurityLogEntry.MaxRecord)]
-    public void EvenTheLargestRecordKeepsItsIdsTimesAndNumbers(int limit)
+    [InlineData(4095, '1')]
+    [InlineData(4095, 'é')]
+    [InlineData(SecurityLogEntry.MaxRecord, '1')]
+    public void EvenTheLargestRecordKeepsItsIdsTimesAndNumbers(int limit, char id)
     {
-        string complete = Largest("activity", texts: 512);
+        string complete = Largest("activity", texts: 512, id);
         var record = JsonNode.Parse(complete)!.AsObject();
         string shortened = SecurityLogEntry.Fit(complete.Replace("%", "\\u0025"), limit);
         Assert.InRange(shortened.Length, 1, limit);
@@ -268,6 +269,8 @@ public sealed class EventLogContractTests
         string[] kept = [SecurityRecord.Prefix + "id", SecurityRecord.Prefix + "time", TelemetryConventions.WorkflowInstanceId,
             TelemetryConventions.TraceId, TelemetryConventions.JobKey, TelemetryConventions.ActivityDurationMs,
             SecurityRecord.ExecutorPid, SecurityRecord.ExecutorCreated, SecurityRecord.ExecutorFileTime];
+        // The runtime builds the ID of an activity from digits and dots. Only another text can be too long to stay.
+        if (id == '1') kept = [.. kept, TelemetryConventions.ActivityId, TelemetryConventions.ActivityInstanceId, TelemetryConventions.OrganizationId];
         Assert.All(kept, name => Assert.Equal(record[name]!.ToJsonString(), copy[name]?.ToJsonString()));
         // Each text that is still there is complete.
         Assert.All(copy.Where(field => field.Key != SecurityRecord.OmittedFields), field =>

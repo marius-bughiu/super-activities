@@ -58,17 +58,19 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
 
     /// <summary>
     /// A record of at most <paramref name="limit"/> characters. A longer one loses inputs and business
-    /// properties first and then other long texts, and says how many. IDs, times and numbers always stay.
+    /// properties first and then other long texts, and says how many. IDs, times and numbers stay.
     /// </summary>
     internal static string Fit(string json, int limit)
     {
         if (json.Length <= limit) return json;
         var fields = JsonNode.Parse(json)!.AsObject();
-        static bool Optional(string name) => name.StartsWith(ArgumentPrefix, StringComparison.Ordinal) ||
-            name.StartsWith(PropertyPrefix, StringComparison.Ordinal);
-        var longest = fields.Select(field => (Name: field.Key, Length: field.Value!.ToJsonString().Length))
-            .Where(field => field.Length > 40 || Optional(field.Name))
-            .OrderByDescending(field => Optional(field.Name)).ThenByDescending(field => field.Length).ToArray();
+        // The IDs of an activity grow with the depth of the workflow. They fit unless a host makes up its own.
+        static int Rank(string name) => name.StartsWith(ArgumentPrefix, StringComparison.Ordinal) ||
+            name.StartsWith(PropertyPrefix, StringComparison.Ordinal) ? 0
+            : name is ActivityId or ActivityInstanceId or OrganizationId ? 2 : 1;
+        var longest = fields.Select(field => (Name: field.Key, Length: field.Value!.ToJsonString().Length, Rank: Rank(field.Key)))
+            .Where(field => field.Length > 40 || field.Rank == 0)
+            .OrderBy(field => field.Rank).ThenByDescending(field => field.Length).ToArray();
         for (int omitted = 0; omitted < longest.Length && json.Length > limit;)
         {
             fields.Remove(longest[omitted++].Name);

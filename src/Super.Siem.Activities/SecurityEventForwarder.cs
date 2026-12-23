@@ -212,6 +212,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
                 accepted |= pipeline?.TryEnqueuePrepared(item) == true;
             }
             if (settings.RegisteredSinks) accepted |= owner.TryPublishRecord(item);
+            Trace(record, item);
             // A destination that is missing or takes only runs is the operator's choice, not a failure.
             if (wanted && !accepted) RunHealth.Warn("SUPER-D008", "No destination accepted a security event.");
             return accepted;
@@ -230,6 +231,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             foreach (var (pipeline, failed, accepted) in sent)
                 delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
+            Trace(record, item);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
             return delivered;
         }
@@ -242,12 +244,17 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         {
             var item = record.Build();
             if (item == null) RunHealth.Warn("SUPER-D014", "A security event above 64 KiB was withheld.");
-            // ETW never says whether anybody listens. It does not count as a destination that accepts or confirms.
+            return item;
+        }
+
+        // ETW never says whether anybody listens. It does not count as a destination that accepts or confirms.
+        // A listener inside this process runs on the workflow's thread and can hold it up, so this always comes last.
+        private void Trace(SecurityRecord record, SinkEvent item)
+        {
             // A failed configuration closes every queue for this record, so it must not reach ETW either.
-            else if (RuntimeScope.Settings is not RunConfiguration { Failed: true } &&
+            if (RuntimeScope.Settings is not RunConfiguration { Failed: true } &&
                 settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind)))
                 SecurityTrace.Log.Write(item);
-            return item;
         }
 
         public void Dispose()
