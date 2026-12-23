@@ -45,6 +45,7 @@ internal sealed class SpanTree
     private readonly Dictionary<string, Node> _open = new(StringComparer.Ordinal);
     // Faulted activities still waiting for their fault record or for a handler's decision.
     private readonly Dictionary<string, Node> _undecided = new(StringComparer.Ordinal);
+    // Complete spans of the trace, which leave with the next commit.
     private readonly List<Node> _ready = new();
     private readonly string _jobSpan = NewSpanId();
     private string? _unhandled;
@@ -61,6 +62,7 @@ internal sealed class SpanTree
     }
 
     internal int OpenCount => _open.Count;
+    internal int UndecidedCount => _undecided.Count;
     internal Node[] Open() => _open.Values.ToArray();
 
     private static string NewSpanId() => ActivitySpanId.CreateRandom().ToHexString();
@@ -128,14 +130,23 @@ internal sealed class SpanTree
 
         // A child that failed without a fault record was stopped by its host or by Terminate Workflow.
         foreach (var (instance, child) in _undecided)
-            if (child.Fault == null && ReferenceEquals(child.Parent, node)) _undecided.Remove(instance);
+            if (child.Fault == null && ReferenceEquals(child.Parent, node)) Settle(instance);
         if (ending?.State == ActivityStates.Faulted)
         {
             // After an unhandled fault the runtime also faults the ancestors, without records of their own.
             if (_unhandled != null) node.ErrorType = _unhandled;
-            else if (awaitFault && node.Fault?.Handled == null) _undecided[node.Instance!] = node;
+            else if (awaitFault && node.Fault?.Handled == null)
+            {
+                _undecided[node.Instance!] = node;
+                return;
+            }
         }
         if (node.Kept && ending != null) _ready.Add(node);
+    }
+
+    private void Settle(string instance)
+    {
+        if (_undecided.Remove(instance, out var node) && node.Kept) _ready.Add(node);
     }
 
     /// <summary>Put a closed activity in the trace, or promise to when it closes.</summary>
@@ -143,7 +154,7 @@ internal sealed class SpanTree
     {
         if (node.Kept) return;
         node.Kept = true;
-        if (node.End != null) _ready.Add(node);
+        if (node.End != null && !(node.Instance is { } instance && _undecided.ContainsKey(instance))) _ready.Add(node);
     }
 
     /// <summary>A fault starts or passes another handler. A null fault comes from a source that rules hide.</summary>
@@ -155,7 +166,7 @@ internal sealed class SpanTree
         {
             if (other.Fault != null || instance == source) continue;
             other.ErrorType = fault?.Type;
-            _undecided.Remove(instance);
+            Settle(instance);
         }
     }
 
@@ -163,7 +174,7 @@ internal sealed class SpanTree
     {
         if (!handled) _unhandled ??= fault?.Type ?? OtherError;
         if (FaultSource(source) is { } node) node.Fault = fault;
-        _undecided.Remove(source);
+        Settle(source);
     }
 
     // The source has usually closed by now. Its record can also follow the fault's cleanup.
@@ -176,14 +187,11 @@ internal sealed class SpanTree
     /// </summary>
     internal void Commit(RunContext run, bool force = false)
     {
-        int held = 0;
-        for (int i = 0; i < _ready.Count; i++)
-        {
-            var node = _ready[i];
-            if (!force && _undecided.Count > 0 && _undecided.ContainsKey(node.Instance!)) _ready[held++] = node;
-            else _send(Describe(node, run));
-        }
-        _ready.RemoveRange(held, _ready.Count - held);
+        if (force)
+            foreach (var (instance, node) in _undecided)
+                if (node.Kept) Settle(instance);
+        foreach (var node in _ready) _send(Describe(node, run));
+        _ready.Clear();
     }
 
     private string ParentId(Node node)

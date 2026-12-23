@@ -305,7 +305,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
         {
             _positions?.Remove(key);
-            if (asr.State == ActivityStates.Closed) HandlerFinished(key, asr.RecordNumber, time);
+            // A Try Catch whose Catch throws another exception ends Canceled or Faulted.
+            SettleFaults(key, asr.RecordNumber, time);
         }
         var map = EnsureMap();
         bool started = asr.State == ActivityStates.Executing;

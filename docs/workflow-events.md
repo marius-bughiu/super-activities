@@ -136,11 +136,13 @@ An in-memory bookmark resumption can occur without a workflow reload.
 
 CoreWF [reports each propagation step](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Runtime/ActivityExecutor.cs#L1426-L1448).
 A candidate handler can decline an exception or rethrow it. Super follows the original source
-instance until a handler closes, an unhandled record arrives or the workflow ends.
+instance until its handler ends or receives another fault, an unhandled record arrives or the
+workflow ends. A retry scope therefore settles each failed attempt when the next one fails.
 The callback retains the first propagation's `EventTime` and `FirstPropagationRecordNumber`.
 Its `DecisionTime` and `RecordNumber` identify the record that confirmed the outcome, so
-activity callbacks inside a catch block can be delivered immediately. `Handled` describes the observed handling decision. At completion a pending
-fault with a remaining handler and no unhandled record is treated as handled.
+activity callbacks inside a catch block can be delivered immediately. `Handled` describes the
+observed handling decision. A fault that no other handler and no unhandled record followed is
+treated as handled, even if its Catch threw another exception. That exception is a fault of its own.
 The original exception instance never enters a callback. `Exception` is a filtered snapshot
 with type name and optional message. `UiPath.Core.BusinessRuleException` and its subclasses
 are `Business`. Other exceptions are `System`.

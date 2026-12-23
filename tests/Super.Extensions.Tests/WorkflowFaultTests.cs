@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using Super.TestFixtures;
 using Xunit;
 
 namespace Super.Extensions.Tests
@@ -61,30 +62,82 @@ namespace Super.Extensions.Tests
             observer.AssertOutcome(RunOutcome.Faulted);
         }
 
-        [Fact]
-        public void ExceptionInCatchDeliversBothFaultsInDecisionOrder()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExceptionInCatchDeliversBothFaultsInDecisionOrder(bool caught)
         {
             var original = new Fail(new InvalidOperationException("Original"));
             var replacement = new Fail(new ArgumentException("Replacement"));
+            var inner = Handle<InvalidOperationException>(original, replacement);
+            var last = new Sequence { DisplayName = "Last" };
+            var root = new Sequence { Activities = { caught ? Handle<ArgumentException>(inner) : inner, last } };
             var observer = new Observer();
 
-            Assert.Throws<ArgumentException>(() =>
-                Observe(Handle<InvalidOperationException>(original, replacement), observer).Invoke(Timeout));
+            var error = Record.Exception(() => Observe(root, observer).Invoke(Timeout));
 
-            // The replacement is unhandled. The original handler never closes, so its decision
-            // is only available at workflow completion, after the newer fault was reported.
-            observer.AssertOutcome(RunOutcome.Faulted);
+            Assert.Equal(caught ? null : typeof(ArgumentException), error?.GetType());
+            observer.AssertOutcome(caught ? RunOutcome.Closed : RunOutcome.Faulted);
             Assert.Equal(2, observer.Faults.Count);
-            var first = observer.Faults[0];
-            var second = observer.Faults[1];
-            Assert.Equal(replacement.Id, first.FaultSource.Id);
-            Assert.False(first.Handled);
-            Assert.Equal(original.Id, second.FaultSource.Id);
-            Assert.True(second.Handled);
-            Assert.True(first.FirstPropagationRecordNumber > second.FirstPropagationRecordNumber);
+            var first = observer.Faults.Single(fault => fault.FaultSource.Id == original.Id);
+            var second = observer.Faults.Single(fault => fault.FaultSource.Id == replacement.Id);
+            Assert.True(first.Handled);
+            Assert.Equal(caught, second.Handled);
+            Assert.True(first.FirstPropagationRecordNumber < second.FirstPropagationRecordNumber);
+            // The inner handler never closes. The replacement ends its interest in the original.
+            Assert.Equal(second.FirstPropagationRecordNumber, first.RecordNumber);
             Assert.True(first.RecordNumber < second.RecordNumber);
-            Assert.Equal(observer.Completion.RecordNumber, second.RecordNumber);
-            Assert.Equal(observer.Completion.EventTime, second.DecisionTime);
+            Assert.True(second.RecordNumber < observer.Completion.RecordNumber);
+        }
+
+        [Fact]
+        public void AHandlerThatIsCanceledSettlesItsFault()
+        {
+            int attempts = 0;
+            Func<bool> first = () => ++attempts == 1;
+            var failure = new Fail(new InvalidOperationException());
+            var body = new If(new InArgument<bool>(_ => first())) { Then = failure, Else = new Delay { Duration = Timeout * 6 } };
+            // The second attempt still waits when the other branch wins.
+            var race = new Pick
+            {
+                Branches =
+                {
+                    new PickBranch { Trigger = new KeepTrying(body, attempts: 2, succeeds: true) },
+                    new PickBranch { Trigger = new Delay { Duration = TimeSpan.FromMilliseconds(50) } }
+                }
+            };
+            var observer = new Observer();
+
+            Observe(new Sequence { Activities = { race, new Sequence() } }, observer).Invoke(Timeout);
+
+            Assert.Equal(2, attempts);
+            var fault = Assert.Single(observer.Faults);
+            Assert.Equal(failure.Id, fault.FaultSource.Id);
+            Assert.True(fault.Handled);
+            Assert.True(fault.RecordNumber < observer.Completion.RecordNumber);
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARetryScopeSettlesEachFaultBeforeItEnds(bool succeeds)
+        {
+            var failure = new Fail(new InvalidOperationException("Not yet"));
+            var retry = new KeepTrying(failure, attempts: 4, succeeds);
+            var observer = new Observer();
+
+            Observe(Handle<InvalidOperationException>(retry), observer).Invoke(Timeout);
+
+            var faults = observer.Faults;
+            Assert.Equal(4, faults.Count);
+            Assert.All(faults, fault => Assert.True(fault.Handled));
+            Assert.Equal(4, faults.Select(fault => fault.FaultSource.InstanceId).Distinct().Count());
+            // The scope stays open. The next failure shows that it has dealt with the one before.
+            for (int i = 1; i < faults.Count; i++)
+                Assert.Equal(faults[i].FirstPropagationRecordNumber, faults[i - 1].RecordNumber);
+            Assert.True(faults[^1].RecordNumber < observer.Completion.RecordNumber);
+            observer.AssertOutcome(RunOutcome.Closed);
         }
 
         [Theory]

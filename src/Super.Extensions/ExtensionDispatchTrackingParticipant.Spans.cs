@@ -10,6 +10,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private bool _spanArguments;
     private DateTime _lastEvent;
     internal int OpenSpans => _spans?.OpenCount ?? 0;
+    internal int UndecidedFaults => Math.Max(_faults?.Count ?? 0, _spans?.UndecidedCount ?? 0);
 
     private void SubscribeSpans(ExtensionRegistry registry)
     {

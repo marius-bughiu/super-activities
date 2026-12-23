@@ -61,10 +61,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     // Keep allocations for delayed snapshots off the activity-state path.
     private void Propagate(FaultPropagationRecord fault, DateTime time) =>
-        NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, () => SnapshotFault(fault, time));
+        NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, fault.RecordNumber, time,
+            () => SnapshotFault(fault, time));
 
     private void ReplayFault(PendingFault early) =>
-        NoteFault(early.Source.InstanceId, early.Handler, () => early);
+        NoteFault(early.Source.InstanceId, early.Handler, early.Number, early.Time, () => early);
 
     private void Scheduled(ActivityScheduledRecord scheduled, DateTime time)
     {

@@ -74,8 +74,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
     }
 
-    private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
+    private void NoteFault(string source, string? handler, long number, DateTime time, Func<PendingFault> snapshot)
     {
+        // A retry scope stays open while it handles one fault after the other.
+        if (handler != null) SettleFaults(handler, number, time, except: source);
         _faults ??= new(StringComparer.Ordinal);
         // Live and replayed propagation both advance the handler. Keep the first observation
         // and never read a message again, even if binding happened between the two records.
@@ -97,12 +99,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         ReportFault(fault, handled: false, record.RecordNumber, time);
     }
 
-    private void HandlerFinished(string handler, long number, DateTime time)
+    // A handler that declines a fault passes it on before anything else can reach it. So a fault that still
+    // names the handler when it ends in any state, or when another fault arrives, was handled there.
+    // This leaves at most one undecided fault for each open handler.
+    private void SettleFaults(string handler, long number, DateTime time, string? except = null)
     {
         if (_faults is not { Count: > 0 }) return;
         foreach (var (source, fault) in _faults)
         {
-            if (fault.Handler != handler) continue;
+            if (fault.Handler != handler || source == except) continue;
             _faults.Remove(source);
             ReportFault(fault, handled: true, number, time);
         }

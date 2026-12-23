@@ -217,6 +217,42 @@ public sealed class SpanTreeTests
         Assert.False(faults["Second"].Handled);
     }
 
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("give up")]
+    [InlineData("keep trying")]
+    public void ADecidedFaultLeavesDuringTheRun(string handling)
+    {
+        const int count = 200;
+        // None of the scopes around the failure closes, or not before the last attempt.
+        Activity Step(int attempts) => handling == "replace"
+            ? Handle<ArgumentException>(Handle<InvalidOperationException>(new Fail(), new Fail(new ArgumentException()) { DisplayName = "Second" }))
+            : Handle<InvalidOperationException>(new KeepTrying(new Fail(), attempts, succeeds: false));
+        Activity body = handling == "keep trying" ? Step(count) : new ForEach<int>
+        {
+            Values = new InArgument<IEnumerable<int>>(_ => Enumerable.Range(0, count / 2)),
+            Body = new ActivityAction<int> { Handler = Step(2) }
+        };
+        int held = 0;
+        ExtensionDispatchTrackingParticipant? dispatcher = null;
+        var recorder = new SpanRecorder { Received = _ => held = Math.Max(held, dispatcher!.UndecidedFaults) };
+        var root = Workflow(body, Work("Next"));
+        dispatcher = new(root, false, ExtensionRegistry.ForHost([recorder]), Settings(Everything));
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add(dispatcher);
+        invoker.Invoke(Timeout);
+
+        AssertOneTree(recorder.Spans);
+        var names = recorder.Spans.Select(span => span.Name).ToList();
+        var faults = recorder.Spans.Where(span => span.Fault != null).ToList();
+        Assert.Equal(count, faults.Count);
+        Assert.All(faults, span => Assert.Equal(true, span.Fault!.Handled));
+        Assert.All(names.Skip(names.IndexOf("Next")), name => Assert.DoesNotContain(name, new[] { "Fail", "Second" }));
+        // One fault per scope that is still open, whatever the number of attempts.
+        Assert.InRange(held, 0, 2);
+        Assert.Equal(0, dispatcher.UndecidedFaults);
+    }
+
     [Fact]
     public void ARuleThatHidesTheSourceAlsoHidesItsException()
     {
@@ -360,22 +396,53 @@ public sealed class SpanTreeTests
     }
 
     [Fact]
+    public void PersistingSendsAnUndecidedFaultOnce()
+    {
+        var sent = new List<SpanRecord>();
+        var tree = Tree(sent, out var leaf, out var run);
+        var now = DateTime.UtcNow;
+        SpanFault Fault(bool? handled) => new("Error", FaultKind.System, now, handled, null);
+        SpanTree.Node Fail(string instance)
+        {
+            var node = tree.Observe(leaf(instance), now)!;
+            tree.Close(node, new(now, ActivityStates.Faulted, instance, null), awaitFault: true);
+            tree.FaultRaised(instance, Fault(null));
+            return node;
+        }
+
+        tree.Keep(Fail("Chosen"));
+        var later = Fail("Chosen later");
+        tree.Commit(run);
+        Assert.Empty(sent);
+        // The run can leave this process while a handler still works on the fault.
+        tree.Commit(run, force: true);
+        Assert.Equal("Chosen", Assert.Single(sent).Name);
+        Assert.Null(sent[0].Fault!.Handled);
+
+        tree.FaultDecided("Chosen", handled: true, Fault(true));
+        tree.FaultDecided("Chosen later", handled: true, Fault(true));
+        tree.Commit(run);
+        Assert.Single(sent);
+        tree.Keep(later);
+        tree.Commit(run);
+        Assert.Equal(["Chosen", "Chosen later"], sent.Select(span => span.Name));
+        Assert.True(sent[1].Fault!.Handled);
+        Assert.Equal(0, tree.UndecidedCount);
+    }
+
+    [Fact]
     public void OpenSpansAreBoundedAndWarnOnce()
     {
         var sent = new List<SpanRecord>();
-        var leaf = new Sequence();
-        WorkflowInspectionServices.CacheMetadata(leaf);
-        var tree = new SpanTree(id => id == leaf.Id ? new(leaf, 0, null) : null, _ => true, sent.Add);
-        var run = new RunContext(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+        var tree = Tree(sent, out var leaf, out var run);
         var now = DateTime.UtcNow;
         int extra = 100;
-        for (int i = 0; i < SpanTree.MaxOpen + extra; i++)
-            tree.Observe(new ActivityInfo("Leaf", leaf.Id, i.ToString(), typeof(Sequence).FullName!), now);
+        for (int i = 0; i < SpanTree.MaxOpen + extra; i++) tree.Observe(leaf(i.ToString()), now);
         Assert.Equal(SpanTree.MaxOpen, tree.OpenCount);
 
         for (int i = 0; i < SpanTree.MaxOpen + extra; i++)
         {
-            var node = tree.Observe(new ActivityInfo("Leaf", leaf.Id, i.ToString(), typeof(Sequence).FullName!), now);
+            var node = tree.Observe(leaf(i.ToString()), now);
             // Closed activities free their slots, so later completions are tracked again.
             Assert.NotNull(node);
             tree.Keep(node);
@@ -572,6 +639,16 @@ public sealed class SpanTreeTests
         var job = AssertOneTree(recorder.Spans);
         Assert.Equal(["Main"], ChildrenOf(recorder.Spans, job));
         Assert.Contains("After", ChildrenOf(recorder.Spans, "Main"));
+    }
+
+    /// <summary>A tree without a dispatcher. Each instance of the leaf runs directly below the job.</summary>
+    private static SpanTree Tree(List<SpanRecord> sent, out Func<string, ActivityInfo> leaf, out RunContext run)
+    {
+        var definition = new Sequence();
+        WorkflowInspectionServices.CacheMetadata(definition);
+        leaf = instance => new ActivityInfo("Leaf", definition.Id, instance, typeof(Sequence).FullName!);
+        run = new RunContext(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+        return new(id => id == definition.Id ? new(definition, 0, null) : null, _ => true, sent.Add);
     }
 
     private static Sequence Workflow(params Activity[] steps)
