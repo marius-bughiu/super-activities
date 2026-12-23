@@ -71,7 +71,7 @@ internal sealed class RedisStore : ICoordinationStore
     {
         [RecordOperation.Claim] = Read + Busy + "redis.call('HSET', KEYS[1], 'owner', ARGV[1])\n" + Expire,
         [RecordOperation.Renew] = Read + "if done or owner ~= ARGV[1] then return '0' end\n" + Expire,
-        [RecordOperation.Complete] = Read + "if owner ~= ARGV[1] then return '0' end\n" + Finish,
+        [RecordOperation.Complete] = Read + "if owner and owner ~= ARGV[1] then return '0' end\n" + Finish,
         [RecordOperation.Release] = Read + """
             if done or owner ~= ARGV[1] then return '0' end
             redis.call('DEL', KEYS[1])

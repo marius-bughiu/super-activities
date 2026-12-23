@@ -14,13 +14,15 @@ internal sealed class PostgresStore : DbStore
     // The conflict makes a second job wait for the first one and then look at the row that this one wrote.
     // now() would be the start of the statement, before that wait.
     private static string Write(bool done) => $"""
-        WITH changed AS (
-            INSERT INTO super.coordination AS record (resource_key, owner, done, expires_at, outputs)
-            VALUES (@key, @owner, {done}, {Until}, {(done ? "CAST(@outputs AS text)" : "NULL")})
-            ON CONFLICT (resource_key) DO UPDATE
-                SET owner = excluded.owner, done = excluded.done, expires_at = excluded.expires_at, outputs = excluded.outputs
-                WHERE record.expires_at <= clock_timestamp()
-            RETURNING 1)
+        INSERT INTO super.coordination AS record (resource_key, owner, done, expires_at, outputs)
+        VALUES (@key, @owner, {done}, {Until}, {(done ? "CAST(@outputs AS text)" : "NULL")})
+        ON CONFLICT (resource_key) DO UPDATE
+            SET owner = excluded.owner, done = excluded.done, expires_at = excluded.expires_at, outputs = excluded.outputs
+            WHERE record.expires_at <= clock_timestamp()
+        """;
+
+    private static string WriteOrFind(bool done) => $"""
+        WITH changed AS ({Write(done)} RETURNING 1)
         SELECT '1' FROM changed
         UNION ALL
         {Find} AND NOT EXISTS (SELECT 1 FROM changed)
@@ -33,20 +35,16 @@ internal sealed class PostgresStore : DbStore
 
     private static readonly Dictionary<RecordOperation, string> All = new()
     {
-        [RecordOperation.Claim] = Write(done: false),
+        [RecordOperation.Claim] = WriteOrFind(done: false),
         [RecordOperation.Renew] = $"""
             UPDATE super.coordination SET expires_at = {Until}
             WHERE resource_key = @key AND owner = @owner AND NOT done AND expires_at > clock_timestamp() RETURNING '1'
             """,
-        // An expired claim that nobody replaced still has its owner. No other job can have entered then.
-        [RecordOperation.Complete] = $"""
-            UPDATE super.coordination SET done = true, expires_at = {Until}, outputs = CAST(@outputs AS text)
-            WHERE resource_key = @key AND owner = @owner RETURNING '1'
-            """,
+        [RecordOperation.Complete] = Write(done: true) + " OR record.owner = excluded.owner RETURNING '1'",
         [RecordOperation.Release] =
             "DELETE FROM super.coordination WHERE resource_key = @key AND owner = @owner AND NOT done RETURNING '1'",
         [RecordOperation.Find] = Find,
-        [RecordOperation.Mark] = Write(done: true),
+        [RecordOperation.Mark] = WriteOrFind(done: true),
         [RecordOperation.Clear] = $"""
             WITH changed AS (
                 DELETE FROM super.coordination WHERE resource_key = @key AND done AND expires_at > clock_timestamp() RETURNING 1)

@@ -23,11 +23,11 @@ internal static class SqlRecords
                 SET @answer = 1;
             END;
             """),
-        // An expired claim that nobody replaced still has its owner. No other job can have entered then.
-        [RecordOperation.Complete] = Batch("""
-            UPDATE super.coordination SET done = 1, expires_at = @until, outputs = @outputs
-            WHERE resource_key = @name AND owner = @me;
-            SET @answer = @@ROWCOUNT;
+        [RecordOperation.Complete] = Batch($"""
+            IF @holder IS NULL OR @holder = @me
+            BEGIN
+                {Write(done: 1)}
+            END;
             """),
         [RecordOperation.Release] = Batch("""
             DELETE FROM super.coordination WHERE resource_key = @name AND owner = @me AND done = 0;

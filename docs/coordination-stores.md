@@ -147,14 +147,16 @@ Every store decides about one request in one atomic step and by the clock of the
 | --- | --- | --- |
 | Claim | No record exists, or it has expired | A new owner until **Lease duration** ends |
 | Renew | The owner matches and the claim has not expired | A later end |
-| Complete | The owner matches, also after the claim expired | Done until **Retention** ends, with the outputs |
+| Complete | No live record of another owner exists | Done until **Retention** ends, with the outputs |
 | Release | The owner matches and the step is not done | No record |
 | Mark | As for Claim | Done until **Retention** ends |
 | Clear | The step is done | No record |
 
 - Each attempt has its own owner. A job that wakes up after a takeover can therefore change nothing.
-- An expired claim that nobody replaced can still be completed. No other job can have entered then, and
-  refusing the result would only repeat the step.
+- A job can complete its step after its claim has ended, for example after a short network failure. The step
+  has happened, and refusing the result would only repeat it. The record can be missing by then, because
+  Redis and the cleanup delete expired ones. A missing or expired record is therefore no takeover. Only a live
+  claim or result of another job is.
 - A repeated Complete succeeds again, because the first answer can get lost. The activity tries it every
   second until its claim would end.
 - Run Once waits, renews and gives up with the same `LeaseSession` as a lock.

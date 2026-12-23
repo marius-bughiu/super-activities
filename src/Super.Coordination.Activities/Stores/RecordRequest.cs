@@ -9,7 +9,10 @@ internal enum RecordOperation
     /// <summary>Extends the claim if the owner still has it.</summary>
     Renew,
 
-    /// <summary>Turns the claim of the owner into a result.</summary>
+    /// <summary>
+    /// Stores the result of the owner unless a live record belongs to somebody else. The step has happened,
+    /// so this also works when the claim has expired and the server or a cleanup has deleted it.
+    /// </summary>
     Complete,
 
     /// <summary>Removes the claim of the owner.</summary>

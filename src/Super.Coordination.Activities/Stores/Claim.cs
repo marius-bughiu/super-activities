@@ -31,7 +31,7 @@ internal sealed class Claim(ICoordinationStore store, string key, TimeSpan durat
     public Task<bool> ReleaseAsync(CancellationToken cancellation) =>
         ChangeAsync(new(RecordOperation.Release, key, _owner), cancellation);
 
-    /// <summary>Stores the result. False when another job took over. A repeated request gets the same answer.</summary>
+    /// <summary>Stores the result. False when another job has the step. A repeated request gets the same answer.</summary>
     internal Task<bool> CompleteAsync(TimeSpan retention, string? outputs) =>
         ChangeAsync(new(RecordOperation.Complete, key, _owner, retention, outputs), CancellationToken.None);
 

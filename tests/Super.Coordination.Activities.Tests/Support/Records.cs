@@ -29,9 +29,10 @@ internal sealed class Records(Clock clock)
         lock (_rows)
         {
             var (operation, key, owner, time, outputs) = request;
-            var row = _rows.GetValueOrDefault(key);
-            var live = row?.End > clock.Now ? row : null;
-            var mine = row?.Owner == owner;
+            // Redis deletes an expired record, and a cleanup does so in the databases. No answer may depend on it.
+            if (_rows.GetValueOrDefault(key)?.End <= clock.Now) _rows.Remove(key);
+            var live = _rows.GetValueOrDefault(key);
+            var mine = live?.Owner == owner;
             switch (operation)
             {
                 case RecordOperation.Claim or RecordOperation.Mark when live is null:
@@ -40,11 +41,11 @@ internal sealed class Records(Clock clock)
                     return live is null ? default : live.Done ? new(RecordState.Done, live.Outputs) : new(RecordState.Claimed);
                 case RecordOperation.Renew when mine && live is { Done: false }:
                     return Write(false);
-                case RecordOperation.Complete when mine:
+                case RecordOperation.Complete when mine || live is null:
                     return Write(true);
                 case RecordOperation.Clear when live is { Done: false }:
                     return new(RecordState.Claimed);
-                case RecordOperation.Release when mine && !row!.Done:
+                case RecordOperation.Release when mine && !live!.Done:
                 case RecordOperation.Clear when live is not null:
                     _rows.Remove(key);
                     return new(RecordState.Changed);
@@ -85,7 +86,6 @@ internal static class RecordContract
         // Nothing is there.
         await Expect(RecordState.None, one, RecordOperation.Find);
         await Expect(RecordState.None, one, RecordOperation.Renew, "a", hour);
-        await Expect(RecordState.None, one, RecordOperation.Complete, "a", hour);
         await Expect(RecordState.None, one, RecordOperation.Release, "a");
         await Expect(RecordState.None, one, RecordOperation.Clear);
 
@@ -137,6 +137,22 @@ internal static class RecordContract
         await Expect(RecordState.None, two, RecordOperation.Release, "b");
         await Expect(RecordState.Changed, one, RecordOperation.Complete, "a", hour);
         await Expect(RecordState.Done, two, RecordOperation.Find);
+        await Expect(RecordState.Changed, one, RecordOperation.Clear);
+
+        // A step that ended after its claim is recorded if no other job has it, also when the claim is deleted by now.
+        await Expect(RecordState.Changed, one, RecordOperation.Claim, "a", lease);
+        await pass(lease * 2);
+        await Expect(RecordState.Changed, one, RecordOperation.Complete, "a", hour, outputs);
+        await Expect(RecordState.Done, two, RecordOperation.Claim, "b", hour, returned: outputs);
+        await Expect(RecordState.None, two, RecordOperation.Complete, "b", hour);
+        await Expect(RecordState.Changed, one, RecordOperation.Clear);
+        await Expect(RecordState.Changed, one, RecordOperation.Complete, "a", lease, outputs);
+        await Expect(RecordState.Done, two, RecordOperation.Find, returned: outputs);
+
+        // The expired claim or result of another job is no obstacle either.
+        await pass(lease * 2);
+        await Expect(RecordState.Changed, two, RecordOperation.Complete, "b", hour);
+        await Expect(RecordState.Done, one, RecordOperation.Find);
         await Expect(RecordState.Changed, one, RecordOperation.Clear);
     }
 

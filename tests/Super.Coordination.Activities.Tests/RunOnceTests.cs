@@ -206,6 +206,18 @@ public sealed class RunOnceTests
     }
 
     [Fact]
+    public async Task BodyThatEndsAfterItsClaimIsRecordedWhenNoOtherJobHasTheStep()
+    {
+        await Run(Once(Step(() =>
+        {
+            _bodies++;
+            _clock.Sleep(31);
+        }))).Succeeds();
+        await Run(Once()).Succeeds();
+        Assert.Equal(1, _bodies);
+    }
+
+    [Fact]
     public async Task RecordsTheResultWhenTheServerIsAwayForAMoment()
     {
         var failures = 3;
@@ -284,11 +296,11 @@ public sealed class RunOnceTests
             return once;
         }
         // A retried item is a new item with the same reference, maybe in another job.
-        await Run(Scoped(KeyScope.QueueItem, "Invoices/4711")).Succeeds();
+        await Run(Scoped(KeyScope.QueueItem, "INV-4711")).Succeeds();
         _robot.JobId = Guid.NewGuid();
-        await Run(Scoped(KeyScope.QueueItem, "Invoices/4711")).Succeeds();
+        await Run(Scoped(KeyScope.QueueItem, "INV-4711")).Succeeds();
         Assert.Equal(1, _bodies);
-        await Run(Scoped(KeyScope.QueueItem, "Invoices/4712")).Succeeds();
+        await Run(Scoped(KeyScope.QueueItem, "INV-4712")).Succeeds();
         await Run(Scoped(KeyScope.Global)).Succeeds();
         await Run(Scoped(KeyScope.Job)).Succeeds();
         Assert.Equal(4, _bodies);
