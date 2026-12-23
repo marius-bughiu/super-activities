@@ -92,6 +92,11 @@ nested Super Scope containing a Delay and a Write Line. The hosted CLI checks re
 analyze and pack this workflow for each selected target without suppressing analyzer rules.
 The licensed Robot job runs a separate set of workflows.
 
+**Audit** references only `M.Super.Audit.Activities`. Restore checks the Audit archive
+and its Extensions, Core and Abstractions dependencies before the CLI analyzes and packs
+Super Initialize followed by Get Job Provenance. For licensed execution, check
+[cache location, package evidence and overhead](job-provenance.md) on both user and service accounts.
+
 **Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
 packs Validate JSON Schema with a Visual Basic object expression and a literal schema.
 The restore check compares the `Corvus.Text.Json` version and SHA-512 hash with the

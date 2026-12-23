@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.Audit.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Audit.Activities.GetJobProvenance",
+      "ShortName": "GetJobProvenance",
+      "DisplayNameKey": "Get Job Provenance",
+      "DescriptionKey": "Reads the job's package and loaded assemblies as JSON. Optionally compares the assemblies with an expected inventory.",
+      "CategoryKey": "Audit",
+      "IconKey": "GetJobProvenance.svg",
+      "ViewModelType": "Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel"
+    }
+  ]
+}

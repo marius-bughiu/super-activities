@@ -89,6 +89,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             if (!ReferenceEquals(_settings, settings))
             {
+                // A late lookup can fail without suspending the dispatcher. Retire
+                // its cached header while the failed binding still blocks delivery.
+                EndProvenance();
                 if (_run is { } current && _metadata is { } source)
                     Volatile.Write(ref _run, new RunContext(current.WorkflowInstanceId, source,
                         current.TraceId, policy.Redaction));
@@ -211,6 +214,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void Suspend()
     {
         _suspended = true;
+        EndProvenance();
         DiscardVolume();
         _early = null;
     }
@@ -222,6 +226,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void Stop()
     {
         _stopped = true;
+        EndProvenance();
         DiscardVolume();
         _early = null;
     }
@@ -252,6 +257,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 Buffer(early);
                 return;
             }
+            DrainProvenance();
             Deliver(record, time);
         }
         catch (Exception ex)
@@ -370,6 +376,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
             Timings.Clear();
+            EndProvenance();
             if (_tail == null && _flushes == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }

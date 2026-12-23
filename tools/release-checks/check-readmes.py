@@ -45,7 +45,7 @@ def check(package, root=ROOT):
         for target in re.findall(r"\]\(([^)]+)\)", prose):
             if not target.startswith(("https://", "#")):
                 raise SystemExit(f"{package.name} README has a relative or unsupported link to {target}")
-        if package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities"):
+        if package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Audit.Activities"):
             notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:
                 if f"]({url})" not in prose:

@@ -21,6 +21,7 @@ public sealed class RunContext : IRunContext
     internal RunContext(Guid workflowInstanceId, RunMetadata source, string? existingTrace, ValueRedaction policy)
     {
         WorkflowInstanceId = workflowInstanceId;
+        ProvenanceId = source.ProvenanceId;
         Volume = source.Volume;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
         _job = source.Job.Filter(Safe);
@@ -41,6 +42,11 @@ public sealed class RunContext : IRunContext
 
     /// <summary>CoreWF identifier retained across persistence and reload of this workflow instance.</summary>
     public Guid WorkflowInstanceId { get; }
+    /// <summary>
+    /// Correlation ID reserved before run-start callbacks, even when discovery runs later.
+    /// A new host on reload reserves a new ID. Only a registered collector emits a record.
+    /// </summary>
+    public Guid ProvenanceId { get; }
     /// <summary>32 lowercase hex digits. The executor job GUID when available, otherwise a random trace ID.</summary>
     public string TraceId { get; }
     /// <summary>Nonempty job GUID reported by the executor, or null when unavailable.</summary>
@@ -100,6 +106,7 @@ internal readonly record struct RunLabels(string? RobotName, string? FolderName,
 // object, the executor or an earlier policy. Rebinding must never rehash a token.
 internal sealed class RunMetadata
 {
+    internal Guid ProvenanceId { get; } = Guid.NewGuid();
     internal ActivityVolumeStatistics Volume { get; } = new();
     internal JobInformation Job { get; set; } = JobInformation.Empty;
     internal RunLabels Labels { get; set; }

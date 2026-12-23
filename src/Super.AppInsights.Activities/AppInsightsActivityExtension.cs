@@ -14,8 +14,13 @@ namespace Super.AppInsights.Activities;
 /// when telemetry is enabled and configured. The timestamp is the terminal record time.
 /// Duration (legacy DurationMs) requires a matching start and a valid interval.
 /// </summary>
-public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension
+public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension, IRunRecordSink
 {
+    void IRunRecordSink.EnqueueRecord(SinkEvent record)
+    {
+        if (_settings.Enabled) _delivery?.TrackRecord(record);
+    }
+
     string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
 
     void ISinkExtension.RegisterConnectivity(IActivitiesSettingsReader settings)

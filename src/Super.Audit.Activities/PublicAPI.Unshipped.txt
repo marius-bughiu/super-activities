@@ -1,0 +1,17 @@
+#nullable enable
+Super.Audit.Activities.GetJobProvenance
+Super.Audit.Activities.GetJobProvenance.ExpectedSbom.get -> System.Activities.InArgument<string!>?
+Super.Audit.Activities.GetJobProvenance.ExpectedSbom.set -> void
+Super.Audit.Activities.GetJobProvenance.GetJobProvenance() -> void
+Super.Audit.Activities.GetJobProvenance.Record.get -> System.Activities.OutArgument<string!>?
+Super.Audit.Activities.GetJobProvenance.Record.set -> void
+Super.Audit.Activities.JobProvenanceExtension
+Super.Audit.Activities.JobProvenanceExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Audit.Activities.JobProvenanceExtension.JobProvenanceExtension() -> void
+Super.Audit.Activities.JobProvenanceExtension.Name.get -> string!
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.ExpectedSbom.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.ExpectedSbom.set -> void
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.GetJobProvenanceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.Record.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel.Record.set -> void

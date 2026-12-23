@@ -584,3 +584,6 @@ static Super.Extensions.SuperScopeDecision.Wrap(System.Func<Super.Extensions.Sup
 static Super.Extensions.SuperScopeResult.operator !=(Super.Extensions.SuperScopeResult? left, Super.Extensions.SuperScopeResult? right) -> bool
 static Super.Extensions.SuperScopeResult.operator ==(Super.Extensions.SuperScopeResult? left, Super.Extensions.SuperScopeResult? right) -> bool
 override Super.Extensions.SuperPolicyViolationException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
+Super.Extensions.IRunRecordSink
+Super.Extensions.IRunRecordSink.EnqueueRecord(Super.Extensions.SinkEvent! record) -> void
+Super.Extensions.RunContext.ProvenanceId.get -> System.Guid

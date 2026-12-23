@@ -96,6 +96,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     {
         _early = null;
         using var scope = new RuntimeScope(_runtime, _settings);
+        EndProvenance();
         CompleteVolume(failed: true, elapsed: null);
         _metadata = null;
         Timings.Clear();

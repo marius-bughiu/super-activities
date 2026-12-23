@@ -29,6 +29,12 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         return output;
     }
 
+    // Called only for a freshly serialized, typed Audit record whose variable
+    // text was already filtered by this policy. Running detectors on the entire
+    // document would rewrite schema keys, numbers and previously masked values.
+    // A caller-supplied event of the same name receives no exemption.
+    internal string PrepareProvenance(string json) => PreparedResult(json);
+
     internal static ValueRedaction Create(IActivitiesSettingsReader reader, IReadOnlyList<string> names,
         IReadOnlyList<string> types, int maxLength)
     {
@@ -62,7 +68,8 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         foreach (var (key, value) in item.Properties)
         {
             // Random decimal substrings within framework GUIDs can satisfy Luhn.
-            if ((key is TelemetryConventions.JobKey or TelemetryConventions.WorkflowInstanceId or "WorkflowInstanceId" &&
+            if ((key is TelemetryConventions.JobKey or TelemetryConventions.WorkflowInstanceId or "WorkflowInstanceId"
+                    or TelemetrySchema.Prefix + "job.provenance.id" &&
                  Guid.TryParseExact(value, "D", out _)) ||
                 (key is TelemetryConventions.TraceId or "OperationId" && Guid.TryParseExact(value, "N", out _))) continue;
             string? text = value == null || ExcludeName(key) ? null :

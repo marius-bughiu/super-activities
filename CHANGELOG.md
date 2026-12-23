@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Get Job Provenance](docs/job-provenance.md) reports package hashes, signer
+  certificates and assemblies observed during a job. Installing M.Super.Audit.Activities
+  as a direct dependency enables collection at Super Initialize, including host and
+  process metadata. Review sink access and retention before enabling it.
 - [Workflow Analyzer](docs/governance.md) warns about repeated initialization,
   isolated calls, persistence and capture risks. The policy template requires
   M.Super.Extensions and first-step initialization.
