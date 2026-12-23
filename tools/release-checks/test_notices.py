@@ -216,6 +216,27 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "Super.Extensions")
 
+    def test_http_references_extensions_and_protected_data_without_bundling_webapi(self):
+        protected_data = "System.Security.Cryptography.ProtectedData"
+        runtime = {"System.Activities.ViewModels", "System.Text.Json", protected_data}
+        approved = runtime | {"M.Super.Extensions"}
+
+        def verify(dependencies, extra=None, **options):
+            self.verify_activity_dependencies("Http", runtime, dependencies, extra, **options)
+
+        verify(approved)
+        for missing in approved:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Http dependency"):
+                verify(approved - {missing})
+            with self.subTest(excluded=missing), self.assertRaisesRegex(ValueError, "Http dependency"):
+                verify(approved, exclude_runtime=missing)
+        for extra in ("UiPath.WebAPI.Activities", "UiPath.Workflow.Runtime", "M.Super.Extensions.Core"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Http dependency"):
+                verify(approved | {extra})
+        for dll in ("Super.Extensions", protected_data):
+            with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
+                verify(approved, dll)
+
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"
         path = self.root / "Json.nupkg"

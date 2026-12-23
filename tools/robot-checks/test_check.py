@@ -18,7 +18,7 @@ def restore_assets(folder, feed, version):
     target = project["dotNetVersion"]
     packages = {}
     if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-            check.DIAGNOSTICS}.intersection(project["dependencies"]):
+            check.DIAGNOSTICS, check.HTTP}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -28,6 +28,8 @@ def restore_assets(folder, feed, version):
             packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
         if check.DIAGNOSTICS in project["dependencies"]:
             packages[check.DIAGNOSTICS] = {check.EXTENSIONS: version}
+        if check.HTTP in project["dependencies"]:
+            packages[check.HTTP] = {check.EXTENSIONS: version}
         if check.AUDIT in project["dependencies"]:
             packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
         if check.GUARDRAILS in project["dependencies"]:
@@ -48,6 +50,7 @@ def restore_assets(folder, feed, version):
     for owner, lock, dependencies in (
             (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
             (check.CONFIG, check.CONFIG_LOCK, ("YamlDotNet",)),
+            (check.HTTP, check.HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",)),
             (check.GUARDRAILS, check.GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))):
         if owner not in packages:
             continue
@@ -68,6 +71,90 @@ def restore_assets(folder, feed, version):
 
 
 class RobotCheckTests(unittest.TestCase):
+    def test_basic_examples_keep_credentials_inside_the_selected_provider_branch(self):
+        root = ET.parse(check.ROOT / "samples/oauth-basic/Main.xaml").getroot()
+        argument, = root.findall("./{*}Members/{*}Property")
+        self.assertEqual(argument.get("Name"), "in_Provider")
+        self.assertIsNone(argument.get("Default"))
+        init, okta, keycloak = root.find("./{*}Sequence")
+        self.assertTrue(init.tag.endswith("}SuperInitialize"))
+        for gate, provider, url, scopes in (
+                (okta, "Okta", "https://okta.example.org/oauth2/default/v1/token", "orders.read"),
+                (keycloak, "Keycloak", "https://id.example.org/realms/orders/protocol/openid-connect/token", None)):
+            self.assertEqual(gate.get("Condition"), f'[in_Provider = "{provider}"]')
+            self.assertIsNone(gate.find("./{*}If.Else"))
+            variables, credential, token = gate.find("./{*}If.Then/{*}Sequence")
+            secure = {"[" + v.get("Name") + "]" for v in variables
+                      if v.get("{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments") == "sec:SecureString"}
+            self.assertEqual(credential.get("AssetName"), "Super" + provider)
+            self.assertEqual(credential.get("Password"), token.get("ClientSecret"))
+            self.assertEqual(secure, {token.get("AccessToken"), token.get("ClientSecret")})
+            self.assertEqual(token.get("TokenEndpoint"), url)
+            self.assertEqual(token.get("Authentication"), "Basic")
+            self.assertEqual(token.get("Scopes"), scopes)
+            self.assertIsNone(token.get("ExposeBearerToken"))
+            self.assertIsNone(token.get("BearerToken"))
+
+    def test_entra_sample_is_opt_in_and_never_logs_the_token_or_response(self):
+        root = ET.parse(check.ROOT / "samples/oauth-entra/Main.xaml").getroot()
+        argument, = root.findall("./{*}Members/{*}Property")
+        self.assertEqual((argument.get("Name"), argument.get("Type")), ("in_RunExample", "InArgument(x:Boolean)"))
+        self.assertIsNone(argument.get("Default"))
+        self.assertIsNone(root.get("in_RunExample"))
+        self.assertIsNone(root.find("./{*}Main.in_RunExample"))
+        init, gate = root.find("./{*}Sequence")
+        self.assertEqual(init.tag, "{clr-namespace:Super.Extensions;assembly=Super.Extensions}SuperInitialize")
+        self.assertEqual(gate.get("Condition"), "[in_RunExample]")
+        self.assertIsNone(gate.find("./{*}If.Else"))
+        branch = gate.find("./{*}If.Then/{*}Sequence")
+        for action in ("GetRobotCredential", "GetOAuthToken", "NetHttpRequest", "Throw"):
+            step, = root.findall(".//{*}" + action)
+            self.assertIn(step, branch.iter())
+            self.assertTrue(step.get("DisplayName", "").startswith("Private:"), action)
+        for action in ("WriteLine", "LogMessage", "AddLogFields", "TrackEvent"):
+            self.assertIsNone(root.find(".//{*}" + action), action)
+        failure = branch.find("./{*}If")
+        self.assertIn("graphResponse.StatusCode<>System.Net.HttpStatusCode.OK", "".join(failure.get("Condition").split()))
+        self.assertRegex(failure.find("./{*}If.Then/{*}Throw").get("Exception"),
+                         r'^\[New System\.InvalidOperationException\("[^"]+"\)\]$')
+
+    def test_entra_sample_hands_the_local_bearer_only_to_the_fixed_graph_request(self):
+        root = ET.parse(check.ROOT / "samples/oauth-entra/Main.xaml").getroot()
+        branch = root.find("./{*}Sequence/{*}If/{*}If.Then/{*}Sequence")
+        types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
+        acquire = branch.find("./{*}Sequence")
+        secret = acquire.find("./{*}Sequence.Variables/{*}Variable[@Name='clientSecret']")
+        self.assertEqual(secret.get(types), "sec:SecureString")
+        credential = acquire.find("./{*}GetRobotCredential")
+        self.assertEqual(credential.get("AssetName"), "SuperEntraGraph")
+        self.assertEqual(credential.get("Username"), "[clientId]")
+        self.assertEqual(credential.get("Password"), "[clientSecret]")
+        token = acquire.find("./{*}GetOAuthToken")
+        self.assertEqual(token.get("ClientId"), credential.get("Username"))
+        self.assertEqual(token.get("ClientSecret"), credential.get("Password"))
+        self.assertEqual(token.get("Authentication"), "ClientSecretPost")
+        self.assertEqual(token.get("TokenEndpoint"),
+                         "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token")
+        self.assertEqual(token.get("Scopes"), "https://graph.microsoft.com/.default")
+        self.assertEqual(token.get("ExposeBearerToken"), "True")
+        bearer = branch.find("./{*}Sequence.Variables/{*}Variable[@Name='bearerToken']")
+        self.assertEqual(bearer.get(types), "x:String")
+        self.assertEqual(token.get("BearerToken"), "[bearerToken]")
+        request = branch.find("./{*}NetHttpRequest")
+        self.assertEqual(request.get("OAuthToken"), token.get("BearerToken"))
+        # Also catch accidental interpolation into a second destination, header or diagnostic.
+        uses = [(node, key) for node in root.iter() for key, value in node.items()
+                if key != "Name" and "bearertoken" in value.lower()]
+        self.assertCountEqual(uses, [(token, "BearerToken"), (request, "OAuthToken")])
+        self.assertFalse(any("bearertoken" in text.lower() for text in root.itertext()))
+        self.assertEqual(request.get("AuthenticationType"), "OAuthToken")
+        self.assertEqual(request.get("Method"), "GET")
+        self.assertEqual(request.get("RequestUrl"), "https://graph.microsoft.com/v1.0/organization?$select=id")
+        self.assertEqual(request.get("Result"), "[graphResponse]")
+        for setting in ("FollowRedirects", "EnableCookies", "SaveRawRequestResponse", "ContinueOnError"):
+            self.assertEqual(request.get(setting), "False", setting)
+        self.assertEqual(request.get("DisableSslVerification", "False"), "False")
+
     def test_failure_sample_requires_explicit_upload_and_rethrows_the_original(self):
         sample = check.ROOT / "samples" / "reframework-failure" / "Main.xaml"
         root = ET.parse(sample).getroot()
@@ -354,7 +441,7 @@ class RobotCheckTests(unittest.TestCase):
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-                        check.DIAGNOSTICS):
+                        check.DIAGNOSTICS, check.HTTP):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -365,6 +452,7 @@ class RobotCheckTests(unittest.TestCase):
         scope = {}
         schema = {}
         diagnostics = {}
+        http = {}
         audit = {}
         guardrails = {}
         config_calls = {}
@@ -375,6 +463,7 @@ class RobotCheckTests(unittest.TestCase):
             scope[target] = []
             schema[target] = []
             diagnostics[target] = []
+            http[target] = []
             audit[target] = []
             guardrails[target] = []
             config_calls[target] = []
@@ -402,6 +491,14 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}SaveFailureSnapshot"))
+                if folder.name.startswith("SuperHttp"):
+                    http[target].append((verb, options))
+                    main = ET.parse(folder / "Main.xaml")
+                    self.assertEqual(main.find(".//{*}If").get("Condition"), "False")
+                    token = main.find(".//{*}GetOAuthToken")
+                    self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
+                    self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
+                    self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -433,6 +530,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(schema[target], scope[target])
                 self.assertEqual(audit[target], scope[target])
                 self.assertEqual(diagnostics[target], scope[target])
+                self.assertEqual(http[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
@@ -453,7 +551,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics", "Http"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

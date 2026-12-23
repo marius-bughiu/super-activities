@@ -31,6 +31,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Config.Activities](src/Super.Config.Activities) | Unreleased |
 | [M.Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | Unreleased |
 | [M.Super.Guardrails.Activities](src/Super.Guardrails.Activities) | Unreleased |
+| [M.Super.Http.Activities](src/Super.Http.Activities) | Unreleased |
 | [M.Super.Json.Activities](src/Super.Json.Activities) | Unreleased |
 | [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/) | 1.0.1 |
 | [M.Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Unreleased |

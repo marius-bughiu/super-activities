@@ -96,7 +96,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
-**Diagnostics**, **Guardrails** and **JSON** as feature labels.
+**Diagnostics**, **Guardrails**, **HTTP** and **JSON** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -144,6 +144,10 @@ For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md)
 network disabled. Check the project settings and confirm that the package restores without
 a JSON Schema library. Record the evaluation results and describe examples of missed
 injections and false positives.
+
+For `M.Super.Http.Activities`, verify [Get OAuth Token and Clear Token Cache](oauth.md)
+with a local test endpoint and synthetic credentials. Check cache reuse and expiry,
+confirm that logs omit tokens and document the token type expected by HTTP Request.
 
 For each candidate, also complete these shared checks.
 

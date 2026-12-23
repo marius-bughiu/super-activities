@@ -20,6 +20,8 @@
     <PackageVersion Include="AngleSharp" Version="1.11.3" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Http.Activities'" />
   </ItemGroup>
   <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">

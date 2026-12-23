@@ -124,6 +124,7 @@ def verify_archive(path, projects):
                     "m.super.config.activities": "Super.Config.Activities",
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
+                    "m.super.http.activities": "Super.Http.Activities",
                     "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
         if assembly:
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
@@ -131,6 +132,7 @@ def verify_archive(path, projects):
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
         extras = {"m.super.guardrails.activities": {"markdig", "anglesharp"},
                   "m.super.config.activities": {"m.super.json.activities", "yamldotnet"},
+                  "m.super.http.activities": {"system.security.cryptography.protecteddata"},
                   "m.super.diagnostics.activities": set()}
         if name in extras:
             allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"} | extras[name]
