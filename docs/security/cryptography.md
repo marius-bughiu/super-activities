@@ -42,7 +42,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
-| TLS | HTTP connections that use Super's [network settings](../outbound-http.md), with an optional client certificate | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91, #54 |
+| TLS | HTTP connections that use Super's [network settings](../outbound-http.md), with an optional client certificate | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91, #54, #92 |
 | TLS | Allowed versions: system default, 1.2 and later, or 1.3 | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfileSettings.cs](../../src/Super.Extensions.Core/Networking/HttpProfileSettings.cs) | #91 |
 | SHA-1 thumbprint | Finds the client certificate in its store | None | None | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
 | SHA-256 | Fingerprints of the client and CA certificates | None | None | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
@@ -116,6 +116,8 @@ The check only reads names in source text. Review these yourself:
   unless the proxy asks for SHA-256. NTLM uses
   [MD4 and MD5](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/5e550938-91d4-459f-b67d-75d70009e3f3).
   The build rule cannot see this. To avoid these hashes, change the methods that the proxy offers.
+- **Random identifiers.** GUIDs, trace IDs and span IDs only have to be unique. Super never uses one
+  as a key or a secret.
 - **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`. The Robot,
   Studio and Orchestrator protect credential assets and their own connections.
 
@@ -137,7 +139,7 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM for fields, with data keys wrapped by the customer's key | Data key made on the Robot. Wrapping key in the customer's KMS | `AesGcm`. The KMS wraps the data key | Robot and KMS |
 | [#57](https://github.com/marius-bughiu/super-activities/issues/57) | Reversible tokens with deterministic encryption | Orchestrator credential asset | Not decided. .NET has no AES-SIV or FF1, so this needs a decision record | Robot |
 | [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps | Checkpoints: a KMS, so that the key never reaches the Robot, or a local certificate store as a weaker mode. HMAC: not decided | Platform. The KMS signs checkpoints | Robot and KMS, CLI checks |
-| [#90](https://github.com/marius-bughiu/super-activities/issues/90), [#92](https://github.com/marius-bughiu/super-activities/issues/92) | TLS for the syslog and OpenTelemetry sinks | Super's [network settings](../outbound-http.md) | Platform | Robot |
+| [#90](https://github.com/marius-bughiu/super-activities/issues/90) | TLS for the syslog sink | Super's [network settings](../outbound-http.md) | Platform | Robot |
 | [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |
 | [#114](https://github.com/marius-bughiu/super-activities/issues/114) | Signature checks of NuGet packages | Trusted signers in the NuGet settings | Not decided | CLI |
 | [#128](https://github.com/marius-bughiu/super-activities/issues/128), [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker. Kafka's [bundles OpenSSL](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md), so it needs a decision record | Robot |
