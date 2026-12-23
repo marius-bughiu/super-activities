@@ -234,6 +234,49 @@ public sealed class SuperCodeTests
             events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderBy(item => item.Name));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    // A canceled task beside the step is no failure.
+    [InlineData(false, true)]
+    public void AStepReportsWhatFailsBesideItsOwnSteps(bool fails, bool caught)
+    {
+        var events = new Recorder();
+        var spans = new SpanTreeTests.SpanRecorder();
+        using var run = CodedRun.Begin("Main", extensions: [events, spans]);
+        var error = Assert.Throws<AggregateException>(() => SuperCode.Step("Outer", () => Task.WaitAll(
+            SuperCode.Step("Inner", async () => { await Task.Yield(); Fail(new ArgumentException("One")); }), Plain(fails))));
+        run.Complete(caught ? null : error);
+
+        (string, bool, string?)[] expected = [("Inner", caught, "One"), ("Outer", caught, null)];
+        Assert.Equal(expected.Take(fails ? 2 : 1),
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderBy(item => item.Name));
+        Assert.Equal(fails ? ["Inner", "Outer"] : ["Inner"],
+            spans.Spans.Where(span => span.Fault != null).Select(span => span.Name).Order());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRunReportsWhatFailsBesideItsSteps(bool fails)
+    {
+        var events = new Recorder();
+        var spans = new SpanTreeTests.SpanRecorder();
+        using var run = CodedRun.Begin("Main", extensions: [events, spans]);
+        run.Complete(Assert.Throws<AggregateException>(() => Task.WaitAll(
+            SuperCode.Step("First", async () => { await Task.Yield(); Fail(new ArgumentException("One")); }), Plain(fails))));
+
+        (string, bool, string?)[] expected = [("First", false, "One"), ("Main", false, null)];
+        Assert.Equal(expected.Take(fails ? 2 : 1),
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)));
+        Assert.Equal(["Main Faulted", "run Faulted"], events.Log[^2..]);
+        Assert.Equal(fails ? typeof(AggregateException).FullName : null,
+            Assert.Single(spans.Spans, span => span is { IsJob: false, Name: "Main" }).Fault?.Type);
+    }
+
+    private static Task Plain(bool fails) => fails ? Task.FromException(new FormatException("Secret detail"))
+        : Task.FromCanceled(new CancellationToken(canceled: true));
+
     [Fact]
     public void AnExceptionThatLeavesTwoBranchesEndsTheRunOnce()
     {
@@ -454,6 +497,24 @@ public sealed class SuperCodeTests
         await Assert.ThrowsAsync<FormatException>(() => pending);
         run.Complete();
         Assert.Null(Assert.Single(events.Faults).Exception.Message);
+    }
+
+    [Fact]
+    public async Task ManyOpenStepsDoNotSearchAllDefinitionsEachTime()
+    {
+        const int Limit = CodedRun.MaxDefinitions;
+        var events = new Recorder { Keep = false };
+        using var run = Begin(events);
+        var ready = new TaskCompletionSource();
+        var pending = Enumerable.Range(0, 3 * Limit).Select(i => SuperCode.Step($"Item {i}", () => ready.Task)).ToArray();
+        // Two searches found nothing to remove. The next one follows when the number has doubled again.
+        Assert.Equal((3 * Limit, 4 * Limit), (run.DefinitionCount, run.NextSweep));
+        ready.SetResult();
+        await Task.WhenAll(pending);
+        for (int i = 0; i < 2 * Limit; i++) SuperCode.Step($"Late {i}", () => { });
+        Assert.InRange(run.DefinitionCount, 1, Limit);
+        run.Complete();
+        Assert.Equal(2 * (5 * Limit + 1), events.Received);
     }
 
     [Fact]
