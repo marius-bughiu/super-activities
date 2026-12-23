@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds twelve NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds thirteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -22,6 +22,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
 
 ## Versioning (MinVer)
@@ -42,9 +43,10 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Diagnostics.Activities-v`
   - `M.Super.Guardrails.Activities-v`
   - `M.Super.Http.Activities-v`
+  - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Config, Diagnostics, Guardrails, HTTP and the CLI each start at `1.0`
+  JSON, Abstractions, Core, Audit, Config, Diagnostics, Guardrails, HTTP, Siem and the CLI each start at `1.0`
   with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
@@ -76,6 +78,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
 | `M.Super.Guardrails.Activities-v1.0.0` | `M.Super.Guardrails.Activities` 1.0.0 |
 | `M.Super.Http.Activities-v1.0.0` | `M.Super.Http.Activities` 1.0.0 |
+| `M.Super.Siem.Activities-v1.0.0` | `M.Super.Siem.Activities` 1.0.0 |
 | `M.Super.Cli-v1.0.0` | `M.Super.Cli` 1.0.0 |
 
 Prerelease tags work too, e.g. `M.Super.Extensions-v2.0.0-rc.1`. Any other shape (a missing patch number, a leading
@@ -182,7 +185,7 @@ for tfm in net8.0 net10.0; do
   results="$(mktemp -d)"
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
     Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
-    Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests; do
+    Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -337,7 +340,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all twelve packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all thirteen packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 

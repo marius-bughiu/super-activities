@@ -198,20 +198,26 @@ class NoticeTests(unittest.TestCase):
                 verify(approved, dll)
 
     def test_diagnostics_depends_on_extensions_without_bundling_other_exporters(self):
+        self.verify_observer("Diagnostics")
+
+    def test_siem_depends_on_extensions_without_bundling_other_exporters(self):
+        self.verify_observer("Siem")
+
+    def verify_observer(self, feature):
         runtime = {"System.Activities.ViewModels", "System.Text.Json"}
         approved = runtime | {"M.Super.Extensions"}
 
         def verify(dependencies, extra=None):
-            self.verify_activity_dependencies("Diagnostics", runtime, dependencies, extra)
+            self.verify_activity_dependencies(feature, runtime, dependencies, extra)
 
         verify(approved)
         for missing in approved:
-            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, f"{feature} dependency"):
                 verify(approved - {missing})
-        with self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
-            self.verify_activity_dependencies("Diagnostics", runtime, approved, exclude_runtime="M.Super.Extensions")
+        with self.assertRaisesRegex(ValueError, f"{feature} dependency"):
+            self.verify_activity_dependencies(feature, runtime, approved, exclude_runtime="M.Super.Extensions")
         for extra in ("M.Super.AppInsights.Activities", "UiPath.Workflow.Runtime"):
-            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, f"{feature} dependency"):
                 verify(approved | {extra})
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "Super.Extensions")

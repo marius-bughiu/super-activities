@@ -1,0 +1,44 @@
+![Super Activities logo](https://raw.githubusercontent.com/marius-bughiu/super-activities/main/assets/super-activities.png)
+
+# M.Super.Siem.Activities
+
+Record what a UiPath job did for your security team. The **Security Event
+Forwarder** writes one JSON line for each credential read, web request, mail,
+file change, started program, script, database command and AI call. Each line
+names the job, process version, machine, user, step and outcome. A log collector
+can send the files to your SIEM.
+
+The forwarder is off until the operator of the machine enables it. A workflow
+cannot turn it on or choose where it writes. Passwords, secrets, outputs and
+exception messages are never recorded. Input values are left out by default.
+
+## Set it up
+
+1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
+   and install this package directly in a Windows or cross-platform project.
+   NuGet restores M.Super.Extensions.
+2. Place **Super Initialize** first in the entry workflow. Under **Additional
+   events**, select **Run lifecycle** and **Activity faults**.
+3. In the environment of the test Robot, set `SUPER_SIEM_ENABLED=true` and set
+   `SUPER_SIEM_FILE_DIRECTORY` to an absolute, private local folder. Restart the Robot.
+4. Run **Test Security Sink** after the initializer. **Delivered** is true when
+   the test event is on disk.
+
+Use **Send Security Event** for business decisions that matter to your security
+team. Give each one a short fixed name, such as `AccessApproved`.
+
+The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
+lists the recorded activities and all settings. It explains how to allow selected
+inputs, change the classification and collect the files. The
+[record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.0.0.md)
+has a JSON schema and a compatibility policy.
+
+## Know the limits
+
+Only runs that start with **Super Initialize** are covered. A completed HTTP step
+can still have returned an error status. A local administrator can change or delete
+the files. Compare the records with the jobs in Orchestrator to find gaps.
+
+Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
+and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)
+before using production data.

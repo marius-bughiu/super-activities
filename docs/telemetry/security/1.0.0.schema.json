@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/security/1.0.0.schema.json",
+  "title": "Super security event",
+  "description": "One flat record of a workflow action, a run outcome or an explicit report. See 1.0.0.md for the meaning of each field and the compatibility policy.",
+  "type": "object",
+  "required": [
+    "io.github.marius_bughiu.super.security.time",
+    "io.github.marius_bughiu.super.security.id",
+    "io.github.marius_bughiu.super.security.event",
+    "io.github.marius_bughiu.super.security.category_uid",
+    "io.github.marius_bughiu.super.security.outcome",
+    "io.github.marius_bughiu.super.security.version",
+    "io.github.marius_bughiu.super.schema.version"
+  ],
+  "properties": {
+    "io.github.marius_bughiu.super.security.time": {
+      "description": "When the runtime recorded the action, in UTC.",
+      "$ref": "#/$defs/time"
+    },
+    "io.github.marius_bughiu.super.security.id": {
+      "description": "Unique for each event. Use it to remove duplicates.",
+      "$ref": "#/$defs/uuid"
+    },
+    "io.github.marius_bughiu.super.security.event": {
+      "description": "What happened. The examples list every name that 1.0.0 defines. A minor version can add names.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+      "examples": [
+        "credential.read", "asset.read", "secret.read", "http.request", "mail.send",
+        "file.write", "file.move", "file.delete", "process.start",
+        "code.invoke", "powershell.invoke", "python.invoke", "database.execute",
+        "ui.target", "ai.invoke", "mcp.invoke",
+        "run.started", "run.completed", "run.faulted", "business", "test"
+      ]
+    },
+    "io.github.marius_bughiu.super.security.category_uid": {
+      "description": "Number of the closest OCSF category. Zero means that OCSF has no class for the event.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "io.github.marius_bughiu.super.security.outcome": {
+      "description": "Result of the local step or run. Closed does not confirm the effect at a remote system.",
+      "enum": ["Started", "Closed", "Faulted", "Canceled", "Aborted", "Terminated", "Reported"]
+    },
+    "io.github.marius_bughiu.super.security.version": {
+      "description": "Version of this schema.",
+      "$ref": "#/$defs/version"
+    },
+    "io.github.marius_bughiu.super.schema.version": {
+      "description": "Version of the shared Super telemetry conventions.",
+      "$ref": "#/$defs/version"
+    },
+    "io.github.marius_bughiu.super.security.label": {
+      "description": "Fixed name that a workflow gave to a business event.",
+      "$ref": "#/$defs/label"
+    },
+    "io.github.marius_bughiu.super.workflow.instance.id": { "$ref": "#/$defs/uuid" },
+    "io.github.marius_bughiu.super.trace.id": { "type": "string", "maxLength": 32, "pattern": "^[0-9a-f]{32}$" },
+    "io.github.marius_bughiu.super.job.key": { "$ref": "#/$defs/uuid" },
+    "service.name": { "$ref": "#/$defs/text" },
+    "service.version": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.host.name": { "$ref": "#/$defs/text" },
+    "user.name": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.robot.name": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.folder.name": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.tenant.name": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.organization.id": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.activity.id": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.activity.instance.id": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.activity.display_name": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.activity.clr_type": { "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.activity.duration_ms": { "type": "number", "minimum": 0 },
+    "exception.type": { "$ref": "#/$defs/text" },
+
+    "io.github.marius_bughiu.super.audit.chain.id": {
+      "description": "Reserved for issue 59. Identifies one hash chain.",
+      "$ref": "#/$defs/uuid"
+    },
+    "io.github.marius_bughiu.super.audit.chain.sequence": {
+      "description": "Reserved for issue 59. Position of this record in its chain.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "io.github.marius_bughiu.super.audit.chain.previous_sha256": {
+      "description": "Reserved for issue 59. Digest of the previous record. Absent only on the first record of a chain.",
+      "$ref": "#/$defs/sha256"
+    },
+    "io.github.marius_bughiu.super.audit.chain.checkpoint": {
+      "description": "Reserved for issue 59. Reference to a signed checkpoint of the chain.",
+      "$ref": "#/$defs/text"
+    },
+
+    "gen_ai.provider.name": { "description": "Reserved for issue 44.", "$ref": "#/$defs/text" },
+    "gen_ai.request.model": { "description": "Reserved for issue 44.", "$ref": "#/$defs/text" },
+    "gen_ai.tool.name": { "description": "Reserved for issue 44.", "$ref": "#/$defs/text" },
+    "gen_ai.usage.input_tokens": { "description": "Reserved for issue 44.", "type": "integer", "minimum": 0 },
+    "gen_ai.usage.output_tokens": { "description": "Reserved for issue 44.", "type": "integer", "minimum": 0 },
+    "io.github.marius_bughiu.super.ai.argument_sha256": {
+      "description": "Reserved for issue 44. Digest of the arguments, never the arguments.",
+      "$ref": "#/$defs/sha256"
+    },
+    "io.github.marius_bughiu.super.ai.output_sha256": {
+      "description": "Reserved for issue 44. Digest of the output, never the output.",
+      "$ref": "#/$defs/sha256"
+    },
+    "io.github.marius_bughiu.super.ai.verdict": { "description": "Reserved for issue 44. Result of a guardrail.", "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.ai.decision": { "description": "Reserved for issue 44. Result of an approval.", "$ref": "#/$defs/text" },
+    "io.github.marius_bughiu.super.ai.decision_time": { "description": "Reserved for issue 44.", "$ref": "#/$defs/time" },
+    "io.github.marius_bughiu.super.ai.approver": { "description": "Reserved for issue 44. Identity of the approver.", "$ref": "#/$defs/text" }
+  },
+  "patternProperties": {
+    "^io\\.github\\.marius_bughiu\\.super\\.(activity\\.argument|property)\\.[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+      "description": "One allowed input or business property. The last part keeps the caller's spelling.",
+      "type": "string",
+      "maxLength": 256
+    },
+    "^io\\.github\\.marius_bughiu\\.super\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$": {
+      "description": "Room for the fields of later 1.x versions. A producer writes only published fields.",
+      "$ref": "#/$defs/scalar"
+    },
+    "^(gen_ai|mcp)\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$": {
+      "description": "OpenTelemetry names for AI calls. They are still in development there.",
+      "$ref": "#/$defs/scalar"
+    }
+  },
+  "additionalProperties": false,
+  "propertyNames": { "maxLength": 112 },
+  "dependentRequired": {
+    "io.github.marius_bughiu.super.audit.chain.id": ["io.github.marius_bughiu.super.audit.chain.sequence"],
+    "io.github.marius_bughiu.super.audit.chain.sequence": ["io.github.marius_bughiu.super.audit.chain.id"],
+    "io.github.marius_bughiu.super.audit.chain.previous_sha256": ["io.github.marius_bughiu.super.audit.chain.id"],
+    "io.github.marius_bughiu.super.audit.chain.checkpoint": ["io.github.marius_bughiu.super.audit.chain.id"]
+  },
+  "if": {
+    "properties": { "io.github.marius_bughiu.super.security.event": { "pattern": "^agent\\." } }
+  },
+  "else": {
+    "required": ["io.github.marius_bughiu.super.workflow.instance.id", "io.github.marius_bughiu.super.trace.id"]
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 32,
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?Z$"
+    },
+    "version": { "type": "string", "maxLength": 16, "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "sha256": { "type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+    "label": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "scalar": { "type": ["string", "number", "boolean"], "maxLength": 4096 }
+  }
+}

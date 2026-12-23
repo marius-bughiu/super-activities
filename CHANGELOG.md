@@ -6,6 +6,11 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
+  actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.0.0.md)
+  for a SIEM. Only the operator of the machine can enable it. **Send Security Event**
+  adds business events and **Test Security Sink** checks the destinations.
+
 - The [cryptography inventory](docs/security/cryptography.md) lists each algorithm in
   shipped code with its key and implementation. MD5, SHA-1, DES, TripleDES and RC2 now
   stop the build. The only exception is SHA-1 in SPDX reports, where the format requires it.

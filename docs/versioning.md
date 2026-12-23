@@ -33,6 +33,11 @@ The [OAuth activities](oauth.md) use `M.Super.Http.Activities-v` tags and start 
 without a validation baseline. Release the matching Extensions package first. Review
 changes to token outputs, cache isolation and expiry for compatibility.
 
+The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags and start at
+`1.0` without a validation baseline. Release the matching Extensions package first. The
+[record schema](telemetry/security/1.0.0.md#compatibility) has its own version. Treat a type
+that is removed from the default activity map or gets another event as a breaking change.
+
 The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
 Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and
 JSON reports for compatibility when reviewing a change.

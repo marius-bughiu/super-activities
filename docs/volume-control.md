@@ -4,7 +4,8 @@ On a short, successful run, the default policy sends the root and up to **ten sl
 other activities**. It skips nested `Sequence` completions. A fault or a run lasting at
 least 30 seconds keeps the entire eligible buffer. All destinations share one decision
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
-and can arrive before earlier buffered activities.
+and can arrive before earlier buffered activities. [Security events](security-events.md#filters-and-sampling)
+honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 ## Choose a policy
 

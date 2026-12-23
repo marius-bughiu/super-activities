@@ -8,6 +8,8 @@ on:
     paths:
       - .github/workflows/canary.yml
       - tools/canary/**
+      - tools/siem/**
+      - src/Super.Extensions/SecurityActivityMap.cs
       - src/Super.Extensions/ExtensionDispatchTrackingParticipant*.cs
       - src/Super.Extensions/IWorkflowEventExtension.cs
       - src/Super.Extensions/IActivityExtension.cs
@@ -30,8 +32,8 @@ on:
       - tests/Super.Extensions.Tests/ActivityFilterTests.cs
       - tests/Super.Extensions.Tests/StartTimeCapacityTests.cs
 
-# Both probes consume upstream code on disposable runners. Neither can publish,
-# write to this repository or populate the CI package cache.
+# Probes use disposable runners without publish access, write access to this
+# repository or access to the CI package cache.
 permissions:
   contents: read
 
@@ -88,9 +90,22 @@ jobs:
             --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests|FullyQualifiedName~ActivityTimingTests|FullyQualifiedName~ActivityFilterTests|FullyQualifiedName~StartTimeCapacityTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
+  activity-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify pinned UiPath activity metadata without loading assemblies
+        run: python3 -B tools/siem/check.py
+
   report:
     if: failure() && github.event_name == 'schedule'
-    needs: contract
+    needs: [contract, activity-metadata]
     runs-on: ubuntu-latest
     concurrency: workflow-contract-failure
     permissions:
@@ -112,4 +127,4 @@ jobs:
           fi
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh api --method POST "$endpoint" -f title="$title" --jq .html_url \
-            -f body="Check the [failed canary run]($url) for the affected runtime, restore or build errors, and any change to the members used by LiveExecutionHook."
+            -f body="Check the [failed canary run]($url) for the affected runtime, restore or build errors, changes to LiveExecutionHook contracts, or a pinned activity metadata mismatch."

@@ -58,6 +58,29 @@ or the executor environment. Use a separate directory for each trust boundary.
   can optionally upload a copy to Orchestrator. Neither this upload nor
   retention of the remote object is managed by the local file writer.
 
+## Security events
+
+The [Security Event Forwarder](../security-events.md) appends records to a file while a job
+runs. It uses the same path checks and permissions as the flight recorder.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | Set `Super.Siem.File.Directory` in the [machine file](../machine-configuration.md) or `SUPER_SIEM_FILE_DIRECTORY`. There is no default. Workflows and projects cannot set it. Use a dedicated absolute path on a local disk below the filesystem root. |
+| Identity | The executor account creates, lists, appends to and deletes files. Give the collector read access. Keep all parent directories under trusted control. |
+| Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. Existing directory permissions are unchanged. On Unix a collector needs the same account or root. |
+| Contents | One [versioned record](../telemetry/security/1.0.0.md) per line with job, process, machine, user and activity names. Input values and business properties are included only if allowed. Treat the files as sensitive. |
+| Names | `super-security-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. A temporary file starting with `.super-security-` exists while a new file is created. |
+| Size | A new file starts after 4 MiB, plus at most one batch of records. A record has up to 64 KiB. The defaults allow about 4 GiB in total, so lower MaxFiles on a small disk. |
+| Retention | Creating a file triggers cleanup. It deletes files older than RetentionDays by the timestamp in the name and then the oldest ones above MaxFiles. Defaults are seven days and 1,000 files. A file that a job has open is kept and can exceed the limit. No background cleanup runs. |
+
+Several runs and executors can share a directory. Each one writes to its own file. On Unix
+the check for open files relies on advisory locks, which other programs can ignore. Use one
+directory per trust boundary and avoid shares and remote volumes.
+
+A crash can leave a file without a final record or with an incomplete last line. Later cleanup
+treats it like any other file. To retire a directory, turn the forwarder off, wait for running
+jobs and let the collector finish. Then delete the files, including temporary ones left by a crash.
+
 ## OAuth token cache
 
 The [HTTP activities](../oauth.md) normally use memory only. **Use Windows

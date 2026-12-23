@@ -8,7 +8,7 @@ The shared entry point is [JsonSchemaValidator.Validate](../src/Super.Json.Activ
 in `M.Super.Json.Activities`. It takes the input and the schema text, with no workflow
 context or initialization. Use it for [structured output](https://github.com/marius-bughiu/super-activities/issues/28),
 [configuration](https://github.com/marius-bughiu/super-activities/issues/30),
-[events](https://github.com/marius-bughiu/super-activities/issues/63) and
+[security events](telemetry/security/1.0.0.md) and
 [policy](https://github.com/marius-bughiu/super-activities/issues/49). For tests, take a test
 reference. If a runtime cannot reference an activities package, move the isolated
 [validation code](../src/Super.Json.Activities/Validation) to a common library and

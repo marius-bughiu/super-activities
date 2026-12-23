@@ -125,6 +125,7 @@ def verify_archive(path, projects):
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.http.activities": "Super.Http.Activities",
+                    "m.super.siem.activities": "Super.Siem.Activities",
                     "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
         if assembly:
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
@@ -133,6 +134,7 @@ def verify_archive(path, projects):
         extras = {"m.super.guardrails.activities": {"markdig", "anglesharp"},
                   "m.super.config.activities": {"m.super.json.activities", "yamldotnet"},
                   "m.super.http.activities": {"system.security.cryptography.protecteddata"},
+                  "m.super.siem.activities": set(),
                   "m.super.diagnostics.activities": set()}
         if name in extras:
             allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"} | extras[name]

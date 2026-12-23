@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Siem.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Siem.Activities-v</MinVerTagPrefix>
+    <Description>Classify UiPath workflow activity and send filtered security events to local JSON Lines files or registered sinks.</Description>
+    <PackageTags>UiPathActivities UiPath RPA SIEM security audit logging JSONL</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="System.Text.Json" />
+    <InternalsVisibleTo Include="Super.Siem.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

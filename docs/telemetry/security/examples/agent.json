@@ -1,0 +1,16 @@
+{
+  "io.github.marius_bughiu.super.security.time": "2026-03-19T12:02:11.5000000Z",
+  "io.github.marius_bughiu.super.security.id": "0b1de3f0-5c0e-4f2c-9a63-2f6f0b6f7a11",
+  "io.github.marius_bughiu.super.security.event": "agent.command",
+  "io.github.marius_bughiu.super.security.category_uid": 1,
+  "io.github.marius_bughiu.super.security.outcome": "Reported",
+  "io.github.marius_bughiu.super.security.version": "1.0.0",
+  "io.github.marius_bughiu.super.schema.version": "1.0.0",
+  "io.github.marius_bughiu.super.host.name": "DEV-07",
+  "user.name": "developer",
+  "io.github.marius_bughiu.super.agent.name": "example-agent",
+  "io.github.marius_bughiu.super.agent.session.id": "session-01",
+  "io.github.marius_bughiu.super.agent.command": "git status",
+  "io.github.marius_bughiu.super.agent.decision": "allow",
+  "io.github.marius_bughiu.super.agent.rule": "read-only-git"
+}

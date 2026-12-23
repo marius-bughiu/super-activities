@@ -1,0 +1,23 @@
+{
+  "AssemblyRelativePath": "Super.Siem.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Siem.Activities.SendSecurityEvent",
+      "ShortName": "SendSecurityEvent",
+      "DisplayNameKey": "Send Security Event",
+      "DescriptionKey": "Records a named business event at the configured security destinations.",
+      "CategoryKey": "Security",
+      "IconKey": "SendSecurityEvent.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.SendSecurityEventViewModel"
+    },
+    {
+      "FullName": "Super.Siem.Activities.TestSecuritySink",
+      "ShortName": "TestSecuritySink",
+      "DisplayNameKey": "Test Security Sink",
+      "DescriptionKey": "Writes a fixed test event to every configured security destination and reports the result.",
+      "CategoryKey": "Security",
+      "IconKey": "TestSecuritySink.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel"
+    }
+  ]
+}

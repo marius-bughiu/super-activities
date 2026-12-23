@@ -18,7 +18,7 @@ def restore_assets(folder, feed, version):
     target = project["dotNetVersion"]
     packages = {}
     if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-            check.DIAGNOSTICS, check.HTTP}.intersection(project["dependencies"]):
+            check.DIAGNOSTICS, check.HTTP, check.SIEM}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -30,6 +30,8 @@ def restore_assets(folder, feed, version):
             packages[check.DIAGNOSTICS] = {check.EXTENSIONS: version}
         if check.HTTP in project["dependencies"]:
             packages[check.HTTP] = {check.EXTENSIONS: version}
+        if check.SIEM in project["dependencies"]:
+            packages[check.SIEM] = {check.EXTENSIONS: version}
         if check.AUDIT in project["dependencies"]:
             packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
         if check.GUARDRAILS in project["dependencies"]:
@@ -441,7 +443,7 @@ class RobotCheckTests(unittest.TestCase):
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-                        check.DIAGNOSTICS, check.HTTP):
+                        check.DIAGNOSTICS, check.HTTP, check.SIEM):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -453,6 +455,7 @@ class RobotCheckTests(unittest.TestCase):
         schema = {}
         diagnostics = {}
         http = {}
+        siem = {}
         audit = {}
         guardrails = {}
         config_calls = {}
@@ -464,6 +467,7 @@ class RobotCheckTests(unittest.TestCase):
             schema[target] = []
             diagnostics[target] = []
             http[target] = []
+            siem[target] = []
             audit[target] = []
             guardrails[target] = []
             config_calls[target] = []
@@ -499,6 +503,12 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
+                if folder.name.startswith("SuperSiem"):
+                    siem[target].append((verb, options))
+                    main = ET.parse(folder / "Main.xaml")
+                    self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
+                    self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")
+                    self.assertIsNotNone(main.find(".//{*}TestSecuritySink"))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -531,6 +541,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(audit[target], scope[target])
                 self.assertEqual(diagnostics[target], scope[target])
                 self.assertEqual(http[target], scope[target])
+                self.assertEqual(siem[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
@@ -551,7 +562,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics", "Http"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics", "Http", "Siem"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

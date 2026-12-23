@@ -1,0 +1,47 @@
+#nullable enable
+Super.Siem.Activities.SecurityEventForwarder
+Super.Siem.Activities.SecurityEventForwarder.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Siem.Activities.SecurityEventForwarder.CapturesArguments.get -> bool
+Super.Siem.Activities.SecurityEventForwarder.Name.get -> string!
+Super.Siem.Activities.SecurityEventForwarder.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Siem.Activities.SecurityEventForwarder.OnActivityFaulted(Super.Extensions.ActivityFaultEvent! context) -> void
+Super.Siem.Activities.SecurityEventForwarder.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Siem.Activities.SecurityEventForwarder.OnRunCompleted(Super.Extensions.RunCompletedEvent! context) -> void
+Super.Siem.Activities.SecurityEventForwarder.OnRunStarted(Super.Extensions.WorkflowEvent! context) -> void
+Super.Siem.Activities.SecurityEventForwarder.SecurityEventForwarder() -> void
+Super.Siem.Activities.SecurityEventForwarder.Subscriptions.get -> Super.Extensions.WorkflowEvents
+Super.Siem.Activities.SendSecurityEvent
+Super.Siem.Activities.SendSecurityEvent.Accepted.get -> System.Activities.OutArgument<bool>?
+Super.Siem.Activities.SendSecurityEvent.Accepted.set -> void
+Super.Siem.Activities.SendSecurityEvent.EventName.get -> System.Activities.InArgument<string!>!
+Super.Siem.Activities.SendSecurityEvent.EventName.set -> void
+Super.Siem.Activities.SendSecurityEvent.EventProperties.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>?
+Super.Siem.Activities.SendSecurityEvent.EventProperties.set -> void
+Super.Siem.Activities.SendSecurityEvent.SendSecurityEvent() -> void
+Super.Siem.Activities.SiemDesignRegistration
+Super.Siem.Activities.SiemDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Siem.Activities.SiemDesignRegistration.SiemDesignRegistration() -> void
+Super.Siem.Activities.SiemSettingKeys
+Super.Siem.Activities.TestSecuritySink
+Super.Siem.Activities.TestSecuritySink.Delivered.get -> System.Activities.OutArgument<bool>?
+Super.Siem.Activities.TestSecuritySink.Delivered.set -> void
+Super.Siem.Activities.TestSecuritySink.TestSecuritySink() -> void
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Accepted.set -> void
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventName.set -> void
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.set -> void
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.set -> void
+Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.SendSecurityEventViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Delivered.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Delivered.set -> void
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Note.set -> void
+Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.TestSecuritySinkViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+const Super.Siem.Activities.SiemSettingKeys.ActivityMap = "Super.Siem.ActivityMap" -> string!
+const Super.Siem.Activities.SiemSettingKeys.Category = "Super.Siem" -> string!
+const Super.Siem.Activities.SiemSettingKeys.Properties = "Super.Siem.Properties" -> string!
