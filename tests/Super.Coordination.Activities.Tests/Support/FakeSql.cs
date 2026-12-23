@@ -53,6 +53,10 @@ internal sealed class FakeSql(DbProviderFactory? driver = null) : DbProviderFact
             return Enumerable.Range((int)Value("@first"), slots).Select(slot => $"{Value("@key")}:{slot % slots}")
                 .FirstOrDefault(slot => _locks.TryAdd(slot, connection), "");
         }
+        if (sql == PostgresStore.FindFree)
+            return Enumerable.Range(0, (int)Value("@slots")).OrderBy(_ => Random.Shared.Next())
+                .Where(slot => Records.Ask(new(RecordOperation.Find, $"{Value("@key")}:{slot}")).State == RecordState.None)
+                .Select(slot => $"{slot}").FirstOrDefault();
         foreach (var (operation, _) in SqlRecords.Statements.Concat(PostgresStore.Statements).Where(one => one.Value == sql))
         {
             if (Hidden()) return null;

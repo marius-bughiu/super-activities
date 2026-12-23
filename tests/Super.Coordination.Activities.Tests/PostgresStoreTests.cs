@@ -65,13 +65,55 @@ public sealed class PostgresStoreTests
             var sent = 0;
             var first = await store.TryAcquireAsync(request, default, () => sent++);
             var second = await store.TryAcquireAsync(request, default, () => sent++);
-            // The time of a lease counts from the request that found its row.
-            Assert.InRange(sent, 2, 3);
+            // The time of a lease counts from the request that can grant it, not from the search.
+            Assert.Equal(2, sent);
             Assert.Null(await store.TryAcquireAsync(request, default));
             Assert.Equal([request.Key + ":0", request.Key + ":1"], _server.Records.Keys.Order());
             Assert.True(await first!.ReleaseAsync(default));
             Assert.True(await second!.ReleaseAsync(default));
         }
+    }
+
+    [Fact]
+    public async Task FullSemaphoreNeedsOneRequestPerAttempt()
+    {
+        var request = Request("semaphore", 100);
+        await using var store = await Open();
+        for (var i = 0; i < 100; i++) Assert.NotNull(await store.TryAcquireAsync(request, default));
+        var requests = 0;
+        _server.Executing = _ =>
+        {
+            requests++;
+            return Task.CompletedTask;
+        };
+        Assert.Null(await store.TryAcquireAsync(request, default));
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task JobThatLosesAFreeRowLooksAgain()
+    {
+        var request = Request("semaphore", 2);
+        var lost = 0;
+        for (var round = 0; round < 50; round++)
+        {
+            await using var store = await Open();
+            var requests = 0;
+            // Another job takes row 0 between the search and the claim.
+            _server.Executing = _ =>
+            {
+                if (++requests == 2) _server.Records.Ask(new(RecordOperation.Claim, request.Key + ":0", "other", request.Duration));
+                return Task.CompletedTask;
+            };
+            var lease = await store.TryAcquireAsync(request, default);
+            if (requests == 4) lost++;
+            Assert.Equal([request.Key + ":0", request.Key + ":1"], _server.Records.Keys.Order());
+            _server.Executing = _ => Task.CompletedTask;
+            Assert.True(await lease!.ReleaseAsync(default));
+            Assert.Equal(request.Key + ":0", Assert.Single(_server.Records.Keys));
+            _server.Records.Ask(new(RecordOperation.Release, request.Key + ":0", "other"));
+        }
+        Assert.InRange(lost, 1, 49);
     }
 
     [Fact]

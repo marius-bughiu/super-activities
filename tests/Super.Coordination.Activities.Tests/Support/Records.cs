@@ -168,7 +168,8 @@ internal static class RecordContract
             store.ConnectAsync(default).GetAwaiter().GetResult();
             for (var round = 0; round < rounds; round++)
             {
-                barrier.SignalAndWait(TimeSpan.FromMinutes(1));
+                // A job that fails never comes back to the barrier.
+                if (!barrier.SignalAndWait(TimeSpan.FromMinutes(1))) throw new TimeoutException("Another job stopped.");
                 var answer = store.AskAsync(new(RecordOperation.Claim, ResourceKey.Create("step", $"{name} {round}"), $"{job}",
                     TimeSpan.FromMinutes(1)), default).GetAwaiter().GetResult();
                 if (answer.State == RecordState.Changed) Interlocked.Increment(ref won[round]);

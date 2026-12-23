@@ -12,12 +12,12 @@ internal sealed class PostgresStore : DbStore
     private const string Until = "clock_timestamp() + CAST(@time AS double precision) * interval '1 millisecond'";
 
     // The conflict makes a second job wait for the first one and then look at the row that this one wrote.
-    // now() would be the start of the statement, before that wait.
+    // now() and the values in "excluded" are older than that wait, so the time is read again after it.
     private static string Write(bool done) => $"""
         INSERT INTO super.coordination AS record (resource_key, owner, done, expires_at, outputs)
         VALUES (@key, @owner, {done}, {Until}, {(done ? "CAST(@outputs AS text)" : "NULL")})
         ON CONFLICT (resource_key) DO UPDATE
-            SET owner = excluded.owner, done = excluded.done, expires_at = excluded.expires_at, outputs = excluded.outputs
+            SET owner = excluded.owner, done = excluded.done, expires_at = {Until}, outputs = excluded.outputs
             WHERE record.expires_at <= clock_timestamp()
         """;
 
@@ -31,6 +31,17 @@ internal sealed class PostgresStore : DbStore
     private const string Find = """
         SELECT CASE WHEN done THEN '3' || coalesce(outputs, '') ELSE '2' END
         FROM super.coordination WHERE resource_key = @key AND expires_at > clock_timestamp()
+        """;
+
+    /// <summary>
+    /// The number of a holder whose row is missing or expired. The random order spreads the jobs that ask at
+    /// the same moment.
+    /// </summary>
+    internal const string FindFree = """
+        SELECT CAST(slot AS text) FROM generate_series(0, CAST(@slots AS int) - 1) AS slot
+        WHERE NOT EXISTS (SELECT 1 FROM super.coordination
+            WHERE resource_key = CAST(@key AS text) || ':' || CAST(slot AS text) AND expires_at > clock_timestamp())
+        ORDER BY random() LIMIT 1
         """;
 
     private static readonly Dictionary<RecordOperation, string> All = new()
@@ -63,11 +74,18 @@ internal sealed class PostgresStore : DbStore
 
     public override async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
-        // A lock has one row and a semaphore has one per holder. The random first row spreads the holders.
-        var first = Random.Shared.Next(request.Permits);
+        // A lock has one row and a semaphore has one per holder. If another job takes the free row first, look again.
         for (var tried = 0; tried < request.Permits; tried++)
         {
-            var claim = new Claim(this, $"{request.Key}:{(first + tried) % request.Permits}", request.Duration);
+            var slot = "0";
+            if (request.Permits > 1)
+            {
+                await ConnectAsync(cancellation).ConfigureAwait(false);
+                if (await AskAsync(FindFree, cancellation, ("@key", request.Key), ("@slots", request.Permits)).ConfigureAwait(false)
+                    is not { } free) return null;
+                slot = free;
+            }
+            var claim = new Claim(this, $"{request.Key}:{slot}", request.Duration);
             sending?.Invoke();
             if ((await claim.TryAsync(cancellation).ConfigureAwait(false)).State == RecordState.Changed) return claim;
         }

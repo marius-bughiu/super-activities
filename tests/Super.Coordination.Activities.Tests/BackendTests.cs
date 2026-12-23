@@ -140,6 +140,35 @@ public sealed class BackendTests(ITestOutputHelper output)
         await RecordContract.CheckRace(Open, jobs: 8, rounds: 100);
     }
 
+    [Theory]
+    [Backend(PostgreSql)]
+    public async Task PostgresClaimThatWaitsForItsRowGetsItsWholeTime(CoordinationProvider provider)
+    {
+        await using var other = new NpgsqlConnection(Backend.Connection(provider));
+        await other.OpenAsync();
+        async Task<object?> Run(string text)
+        {
+            await using var command = new NpgsqlCommand(text, other);
+            command.Parameters.AddWithValue("@key", _resource);
+            return await command.ExecuteScalarAsync();
+        }
+        await Run("INSERT INTO super.coordination (resource_key, owner, done, expires_at) VALUES (@key, 'a', false, '2026-01-01')");
+        await using var store = new CoordinationServices().Open(provider, Backend.Connection(provider));
+        await store.ConnectAsync(default);
+        await using var transaction = await other.BeginTransactionAsync();
+        await Run("SELECT owner FROM super.coordination WHERE resource_key = @key FOR UPDATE");
+        var claim = store.AskAsync(new(RecordOperation.Claim, _resource, "b", TimeSpan.FromSeconds(60)), default);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.False(claim.IsCompleted);
+        await transaction.CommitAsync();
+        Assert.Equal(RecordState.Changed, (await claim).State);
+        var left = (double)(await Run("""
+            SELECT CAST(extract(epoch FROM expires_at - clock_timestamp()) AS double precision)
+            FROM super.coordination WHERE resource_key = @key AND owner = 'b'
+            """))!;
+        Assert.InRange(left, 57.5, 60);
+    }
+
     // On PostgreSQL all tests use a login that has only this role.
     [Theory]
     [Backend(SqlServer)]
