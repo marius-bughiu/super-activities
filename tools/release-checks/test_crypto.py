@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from crypto import EXCEPTION, PAGE, ROOT, SCRIPT, problems
+from crypto import ALGORITHMS, EXCEPTION, PAGE, ROOT, contains, problems
 
 
 HEADER = "| Algorithm | Key size | Source |\n| --- | --- | --- |\n"
@@ -14,6 +14,17 @@ CODE = "src/Super.Probe/Probe.cs"
 
 
 class InventoryTests(unittest.TestCase):
+    # These .NET types only carry data, or need a name in ALGORITHMS to do cryptography.
+    INERT = (r"AsnEncodedData\w*|Asymmetric\w+|Authenticat\w+|CipherMode|Crypto(?:Config|Stream\w*)"
+             r"|Cryptographic\w+|DeriveBytes|EC(?:Algorithm|Curve\w*|KeyXmlFormat|Parameters|Point)"
+             r"|ExtendedProtectionPolicy|(?:From|To)Base64\w+|HMAC|(?:Keyed)?HashAlgorithm(?:Name)?|I?Csp\w+"
+             r"|ICryptoTransform|IncrementalHash|InvalidCredentialException|Key(?:Number|Sizes)|MaskGenerationMethod"
+             r"|NamedCurves|Oid\w*|OpenFlags|PaddingMode|Pbe\w+|Pem(?:Encoding|Fields)|PolicyEnforcement"
+             r"|Protection(?:Level|Scenario)|PublicKey|Safe\w+Handle|ServiceNameCollection|SignatureDescription"
+             r"|Store(?:Location|Name)|SubjectAlternativeNameBuilder|SymmetricAlgorithm|X500\w+|X509Certificate\w*"
+             r"|X509\w*Extension\w*|X509(?:ContentType|FindType|IncludeOption|KeyUsageFlags|NameType|Revocation\w+)"
+             r"|X509(?:Store|VerificationFlags)")
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -59,11 +70,55 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(row=row):
                 self.assertIn("incomplete row", self.check("SHA256.HashData(data);", row)[0])
 
-    def test_an_unknown_primitive_needs_a_name(self):
-        error, = self.check("using System.Security.Cryptography;\nCngKey.Open(name);")
-        self.assertIn(f"{CODE} uses cryptography that {SCRIPT} does not know", error)
-        self.assertEqual([], self.check(
-            "using System.Security.Cryptography;\ntry { } catch (CryptographicException) { }"))
+    def test_every_net_cryptography_type_is_known(self):
+        # The SDK documents every public type of the runtime in XML files.
+        result = subprocess.run(["dotnet", "msbuild", "tools/ReleaseTools/ReleaseTools.csproj",
+                                 "-getProperty:NetCoreTargetingPackRoot"],
+                                cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        packs = Path(result.stdout.strip())
+        docs = "".join(path.read_text(encoding="utf-8")
+                       for name in ("System.Net.Quic", "System.Net.Security", "System.Security.Cryptography")
+                       for path in packs.glob(f"Microsoft.NETCore.App.Ref/*/ref/net10.0/{name}.xml"))
+        types = re.findall(r'<member name="T:[\w.]+\.(\w+)"', docs)
+        self.assertGreater(len(types), 200, f"The .NET 10 reference documentation is missing in {packs}.")
+        known = "|".join([*ALGORITHMS.values(), self.INERT])
+        self.assertEqual([], [name for name in types if not contains(known, name)],
+                         "Add these .NET types to ALGORITHMS in crypto.py or to INERT in this file.")
+
+    def test_names_count_beside_other_cryptography(self):
+        other = ("var certificate = new X509Certificate2(File.ReadAllBytes(path)); try { SHA256.HashData(data);"
+                 " CryptographicOperations.ZeroMemory(key); } catch (CryptographicException) { }")
+        self.assertEqual([], self.check(other, self.row("SHA-256")))
+        for name, code in (("CNG key", "CngKey.Create(CngAlgorithm.Rsa);"),
+                           ("PEM private key", "X509Certificate2.CreateFromPemFile(path);"),
+                           ("PKCS#12", "var opened = new X509Certificate2(Path.Combine(folder, name), password);"),
+                           ("PKCS#12", "certificates.Import(path, password);"),
+                           ("X.509", "certificate.Verify();"),
+                           ("XML signature or encryption", "new SignedXml(document).ComputeSignature();")):
+            with self.subTest(code=code):
+                error, = self.check(f"{other} {code}", self.row("SHA-256"))
+                self.assertIn(f"no complete row for {name} in {CODE}", error)
+
+    def test_a_constructor_call_can_leave_out_its_type(self):
+        for code in ("private static readonly HttpClient Client = new();", "HttpClient Client { get; } = new(handler);",
+                     "HttpClient Create(HttpMessageHandler handler) => new(handler);",
+                     "HttpClient? client; void Open() { client ??= new(); }",
+                     "void Use(Api client) { } void Open() { HttpClient client = new(); }",
+                     "var client = new System.Net.Http.HttpClient();"):
+            with self.subTest(code=code):
+                error, = self.check(code)
+                self.assertIn(f"no complete row for TLS in {CODE}", error)
+        self.assertEqual([], self.check("HttpClient client; Options options = new();"))
+
+    def test_cryptography_from_outside_net_needs_a_decision(self):
+        for name, code in (("Microsoft.IdentityModel", "using Microsoft.IdentityModel.Tokens;"),
+                           ("Org.BouncyCastle", "using Org.BouncyCastle.Crypto;"),
+                           ("NSec.Cryptography", "using NSec.Cryptography;"),
+                           ("BCryptHashData", "static extern int BCryptHashData(nint hash);")):
+            with self.subTest(code=code):
+                error, = self.check(f"using System.Security.Cryptography; {code} SHA256.HashData(data);",
+                                    self.row("SHA-256"))
+                self.assertIn(f"{CODE} uses {name}. Cryptography from outside .NET needs a decision record", error)
 
     def test_only_code_counts(self):
         self.assertEqual([], self.check('''
@@ -76,9 +131,14 @@ class InventoryTests(unittest.TestCase):
             var raw = """
                 "SHA256"
                 """;
+            var name = $"{key}"; var last = "SHA256"; // SHA256
             '''))
         for code in ('$"{Hex(SHA256.HashData(data))}"', '$$"""\n{{Hex(SHA256.HashData(data))}}\n"""',
-                     '"//"; SHA256.HashData(data);', "'\"'; SHA256.HashData(data); // \""):
+                     '"//"; SHA256.HashData(data);', "'\"'; SHA256.HashData(data); // \"",
+                     '$@"client {id}\nend"; SHA256.HashData(data); var tail = "x";',
+                     '@$"""{id}""\n"; SHA256.HashData(data); var tail = "x";',
+                     '$"{(last ? "}" : "{")}"; SHA256.HashData(data); // "',
+                     '$"{new { A = new { B = "x" } }\n}"; SHA256.HashData(data); var tail = "x";'):
             with self.subTest(code=code):
                 error, = self.check(f"var text = {code}")
                 self.assertIn("no complete row for SHA-256", error)
@@ -86,16 +146,25 @@ class InventoryTests(unittest.TestCase):
     def test_weak_algorithms_are_rejected_with_or_without_a_row(self):
         for name, code in (("DES", "DES.Create()"), ("MD5", "IncrementalHash.CreateHash(HashAlgorithmName.MD5)"),
                            ("MD5", "new HMACMD5(key)"), ("RC2", "RC2.Create()"), ("SHA-1", "SHA1.HashData(data)"),
+                           ("MD5", 'HashAlgorithmName n = new("MD5"); IncrementalHash.CreateHash(n)'),
+                           ("MD5", 'IncrementalHash.CreateHash(new("MD5"))'),
                            ("SHA-1", "rsa.SignData(data, HashAlgorithmName.SHA1, padding)"),
-                           ("SHA-1", "RSAEncryptionPadding.OaepSHA1"), ("TripleDES", "TripleDES.Create()"),
+                           ("SHA-1", "RSAEncryptionPadding.OaepSHA1"), ("SHA-1", "CngKey.Create(CngAlgorithm.Sha1)"),
+                           ("SHA-1", "xml.SignedInfo.SignatureMethod = SignedXml.XmlDsigRSASHA1Url"),
+                           ("TripleDES", "TripleDES.Create()"),
+                           ("TripleDES", "PbeEncryptionAlgorithm.TripleDes3KeyPkcs12"),
                            ("an unnamed algorithm", 'HashAlgorithm.Create("MD5")'),
                            ("an unnamed algorithm", 'CryptoConfig.CreateFromName("MD5")'),
                            ("an unnamed algorithm", 'new HashAlgorithmName("MD5")'),
+                           ("an unnamed algorithm", "HashAlgorithmName n = new(name)"),
+                           ("an unnamed algorithm", 'HashAlgorithmName.FromOid("1.3.14.3.2.26")'),
+                           ("an unnamed algorithm", "certificate.Export(X509ContentType.Pfx, password)"),
+                           ("an unnamed algorithm", "certificate.Export(contentType: X509ContentType.Pkcs12)"),
                            ("an unnamed algorithm", "new Rfc2898DeriveBytes(password, salt)")):
             for rows in ([], [self.row(name)]):
                 with self.subTest(code=code, rows=rows):
                     self.assertIn(f"{CODE} uses {name}. The rules in {PAGE} forbid it",
-                                  self.check(f"var weak = {code};", *rows)[0])
+                                  self.check(f"{code};", *rows)[0])
 
     def test_sha1_is_allowed_only_in_the_spdx_file(self):
         file, name = EXCEPTION

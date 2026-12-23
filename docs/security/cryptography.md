@@ -15,7 +15,9 @@ follow a FIPS policy. Super is not FIPS validated or certified.
   [CA5351](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5351)
   are errors in every shipped project. The only exception is [SHA-1 in SPDX reports](#sha-1-in-spdx-reports).
 - Name the algorithm in the code. `HashAlgorithm.Create("MD5")` would hide it from the build and
-  from this page. So would an `Rfc2898DeriveBytes` constructor, which can default to SHA-1.
+  from this page. So would an `Rfc2898DeriveBytes` constructor, which can default to SHA-1, and
+  `Export(X509ContentType.Pfx)`, which can default to
+  [TripleDES with SHA-1](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/X509Certificates/UnixExportProvider.cs#L53).
 - If the operating system refuses an algorithm, stop with a clear error. Never try another one.
 - Update the table in the same pull request as the code.
 
@@ -69,11 +71,16 @@ python3 -B tools/release-checks/crypto.py
 
 [The check](../../tools/release-checks/crypto.py) reads every C# file under `src/`, so a new package
 needs no setup. CI fails if the code and the table differ, and prints the row to add or delete.
-If the check does not know a .NET name, add the name to `ALGORITHMS` first.
+[Its test](../../tools/release-checks/test_crypto.py) compares the names it looks for with every
+cryptography type in the .NET 10 runtime, so an SDK update shows which names to add.
 
-It compares names in source text. It cannot confirm a key size, follow an alias or look inside a
-dependency. One row covers every use of an algorithm in a file, so a second use there goes unnoticed.
-Review those yourself.
+The check only reads names in source text. Review these yourself:
+
+- Key sizes, and a second use of an algorithm in the same file.
+- A type that the code leaves out or renames, as in `return new(handler)`.
+- An algorithm selected by other text, such as an object identifier or the URL in an XML signature.
+- What a dependency does. The [next section](#outside-the-table) lists the known cases.
+- Libraries and native code from outside .NET. The check rejects only well-known names.
 
 ### Outside the table
 

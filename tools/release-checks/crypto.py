@@ -1,6 +1,6 @@
 """Compare the cryptography inventory with the algorithms that shipped code names.
 
-This reads source text. It cannot check a key size or look inside a dependency.
+This reads the names in source text. The page lists what they cannot show.
 """
 
 from pathlib import Path
@@ -9,18 +9,22 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = "tools/release-checks/crypto.py"
 PAGE = "docs/security/cryptography.md"
 
+# A constructor call, where the type can follow its namespace, and a call with several arguments.
+NEW = r"new (?:\w+\.)*"
+SEVERAL = r"\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?=,)"
 # Each name in the first column of the table, with the .NET names that stand for it.
-# The list covers the algorithms in .NET 10, so that a new use only needs a row.
+# test_crypto.py compares them with every cryptography type in the .NET 10 runtime.
 ALGORITHMS = {
     "AES": r"Aes\w*|Rijndael\w*",
     "ChaCha20-Poly1305": r"ChaCha20Poly1305",
-    "CMS": r"\w+Cms|Rfc3161\w+",
+    "CMS": r"\w+Cms|Cms\w+|Rfc3161\w+",
+    "CNG key": r"Cng\w+",
+    "COSE": r"Cose\w+",
     "DES": r"DES(?:CryptoServiceProvider)?",
     "DPAPI": r"ProtectedData|ProtectedMemory",
-    "DSA": r"DSA\w*",
+    "DSA": r"(?:Get)?DSA\w*",
     "ECDH": r"(?:Get)?ECDiffieHellman\w*",
     "ECDSA": r"(?:Get)?ECDsa\w*",
     "HKDF": r"HKDF",
@@ -29,62 +33,93 @@ ALGORITHMS = {
     "HMAC-SHA-512": r"HMACSHA512",
     "Kerberos or NTLM": r"Negotiate(?:Stream|Authentication)\w*",
     "KMAC": r"Kmac\w+",
-    "MD5": r"(?:HMAC)?MD5\w*",
+    "MD5": r"\w*MD5\w*",
     "ML-DSA": r"(?:Composite)?MLDsa\w*",
     "ML-KEM": r"MLKem\w*",
     "PBKDF2": r"Rfc2898DeriveBytes",
-    "PKCS#12": r"X509KeyStorageFlags|\w*Pkcs12\w*",
+    "PEM private key": rf"CreateFromPemFile|CreateFromPem{SEVERAL}|\w*EncryptedPem\w*",
+    "PKCS#8": r"\w*EncryptedPkcs8\w*|Pkcs8\w+",
+    "PKCS#12": rf"X509KeyStorageFlags|\w*Pkcs12\w*|X509ContentType\.Pfx|{NEW}X509Certificate2{SEVERAL}"
+               rf"|X509.*\.Import{SEVERAL}",
     "Random numbers": r"RandomNumberGenerator|RNGCryptoServiceProvider",
     "RC2": r"RC2\w*",
     "RSA": r"(?:Get)?RSA\w*",
-    "SHA-1": r"(?:HMAC|Oaep)?SHA1\w*",
-    "SHA-1 thumbprint": r"FindByThumbprint|(?<=\.)Thumbprint|GetCertHash(?:String)?\(\)",
+    "SHA-1": r"\w*SHA1(?!\d)\w*|\w+Algorithm\.(?:Capi|Short)?Sha1",
+    "SHA-1 thumbprint": r"X509FindType\.FindByThumbprint|(?<=\.)Thumbprint|GetCertHash(?:String)?\(\)",
     "SHA-256": r"SHA256\w*",
     "SHA-384": r"SHA384\w*",
     "SHA-512": r"SHA512\w*",
     "SHA-3": r"(?:HMAC)?SHA3_\w+|Shake(?:128|256)",
     "SLH-DSA": r"SlhDsa\w*",
     "SP 800-108": r"SP800108\w+",
-    "TLS": r"Ssl\w+|SocketsHttpHandler|HttpClientHandler|new HttpClient",
-    "TripleDES": r"TripleDES\w*",
-    "X.509": r"X509Chain\w*",
-    # A string or an old default can select a weak algorithm.
-    "an unnamed algorithm": r"(?:\w+Algorithm|HMAC)\.Create|CreateFromName"
-                            r"|new (?:HashAlgorithmName|PasswordDeriveBytes|Rfc2898DeriveBytes)",
+    "TLS": rf"Ssl\w+|Quic\w+|(?:Sockets|Win)HttpHandler|HttpClientHandler|{NEW}HttpClient|\w*WebRequest"
+           r"|WebClient|ClientWebSocket|SmtpClient|ServicePointManager|TlsCipherSuite|CipherSuitesPolicy"
+           r"|EncryptionPolicy|\w+Certificate(?:Selection|Validation)Callback|ServerOptionsSelectionCallback",
+    "TripleDES": r"\w*Triple(?:DES|Des)\w*",
+    "X.509": r"X509(?:Chain|SignatureGenerator|SubjectKeyIdentifier)\w*|X509.*\.Verify\(\)"
+             r"|CertificateRe(?:quest|vocationListBuilder)\w*",
+    "XML signature or encryption": r"(?:Signed|Encrypted)Xml|Cryptography\.Xml",
+    # A string, an object identifier or an old default can select a weak algorithm. The default
+    # PFX export can use TripleDES with SHA-1.
+    "an unnamed algorithm": r"(?:\w+Algorithm|HMAC)\.Create|CreateFromName|(?:Try)?FromOid|SetHashAlgorithm"
+                            r"|PasswordDeriveBytes|PKCS1MaskGenerationMethod"
+                            r"|Export\((?:\w+: )?X509ContentType\.(?:Pfx|Pkcs12)"
+                            rf"|{NEW}(?:HashAlgorithmName|Rfc2898DeriveBytes)",
 }
 # CA5350 and CA5351 stop the build for these types, but miss HashAlgorithmName.MD5 and OaepSHA1.
 FORBIDDEN = {"DES", "MD5", "RC2", "SHA-1", "TripleDES", "an unnamed algorithm"}
 EXCEPTION = ("src/Super.Cli/Sbom/SpdxSha1.cs", "SHA-1")
+# Well-known libraries and native Windows functions. Allow one here after its decision record.
+OUTSIDE = (r"(?:\w+\.)*(?:(?<!System\.Security\.)Cryptography|BouncyCastle|IdentityModel|Jose|Sodium|BCrypt"
+           r"|[BN]?Crypt[A-Z]\w+)")
 
-NAMESPACE = r"System\.(?:Net\.Security|Security\.(?:Authentication|Cryptography))"
-# These carry a certificate or an error, or clear memory. They run no algorithm.
-NEUTRAL = r"X509Certificate2?|CryptographicException|AuthenticationException|ZeroMemory"
-# Comments, strings and characters can mention a name without using it. An interpolated
-# string can hold code, so keep it and the rest of its line.
-TEXT = re.compile(r'''(?P<keep>\$+"{3,}.*?"{3,}|\$[^\n]*)|//[^\n]*|/\*.*?\*/|"{3,}.*?"{3,}'''
-                  r'''|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+\'''', re.S)
+STRING = r'"(?:\\.|[^"\\\n])*"'
+CHAR = r"'(?:\\.|[^'\\\n])+'"
+HOLE = rf"""\{{(?!\{{)(?:[^{{}}"']|{STRING}|{CHAR}|\{{[^{{}}]*\}})*\}}"""
+# Comments, strings and characters can mention a name without using it. Keep the text of
+# new("MD5"), which selects an algorithm, and interpolated strings, which can hold code.
+TEXT = re.compile(rf"""
+    (?P<keep> (?<=new\()"\w+"
+      | \$+(?P<interpolated>"{{3,}}).*?(?P=interpolated)
+      | (?:\$@|@\$)"(?:""|\{{\{{|{HOLE}|[^"{{])*"
+      | \$"(?:\\.|\{{\{{|{HOLE}|[^"\\{{\n])*"
+      | \$.* )  # Keep the rest of the file if the end of a string is unclear.
+    | //[^\n]* | /\*.*?\*/ | (?P<raw>"{{3,}}).*?(?P=raw) | @"(?:[^"]|"")*" | {STRING} | {CHAR}""", re.S | re.X)
 
 
 def contains(pattern, code):
     return re.search(rf"(?<!\w)(?:{pattern})(?!\w)", code)
 
 
+def read_code(path):
+    """Return the code of a file on one line, without its comments and strings."""
+    code = " ".join(TEXT.sub(lambda match: match["keep"] or " ", path.read_text(encoding="utf-8")).split())
+    # `client = new()` leaves out the type. Take it from `HttpClient client` in the same file.
+    types = {}
+    for kind, name in re.findall(r"([A-Z]\w*)\?? (\w+)", code):
+        types.setdefault(name, set()).add(f"new {kind}")
+    return re.sub(r"(\w+)((?:\([^()]*\))?(?: \{[^{}]*\})? (?:\?\?=|=>?) )new(?=\()",
+                  lambda match: match[1] + match[2] + " ".join(sorted(types.get(match[1], ["new"]))), code)
+
+
 def scan(root):
-    """Return the allowed (file, algorithm) pairs in shipped code and a message for anything else."""
+    """Return the allowed (file, algorithm) pairs in shipped code and a message for each forbidden name."""
     used, errors = set(), []
     for path in sorted((root / "src").rglob("*.cs")):
         file = path.relative_to(root).as_posix()
         if re.search("/(?:bin|obj)/", file):
             continue
-        code = TEXT.sub(lambda match: match["keep"] or " ", path.read_text(encoding="utf-8"))
-        names = [name for name, pattern in ALGORITHMS.items() if contains(pattern, code)]
-        for name in names:
+        code = read_code(path)
+        for name, pattern in ALGORITHMS.items():
+            if not contains(pattern, code):
+                continue
             if name in FORBIDDEN and (file, name) != EXCEPTION:
                 errors.append(f"{file} uses {name}. The rules in {PAGE} forbid it in shipped code.")
             else:
                 used.add((file, name))
-        if not names and contains(NAMESPACE, code) and not contains(NEUTRAL, code):
-            errors.append(f"{file} uses cryptography that {SCRIPT} does not know. Add its .NET name there.")
+        if library := contains(OUTSIDE, code):
+            errors.append(f"{file} uses {library[0]}. Cryptography from outside .NET needs a decision record first."
+                          f" See the rules in {PAGE}.")
     return used, errors
 
 
