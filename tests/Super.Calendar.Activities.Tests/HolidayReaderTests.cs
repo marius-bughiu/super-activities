@@ -42,6 +42,7 @@ public sealed class HolidayReaderTests
     [Theory]
     [InlineData("Date\n2026-12-25")]
     [InlineData("ExcludedDate\r\n2026/12/25\r\n\r\n")] // The formats of Orchestrator's own CSV upload.
+    [InlineData("Date,Name\r2026-12-25,Christmas; observed\r")] // Only the first line decides about the separator.
     [InlineData("ExcludedDate\n2026 12 25")]
     [InlineData("\uFEFFName;DATE;Note\n\"Christmas; first day\"; 2026-12-25 ;")]
     [InlineData("\"Name, local\";Date\nWeihnachten;2026-12-25")] // The comma belongs to a quoted name.

@@ -20,6 +20,9 @@ internal static class CronSchedule
         if (fields.Length == 6 && Regex.IsMatch(fields[5], "(?<!#)[0-9]"))
             throw Invalid("With six fields, name the days of the week, such as MON-FRI. " +
                           "The number 2 is Monday in Orchestrator and Tuesday in standard cron.");
+        // Cronos 0.13 loses the Sunday of a range such as 7-3/2. It reads 0-3/2 correctly.
+        if (fields.Length == 5)
+            text = string.Join(' ', fields[..4].Append(Regex.Replace(fields[4], "(?<=^|,)7(?=-[0-6](?![0-9]))", "0")));
         try
         {
             return CronExpression.Parse(text, fields.Length == 6 ? CronFormat.IncludeSeconds : CronFormat.Standard);

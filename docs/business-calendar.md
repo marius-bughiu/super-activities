@@ -115,8 +115,8 @@ It cannot contain a time zone, because that would move the date on some Robots.
 
 An iCalendar (`.ics`) file can contain whole-day events of one or more days, yearly events
 and exceptions to them. Events with a time of day and other repetitions are an error. So are
-an event with two start dates and an exception without a `UID`. Yearly events without an end
-repeat until 2100.
+an event with two start dates, an exception without a `UID` and two exceptions for the same
+day of one event. Yearly events without an end repeat until 2100.
 
 A file or text can have up to 500,000 characters, and a CSV up to 10,000 lines.
 

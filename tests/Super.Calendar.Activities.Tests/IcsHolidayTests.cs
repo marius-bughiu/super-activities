@@ -68,6 +68,24 @@ public sealed class IcsHolidayTests
         AssertDates("2025-12-25, 2025-12-26",
             Event("UID:b|DTSTART:20251225"), Event("UID:a|RECURRENCE-ID:20251225|DTSTART:20251226"));
         AssertDates("2026-12-26", Event("DTSTART:20261225|STATUS:CANCELLED"), Event("DTSTART:20261226"));
+        // Some calendars use one UID for all events.
+        AssertDates("2026-12-25, 2026-12-26", Event("UID:a|DTSTART:20261225"), Event("UID:a|DTSTART:20261226"));
+    }
+
+    [Theory]
+    [InlineData("RECURRENCE-ID:20261225|DTSTART:20261228", "RECURRENCE-ID:20261225|DTSTART:20261225|STATUS:CANCELLED",
+        "line 12: Another event has the same UID and RECURRENCE-ID.")]
+    [InlineData("RECURRENCE-ID:20261225|DTSTART:20261225|STATUS:CANCELLED", "RECURRENCE-ID:20261225|DTSTART:20261228",
+        "line 13: Another event has the same UID and RECURRENCE-ID.")]
+    [InlineData("RECURRENCE-ID:20261225|DTSTART:20261228", "RECURRENCE-ID:20261225|DTSTART:20261229",
+        "line 12: Another event has the same UID and RECURRENCE-ID.")]
+    [InlineData("DTSTART:20261225|STATUS:CANCELLED", "RECURRENCE-ID:20271225|DTSTART:20271227",
+        "line 7: Two events have the same UID and only one of them is canceled.")]
+    public void TwoVersionsOfOneEventAreAnError(string first, string second, string problem)
+    {
+        var error = Assert.Throws<ArgumentException>(() => HolidayReader.ReadText(
+            File(Event("UID:a|DTSTART:20241225|RRULE:FREQ=YEARLY;COUNT=4"), Event("UID:a|" + first), Event("UID:a|" + second))));
+        Assert.Equal("iCalendar " + problem, error.Message.Split(" (Parameter")[0]);
     }
 
     [Theory]

@@ -69,7 +69,7 @@ public static class HolidayReader
         if (lines > MaxCsvLines) throw new ArgumentException($"The CSV has more than {MaxCsvLines} lines.", nameof(text));
 
         // Excel separates fields with semicolons in regions that write a decimal comma. The first line decides.
-        string first = Regex.Replace(text.Split('\n', 2)[0], "\"[^\"]*\"", "");
+        string first = Regex.Replace(new StringReader(text).ReadLine() ?? "", "\"[^\"]*\"", "");
         using var parser = new TextFieldParser(new StringReader(text)) { TextFieldType = FieldType.Delimited };
         parser.SetDelimiters(first.Contains(';') ? ";" : first.Contains('\t') ? "\t" : ",");
         try

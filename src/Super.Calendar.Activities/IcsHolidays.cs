@@ -36,6 +36,7 @@ internal sealed partial class IcsHolidays
         // Without a UID it could remove the day of any other event.
         if (events.Find(item => item.Replaces != null && item.Uid.Length == 0) is { } unknown)
             throw Error(unknown.Line, "RECURRENCE-ID needs the UID of the repeating event.");
+        CheckVersions(events);
         var replaced = events.Where(item => item.Replaces != null).GroupBy(item => item.Uid)
             .ToDictionary(group => group.Key, group => group.Select(item => item.Replaces!.Value).ToHashSet());
         var dates = new HashSet<DateTime>();
@@ -64,6 +65,19 @@ internal sealed partial class IcsHolidays
             }
         }
         return [.. dates];
+    }
+
+    // Two versions of one event do not say which one counts. A canceled holiday could stay in the calendar.
+    private static void CheckVersions(List<Event> events)
+    {
+        var versions = new Dictionary<(string Uid, DateTime? Replaces), Event>();
+        foreach (var item in events.Where(item => item.Uid.Length > 0))
+        {
+            if (versions.TryAdd((item.Uid, item.Replaces), item)) continue;
+            if (item.Replaces != null) throw Error(item.Line, "Another event has the same UID and RECURRENCE-ID.");
+            if (item.Cancelled != versions[(item.Uid, null)].Cancelled)
+                throw Error(item.Line, "Two events have the same UID and only one of them is canceled.");
+        }
     }
 
     private void CountStep(int line)

@@ -53,6 +53,29 @@ public sealed class CronTests
         // Clocks in Beirut jump from 00:00 to 01:00 on Sunday 29 March 2026.
         AssertNext("2026-03-29 01:00 +03:00", new("Asia/Beirut", "Sun-Thu 08:00-16:00"), "0 0 * * *", "2026-03-27 12:00", businessDaysOnly: true);
 
+    // Cronos 0.13 alone finds nothing for 7-1/2.
+    [Fact]
+    public void WeekdayRangesWithAStepCountFromTheirFirstDay()
+    {
+        var calendar = new BusinessCalendar("UTC", "Sun-Sat");
+        var start = new DateTime(2026, 11, 1); // A Sunday.
+        for (int first = 0; first <= 7; first++)
+        for (int last = 0; last <= 7; last++)
+        for (int step = 1; step <= 7; step++)
+        {
+            // Sunday is 0 and 7. A range can continue over the end of the week.
+            int length = first == 0 && last == 7 ? 6 : (last - first + 7) % 7;
+            var expected = Enumerable.Range(0, length / step + 1).Select(i => (first + i * step) % 7).Order();
+            var days = new List<int>();
+            for (var next = calendar.GetNextOccurrence($"0 9 * * {first}-{last}/{step}", start); next < start.AddDays(7);
+                 next = calendar.GetNextOccurrence($"0 9 * * {first}-{last}/{step}", next.DateTime))
+                days.Add((int)next.DayOfWeek);
+            Assert.Equal((first, last, step, string.Join(",", expected)), (first, last, step, string.Join(",", days)));
+        }
+        AssertNext("2026-11-01 09:00 +00:00", calendar, "0 9 * * 3,7-1/2", "2026-11-01 00:00");
+        AssertNext("2026-11-08 09:00 +00:00", calendar, "0  9\t* * 7#2", "2026-11-01 00:00");
+    }
+
     [Theory]
     [InlineData("0 9 30 2 *", false)] // 30 February.
     [InlineData("0 9 * * SUN", true)] // Sunday is never a business day here.
