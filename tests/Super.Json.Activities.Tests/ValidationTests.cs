@@ -114,6 +114,23 @@ public sealed class ValidationTests
     }
 
     [Fact]
+    public void NonFiniteJsonNetNumbersNeverBecomeValidStrings()
+    {
+        foreach (object number in new object[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity,
+                     float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+        {
+            var value = new JValue(number);
+            Assert.Equal("json", Assert.Single(Validate(value, """{"type":"string"}""")).Keyword);
+            var row = new JObject { ["amount"] = new JArray(value) };
+            Assert.Equal("json", Assert.Single(Validate(row, "{}")).Keyword);
+            var data = new Dictionary<string, object> { ["line"] = row };
+            Assert.Equal("json", Assert.Single(Validate(data, "{}")).Keyword);
+        }
+        Assert.Empty(Validate(new JValue("NaN"), """{"type":"string"}"""));
+        Assert.Empty(Validate(new JValue(0.5), """{"type":"number"}"""));
+    }
+
+    [Fact]
     public void JArrayAndScalarTokensKeepTheirTypes()
     {
         var errors = Validate(new JArray(2, false, "4"), """{"items":{"type":"number"}}""");

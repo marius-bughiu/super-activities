@@ -29,7 +29,7 @@ public static class JsonSchemaValidator
             json = data switch
             {
                 string text => text,
-                JToken token => token.ToString(Newtonsoft.Json.Formatting.None),
+                JToken token => SerializeToken(token),
                 JsonElement { ValueKind: JsonValueKind.Undefined } => throw new JsonException(),
                 JsonElement element => element.GetRawText(),
                 _ when IsDictionary(data) => SerializeDictionary(data),
@@ -67,6 +67,20 @@ public static class JsonSchemaValidator
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new JsonException(); }
     }
 
+    private static string SerializeToken(JToken token)
+    {
+        // Json.NET normally turns non-finite numbers into JSON strings.
+        // Emit the symbols so strict parsing rejects them at any depth.
+        using var buffer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        using var writer = new Newtonsoft.Json.JsonTextWriter(buffer)
+        {
+            FloatFormatHandling = Newtonsoft.Json.FloatFormatHandling.Symbol
+        };
+        token.WriteTo(writer);
+        writer.Flush();
+        return buffer.ToString();
+    }
+
     // SpecificContent can include both ordinary CLR values and already-parsed
     // JSON. Preserve a nested JObject or JArray as a JSON value, not its CLR view.
     private sealed class TokenWriter : JsonConverter<JToken>
@@ -77,6 +91,6 @@ public static class JsonSchemaValidator
             throw new NotSupportedException();
 
         public override void Write(Utf8JsonWriter writer, JToken value, JsonSerializerOptions options) =>
-            writer.WriteRawValue(value.ToString(Newtonsoft.Json.Formatting.None));
+            writer.WriteRawValue(SerializeToken(value));
     }
 }
