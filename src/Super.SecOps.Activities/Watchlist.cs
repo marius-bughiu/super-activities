@@ -19,10 +19,11 @@ internal sealed class Watchlist
     /// <summary>Adds an entry. The first of two equal entries is reported. Returns false for a text that is no indicator.</summary>
     internal bool Add(object item, int index)
     {
-        if (item is string text && (text.StartsWith("*.", StringComparison.Ordinal) || text.StartsWith("*[.]", StringComparison.Ordinal)))
+        if (item is string text && text.Length <= SourceText.MaxLength && text.Contains('*')
+            && new SourceText(text.Trim()) is var source && source[0] == '*' && source[1] == '.')
         {
             // The rest can be a single label, as in *.zip.
-            if (HostName.ToAscii(text[1..].Replace("[.]", ".")[1..]) is not { } parent)
+            if (HostName.ToAscii(source.Slice(2, source.Length)) is not { } parent)
                 return false;
             _wildcards.TryAdd(parent, new(text, index));
             return true;

@@ -137,8 +137,9 @@ internal sealed partial class IndicatorScanner
         {
             int year = Digits(end + 1);
             int number = Digits(year + 1);
-            // The CVE record format allows 4 to 19 digits. The program started in 1999.
-            if (year == end + 5 && IsDash(_text[year]) && number - year - 1 is >= 4 and <= 19 && !Ascii.IsLetterOrDigit(_text[number])
+            // The CVE record format allows 4 to 19 digits and zeros only to fill up four. The program started in 1999.
+            if (year == end + 5 && IsDash(_text[year]) && number - year - 1 is >= 4 and <= 19 and var digits
+                && (digits == 4 || _text[year + 1] != '0') && !Ascii.IsLetterOrDigit(_text[number])
                 && _text.Slice(end + 1, year) is var text && string.CompareOrdinal(text, "1999") >= 0 && text[0] is '1' or '2')
                 Add(IndicatorType.Cve, start, number, $"CVE-{text}-{_text.Slice(year + 1, number)}", 0);
         }

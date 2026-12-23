@@ -56,8 +56,8 @@ public sealed class BuildStixBundle : CodeActivity
         string? createdBy = CreatedBy.Get(context);
         if (string.IsNullOrWhiteSpace(createdBy))
             createdBy = null;
-        else if (!createdBy.StartsWith("identity--", StringComparison.Ordinal) || !Guid.TryParseExact(createdBy[10..], "D", out _))
-            throw new ArgumentException("Created by must be a STIX identifier such as identity--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11.");
+        else if (!StixFormat.IsIdentity(createdBy))
+            throw new ArgumentException("Created by must be a STIX identifier with a UUID of version 1 to 5, such as identity--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11.");
         if (!Enum.IsDefined(Tlp))
             throw new ArgumentException("The TLP label is unknown.");
         var indicators = IndicatorInput.Read(Indicators.Get(context), "Indicators").Select(static one =>

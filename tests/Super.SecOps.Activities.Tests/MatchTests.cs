@@ -33,6 +33,9 @@ public sealed class MatchTests
     [InlineData("setup.zip", "*.zip", true)]
     [InlineData("http://login.example.com/a", "login.example.com", true)]
     [InlineData("http://login.example.com/a", "*[.]example[.]com", true)]
+    [InlineData("login.example.com", "*[.]example(dot)com", true)]
+    [InlineData("login.example.com", "*[dot]example[dot]com", true)]
+    [InlineData("login.example.com", " \u200B*.EXAMPLE\u3002com ", true)]
     [InlineData("http://login.example.com/a", "hxxp://login.example.com:80/a", true)]
     [InlineData("http://login.example.com/a", "http://login.example.com/b", false)]
     [InlineData("http://203.0.113.5:8080/", "203.0.113.0/24", true)]
@@ -52,6 +55,14 @@ public sealed class MatchTests
     {
         var (matches, unmatched, unrecognized) = Match(new[] { value }, new[] { entry });
         Assert.Equal((covered ? 1 : 0, covered ? 0 : 1, 0), (matches.Length, unmatched.Length, unrecognized.Length));
+    }
+
+    [Fact]
+    public void AWildcardKeepsItsTextAndNeedsAName()
+    {
+        var (matches, _, unrecognized) = Match(new[] { "a.example.com" }, new[] { "*", "*.", "*.a b", "a.*.com", "*[dot]example[dot]com" });
+        Assert.Equal(["a.example.com 4:*[dot]example[dot]com"], matches);
+        Assert.Equal(4, unrecognized.Length);
     }
 
     [Fact]

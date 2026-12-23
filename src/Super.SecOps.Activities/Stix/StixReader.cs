@@ -120,7 +120,7 @@ internal static class StixReader
         {
             "ipv4-addr" or "ipv6-addr" or "domain-name" or "url" or "email-addr" => [Text(item, "value")],
             "file" when item.TryGetProperty("hashes", out var hashes) && hashes.ValueKind == JsonValueKind.Object =>
-                hashes.EnumerateObject().Select(static hash => hash.Value.ValueKind == JsonValueKind.String ? hash.Value.GetString()! : ""),
+                hashes.EnumerateObject().Where(static hash => IsKnownHash(hash.Name, hash.Value)).Select(static hash => hash.Value.GetString()!),
             "vulnerability" => ExternalIds(item, "cve").DefaultIfEmpty(Text(item, "name")),
             "attack-pattern" => ExternalIds(item, "mitre-attack"),
             _ => []
@@ -129,6 +129,11 @@ internal static class StixReader
     }
 
     private static Indicator? Classify(string text) => IndicatorScanner.Classify(text, PublicSuffixList.Bundled);
+
+    // A SHA3-256 hash is as long as a SHA-256 hash, so only the name tells them apart. Some producers write SHA256.
+    private static bool IsKnownHash(string name, JsonElement value) => value.ValueKind == JsonValueKind.String
+        && Classify(value.GetString()!) is { } hash && StixFormat.Observable(hash.Type)?.Hash is { } known
+        && known.Replace("-", "").Equals(name.Replace("-", ""), StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> ExternalIds(JsonElement item, string source) =>
         Items(item, "external_references").Where(one => Text(one, "source_name") == source).Select(static one => Text(one, "external_id"));

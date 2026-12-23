@@ -60,6 +60,7 @@ public sealed class NormalizeUrl : CodeActivity
         IsValid.Set(context, url is not null);
         NormalizedUrl.Set(context, url is null ? "" : RemoveFragment.Get(context) ? UrlForm.WithoutFragment(url) : url);
         Host.Set(context, host);
-        RegistrableDomain.Set(context, host.Length == 0 || isAddress ? "" : suffixes.RegistrableDomain(host, includePrivate: true) ?? "");
+        // The Public Suffix List lets any unknown ending count as a suffix, but nobody can register server.local.
+        RegistrableDomain.Set(context, host.Length == 0 || isAddress || HostName.IsReserved(host) ? "" : suffixes.RegistrableDomain(host, includePrivate: true) ?? "");
     }
 }

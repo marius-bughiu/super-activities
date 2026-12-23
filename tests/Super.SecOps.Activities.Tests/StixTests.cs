@@ -134,6 +134,7 @@ public sealed class StixTests
                 { "type": "indicator", "id": "indicator--4", "pattern_type": "stix", "pattern": "[domain-name:value = 'good.example.com']", "indicator_types": ["benign"] },
                 { "type": "indicator", "id": "indicator--5", "pattern_type": "yara", "pattern": "rule a { condition: true }", "object_marking_refs": ["marking-definition--own"] },
                 { "type": "file", "id": "file--6", "name": "a.exe", "hashes": { "MD5": "0123456789ABCDEF0123456789ABCDEF", "TLSH": "x", "SSDEEP": 4 } },
+                { "type": "file", "id": "file--12", "hashes": { "SHA3-256": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "sha1": "00112233445566778899aabbccddeeff00112233", "SHA-256": "00112233445566778899aabbccddeeff" } },
                 { "type": "file", "id": "file--7", "name": "b.exe" },
                 { "type": "vulnerability", "id": "vulnerability--8", "name": "CVE-2026-31337" },
                 { "type": "attack-pattern", "id": "attack-pattern--9", "name": "Phishing", "external_references": [ { "source_name": "mitre-attack", "external_id": "T1566" }, { "source_name": "capec", "external_id": "CAPEC-163" } ] },
@@ -145,7 +146,7 @@ public sealed class StixTests
               ]
             }
             """);
-        Assert.Equal(["bad.example.com", "0123456789abcdef0123456789abcdef", "CVE-2026-31337", "T1566"], ((Indicator[])outputs["Indicators"]).Select(one => one.Normalized));
+        Assert.Equal(["bad.example.com", "0123456789abcdef0123456789abcdef", "00112233445566778899aabbccddeeff00112233", "CVE-2026-31337", "T1566"], ((Indicator[])outputs["Indicators"]).Select(one => one.Normalized));
         var patterns = (StixIndicator[])outputs["Patterns"];
         Assert.Equal([1, 2, 4, 5], patterns.Select(one => int.Parse(one.Id[11..])));
         Assert.Equal((80, TlpLevel.Amber, new DateTime(2026, 12, 1, 8, 0, 0)), (patterns[0].Confidence, patterns[0].Tlp, patterns[0].ValidFrom));
@@ -216,7 +217,10 @@ public sealed class StixTests
     public void BuildRejectsWrongInputs()
     {
         Assert.Contains("Item 1", Assert.Throws<ArgumentException>(() => Build(new[] { "example.com", "private note" })).Message);
-        Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, configure: one => one.CreatedBy = "Contoso"));
+        // The OASIS schema rejects a UUID without a version or variant of RFC 4122.
+        foreach (string id in new[] { "Contoso", "identity--00000000-0000-0000-0000-000000000000", "identity--c3f2a1b0-5d5e-7e0f-9f34-6d0f5f2b7a11",
+            "identity--c3f2a1b0-5d5e-4e0f-cf34-6d0f5f2b7a11", "identity--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11 ", "report--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11" })
+            Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, configure: one => one.CreatedBy = id));
         Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, (TlpLevel)9));
         Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, configure: one => one.ValidUntil = new DateTime(2020, 1, 1)));
     }

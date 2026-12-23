@@ -40,7 +40,9 @@ internal static class UrlForm
         if (userInfo.Length != 0)
             Encode(url, userInfo, "").Append('@');
         url.Append(host);
-        port = port.TrimStart('0');
+        // Port 080 is port 80. Port 0 is not the default port, although no server listens there.
+        if (port.Length != 0)
+            port = port.TrimStart('0') is { Length: > 0 } digits ? digits : "0";
         if (port.Length != 0 && port != Schemes[scheme].Port)
             url.Append(':').Append(port);
 

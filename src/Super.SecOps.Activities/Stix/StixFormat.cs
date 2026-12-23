@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Super.SecOps.Activities;
 
@@ -30,6 +31,10 @@ internal static class StixFormat
         (TlpLevel.Amber, "marking-definition--f88d31f6-486f-44da-b317-01333bde0b82"),
         (TlpLevel.Red, "marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed")
     ];
+
+    /// <summary>The OASIS schemas check the version and variant of the UUID, so not every GUID fits.</summary>
+    internal static bool IsIdentity(string id) => Regex.IsMatch(id,
+        @"\Aidentity--[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\z", RegexOptions.CultureInvariant);
 
     /// <summary>Object type, property path in a pattern and hash name of the kinds that are observables.</summary>
     internal static (string Type, string Path, string? Hash)? Observable(IndicatorType type) => type switch

@@ -60,6 +60,9 @@ public sealed class ActivityTests
     [InlineData("203.0.113.5:4444", "http://203.0.113.5:4444/", "203.0.113.5", "")]
     [InlineData("[2001:db8::1]:443", "http://[2001:db8::1]:443/", "2001:db8::1", "")]
     [InlineData("localhost:8080/x", "http://localhost:8080/x", "localhost", "")]
+    [InlineData("http://server.local/", "http://server.local/", "server.local", "")]
+    [InlineData("http://api.shop.internal:0/", "http://api.shop.internal:0/", "api.shop.internal", "")]
+    [InlineData("http://server.nosuchtld/", "http://server.nosuchtld/", "server.nosuchtld", "server.nosuchtld")]
     [InlineData("evil.com/login?email=victim@contoso.com", "http://evil.com/login?email=victim@contoso.com", "evil.com", "evil.com")]
     [InlineData("ht\ntp://example.com/a\tb", "http://example.com/ab", "example.com", "example.com")]
     public void NormalizeUrlDescribesTheHost(string url, string normalized, string host, string domain)
