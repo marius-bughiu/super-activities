@@ -109,7 +109,7 @@ internal sealed class FakeRedis : IDisposable
         {
             var stream = client.GetStream();
             using var reader = new StreamReader(stream, Encoding.Latin1);
-            var subscribed = false;
+            var (subscribed, silent) = (false, false);
             while (await reader.ReadLineAsync() is { } count)
             {
                 var command = new string[int.Parse(count[1..])];
@@ -123,7 +123,11 @@ internal sealed class FakeRedis : IDisposable
                 subscribed |= command[0] == "SUBSCRIBE";
                 lock (_clients)
                     if (_forgotten.Contains(client)) continue;
-                if (Reply(command, subscribed) is { } reply) await stream.WriteAsync(Encoding.Latin1.GetBytes(reply + "\r\n"));
+                var reply = Reply(command, subscribed);
+                // The client matches answers by their order. After a lost one it would take the answer to its
+                // own PING for that of the script.
+                silent |= reply is null;
+                if (!silent) await stream.WriteAsync(Encoding.Latin1.GetBytes(reply + "\r\n"));
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
