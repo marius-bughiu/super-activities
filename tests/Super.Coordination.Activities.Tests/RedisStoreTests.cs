@@ -9,7 +9,7 @@ public sealed class RedisStoreTests : IDisposable
 
     public void Dispose() => _server.Dispose();
 
-    // For tests in which the server never answers.
+    // For tests in which no answer or connection comes. The client then waits for the whole time.
     private const string Impatient = ",connectTimeout=2000,asyncTimeout=1000";
 
     private async Task<RedisStore> Open(string more = "")
@@ -123,7 +123,7 @@ public sealed class RedisStoreTests : IDisposable
     public async Task UnreachableServerAndWrongPasswordAreReportedWithoutTheEndpoint()
     {
         _server.RejectPassword = true;
-        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => Open());
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => Open(Impatient));
         Assert.Equal("Cannot connect to Redis (AuthenticationFailure).", error.Message);
         _server.Dispose();
         error = await Assert.ThrowsAsync<CoordinationStoreException>(() => Open(Impatient));
