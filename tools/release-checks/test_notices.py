@@ -262,7 +262,7 @@ class NoticeTests(unittest.TestCase):
                 verify(approved - {missing})
             with self.subTest(excluded=missing), self.assertRaisesRegex(ValueError, "Coordination dependency"):
                 verify(approved, exclude_runtime=missing)
-        for extra in ("Microsoft.Data.SqlClient", "Azure.Storage.Blobs", "DistributedLock.Core", "M.Super.Extensions"):
+        for extra in ("Microsoft.Data.SqlClient", "Npgsql", "Azure.Storage.Blobs", "DistributedLock.Core", "M.Super.Extensions"):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Coordination dependency"):
                 verify(approved | {extra})
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):

@@ -13,6 +13,7 @@ namespace Super.Coordination.Activities.Tests;
 public sealed class DesignerTests
 {
     private static readonly string[] Settings = ["Provider", "ConnectionString", "WaitTimeout", "LeaseDuration"];
+    private static readonly string[] Key = ["Key", "KeyScope", "QueueItem"];
 
     [Fact]
     public async Task LockScopeStartsWithItsBodyAndResource()
@@ -22,7 +23,7 @@ public sealed class DesignerTests
             principal: ["Body", "Resource", "Provider", "ConnectionString"]);
         Assert.Equal(ViewModelWidgetType.Container, model.Body.Widget.Type);
         Assert.Equal(ViewModelWidgetType.Dropdown, model.Provider.Widget.Type);
-        Assert.Equal(["SQL Server", "Redis", "Azure Blob"], model.Provider.DataSource.Items.Select(item => item.Label));
+        Assert.Equal(["SQL Server", "PostgreSQL", "Redis", "Azure Blob"], model.Provider.DataSource.Items.Select(item => item.Label));
         model.Provider.Value = CoordinationProvider.Redis;
         Assert.Contains("Provider", (await model.AcceptChangesAsync()).ChangedPropertyNames);
     }
@@ -54,6 +55,39 @@ public sealed class DesignerTests
     public async Task ReleaseLockNeedsOnlyTheHandle() =>
         (await Verify<ReleaseLockViewModel>(new ReleaseLock { Handle = new(new Variable<LockHandle?>("handle")), WasHeld = Output<bool>("held") },
             "Release Lock", ["Handle", "WasHeld"], required: ["Handle"], principal: ["Handle"])).Dispose();
+
+    [Fact]
+    public async Task RunOnceShowsTheKeyBeforeTheServer()
+    {
+        var activity = Make.Ready(new RunOnce { Key = "INV-1/post", Body = Make.Body(), Skipped = Output<bool>("skipped"),
+            Outputs = new(new Variable<Dictionary<string, object>>("outputs")) });
+        using var model = await Verify<RunOnceViewModel>(activity, "Run Once",
+            ["Body", .. Key, .. Settings, "Retention", "Outputs", "Skipped"], required: ["Body", "Key", "ConnectionString"],
+            principal: ["Body", .. Key, "Provider", "ConnectionString"]);
+        Assert.Equal(["Global", "Queue item", "Job"], model.KeyScope.DataSource.Items.Select(item => item.Label));
+    }
+
+    [Fact]
+    public async Task WasStepDoneReturnsTheStoredOutputs() =>
+        (await VerifyStep<WasStepDoneViewModel>(new WasStepDone { IsDone = Output<bool>("done"), Outputs = Output<Dictionary<string, object>>("outputs") },
+            "Was Step Done", "IsDone", "Outputs")).Dispose();
+
+    [Fact]
+    public async Task MarkStepDoneTakesTheRetention() =>
+        (await VerifyStep<MarkStepDoneViewModel>(new MarkStepDone { AlreadyDone = Output<bool>("done") },
+            "Mark Step Done", "Retention", "Outputs", "AlreadyDone")).Dispose();
+
+    [Fact]
+    public async Task ClearIdempotencyKeyReportsTheResult() =>
+        (await VerifyStep<ClearIdempotencyKeyViewModel>(new ClearIdempotencyKey { WasCleared = Output<bool>("cleared") },
+            "Clear Idempotency Key", "WasCleared")).Dispose();
+
+    private static Task<TModel> VerifyStep<TModel>(StepActivity activity, string title, params string[] own) where TModel : StepViewModel
+    {
+        (activity.Key, activity.ConnectionString) = ("INV-1/post", Make.Connected);
+        return Verify<TModel>(activity, title, [.. Key, "Provider", "ConnectionString", .. own],
+            required: ["Key", "ConnectionString"], principal: [.. Key, "Provider", "ConnectionString"]);
+    }
 
     private static OutArgument<T> Output<T>(string name) => new(new Variable<T>(name));
 

@@ -47,10 +47,14 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="2.88.8" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-    <!-- Projects supply their own driver. Test the last version for .NET 6 and the supported one. -->
+    <!-- Projects supply their own drivers. Test the last version for .NET 6 and the supported one. -->
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="5.2.3"
                     Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net8.0'" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Npgsql" Version="8.0.9"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net8.0'" />
+    <PackageVersion Include="Npgsql" Version="10.0.4"
                     Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net10.0'" />
     <!-- Decodes exporter output in tests, independently of the encoder under test. -->
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />

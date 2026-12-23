@@ -2,7 +2,7 @@ namespace Super.Coordination.Activities;
 
 /// <summary>
 /// One connection to a coordination server, used by one activity run. The server decides who holds a
-/// lease and when it ends. Later primitives add their operations here. See docs/coordination-stores.md.
+/// lease and when it ends. Every key comes from <see cref="ResourceKey"/>. See docs/coordination-stores.md.
 /// Every member throws <see cref="CoordinationStoreException"/> when the server gives no answer within
 /// seconds, so an outage never looks like contention.
 /// </summary>
@@ -17,6 +17,12 @@ internal interface ICoordinationStore : IAsyncDisposable
     /// can grant the permit, and the time counts from the last of these calls.
     /// </summary>
     Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null);
+
+    /// <summary>True when nobody needs a permit any more. Waiting for one then ends.</summary>
+    bool IsOver => false;
+
+    /// <summary>Reads or changes one record in one atomic step, on the server's clock.</summary>
+    Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation);
 }
 
 /// <summary>A key from <see cref="ResourceKey"/>, how many jobs may hold it and for how long.</summary>

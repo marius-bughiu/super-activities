@@ -41,7 +41,8 @@ depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 **Clear Token Cache** continues to work.
 
 The [coordination activities](coordination.md) ignore both switches. A job that skipped its
-lock would work at the same time as the jobs that still wait for it.
+lock would work at the same time as the jobs that still wait for it, and without
+[Run Once](run-once.md) it would repeat finished steps.
 
 ## Choose a source
 

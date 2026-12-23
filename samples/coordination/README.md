@@ -1,19 +1,21 @@
-# Share a ledger between robots
+# Share a ledger and never post twice
 
-Two Visual Basic workflows show the [coordination activities](../../docs/coordination.md).
-Both only write text, so you can run them before you add your own steps.
+Three Visual Basic workflows show the [coordination activities](../../docs/coordination.md).
+They only write text, so you can run them before you add your own steps.
 
 | Workflow | What it shows |
 | --- | --- |
 | [PostInvoices.xaml](PostInvoices.xaml) | **Ensure Single Instance** skips the job while another one of the same process runs. Inside, **Semaphore Scope** admits two jobs to the OCR steps and **Lock Scope** protects the ledger. |
 | [CloseMonth.xaml](CloseMonth.xaml) | **Acquire Lock** and **Release Lock** keep the same ledger locked across several steps. The workflow checks the lock again before the last one. |
+| [PostQueueItem.xaml](PostQueueItem.xaml) | Two **Run Once** scopes post an invoice and send its confirmation. When the queue item is retried, only the unfinished step runs. The document number comes back from the first run. |
 
 ## Set up a test process
 
 1. Create a Visual Basic project for Windows or cross-platform. Install
-   `M.Super.Coordination.Activities` and `UiPath.System.Activities`, and copy both files into it.
+   `M.Super.Coordination.Activities` and `UiPath.System.Activities`, and copy the files into it.
 2. The files use Redis. For another server change **Provider** in all activities. SQL Server
-   also needs [a driver](../../docs/coordination.md#sql-server).
+   and PostgreSQL also need [a driver](../../docs/coordination.md#sql-server). For
+   `PostQueueItem.xaml` they need [the table](../../docs/run-once.md#prepare-the-server) too.
 3. Create an Orchestrator **Credential** asset with the connection string of a test server as
    its password.
 4. In Main read the asset with [Get Credential](https://docs.uipath.com/activities/other/latest/workflow/get-robot-credential).
@@ -30,5 +32,19 @@ Both only write text, so you can run them before you add your own steps.
 4. Start a process that calls `CloseMonth.xaml` during the delay. It waits for the ledger, writes
    this to the job log and continues when the first job releases the lock.
 
-The [tests](../../tests/Super.Coordination.Activities.Tests/SampleTests.cs) run both files against
-a server in memory, including the skipped job and a lost lock.
+## Retry a queue item
+
+1. In the process that works on the queue, call `PostQueueItem.xaml` with **Invoke Workflow File**
+   after **Get Transaction Item**. Pass the connection as `in_Connection`.
+2. Pass `transactionItem.Reference` as `in_Reference`. An item without a reference fails before the posting.
+   [Choose the key](../../docs/run-once.md#choose-the-key) explains why. Replace `Invoices` in the two
+   **Key** properties with the name of your queue.
+3. Replace the first **Write Line** and **Assign** with your posting. If the target system accepts an
+   idempotency key, send it `"Invoices/" + in_Reference + "/post"` as well.
+4. Let the confirmation fail once, for example with a **Throw**. Set the item to **Failed** with an
+   application exception, so that Orchestrator retries it.
+5. Remove the **Throw**. The retry writes `Confirmation sent for DOC-…` and no second `Invoice posted`.
+   The job log says that the first scope skipped its body.
+
+The [tests](../../tests/Super.Coordination.Activities.Tests/SampleTests.cs) run all files against
+a server in memory, including the skipped job, a lost lock and the retried queue item.

@@ -38,7 +38,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | ID of a report, derived from its content | None | None | Platform | CLI | [SbomWriter.cs](../../src/Super.Cli/Sbom/SbomWriter.cs) | #113 |
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
-| SHA-256 | Names a [locked resource](../coordination.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69 |
+| SHA-256 | Names a [locked resource](../coordination.md) or [step](../run-once.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70 |
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
@@ -99,8 +99,9 @@ The check only reads names in source text. Review these yourself:
   - HTTP: `System.Security.Cryptography.ProtectedData` 10.0.16 (DPAPI).
   - Coordination: `StackExchange.Redis` 2.7.33 (TLS, certificates and SHA-1). It uses TLS when the
     connection string says `ssl=true`. A Redis server names a cached script by its SHA-1, and the
-    client sends that name back. No trust decision depends on it. For SQL Server, each project adds
-    its own driver, which brings its own TLS.
+    client sends that name back. No trust decision depends on it. For SQL Server and PostgreSQL,
+    each project adds its own driver, which brings its own TLS. Npgsql uses TLS by default only if the
+    server offers it.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
 

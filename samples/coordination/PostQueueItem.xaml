@@ -1,0 +1,64 @@
+<Activity x:Class="PostQueueItem"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <x:Members>
+    <x:Property Name="in_Connection" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="in_Reference" Type="InArgument(x:String)" />
+    <x:Property Name="out_Document" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Coordination.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Process one queue item">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="scg:Dictionary(x:String, x:Object)" Name="posting"
+          Default="[New System.Collections.Generic.Dictionary(Of String, Object)]" />
+    </Sequence.Variables>
+    <super:RunOnce DisplayName="Post the invoice once" Provider="Redis" ConnectionString="[in_Connection]"
+        Key="Invoices/post" KeyScope="QueueItem" QueueItem="[in_Reference]" Outputs="[posting]">
+      <super:RunOnce.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Post the invoice">
+            <Assign DisplayName="Replace with your posting and keep its number">
+              <Assign.To>
+                <OutArgument x:TypeArguments="x:Object">[posting("Document")]</OutArgument>
+              </Assign.To>
+              <Assign.Value>
+                <InArgument x:TypeArguments="x:Object">["DOC-" &amp; System.Guid.NewGuid().ToString("N").Substring(0, 8)]</InArgument>
+              </Assign.Value>
+            </Assign>
+            <WriteLine DisplayName="Report the posting" Text="Invoice posted" />
+          </Sequence>
+        </ActivityAction>
+      </super:RunOnce.Body>
+    </super:RunOnce>
+    <Assign DisplayName="Read the number of this run or an earlier one">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[out_Document]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[posting("Document").ToString()]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <super:RunOnce DisplayName="Send the confirmation once" Provider="Redis" ConnectionString="[in_Connection]"
+        Key="Invoices/confirm" KeyScope="QueueItem" QueueItem="[in_Reference]">
+      <super:RunOnce.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Send the confirmation">
+            <WriteLine DisplayName="Replace with your mail" Text="[&quot;Confirmation sent for &quot; &amp; out_Document]" />
+          </Sequence>
+        </ActivityAction>
+      </super:RunOnce.Body>
+    </super:RunOnce>
+  </Sequence>
+</Activity>

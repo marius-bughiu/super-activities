@@ -45,6 +45,42 @@
       "CategoryKey": "Coordination",
       "IconKey": "ReleaseLock.svg",
       "ViewModelType": "Super.Coordination.Activities.ViewModels.ReleaseLockViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.RunOnce",
+      "ShortName": "RunOnce",
+      "DisplayNameKey": "Run Once",
+      "DescriptionKey": "Skips its body when a job has already finished the step with this key.",
+      "CategoryKey": "Coordination",
+      "IconKey": "RunOnce.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.RunOnceViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.WasStepDone",
+      "ShortName": "WasStepDone",
+      "DisplayNameKey": "Was Step Done",
+      "DescriptionKey": "Tells whether a step is finished. Prefer Run Once when one body can hold the step.",
+      "CategoryKey": "Coordination",
+      "IconKey": "WasStepDone.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.WasStepDoneViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.MarkStepDone",
+      "ShortName": "MarkStepDone",
+      "DisplayNameKey": "Mark Step Done",
+      "DescriptionKey": "Records that a step is finished, so that Run Once and Was Step Done know it.",
+      "CategoryKey": "Coordination",
+      "IconKey": "MarkStepDone.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.ClearIdempotencyKey",
+      "ShortName": "ClearIdempotencyKey",
+      "DisplayNameKey": "Clear Idempotency Key",
+      "DescriptionKey": "Forgets a finished step, so that it can run again.",
+      "CategoryKey": "Coordination",
+      "IconKey": "ClearIdempotencyKey.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel"
     }
   ]
 }

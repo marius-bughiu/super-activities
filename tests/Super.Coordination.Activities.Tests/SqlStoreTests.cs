@@ -178,6 +178,38 @@ public sealed class SqlStoreTests
     }
 
     [Fact]
+    public async Task RecordsFollowTheContract() =>
+        await RecordContract.Check(() => new SqlStore(Connection, _server), Task.Delay, TimeSpan.FromMilliseconds(300));
+
+    [Fact]
+    public async Task ClaimSurvivesABrokenConnection()
+    {
+        await using var store = await Open();
+        var claim = new Claim(store, "key", TimeSpan.FromMinutes(1));
+        await claim.TryAsync(default);
+        _server.Disconnect();
+        Assert.True(await claim.RenewAsync(default));
+        Assert.Equal(2, _server.ConnectionStrings.Count);
+    }
+
+    [Fact]
+    public async Task MissingTableNamesTheScript()
+    {
+        await using var store = await Open();
+        _server.Executing = _ => throw new Numbered(208);
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.AskAsync(new(RecordOperation.Find, "key"), default));
+        Assert.Equal("The table super.coordination is missing in this SQL Server database. Let an administrator run the schema script of this package.", error.Message);
+        _server.Executing = _ => throw new Numbered(229);
+        error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.AskAsync(new(RecordOperation.Find, "key"), default));
+        Assert.Equal("The SQL Server request failed (error 229).", error.Message);
+    }
+
+    private sealed class Numbered(int number) : Exception("Invalid object name on db.example.test.")
+    {
+        public int Number => number;
+    }
+
+    [Fact]
     public async Task RealDriverReportsAnErrorNumberWithoutTheServerName()
     {
         await using var store = new SqlStore("Server=tcp:127.0.0.1,1;Database=Locks;User ID=robot;Password=not-a-real-secret;Connect Timeout=5");
@@ -189,11 +221,11 @@ public sealed class SqlStoreTests
     [Fact]
     public void MissingDriverNamesThePackageToInstall()
     {
-        Assert.IsAssignableFrom<DbProviderFactory>(SqlDriver.Load());
-        var error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.Load("Super.Missing.SqlClient"));
-        Assert.Contains("needs the Microsoft.Data.SqlClient package", error.Message);
+        Assert.IsAssignableFrom<DbProviderFactory>(SqlDriver.LoadSqlServer());
+        var error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.LoadSqlServer("Super.Missing.SqlClient"));
+        Assert.Contains("SQL Server needs the Super.Missing.SqlClient package. Add version 6.1, or 5.2 if the project targets .NET 6 to this project.", error.Message);
         // The assembly loads but has no usable factory, like a driver that is too new for the project.
-        error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.Load("Super.TestFixtures"));
+        error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.LoadSqlServer("Super.TestFixtures"));
         Assert.Contains("does not support the .NET version of this project", error.Message);
     }
 }

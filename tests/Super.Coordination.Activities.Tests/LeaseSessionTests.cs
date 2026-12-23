@@ -338,10 +338,85 @@ public sealed class LeaseSessionTests
     }
 
     [Fact]
+    public async Task ResultReplacesTheReleaseAndTheServerDecidesAboutIt()
+    {
+        var session = await Acquire();
+        // By our own clock the lease is over, but nobody else has it.
+        _clock.Sleep(40);
+        Assert.True(session.IsLost);
+        Assert.Equal((true, null), await session.EndAsync(() => Task.FromResult(true)));
+        session = await Acquire();
+        Assert.Equal((false, null), await session.EndAsync(() => Task.FromResult(false)));
+        Assert.Equal(0, _server.Releases);
+        Assert.True(_server.AllClosed);
+    }
+
+    [Fact]
+    public async Task HangingResultIsAbandonedWhenTheLeaseEnds()
+    {
+        var session = await Acquire();
+        var answer = new TaskCompletionSource<bool>();
+        var end = session.EndAsync(() => answer.Task);
+        await _clock.Advance(26.9);
+        Assert.False(end.IsCompleted);
+        await _clock.Advance(0.1);
+        Assert.Equal((true, "The server did not answer in time."), await end.WaitAsync(Limit));
+        answer.SetResult(true);
+        await ManualClock.Eventually(() => _server.AllClosed);
+    }
+
+    [Fact]
+    public async Task OnlyTheServerCanTellThatAResultCameTooLate()
+    {
+        var session = await Acquire();
+        _clock.Sleep(40);
+        Assert.Equal((true, "No answer."), await session.EndAsync(() => throw Outage));
+        session = await Acquire();
+        _clock.Sleep(40);
+        var ending = session.EndAsync(() => new TaskCompletionSource<bool>().Task);
+        await _clock.Advance(1.9);
+        Assert.False(ending.IsCompleted);
+        await _clock.Advance(0.1);
+        Assert.Equal((true, "The server did not answer in time."), await ending.WaitAsync(Limit));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HurryLimitsTheWaitForAResultButNotTheAttempts(bool before)
+    {
+        var session = await Acquire();
+        var (asked, answer) = (new TaskCompletionSource(), new TaskCompletionSource<bool>());
+        if (before) session.Hurry();
+        var ending = session.EndAsync(() =>
+        {
+            asked.SetResult();
+            return answer.Task;
+        });
+        // From here on only the limit starts timers.
+        await asked.Task.WaitAsync(Limit);
+        if (!before)
+        {
+            await _clock.Advance(10);
+            var timers = _clock.Started;
+            session.Hurry();
+            await ManualClock.Eventually(() => _clock.Started > timers);
+        }
+        await _clock.Advance(1.9);
+        Assert.False(ending.IsCompleted);
+        await _clock.Advance(0.1);
+        Assert.Equal((true, "The server did not answer in time."), await ending.WaitAsync(Limit));
+        Assert.False(_server.AllClosed);
+        answer.SetResult(true);
+        Assert.True(await session.CloseAsync().WaitAsync(Limit));
+        Assert.True(_server.AllClosed);
+    }
+
+    [Fact]
     public async Task OnlyTheFirstCloseReleases()
     {
         var session = await Acquire();
-        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(session.CloseAsync)));
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => session.CloseAsync())));
         Assert.All(results, Assert.True);
         Assert.Equal(1, _server.Releases);
     }

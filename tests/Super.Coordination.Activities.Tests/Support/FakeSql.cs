@@ -6,10 +6,10 @@ using Microsoft.Data.SqlClient;
 namespace Super.Coordination.Activities.Tests;
 
 /// <summary>
-/// SQL Server in memory behind the ADO.NET classes. It understands the three statements of SqlStore and
-/// frees the locks of a closed connection. BackendTests run the statements on a real server.
+/// SQL Server or PostgreSQL in memory behind the ADO.NET classes. It understands the statements of the two
+/// stores and frees the application locks of a closed connection. BackendTests run the statements on real servers.
 /// </summary>
-internal sealed class FakeSql : DbProviderFactory
+internal sealed class FakeSql(DbProviderFactory? driver = null) : DbProviderFactory
 {
     private readonly Dictionary<string, Connection> _locks = [];
 
@@ -17,6 +17,18 @@ internal sealed class FakeSql : DbProviderFactory
     internal Func<CancellationToken, Task> Opening { get; set; } = _ => Task.CompletedTask;
     internal Func<CancellationToken, Task> Executing { get; set; } = _ => Task.CompletedTask;
     internal bool Refuse { get; set; }
+    internal Records Records { get; init; } = new(Clock.System);
+
+    /// <summary>Answers that get lost, although the server has handled the request.</summary>
+    internal int Lost { get; set; }
+
+    /// <summary>True when a statement does not see the newest row, as can happen in PostgreSQL.</summary>
+    internal Func<bool> Hidden { get; set; } = () => false;
+
+    /// <summary>Ends the connections without freeing anything, like a firewall.</summary>
+    internal void Disconnect() => _connections.ToList().ForEach(connection => connection.Close());
+
+    private readonly List<Connection> _connections = [];
     internal List<string> ConnectionStrings { get; } = [];
     internal IReadOnlyCollection<string> Locks => _locks.Keys;
     internal int Open { get; private set; }
@@ -28,7 +40,8 @@ internal sealed class FakeSql : DbProviderFactory
     }
 
     public override DbConnection CreateConnection() => new Connection(this);
-    public override DbConnectionStringBuilder CreateConnectionStringBuilder() => new SqlConnectionStringBuilder();
+    public override DbConnectionStringBuilder CreateConnectionStringBuilder() =>
+        driver?.CreateConnectionStringBuilder() ?? new SqlConnectionStringBuilder();
 
     private string? Answer(Connection connection, string sql, DbParameterCollection values)
     {
@@ -39,6 +52,23 @@ internal sealed class FakeSql : DbProviderFactory
             var slots = (int)Value("@slots");
             return Enumerable.Range((int)Value("@first"), slots).Select(slot => $"{Value("@key")}:{slot % slots}")
                 .FirstOrDefault(slot => _locks.TryAdd(slot, connection), "");
+        }
+        if (sql == PostgresStore.FindFree)
+            return Enumerable.Range(0, (int)Value("@slots")).OrderBy(_ => Random.Shared.Next())
+                .Where(slot => Records.Ask(new(RecordOperation.Find, $"{Value("@key")}:{slot}")).State == RecordState.None)
+                .Select(slot => $"{slot}").FirstOrDefault();
+        foreach (var (operation, _) in SqlRecords.Statements.Concat(PostgresStore.Statements).Where(one => one.Value == sql))
+        {
+            if (Hidden()) return null;
+            object? Given(string name) => values.Contains(name) ? values[name].Value : null;
+            var (state, outputs) = Records.Ask(new(operation, (string)Value("@key"), Given("@owner") as string ?? "",
+                TimeSpan.FromMilliseconds(Given("@time") as long? ?? 0), Given("@outputs") as string));
+            if (Lost > 0)
+            {
+                Lost--;
+                throw new TimeoutException();
+            }
+            return state == RecordState.None && driver is not null ? null : $"{(int)state}{outputs}";
         }
         var name = (string)Value("@name");
         var held = _locks.TryGetValue(name, out var owner) && owner == connection;
@@ -66,6 +96,7 @@ internal sealed class FakeSql : DbProviderFactory
             server.ConnectionStrings.Add(ConnectionString);
             await server.Opening(cancellation);
             _state = ConnectionState.Open;
+            server._connections.Add(this);
             server.Open++;
         }
 
@@ -73,6 +104,7 @@ internal sealed class FakeSql : DbProviderFactory
         {
             if (_state == ConnectionState.Open) server.Open--;
             _state = ConnectionState.Closed;
+            server._connections.Remove(this);
             foreach (var name in server._locks.Where(held => held.Value == this).Select(held => held.Key).ToList())
                 server._locks.Remove(name);
         }

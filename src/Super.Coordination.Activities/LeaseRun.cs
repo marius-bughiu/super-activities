@@ -9,6 +9,7 @@ internal sealed record LeaseTarget(CoordinationProvider Provider, string Primiti
     {
         CoordinationProvider.SqlServer => "sql_server",
         CoordinationProvider.Redis => "redis",
+        CoordinationProvider.PostgreSql => "postgresql",
         _ => "azure_blob"
     };
 
@@ -34,6 +35,9 @@ internal sealed class LeaseRun(LeaseTarget target, LeaseSession session, Clock c
     /// <summary>Thrown after the release. The first failure wins, so the body's own exception is never replaced.</summary>
     internal Exception? Failure { get; set; }
 
+    /// <summary>Records a finished step instead of releasing its claim.</summary>
+    internal Func<Task<bool>>? Result { get; set; }
+
     internal ActivityInstance? Body { get; set; }
     internal ActivityInstance? Watch { get; set; }
 
@@ -49,5 +53,5 @@ internal sealed class LeaseRun(LeaseTarget target, LeaseSession session, Clock c
         }
     }
 
-    internal async Task EndAsync() => End = await session.EndAsync().ConfigureAwait(false);
+    internal async Task EndAsync() => End = await session.EndAsync(Result).ConfigureAwait(false);
 }

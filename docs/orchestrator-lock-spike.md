@@ -6,7 +6,7 @@ was available, so nothing on this page has been tried on one.
 
 ## Question
 
-[Locks between robots](coordination.md) need SQL Server, Redis or Azure Storage. Every
+[Locks between robots](coordination.md) need SQL Server, PostgreSQL, Redis or Azure Storage. Every
 unattended robot already has Orchestrator. Can jobs exclude each other with that alone?
 
 ## The best candidate

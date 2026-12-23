@@ -14,6 +14,7 @@ internal class CoordinationServices
     internal virtual ICoordinationStore Open(CoordinationProvider provider, string connection) => provider switch
     {
         CoordinationProvider.SqlServer => new SqlStore(connection),
+        CoordinationProvider.PostgreSql => new PostgresStore(connection),
         CoordinationProvider.Redis => new RedisStore(connection),
         CoordinationProvider.AzureBlob => new BlobStore(connection),
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown coordination provider.")

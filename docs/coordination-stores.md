@@ -1,15 +1,18 @@
 # ADR · Keep locks on a server that the robots already use
 
-**Accepted 2026-12-23 for [COO-01](https://github.com/marius-bughiu/super-activities/issues/69).**
-[Locks between robots](coordination.md) explains the use in workflows. This page is for changes
+**Accepted 2026-12-23 for [COO-01](https://github.com/marius-bughiu/super-activities/issues/69) and extended
+for [COO-02](https://github.com/marius-bughiu/super-activities/issues/70).**
+[Locks between robots](coordination.md) and [Run a step once](run-once.md) explain the use in workflows. This page is for changes
 to `M.Super.Coordination.Activities`.
 
 ## Decision
 
-- One .NET 6 package has the five activities and supports SQL Server, Redis and Azure Blob.
+- One .NET 6 package has all activities and supports SQL Server, PostgreSQL, Redis and Azure Blob.
+  Finished steps need one of the first three.
 - Its only client library is StackExchange.Redis. It needs no other Super package, because the
   connection is an input and log lines go to the Robot runtime as in Retry With Backoff.
-- SQL Server uses the driver of the UiPath project, which the store loads by name.
+- SQL Server and PostgreSQL use the driver of the UiPath project, which the store loads by name.
+- Both databases have the same table, created by a script. PostgreSQL also keeps its locks there.
 - Azure Blob uses three REST calls and the token in the container URL.
 - Our own code renews a lock and decides when it is lost.
 - [Orchestrator alone](orchestrator-lock-spike.md) cannot provide a safe lock.
@@ -24,7 +27,7 @@ These are the packages that each client adds to an empty project, counted after 
 | Microsoft.Data.SqlClient 5.2.3 | .NET 6 | 38 | Last line for .NET 6, without support since August 2025. |
 | Microsoft.Data.SqlClient 6.1.8 | .NET 8 | 30 | No code for .NET 6. |
 | Azure.Storage.Blobs 12.24.1 | .NET 6 | 13 | Brings Azure.Core. |
-| Npgsql 8.0.9 | .NET 6 | 7 | Raises DiagnosticSource to 8. Its license is not on our list. |
+| Npgsql 8.0.9 | .NET 6 | 7 | Raises DiagnosticSource to 8, so our package does not bring it. |
 
 No SQL Server driver fits every project. NuGet gives a .NET 6 project the 6.1 driver
 without code, and nothing fails until the first connection. `UiPath.Database.Activities` 2.1.1
@@ -51,8 +54,8 @@ and did not use it.
 - Its current SQL Server package requires SqlClient 6.1.4 and DiagnosticSource 10. An older one
   fits .NET 6 but keeps a query of one minute running to notice a lost connection.
 - An unreachable Redis can [look like a busy lock](https://github.com/madelson/DistributedLock/issues/242).
-- The parts we need are small. The store has one SQL batch or three Lua scripts, and later
-  activities need the connections for more than locks.
+- The parts we need are small. The store has one SQL batch or three Lua scripts for a lock, and steps
+  need the connections as well.
 
 ## How a lock is kept
 
@@ -77,7 +80,7 @@ session has all timing rules, and the store only talks to its server.
 | Server | The server keeps the lock for | The job asks every | The job gives up after |
 | --- | --- | --- | --- |
 | SQL Server | The life of the connection | 3 seconds | 13.5 seconds without an answer |
-| Redis, Azure Blob | **Lease duration** | A third of it | 90 percent of it, or one second before its end if that is earlier |
+| PostgreSQL, Redis, Azure Blob, and SQL Server for steps | **Lease duration** | A third of it | 90 percent of it, or one second before its end if that is earlier |
 
 A store must throw `CoordinationStoreException` when its server does not answer within seconds.
 Otherwise an outage would look like a busy lock. The same applies when a client library cancels
@@ -98,6 +101,8 @@ has the expected values.
   confirms the lock. The time of the lock is the time of the connection. Replicas and databases
   do not share locks. The store therefore always asks for the primary replica and refuses a
   connection string without a database name.
+- **PostgreSQL** has one row per lock and one per holder of a semaphore in the table for steps. The
+  number of the holder is part of the key.
 - **Redis** has a sorted set per name with a random ID per holder and the end of its lease as
   score. The scripts read `TIME` on the server, which [Redis 5 and later allow before a
   write](https://redis.io/docs/latest/develop/programmability/eval-intro/#script-replication).
@@ -132,35 +137,90 @@ UiPath does not document these names. Before a release, read them again from the
 of both packages, for example with `MetadataLoadContext`, and compare them with the copies in
 [PersistenceTests](../tests/Super.Coordination.Activities.Tests/PersistenceTests.cs).
 
+## How a step is remembered
+
+A step has one record with a random owner, an end time, a mark for finished steps and optional
+outputs. [RecordRequest](../src/Super.Coordination.Activities/Stores/RecordRequest.cs) lists the operations.
+Every store decides about one request in one atomic step and by the clock of the server.
+
+| Operation | Succeeds when | Effect |
+| --- | --- | --- |
+| Claim | No record exists, or it has expired | A new owner until **Lease duration** ends |
+| Renew | The owner matches and the claim has not expired | A later end |
+| Complete | No live record of another owner exists | Done until **Retention** ends, with the outputs |
+| Release | The owner matches and the step is not done | No record |
+| Mark | As for Claim | Done until **Retention** ends |
+| Clear | The step is done | No record |
+
+- Each attempt has its own owner. A job that wakes up after a takeover can therefore change nothing.
+- A job can complete its step after its claim has ended, for example after a short network failure. The step
+  has happened, and refusing the result would only repeat it. The record can be missing by then, because
+  Redis and the cleanup delete expired ones. A missing or expired record is therefore no takeover. Only a live
+  claim or result of another job is.
+- A repeated Complete succeeds again, because the first answer can get lost. The activity tries it every
+  second until its claim would end.
+- Run Once waits, renews and gives up with the same `LeaseSession` as a lock.
+  [Claim](../src/Super.Coordination.Activities/Stores/Claim.cs) turns a record into a lease.
+- The key that is hashed starts with the scope and the length of its owner. No queue item can
+  therefore produce the key of another one. Never change this format either.
+
+[RecordContract](../tests/Super.Coordination.Activities.Tests/Support/Records.cs) checks these rules on
+each server and on the stand-ins of the unit tests.
+
+### SQL Server and PostgreSQL
+
+Both have the table `super.coordination` with a primary key on the name. SQL Server locks the row, or the
+gap for a missing one, with `UPDLOCK, HOLDLOCK` and then reads its clock. PostgreSQL uses
+[`INSERT … ON CONFLICT DO UPDATE`](https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT)
+with a condition on the end time. The second of two jobs waits for the first one and then checks the
+new row. The end time compares with `clock_timestamp()`, because
+[`now()` is the start of the transaction](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)
+and would lie before that wait. The statement cannot read a row that appeared during the wait, so the store
+asks once more when the answer is empty.
+
+An administrator runs the script. We left out a setting that creates the table from a job. Every
+robot would need the right to create tables for it, and all of them would do so at the same time.
+
+### Locks in PostgreSQL
+
+Locks and semaphores use claims in the same table and not `pg_try_advisory_lock`.
+
+- An advisory lock belongs to a session. [PgBouncer](https://www.pgbouncer.org/features.html) gives
+  each transaction another session in its transaction mode, so the lock would stay behind or
+  protect nothing. A workflow cannot notice that.
+- A claim survives a new connection and a restart of the server.
+- One mechanism serves locks and steps, with the same table, role and tests.
+
+The price is the script and a resource that stays busy for **Lease duration** after a crash. A database
+connection would end sooner. The store sets `No Reset On Close=true` as
+[Npgsql asks for with a transaction pooler](https://www.npgsql.org/doc/compatibility.html), and `Enlist=false`, so that a
+transaction in the workflow does not undo a claim. We have not tested with PgBouncer.
+
+SQL Server keeps its application locks. They need no table and end with the connection.
+
+### Azure Blob
+
+A lease and the metadata of a blob could hold the same record. But a claim would take several requests,
+the token would need read permission and nothing would delete old blobs except a policy of the
+storage account. The activities refuse this provider during validation.
+
 ## Add the next activities
 
-[Run Once](https://github.com/marius-bughiu/super-activities/issues/70) and
-[shared rate limits and circuit breakers](https://github.com/marius-bughiu/super-activities/issues/74)
+[Shared rate limits and circuit breakers](https://github.com/marius-bughiu/super-activities/issues/74)
 extend `ICoordinationStore` with their operations. They reuse the connection, the error rules,
 the key format and the way tests replace the server. The interface is internal, so it can
 change until then.
 
-| Need | Redis | SQL Server |
+| Need | Redis | SQL Server and PostgreSQL |
 | --- | --- | --- |
-| Time | `TIME` in a script | `SYSUTCDATETIME()` in a statement |
-| One atomic change | One script per operation | One statement or transaction |
-| State that outlives the job | A key with an expiry | A table with a schema script |
+| Time | `TIME` in a script | `SYSUTCDATETIME()` or `clock_timestamp()` after the row is locked |
+| One atomic change | One script per operation | One batch or statement |
+| State that outlives the job | A key with an expiry | A table in the schema scripts, which must stay safe to repeat |
 
-- An application lock vanishes with its connection. SQL Server therefore needs a table for a
-  claim, a token bucket or the state of a circuit, and a login that may use it.
 - Azure Blob needs several requests to read and change a state. Decide per activity whether to
   support it.
 - Retry With Backoff already ends its attempts on
   `Super.Coordination.Activities.CircuitOpenException`. Use exactly this name for an open circuit.
-
-### PostgreSQL
-
-It is not included. The client Npgsql has the `PostgreSQL` license, which is not among the
-[allowed licenses](../.github/workflows/dependencies.yml). The repository owner decides that
-first, also for a client that only tests use. The project could then supply Npgsql like the
-SQL Server driver. `SqlStore` uses the ADO.NET base classes, so the new parts are
-`pg_try_advisory_lock` with a 64-bit key and the settings that make the server notice a
-lost client.
 
 ## Test with real servers
 
@@ -175,9 +235,10 @@ docker rm --force super-redis super-azurite
 ```
 
 The script starts Valkey and Azurite in Docker with random credentials. Add `redis` to use
-Redis 7.2. For SQL Server set `SUPER_COORDINATION_SQLSERVER` to the connection string of a
-database on a test server. One test ends the session of another job, so the login needs
-`ALTER ANY CONNECTION` and `VIEW SERVER STATE`.
+Redis 7.2. For SQL Server set `SUPER_COORDINATION_SQLSERVER` to the connection string of an empty
+database on a test server, and run `Schema/sqlserver.sql` there. The login must own the database. One test
+ends the session of another job, so it also needs `ALTER ANY CONNECTION` and `VIEW SERVER STATE`.
+For PostgreSQL run `Schema/postgresql.sql`, add a login to the role and set `SUPER_COORDINATION_POSTGRESQL`.
 
 Without Docker, the Redis tests also run on Garnet. Start it with `--lua --lua-transaction-mode`.
 Without the second option the scripts of several clients overlap. When 8 connections to
@@ -185,15 +246,19 @@ Garnet 2.2.14 asked at the same moment, more than one got the lock in 177 of 2,0
 With the option it never happened in 6,000 rounds.
 
 CI runs all backend tests. Windows uses the LocalDB that comes with Visual Studio on the runner image.
-Linux uses Azurite with Redis 7.2 on .NET 8 and Valkey on .NET 10. A missing server fails the
-job through `SUPER_COORDINATION_REQUIRED`. None of these needs the acceptance of a license.
+Linux uses the PostgreSQL of the runner image, and Azurite with Redis 7.2 on .NET 8 and Valkey on .NET 10.
+[ci.yml](../.github/workflows/ci.yml) runs the schema scripts first, and they run again to show that this
+is safe. The login for PostgreSQL has only the role from the script, and a test uses each SQL Server
+statement with that role. A missing server fails the job through `SUPER_COORDINATION_REQUIRED`. None of these needs the acceptance of a license.
 
 Update these versions by hand. Dependabot does not read the digests, and
-[its settings](../.github/dependabot.yml) leave both packages alone except for security updates.
+[its settings](../.github/dependabot.yml) leave these packages alone except for security updates.
 
 - The image digests are in [servers.py](../tools/coordination/servers.py).
 - StackExchange.Redis stays at the lowest version that has what we use. A newer one can add
   packages to every project.
+- The tests use Npgsql 8.0, which also has .NET 6 assemblies, and 10.0. Its `PostgreSQL` license is on
+  the list in [dependencies.yml](../.github/workflows/dependencies.yml) for this purpose.
 - The tests use `Microsoft.Data.SqlClient` 5.2 as the last driver for .NET 6, and 6.1. They leave
   out its native network library for Windows, because the license check rejects its terms, and
   switch the driver to its managed network code.

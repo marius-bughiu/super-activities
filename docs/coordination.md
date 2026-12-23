@@ -3,7 +3,8 @@
 Use [M.Super.Coordination.Activities](../src/Super.Coordination.Activities/README.md) when jobs
 on different robots share something that only one or a few of them may use at a time. Examples
 are a ledger file, an account in a target application and a license with two seats.
-The activities work in Windows and cross-platform projects without Super Initialize.
+The activities work in Windows and cross-platform projects without Super Initialize. The same
+package has [Run Once](run-once.md), which keeps a retried job from repeating a side effect.
 
 | Activity | Use it to |
 | --- | --- |
@@ -14,7 +15,7 @@ The activities work in Windows and cross-platform projects without Super Initial
 
 A server that you already run decides who enters. The
 [backend tests](../tests/Super.Coordination.Activities.Tests/BackendTests.cs) start several
-processes against SQL Server, Redis, Valkey and an Azure Storage emulator. Runs on a licensed
+processes against SQL Server, PostgreSQL, Redis, Valkey and an Azure Storage emulator. Runs on a licensed
 Robot are [still open](robot-compatibility.md#check-the-coordination-activities).
 
 ## Choose a server
@@ -27,6 +28,7 @@ two jobs are inside for a short time after the server fails. Therefore also
 | Provider | Connection string | Requirements |
 | --- | --- | --- |
 | **SQL Server** | [Microsoft.Data.SqlClient format](https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlconnection.connectionstring) | The string names a database, the same one for all jobs. The login can open it. |
+| **PostgreSQL** | [Npgsql format](https://www.npgsql.org/doc/connection-string-parameters.html) | A [table](#postgresql) in a database that the string names, the same one for all jobs. |
 | **Redis** | [StackExchange.Redis format](https://github.com/StackExchange/StackExchange.Redis/blob/2.7.33/docs/Configuration.md) | Redis 5 or later, or Valkey. The tests use Redis 7.2 and Valkey 8.1. |
 | **Azure Blob** | SAS URL of a blob container | Write permission on that container and HTTPS access from the robots. |
 
@@ -47,6 +49,22 @@ package add `Microsoft.Data.SqlClient` 6.1, or 5.2 if the project targets .NET 6
 [no longer supports 5.2](https://learn.microsoft.com/en-us/sql/connect/ado-net/sqlclient-driver-support-lifecycle).
 No activity in Studio belongs to the driver, so check that it is still among the dependencies
 after you remove unused packages.
+
+### PostgreSQL
+
+An administrator creates the table `super.coordination` once with a
+[script from the package](run-once.md#prepare-the-server). A lock is a row that ends after
+**Lease duration**. It survives a new connection, a restart of the server and a connection pooler.
+We do not use advisory locks, because they
+[belong to the session](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS)
+and [PgBouncer cannot keep them](https://www.pgbouncer.org/features.html) in its transaction mode.
+
+With asynchronous replication a standby that takes over may not know the newest row, and two jobs
+can enter. Always connect to the primary server.
+
+Add the package `Npgsql` to your project. Version 8.0 has assemblies for .NET 6 and .NET 8. Our tests run
+versions 8.0 and 10.0. Npgsql encrypts the connection [only if the server offers it](https://www.npgsql.org/doc/security.html).
+Add `SSL Mode=VerifyFull` to require encryption and check the certificate.
 
 ### Redis or Valkey
 
@@ -96,7 +114,7 @@ Names are case-sensitive. A lock and a semaphore with the same name do not exclu
 Waiting jobs enter in no fixed order. A freed resource stays unused for up to two seconds,
 which is the longest pause between two attempts.
 
-The [sample](../samples/coordination/README.md) uses all five activities.
+The [sample](../samples/coordination/README.md) uses all activities on this page.
 
 ## Limit the number of jobs
 
@@ -180,11 +198,11 @@ lost lock or a failed release.
 | Provider | The Robot process ends | The machine or its network fails |
 | --- | --- | --- |
 | SQL Server | 2 seconds | About 45 seconds |
-| Redis | **Lease duration** plus 2 seconds | The same |
+| PostgreSQL, Redis | **Lease duration** plus 2 seconds | The same |
 | Azure Blob | **Lease duration** plus 2 seconds, in Azure up to one minute more | The same |
 
 The times apply to a job that is already waiting. **Lease duration** is 30 seconds by default
-and does not affect SQL Server. Azure Blob counts whole seconds, so a fraction is cut off. A shorter
+and does not affect locks in SQL Server. Azure Blob counts whole seconds, so a fraction is cut off. A shorter
 lease frees the resource sooner after a crash, but the lock is also lost sooner when the network fails.
 
 The tests kill the process that holds the lock and measure the first column. The other values
@@ -237,14 +255,14 @@ short hash instead of the resource name.
 | Signal | Name | Content |
 | --- | --- | --- |
 | Histogram in seconds | `super.coordination.wait.duration` | One value per activity run, from its start to the server's decision |
-| Counter | `super.coordination.leases.lost` | Locks that ended before the job released them |
+| Counter | `super.coordination.leases.lost` | Locks and [claims](run-once.md) that ended before the job released them |
 | Span | `AcquireLease` | The same time as the histogram value |
 
 | Tag | Signals | Values |
 | --- | --- | --- |
-| `coordination.primitive` | All | `lock`, `semaphore` or `instance` |
-| `coordination.provider` | All | `sql_server`, `redis` or `azure_blob` |
-| `coordination.outcome` | Histogram and span | `acquired`, `busy`, `failed` or `canceled` |
+| `coordination.primitive` | All | `lock`, `semaphore`, `instance` or [`step`](run-once.md#read-the-job-log-and-telemetry) |
+| `coordination.provider` | All | `sql_server`, `postgresql`, `redis` or `azure_blob` |
+| `coordination.outcome` | Histogram and span | `acquired`, `busy`, `done`, `failed` or `canceled`. A skipped Run Once is `done`. |
 | `coordination.contended` | Histogram and span | `true` when other jobs held the resource at one attempt or more |
 | `coordination.resource` | Span | The short hash from the job log |
 | `coordination.attempts` | Span | Number of attempts |
@@ -268,12 +286,14 @@ characters of the hash. This PowerShell command calculates it from the name.
   WHERE l.resource_type = 'APPLICATION' AND s.program_name = 'Super.Coordination.Activities';
   ```
 
+- **PostgreSQL** has one row per lock in `super.coordination`, and one per holder of a semaphore. The
+  column `resource_key` ends with `:` and a number. `expires_at` shows when the lease ends.
 - **Redis** keeps a sorted set per resource. `ZRANGE <key> 0 -1 WITHSCORES` lists random holder
   IDs and when each lease ends, in Unix milliseconds.
 - **Azure Blob** uses `/` instead of `:` and adds a number, as in `super/lock/<hash>/0`. The
   portal shows the lease state of the blob.
 
-You can free a resource by ending the SQL Server session, deleting the Redis key or breaking the
+You can free a resource by ending the SQL Server session, deleting the PostgreSQL row or the Redis key, or breaking the
 lease of the blob. Another job can then enter although the first one still works. That one
 notices the loss at its next check, after up to 3 seconds with SQL Server and a third of
 **Lease duration** with the others.
@@ -289,11 +309,15 @@ of the connection string.
 | `would wait for its own job` | A scope around this one uses the same resource name and provider. Remove the inner scope or rename its resource. |
 | `cannot be suspended or pass its handle to an isolated workflow` | Run **Release Lock** before that step, or [use a Lock Scope](#keep-a-lock-across-steps). |
 | `The server took longer to answer than the lease lasts` | Raise **Lease duration** or use a server that answers faster. |
-| `needs the Microsoft.Data.SqlClient package` or `does not support the .NET version` | Add or change [the driver](#sql-server). |
-| `The SQL Server connection string needs a database name` | Add `Database=` and the same name in all jobs. A lock is only valid in one database. |
+| `needs the Microsoft.Data.SqlClient package`, `needs the Npgsql package` or `does not support the .NET version` | Add or change the driver for [SQL Server](#sql-server) or [PostgreSQL](#postgresql). |
+| `connection string needs a database name` | Add `Database=` and the same name in all jobs. A lock is only valid in one database. |
+| `The table super.coordination is missing` | Run [the script](run-once.md#prepare-the-server) in this database. |
 | `The SQL Server request failed (error 18456)` or `(error 4060)` | The login was refused, or it cannot open the database. |
 | `(error -2146893019)` | The robot does not trust the [certificate of the server](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/error-message-when-you-connect). |
 | Other SQL Server errors such as 0, 2, 53, 10060, 10061 and 11001 | The server is [not reachable](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/network-related-or-instance-specific-error-occurred-while-establishing-connection). Check its name, port and firewall. |
+| `The PostgreSQL request failed (error 28P01)` or `(error 3D000)` | The login was refused, or the database does not exist. |
+| `(error 42501)` | The login is not in the role `super_coordination`. |
+| Other [PostgreSQL codes](https://www.postgresql.org/docs/current/errcodes-appendix.html), or a name such as `ConnectionRefused`, `HostNotFound` or `TimeoutException` | A name means that the server is not reachable. Check its name, port and firewall. |
 | `Cannot connect to Redis (UnableToConnect)` | Check host, port and `ssl=true`. |
 | `Cannot connect to Redis (AuthenticationFailure)` | Check `user` and `password`. |
 | `Redis rejected the request (NOPERM)` | Allow the user the keys `super:*`, the commands `ECHO`, `PING`, `EVAL`, `EVALSHA` and `SCRIPT LOAD`, and those in the scripts of [RedisStore.cs](../src/Super.Coordination.Activities/Stores/RedisStore.cs). |

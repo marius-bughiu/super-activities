@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Diagnostics;
 using Microsoft.Data.SqlClient;
+using Npgsql;
 using StackExchange.Redis;
 using Xunit;
 using Xunit.Abstractions;
@@ -19,6 +20,8 @@ public sealed class BackendTests(ITestOutputHelper output)
     [Theory]
     [Backend(SqlServer, 1)]
     [Backend(SqlServer, 2)]
+    [Backend(PostgreSql, 1)]
+    [Backend(PostgreSql, 2)]
     [Backend(Redis, 1)]
     [Backend(Redis, 2)]
     [Backend(AzureBlob, 1)]
@@ -43,6 +46,7 @@ public sealed class BackendTests(ITestOutputHelper output)
     // The bounds from docs/coordination.md, plus two seconds for a busy build machine.
     [Theory]
     [Backend(SqlServer, 5, 2)]
+    [Backend(PostgreSql, 5, 7)]
     [Backend(Redis, 5, 7)]
     [Backend(AzureBlob, 15, 17)]
     public async Task KilledHolderFreesTheLockWithinTheDocumentedBound(CoordinationProvider provider, int lease, int bound)
@@ -67,6 +71,7 @@ public sealed class BackendTests(ITestOutputHelper output)
 
     [Theory]
     [Backend(SqlServer, 5)]
+    [Backend(PostgreSql, 5)]
     [Backend(Redis, 5)]
     [Backend(AzureBlob, 15)]
     public async Task RevokedLeaseFaultsTheScope(CoordinationProvider provider, int lease)
@@ -79,6 +84,148 @@ public sealed class BackendTests(ITestOutputHelper output)
         var time = Stopwatch.StartNew();
         await Assert.ThrowsAsync<LeaseLostException>(() => job.WaitAsync(Job.Limit));
         output.WriteLine($"{provider}: body stopped {time.Elapsed.TotalSeconds:0.0} s after the server dropped the lease of {lease} s.");
+    }
+
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task EachStepRunsInOneOfSeveralProcesses(CoordinationProvider provider)
+    {
+        const int steps = 12;
+        var start = Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency;
+        var jobs = Enumerable.Range(0, 4).Select(_ => Backend.Start(provider, _resource, holders: 0, steps, hold: 50, lease: 15, start)).ToList();
+        try
+        {
+            var events = await Task.WhenAll(jobs.Select(job => job.Finishes()));
+            output.WriteLine($"{provider}: the processes ran {string.Join(" + ", events.Select(one => one.Count(entry => entry.Enter)))} of {steps} steps.");
+            Assert.Equal(steps, events.Sum(one => one.Count(entry => entry.Enter)));
+        }
+        finally { jobs.ForEach(job => job.Dispose()); }
+    }
+
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task StepOfAKilledJobIsTakenOver(CoordinationProvider provider)
+    {
+        const int lease = 5;
+        using var holder = Backend.Start(provider, _resource, holders: 0, rounds: 1, hold: 600_000, lease);
+        await holder.Enters();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Next() => Task.Run(() => WorkflowInvoker.Invoke(Backend.Scope(provider, _resource + " 0", 0, lease, Make.Step(entered.SetResult))));
+        var waiter = Next();
+        // The other process renews its claim, so its long body keeps the step.
+        await Task.Delay(TimeSpan.FromSeconds(lease + 1));
+        Assert.False(entered.Task.IsCompleted);
+        var time = Stopwatch.StartNew();
+        holder.Kill();
+        await waiter.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.True(entered.Task.IsCompleted);
+        output.WriteLine($"{provider}: step taken over {time.Elapsed.TotalSeconds:0.0} s after its job was killed (claim {lease} s).");
+        Assert.InRange(time.Elapsed.TotalSeconds, 0, lease + 4);
+        // It is done now. A second SetResult would throw.
+        await Next().WaitAsync(Job.Limit);
+    }
+
+    [Theory]
+    [Backend(SqlServer)]
+    [Backend(PostgreSql)]
+    [Backend(Redis)]
+    public async Task RecordsFollowTheContract(CoordinationProvider provider)
+    {
+        ICoordinationStore Open() => new CoordinationServices().Open(provider, Backend.Connection(provider));
+        await RecordContract.Check(Open, Task.Delay, TimeSpan.FromSeconds(1));
+        await RecordContract.CheckRace(Open, jobs: 8, rounds: 100);
+    }
+
+    [Theory]
+    [Backend(PostgreSql)]
+    public async Task PostgresClaimThatWaitsForItsRowGetsItsWholeTime(CoordinationProvider provider)
+    {
+        await using var other = new NpgsqlConnection(Backend.Connection(provider));
+        await other.OpenAsync();
+        async Task<object?> Run(string text)
+        {
+            await using var command = new NpgsqlCommand(text, other);
+            command.Parameters.AddWithValue("@key", _resource);
+            return await command.ExecuteScalarAsync();
+        }
+        await Run("INSERT INTO super.coordination (resource_key, owner, done, expires_at) VALUES (@key, 'a', false, '2026-01-01')");
+        await using var store = new CoordinationServices().Open(provider, Backend.Connection(provider));
+        await store.ConnectAsync(default);
+        await using var transaction = await other.BeginTransactionAsync();
+        await Run("SELECT owner FROM super.coordination WHERE resource_key = @key FOR UPDATE");
+        var claim = store.AskAsync(new(RecordOperation.Claim, _resource, "b", TimeSpan.FromSeconds(60)), default);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.False(claim.IsCompleted);
+        await transaction.CommitAsync();
+        Assert.Equal(RecordState.Changed, (await claim).State);
+        var left = (double)(await Run("""
+            SELECT CAST(extract(epoch FROM expires_at - clock_timestamp()) AS double precision)
+            FROM super.coordination WHERE resource_key = @key AND owner = 'b'
+            """))!;
+        Assert.InRange(left, 57.5, 60);
+    }
+
+    // On PostgreSQL all tests use a login that has only this role.
+    [Theory]
+    [Backend(SqlServer)]
+    public async Task SqlServerRoleHasEveryPermissionThatAJobNeeds(CoordinationProvider provider)
+    {
+        await using var sql = new SqlConnection(Backend.Connection(provider));
+        await sql.OpenAsync();
+        async Task<object?> Run(string text, params (string Name, object Value)[] values)
+        {
+            await using var command = new SqlCommand(text, sql);
+            foreach (var (name, value) in values) command.Parameters.AddWithValue(name, value);
+            return await command.ExecuteScalarAsync();
+        }
+        // An administrator can run the script again at any time.
+        await Run(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "sqlserver.sql")));
+        var user = $"test_{Guid.NewGuid():N}";
+        await Run($"CREATE USER {user} WITHOUT LOGIN; ALTER ROLE super_coordination ADD MEMBER {user}; EXECUTE AS USER = '{user}';");
+        try
+        {
+            foreach (var (_, statement) in SqlRecords.Statements)
+                Assert.NotNull(await Run(statement, ("@key", _resource), ("@owner", "a"), ("@time", 60_000L), ("@outputs", "{}")));
+            await Assert.ThrowsAsync<SqlException>(() => Run("DROP TABLE super.coordination;"));
+        }
+        finally { await Run($"REVERT; DROP USER {user};"); }
+    }
+
+    // The default of Azure SQL Database. Readers then use row versions unless a hint asks for locks.
+    [Theory]
+    [Backend(SqlServer)]
+    public async Task SqlServerWorksWithReadCommittedSnapshot(CoordinationProvider provider)
+    {
+        var server = Backend.Connection(provider);
+        var name = $"super_{Guid.NewGuid():N}";
+        var connection = new SqlConnectionStringBuilder(server) { InitialCatalog = name, Pooling = false }.ConnectionString;
+        static async Task<object?> Run(string connection, string text)
+        {
+            await using var sql = new SqlConnection(connection);
+            await sql.OpenAsync();
+            await using var command = new SqlCommand(text, sql) { CommandTimeout = 120 };
+            return await command.ExecuteScalarAsync();
+        }
+        await Run(server, $"CREATE DATABASE {name};");
+        try
+        {
+            await Run(server, $"ALTER DATABASE {name} SET READ_COMMITTED_SNAPSHOT ON;");
+            var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "sqlserver.sql"));
+            await Run(connection, script);
+            // The second run finds an expired row and one that is still valid.
+            await Run(connection, """
+                INSERT INTO super.coordination (resource_key, owner, done, expires_at)
+                VALUES ('old', 'a', 1, '2026-01-01'), ('new', 'a', 1, '9999-01-01');
+                """);
+            await Run(connection, script);
+            Assert.Equal("new", await Run(connection, "SELECT STRING_AGG(resource_key, ',') FROM super.coordination;"));
+            await RecordContract.Check(() => new CoordinationServices().Open(provider, connection), Task.Delay, TimeSpan.FromSeconds(1));
+        }
+        finally { await Run(server, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {name};"); }
     }
 
     private static async Task Revoke(CoordinationProvider provider, string key)
@@ -99,6 +246,15 @@ public sealed class BackendTests(ITestOutputHelper output)
                         """, sql);
                     kill.Parameters.AddWithValue("@name", key[..32]);
                     await kill.ExecuteNonQueryAsync();
+                }
+                break;
+            case PostgreSql:
+                await using (var postgres = new NpgsqlConnection(connection))
+                {
+                    await postgres.OpenAsync();
+                    await using var delete = new NpgsqlCommand("DELETE FROM super.coordination WHERE resource_key = @key", postgres);
+                    delete.Parameters.AddWithValue("@key", key + ":0");
+                    Assert.Equal(1, await delete.ExecuteNonQueryAsync());
                 }
                 break;
             case Redis:

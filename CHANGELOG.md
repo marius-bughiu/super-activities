@@ -26,7 +26,8 @@ for affected and patched versions.
 - [M.Super.Coordination.Activities](docs/coordination.md) keeps jobs on different
   robots from using the same resource at once. It adds **Lock Scope**, **Semaphore
   Scope**, **Ensure Single Instance**, **Acquire Lock** and **Release Lock** on SQL
-  Server, Redis or Azure Blob Storage. Try the [sample](samples/coordination/README.md).
+  Server, PostgreSQL, Redis or Azure Blob Storage. [Run Once](docs/run-once.md) skips a
+  side effect that an earlier job has finished. Try the [sample](samples/coordination/README.md).
 
 - [M.Super.Http.Activities](docs/oauth.md) adds **Get OAuth Token** to acquire
   and reuse OAuth 2.0 tokens for custom APIs and **Clear Token Cache** to

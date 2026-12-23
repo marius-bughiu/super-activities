@@ -19,7 +19,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance and per-job provenance records. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
-| `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) without a dependency on another Super package. |
+| `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
@@ -128,7 +128,7 @@ an isolated project with `dotnet list package --deprecated`.
   the [inventory](docs/security/cryptography.md) with `src/` and proves that weak algorithms stop the
   build of every shipped project.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
-  LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
+  LocalDB of the runner image. Linux jobs use its PostgreSQL and start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
   The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
@@ -260,8 +260,9 @@ Verify both dependency versions and test [configuration loading and validation](
 with the restored YAML parser and JSON Schema evaluator.
 
 Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
-Check one [Lock Scope](docs/coordination.md) per provider on a real server and confirm that the archive
-has no SQL Server driver, which each project adds itself.
+Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](docs/run-once.md) per database and
+Redis on a real server. Confirm that the archive has both schema scripts and no database driver,
+which each project adds itself.
 
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.

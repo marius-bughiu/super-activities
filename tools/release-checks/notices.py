@@ -142,7 +142,7 @@ def verify_archive(path, projects):
                     "m.super.http.activities": common | {"system.security.cryptography.protecteddata"},
                     "m.super.siem.activities": common,
                     "m.super.diagnostics.activities": common,
-                    # Each project adds its own SQL Server driver. See docs/coordination-stores.md.
+                    # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
                     "m.super.opentelemetry.activities": {"m.super.extensions"}}
