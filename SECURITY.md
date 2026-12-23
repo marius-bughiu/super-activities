@@ -38,6 +38,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Http.Activities](src/Super.Http.Activities) | Unreleased |
 | [M.Super.Json.Activities](src/Super.Json.Activities) | Unreleased |
 | [M.Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | Unreleased |
+| [M.Super.SecOps.Activities](src/Super.SecOps.Activities) | Unreleased |
 | [M.Super.Siem.Activities](src/Super.Siem.Activities) | Unreleased |
 | [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/) | 1.0.1 |
 | [M.Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Unreleased |

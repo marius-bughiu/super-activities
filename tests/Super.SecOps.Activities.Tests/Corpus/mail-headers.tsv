@@ -1,0 +1,15 @@
+Domain	relay.example.net
+IPv6	2001:db8:77::25
+Domain	mx.example.org
+Email	invoice@pay.example.net
+IPv4	198.51.100.0/27
+IPv6	2001:db8:77::/48
+IPv4	198.51.100.4
+IPv4	198.51.100.19
+IPv6	2001:db8:77::26
+IPv4	203.0.113.64/26
+IPv6	2001:db8:77::31
+Url	https://redirect.example.com/url?q=https://login.example.net/verify&sa=D
+Url	http://login.example.net/start?user=jane.doe@example.org
+Url	https://www.example.com;session=1@login.example.net/a
+Domain	login.example.com

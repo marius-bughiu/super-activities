@@ -209,6 +209,20 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "data:DetokenizeValue", Token="[text]", Key="[key]", Context="probe.value",
                       Value="[text]")
         ET.SubElement(steps, "data:HashForJoin", Value="[text]", Key="[key]", Hash="[text]")
+    elif kind == "SecOps":
+        main.set("xmlns:secops", "clr-namespace:Super.SecOps.Activities;assembly=Super.SecOps.Activities")
+        steps = compile_only(main, root, found="secops:Indicator[]", text="x:String", bundle="x:String")
+        reference_assemblies(main, "Super.SecOps.Activities")
+        for activity, inputs in (
+                ("ExtractIocs", {"Text": "hxxps://login[.]example and 203.0.113.5", "Indicators": "[found]"}),
+                ("MatchIndicators", {"Indicators": "[found]", "List": '[New String() {"203.0.113.0/24"}]'}),
+                ("DefangIndicators", {"Text": "203.0.113.5", "Result": "[text]"}),
+                ("RefangIndicators", {"Text": "[text]"}),
+                ("NormalizeUrl", {"Url": "https://login.example/a/../b"}),
+                ("ClassifyIndicator", {"Value": "[found(0).Normalized]"}),
+                ("BuildStixBundle", {"Indicators": "[found]", "Tlp": "Amber", "Bundle": "[bundle]"}),
+                ("ParseStixBundle", {"Bundle": "[bundle]"})):
+            ET.SubElement(steps, f"secops:{activity}", inputs)
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")

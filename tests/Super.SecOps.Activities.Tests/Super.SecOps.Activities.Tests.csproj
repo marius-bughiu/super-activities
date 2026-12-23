@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.SecOps.Activities/Super.SecOps.Activities.csproj" />
+    <!-- The schema engine checks the bundles. The package itself does not depend on it. -->
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <None Include="Corpus/*.txt;Corpus/*.tsv;Data/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/ioc-report/*.*" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

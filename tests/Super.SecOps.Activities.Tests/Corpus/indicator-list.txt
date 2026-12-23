@@ -1,0 +1,23 @@
+Indicators of compromise
+
+hxxp://a1[.]example/0a.bin
+hxxps[:]//a2[.]example[:]8443/panel/
+hXXp://a3.example[.]com/in.php?x=1&y=2
+a4[.]example[.]com
+a5 [.] example [.] com
+a6{.}example{.}org
+a7\.example\.org
+a8[.example.org
+192[.]0[.]2[.]10
+192.0.2[.]11
+192(.)0(.)2(.)12
+2001[:]db8[:][:]42
+ops[at]a9[.]example
+bcc486e398c3745a03cd432dfc0bb27f
+CFFFFCE8D183B5A8F10F6565CBB2C309CBF85ABA
+fab9a756161c64bcc6e7a6ebf82687a84587f7cc4732246926c14afdb048280b
+772798e19d2a1b5936b44b5195f0ec2a54768a82f73e199ac60db74788bb2932  loader.bin
+file:f818afba313944012553b4e2fb20020a
+ftp://pub.example.net/x.tar.gz
+tcp://192.0.2.20:9001
+wss://feed.example.net/ws

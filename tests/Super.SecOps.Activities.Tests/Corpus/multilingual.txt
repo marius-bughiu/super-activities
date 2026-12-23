@@ -1,0 +1,4 @@
+报告：恶意域名bad.example.com被用于钓鱼，解析到203.0.113.77。链接http://bad.example.com/a.html。
+Вредоносный сайт: hxxps://load[.]example[.]net/файл, адрес info@bad.example.com.
+Schadsoftware auf „shop.example.org“ (IP 198.51.100.5, z.B. im Dezember 2026). Betrag: 1.200,50 EUR.
+El dominio münchen.example.net, así como <https://es.example.com/ruta>, están bloqueados.

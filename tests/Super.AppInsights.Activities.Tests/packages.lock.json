@@ -574,6 +574,12 @@
           "M.Super.Extensions": "[1.0.0, )"
         }
       },
+      "M.Super.SecOps.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Siem.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1325,6 +1331,12 @@
         "type": "Project",
         "dependencies": {
           "M.Super.Extensions": "[1.0.0, )"
+        }
+      },
+      "M.Super.SecOps.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.Siem.Activities": {

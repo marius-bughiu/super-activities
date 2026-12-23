@@ -1,0 +1,9 @@
+Url	http://203.0.113.13/
+Url	http://203.0.113.13/x
+IPv4	203.0.113.13
+Url	https://bank.example.com@login.example.net/session
+Domain	secure.example.com
+Domain	xn--pyments-2fg.example.com
+Domain	xn--bcher-kva.example.org
+Domain	www.example.com
+Url	http://cdn.example.com/x.js

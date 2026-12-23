@@ -1,0 +1,10 @@
+Ransomware incident, timeline in UTC
+
+02:14:07  Login over RDP from 203[.]0[.]113[.]201. The host name was WIN-7Q2J4K.
+02:31:55  rclone.exe copies 41.7 GB to sftp://backup@files.example.net:2222/in/
+02:58:12  wevtutil.exe cl Security; T1070.001
+03:05:40  locker.exe runs, SHA1: 4be032606a39595035acd7855a2df91d10a4bdcb, MD5: a183d45f3d146da9be9ea48fd7d1a003
+
+The note RECOVER-FILES.txt names support-desk[at]mail[dot]example and a chat at
+http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx[.]onion/chat. Extension of encrypted files: .lock3d. The ransom is 1.250.000 USD.
+The tool ran as DOMAIN\svc_backup. Its config.json has the key "interval": 300 and the value a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d.

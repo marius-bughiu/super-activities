@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from crypto import ALGORITHMS, EXCEPTION, PAGE, ROOT, contains, problems
+from crypto import ALGORITHMS, EXCEPTIONS, PAGE, ROOT, contains, problems
 
 
 HEADER = "| Algorithm | Key size | Source |\n| --- | --- | --- |\n"
@@ -185,11 +185,18 @@ class InventoryTests(unittest.TestCase):
                     self.assertIn(f"{CODE} uses {name}. The rules in {PAGE} forbid it",
                                   self.check(f"{code};", *rows)[0])
 
-    def test_sha1_is_allowed_only_in_the_spdx_file(self):
-        file, name = EXCEPTION
-        self.assertEqual([], self.check("SHA1.HashData(data);", self.row(name, file=file), file=file))
-        error, = self.check("SHA1.HashData(data); MD5.HashData(data);", self.row(name, file=file), file=file)
-        self.assertIn(f"{file} uses MD5", error)
+    def test_sha1_is_allowed_only_in_two_files(self):
+        self.assertEqual({"src/Super.Cli/Sbom/SpdxSha1.cs", "src/Super.SecOps.Activities/Stix/StixSha1.cs"},
+                         {file for file, _ in EXCEPTIONS})
+        rows = [self.row(name, file=file) for file, name in sorted(EXCEPTIONS)]
+        for file, _ in EXCEPTIONS:
+            self.check("SHA1.HashData(data);", *rows, file=file)
+        self.assertEqual([], problems(self.root))
+        for file, _ in sorted(EXCEPTIONS):
+            with self.subTest(file):
+                error, = self.check("SHA1.HashData(data); MD5.HashData(data);", *rows, file=file)
+                self.assertIn(f"{file} uses MD5", error)
+                self.check("SHA1.HashData(data);", *rows, file=file)
 
 
 class BuildTests(unittest.TestCase):

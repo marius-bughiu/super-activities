@@ -1,0 +1,9 @@
+**Weekly digest**
+
+* [Fake update](https://updates.example.com/fake_(v2).html) spreads through **https://ads.example.net/banner**.
+* "evil.example.org", 'worse.example.org' and (bad.example.org) share a server.
+* Seen: http://one.example.com/a,http://two.example.com/b;http://three.example.com/c.
+* The kit checks `http://ip.example.net/json`, then beacons to beacon[.]example[.]net/api/v1/ping every 60 s.
+* YARA: `$a = "http://cnc.example.org/%s/%d"`. Sigma id 5af54681-df95-4c26-854f-2565e13cfab0.
+* T1583.001 and T0817 (ICS) apply. T-1000 and T1000x do not.
+* Contact: "Intel Desk" <intel+tips@example.org>, git@git.example.org:team/rules.git, https://git.example.org/team/rules.git

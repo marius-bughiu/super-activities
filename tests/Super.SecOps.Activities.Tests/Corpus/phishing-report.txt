@@ -1,0 +1,11 @@
+Invoice phishing with a fake sign-in page
+
+On 3 December 2026 our mail gateway logged a wave of 214 messages from billing@invoices.example.com
+and later from accounts[@]mailer[.]example[.]net. The subject was "Invoice 2026.12.03 overdue". The mail links to
+hxxps://portal[.]example[.]com/login.php?id=4471&next=%2Fhome, which copies a Microsoft 365 sign-in page.
+
+After the victim enters a password, the page posts it to hxxp://203[.]0[.]113[.]45:8080/gate.php and redirects
+to https://www.example.org/. We saw the redirect in Chrome/131.0.6778.86 and in Outlook version 16.0.18227.20082.
+
+The attachment Invoice_0412.pdf.html (MD5 eddc242b60af31cad6bb81e1863dd992) opens the same page.
+The operators send with the technique T1566.002 and collect input with T1056.003.

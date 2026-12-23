@@ -1,0 +1,8 @@
+Fake invoices, 3 December 2026
+
+The mail comes from billing@invoices.example.com and links to hxxps://portal[.]example[.]com/login.php.
+The page sends the password to 203[.]0[.]113[.]45. Older mails used hxxp://old[.]example[.]net/pay.
+The attachment Invoice_0412.pdf.zip opens the same page. Its SHA-256 is
+9f2c4e1ab07d35868c1e5fa2d3b4966077a81c0d2e4f5b6a7988c9dab0e1f213.
+
+The operators use T1566.002. Outlook 16.0.18227.20082 shows no warning.

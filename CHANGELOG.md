@@ -28,6 +28,11 @@ for affected and patched versions.
   **Tokenize Value**, **Detokenize Value** and **Hash for Join**. The [token
   format](docs/token-format.md) is documented with test vectors. Try the
   [sample](samples/data-protection/README.md).
+- [M.Super.SecOps.Activities](docs/ioc-toolkit.md) works with indicators of compromise
+  without a network connection. **Extract IOCs** finds addresses, domains, URLs, email
+  addresses, hashes, CVE identifiers and ATT&CK techniques, live or defanged. Seven more
+  activities defang, refang, normalize, classify and match them, and write and read
+  STIX 2.1 bundles. Try the [sample report](samples/ioc-report/README.md).
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
@@ -51,7 +56,8 @@ for affected and patched versions.
 
 - The [cryptography inventory](docs/security/cryptography.md) lists each algorithm in
   shipped code with its key and implementation. MD5, SHA-1, DES, TripleDES and RC2 now
-  stop the build. The only exception is SHA-1 in SPDX reports, where the format requires it.
+  stop the build. The only exceptions are SHA-1 in SPDX reports and STIX identifiers, where
+  the format requires it.
   CI also runs the tests with the Windows FIPS policy on. Super is not FIPS validated.
 - [M.Super.Coordination.Activities](docs/coordination.md) keeps jobs on different
   robots from using the same resource at once. It adds **Lock Scope**, **Semaphore

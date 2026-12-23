@@ -1,0 +1,7 @@
+IPv4	203.0.113.201
+Url	sftp://backup@files.example.net:2222/in/
+AttackTechnique	T1070.001
+Sha1	4be032606a39595035acd7855a2df91d10a4bdcb
+Md5	a183d45f3d146da9be9ea48fd7d1a003
+Email	support-desk@mail.example
+Url	http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion/chat

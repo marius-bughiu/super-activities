@@ -1,0 +1,374 @@
+using System.Diagnostics;
+using Xunit;
+using static Super.SecOps.Activities.IndicatorHints;
+using static Super.SecOps.Activities.IndicatorType;
+
+namespace Super.SecOps.Activities.Tests;
+
+public sealed class ExtractionTests
+{
+    internal static Indicator[] Find(string text, bool includeUncertain = false) =>
+        [.. ExtractIocs.Find(text, PublicSuffixList.Bundled, includeUncertain)];
+
+    private static string Show(string text, bool includeUncertain = false) =>
+        string.Join(" ", Find(text, includeUncertain).Select(one => $"{one.Type}:{one.Normalized}"));
+
+    [Theory]
+    [InlineData("open setup.zip and movie.mov")]
+    [InlineData("install.sh, main.py, libcrypto.so, notes.md, C:\\Tools\\command.com, /usr/share/example.com")]
+    [InlineData("kernel32.dll invoice.pdf report.docx index.html page.aspx")]
+    [InlineData("archive.tar.zip and 2026.12.zip and invoice.pdf.zip")]
+    [InlineData("version 10.0.19041.1, v 1.2.3.4, build 6.1.7601.17514, v1.2.3.4, Chrome/120.0.0.0 and 11.2.0.4 or earlier")]
+    [InlineData("1.2.3 1.2.3.4.5 999.1.1.1 2026.12.03 1.234.567,89 3.14")]
+    [InlineData("System.IO, Paint.NET, ASP.NET, vb.net, $env.name, #main.news and foo.name()")]
+    [InlineData("It ended.In 2024 nobody knew.")]
+    [InlineData("std::vector ab::cd a::b x[::2] :: ::8 12:30:45 00:11:22:33:44:55 00:11:22:33:44:55:66:77")]
+    [InlineData("3f2504e0-4f89-41d3-9a0c-0305e82c3301 12345678901234567890123456789012 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("Transfer Server 11.2.0.4 and earlier are affected, Transfer Server 11.2.0.4 and later, 7.4.1.2 and older versions")]
+    [InlineData("commit 0123456789abcdef0123456789abcdef01234567")]
+    [InlineData("CVE-20 CVE-2026-123 XCVE-2026-12345 T1234X XT1234 T12345 T9999 T-1000 t1566 T1566.0011")]
+    [InlineData("user@localhost @scope/pkg.name a@b git@host.example:team/project")]
+    [InlineData("nothing.nosuchtld notatld.nosuchsuffix com co.uk .com")]
+    [InlineData("http:// http://. https://-/ file:///etc/passwd javascript://x mailto:x http://1.2.3.4.5/ http://999.1.1.1/")]
+    [InlineData("")]
+    public void TextWithoutIndicators(string text) => Assert.Equal("", Show(text));
+
+    /// <summary>The table "Know the mistakes" in docs/ioc-toolkit.md. Update it when one of these improves.</summary>
+    [Theory]
+    [InlineData("Agent 7.4.1.2", "IPv4:7.4.1.2")]
+    [InlineData("build.rs, parser.pl and x.id", "Domain:build.rs Domain:parser.pl Domain:x.id")]
+    [InlineData("Evil.Com", "")]
+    [InlineData("evil dot com", "")]
+    [InlineData("https://exa\nmple.com", "Url:https://exa/ Domain:mple.com")]
+    [InlineData("198.051.100.010", "IPv4:198.41.100.8")]
+    [InlineData("Server.corp", "")]
+    [InlineData("Host 203.0.113.5 and later, others", "")]
+    [InlineData("2001:db8::1-2001:db8::9", "")]
+    [InlineData("https://a.example,ops@example.com", "Url:https://a.example,ops@example.com/")]
+    [InlineData("https://a.example/?u=https://b.example/", "Url:https://a.example/?u=https://b.example/")]
+    public void DocumentedMistakes(string text, string expected) => Assert.Equal(expected, Show(text));
+
+    [Theory]
+    [InlineData("setup.zip", LikelyFileName)]
+    [InlineData("C:\\Tools\\command.com", LikelyFileName)]
+    [InlineData("version 10.0.1.1", LikelyVersion)]
+    [InlineData("commit 0123456789abcdef0123456789abcdef01234567", LikelyCodeOrProse)]
+    [InlineData("It ended.In 2024", LikelyCodeOrProse)]
+    public void UncertainValuesSayWhy(string text, IndicatorHints hint) =>
+        Assert.True(Assert.Single(Find(text, includeUncertain: true)).Hints.HasFlag(hint));
+
+    [Theory]
+    [InlineData("setup[.]zip", "Domain:setup.zip")]
+    [InlineData("hxxp://setup.zip/", "Url:http://setup.zip/")]
+    [InlineData("https://files.zip/a", "Url:https://files.zip/a")]
+    [InlineData("www.files.zip files.example.zip", "Domain:www.files.zip Domain:files.example.zip")]
+    [InlineData("version 203[.]0[.]113[.]4", "IPv4:203.0.113.4")]
+    [InlineData("panel[.]nosuchsuffix", "Domain:panel.nosuchsuffix")]
+    public void BracketsAndSchemesOutweighThoseSigns(string text, string expected) => Assert.Equal(expected, Show(text));
+
+    [Theory]
+    [InlineData("203.0.113.5", "IPv4:203.0.113.5")]
+    [InlineData("0313.0.0161.05", "IPv4:203.0.113.5")]
+    [InlineData("0xCB.0x0.0x71.0x5", "IPv4:203.0.113.5")]
+    [InlineData("http://3405803781/", "Url:http://203.0.113.5/")]
+    [InlineData("http://0xcb007105/", "Url:http://203.0.113.5/")]
+    [InlineData("http://203.0.28933/", "Url:http://203.0.113.5/")]
+    [InlineData("203.0.113.5:8443", "IPv4:203.0.113.5")]
+    [InlineData("203.0.113.5/udp 203.0.113.5:53/udp", "IPv4:203.0.113.5 IPv4:203.0.113.5")]
+    [InlineData("203.0.113.5/24.", "IPv4:203.0.113.0/24")]
+    [InlineData("203.0.113.5/33 203.0.113.5/x", "IPv4:203.0.113.5 Url:http://203.0.113.5/x")]
+    [InlineData("203.0.113.5/203.0.113.9", "IPv4:203.0.113.5 IPv4:203.0.113.9")]
+    [InlineData("2001:db8::1", "IPv6:2001:db8::1")]
+    [InlineData("2001:0DB8:0000:0000:0001:0000:0000:0001", "IPv6:2001:db8::1:0:0:1")]
+    [InlineData("fe80::1%eth0", "IPv6:fe80::1")]
+    [InlineData("[2001:db8::1]:443", "IPv6:2001:db8::1")]
+    [InlineData("addr:2001:db8::1", "IPv6:2001:db8::1")]
+    [InlineData("addr: 2001:db8::1, next", "IPv6:2001:db8::1")]
+    [InlineData("2001:db8:1::/48", "IPv6:2001:db8:1::/48")]
+    [InlineData("::ffff:203.0.113.5", "IPv6:::ffff:203.0.113.5")]
+    [InlineData("::1", "IPv6:::1")]
+    [InlineData("http://[2001:DB8::1]:8080/a", "Url:http://[2001:db8::1]:8080/a")]
+    [InlineData("http://[fe80::1%25eth0]/a", "Url:http://[fe80::1]/a")]
+    // The end of a sentence, a list with comments and quoted ranges.
+    [InlineData("The server is 2606:4700:4700::1111. It moved.", "IPv6:2606:4700:4700::1111")]
+    [InlineData("It uses 2001[:]db8[:][:]1.", "IPv6:2001:db8::1")]
+    [InlineData("2001:db8::1x", "")]
+    [InlineData("Block 203.0.113.0/24: seen, 2606:4700::/32: seen", "IPv4:203.0.113.0/24 IPv6:2606:4700::/32")]
+    [InlineData("203.0.113.0/24:443", "IPv4:203.0.113.0/24")]
+    // Labels that end in a hexadecimal digit. The first one is an address literal of RFC 5321.
+    [InlineData("Received: from mx ([IPv6:2001:db8::5]) by x", "IPv6:2001:db8::5")]
+    [InlineData("src:2001:db8::5 dst:2001:db8::6 source:2001:db8::7", "IPv6:2001:db8::5 IPv6:2001:db8::6 IPv6:2001:db8::7")]
+    [InlineData("v=spf1 ip6:2001:db8::/32 -all", "IPv6:2001:db8::/32")]
+    [InlineData("face1:2001:db8::5 source:::1", "IPv6:2001:db8::5 IPv6:::1")]
+    [InlineData("x2001:db8::5 node::a::1 Rc::1:2 code::ab:1:2:3:4:5:6", "")]
+    public void AddressesInEveryForm(string text, string expected) => Assert.Equal(expected, Show(text));
+
+    [Theory]
+    [InlineData("HTTPS://WWW.Example.COM:443/A?b=C#d", "https://www.example.com/A?b=C#d")]
+    [InlineData("http://example.com:080", "http://example.com/")]
+    [InlineData("http://example.com./a/./b/../c", "http://example.com/a/c")]
+    [InlineData("http://example.com/%7euser/%2f%zz", "http://example.com/~user/%2F%25zz")]
+    [InlineData("http:\\\\example.com\\a", "http://example.com/a")]
+    [InlineData("http:////example.com/a", "http://example.com/a")]
+    [InlineData("http://ex%61mple.com/", "http://example.com/")]
+    [InlineData("http://user:pass@example.com/", "http://user:pass@example.com/")]
+    [InlineData("http://example.com@evil.example/", "http://example.com@evil.example/")]
+    [InlineData("http://intranet/start", "http://intranet/start")]
+    [InlineData("h**p://example.com", "http://example.com/")]
+    [InlineData("hXXps://example.com", "https://example.com/")]
+    [InlineData("fxp://example.com/x", "ftp://example.com/x")]
+    [InlineData("hxxp[:]//example[.]com", "http://example.com/")]
+    [InlineData("hxxp[://]example[.]com", "http://example.com/")]
+    [InlineData("http://exa\u200Bmple.com/", "http://example.com/")]
+    [InlineData("http://example.com/a.", "http://example.com/a")]
+    [InlineData("(see http://example.com/a)", "http://example.com/a")]
+    [InlineData("http://example.com/a_(b)", "http://example.com/a_(b)")]
+    [InlineData("<a href=\"http://example.com/a\">", "http://example.com/a")]
+    [InlineData("url='http://example.com/a'", "http://example.com/a")]
+    [InlineData("GET http://example.com/a\\nHost", "http://example.com/a")]
+    [InlineData("http://example.com?q=http://example.net/", "http://example.com/?q=http://example.net/")]
+    [InlineData("hxxp://evil(.)example/x", "http://evil.example/x")]
+    [InlineData("http://http://evil.example/x", "http://evil.example/x")]
+    [InlineData("http://evil.example:/x", "http://evil.example/x")]
+    [InlineData("evil[.]example:8080/x", "http://evil.example:8080/x")]
+    // The user part ends at the last at sign in front of the path. Browsers open evil.com.
+    [InlineData("See https://paypal.com;login@evil.com/x now", "https://paypal.com;login@evil.com/x")]
+    [InlineData("https://paypal.com,login@evil.com/x", "https://paypal.com,login@evil.com/x")]
+    [InlineData("https://paypal.com(x)@evil.com/x", "https://paypal.com(x)@evil.com/x")]
+    [InlineData("https://paypal.com)@evil.com/x", "https://paypal.com)@evil.com/x")]
+    [InlineData("https://paypal.com'@evil.com/x", "https://paypal.com'@evil.com/x")]
+    [InlineData("(https://example.com)", "https://example.com/")]
+    [InlineData("https://example.com(@user)", "https://example.com/")]
+    // Everything inside the path belongs to the URL.
+    [InlineData("Open evil.com/login?email=victim@contoso.com now", "http://evil.com/login?email=victim@contoso.com")]
+    [InlineData("evil[.]com/login?email=victim[@]contoso[.]com", "http://evil.com/login?email=victim@contoso.com")]
+    [InlineData("evil.com/redirect?u=https://bad.example.net/x", "http://evil.com/redirect?u=https://bad.example.net/x")]
+    [InlineData("evil.com/redirect?u=hxxps://bad[.]example[.]net/x", "http://evil.com/redirect?u=https://bad.example.net/x")]
+    [InlineData("evil.com/x?ip=2001:db8::5", "http://evil.com/x?ip=2001:db8::5")]
+    [InlineData("203.0.113.5/a?u=bob@contoso.com", "http://203.0.113.5/a?u=bob@contoso.com")]
+    [InlineData("https://web.archive.org/web/2024/hXXps://evil[.]com/a", "https://web.archive.org/web/2024/https://evil.com/a")]
+    // Letters in bold and in circles, and digits in circles.
+    [InlineData("https://\U0001D429\U0001D41Aypal-login.com/x", "https://paypal-login.com/x")]
+    [InlineData("http://\u24D4vil.com/x", "http://evil.com/x")]
+    [InlineData("\U0001D421\U0001D42D\U0001D42D\U0001D429://\U0001D41E\U0001D42F\U0001D422\U0001D425.com/x", "http://evil.com/x")]
+    [InlineData("http://\u2460\u2461\u2466.\u24EA.\u24EA.\u2460/x", "http://127.0.0.1/x")]
+    [InlineData("http://evil\u00B2.com/x", "http://evil2.com/x")]
+    public void UrlsAreNormalized(string text, string expected)
+    {
+        var url = Assert.Single(Find(text));
+        Assert.Equal((Url, expected), (url.Type, url.Normalized));
+    }
+
+    [Fact]
+    public void ALongUserPartDoesNotHideTheHost() =>
+        Assert.EndsWith("@evil.com/x", Assert.Single(Find($"https://google.com&{new string('a', 5000)}@evil.com/x")).Normalized);
+
+    /// <summary>An address must not disappear because the sentence goes on with words that also follow a version.</summary>
+    [Theory]
+    [InlineData("The loader connected to 203.0.113.5 and later to 198.51.100.7.", "IPv4:203.0.113.5 IPv4:198.51.100.7")]
+    [InlineData("It contacts 45.33.32.156 and later downloads a payload", "IPv4:45.33.32.156")]
+    [InlineData("It used 45.33.32.156 and later, after a week, another one", "IPv4:45.33.32.156")]
+    [InlineData("Block 203.0.113.5 and older entries", "IPv4:203.0.113.5")]
+    public void AddressesInFrontOfLaterStay(string text, string expected) => Assert.Equal(expected, Show(text));
+
+    /// <summary>A part of a name is another name. A block list must not get it.</summary>
+    [Theory]
+    [InlineData("see \U0001D41Evil.com", "Domain:evil.com")]
+    [InlineData("see evil.com\u00B2, and evil.com\u2460.", "Domain:evil.com Domain:evil.com")]
+    [InlineData("\U0001F449evil.com", "Domain:evil.com")] // A pointing hand is no letter.
+    [InlineData("\U0001F174vil.com http://\U0001F174vil.com/x http://pay\U0001F174.com/", "")] // No plain form exists for this E.
+    [InlineData("\U00020BB7\u91CE\u5BB6.jp \U00020BB7a@b.com", "")] // An ideograph with two characters.
+    [InlineData("http://\u2460\u2461\u2466.\u24EA.\u24EA.\u2460", "")]
+    public void UnreadableLettersNeverLeaveHalfAName(string text, string expected) => Assert.Equal(expected, Show(text));
+
+    [Theory]
+    [InlineData("evil[.]example.com")]
+    [InlineData("evil(.)example(.)com")]
+    [InlineData("evil{.}example{.}com")]
+    [InlineData("evil[dot]example[DOT]com")]
+    [InlineData("evil(dot)example(dot)com")]
+    [InlineData("evil [.] example [.] com")]
+    [InlineData("evil[.example.com")]
+    [InlineData("evil.]example.com")]
+    [InlineData("evil[.example].com")]
+    [InlineData("evil\\.example\\.com")]
+    [InlineData("evil[ . ]example.com")]
+    [InlineData("evil\u3002example\u3002com")]
+    public void CommonDefangingStyles(string text)
+    {
+        var found = Assert.Single(Find(text));
+        Assert.Equal((Domain, "evil.example.com", text, text.Contains('\u3002')), (found.Type, found.Normalized, found.Value, !found.IsDefanged));
+        Assert.Equal(text.Contains('\u3002') ? text : "evil.example.com", IndicatorText.Refang(text, PublicSuffixList.Bundled));
+    }
+
+    [Fact]
+    public void AnIndicatorKeepsItsTextAndPlace()
+    {
+        const string text = "Seen: hxxp://a[.]example/x and\r\n CVE-2026-31337.";
+        var found = Find(text);
+        Assert.Equal(["hxxp://a[.]example/x", "CVE-2026-31337"], found.Select(one => one.Value));
+        Assert.All(found, one => Assert.Equal(one.Value, text.Substring(one.Offset, one.Value.Length)));
+        Assert.Equal([true, false], found.Select(one => one.IsDefanged));
+        Assert.Equal(NonPublicHost, found[0].Hints);
+    }
+
+    [Theory]
+    [InlineData("p\u0430ypal.com", "xn--pypal-4ve.com", InternationalName | MixedScripts)] // Cyrillic a.
+    [InlineData("b\u00fccher.example", "xn--bcher-kva.example", InternationalName | NonPublicHost)]
+    [InlineData("xn--bcher-kva.example", "xn--bcher-kva.example", InternationalName | NonPublicHost)]
+    [InlineData("exa\u00admple.com", "example.com", HiddenCharacters)]
+    [InlineData("ex\u202eample.com", "example.com", HiddenCharacters)]
+    [InlineData("\uff45\uff58ample\uff0ecom", "example.com", None)]
+    [InlineData("\u4f8b\u3048.jp", "xn--r8jz45g.jp", InternationalName)]
+    public void NamesThatDeceiveTheEye(string text, string normalized, IndicatorHints hints)
+    {
+        var found = Assert.Single(Find(text));
+        Assert.Equal((normalized, hints), (found.Normalized, found.Hints));
+    }
+
+    [Theory]
+    [InlineData("First.Last+tag@Example.COM", "first.last+tag@example.com")]
+    [InlineData("a[@]example[.]com", "a@example.com")]
+    [InlineData("a(at)example(dot)com", "a@example.com")]
+    [InlineData("mailto:a@example.com?subject=x", "a@example.com")]
+    [InlineData("<a@b\u00fccher.example>", "a@xn--bcher-kva.example")]
+    [InlineData("a@corp.internalname", "a@corp.internalname")]
+    [InlineData("login='a@example.com' failed", "a@example.com")]
+    [InlineData("From: 'a@example.com'", "a@example.com")]
+    [InlineData("-a@example.com", "a@example.com")]
+    [InlineData("o'brien@example.com", "o'brien@example.com")]
+    public void EmailAddresses(string text, string expected) => Assert.Equal("Email:" + expected, Show(text));
+
+    [Theory]
+    [InlineData("10.0.0.1", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("169.254.10.1", true)]
+    [InlineData("172.31.0.1", true)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("192.168.1.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("198.51.100.1", true)]
+    [InlineData("224.0.0.1", true)]
+    [InlineData("1.1.1.1", false)]
+    [InlineData("fd00::1", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("2001:db8::1", true)]
+    [InlineData("::ffff:10.0.0.1", true)]
+    [InlineData("2606:4700:4700::1111", false)]
+    [InlineData("http://localhost:8080/", true)]
+    [InlineData("http://10.0.0.1/", true)]
+    [InlineData("http://example.com/", false)]
+    [InlineData("server.local", true)]
+    public void NonPublicHostsAreMarked(string text, bool expected) =>
+        Assert.Equal(expected, Assert.Single(Find(text)).Hints.HasFlag(NonPublicHost));
+
+    [Fact]
+    public void HashesUseTheirLength()
+    {
+        string hex = string.Concat(Enumerable.Repeat("0123456789abcdef", 5));
+        Assert.Equal($"Md5:{hex[..32]} Sha1:{hex[..40]} Sha256:{hex[..64]}", Show($"{hex[..32]} {hex[..40].ToUpperInvariant()} {hex[..64]} {hex[..33]} {hex}"));
+        Assert.Equal("", Show("g" + hex[..31]));
+    }
+
+    [Theory]
+    [InlineData("CVE-1999-0001", "CVE-1999-0001")]
+    [InlineData("cve-2026-1234567", "CVE-2026-1234567")]
+    [InlineData("CVE\u20132026\u201312345", "CVE-2026-12345")]
+    [InlineData("T1566", "T1566")]
+    [InlineData("T1566.001.", "T1566.001")]
+    [InlineData("T1566.", "T1566")]
+    [InlineData("T1566/T0817", "T1566 T0817")]
+    public void Identifiers(string text, string expected) => Assert.Equal(expected.Split(' '), Find(text).Select(one => one.Normalized));
+
+    public static TheoryData<string, string> Hostile => new()
+    {
+        { "dots", new string('.', 1_000_000) },
+        { "brackets", string.Concat(Enumerable.Repeat("[.", 500_000)) },
+        { "closed brackets", string.Concat(Enumerable.Repeat("[.]", 333_333)) },
+        { "at signs", new string('@', 1_000_000) },
+        { "emails", string.Concat(Enumerable.Repeat("a@", 500_000)) },
+        { "long local part", new string('a', 999_990) + "@a.com" },
+        { "schemes", string.Concat(Enumerable.Repeat("http://", 140_000)) },
+        { "schemes with users", string.Concat(Enumerable.Repeat("http://a:", 110_000)) },
+        { "urls with commas", string.Concat(Enumerable.Repeat("http://a.com/,", 70_000)) },
+        { "one label", new string('a', 1_000_000) },
+        { "short labels", string.Concat(Enumerable.Repeat("a.", 500_000)) },
+        { "numbers", string.Concat(Enumerable.Repeat("1.", 500_000)) },
+        { "digits", new string('1', 1_000_000) },
+        { "colons", new string(':', 1_000_000) },
+        { "IPv6 groups", string.Concat(Enumerable.Repeat("a:", 500_000)) },
+        { "addresses with slashes", string.Concat(Enumerable.Repeat("1.1.1.1/", 125_000)) },
+        { "invisible", "a" + new string('\u200B', 999_990) + ".com" },
+        { "invisible names", string.Concat(Enumerable.Repeat("a\u200B.com ", 160_000)) },
+        { "ideographs", string.Concat(Enumerable.Repeat("\u4f8ba.", 330_000)) },
+        { "open parentheses", "http://a.com/" + new string('(', 999_980) },
+        { "percent signs", "http://a.com/" + new string('%', 999_980) },
+        { "dot segments", "http://a.com" + string.Concat(Enumerable.Repeat("/..", 333_000)) },
+        { "user parts", string.Concat(Enumerable.Repeat("http://a,(", 100_000)) },
+        { "long user part", "http://a.com" + new string(',', 999_970) + "@b.com" },
+        { "inner urls", "http://a.com/" + string.Concat(Enumerable.Repeat("http://a.", 110_000)) },
+        { "inner urls without a scheme in front", string.Concat(Enumerable.Repeat("a.com/http://b.com,", 50_000)) },
+        { "bold letters", string.Concat(Enumerable.Repeat("\U0001D41E.", 330_000)) },
+        { "circled digits", string.Concat(Enumerable.Repeat("\u2460.", 500_000)) },
+        { "labels", string.Concat(Enumerable.Repeat("c:1::", 200_000)) },
+        { "surrogates", new string('\uD800', 1_000_000) },
+    };
+
+    [Theory, MemberData(nameof(Hostile))]
+    public void TimeGrowsWithTheLengthOnly(string name, string text)
+    {
+        var watch = Stopwatch.StartNew();
+        string safe = IndicatorText.Defang(text, PublicSuffixList.Bundled, includeUncertain: true);
+        IndicatorText.Refang(safe.Length > SourceText.MaxLength ? text : safe, PublicSuffixList.Bundled);
+        IndicatorScanner.Classify(text, PublicSuffixList.Bundled);
+        // A quadratic step needs more than ten minutes for a million characters. The limit leaves room for a busy build machine.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"{name}: {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void TooLongTextIsRejectedWithoutQuotingIt()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Find(new string('q', SourceText.MaxLength + 1)));
+        Assert.Contains("4000001", error.Message);
+        Assert.DoesNotContain("qq", error.Message);
+    }
+
+    [Fact]
+    public void RandomTextNeverFails()
+    {
+        // Every piece can be next to every other one. A fixed seed makes a failure repeatable.
+        string[] pieces = ["http", "hxxp", "://", ":", "/", "\\", ".", "[.]", "[", "]", "(", ")", "{", "@", "[@]", "%", "%25", "%zz", "1", "0x", "255", "a", "com", "zip",
+            "example", "::", "fe80", "-", "_", "CVE-", "2026-", "T1566", " ", "\n", "\u200B", "\u4f8b", "\u0430", "\uD83D", "\uDE00", "\u3002", "\0", "xn--", "*", "?", "#", ",", "'",
+            // Whole values, so that a URL without a scheme often contains another indicator.
+            "evil.com/", "evil[.]com/", "user@example.com", "https://a.example/", "hxxps://a[.]example/", "2001:db8::5", "203.0.113.5", "203.0.113.5/", ";", "&", " and later", "\U0001D41E", "\u2460", "\U00020BB7"];
+        var random = new Random(163);
+        for (int i = 0; i < 30_000; i++)
+        {
+            string text = string.Concat(Enumerable.Range(0, random.Next(1, 14)).Select(_ => pieces[random.Next(pieces.Length)]));
+            var found = Find(text, includeUncertain: true);
+            int end = 0;
+            foreach (var one in found)
+            {
+                Assert.True(one.Offset >= end && one.Value.Length > 0, text);
+                Assert.Equal(one.Value, text.Substring(one.Offset, one.Value.Length));
+                end = one.Offset + one.Value.Length;
+            }
+            // Defanging a live text can be undone and hides no indicator.
+            string live = IndicatorText.Refang(text, PublicSuffixList.Bundled);
+            string safe = IndicatorText.Defang(live, PublicSuffixList.Bundled, includeUncertain: true);
+            if (!Find(live, true).Any(one => one.IsDefanged) && IndicatorScanner.Classify(live, PublicSuffixList.Bundled) is not { IsDefanged: true })
+                Assert.Equal(live, IndicatorText.Refang(safe, PublicSuffixList.Bundled));
+            NormalizeTwice(text);
+        }
+    }
+
+    // Normalizing a normalized value changes nothing.
+    private static void NormalizeTwice(string text)
+    {
+        if (IndicatorScanner.Classify(text, PublicSuffixList.Bundled) is { } one)
+        {
+            var again = IndicatorScanner.Classify(one.Normalized, PublicSuffixList.Bundled);
+            Assert.True(again?.Normalized == one.Normalized && again.Type == one.Type, $"{text} | {one.Normalized} | {again?.Normalized}");
+        }
+    }
+}

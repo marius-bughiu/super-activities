@@ -1,0 +1,12 @@
+Hi team,
+
+the user clicked https://track.example.com/c/7f3a?u=jane%2Edoe%40example.org (see screenshot.png). Proxy log below.
+
+1764739201.114 203 10.4.17.22 TCP_MISS/200 5123 GET http://dl.example.net/a/b/../setup.exe - HIER_DIRECT/198.51.100.140 application/x-msdownload
+src=10.4.17.22:51544 dst=198.51.100.140:80 host=dl.example.net ua="Mozilla/5.0 (Windows NT 10.0; Win64; x64)" ver=4.18.24090.11
+
+Please block dl.example.net and 198.51.100.140 and ask jane.doe@example.org to change her password. She said "I opened it.It was
+an invoice". EDR says setup.exe has 98e57af4e0f184d2068b4c835c646ff839c33988e04332aec5ad1a45b9519755.
+
+Thanks, Alex
+www.example.com | +1 (555) 010-0199 | Room 3.14
