@@ -11,6 +11,13 @@ public sealed class OutboundProfileTests
     private const string Secret = "synthetic-password";
 
     [Fact]
+    public void StudioSettingLiteralsMatchThePortableResolver()
+    {
+        Assert.Equal(SuperExtensionsSettingKeys.OutboundHttp, HttpProfile.SettingsKey);
+        Assert.Equal(SuperExtensionsSettingKeys.ProxyPassword, HttpProfile.ProxyPasswordKey);
+    }
+
+    [Fact]
     public void PortableFactoryHasNoWorkflowOrUiPathDependency()
     {
         var core = typeof(HttpProfile).Assembly;
