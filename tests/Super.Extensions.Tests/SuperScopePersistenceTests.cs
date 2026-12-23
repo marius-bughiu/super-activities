@@ -10,6 +10,57 @@ public sealed class SuperScopePersistenceTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
     private readonly MemoryInstanceStore _store = new();
 
+    [Fact]
+    public async Task DeniedChildIdSurvivesPersistenceInsideATypedCatch()
+    {
+        var write = new WriteMessage { Message = "blocked" };
+        var caught = new DelegateInArgument<SuperPolicyViolationException>();
+        var before = new ReadDenial { Error = new(caught) };
+        var after = new ReadDenial { Error = new(caught) };
+        var root = new TryCatch
+        {
+            Try = new SuperScope { Activities = { write } },
+            Catches =
+            {
+                new Catch<SuperPolicyViolationException>
+                {
+                    Action = new ActivityAction<SuperPolicyViolationException>
+                    {
+                        Argument = caught,
+                        Handler = new Sequence { Activities = { before, new WaitForSignal(), after } }
+                    }
+                }
+            }
+        };
+        WorkflowApplication Host() => new WorkflowApplication(root) { InstanceStore = _store }
+            .UseSuperExtensions(root, [new SuperScopeTests.DenyWrites()]);
+        var first = Host();
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unloaded = WatchUnload(first, idle);
+        first.Run(Timeout);
+        await idle.Task.WaitAsync(Timeout);
+        Assert.Equal(write.Id, before.Denial?.ChildId);
+        Assert.Null(after.Denial);
+        first.Unload(Timeout);
+        await unloaded.WaitAsync(Timeout);
+
+        var second = Host();
+        var finished = WatchUnload(second);
+        second.Load(first.Id, Timeout);
+        Assert.Equal(BookmarkResumptionResult.Success, second.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout));
+        Assert.Equal(ActivityInstanceState.Closed, await finished.WaitAsync(Timeout));
+        Assert.NotSame(before.Denial, after.Denial);
+        Assert.Equal(write.Id, after.Denial?.ChildId);
+        Assert.Equal(before.Denial!.Message, after.Denial!.Message);
+    }
+
+    private sealed class ReadDenial : CodeActivity
+    {
+        public InArgument<SuperPolicyViolationException> Error { get; set; } = new();
+        internal SuperPolicyViolationException? Denial { get; private set; }
+        protected override void Execute(CodeActivityContext context) => Denial = Error.Get(context);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -120,6 +120,8 @@ where individual checks are needed. See the [XAML example](../src/Super.Extensio
 - A live wrapper holds a [NoPersistHandle](https://learn.microsoft.com/en-us/dotnet/api/system.activities.nopersisthandle).
   Keep persistent waits outside wrapped work. An allowed child can persist.
   The resumed host supplies its own interceptors for subsequent children.
+  If the host permits exception persistence, a typed Catch can unload at a
+  bookmark and still read the denied `ChildId` after reload.
 
 ## Find the enclosing scope
 

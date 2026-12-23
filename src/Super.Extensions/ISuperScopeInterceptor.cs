@@ -115,6 +115,7 @@ public enum SuperScopeAction
 }
 
 /// <summary>Super Scope could not authorize a direct child. Catch this around the scope.</summary>
+[Serializable]
 public sealed class SuperPolicyViolationException : InvalidOperationException
 {
     internal SuperPolicyViolationException(string childId) :
@@ -122,4 +123,15 @@ public sealed class SuperPolicyViolationException : InvalidOperationException
 
     /// <summary>Workflow definition ID of the denied child.</summary>
     public string ChildId { get; }
+
+    // CoreWF can persist the exception itself when a typed Catch reaches a bookmark.
+    private SuperPolicyViolationException(SerializationInfo info, StreamingContext context) : base(info, context) =>
+        ChildId = info.GetString(nameof(ChildId)) ?? throw new SerializationException("Missing child ID.");
+
+    /// <summary>Preserves the blocked workflow step when a host persists a Catch handler.</summary>
+    public override void GetObjectData(SerializationInfo info, StreamingContext context)
+    {
+        base.GetObjectData(info, context);
+        info.AddValue(nameof(ChildId), ChildId);
+    }
 }
