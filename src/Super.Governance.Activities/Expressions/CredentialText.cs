@@ -29,12 +29,34 @@ internal sealed class CredentialText
                 _plain.Add(variable.DisplayName);
         foreach (var activity in scan.Activities)
             foreach (var member in WorkflowScan.Members(activity))
-                if (member.Model is IArgumentModel { Direction: ArgumentDirection.Out } output && IsText(output.Type)
+                if (member.Model is IArgumentModel { Direction: ArgumentDirection.Out or ArgumentDirection.InOut } output && IsText(output.Type)
                     && names.IsCredentialName(member.Name) && scan.Read(output).Variable is { } name)
                     _plain.Add(name);
-        // Each pass adds at least one name or is the last one.
-        while (scan.Values.Count(entry => IsText(scan.TypeOf(entry.Name)) && !_plain.Contains(entry.Name)
-            && Find(entry.Value) is not null && _plain.Add(entry.Name)) > 0) { }
+        // Each new name leads to the assignments that read it, so a long chain of copies is followed once.
+        var pending = new Queue<string>(_plain);
+        var readers = new Dictionary<string, List<(string Name, Expression Value, int Index)>>(_plain.Comparer);
+        foreach (var (name, value) in scan.Values)
+            if (!IsText(scan.TypeOf(name)) || _plain.Contains(name))
+                continue;
+            else if (Find(value) is not null)
+                Add(name);
+            else
+                foreach (int index in Enumerable.Range(0, value.Tokens.Count).Where(value.IsReference))
+                {
+                    if (!readers.TryGetValue(value.Tokens[index].Value, out var places))
+                        readers[value.Tokens[index].Value] = places = [];
+                    places.Add((name, value, index));
+                }
+        while (pending.TryDequeue(out string? source))
+            foreach (var (name, value, index) in readers.GetValueOrDefault(source) ?? [])
+                if (!_plain.Contains(name) && !OnlyChecks(value, index, index + 1))
+                    Add(name);
+
+        void Add(string name)
+        {
+            if (_plain.Add(name))
+                pending.Enqueue(name);
+        }
     }
 
     // Describes the first plain-text credential that the expression reveals, or null.
@@ -184,8 +206,10 @@ internal sealed class CredentialText
                 return (start, end);
     }
 
+    // VB also orders text with the signs that C# only accepts between numbers.
     private static bool IsComparison(Expression value, int index) => value.At(index).Kind == TokenKind.Symbol
-        ? value.At(index).Value is "==" or "!=" or "<>" || value.At(index).Is("=") && !value.CSharp && !IsInitializer(value, index)
+        ? value.At(index).Value is "==" or "!=" or "<>" || !value.CSharp
+            && (value.At(index).Value is "<" or ">" or "<=" or ">=" || value.At(index).Is("=") && !IsInitializer(value, index))
         : value.CSharp ? value.IsWord(index, "is") : value.IsWord(index, "Is", "IsNot", "Like");
 
     // New With {.pass = password} stores the value, like every "=" in C#.

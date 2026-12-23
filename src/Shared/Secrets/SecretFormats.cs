@@ -30,8 +30,10 @@ internal static class SecretFormats
     private const string Start = "(?<![A-Za-z0-9])";
     private const string End = "(?![A-Za-z0-9])";
     private const string AzureKey = "(?<value>[A-Za-z0-9+/]{43,86}={1,2})";
-    // "password == null" compares. An ODBC password can still start with an equals sign.
-    private const string PasswordLabel = @"(?i:(?:password|pwd)\s*=(?!=(?:[\s=""']|null\b))\s*)";
+    // "password == null" and "if (password==expected)" compare. An ODBC password can still start with an equals
+    // sign, as in Pwd==Tulip. With a bracket or another sign of code behind it, ODBC requires braces around it.
+    private const string PasswordLabel = @"(?i:(?:password|pwd)\s*=(?!=(?:[\s=""']|null\b|(?>[\w.\[\]]+(?:\(\))?)"
+        + @"(?:\s*(?:&&|\|\||\)(?=[\s;,.{)&|]|\z))|\s+\?)))\s*)";
     // A quoted value and an ODBC value in braces can contain separators. Any other value ends at the next one. The
     // limit keeps many open braces from searching the rest of the text again and again.
     private const string Password = PasswordLabel + @"(?<value>""[^""]+""|'[^']+'|\{(?>(?:[^}\r\n]|\}\}){1,256})\}(?=\s*(?:;|\z))|[^\s;&""'][^;&""'\r\n]*)";

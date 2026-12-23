@@ -61,6 +61,30 @@ public sealed class SecretFilesTests : IDisposable
         ], Messages());
     }
 
+    // An old credential that somebody commented out still ships with the package.
+    [Theory]
+    [InlineData("appsettings.json", "{\n  // before May: @@github@@\n  \"Region\": \"west\", /* first\r\n  @@github@@ */\n}\n// @@github@@",
+        "GitHub token in line 2", "GitHub token in line 4", "GitHub token in line 6")]
+    [InlineData("appsettings.json", "// @@github@@\n{ \"Url\": \"https://contoso.com//orders\" }", "GitHub token in line 1")]
+    [InlineData("appsettings.json", "{\n  // \"Password\": \"@@password@@\",\n  // \"Password\": \"<your password>\"\n  \"Region\": \"west\"\n}", "password in line 2")]
+    [InlineData("appsettings.json", "{ // The password is set in Orchestrator, see \"Assets\".\n}")]
+    [InlineData("app.config", "<configuration>\r\n  <!-- <add key=\"ApiToken\" value=\"@@github@@\" />\r\n  @@github@@ -->\r\n</configuration>\n<!--@@github@@-->",
+        "GitHub token in ApiToken", "GitHub token in line 3", "GitHub token in line 5")]
+    [InlineData("app.config", "<a>\n<!-- until May\n<add key=\"SmtpPassword\" value=\"@@password@@\" /> -->\n<!-- <add key=\"DbPassword\" value=\"{0}\" /> --></a>", "password in SmtpPassword")]
+    [InlineData("app.config", "<a>\n<!-- a < b & c\n@@github@@ -->\n<!-- The password is set in Orchestrator. --></a>", "GitHub token in line 3")]
+    public void ReportsACredentialInAComment(string file, string text, params string[] findings)
+    {
+        Write(file, Synthetic.Fill(text));
+        Assert.Equal(findings.Select(finding => $"{file}: hardcoded {finding}."), Messages());
+    }
+
+    [Fact]
+    public void ReportsAPrivateKeyInAComment()
+    {
+        Write("app.config", $"<a>\n<!--\n-----BEGIN PRIVATE KEY-----\n{Synthetic.Text(64)}\n-----END PRIVATE KEY-----\n--></a>");
+        Assert.Equal(["app.config: hardcoded private key in line 3."], Messages());
+    }
+
     // A property called value gets its name from the property next to it or from the object around it.
     [Theory]
     [InlineData("""{ "parameters": { "adminPassword": { "value": "@@password@@" } } }""", "parameters.adminPassword.value")]

@@ -269,11 +269,34 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("""<ui:RequestCredential Username="[answer]" />""", 0)]
     [InlineData("""<InvokeMethod><InvokeMethod.Parameters><OutArgument x:TypeArguments="x:String" x:Key="BearerToken">[answer]</OutArgument></InvokeMethod.Parameters></InvokeMethod>""", 1)]
     [InlineData("""<InvokeMethod><InvokeMethod.Parameters><OutArgument x:TypeArguments="x:String" x:Key="NextPageToken">[answer]</OutArgument></InvokeMethod.Parameters></InvokeMethod>""", 0)]
+    [InlineData("""<InvokeMethod><InvokeMethod.Parameters><InOutArgument x:TypeArguments="x:String" x:Key="inout_ApiToken">[answer]</InOutArgument></InvokeMethod.Parameters></InvokeMethod>""", 1)]
+    [InlineData("""<InvokeMethod><InvokeMethod.Parameters><InArgument x:TypeArguments="x:String" x:Key="in_ApiToken">[answer]</InArgument></InvokeMethod.Parameters></InvokeMethod>""", 0)]
     public void TextOutputsWithACredentialNameAreCredentials(string activity, int count) =>
         Assert.Equal(count, Count("SUPER-SEC-006", $"""
             <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="answer" /></Sequence.Variables>
             {activity}<ui:LogMessage Message="[answer]" /></Sequence>
             """));
+
+    // The analysis of a Sequence can start at its end, so each copy can come before the variable that it reads.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACredentialIsFollowedThroughManyCopies(bool backwards)
+    {
+        const int Count = 10000;
+        var copies = Enumerable.Range(1, Count).Select(i => $"""
+            <Assign><Assign.To><OutArgument x:TypeArguments="x:String">[copy{i}]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">[{(i == 1 ? "password" : $"copy{i - 1}")}]</InArgument></Assign.Value></Assign>
+            """);
+        var workflow = Workflow($"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" />
+            {string.Concat(Enumerable.Range(1, Count).Select(i => $"<Variable x:TypeArguments=\"x:String\" Name=\"copy{i}\" />"))}</Sequence.Variables>
+            {string.Concat(backwards ? copies.Reverse() : copies)}<ui:LogMessage Message="[copy{Count}]" /></Sequence>
+            """);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Single(RuleRunner.Run("SUPER-SEC-006", workflow).InspectionMessages);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
 
     [Theory]
     [InlineData("Process.Start(command", 1)]
@@ -313,6 +336,11 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("password isnot nothing", 0)]
     [InlineData("password ISNOT Nothing", 0)]
     [InlineData("password Like &quot;a*&quot;", 0)]
+    [InlineData("password &lt; &quot;m&quot;", 0)]
+    [InlineData("password.Trim &gt; &quot;m&quot;", 0)]
+    [InlineData("&quot;m&quot; &lt;= password", 0)]
+    [InlineData("If(&quot;m&quot; &gt;= CStr(Config(&quot;ApiToken&quot;)), &quot;a&quot;, &quot;b&quot;)", 0)]
+    [InlineData("If(password &lt; &quot;m&quot;, password, &quot;&quot;)", 1)]
     [InlineData("String.Equals(password, &quot;expected&quot;)", 0)]
     [InlineData("String.Equals(&quot;expected&quot;, password.Trim, StringComparison.Ordinal)", 0)]
     [InlineData("&quot;expected&quot;.Equals(Config(&quot;ApiToken&quot;))", 0)]

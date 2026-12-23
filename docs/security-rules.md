@@ -62,8 +62,10 @@ This rule needs the whole project. It reads `project.json` and files with these 
 `.pem` and `.key`. It also reads `.xlsx` and `.xlsm` workbooks with `config` or `settings` in their name.
 A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
 a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
-In YAML, a value can also start on the line below a credential name, plain or after `|` or `>`. A comment is not the
-value of a key, but a [recognized format](#recognized-formats) in it still gives a finding.
+In YAML, a value can also start on the line below a credential name, plain or after `|` or `>`.
+
+The rule also reads comments, because an old credential in a comment still ships with the package. It finds entries of JSON
+and XML that somebody commented out. In a comment of any other file, only a [recognized format](#recognized-formats) gives a finding.
 
 Store the name of an asset in the file, as [Load Configuration](configuration-activities.md) expects.
 

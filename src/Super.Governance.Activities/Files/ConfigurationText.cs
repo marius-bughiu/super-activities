@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -33,6 +34,7 @@ internal static class ConfigurationText
                 case ".json":
                     using (var document = JsonDocument.Parse(text, ManifestEntries.Options))
                         ReadJson(document.RootElement, "", null, entries);
+                    ReadJsonComments(text, entries);
                     return entries;
                 case ".xml" or ".config" or ".settings":
                     ReadXml(text, entries);
@@ -70,9 +72,58 @@ internal static class ConfigurationText
         }
     }
 
-    private static void ReadXml(string text, List<FileEntry> entries)
+    // An old credential that somebody commented out still ships with the package.
+    private static void ReadJsonComments(string text, List<FileEntry> entries)
     {
-        using var reader = XmlReader.Create(new StringReader(text), new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        byte[] utf8 = Encoding.UTF8.GetBytes(text);
+        var reader = new Utf8JsonReader(utf8, new JsonReaderOptions
+        {
+            AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Allow
+        });
+        int line = 1, counted = 0;
+        while (reader.Read())
+            if (reader.TokenType == JsonTokenType.Comment)
+            {
+                for (; counted < reader.TokenStartIndex; counted++)
+                    line += utf8[counted] == '\n' ? 1 : 0;
+                AddText(reader.GetComment(), line, entries);
+            }
+    }
+
+    // Text without a name of its own, line by line. A private key spans lines.
+    private static void AddText(string text, int line, List<FileEntry> entries)
+    {
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+            if (lines[i].Trim() is { Length: > 0 } value)
+                entries.Add(new($"line {line + i}", null, value.Contains("-----BEGIN ", StringComparison.Ordinal)
+                    ? string.Join('\n', lines, i, Math.Min(100, lines.Length - i)) : value));
+    }
+
+    // Prose in a comment is often no XML.
+    private static void ReadXmlComment(string text, int line, List<FileEntry> entries)
+    {
+        int count = entries.Count;
+        try
+        {
+            ReadXml(text, entries, line);
+        }
+        catch (XmlException)
+        {
+            entries.RemoveRange(count, entries.Count - count);
+            AddText(text, line, entries);
+        }
+    }
+
+    // commentLine is where the text starts in the file, if it is the content of a comment.
+    private static void ReadXml(string text, List<FileEntry> entries, int? commentLine = null)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new()
+        {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            ConformanceLevel = commentLine is null ? ConformanceLevel.Document : ConformanceLevel.Fragment
+        });
+        int Line() => (commentLine ?? 1) + ((IXmlLineInfo)reader).LineNumber - 1;
         var names = new Stack<string>();
         while (reader.Read())
             if (reader.NodeType == XmlNodeType.Element)
@@ -89,7 +140,14 @@ internal static class ConfigurationText
             else if (reader.NodeType == XmlNodeType.EndElement)
                 names.Pop();
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-                Add(names.Peek(), reader.Value);
+            {
+                if (names.TryPeek(out string? name))
+                    Add(name, reader.Value);
+                else
+                    AddText(reader.Value, Line(), entries);
+            }
+            else if (reader.NodeType == XmlNodeType.Comment)
+                ReadXmlComment(reader.Value, Line(), entries);
 
         void Add(string name, string value) => entries.Add(new(name, name, value));
     }
