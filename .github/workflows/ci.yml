@@ -165,6 +165,60 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  windows-fips:
+    name: Windows FIPS policy
+    # Same image as the other Windows jobs, so the policy is the only difference.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+      FIPS_KEY: HKLM\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy
+      SUPER_TEST_FIPS: '1' # FipsPolicyTests then fails if its process runs without the policy.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+          cache: true
+          cache-dependency-path: |
+            **/packages.lock.json
+            nuget.config
+
+      - run: dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
+      - run: dotnet build -c Release --no-restore
+
+      # .NET Framework asks Windows for the policy, so a new Windows PowerShell process shows
+      # whether it applies. .NET 8 and 10 ignore it.
+      - name: Turn on the FIPS policy
+        shell: powershell
+        run: |
+          $before = [int](Get-ItemProperty "Registry::$env:FIPS_KEY" -ErrorAction SilentlyContinue).Enabled
+          "FIPS_BEFORE=$before" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          reg add $env:FIPS_KEY /v Enabled /t REG_DWORD /d 1 /f
+          $on = powershell -NoProfile -Command '[Security.Cryptography.CryptoConfig]::AllowOnlyFipsAlgorithms'
+          "Enabled was $before. Windows now reports the policy as on: $on"
+          if ($on -ne 'True') { exit 1 }
+
+      - name: Print what the .NET 8 and 10 test hosts see
+        run: >-
+          dotnet test tests/Super.Extensions.Core.Tests -c Release --no-build
+          --filter FullyQualifiedName~FipsPolicyTests --logger "console;verbosity=detailed"
+
+      - name: Run all test suites with the policy on
+        run: dotnet test -c Release --no-build -m:2 -p:TestTfmsInParallel=false
+
+      # GitHub discards this machine. A self-hosted one keeps the setting.
+      - name: Restore the FIPS policy
+        if: always() && env.FIPS_BEFORE != ''
+        shell: powershell
+        run: reg add $env:FIPS_KEY /v Enabled /t REG_DWORD /d $env:FIPS_BEFORE /f
+
   lint-workflows:
     # Keeps the workflows safe to change: actionlint, no expression expanded inside a run block (values reach
     # scripts through env:), and every action pinned to a full commit SHA (Dependabot keeps the pins current).

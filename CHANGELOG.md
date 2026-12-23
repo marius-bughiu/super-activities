@@ -6,6 +6,11 @@ for affected and patched versions.
 
 ## Unreleased
 
+- The [cryptography inventory](docs/security/cryptography.md) lists each algorithm in
+  shipped code with its key and implementation. MD5, SHA-1, DES, TripleDES and RC2 now
+  stop the build. The only exception is SHA-1 in SPDX reports, where the format requires it.
+  CI also runs the tests with the Windows FIPS policy on. Super is not FIPS validated.
+
 - [M.Super.Http.Activities](docs/oauth.md) adds **Get OAuth Token** to acquire
   and reuse OAuth 2.0 tokens for custom APIs and **Clear Token Cache** to
   remove cached tokens.

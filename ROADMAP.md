@@ -424,7 +424,7 @@ Tracking issue: [#169](https://github.com/marius-bughiu/super-activities/issues/
 ### Data protection by default
 
 <!-- GEN:EPIC:DP -->
-Nothing a Super extension exports may leak credentials or regulated data. Redaction runs inside the framework before any extension or sink sees a value, honours UiPath's `excludedLoggedData` contract and, where the runtime exposes it, the `Private` flag, and defaults to capturing nothing sensitive. Workflows also get offline activities for redaction, tokenization and customer-managed-key encryption, with spikes on data-subject requests and on dynamic secrets and PAM check-out. Every cryptographic primitive Super uses is inventoried, comes from the platform's own implementations unless an ADR records an exception, and is tested with the Windows FIPS policy enabled.
+Nothing a Super extension exports may leak credentials or regulated data. Redaction runs inside the framework before any extension or sink sees a value, honours UiPath's `excludedLoggedData` contract and, where the runtime exposes it, the `Private` flag, and defaults to capturing nothing sensitive. Workflows also get offline activities for redaction, tokenization and customer-managed-key encryption, with spikes on data-subject requests and on dynamic secrets and PAM check-out. The [cryptography inventory](docs/security/cryptography.md) lists every primitive Super uses. Each comes from the platform's own implementations unless a decision record allows an exception. A CI job runs the test suites with the Windows FIPS policy enabled.
 
 Tracking issue: [#170](https://github.com/marius-bughiu/super-activities/issues/170)
 

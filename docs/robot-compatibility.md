@@ -46,6 +46,61 @@ Every cell below describes actual execution. **Unverified** means the test has n
 
 Use UiPath's [workload support by OS](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/workload-support-by-operating-system) and [serverless restrictions](https://docs.uipath.com/robot/automation-cloud/latest/user-guide/frequently-asked-questions-cloud-robots-serverless) when selecting targets. Serverless infrastructure is managed. Record the actual runtime observed there and leave any version that cannot be established unverified.
 
+## Windows FIPS policy
+
+These results are for machines with the [Windows FIPS policy](security/cryptography.md#windows-fips-policy) on.
+Super is not FIPS validated or certified.
+
+| Tested with the policy on | Result |
+| --- | --- |
+| All test suites on .NET 8 and 10, GitHub-hosted Windows | CI job **Windows FIPS policy**. Its first hosted run was pending on 2026-12-23. |
+| Studio and live Robots | Unverified |
+
+To find the result, open the newest [successful CI run on main](https://github.com/marius-bughiu/super-activities/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
+and select **Windows FIPS policy**. The step **Print what the .NET 8 and 10 test hosts see** shows the Windows
+version and the state of the policy. You can also find the job with the GitHub CLI. No output means that the run
+is older than the job.
+
+```bash
+repo=marius-bughiu/super-activities
+run="$(gh run list -R "$repo" --workflow ci.yml --branch main --status success \
+  --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run view "$run" -R "$repo" --json jobs \
+  --jq '.jobs[] | select(.name == "Windows FIPS policy") | {conclusion, completedAt, url}'
+```
+
+The job builds Super, turns the policy on and stops if a new Windows PowerShell process does not see it.
+Microsoft's [CNG tests for Go](https://github.com/microsoft/go-crypto-winnative/blob/main/.github/workflows/test.yml)
+change the same setting on hosted runners. Then the job runs every suite in new processes. One of the
+[policy tests](../tests/Super.Extensions.Core.Tests/FipsPolicyTests.cs) fails if its own process runs without
+the policy. Another records that .NET itself does not report it.
+
+A pass shows that the suites of that commit work on that Windows image while Windows reports the policy as on.
+It does not show that Windows or .NET blocked an algorithm, that every algorithm is approved, or that a Robot
+behaves the same way. On 2026-12-23 the hosted image was Windows Server 2025. Microsoft's
+[list of validated versions](https://learn.microsoft.com/en-us/windows/security/security-foundations/certification/fips-140-validation)
+did not include it.
+
+### Repeat the test on your own machine
+
+Use this to test another Windows version, or if hosted runners stop allowing the change. Choose a disposable
+machine, because the policy affects every program on it. A domain policy can override the local setting.
+Finish the [build steps](../CONTRIBUTING.md#build-and-test) first. Then run these commands in Windows
+PowerShell as an administrator.
+
+```powershell
+$key = 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy'
+$before = [int](Get-ItemProperty "Registry::$key" -ErrorAction SilentlyContinue).Enabled
+$env:SUPER_TEST_FIPS = '1'
+try {
+    reg add $key /v Enabled /t REG_DWORD /d 1 /f
+    dotnet test -c Release --no-build -m:2 -p:TestTfmsInParallel=false
+} finally {
+    reg add $key /v Enabled /t REG_DWORD /d $before /f
+    Remove-Item Env:SUPER_TEST_FIPS
+}
+```
+
 ## Reproduce the CLI checks
 
 The [project compatibility workflow](https://github.com/marius-bughiu/super-activities/actions/workflows/robot-compatibility.yml)

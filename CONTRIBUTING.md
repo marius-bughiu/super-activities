@@ -136,6 +136,9 @@ behavior, cover success, failure and disabled settings where relevant. [CI](.git
 checks activity tests and the [coverage floor](tests/coverage-floor.txt) on Windows and Linux
 with .NET 8 and 10. Identify any [Studio or Robot checks](docs/robot-compatibility.md) separately.
 
+For new or changed cryptography, follow the [rules](docs/security/cryptography.md#rules) and update the
+inventory on that page. `python3 -B tools/release-checks/crypto.py` prints the rows that need a change.
+
 Update the relevant docs and include a short changelog entry in the pull request for users.
 Follow the [versioning and deprecation policy](docs/versioning.md) for public APIs.
 Each package has its own `README.md`, `CHANGELOG.md` and `THIRD-PARTY-NOTICES` in its project
