@@ -174,8 +174,11 @@ public sealed class SharedResolverTests
 
     [Theory]
     [InlineData("asset:private-canary", true)]
+    [InlineData("private-canary", true)]
+    [InlineData(" ", true)]
+    [InlineData(null, true)]
     [InlineData("Span", false)]
-    public void ARequiredOrRejectedCaptureLevelStillFailsTheLoad(string level, bool required)
+    public void ARequiredOrRejectedCaptureLevelStillFailsTheLoad(string? level, bool required)
     {
         var invoker = new WorkflowInvoker(WithLevel(level));
         if (!required) invoker.Extensions.Add(new NoLevel());
@@ -186,6 +189,23 @@ public sealed class SharedResolverTests
             var error = Assert.ThrowsAny<InvalidOperationException>(() => invoker.Invoke());
             Assert.Contains(SuperExtensionsSettingKeys.CaptureLevel, error.Message);
             Assert.DoesNotContain("private-canary", error.ToString());
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+    }
+
+    [Theory]
+    [InlineData("Errors", true)]
+    [InlineData(" Inherit ", true)]
+    [InlineData("unknown", false)]
+    [InlineData(" ", false)]
+    [InlineData(null, false)]
+    public void OnlyTheMachineFileMakesTheCaptureLevelMandatory(string? level, bool required)
+    {
+        try
+        {
+            if (required)
+                MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes($$"""{"{{CaptureLevels.RequiredKey}}":true}"""));
+            Assert.IsType<LoadedConfiguration>(WorkflowInvoker.Invoke(WithLevel(level))["Configuration"]);
         }
         finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
     }

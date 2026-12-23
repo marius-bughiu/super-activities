@@ -66,7 +66,13 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
             {
                 // Additional validation can require unloaded settings, but cannot
                 // introduce a new provider read or change the workflow's snapshot.
-                var item = Rules.ContainsKey(key) ? Read(reader, key) : null;
+                bool loaded = Rules.ContainsKey(key);
+                var item = loaded ? Read(reader, key) : null;
+                if (loaded && key == SuperExtensionsSettingKeys.CaptureLevel && !CaptureLevels.Satisfies(reader, item?.GetValue()))
+                {
+                    errors.Add($"{key} must name a capture level, because the machine configuration requires one.");
+                    continue;
+                }
                 if (rule.Required && !rule.SatisfiesRequired(item?.GetValue())) errors.Add($"{key} is required.");
                 if (item == null) continue;
                 if (loading) Provenance[key] = item.Source.ToString();

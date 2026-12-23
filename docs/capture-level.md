@@ -111,6 +111,7 @@ ignores them in every other source.
 If the limit is invalid, or a required level is missing or invalid, the configuration of the run fails.
 Super then records nothing and follows the [attach failure policy](configuration.md). A plain
 `Super.Extensions.CaptureLevel` in the machine file is only a default. A process can replace it.
+**Load Configuration** also fails for a missing or invalid level, if its **Rules** include that key.
 
 ## UiPath's own log levels
 
