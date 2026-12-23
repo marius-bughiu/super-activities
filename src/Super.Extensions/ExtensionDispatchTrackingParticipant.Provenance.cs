@@ -82,27 +82,36 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     internal void PublishRecord(SinkEvent record) => TryPublishRecord(record);
 
-    internal bool TryPublishRecord(SinkEvent record)
+    /// <summary>Report whether a registered sink accepted the record, or whether every one of them did.</summary>
+    internal bool TryPublishRecord(SinkEvent record, bool everySink = false)
     {
         if (!Ready || Policy.Redaction.Prepare(record) is not { } prepared ||
             !prepared.Properties.ContainsKey("Record")) return false;
-        bool submitted = false;
+        bool submitted = false, declined = false;
         // The Get Job Provenance activity can publish an explicit drift event
         // outside a tracking callback. Queue accounting still belongs to this run.
         using var scope = new RuntimeScope(_runtime, _settings);
         foreach (var extension in Extensions)
         {
-            if (ExtensionDiscovery.Unwrap(extension) is not IRunRecordSink sink || Skip(extension)) continue;
+            if (ExtensionDiscovery.Unwrap(extension) is not IRunRecordSink sink) continue;
+            if (Skip(extension))
+            {
+                // A sink that was turned off after failures is still one that the run expected to use.
+                declined |= Failures.IsDisabled(extension);
+                continue;
+            }
             try
             {
-                submitted |= sink.TryEnqueueRecord(prepared);
+                if (sink.TryEnqueueRecord(prepared)) submitted = true;
+                else declined = true;
                 Failures.RecordSuccess(extension, nameof(IRunRecordSink.EnqueueRecord));
             }
             catch (Exception ex)
             {
+                declined = true;
                 Failures.RecordFailure(extension, nameof(IRunRecordSink.EnqueueRecord), null, ex);
             }
         }
-        return submitted;
+        return submitted && !(everySink && declined);
     }
 }

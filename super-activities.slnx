@@ -15,6 +15,7 @@
     <Project Path="src/Super.Guardrails.Activities/Super.Guardrails.Activities.csproj" />
     <Project Path="src/Super.Http.Activities/Super.Http.Activities.csproj" />
     <Project Path="src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <Project Path="src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IconRender.Tests/IconRender.Tests.csproj" />
@@ -31,6 +32,7 @@
     <Project Path="tests/Super.Guardrails.Activities.Tests/Super.Guardrails.Activities.Tests.csproj" />
     <Project Path="tests/Super.Http.Activities.Tests/Super.Http.Activities.Tests.csproj" />
     <Project Path="tests/Super.Json.Activities.Tests/Super.Json.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Siem.Activities.Tests/Super.Siem.Activities.Tests.csproj" />
     <Project Path="tests/Super.TestFixtures/Super.TestFixtures.csproj" />
   </Folder>
   <Folder Name="/tools/">

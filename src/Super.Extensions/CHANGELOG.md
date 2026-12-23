@@ -6,6 +6,14 @@
   messages throughout their activity subtree. Siblings outside the
   container keep their own capture settings.
 
+- Activity rules accept `securityEvent` to choose or suppress the
+  [security event](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
+  of a step. The rule has an effect with M.Super.Siem.Activities.
+
+- The `type` of an activity rule and the type patterns of the volume policy also match
+  a generic activity by its name without type arguments, such as `` InvokePowerShell`1 ``
+  with its namespace. Check existing rules and patterns that contain such a name.
+
 - With [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
   enabled, the dispatcher collects filtered details at the fault source. It
   skips exception-valued arguments for all listeners to avoid duplicating

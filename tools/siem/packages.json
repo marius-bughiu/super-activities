@@ -1,0 +1,347 @@
+[
+  {
+    "id": "UiPath.System.Activities.Runtime.Windows",
+    "version": "24.10.11",
+    "sha256": "c5d9b86e5a6a36fbc858ae32ef962d2642476cfc775755b126e1df5e6d81a874",
+    "assembly": "UiPath.System.Activities",
+    "path": "lib/net8.0-windows7.0/UiPath.System.Activities.dll",
+    "types": {
+      "UiPath.Core.Activities.GetRobotCredential": "credential.read",
+      "UiPath.Activities.System.GetUsernamePasswordX": "credential.read",
+      "UiPath.Core.Activities.GetRobotAsset": "asset.read",
+      "UiPath.Core.Activities.OrchestratorHttpRequest": "http.request",
+      "UiPath.Activities.System.FileOperations.DownloadFileFromUrl": "http.request",
+      "UiPath.Core.Activities.WriteTextFile": "file.write",
+      "UiPath.Core.Activities.AppendLine": "file.write",
+      "UiPath.Core.Activities.MoveFile": "file.move",
+      "UiPath.Core.Activities.Delete": "file.delete",
+      "UiPath.Core.Activities.DeleteFileX": "file.delete",
+      "UiPath.Core.Activities.DeleteFolderX": "file.delete",
+      "UiPath.Core.Activities.InvokeCode": "code.invoke",
+      "UiPath.Core.Activities.InvokeVBScript": "code.invoke",
+      "UiPath.Core.Activities.InvokePowerShell`1": "powershell.invoke",
+      "UiPath.Core.Activities.ReadTextFile": null,
+      "UiPath.Core.Activities.SetAsset": null,
+      "UiPath.Core.Activities.ExecutePowerShell": null
+    }
+  },
+  {
+    "id": "UiPath.System.Activities.Runtime.Windows",
+    "version": "26.12.0",
+    "sha256": "834a1bddb4cce217f2d227ef70663737cb28371394d9e60275105a00a4513cf9",
+    "assembly": "UiPath.System.Activities",
+    "path": "lib/net8.0-windows7.0/UiPath.System.Activities.dll",
+    "types": {
+      "UiPath.Core.Activities.GetRobotCredential": "credential.read",
+      "UiPath.Activities.System.GetUsernamePasswordX": "credential.read",
+      "UiPath.Core.Activities.GetRobotAsset": "asset.read",
+      "UiPath.Core.Activities.GetSecret": "secret.read",
+      "UiPath.Core.Activities.OrchestratorHttpRequest": "http.request",
+      "UiPath.Activities.System.FileOperations.DownloadFileFromUrl": "http.request",
+      "UiPath.Core.Activities.WriteTextFile": "file.write",
+      "UiPath.Core.Activities.AppendLine": "file.write",
+      "UiPath.Core.Activities.MoveFile": "file.move",
+      "UiPath.Core.Activities.Delete": "file.delete",
+      "UiPath.Core.Activities.DeleteFileX": "file.delete",
+      "UiPath.Core.Activities.DeleteFolderX": "file.delete",
+      "UiPath.Core.Activities.InvokeCode": "code.invoke",
+      "UiPath.Core.Activities.InvokeVBScript": "code.invoke",
+      "UiPath.Core.Activities.InvokePowerShell`1": "powershell.invoke",
+      "UiPath.Core.Activities.ReadTextFile": null,
+      "UiPath.Core.Activities.SetAsset": null,
+      "UiPath.Core.Activities.SetSecret": null,
+      "UiPath.Core.Activities.ExecutePowerShell": null,
+      "UiPath.Activities.System.Jobs.RunJob": null
+    }
+  },
+  {
+    "id": "UiPath.System.Activities.Runtime.Portable",
+    "version": "26.12.0",
+    "sha256": "595c04899ad0b0a2c399be760fae5b65efc953997ec23e504e0db536611be891",
+    "assembly": "UiPath.System.Activities",
+    "path": "lib/net6.0/UiPath.System.Activities.dll",
+    "types": {
+      "UiPath.Core.Activities.GetRobotCredential": "credential.read",
+      "UiPath.Core.Activities.GetRobotAsset": "asset.read",
+      "UiPath.Core.Activities.GetSecret": "secret.read",
+      "UiPath.Core.Activities.OrchestratorHttpRequest": "http.request",
+      "UiPath.Activities.System.FileOperations.DownloadFileFromUrl": "http.request",
+      "UiPath.Core.Activities.WriteTextFile": "file.write",
+      "UiPath.Core.Activities.AppendLine": "file.write",
+      "UiPath.Core.Activities.MoveFile": "file.move",
+      "UiPath.Core.Activities.Delete": "file.delete",
+      "UiPath.Core.Activities.InvokeCode": "code.invoke",
+      "UiPath.Core.Activities.ReadTextFile": null,
+      "UiPath.Core.Activities.SetAsset": null,
+      "UiPath.Core.Activities.SetSecret": null,
+      "UiPath.Activities.System.Jobs.RunJob": null
+    }
+  },
+  {
+    "id": "UiPath.WebAPI.Activities.Runtime",
+    "version": "1.21.1",
+    "sha256": "9c48b1c04cb88cfbc3ab7c7c6e503cdac0ad4d0a4cba58780e39c1eac2a659f0",
+    "assembly": "UiPath.Web.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Web.Activities.dll",
+    "types": {
+      "UiPath.Web.Activities.HttpClient": "http.request"
+    }
+  },
+  {
+    "id": "UiPath.WebAPI.Activities.Runtime",
+    "version": "2.5.3",
+    "sha256": "d2292e4a1822a08ac5181e3b900521392b3c6239ac4189fd2373a76c3f091849",
+    "assembly": "UiPath.Web.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Web.Activities.dll",
+    "types": {
+      "UiPath.Web.Activities.HttpClient": "http.request",
+      "UiPath.Web.Activities.Http.NetHttpRequest": "http.request"
+    }
+  },
+  {
+    "id": "UiPath.UIAutomation.Activities.Runtime",
+    "version": "24.10.20",
+    "sha256": "9fadcdb9ed849ee618abbc28c3e2a7b337d466253d87da3061c285e7bffd860f",
+    "assembly": "UiPath.UIAutomationNext.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.UIAutomationNext.Activities.dll",
+    "types": {
+      "UiPath.UIAutomationNext.Activities.NApplicationCard": "ui.target",
+      "UiPath.UIAutomationNext.Activities.NClick": null,
+      "UiPath.UIAutomationNext.Activities.NTypeInto": null
+    }
+  },
+  {
+    "id": "UiPath.UIAutomation.Activities.Runtime",
+    "version": "24.10.20",
+    "sha256": "9fadcdb9ed849ee618abbc28c3e2a7b337d466253d87da3061c285e7bffd860f",
+    "assembly": "UiPath.UiAutomation.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.UiAutomation.Activities.dll",
+    "types": {
+      "UiPath.Core.Activities.StartProcess": "process.start",
+      "UiPath.Core.Activities.Click": null,
+      "UiPath.Core.Activities.TypeInto": null
+    }
+  },
+  {
+    "id": "UiPath.UIAutomation.Activities.Runtime",
+    "version": "26.10.11",
+    "sha256": "3b55b185384f6c4849350d59b0adc02f7d570af8981f0760b7f7bb2ace73b112",
+    "assembly": "UiPath.UIAutomationNext.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.UIAutomationNext.Activities.dll",
+    "types": {
+      "UiPath.UIAutomationNext.Activities.NApplicationCard": "ui.target",
+      "UiPath.Semantic.Activities.NUITask": "ai.invoke",
+      "UiPath.UIAutomationNext.Activities.NClick": null,
+      "UiPath.UIAutomationNext.Activities.NTypeInto": null
+    }
+  },
+  {
+    "id": "UiPath.UIAutomation.Activities.Runtime",
+    "version": "26.10.11",
+    "sha256": "3b55b185384f6c4849350d59b0adc02f7d570af8981f0760b7f7bb2ace73b112",
+    "assembly": "UiPath.UiAutomation.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.UiAutomation.Activities.dll",
+    "types": {
+      "UiPath.Core.Activities.StartProcess": "process.start",
+      "UiPath.Core.Activities.Click": null,
+      "UiPath.Core.Activities.TypeInto": null
+    }
+  },
+  {
+    "id": "UiPath.Mail.Activities",
+    "version": "1.23.11",
+    "sha256": "d8697e5db5a52d544e2daaaaf823bbed4ca23e774b42e4e74ff792d2c66b93b9",
+    "assembly": "UiPath.Mail.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Mail.Activities.dll",
+    "types": {
+      "UiPath.Mail.SMTP.Activities.SendMail": "mail.send",
+      "UiPath.Mail.Outlook.Activities.SendOutlookMail": "mail.send",
+      "UiPath.Mail.Exchange.Activities.SendExchangeMail": "mail.send",
+      "UiPath.Mail.Activities.Business.SendMailX": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.Mail.Activities",
+    "version": "2.13.11",
+    "sha256": "a8492fb43a62a0653ec9fa11f291ea26395ccea4c7de5624467403aa0d2b64cc",
+    "assembly": "UiPath.Mail.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Mail.Activities.dll",
+    "types": {
+      "UiPath.Mail.SMTP.Activities.SendMail": "mail.send",
+      "UiPath.Mail.Outlook.Activities.SendOutlookMail": "mail.send",
+      "UiPath.Mail.Exchange.Activities.SendExchangeMail": "mail.send",
+      "UiPath.Mail.Activities.Business.SendMailX": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.MicrosoftOffice365.Activities",
+    "version": "2.8.23",
+    "sha256": "0f2c63d88a301c90ad920bce59c41577239dae9187067e2b6a6aaf92220d0725",
+    "assembly": "UiPath.MicrosoftOffice365.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.MicrosoftOffice365.Activities.dll",
+    "types": {
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMail": "mail.send",
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.MicrosoftOffice365.Activities",
+    "version": "3.13.10",
+    "sha256": "af3232a1d82254e10ab73e8bd4f2c71e942818b2a5d59189debce69dfb80f00b",
+    "assembly": "UiPath.MicrosoftOffice365.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.MicrosoftOffice365.Activities.dll",
+    "types": {
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMail": "mail.send",
+      "UiPath.MicrosoftOffice365.Activities.Mail.SendMailConnections": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.GSuite.Activities",
+    "version": "2.8.28",
+    "sha256": "0e2cd4c2ca7ed1a5db381c97cb5ab4a4a9c5a794dab2f63edb5241513ca4dca8",
+    "assembly": "UiPath.GSuite.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.GSuite.Activities.dll",
+    "types": {
+      "UiPath.GSuite.Activities.SendEmail": "mail.send",
+      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.GSuite.Activities",
+    "version": "3.13.10",
+    "sha256": "31ae7bd38d290b44c4d7496378c5f7bb7331de4a1b044c3e02ecbb7973620b0a",
+    "assembly": "UiPath.GSuite.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.GSuite.Activities.dll",
+    "types": {
+      "UiPath.GSuite.Activities.SendEmail": "mail.send",
+      "UiPath.GSuite.Activities.SendEmailConnections": "mail.send"
+    }
+  },
+  {
+    "id": "UiPath.Credentials.Activities",
+    "version": "2.1.0",
+    "sha256": "966fcb7d5a49bb7774a2f8525b23d3b677cb4173279c49cb831e35af5c29e28b",
+    "assembly": "UiPath.Credentials.Activities",
+    "path": "lib/net5.0-windows7.0/UiPath.Credentials.Activities.dll",
+    "types": {
+      "UiPath.Credentials.Activities.GetSecureCredential": "credential.read",
+      "UiPath.Credentials.Activities.GetCredential": "credential.read"
+    }
+  },
+  {
+    "id": "UiPath.Credentials.Activities",
+    "version": "4.0.0",
+    "sha256": "1293e2d6299e0c9160ccb783a53806d2e73d40009fdae3aecbac78360f1a2713",
+    "assembly": "UiPath.Credentials.Activities",
+    "path": "lib/net8.0-windows7.0/UiPath.Credentials.Activities.dll",
+    "types": {
+      "UiPath.Credentials.Activities.GetSecureCredential": "credential.read",
+      "UiPath.Credentials.Activities.GetCredential": "credential.read"
+    }
+  },
+  {
+    "id": "UiPath.Python.Activities",
+    "version": "1.10.0",
+    "sha256": "09dcdc12559c8b5716730fddd47b2dd9368766199d63576fa96a955cd494c849",
+    "assembly": "UiPath.Python.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Python.Activities.dll",
+    "types": {
+      "UiPath.Python.Activities.LoadScript": "python.invoke",
+      "UiPath.Python.Activities.RunScript": "python.invoke",
+      "UiPath.Python.Activities.InvokeMethod": "python.invoke"
+    }
+  },
+  {
+    "id": "UiPath.Python.Activities",
+    "version": "3.1.0",
+    "sha256": "8bd58e8464920503fbff16a2ebab2e3c2268706b878e449409250cb52449ac23",
+    "assembly": "UiPath.Python.Activities",
+    "path": "lib/net8.0-windows7.0/UiPath.Python.Activities.dll",
+    "types": {
+      "UiPath.Python.Activities.LoadScript": "python.invoke",
+      "UiPath.Python.Activities.RunScript": "python.invoke",
+      "UiPath.Python.Activities.InvokeMethod": "python.invoke"
+    }
+  },
+  {
+    "id": "UiPath.Database.Activities",
+    "version": "1.10.2",
+    "sha256": "b45ffd3b6837023c8f8ecd68983a165497621a9b454c0f8631552ce54326d7c2",
+    "assembly": "UiPath.Database.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.Database.Activities.dll",
+    "types": {
+      "UiPath.Database.Activities.ExecuteQuery": "database.execute",
+      "UiPath.Database.Activities.ExecuteNonQuery": "database.execute",
+      "UiPath.Database.Activities.InsertDataTable": "database.execute",
+      "UiPath.Database.Activities.BulkInsert": "database.execute",
+      "UiPath.Database.Activities.BulkUpdate": "database.execute"
+    }
+  },
+  {
+    "id": "UiPath.Database.Activities",
+    "version": "3.1.0",
+    "sha256": "88381d9ff2d4b241312fd2ab197f1c68c819ffb94d66d439a31d7f84259a5728",
+    "assembly": "UiPath.Database.Activities",
+    "path": "lib/net8.0-windows7.0/UiPath.Database.Activities.dll",
+    "types": {
+      "UiPath.Database.Activities.ExecuteQuery": "database.execute",
+      "UiPath.Database.Activities.ExecuteNonQuery": "database.execute",
+      "UiPath.Database.Activities.InsertDataTable": "database.execute",
+      "UiPath.Database.Activities.BulkInsert": "database.execute",
+      "UiPath.Database.Activities.BulkUpdate": "database.execute"
+    }
+  },
+  {
+    "id": "UiPath.MLServices.Activities",
+    "version": "1.2.1",
+    "sha256": "7da78d602656e9667d8da2f3a96f998b14e8dbc2257d0e3806bd13d05a8b900f",
+    "assembly": "UiPath.MLServices.Activities",
+    "path": "lib/net5.0-windows7.0/UiPath.MLServices.Activities.dll",
+    "types": {
+      "UiPath.MLServices.Activities.MLSkills": "ai.invoke"
+    }
+  },
+  {
+    "id": "UiPath.MLServices.Activities",
+    "version": "2.1.0",
+    "sha256": "d837b4153169b9fc4b45ab0ba741b68005e965ba18fb715a2b1a7942eebcd312",
+    "assembly": "UiPath.MLServices.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.MLServices.Activities.dll",
+    "types": {
+      "UiPath.MLServices.Activities.MLSkills": "ai.invoke"
+    }
+  },
+  {
+    "id": "UiPath.OpenAI.IntegrationService.Activities",
+    "version": "6.1.2",
+    "sha256": "3e1b51cc776272e44209e16c36e07cf085596c42b732cf90025544efc770b59e",
+    "assembly": "UiPath.OpenAI.IntegrationService.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.OpenAI.IntegrationService.Activities.dll",
+    "types": {
+      "UiPath.OpenAI.IntegrationService.Activities.GenerateChatCompletion": "ai.invoke",
+      "UiPath.OpenAI.IntegrationService.Activities.GenerateTextCompletion": "ai.invoke"
+    }
+  },
+  {
+    "id": "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities",
+    "version": "7.1.2",
+    "sha256": "0ec40aef7f26b95db6d646eecc585b32b5001a99c43fa603c50fbb09641e24a8",
+    "assembly": "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities",
+    "path": "lib/net6.0-windows7.0/UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities.dll",
+    "types": {
+      "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities.GenerateChatCompletion": "ai.invoke",
+      "UiPath.MicrosoftAzureOpenAI.IntegrationService.Activities.GenerateTextCompletion": "ai.invoke"
+    }
+  },
+  {
+    "id": "UiPath.IntegrationService.Activities",
+    "version": "1.36.0",
+    "sha256": "b67318f2110b9229f177601b75e8d8d4acede7cce82eed0c28c60c3868592f7b",
+    "assembly": "UiPath.IntegrationService.Activities.Runtime",
+    "path": "lib/net8.0/UiPath.IntegrationService.Activities.Runtime.dll",
+    "types": {
+      "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorActivity": null,
+      "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorHttpActivity": null
+    }
+  }
+]

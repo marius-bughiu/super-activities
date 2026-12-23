@@ -56,6 +56,7 @@ fresh Windows and Linux checkouts.
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON Schema validation and its [workflow tests](tests/Super.Json.Activities.Tests) |
+| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.0.0.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |

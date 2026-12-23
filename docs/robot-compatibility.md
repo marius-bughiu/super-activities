@@ -158,6 +158,12 @@ with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
 CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
 
+**Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
+the lifecycle and fault events on Super Initialize and compiles
+[Send Security Event and Test Security Sink](security-events.md). The fixture enables no
+destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
+have not been run.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the
@@ -347,3 +353,30 @@ the administrator and the Robot Service restarted. Compare the routes with
 explicit and direct modes. Verify that Get Super Status returns the latest
 result without another request. Retain only sanitized status and route evidence.
 This service-mode comparison remains unverified.
+
+## Verify security events on a licensed test Robot
+
+None of these checks has been run. The automated tests use stand-ins for the Robot and for the
+UiPath activities, and the [archive check](../tools/siem/README.md) reads type names only.
+Use the [sample process](../samples/security-events/README.md), a private test folder and
+synthetic values. Record the Robot build, the package versions and the project target with
+each result.
+
+| Check | Expected result |
+| --- | --- |
+| Run the sample unattended on Windows with Robot 24.10 and 2026.10 | Six records in one file. One for each of the four activities, with the job key, process version, machine and user of the job in Orchestrator. |
+| Compare each recorded type with the default map | The runtime reports the same type names as the archives. Pay attention to HTTP Request and the generic Invoke PowerShell. |
+| Add Get Username/Password with an Orchestrator credential and with the Windows Credential Manager. Allow inputs and rename one of the steps to a name without `password`. | One `credential.read` each and no credential value or name. Only the renamed step can show the Orchestrator folder. |
+| Add Office 365 Send Email and Use Application/Browser | One `mail.send`, also for a saved draft, and one `ui.target` for each card |
+| Add an Integration Service step with a `securityEvent` rule for its display name | One record with the event from the rule. Without the rule there is none. |
+| Allow inputs with `SUPER_SIEM_CAPTURE_INPUTS=true` | Only the asset name and folder are added to the credential record |
+| Let Start Process fail, once inside and once outside a Try Catch | One `Faulted` record with the exception type. `run.faulted` follows only outside the Try Catch. |
+| Send HTTP Request to a host that does not exist, once with **Continue on error** set to `True` and once to `False` | `Closed` with `True`, although the request failed. `Faulted` with an exception type with `False`. Note any difference. |
+| Put three Get Credential steps into a **Parallel** whose condition is true after the first one | One record. The two steps that never ran leave none. |
+| Stop a job from Orchestrator during a long HTTP request and kill another one | Note which outcome the request gets and which final record is missing. Records written before the stop remain. |
+| Suspend and resume a long-running process | A new file after the resume, with the same workflow instance ID |
+| Run several jobs at once with a small MaxFiles value | No running job loses its file. The number of files falls to the limit afterwards. |
+| Read, move and delete files with a log collector on Windows | The collector can read a file while the job writes. The job continues in a new file after a move. |
+| Inspect the folder permissions on Windows and in a Linux container | Only the Robot user, the collector and administrators can read the files |
+| Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
+| Call a coded workflow that uses these services | Document whether any record appears |

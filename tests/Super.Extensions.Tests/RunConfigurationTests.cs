@@ -55,6 +55,22 @@ public sealed class RunConfigurationTests
         Assert.DoesNotContain("from-", entry.Message);
     }
 
+    [Fact]
+    public void AnOptionalSettingWithAMissingAssetLeavesTheOthersUsable()
+    {
+        const string optional = "Super.Example.Map";
+        var resolver = new RunConfiguration(new DictionarySettingsReader(new() { [Key] = "queue", [optional] = "asset:Missing" }), _runtime,
+            environment: _ => null, machine: () => new Dictionary<string, string>());
+        Assert.Equal("queue", resolver.ResolveOptional(Key));
+        Assert.Null(resolver.ResolveOptional("Super.Example.Absent"));
+        Assert.Throws<ConfigurationFailure>(() => resolver.ResolveOptional(optional));
+        Assert.False(resolver.Failed);
+        Assert.Equal("queue", resolver.Resolve(Key)?.GetValue());
+        // Required settings keep their rule. One failure ends the configuration.
+        Assert.Throws<ConfigurationFailure>(() => resolver.Resolve(optional));
+        Assert.True(resolver.Failed);
+    }
+
     [Theory]
     [InlineData("Super.Orchestrator.ClientId", "SUPER_ORCHESTRATOR_CLIENT_ID", false)]
     [InlineData("Super.Orchestrator.ClientSecret", "SUPER_ORCHESTRATOR_CLIENT_SECRET", true)]
@@ -157,6 +173,37 @@ public sealed class RunConfigurationTests
         Assert.True(disabled.Disabled);
         Assert.Equal(ConfigurationSource.Machine, disabled.DisabledBy);
         Assert.True(disabled.IsDisabled(typeof(RecordingExtension)));
+    }
+
+    [Theory]
+    [InlineData(true, true, "from-process", nameof(ConfigurationSource.Environment))]
+    [InlineData(false, true, "from-machine", nameof(ConfigurationSource.Machine))]
+    [InlineData(false, false, null, null)]
+    public void AnOperatorSettingIgnoresTheWorkflowAndTheProject(bool environment, bool file, string? expected, string? source)
+    {
+        var resolver = new RunConfiguration(new DictionarySettingsReader(new() { [Key] = "from-project" }), _runtime,
+            new() { [Key] = "from-workflow" }, environment: name => environment && name == Variable ? "from-process" : null,
+            machine: () => file ? new Dictionary<string, string> { [Key] = "from-machine" } : new Dictionary<string, string>());
+        Assert.Equal(expected, resolver.ResolveOperator(Key));
+        if (source == null)
+        {
+            Assert.Empty(Host.Entries);
+            return;
+        }
+        var message = Assert.Single(Host.Entries).Message;
+        Assert.Contains(source, message);
+        Assert.DoesNotContain("from-", message);
+    }
+
+    [Fact]
+    public void AnOperatorSettingIsNeverAnAssetReferenceAndThePolicyCanVetoIt()
+    {
+        var provider = new Provider(_ => Secret);
+        var literal = new RunConfiguration(provider: provider, environment: name => name == Variable ? "asset:Folder" : null);
+        Assert.Equal("asset:Folder", literal.ResolveOperator(Key));
+        Assert.Equal(0, provider.Calls);
+        var vetoed = new RunConfiguration(policy: new Reject(), environment: name => name == Variable ? Secret : null);
+        Assert.DoesNotContain(Secret, Assert.Throws<ConfigurationFailure>(() => vetoed.ResolveOperator(Key)).ToString());
     }
 
     [Fact]
@@ -300,6 +347,35 @@ public sealed class RunConfigurationTests
             Assert.DoesNotContain(Secret, message);
             Assert.DoesNotContain("XXXXXXXX", message);
         });
+    }
+
+    // Every asset value stays out of diagnostics. In workflow data, an ordinary setting such as "5" is no secret.
+    [Fact]
+    public void OnlyCredentialsAreWithheldFromWorkflowData()
+    {
+        using var supplied = new NetworkCredential("", "supplied-credential").SecurePassword;
+        var state = new RunConfigurationState();
+        RunConfiguration Create() => new(runtime: _runtime, credentials: new() { ["Primary"] = supplied }, state: state,
+            inputs: new() { ["Super.Example.Limit"] = "asset:Limit", ["Super.Example.Name"] = "asset:Primary" },
+            provider: new Provider(name => name == "Limit" ? "5" : null), environment: name => name == Variable ? Secret : null,
+            machine: () => new Dictionary<string, string>());
+        var run = Create();
+        Assert.Equal(0, run.SensitiveValueCount);
+        Assert.Equal("5", run.Resolve("Super.Example.Limit")!.GetValue());
+        int ordinary = run.SensitiveValueCount;
+        Assert.Equal("Order 5", run.Scrub("Order 5", credentialsOnly: true));
+        Assert.NotEqual("Order 5", run.Scrub("Order 5"));
+
+        Assert.NotNull(run.Resolve(Key, secret: true));
+        // A credential stays one even when an ordinary setting refers to it.
+        Assert.Equal("supplied-credential", run.Resolve("Super.Example.Name")!.GetValue());
+        Assert.True(run.SensitiveValueCount > ordinary);
+        foreach (var binding in new[] { run, Create() })
+            foreach (var text in new[] { $"Sent {Secret}.", "Sent supplied-credential." })
+            {
+                Assert.Equal("Configuration details withheld.", binding.Scrub(text, credentialsOnly: true));
+                Assert.Equal("Configuration details withheld.", binding.Scrub(text));
+            }
     }
 
     [Fact]
@@ -643,6 +719,50 @@ public sealed class RunConfigurationTests
         Assert.Equal(51, observer.Limit);
         Assert.Same(first.Registry, last.Registry);
         Assert.Equal(SuperAttachState.Attached, AttachStatusStore.Last!.State);
+    }
+
+    // The dispatcher discards records until the settings work again, so it can miss a start.
+    [Fact]
+    public void AnActivityThatStartedWhileTheSettingsFailedCanHaveRun()
+    {
+        Host.Settings = new DictionarySettingsReader(new() { [Key] = "asset:Missing" });
+        var failure = new ReadFailure();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize(),
+                new System.Activities.Statements.Parallel
+                {
+                    CompletionCondition = true,
+                    Branches =
+                    {
+                        new Sequence { Activities = { failure, new Delay { Duration = TimeSpan.FromMinutes(5) } } },
+                        new SuperInitialize
+                        {
+                            Configuration = new InArgument<Dictionary<string, string>>(_ => new Dictionary<string, string> { { "Missing", "fixed" } })
+                        }
+                    }
+                }
+            }
+        };
+        var observer = new DelayObserver();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add(_runtime);
+        invoker.Invoke(TimeSpan.FromSeconds(15));
+        Assert.True(failure.Failed);
+        var delay = Assert.Single(observer.Ended);
+        Assert.Equal("Canceled", delay.State);
+        Assert.Null(delay.Duration);
+        Assert.False(delay.NeverRan);
+    }
+
+    private sealed class DelayObserver : IActivityExtension
+    {
+        public string Name => nameof(DelayObserver);
+        public List<ExtensionExecutionContext> Ended { get; } = [];
+        public bool AppliesTo(Activity activity) => activity is Delay;
+        public void OnActivityClosed(ExtensionExecutionContext context) => Ended.Add(context);
     }
 
     private sealed class ReadFailure : CodeActivity

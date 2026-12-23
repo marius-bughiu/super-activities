@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds twelve NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds thirteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -22,6 +22,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
 
 ## Versioning (MinVer)
@@ -42,9 +43,10 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Diagnostics.Activities-v`
   - `M.Super.Guardrails.Activities-v`
   - `M.Super.Http.Activities-v`
+  - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Config, Diagnostics, Guardrails, HTTP and the CLI each start at `1.0`
+  JSON, Abstractions, Core, Audit, Config, Diagnostics, Guardrails, HTTP, Siem and the CLI each start at `1.0`
   with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
@@ -76,6 +78,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
 | `M.Super.Guardrails.Activities-v1.0.0` | `M.Super.Guardrails.Activities` 1.0.0 |
 | `M.Super.Http.Activities-v1.0.0` | `M.Super.Http.Activities` 1.0.0 |
+| `M.Super.Siem.Activities-v1.0.0` | `M.Super.Siem.Activities` 1.0.0 |
 | `M.Super.Cli-v1.0.0` | `M.Super.Cli` 1.0.0 |
 
 Prerelease tags work too, e.g. `M.Super.Extensions-v2.0.0-rc.1`. Any other shape (a missing patch number, a leading
@@ -163,10 +166,12 @@ Run `dotnet test tests/Super.Cli.Tests -c Release` for the .NET 10 tool tests. K
 requires a licensed Windows image in a private test mirror. Report a skipped
 executor job as unverified.
 
-`canary.yml` repeats these eight suites on .NET 10 every Monday at 06:24 UTC, on manual dispatch
+`canary.yml` repeats these eight suites and `ActivityFilterTests` on .NET 10 every Monday at 06:24 UTC, on manual dispatch
 and on PRs changing the canary, attachment or reload implementation or those tests. One run resolves the newest UiPath packages, including prereleases.
 The other substitutes System.Activities and System.Xaml built from CoreWF's `develop` branch.
-Both run read-only on separate runners. On scheduled failure, a separate job with only
+A third job, `activity-metadata`, checks the UiPath type names in
+[packages.json](tools/siem/packages.json) against the pinned archives. It also runs on PRs that change
+`tools/siem` or `SecurityActivityMap.cs`. All three run read-only on separate runners. On scheduled failure, a separate job with only
 `issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
 and commit before updating any package or hook.
 
@@ -182,7 +187,7 @@ for tfm in net8.0 net10.0; do
   results="$(mktemp -d)"
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
     Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
-    Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests; do
+    Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -245,6 +250,10 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+
+Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
+Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
+that nothing is written while the forwarder is disabled.
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
@@ -337,7 +346,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all twelve packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all thirteen packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 

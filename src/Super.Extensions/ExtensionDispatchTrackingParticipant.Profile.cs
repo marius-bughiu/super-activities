@@ -3,12 +3,20 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions;
 
+// An extension that keeps argument values outside the shared sink queue needs credentials
+// filtered out before the values are formatted and clipped.
+internal interface IProtectedRecordConsumer
+{
+    bool ProtectRecords { get; }
+}
+
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
     private readonly List<(IWorkflowEventExtension Listener, WorkflowEvents Kinds)> _listeners = new();
     private WorkflowEvents _subscribed;
     private WorkflowEvents _requested;
     internal bool CapturingFailures { get; private set; }
+    internal bool ProtectingRecords { get; private set; }
 
     public override TrackingProfile TrackingProfile
     {
@@ -42,6 +50,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         CapturingFailures = registry.Any(extension =>
             extension is IFaultEvidenceConsumer { FaultDetails: not null });
+        ProtectingRecords = CapturingFailures || registry.Any(extension =>
+            extension is IProtectedRecordConsumer { ProtectRecords: true });
         // A newly discovered observer can precede a host listener. Rebuild in registry
         // order without re-reading user subscription getters during initialization.
         Dictionary<IWorkflowEventExtension, WorkflowEvents>? previous = null;

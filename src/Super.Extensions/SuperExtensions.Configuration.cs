@@ -32,6 +32,8 @@ internal sealed class RunConfigurationState : IDisposable
     // An extension worker can survive an explicit configuration retry. All
     // bindings of this workflow must protect each other's resolved credentials.
     internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
+    /// <summary>The credentials among them. The others are asset values of ordinary settings.</summary>
+    internal HashSet<string> Credentials { get; } = new(StringComparer.Ordinal);
 
     public void Dispose()
     {

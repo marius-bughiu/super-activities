@@ -4,7 +4,8 @@ On a short, successful run, the default policy sends the root and up to **ten sl
 other activities**. It skips nested `Sequence` completions. A fault or a run lasting at
 least 30 seconds keeps the entire eligible buffer. All destinations share one decision
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
-and can arrive before earlier buffered activities.
+and can arrive before earlier buffered activities. [Security events](security-events.md#filters-and-sampling)
+honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 ## Choose a policy
 
@@ -41,7 +42,8 @@ plus a full sample of 5% of otherwise ordinary runs **after filtering**.
 The example assumes a `Sequence` root. To keep another root type, include its full
 CLR name too. Type patterns are case-sensitive and match the whole name. Use `*` for any
 number of characters and `?` for one. A backslash escapes a wildcard, so double it in
-a JSON string. An exclusion takes precedence over an inclusion.
+a JSON string. A generic activity also matches by its name without type arguments, such as
+`` Company.Activities.Lookup`1 ``. An exclusion takes precedence over an inclusion.
 
 ## Defaults and limits
 

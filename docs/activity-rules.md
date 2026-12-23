@@ -32,7 +32,7 @@ least one selector and one setting. All selectors on a rule must match. Matching
 
 | Selector | Match |
 | --- | --- |
-| `type` | Exact CLR full name of the activity definition, including its namespace |
+| `type` | Exact CLR full name of the activity definition, including its namespace. For a generic activity, a name without type arguments, such as `` Company.Activities.Lookup`1 ``, matches every use. |
 | `displayName` | Whole display name. [Simple patterns](https://learn.microsoft.com/en-us/dotnet/api/system.io.enumeration.filesystemname.matchessimpleexpression) use `*` for any number of characters, `?` for one and a backslash to escape a literal wildcard. Double the backslash in JSON. |
 | `idRef` | Exact retained designer ID, for example `WriteLine_23`. A missing ID never matches. |
 
@@ -66,6 +66,8 @@ list their exact names in the [redaction policy](redaction-policy.md) under `pro
   withhold a listed `Value`.
 - **`milestone`** gives a static business name for the `Milestone` property on emitted events.
   Use a non-sensitive constant. Super filters the label before callbacks.
+- **`securityEvent`** names the [security event](security-events.md#change-what-counts-as-an-event)
+  of the step, such as `mcp.invoke`, or `off`. It has an effect with M.Super.Siem.Activities.
 - **`screenshot`** defaults to false. A true value records the activity's request for a future
   provider. No images are taken. A provider must also check separate process consent.
 

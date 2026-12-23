@@ -47,7 +47,7 @@ def check(package, root=ROOT):
                 raise SystemExit(f"{package.name} README has a relative or unsupported link to {target}")
         if package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Audit.Activities",
                           "M.Super.Guardrails.Activities", "M.Super.Config.Activities", "M.Super.Diagnostics.Activities",
-                          "M.Super.Http.Activities"):
+                          "M.Super.Http.Activities", "M.Super.Siem.Activities"):
             notes = metadata.findtext("{*}releaseNotes") or ""
             for url in SUPPORT:
                 if f"]({url})" not in prose:

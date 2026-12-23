@@ -2,8 +2,21 @@ using System.Activities.Tracking;
 
 namespace Super.Extensions;
 
+// A handler can run for a long time before its decision is known. This names the exception
+// as soon as it propagates, directly after the source's own Faulted state was delivered.
+internal interface IFaultTypeListener
+{
+    void OnFaultPropagated(FaultPropagatedEvent context);
+}
+
+internal sealed record FaultPropagatedEvent(RunContext Run, DateTime EventTime, long RecordNumber,
+    string InstanceId, string ExceptionType) : WorkflowEvent(Run, EventTime, RecordNumber);
+
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
+    // Without these records a listener should not wait for the exception type.
+    internal bool ObservesFaults => Has(WorkflowEvents.Faults);
+
     private sealed record PendingFault(Guid InstanceId, DateTime Time, long Number, ActivityInfo Source,
         string? Handler, FaultKind Kind, ExceptionInfo Exception, FaultEvidence? Evidence);
 
@@ -66,9 +79,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _faults ??= new(StringComparer.Ordinal);
         // Live and replayed propagation both advance the handler. Keep the first observation
         // and never read a message again, even if binding happened between the two records.
-        _faults[source] = _faults.TryGetValue(source, out var first)
-            ? first with { Handler = handler }
-            : snapshot();
+        if (_faults.TryGetValue(source, out var first))
+        {
+            _faults[source] = first with { Handler = handler };
+            return;
+        }
+        var fault = _faults[source] = snapshot();
+        Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
+            new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
+            static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
     }
 
     private void Unhandled(WorkflowInstanceUnhandledExceptionRecord record, DateTime time)

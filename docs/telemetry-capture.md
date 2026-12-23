@@ -36,7 +36,8 @@ fault messages for its nested steps and expressions in the same workflow.
 This does not change the capture settings of later siblings or separately
 invoked workflows. Excluded activities can still emit identity and state.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
-With [failure snapshots](failure-snapshot.md) enabled, the dispatcher
+With [failure snapshots](failure-snapshot.md) or
+[security event inputs](security-events.md#record-selected-inputs) enabled, the dispatcher
 omits exception-valued arguments across all listeners to avoid duplicating
 fault text in ordinary activity records. Save Failure Snapshot also suppresses
 automatic capture of its inputs, outputs and argument expressions.

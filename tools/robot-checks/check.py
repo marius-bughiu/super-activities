@@ -21,6 +21,7 @@ ACTIVITIES = "M.Super.Activities"
 DIAGNOSTICS = "M.Super.Diagnostics.Activities"
 HTTP = "M.Super.Http.Activities"
 HTTP_LOCK = ROOT / "src/Super.Http.Activities/packages.lock.json"
+SIEM = "M.Super.Siem.Activities"
 AUDIT = "M.Super.Audit.Activities"
 CONFIG = "M.Super.Config.Activities"
 CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
@@ -56,7 +57,7 @@ def project(output, kind, target, platform, version):
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
                "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS, "Http": HTTP,
-               "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
+               "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -97,10 +98,10 @@ def project(output, kind, target, platform, version):
     if kind == "Config":
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
-    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http", "Siem"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
-        if kind == "Diagnostics":
+        if kind in ("Diagnostics", "Siem"):
             init.set("AdditionalEvents", "Lifecycle, Faults")
     if kind in ("Probe", "Evidence"):
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Repeat initialization")
@@ -128,6 +129,10 @@ def project(output, kind, target, platform, version):
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
         ET.SubElement(root, "diag:FlushFlightRecorder", DisplayName="Publish recent transitions")
         ET.SubElement(root, "diag:SaveFailureSnapshot", DisplayName="Save failure details")
+    elif kind == "Siem":
+        main.set("xmlns:siem", "clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities")
+        ET.SubElement(root, "siem:SendSecurityEvent", DisplayName="Report approval", EventName="AccessApproved")
+        ET.SubElement(root, "siem:TestSecuritySink", DisplayName="Check destinations")
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
@@ -266,6 +271,8 @@ def check_restore(folder, kind, hashes):
     elif kind == "Http":
         graph[HTTP] = {EXTENSIONS}
         check_runtime_dependencies(assets, HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",))
+    elif kind == "Siem":
+        graph[SIEM] = {EXTENSIONS}
     elif kind == "Audit":
         graph[AUDIT] = {EXTENSIONS}
     elif kind == "Config":
@@ -358,7 +365,7 @@ def main():
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
         hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS,
-                                                         CONFIG, DIAGNOSTICS, HTTP))
+                                                         CONFIG, DIAGNOSTICS, HTTP, SIEM))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -369,7 +376,7 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit",
-                     "Guardrails", "Config", "Diagnostics", "Http", "Evidence"):
+                     "Guardrails", "Config", "Diagnostics", "Http", "Siem", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

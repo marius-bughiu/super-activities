@@ -87,6 +87,46 @@ namespace Super.Extensions.Tests
             Assert.Equal(observer.Completion.EventTime, second.DecisionTime);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TheExceptionTypeIsKnownOnceAndBeforeItsHandlerRuns(bool rethrow)
+        {
+            var failure = new Fail(new InvalidOperationException("Bad input")) { DisplayName = "Check" };
+            var listener = new TypeListener();
+            var root = Handle<InvalidOperationException>(new Sequence { Activities = { failure } },
+                rethrow ? new Rethrow { DisplayName = "Handler" } : new Sequence { DisplayName = "Handler" });
+            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [listener]);
+            if (rethrow) Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Timeout));
+            else invoker.Invoke(Timeout);
+
+            // Directly after the source's own state, without its message and long before the decision.
+            Assert.Equal(["Check Faulted", "Check " + typeof(InvalidOperationException).FullName],
+                listener.Seen.SkipWhile(entry => entry != "Check Faulted").Take(2));
+            Assert.Single(listener.Seen, entry => entry.Contains("Exception"));
+            Assert.True(listener.Seen.FindIndex(entry => entry.StartsWith("Handler")) > 1);
+        }
+
+        private sealed class TypeListener : IWorkflowEventExtension, IFaultTypeListener
+        {
+            private readonly Dictionary<string, string> _names = [];
+            internal List<string> Seen { get; } = [];
+            public string Name => nameof(TypeListener);
+            public WorkflowEvents Subscriptions => WorkflowEvents.Faults;
+            public bool AppliesTo(Activity activity) => true;
+            public void OnActivityStarted(ExtensionExecutionContext context) => Add(context);
+            public void OnActivityClosed(ExtensionExecutionContext context) => Add(context);
+
+            private void Add(ExtensionExecutionContext context)
+            {
+                _names[context.Activity.InstanceId] = context.Activity.Name;
+                Seen.Add($"{context.Activity.Name} {context.State}");
+            }
+
+            void IFaultTypeListener.OnFaultPropagated(FaultPropagatedEvent e) =>
+                Seen.Add($"{_names[e.InstanceId]} {e.ExceptionType}");
+        }
+
         [Fact]
         public void ExplicitTerminationHasNoUnhandledFault()
         {

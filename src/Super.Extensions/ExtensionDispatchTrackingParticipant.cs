@@ -268,6 +268,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             if (_stopped || _suspended || Configuration?.Failed == true)
             {
                 DiscardVolume();
+                Timings.LoseStarts();
                 // Disposal runs extension code and needs the same containment as callbacks.
                 if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
                     WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
@@ -316,6 +317,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         var (activity, depth, _) = definition;
         _definitionDepth = depth;
         bool started = asr.State == ActivityStates.Executing;
+        // A late attachment, a reload or a tracked subtree never sees the workflow's own root start.
+        if (started && ReferenceEquals(activity, Instance?.WorkflowDefinition)) Timings.Begin();
+        bool neverRan = Timings.NeverRan(key, asr.State);
         var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
         int capturedWith = 0;
@@ -361,10 +365,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 // this record's values were filtered. Never reuse clipped text.
                 if (arguments == null)
                 {
-                    if (CapturingFailures) capturedWith = Configuration?.SensitiveValueCount ?? 0;
+                    if (ProtectingRecords) capturedWith = Configuration?.SensitiveValueCount ?? 0;
                     arguments = ReadArguments(asr, activity, policy);
                 }
-                if (CapturingFailures && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
+                if (ProtectingRecords && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
                 {
                     arguments = EmptyArguments;
                     safeName = null;
@@ -373,7 +377,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     position: position,
-                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName);
+                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName,
+                    neverRan: neverRan);
                 if (started)
                 {
                     callback = nameof(IActivityExtension.OnActivityStarted);
@@ -433,7 +438,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             // constructor preserves the live ActivityInfo and computes values on first read.
             // Replayed identities never enter this path. Variables are never requested.
             var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
-            return policy.Filter(activity, live.Arguments, CapturingFailures);
+            return policy.Filter(activity, live.Arguments, ProtectingRecords);
         }
         catch (Exception ex)
         {

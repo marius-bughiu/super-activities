@@ -33,7 +33,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly IConfigurationAssetProvider? _provider;
     private readonly IConfigurationPolicy? _policy;
     internal ConfigurationLayers? Layers { get; private init; }
-    private readonly HashSet<string> _sensitive;
+    private readonly HashSet<string> _sensitive, _secrets;
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
     private volatile ConfigurationFailure? _failure;
@@ -66,6 +66,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         Health = state?.Health ?? new();
         _assets = state?.ProviderAssets ?? new(StringComparer.Ordinal);
         _sensitive = state?.SensitiveValues ?? new(StringComparer.Ordinal);
+        _secrets = state?.Credentials ?? new(StringComparer.Ordinal);
         Project = project;
         Runtime = runtime;
         _environment = environment ?? Environment.GetEnvironmentVariable;
@@ -132,10 +133,24 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return result;
     }
 
-    private ConfigurationValue? Switch(string name)
+    private ConfigurationValue? Switch(string name) => FromOperator(name, name);
+
+    private ConfigurationValue? FromOperator(string variable, string key)
     {
-        if (_environment(name) is { } value) return new(value, ConfigurationSource.Environment);
-        return _machine.Value.TryGetValue(name, out value) ? new(value, ConfigurationSource.Machine) : null;
+        if (_environment(variable) is { } value) return new(value, ConfigurationSource.Environment);
+        return _machine.Value.TryGetValue(key, out value) ? new(value, ConfigurationSource.Machine) : null;
+    }
+
+    // For settings that authorize output. A workflow, asset or project can neither
+    // supply such a value nor hide the operator's by setting the same key.
+    internal string? ResolveOperator(string key)
+    {
+        var result = FromOperator(Variable(key), key);
+        if (result == null) return null;
+        if (_policy?.Allows(key, result) == false)
+            throw new ConfigurationFailure("Configuration policy rejected a setting.");
+        lock (_gate) Report(key, result.Source);
+        return result.GetValue();
     }
 
     internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
@@ -176,7 +191,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
-    private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable)
+    // For a setting with a safe default. A missing asset or a rejected value then costs this one
+    // setting and not the configuration of the whole run.
+    internal string? ResolveOptional(string key) =>
+        ResolveCore(key, secret: false, environmentVariable: null, optional: true)?.GetValue();
+
+    private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable, bool optional = false)
     {
         if (key is null || !MachineConfiguration.ValidKey(key) ||
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))
@@ -203,10 +223,15 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                 result = choice?.Source == ConfigurationSource.Asset ? ReadAsset(choice.GetValue(), secret) : choice;
                 if (result != null)
                 {
-                    if ((secret || key == Connection || result.Source == ConfigurationSource.Asset ||
-                         _credentials.ContainsKey(key)) && result.GetValue().Length > 0)
+                    bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
+                        choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
+                    if ((credential || result.Source == ConfigurationSource.Asset) && result.GetValue().Length > 0)
                     {
-                        lock (_sensitive) _sensitive.Add(result.GetValue());
+                        lock (_sensitive)
+                        {
+                            _sensitive.Add(result.GetValue());
+                            if (credential) _secrets.Add(result.GetValue());
+                        }
                     }
                     if (_policy?.Allows(key, result) == false)
                         throw new ConfigurationFailure("Configuration policy rejected a setting.");
@@ -215,7 +240,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                _failure ??= ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
+                var failure = ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
+                if (optional) throw failure;
+                _failure ??= failure;
                 throw _failure;
             }
             _values.Add(request, result);
@@ -387,18 +414,20 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             RuntimeScope.LogTo(Runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
     }
 
-    // Bindings of one workflow share this append-only set. Its size lets
+    // Bindings of one workflow share these append-only sets. Their size lets
     // diagnostics discard text clipped before a new value became known.
     internal int SensitiveValueCount
     {
-        get { lock (_sensitive) return _sensitive.Count; }
+        get { lock (_sensitive) return _sensitive.Count + _secrets.Count; }
     }
 
-    internal string Scrub(string message)
+    // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only
+    // credentials. An ordinary setting can be as short as "1" and would hide unrelated text.
+    internal string Scrub(string message, bool credentialsOnly = false)
     {
         lock (_sensitive)
         {
-            foreach (var value in _sensitive)
+            foreach (var value in credentialsOnly ? _secrets : _sensitive)
                 if (message.Contains(value, StringComparison.Ordinal)) return "Configuration details withheld.";
             return message;
         }

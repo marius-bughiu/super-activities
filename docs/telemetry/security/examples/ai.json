@@ -1,0 +1,23 @@
+{
+  "io.github.marius_bughiu.super.security.time": "2026-03-19T11:24:01.7450000Z",
+  "io.github.marius_bughiu.super.security.id": "344456b7-3497-42ee-9d06-1f93a8fd96a9",
+  "io.github.marius_bughiu.super.security.event": "ai.invoke",
+  "io.github.marius_bughiu.super.security.category_uid": 6,
+  "io.github.marius_bughiu.super.security.outcome": "Closed",
+  "io.github.marius_bughiu.super.security.version": "1.0.0",
+  "io.github.marius_bughiu.super.schema.version": "1.0.0",
+  "io.github.marius_bughiu.super.workflow.instance.id": "4fa84d0e-5ac0-4b6a-92e4-6481ed9a76b1",
+  "io.github.marius_bughiu.super.trace.id": "5cdd27556ec044fb96b5c808349bfb16",
+  "service.name": "ExampleOrderReview",
+  "gen_ai.provider.name": "example",
+  "gen_ai.request.model": "demo-model",
+  "gen_ai.tool.name": "lookup_order_status",
+  "gen_ai.usage.input_tokens": 412,
+  "gen_ai.usage.output_tokens": 38,
+  "io.github.marius_bughiu.super.ai.argument_sha256": "9737768160e6ca816cc1ae9169218836dcfa54240f3d97af5325d78a387e7395",
+  "io.github.marius_bughiu.super.ai.output_sha256": "78a58dfd5926ede0fa76eb42d6256d5b7242f9417bd0a5f31fce2ab716a0b674",
+  "io.github.marius_bughiu.super.ai.verdict": "allow",
+  "io.github.marius_bughiu.super.ai.decision": "approved",
+  "io.github.marius_bughiu.super.ai.approver": "reviewer-01",
+  "io.github.marius_bughiu.super.ai.decision_time": "2026-03-19T11:23:40.0000000Z"
+}

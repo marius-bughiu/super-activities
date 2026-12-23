@@ -44,7 +44,8 @@ internal sealed class ActivityRules
         string? idRef = null;
         foreach (var rule in _rules)
         {
-            if (rule.Type != null && rule.Type != activity.GetType().FullName) continue;
+            if (rule.Type != null && rule.Type != activity.GetType().FullName &&
+                rule.Type != SecurityActivityMap.TypeName(activity.GetType())) continue;
             if (rule.DisplayName != null &&
                 !FileSystemName.MatchesSimpleExpression(rule.DisplayName, activity.DisplayName, ignoreCase: false)) continue;
             if (rule.IdRef != null)
@@ -100,7 +101,7 @@ internal sealed class ActivityRules
     private static Rule ParseRule(JsonElement item)
     {
         if (item.ValueKind != JsonValueKind.Object) throw new FormatException("Each rule must be an object.");
-        string? type = null, display = null, id = null, milestone = null;
+        string? type = null, display = null, id = null, milestone = null, securityEvent = null;
         bool screenshot = false;
         var level = ActivityTelemetryLevel.Inherit;
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -115,6 +116,7 @@ internal sealed class ActivityRules
                 case "displayName": display = Text(value); break;
                 case "idRef": id = Text(value); break;
                 case "milestone": milestone = Text(value); break;
+                case "securityEvent": securityEvent = SecurityActivityMap.Kind(Text(value)); break;
                 case "screenshot":
                     if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                         throw new FormatException("Use true or false for screenshot.");
@@ -133,14 +135,14 @@ internal sealed class ActivityRules
         }
         if (type == null && display == null && id == null)
             throw new FormatException("Specify type, displayName or idRef.");
-        if (!fields.Overlaps(["level", "milestone", "arguments", "screenshot"]))
+        if (!fields.Overlaps(["level", "milestone", "arguments", "screenshot", "securityEvent"]))
             throw new FormatException("Specify at least one setting.");
         if (level == ActivityTelemetryLevel.SpanWithArguments && names.Count == 0)
             throw new FormatException("List the arguments to allow for Span+Arguments.");
         if (names.Count > 0 && level is not (ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments))
             throw new FormatException("Only Inherit and Span+Arguments permit argument values.");
 
-        return new Rule(type, display, id, new ActivitySettings(level, names, milestone, screenshot));
+        return new Rule(type, display, id, new ActivitySettings(level, names, milestone, screenshot, securityEvent));
     }
 
     private static string Text(JsonElement value) =>

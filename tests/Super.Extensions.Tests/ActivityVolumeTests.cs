@@ -55,6 +55,33 @@ public sealed class ActivityVolumeTests
         Assert.Equal(3, counts.Filtered);
     }
 
+    [Theory]
+    [InlineData("""{"minDurationMs":86400000,"slowest":0,"exclude":[]}""", new[] { "first", "inside", "container", "last", "root" })]
+    [InlineData("""{"minDurationMs":86400000,"slowest":0}""", new[] { "first", "inside", "last", "root" })]
+    [InlineData("""{"maxDepth":1,"exclude":[]}""", new[] { "first", "container", "last", "root" })]
+    [InlineData("""{"defaultLevel":"Errors"}""", new string[0])]
+    public void ARecordThatMustSurviveSamplingStillHonorsLevelTypeAndDepth(string policy, string[] expected)
+    {
+        var root = Nested();
+        var observer = new RecordFilter();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer], projectSettings: new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.VolumePolicy] = policy
+        })).Invoke(TimeSpan.FromSeconds(15));
+        Assert.Equal(expected, observer.Allowed);
+    }
+
+    private sealed class RecordFilter : IActivityExtension
+    {
+        internal List<string> Allowed { get; } = [];
+        public string Name => nameof(RecordFilter);
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityClosed(ExtensionExecutionContext context)
+        {
+            if (RuntimeScope.Dispatcher!.AllowsRecord(context)) Allowed.Add(context.Activity.Name);
+        }
+    }
+
     [Fact]
     public void ActivityLevelsOverrideTheRunDefaultEvenForProducersThatIgnoreShouldEmit()
     {

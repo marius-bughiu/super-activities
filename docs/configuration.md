@@ -105,6 +105,11 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
+| [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
+
+The settings that turn on [security events](security-events.md#settings) and choose their
+destination accept only the environment and the machine file. Values from a workflow, an
+asset or a project have no effect on them.
 
 For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference under
 the key setting, even in the environment. Bind that name through **Credentials** or

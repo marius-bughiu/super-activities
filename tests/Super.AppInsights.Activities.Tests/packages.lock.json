@@ -538,6 +538,13 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.Siem.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "super.testfixtures": {
         "type": "Project",
         "dependencies": {
@@ -1219,6 +1226,14 @@
         "dependencies": {
           "Corvus.Text.Json": "[5.8.15, 5.8.15]",
           "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
+        }
+      },
+      "M.Super.Siem.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "System.Text.Json": "[10.0.16, )"
         }
