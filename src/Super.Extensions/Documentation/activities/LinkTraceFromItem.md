@@ -7,7 +7,8 @@ Item** its first step. **Super Initialize** must run earlier in the job.
 
 The Sequence becomes a consumer span with a link to the job that added the item.
 The steps in the Sequence are below it. The job keeps its own trace. The span has
-the status Error if a fault left the Sequence.
+the status Error if a fault left the Sequence, also if a Catch further out handled
+it. This needs no selection under **Additional events** on Super Initialize.
 
 - Bind **Specific content** to the item, such as
   `TransactionItem.SpecificContent`. The dispatcher adds the context with

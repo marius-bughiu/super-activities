@@ -139,6 +139,8 @@ Values leave exactly as you enter them, so keep secrets out.
 ## Read a trace
 
 The [conventions](telemetry/1.2.0.md#spans) list the name, kind and attributes of each span.
+A workflow with [Link Trace From Item](trace-context.md#connect-queue-items) always records both event
+categories below for the trace.
 
 - **Nesting.** The parent of a span is the nearest activity around it that is also in the trace,
   otherwise the job. Without **Activity hierarchy** the parent comes from the workflow definition.

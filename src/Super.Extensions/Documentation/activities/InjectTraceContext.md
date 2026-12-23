@@ -14,8 +14,10 @@ Create the dictionary first and bind it to **Target**.
 | Input arguments of another process | `Dictionary(Of String, Object)` | Job arguments |
 
 **Message** adds `traceparent`, and `tracestate` if the caller of this job sent
-one. **Job arguments** adds `in_TraceParent` and `in_TraceState`. The started
-process must declare these `String` arguments. Its Super Initialize reads them.
+one. A dictionary with `Object` values does not get a `tracestate` that contains
+`[` or a double quote, because a queue item can refuse it. **Job arguments** adds
+`in_TraceParent` and `in_TraceState`. The started process must declare these
+`String` arguments. Its Super Initialize reads them.
 
 If the dictionary already has one of the two names, in upper or lower case, it
 stays unchanged. Turn on **Overwrite** to replace both. **Injected** tells you

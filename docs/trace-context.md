@@ -102,7 +102,8 @@ The new parent is the job span. It is in every trace that Super sends, whatever 
 [volume policy](volume-control.md) selects. If this job sends no spans and has a caller, the caller's own
 context goes on unchanged, so the next system does not refer to a span that is missing.
 
-`tracestate` appears only if the caller sent one. Super copies it and never adds an entry.
+`tracestate` appears only if the caller sent one. Super copies it and never adds an entry. A
+[queue item](#connect-queue-items) does not always get it.
 
 ### HTTP requests
 
@@ -143,6 +144,11 @@ job that added the item, and the item's steps are below it. It is always in the 
 [default policy](volume-control.md) leaves out nested sequences. It has the status Error if a fault left
 the Sequence, also if a **Catch** further out handled the fault.
 
+This works without a selection under **Additional events** on Super Initialize. If the workflow of Super
+Initialize contains Link Trace From Item and a trace exporter is on, Super records **Activity hierarchy**
+and **Activity faults** for the trace. The [fault details](opentelemetry.md#read-a-trace) are then in the
+trace too. Other extensions still need their own selection.
+
 The span has a link and not a new parent, because one performer job handles items from many dispatchers.
 Every item stays in the trace of the job that processed it. This follows the
 [OpenTelemetry messaging conventions](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/).
@@ -158,10 +164,14 @@ They are still in development, so the names of the `messaging.*` fields can chan
 
 Anybody who can view the queue sees the two entries. Add them only to queues where this is acceptable, and
 never put names or business data into `tracestate`. If the queue has a schema that forbids other
-properties, allow these two. According to
-[UiPath](https://docs.uipath.com/activities/other/latest/workflow/add-queue-item), Add Queue Item refuses text
-that contains `[` or a double quote. A `tracestate` from another vendor can contain them. Remove that
-entry from the dictionary if the step fails for this reason. The link does not need it.
+properties, allow these two.
+
+A `tracestate` from another vendor can contain `[` or a double quote. According to
+[UiPath](https://docs.uipath.com/activities/other/latest/workflow/add-queue-item), text arguments of Add Queue Item
+cannot contain them. With **Keys** set to **Message**, Inject Trace Context therefore leaves such a
+`tracestate` out of a dictionary with `Object` values. The link does not need it. Headers with `String`
+values and job arguments keep it. If you add the value from **Get Trace Context** to an item yourself,
+check it first.
 
 ## What Super accepts
 
@@ -177,7 +187,8 @@ Super follows the level 2 draft of the W3C recommendation and sends version `00`
   names the source and never repeats the value.
 
 Treat an incoming context as untrusted text. Somebody who may start jobs or add queue items can choose the
-trace that a job joins, or stop its spans with the sampled flag. It has no effect on the work of the job.
+trace that a job joins, or stop its spans with the sampled flag. Super's activities never fail because of it.
+Super passes a valid `tracestate` on as it is, so other systems can see text that the caller chose.
 
 ## If the parts are not connected
 

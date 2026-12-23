@@ -531,6 +531,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = new(activity, depth, parentId);
+            if (activity is LinkTraceFromItem) _forSpans = WorkflowEvents.Hierarchy | WorkflowEvents.Faults;
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
             if (activity is SuperScope scope)

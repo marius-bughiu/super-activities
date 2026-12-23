@@ -586,7 +586,8 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
    must be below the caller's span.
 4. **Queue.** Replace the marked steps of the sample with **Add Queue Item** and **Get Transaction Item**.
    Compare both traces with the README. Check that the item shows the added entries, and record the
-   result for a queue with a JSON schema and for a `tracestate` with `[` or a double quote.
+   result for a queue with a JSON schema. Set **Additional events** to none and repeat with a failed item and
+   with parallel items. Add a `tracestate` with `[` or a double quote by hand and record whether the step fails.
 5. **Invoked workflow.** Put Link Trace From Item into a workflow that **Invoke Workflow File** runs, isolated and
    not isolated, as in the REFramework. Record which span gets the link.
 6. **Platform variables.** List the names of the variables that begin with `TRACE` or `UIPATH_` in an RPA

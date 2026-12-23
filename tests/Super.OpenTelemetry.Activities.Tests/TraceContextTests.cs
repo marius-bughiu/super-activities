@@ -342,6 +342,31 @@ public sealed class TraceContextTests
     }
 
     [Theory]
+    [InlineData("acme=[x")]
+    [InlineData("rojo=1,acme=\"x\"")]
+    public void ATraceStateThatAQueueCanRefuseStaysOutOfTheItem(string state)
+    {
+        using var job = new TestJob();
+        job.Settings[Keys.Enabled] = false;
+        var item = new Dictionary<string, object> { ["Id"] = 7 };
+        var old = new Dictionary<string, object> { ["traceparent"] = Other, ["tracestate"] = "old=1" };
+        var headers = new Dictionary<string, string>();
+        var arguments = new Dictionary<string, object>();
+        var results = new List<bool>();
+        using (new Variables(("TRACEPARENT", Parent), ("TRACESTATE", state)))
+            job.Run(Workflow(Inject(item, results), Inject(old, results, overwrite: true), Inject(headers, results),
+                Inject(arguments, results, TraceContextKeys.JobArguments)));
+
+        Assert.Equal([true, true, true, true], results);
+        Assert.Equal(new Dictionary<string, object> { ["Id"] = 7, ["traceparent"] = Parent }, item);
+        Assert.Equal(new KeyValuePair<string, object>("traceparent", Parent), Assert.Single(old));
+        // Both characters are valid in a header and in an argument.
+        Assert.Equal(state, headers["tracestate"]);
+        Assert.Equal(state, arguments["in_TraceState"]);
+        Assert.Empty(job.Warnings);
+    }
+
+    [Theory]
     [InlineData("null")]
     [InlineData("read-only")]
     [InlineData("numbers")]
@@ -460,11 +485,15 @@ public sealed class TraceContextTests
     }
 
     [Theory]
-    [InlineData("outside", true)]
-    [InlineData("inside", false)]
-    [InlineData("nowhere", true)]
-    [InlineData("rethrown", true)]
-    public void AConsumerSpanFailsIfAFaultLeavesTheContainer(string handler, bool failed)
+    [InlineData("outside", true, true)]
+    [InlineData("outside", true, false)]
+    [InlineData("inside", false, true)]
+    [InlineData("inside", false, false)]
+    [InlineData("nowhere", true, true)]
+    [InlineData("nowhere", true, false)]
+    [InlineData("rethrown", true, true)]
+    [InlineData("rethrown", true, false)]
+    public void AConsumerSpanFailsIfAFaultLeavesTheContainer(string handler, bool failed, bool selected)
     {
         using var receiver = new Receiver();
         using var job = new TestJob(receiver.Address);
@@ -475,13 +504,59 @@ public sealed class TraceContextTests
             Catches = { new Catch<FormatException> { Action = new() { Handler = rethrow ? new Rethrow() : Work("Handled") } } },
         };
         Activity body = Item(Message("1"), null, handler == "inside" ? Handle(fail) : handler == "rethrown" ? Handle(fail, rethrow: true) : fail);
-        var error = Record.Exception(() => job.Run(Workflow(handler is "outside" or "rethrown" ? Handle(body) : body, Work("Next"))));
+        var workflow = Workflow(handler is "outside" or "rethrown" ? Handle(body) : body, Work("Next"));
+        // The link needs no selection of its own under Additional events.
+        if (!selected) workflow.Activities[0] = new SuperInitialize();
+        var error = Record.Exception(() => job.Run(workflow));
 
         Assert.Equal(handler == "nowhere", error is FormatException);
         var consumer = Assert.Single(receiver.Spans, span => span.Kind == 5);
         Assert.Equal(failed ? 2 : 0, consumer.Status);
         Assert.Equal(failed ? "System.FormatException" : null, consumer.Attributes.GetValueOrDefault(Names.ErrorType));
         Assert.Equal(handler == "nowhere" ? 2 : 0, JobOf(receiver.Spans).Status);
+        Assert.Empty(job.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ItemsInParallelHaveTheirOwnLinksAndStatus(bool selected)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        var value = new DelegateInArgument<string>("item");
+        // Both containers are open before either of them links its item.
+        var item = new Sequence
+        {
+            DisplayName = "Process item",
+            Activities =
+            {
+                new Delay { DisplayName = "Wait", Duration = TimeSpan.FromMilliseconds(50) },
+                new LinkTraceFromItem
+                {
+                    SpecificContent = new(context => Message("", null, value.Get(context) == "bad" ? Other : Parent, null)),
+                    QueueName = "Orders", ItemId = new(value),
+                },
+                new If(context => value.Get(context) == "bad") { Then = new Fail(new FormatException("Bad item")) },
+            }
+        };
+        var workflow = Workflow(new ParallelForEach<string>
+        {
+            Values = new(_ => new[] { "good", "bad" }),
+            Body = new()
+            {
+                Argument = value,
+                Handler = new TryCatch { Try = item, Catches = { new Catch<FormatException> { Action = new() { Handler = Work("Handled") } } } },
+            }
+        });
+        if (!selected) workflow.Activities[0] = new SuperInitialize();
+        job.Run(workflow);
+
+        Assert.Equal([("bad", "11111111111111111111111111111111", 2u), ("good", Trace, 0u)],
+            receiver.Spans.Where(span => span.Kind == 5).Select(span =>
+                ((string)span.Attributes[Names.MessagingMessageId], Assert.Single(span.Links).TraceId, (uint)span.Status)).Order());
+        Assert.DoesNotContain(receiver.Spans, span => span.Name == "Process item");
+        Assert.Empty(job.Warnings);
     }
 
     [Fact]

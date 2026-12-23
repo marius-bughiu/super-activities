@@ -85,7 +85,12 @@ public sealed class InjectTraceContext : CodeActivity, ISuppressArgumentCapture
         target[parent] = current.TraceParent;
         foreach (var key in existing) target.Remove(key);
         target[parent] = current.TraceParent;
-        if (current.TraceState != null) target[state] = current.TraceState;
+        if (current.TraceState is { } value && (Keys == TraceContextKeys.JobArguments || target is IDictionary<string, string> || FitsQueue(value)))
+            target[state] = value;
         return true;
     }
+
+    // UiPath documents that text arguments of Add Queue Item cannot contain these characters. The caller chose this
+    // text, so it must not stop the dispatcher. A link works without it. Only queue items have Object values.
+    private static bool FitsQueue(string state) => state.IndexOfAny(['[', '"']) < 0;
 }
