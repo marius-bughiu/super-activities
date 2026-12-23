@@ -300,6 +300,26 @@ public sealed class TraceTests
             span.Attributes.Values.Concat(span.Events.SelectMany(fault => fault.Attributes.Values)).Append(span.StatusMessage))));
     }
 
+    // Super did not resolve these values. Only their format shows what they are.
+    [Fact]
+    public void ARecognizedCredentialNeverReachesATrace()
+    {
+        string token = "glpat-" + new string('x', 20);
+        const string login = "Server=db;User Id=orders;Password=synthetic;Encrypt=true";
+        const string safe = "Server=db;User Id=orders;Password=[redacted];Encrypt=true";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.CaptureArguments] = job.Settings[Keys.CaptureExceptionMessages] = true;
+        job.Run(Workflow(Work("Upload " + token, login), Recover(new Fail(new InvalidOperationException(login)) { DisplayName = "Fail" })));
+
+        var spans = receiver.Spans;
+        AssertOneTrace(spans);
+        Assert.Equal(safe, spans.Single(span => span.Name == "Upload [redacted]").Attributes[Names.ArgumentPrefix + "Message"]);
+        var failed = spans.Single(span => span.Name == "Fail");
+        Assert.Equal(safe, failed.StatusMessage);
+        Assert.Equal(safe, Assert.Single(failed.Events).Attributes[Names.ExceptionMessage]);
+    }
+
     [Fact]
     public void VariablesOfTheProcessOverrideProjectSettings()
     {
