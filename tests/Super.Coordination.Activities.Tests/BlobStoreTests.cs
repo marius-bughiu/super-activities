@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
 using Xunit;
 
@@ -181,6 +182,43 @@ public sealed class BlobStoreTests
     {
         var error = Assert.Throws<CoordinationStoreException>(() => new BlobStore(connection));
         Assert.Equal("Azure Blob needs the HTTPS URL of a container with a SAS token.", error.Message);
+    }
+
+    [Fact]
+    public async Task ScopesInALoopReuseTheConnection()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var connections = 0;
+        var serving = ServeAsync();
+        for (var item = 0; item < 5; item++)
+        {
+            await using var store = new BlobStore($"http://{listener.LocalEndpoint}/locks?sig=not-a-real-secret");
+            await (await store.TryAcquireAsync(Lock, default))!.ReleaseAsync(default);
+        }
+        Assert.Equal(1, connections);
+        listener.Stop();
+        await serving;
+
+        async Task ServeAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    var client = await listener.AcceptTcpClientAsync();
+                    connections++;
+                    _ = Task.Run(async () =>
+                    {
+                        using var reader = new StreamReader(client.GetStream());
+                        while (await reader.ReadLineAsync() is { } line)
+                            if (line.Length == 0)
+                                await client.GetStream().WriteAsync("HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n"u8.ToArray());
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { }
+        }
     }
 
     [Fact]

@@ -69,7 +69,8 @@ session has all timing rules, and the store only talks to its server.
   with the request that found it, because a long search would use up the lease.
 - **Lose.** A lock is lost when the server says so, or at 90 percent of the lease without an
   answer, but at least one second before its end. The rest is time for the body to stop. An error
-  or a timeout alone is no loss.
+  or a timeout alone is no loss. The body does not start if the lock is lost by then, for example
+  because the workflow was busy.
 - **Release.** The activity waits up to two seconds for the server and then continues in the
   background, because the Robot ends a canceled job after about three seconds.
 
@@ -100,9 +101,12 @@ has the expected values.
 - **Redis** has a sorted set per name with a random ID per holder and the end of its lease as
   score. The scripts read `TIME` on the server, which [Redis 5 and later allow before a
   write](https://redis.io/docs/latest/develop/programmability/eval-intro/#script-replication).
-  Each script must run as one step. Requests go to the primary only.
+  Each script must run as one step. Requests go to the primary only. A scope never shares its
+  connection. After a release without errors the connection waits up to 30 seconds for the next
+  scope with the same connection string, because opening one takes several round trips.
 - **Azure Blob** leases an empty blob per name and holder. The first job creates it. The client
-  records no trace and follows no redirect, because the URL contains the token.
+  records no trace and follows no redirect, because the URL contains the token. All scopes
+  share its HTTP connections.
 
 ## Reject activities that suspend the job
 

@@ -15,6 +15,7 @@ internal sealed class FakeRedis : IDisposable
     // A stopped listener reports port 0. The client would replace it with 6379, where a real server can run.
     private readonly EndPoint _address;
     private readonly List<TcpClient> _clients = [];
+    private readonly HashSet<TcpClient> _forgotten = [];
     private readonly Dictionary<string, string> _scripts = [];
     private readonly Dictionary<string, Dictionary<string, long>> _keys = [];
 
@@ -37,6 +38,14 @@ internal sealed class FakeRedis : IDisposable
     internal List<string> ClientNames { get; } = [];
     internal int Scripts { get; private set; }
 
+    /// <summary>Number of sockets so far. The client library opens two per connection.</summary>
+    internal int Accepted { get; private set; }
+
+    internal int Connected
+    {
+        get { lock (_clients) return _clients.Count; }
+    }
+
     internal int Holders
     {
         get { lock (_keys) return _keys.Values.Sum(holders => holders.Count(holder => holder.Value > Now)); }
@@ -57,6 +66,12 @@ internal sealed class FakeRedis : IDisposable
         }
     }
 
+    /// <summary>Answers nothing on the present connections, like a firewall that forgot them. New ones work.</summary>
+    internal void Forget()
+    {
+        lock (_clients) _forgotten.UnionWith(_clients);
+    }
+
     public void Dispose()
     {
         _listener.Stop();
@@ -72,7 +87,11 @@ internal sealed class FakeRedis : IDisposable
             while (true)
             {
                 var client = await _listener.AcceptTcpClientAsync();
-                lock (_clients) _clients.Add(client);
+                lock (_clients)
+                {
+                    _clients.Add(client);
+                    Accepted++;
+                }
                 _ = Task.Run(() => ServeAsync(client));
             }
         }
@@ -97,10 +116,13 @@ internal sealed class FakeRedis : IDisposable
                     command[part] = new(text);
                 }
                 subscribed |= command[0] == "SUBSCRIBE";
+                lock (_clients)
+                    if (_forgotten.Contains(client)) continue;
                 if (Reply(command, subscribed) is { } reply) await stream.WriteAsync(Encoding.Latin1.GetBytes(reply + "\r\n"));
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
+        lock (_clients) _clients.Remove(client);
     }
 
     private string? Reply(string[] command, bool subscribed) => command switch

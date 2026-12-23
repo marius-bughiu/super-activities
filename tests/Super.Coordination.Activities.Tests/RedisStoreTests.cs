@@ -33,6 +33,60 @@ public sealed class RedisStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ScopesInALoopReuseTheConnection()
+    {
+        for (var item = 0; item < 5; item++)
+        {
+            await using var store = await Open();
+            await (await store.TryAcquireAsync(Lock, default))!.ReleaseAsync(default);
+        }
+        var sockets = _server.Accepted;
+        Assert.InRange(sockets, 1, 2);
+
+        // Different settings can mean another user, and a connection in use belongs to its scope.
+        await using var other = new RedisStore(_server.Connection + ",name=Invoices");
+        await other.ConnectAsync(default);
+        await using var first = await Open();
+        Assert.Equal(2 * sockets, _server.Accepted);
+        await using var second = await Open();
+        Assert.Equal(3 * sockets, _server.Accepted);
+    }
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("silent")]
+    [InlineData("failed")]
+    public async Task BrokenConnectionIsNotReused(string how)
+    {
+        await using (var store = await Open())
+        {
+            _server.Error = how == "failed" ? "NOPERM no permission" : null;
+            if (how == "failed") await Assert.ThrowsAsync<CoordinationStoreException>(() => store.TryAcquireAsync(Lock, default));
+            _server.Error = null;
+        }
+        if (how == "closed") _server.Drop();
+        if (how == "silent") _server.Forget();
+        var sockets = _server.Accepted;
+        await using var next = await Open();
+        Assert.True(_server.Accepted > sockets);
+        Assert.NotNull(await next.TryAcquireAsync(Lock, default));
+    }
+
+    [Fact]
+    public async Task UnusedConnectionsAreFewAndCloseSoon()
+    {
+        var idle = new IdleRedisConnections(TimeSpan.FromMilliseconds(500), capacity: 1);
+        foreach (var name in new[] { "first", "second" })
+        {
+            await using var store = new RedisStore($"{_server.Connection},name={name}", idle);
+            await store.ConnectAsync(default);
+        }
+        Assert.Null(idle.Take($"{_server.Connection},name=first"));
+        await ManualClock.Eventually(() => _server.Connected == 0);
+        Assert.Null(idle.Take($"{_server.Connection},name=second"));
+    }
+
+    [Fact]
     public async Task ExpiredLeaseIsGone()
     {
         await using var store = await Open();

@@ -11,6 +11,14 @@ namespace Super.Coordination.Activities;
 /// </summary>
 internal sealed class BlobStore : ICoordinationStore
 {
+    // All scopes share its connections. Without a propagator it creates no trace, which would contain the
+    // token. The lifetime makes it look up the address of the service again.
+    private static readonly SocketsHttpHandler Shared = new()
+    {
+        AllowAutoRedirect = false, UseCookies = false, ActivityHeadersPropagator = null,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    };
+
     private readonly Uri _container;
     private readonly HttpClient _client;
     private Task _late = Task.CompletedTask;
@@ -22,11 +30,7 @@ internal sealed class BlobStore : ICoordinationStore
             !_container.Query.Contains("sig=") ||
             _container.Scheme != Uri.UriSchemeHttps && !(_container.Scheme == Uri.UriSchemeHttp && _container.IsLoopback))
             throw new CoordinationStoreException("Azure Blob needs the HTTPS URL of a container with a SAS token.");
-        // Without a propagator the client creates no trace, which would contain the token.
-        _client = new HttpClient(handler ?? new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseCookies = false, ActivityHeadersPropagator = null
-        }) { Timeout = TimeSpan.FromSeconds(5) };
+        _client = new HttpClient(handler ?? Shared, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(5) };
     }
 
     // Each request stands alone.

@@ -127,8 +127,14 @@ public abstract class CoordinationActivity : NativeActivity
             if (run.Waiting)
                 CoordinationDiagnostics.Log(context, TraceEventType.Information,
                     $"{DisplayName} got {run.Target} after {Seconds(run.Elapsed)} s.");
-            OnAcquired(context, run);
-            return;
+            if (!run.Session.IsLost)
+            {
+                OnAcquired(context, run);
+                return;
+            }
+            // A busy workflow or a slow listener can delay this callback for longer than the lease.
+            run.Failure = new LeaseLostException($"'{DisplayName}' lost {run.Target} before the next step could start. " +
+                "No step ran without protection.");
         }
         if (outcome == "busy") OnBusy(context, run);
         Close(context, run);

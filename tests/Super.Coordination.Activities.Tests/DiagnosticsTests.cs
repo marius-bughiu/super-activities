@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Activities.Statements;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Reflection;
@@ -177,6 +178,34 @@ public sealed class DiagnosticsTests
         Assert.True(ran);
         Assert.Null(end.TerminationException);
         Assert.Same(before, TraceActivity.Current);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListenerThatOutlastsTheLeaseLetsNoStepRun(bool scope)
+    {
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        using var measure = new MeterListener
+        {
+            InstrumentPublished = (instrument, subscriber) =>
+            {
+                if (instrument.Meter.Name == Source) subscriber.EnableMeasurementEvents(instrument);
+            }
+        };
+        measure.SetMeasurementEventCallback<double>((_, _, _, _) => clock.Sleep(server.Validity.TotalSeconds));
+        measure.Start();
+        var ran = false;
+        var step = Step(() => ran = true);
+        var handle = new Variable<LockHandle?>();
+        var acquire = Ready(new AcquireLock { Resource = "ledger", Handle = new OutArgument<LockHandle?>(handle) });
+        var error = await new Job(scope ? Lock(step) : new Sequence { Variables = { handle }, Activities = { acquire, step } },
+            server, _robot.Runtime).Start().Fails<LeaseLostException>();
+        Assert.False(ran);
+        Assert.EndsWith("before the next step could start. No step ran without protection.", error.Message);
+        Assert.Contains(" lost lock ", Assert.Single(_robot.Texts(TraceEventType.Warning)));
+        Assert.True(server.AllClosed);
     }
 
     [Fact]

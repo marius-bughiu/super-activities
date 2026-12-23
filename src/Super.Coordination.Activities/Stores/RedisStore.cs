@@ -11,6 +11,7 @@ namespace Super.Coordination.Activities;
 internal sealed class RedisStore : ICoordinationStore
 {
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(1);
 
     // Milliseconds stay exact in the double that Redis uses for scores and Lua for numbers.
     private const string Now = """
@@ -41,11 +42,16 @@ internal sealed class RedisStore : ICoordinationStore
     // An expired holder that nobody replaced is still listed. No other job can have entered then.
     private const string Release = "return redis.call('ZREM', KEYS[1], ARGV[1])";
 
+    private readonly string _settings;
     private readonly ConfigurationOptions _options;
+    private readonly IdleRedisConnections _idle;
     private ConnectionMultiplexer? _connection;
+    private volatile bool _failed;
 
-    internal RedisStore(string connection)
+    internal RedisStore(string connection, IdleRedisConnections? idle = null)
     {
+        _settings = connection;
+        _idle = idle ?? IdleRedisConnections.Shared;
         try { _options = ConfigurationOptions.Parse(connection); }
         // The parser quotes the part it could not read, which can be the password.
         catch (Exception) { _options = new(); }
@@ -59,7 +65,7 @@ internal sealed class RedisStore : ICoordinationStore
 
     public async Task ConnectAsync(CancellationToken cancellation)
     {
-        if (_connection is not null) return;
+        if (_connection is not null || await ReuseAsync(cancellation).ConfigureAwait(false)) return;
         var connecting = ConnectionMultiplexer.ConnectAsync(_options);
         try { _connection = await connecting.WaitAsync(ConnectLimit, cancellation).ConfigureAwait(false); }
         catch (Exception ex)
@@ -71,6 +77,24 @@ internal sealed class RedisStore : ICoordinationStore
                 else _ = late.Exception;
             }, TaskScheduler.Default);
             throw Failure(ex, cancellation);
+        }
+    }
+
+    private async Task<bool> ReuseAsync(CancellationToken cancellation)
+    {
+        if (_idle.Take(_settings) is not { } idle) return false;
+        try
+        {
+            // It can have broken since its last use, or its server can have become a replica.
+            await idle.GetDatabase().PingAsync(CommandFlags.DemandMaster).WaitAsync(CheckLimit, cancellation).ConfigureAwait(false);
+            _connection = idle;
+            return true;
+        }
+        catch (Exception)
+        {
+            idle.DisposeAsync().AsTask().Forget();
+            cancellation.ThrowIfCancellationRequested();
+            return false;
         }
     }
 
@@ -97,12 +121,19 @@ internal sealed class RedisStore : ICoordinationStore
                 .WaitAsync(TimeSpan.FromMilliseconds(_options.AsyncTimeout), cancellation).ConfigureAwait(false);
             return (long)result == 1;
         }
-        catch (Exception ex) { throw Failure(ex, cancellation); }
+        catch (Exception ex)
+        {
+            _failed = true;
+            throw Failure(ex, cancellation);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_connection is not null) await _connection.DisposeAsync().ConfigureAwait(false);
+        if (Interlocked.Exchange(ref _connection, null) is not { } connection) return;
+        // After a failure the next scope gets a new connection.
+        if (_failed) await connection.DisposeAsync().ConfigureAwait(false);
+        else _idle.Keep(_settings, connection);
     }
 
     /// <summary>Keeps the error code only. Client messages name the endpoint and the user.</summary>
