@@ -36,6 +36,8 @@ changes to token outputs, cache isolation and expiry for compatibility.
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
 it supplies the span tree. Check setting names, their variables and the span fields for compatibility.
+Check that the archive depends on Extensions only, without an OpenTelemetry, protobuf or
+DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) to a test collector.
 
 The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags and start at
 `1.0` without a validation baseline. Release the matching Extensions package first. The
@@ -72,6 +74,19 @@ An urgent safety fix can shorten this window. Explain the reason, affected versi
 safe migration in the release notes. For a deprecated NuGet package, keep it listed,
 identify the replacement and verify the deprecation on the Gallery and during restore.
 Follow [SECURITY.md](../SECURITY.md) for private reports and supported releases.
+
+### Internal members that sibling packages use
+
+Some packages call internal members of Extensions or Core. `InternalsVisibleTo` in the project file
+names those packages. Each package has its own version, and NuGet can combine an older package with a
+newer Extensions. A renamed member then fails at run time with a `MissingMethodException`.
+
+- Within a major version, change these members only as you would change a public API. Do not rename,
+  move or remove them. Give each new interface member a default body.
+- The API analyzer and package validation do not check internal members. Look for callers in the
+  sibling packages before you change one. The span contract in
+  [SpanRecord](../src/Super.Extensions/SpanRecord.cs) is an example.
+- Use the public API where it is enough. Add a package to `InternalsVisibleTo` only if it is not.
 
 ## Observer and sink compatibility
 

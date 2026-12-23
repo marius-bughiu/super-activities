@@ -31,7 +31,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Benchmarks" />
     <InternalsVisibleTo Include="Super.Extensions.Tests" />
-    <InternalsVisibleTo Include="Super.AppInsights.Activities" />
     <InternalsVisibleTo Include="Super.AppInsights.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Audit.Activities" />
     <InternalsVisibleTo Include="Super.Guardrails.Activities" />

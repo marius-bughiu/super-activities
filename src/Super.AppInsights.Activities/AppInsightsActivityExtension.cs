@@ -213,7 +213,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             [names.Key(Names.ActivityState)] = context.State,
         };
         names.AddIdentity(properties, context.WorkflowInstanceId, context.Run, automatic: true);
-        if (names.Versioned) properties[Names.ActivityType] = ActivityIdentity.ShortName(context.Activity.TypeName);
+        if (names.Versioned) properties[Names.ActivityType] = ShortName(context.Activity.TypeName);
 
         if (context.Duration is { } duration)
             properties[names.Key(Names.ActivityDurationMs)] = duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
@@ -234,6 +234,17 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         }
 
         return properties;
+    }
+
+    private static string ShortName(string clrType)
+    {
+        // Ignore generic argument assembly names before looking for the innermost type.
+        var type = clrType.AsSpan();
+        int arguments = type.IndexOf('[');
+        if (arguments >= 0) type = type[..arguments];
+        type = type[(type.LastIndexOfAny('.', '+') + 1)..];
+        int arity = type.IndexOf('`');
+        return (arity >= 0 ? type[..arity] : type).ToString();
     }
 
     private ValueRedaction DefaultRedaction => SuperExtensions.CurrentSettings is { } current
