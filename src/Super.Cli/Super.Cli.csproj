@@ -7,8 +7,8 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Verify Super Initialize placement and add it to UiPath workflow projects from the command line.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, list Orchestrator jobs and inventory automation packages and DLLs as CycloneDX or SPDX.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />

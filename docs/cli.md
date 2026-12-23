@@ -6,6 +6,10 @@ offline without Studio on Windows, Linux and macOS. They read project files
 without loading project assemblies, evaluating expressions or running a workflow.
 Use [`super jobs`](#list-orchestrator-jobs) to query one folder in Orchestrator
 over HTTPS. This command runs independently of the local project.
+Use [`super sbom`](project-sbom.md) to resolve package references in a temporary
+directory and inspect every embedded DLL. It needs the .NET 10 SDK. The
+[GitHub Action and Azure Pipelines task](../.github/actions/super-sbom) run the
+same command.
 
 ## Try one project
 

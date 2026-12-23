@@ -1,0 +1,86 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "233ed90b-1541-40cc-a27e-1b96fb926df6",
+  "name": "SuperSbom",
+  "friendlyName": "Super SBOM",
+  "description": "Inventory the packages and assemblies in a UiPath project or package.",
+  "helpMarkDown": "[Super SBOM setup and inputs](https://github.com/marius-bughiu/super-activities/tree/main/.github/actions/super-sbom)",
+  "category": "Utility",
+  "author": "Marius Bughiu",
+  "version": { "Major": 1, "Minor": 0, "Patch": 0 },
+  "minimumAgentVersion": "4.265.1",
+  "instanceNameFormat": "Generate a UiPath SBOM",
+  "inputs": [
+    {
+      "name": "toolDirectory",
+      "type": "string",
+      "label": "Trusted Super CLI directory",
+      "helpMarkDown": "Absolute path to the folder containing the installed Super CLI.",
+      "required": true
+    },
+    {
+      "name": "target",
+      "type": "string",
+      "label": "UiPath project folder, project.json or .nupkg",
+      "required": true
+    },
+    {
+      "name": "output",
+      "type": "string",
+      "label": "New output JSON file",
+      "required": true
+    },
+    {
+      "name": "format",
+      "type": "pickList",
+      "label": "SBOM format",
+      "defaultValue": "cyclonedx-1.6",
+      "options": {
+        "cyclonedx-1.6": "CycloneDX 1.6",
+        "cyclonedx-1.7": "CycloneDX 1.7",
+        "spdx-2.3": "SPDX 2.3"
+      }
+    },
+    {
+      "name": "timestamp",
+      "type": "string",
+      "label": "Fixed UTC timestamp (YYYY-MM-DDTHH:mm:ssZ)"
+    },
+    {
+      "name": "configFile",
+      "type": "string",
+      "label": "Trusted NuGet configuration file",
+      "helpMarkDown": "Leave empty for offline resolution."
+    },
+    {
+      "name": "offline",
+      "type": "string",
+      "label": "Local feed directory for offline resolution",
+      "helpMarkDown": "Cannot be combined with a NuGet configuration file."
+    },
+    {
+      "name": "cache",
+      "type": "string",
+      "label": "Package cache directory",
+      "helpMarkDown": "Use a fresh cache for offline resolution."
+    },
+    {
+      "name": "rid",
+      "type": "string",
+      "label": "Runtime identifier"
+    },
+    {
+      "name": "verifySignatures",
+      "type": "boolean",
+      "label": "Verify package signatures",
+      "defaultValue": "false"
+    }
+  ],
+  "restrictions": {
+    "commands": { "mode": "restricted" },
+    "settableVariables": { "allowed": [] }
+  },
+  "execution": {
+    "Node24": { "target": "index.js" }
+  }
+}
