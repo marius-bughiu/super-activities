@@ -16,10 +16,10 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension, IRunRecordSink
 {
-    void IRunRecordSink.EnqueueRecord(SinkEvent record)
-    {
-        if (_settings.Enabled) _delivery?.TrackRecord(record);
-    }
+    void IRunRecordSink.EnqueueRecord(SinkEvent record) => ((IRunRecordSink)this).TryEnqueueRecord(record);
+
+    bool IRunRecordSink.TryEnqueueRecord(SinkEvent record) =>
+        _settings.Enabled && _delivery?.TrackRecord(record) == true;
 
     string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
 

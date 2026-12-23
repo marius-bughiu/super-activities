@@ -9,6 +9,7 @@
     "M.Super.Audit.Activities": ["M.Super.Extensions"],
     "M.Super.Guardrails.Activities": ["M.Super.Extensions"],
     "M.Super.Config.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
+    "M.Super.Diagnostics.Activities": ["M.Super.Extensions"],
     "M.Super.Cli": []
   },
   "train": {}

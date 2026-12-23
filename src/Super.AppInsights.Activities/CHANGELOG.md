@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [Flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
+  snapshots can be submitted as explicit events. Dormant, disabled and full
+  senders report that the record was declined.
+
 - Projects using the optional [Guardrails activities](https://github.com/marius-bughiu/super-activities/blob/main/docs/guardrails.md)
   with Super Initialize can send decision events containing hashes and lengths.
   Treat these identifiers as sensitive.

@@ -5,6 +5,13 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions;
 
+// Internal companions may own buffers that must be cleared even when the
+// public completion event is unavailable. Implementations must be idempotent.
+internal interface IBindingCleanup
+{
+    void Release(RunContext binding);
+}
+
 internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowInstanceExtension, IDisposable
 {
     internal const int BufferCapacity = 256;
@@ -103,6 +110,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _matches = null;
         _positions = null;
         _faults = null;
+        RetireBinding();
         try { Extensions.ReleaseOwned(); }
         finally
         {

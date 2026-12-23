@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <None Include="../../docs/telemetry/flight-recorder/1.0.0.schema.json"
+          Link="flight-recorder/1.0.0.schema.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

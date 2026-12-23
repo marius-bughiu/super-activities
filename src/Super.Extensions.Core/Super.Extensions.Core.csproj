@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="Super.Audit.Activities" />
     <InternalsVisibleTo Include="Super.Guardrails.Activities" />
     <InternalsVisibleTo Include="Super.Config.Activities" />
+    <InternalsVisibleTo Include="Super.Diagnostics.Activities" />
     <InternalsVisibleTo Include="Super.Cli" />
     <InternalsVisibleTo Include="Super.Extensions.Core.Tests" />
     <InternalsVisibleTo Include="Super.Extensions.Tests" />

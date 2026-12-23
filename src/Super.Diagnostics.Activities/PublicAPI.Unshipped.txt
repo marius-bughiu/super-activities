@@ -1,0 +1,49 @@
+#nullable enable
+Super.Diagnostics.Activities.FlightRecorderExtension
+Super.Diagnostics.Activities.FlightRecorderExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Diagnostics.Activities.FlightRecorderExtension.CapturesArguments.get -> bool
+Super.Diagnostics.Activities.FlightRecorderExtension.FlightRecorderExtension() -> void
+Super.Diagnostics.Activities.FlightRecorderExtension.Name.get -> string!
+Super.Diagnostics.Activities.FlightRecorderExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Diagnostics.Activities.FlightRecorderExtension.OnActivityFaulted(Super.Extensions.ActivityFaultEvent! context) -> void
+Super.Diagnostics.Activities.FlightRecorderExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Diagnostics.Activities.FlightRecorderExtension.OnRunCompleted(Super.Extensions.RunCompletedEvent! context) -> void
+Super.Diagnostics.Activities.FlightRecorderExtension.Subscriptions.get -> Super.Extensions.WorkflowEvents
+Super.Diagnostics.Activities.FlightSnapshot
+Super.Diagnostics.Activities.FlightSnapshot.Count.get -> int
+Super.Diagnostics.Activities.FlightSnapshot.Dropped.get -> long
+Super.Diagnostics.Activities.FlightSnapshot.Json.get -> string!
+Super.Diagnostics.Activities.FlushFlightRecorder
+Super.Diagnostics.Activities.FlushFlightRecorder.FlushFlightRecorder() -> void
+Super.Diagnostics.Activities.FlushFlightRecorder.Written.get -> System.Activities.OutArgument<bool>?
+Super.Diagnostics.Activities.FlushFlightRecorder.Written.set -> void
+Super.Diagnostics.Activities.GetFlightRecorder
+Super.Diagnostics.Activities.GetFlightRecorder.Count.get -> System.Activities.OutArgument<int>?
+Super.Diagnostics.Activities.GetFlightRecorder.Count.set -> void
+Super.Diagnostics.Activities.GetFlightRecorder.Dropped.get -> System.Activities.OutArgument<long>?
+Super.Diagnostics.Activities.GetFlightRecorder.Dropped.set -> void
+Super.Diagnostics.Activities.GetFlightRecorder.Enabled.get -> System.Activities.OutArgument<bool>?
+Super.Diagnostics.Activities.GetFlightRecorder.Enabled.set -> void
+Super.Diagnostics.Activities.GetFlightRecorder.GetFlightRecorder() -> void
+Super.Diagnostics.Activities.GetFlightRecorder.Json.get -> System.Activities.OutArgument<string!>?
+Super.Diagnostics.Activities.GetFlightRecorder.Json.set -> void
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel.FlushFlightRecorderViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel.Note.set -> void
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel.Written.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel.Written.set -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Count.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Count.set -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Dropped.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Dropped.set -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Enabled.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Enabled.set -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.GetFlightRecorderViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Json.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Json.set -> void
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel.Note.set -> void
+static Super.Diagnostics.Activities.FlightRecorderExtension.CreateTestProfile(System.Action<string!>! onCompleted, int maxTransitions = 10000, int maxBytes = 4194304, bool captureArguments = false) -> Super.Diagnostics.Activities.FlightRecorderExtension!
+static Super.Diagnostics.Activities.FlightRecorderExtension.GetSnapshot(System.Activities.ActivityContext! context) -> Super.Diagnostics.Activities.FlightSnapshot?

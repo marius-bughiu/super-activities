@@ -71,17 +71,18 @@ internal sealed class TelemetryDelivery : IDisposable
     internal void TrackActivity(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime) =>
         CheckSubmission(_pipeline.TryEnqueue(Snapshot(name, properties, eventTime)));
 
-    internal void TrackRecord(SinkEvent record) =>
+    internal bool TrackRecord(SinkEvent record) =>
         CheckSubmission(_pipeline.TryEnqueueExplicit(record));
 
     internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ActivityContext? context = null) =>
         CheckSubmission(_pipeline.TryEnqueueExplicit(Snapshot(name, properties, null), context));
 
-    private void CheckSubmission(bool submitted)
+    private bool CheckSubmission(bool submitted)
     {
         if (!submitted && !_pipeline.IsClosing &&
             Interlocked.Exchange(ref _admissionFailureReported, 1) == 0)
             Warn(QueueRejection);
+        return submitted;
     }
 
     internal void Flush()

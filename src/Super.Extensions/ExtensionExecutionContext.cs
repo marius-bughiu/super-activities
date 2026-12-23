@@ -57,6 +57,9 @@ public sealed class ExtensionExecutionContext
     /// <summary>Detached activity identity with the display name filtered by this run's policy.</summary>
     public ActivityInfo Activity => _identity ??= new(_name, _id, _instanceId, _typeName);
 
+    // Read retained design metadata only when a diagnostic client requests it.
+    internal string? DesignId => ActivityIdentity.IdRef(_activity);
+
     /// <summary>UTC time CoreWF created this state record. Delivery can happen later.</summary>
     public DateTime EventTime { get; }
 

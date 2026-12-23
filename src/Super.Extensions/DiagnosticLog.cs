@@ -67,6 +67,14 @@ internal static class DiagnosticLog
         finally { _writing = false; }
     }
 
+    internal static bool TrySummary(IExecutorRuntime? runtime, string summary)
+    {
+        if (runtime == null || _writing) return false;
+        _writing = true;
+        try { return TryLogTo(runtime, summary, TraceEventType.Warning, null); }
+        finally { _writing = false; }
+    }
+
     private static bool TryLogTo(IExecutorRuntime runtime, string message, TraceEventType level, string? code)
     {
         try

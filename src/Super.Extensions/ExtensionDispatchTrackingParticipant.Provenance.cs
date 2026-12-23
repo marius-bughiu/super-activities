@@ -11,6 +11,17 @@ public interface IRunRecordSink
     /// The callback must not perform network I/O or block on a flush.
     /// </summary>
     void EnqueueRecord(SinkEvent record);
+
+    /// <summary>
+    /// Return true if the sink accepted this request, without waiting for delivery.
+    /// Legacy implementations signal acceptance by returning normally from
+    /// <see cref="EnqueueRecord"/>. Override this method when a sink can decline silently.
+    /// </summary>
+    bool TryEnqueueRecord(SinkEvent record)
+    {
+        EnqueueRecord(record);
+        return true;
+    }
 }
 
 // The dispatcher owns the session even when a host reuses its stateless registration.
@@ -69,10 +80,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
     }
 
-    internal void PublishRecord(SinkEvent record)
+    internal void PublishRecord(SinkEvent record) => TryPublishRecord(record);
+
+    internal bool TryPublishRecord(SinkEvent record)
     {
         if (!Ready || Policy.Redaction.Prepare(record) is not { } prepared ||
-            !prepared.Properties.ContainsKey("Record")) return;
+            !prepared.Properties.ContainsKey("Record")) return false;
+        bool submitted = false;
         // The Get Job Provenance activity can publish an explicit drift event
         // outside a tracking callback. Queue accounting still belongs to this run.
         using var scope = new RuntimeScope(_runtime, _settings);
@@ -81,7 +95,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             if (ExtensionDiscovery.Unwrap(extension) is not IRunRecordSink sink || Skip(extension)) continue;
             try
             {
-                sink.EnqueueRecord(prepared);
+                submitted |= sink.TryEnqueueRecord(prepared);
                 Failures.RecordSuccess(extension, nameof(IRunRecordSink.EnqueueRecord));
             }
             catch (Exception ex)
@@ -89,5 +103,6 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 Failures.RecordFailure(extension, nameof(IRunRecordSink.EnqueueRecord), null, ex);
             }
         }
+        return submitted;
     }
 }

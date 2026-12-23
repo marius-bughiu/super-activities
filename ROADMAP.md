@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 10 existing and 25 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 11 existing and 24 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -344,7 +344,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Json.Activities` | Existing | Validate JSON Schema. JSONPath/JMESPath, patch/merge, semantic diff and JSON Lines remain proposed. | — | [`pkg/json`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/json) |
 | `M.Super.Cli` | Existing | Unreleased [.NET 10 tool](docs/cli.md) for `super verify`, `super inject` and [`super jobs`](docs/orchestrator.md). Planned features include diff and digest, SBOM and dependency audit, secret scanning, SARIF, trace retrieval, audit verification, evidence and attestations, policy tools, an agent guard hook and MCP server mode. | — | [`pkg/cli`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/cli) |
 | `M.Super.OpenTelemetry.Activities` | Proposed | OTLP traces, metrics and logs for RPA jobs, trace-context propagation and vendor presets. | `M.Super.Extensions` | [`pkg/opentelemetry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/opentelemetry) |
-| `M.Super.Diagnostics.Activities` | Proposed | Flight recorder, failure snapshots, run summaries, capture-level overrides and structured logging. | `M.Super.Extensions` | [`pkg/diagnostics`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/diagnostics) |
+| `M.Super.Diagnostics.Activities` | Existing | [Flight recorder](docs/flight-recorder.md). Failure snapshots, run summaries, capture-level overrides and structured logging remain proposed. | `M.Super.Extensions` | [`pkg/diagnostics`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/diagnostics) |
 | `M.Super.Sentry.Activities` | Proposed | Sentry error tracking for robot failures. | `M.Super.Extensions` | [`pkg/sentry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sentry) |
 | `M.Super.Siem.Activities` | Proposed | Security event stream and SIEM sinks (Sentinel, Splunk HEC, syslog CEF/LEEF, Windows Event Log, Elastic) and an Orchestrator audit-log forwarder. | `M.Super.Extensions` | [`pkg/siem`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/siem) |
 | `M.Super.Audit.Activities` | Existing | [Get Job Provenance](docs/job-provenance.md). Tamper-evident audit trails, evidence sealing and entitlement reports remain proposed. | `M.Super.Extensions` | [`pkg/audit`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/audit) |
@@ -488,7 +488,7 @@ Tracking issue: [#172](https://github.com/marius-bughiu/super-activities/issues/
 ### Diagnostics and logging
 
 <!-- GEN:EPIC:DIA -->
-Ship a new package (working name `M.Super.Diagnostics.Activities`) that shortens triage for people and coding agents. It provides a flight recorder that keeps recent activity transitions and writes them only when something fails, an agent-readable failure snapshot per failed job, run-time overrides of Super's capture level per process (the levels come from {{#PLT-08}}) without switching robots to Verbose, a run summary per job, and context fields with structured logging. Everything runs robot-side, works on standalone and air-gapped deployments, and writes only to destinations the customer configures.
+`M.Super.Diagnostics.Activities` helps people and coding agents investigate workflow failures. Its [flight recorder](docs/flight-recorder.md) keeps recent activity transitions in memory and writes them on failure or on request. Further proposals include an agent-readable failure snapshot per failed job, per-process overrides of [Super's capture levels](docs/volume-control.md) without switching robots to Verbose, a run summary per job, and context fields with structured logging. Everything runs robot-side, works on standalone and air-gapped deployments, and writes only to destinations the customer configures.
 
 Tracking issue: [#173](https://github.com/marius-bughiu/super-activities/issues/173)
 

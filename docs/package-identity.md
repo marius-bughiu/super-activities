@@ -96,7 +96,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
-**Guardrails** and **JSON** as feature labels.
+**Diagnostics**, **Guardrails** and **JSON** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -134,6 +134,10 @@ identifiers the sink receives.
 For `M.Super.Config.Activities`, verify the [configuration activities](configuration-activities.md)
 with JSON, YAML and `Config.xlsx`. Check the designer, typed outputs, validation failures
 and placement before Super Initialize. Use synthetic values in the demonstration.
+
+For `M.Super.Diagnostics.Activities`, verify **Get Flight Recorder** and **Flush Flight Recorder**
+in Windows and cross-platform projects. Compare the [recording](flight-recorder.md) after
+an explicit flush and after a failure. Check the destination and the data it contains.
 
 For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md) with the
 network disabled. Check the project settings and confirm that the package restores without

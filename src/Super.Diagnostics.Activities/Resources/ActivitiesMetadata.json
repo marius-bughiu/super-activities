@@ -1,0 +1,23 @@
+{
+  "AssemblyRelativePath": "Super.Diagnostics.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Diagnostics.Activities.GetFlightRecorder",
+      "ShortName": "GetFlightRecorder",
+      "DisplayNameKey": "Get Flight Recorder",
+      "DescriptionKey": "Reads recent activity transitions and recording counts without sending or clearing the history.",
+      "CategoryKey": "Diagnostics",
+      "IconKey": "GetFlightRecorder.svg",
+      "ViewModelType": "Super.Diagnostics.Activities.ViewModels.GetFlightRecorderViewModel"
+    },
+    {
+      "FullName": "Super.Diagnostics.Activities.FlushFlightRecorder",
+      "ShortName": "FlushFlightRecorder",
+      "DisplayNameKey": "Flush Flight Recorder",
+      "DescriptionKey": "Sends a snapshot to the selected flight recorder targets without clearing the history.",
+      "CategoryKey": "Diagnostics",
+      "IconKey": "FlushFlightRecorder.svg",
+      "ViewModelType": "Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel"
+    }
+  ]
+}

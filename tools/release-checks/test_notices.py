@@ -197,6 +197,25 @@ class NoticeTests(unittest.TestCase):
             with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(approved, dll)
 
+    def test_diagnostics_depends_on_extensions_without_bundling_other_exporters(self):
+        runtime = {"System.Activities.ViewModels", "System.Text.Json"}
+        approved = runtime | {"M.Super.Extensions"}
+
+        def verify(dependencies, extra=None):
+            self.verify_activity_dependencies("Diagnostics", runtime, dependencies, extra)
+
+        verify(approved)
+        for missing in approved:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
+                verify(approved - {missing})
+        with self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
+            self.verify_activity_dependencies("Diagnostics", runtime, approved, exclude_runtime="M.Super.Extensions")
+        for extra in ("M.Super.AppInsights.Activities", "UiPath.Workflow.Runtime"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Diagnostics dependency"):
+                verify(approved | {extra})
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            verify(approved, "Super.Extensions")
+
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"
         path = self.root / "Json.nupkg"
