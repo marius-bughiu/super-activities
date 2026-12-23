@@ -127,6 +127,27 @@ public sealed class AnalyzerCoverageTests
         Assert.False(rule.Inspect(project.Workflows.Last(), rule).HasErrors);
     }
 
+    [Theory]
+    [InlineData("Delay.ResumeAfterDelay", true)]
+    [InlineData("ExternalTask.WaitForExternalTaskAndResume", true)]
+    [InlineData("FormTask.WaitForFormTaskAndResume", true)]
+    [InlineData("UserAction.WaitForUserActionAndResume", true)]
+    [InlineData("Job.WaitForJobAndResume", true)]
+    [InlineData("Queue.WaitForQueueItemAndResume", true)]
+    [InlineData("Job.StartJobAndGetReference", false)]
+    public void RecognizesSuspensionInAChildWithoutAProjectFlag(string type, bool review)
+    {
+        var root = For<IActivityModel>((member, _) => member switch
+        {
+            "get_Type" => $"UiPath.Persistence.Activities.{type}, UiPath.Persistence.Activities",
+            "get_Children" => Array.Empty<IActivityModel>(),
+            _ => throw new NotSupportedException(member)
+        });
+        var child = For<IWorkflowModel>((member, _) => member == "get_Root" ? root : null);
+        var rule = AllRules().OfType<Rule<IWorkflowModel>>().Single(r => r.Id == "SUPER-004");
+        Assert.Equal(review, rule.Inspect(child, rule).HasErrors);
+    }
+
     private static InspectionResult Inspect(Rule rule, IProjectModel project) => rule switch
     {
         Rule<IWorkflowModel> file => file.Inspect(project.Workflows.First(), file),

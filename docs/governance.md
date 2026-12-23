@@ -43,7 +43,8 @@ tracking. A process or job launch always needs a separate check of the
 deployed version. The analyzer never opens the target by its argument path.
 On [long-running workflows](https://docs.uipath.com/studio/standalone/2024.10/user-guide/orchestration-process),
 SUPER-004 checks the project's persistence flag on entry points and looks
-for Persist and the Job, Queue Item and Form Task Wait and Resume activities.
+for Persist, Resume After Delay and the Job, Queue Item, Form Task, External
+Task and App Task activities that suspend execution.
 It cannot verify attachment to a new host.
 
 SUPER-005 and SUPER-006 require the project settings reader from the same

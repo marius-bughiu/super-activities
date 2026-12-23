@@ -15,7 +15,9 @@ public sealed class SuperInitializeAnalyzerTests
     public void ReferencedPolicyAndGovernanceGuideMatchRegisteredRules()
     {
         var ids = Enumerable.Range(1, 9).Select(number => $"SUPER-{number:000}").ToArray();
-        var registered = AllRules().ToDictionary(rule => rule.Id, rule => rule.DefaultErrorLevel.ToString());
+        var rules = AllRules();
+        Assert.All(rules, rule => Assert.True(rule.DefaultIsEnabled, rule.Id));
+        var registered = rules.ToDictionary(rule => rule.Id, rule => rule.DefaultErrorLevel.ToString());
         Assert.Equal(ids, registered.Keys.Order());
 
         var docs = Path.Combine(AppContext.BaseDirectory, "docs");

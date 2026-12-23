@@ -102,6 +102,9 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
         (workflow.Project?.SupportsPersistence == true && IsEntryPoint(workflow)) ||
         AnalyzerModels.Active(workflow).Any(activity => AnalyzerModels.TypeName(activity) is
             "System.Activities.Statements.Persist" or
+            "UiPath.Persistence.Activities.Delay.ResumeAfterDelay" or
+            "UiPath.Persistence.Activities.ExternalTask.WaitForExternalTaskAndResume" or
+            "UiPath.Persistence.Activities.UserAction.WaitForUserActionAndResume" or
             "UiPath.Persistence.Activities.Job.WaitForJobAndResume" or
             "UiPath.Persistence.Activities.Queue.WaitForQueueItemAndResume" or
             "UiPath.Persistence.Activities.FormTask.WaitForFormTaskAndResume");
