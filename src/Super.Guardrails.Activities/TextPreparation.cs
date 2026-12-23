@@ -67,7 +67,7 @@ internal static class TextPreparation
                     element.LocalName is "script" or "style" or "noscript" or "template" or "iframe" or "svg" or
                     "math" or "object" or "embed" or "img" or "video" or "audio" or "canvas" or "form" or "picture")
                     continue;
-                if (element.LocalName is "p" or "br" or "div" or "li" or "tr" or "td" or "section" or "article"
+                if (element.LocalName is "p" or "br" or "div" or "li" or "tr" or "td" or "th" or "section" or "article"
                     or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "blockquote" or "pre")
                 {
                     result.Append(' ');

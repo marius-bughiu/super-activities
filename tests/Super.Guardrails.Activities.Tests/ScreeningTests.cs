@@ -145,6 +145,7 @@ public sealed class ScreeningTests
     [InlineData("<div hidden>private</div><iframe>other</iframe>Visible", "Visible")]
     [InlineData("<svg><text>hidden</text></svg><strong>Yes</strong>", "Yes")]
     [InlineData("<div><p>First</p>Second</div>", "First Second")]
+    [InlineData("<table><tr><th>Order</th><th>Status</th></tr><tr><td>12</td><td>Ready</td></tr></table>", "Order Status 12 Ready")]
     [InlineData("<div><p>https://orders.example</p>Keep this</div>", "Keep this")]
     [InlineData("Read https://orders.example and www.orders.example now", "Read and now")]
     [InlineData("Hello   **world**\n\n- A\n- B", "Hello world A B")]

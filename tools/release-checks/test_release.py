@@ -146,6 +146,26 @@ class TrainTests(unittest.TestCase):
         self.git("commit", "-m", "Shared analyzer change")
         self.assertEqual({CORE: ""}, release.preview(self.root, PACKAGES))
 
+    def test_only_guardrails_previews_shared_prompt_screening_changes(self):
+        guardrails = "M.Super.Guardrails.Activities"
+        self.git("tag", guardrails + "-v1.0.1")
+        packages = {**PACKAGES, guardrails: [CORE]}
+        for package in packages:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        shared = Path("src/Shared/Guardrails")
+        (self.root / shared).mkdir(parents=True)
+        (self.root / shared / "README.md").write_text("Documentation")
+        self.git("add", shared)
+        self.git("commit", "-m", "Shared documentation")
+        with self.assertRaisesRegex(ValueError, "No packages changed"):
+            release.preview(self.root, packages)
+        (self.root / shared / "PromptScreening.cs").write_text("// change")
+        self.git("add", shared)
+        self.git("commit", "-m", "Shared screening change")
+        self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
+
     @staticmethod
     def parent(path, child, pin):
         version = path.name.removeprefix(CORE + ".").removesuffix(".nupkg")
