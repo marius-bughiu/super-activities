@@ -20,5 +20,7 @@
           Link="flight-recorder/1.0.0.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/failure-snapshot/1.0.0.schema.json"
           Link="failure-snapshot/1.0.0.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Super.Diagnostics.Activities/Documentation/activities/SetCaptureLevel.md"
+          Link="SetCaptureLevel.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -16,6 +16,7 @@ would without it. The robot's own log level and its log entries stay the same.
 - **Span** records each activity without argument values.
 - **Span+Arguments** also permits filtered argument values. Argument capture
   must be on, and activity rules still decide which arguments are eligible.
+  In XAML, write `SpanWithArguments` for this level.
 
 A nested scope replaces the level for its own body. The capture level override
 of the process replaces every scope. A limit in the machine configuration caps

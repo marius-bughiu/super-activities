@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xaml;
 using Super.Diagnostics.Activities.ViewModels;
 using Super.Extensions;
 using Super.Extensions.Tests;
@@ -213,6 +214,24 @@ public sealed class SetCaptureLevelTests : IDisposable
             WorkflowInvoker.Invoke(Scope((ActivityTelemetryLevel)9, Step("Inside")))).Message);
         // Without Super Initialize the body still runs.
         WorkflowInvoker.Invoke(Scope(ActivityTelemetryLevel.Off, Step("Inside")), Limit);
+    }
+
+    [Theory]
+    [InlineData(ActivityTelemetryLevel.Inherit)]
+    [InlineData(ActivityTelemetryLevel.Off)]
+    [InlineData(ActivityTelemetryLevel.Summary)]
+    [InlineData(ActivityTelemetryLevel.Errors)]
+    [InlineData(ActivityTelemetryLevel.Span)]
+    [InlineData(ActivityTelemetryLevel.SpanWithArguments)]
+    public void TheReferencePageNamesEachLevelAsItsXamlExampleLoadsIt(ActivityTelemetryLevel level)
+    {
+        string page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SetCaptureLevel.md"));
+        Assert.Matches($@"(\*\*|`){level}\1", page);
+        string xaml = Regex.Match(page, "```xml\\s+(.+?)```", RegexOptions.Singleline).Groups[1].Value;
+        Assert.Contains("Level=\"Errors\"", xaml);
+        var scope = Assert.IsType<SetCaptureLevel>(XamlServices.Parse(xaml.Replace("Level=\"Errors\"", $"Level=\"{level}\"")));
+        Assert.Equal(level, scope.Level);
+        Assert.Equal("Read all rows", scope.Body!.Handler.DisplayName);
     }
 
     [Fact]
