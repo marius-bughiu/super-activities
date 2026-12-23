@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from notices import NOTICES, check, dependencies, license_row
+from notices import CORVUS_VERSION, NOTICES, check, dependencies, license_row, verify_archive
 
 
 class NoticeTests(unittest.TestCase):
@@ -129,6 +129,38 @@ class NoticeTests(unittest.TestCase):
             self.verify(write=True)
         with self.assertRaises(FileNotFoundError):
             license_row("Missing/1.0.0", [self.cache])
+
+    def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
+        project = "M.Super.Json.Activities"
+        path = self.root / "Json.nupkg"
+
+        def verify(pins, extra_dll=None):
+            projects = {project.lower(): ({name.lower() for name in pins}, b"notices")}
+            deps = "".join(f'<dependency id="{name}" version="{version}"/>' for name, version in pins.items())
+            with ZipFile(path, "w") as archive:
+                archive.writestr("Json.nuspec", f'<package xmlns="urn:test"><metadata><id>{project}</id>'
+                                 f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
+                archive.writestr(NOTICES, "notices")
+                archive.writestr("lib/net6.0/Super.Json.Activities.dll", b"test")
+                if extra_dll:
+                    archive.writestr(f"lib/net6.0/{extra_dll}", b"test")
+            verify_archive(path, projects)
+
+        exact = {"Corvus.Text.Json": f"[{CORVUS_VERSION}]", "Newtonsoft.Json": "13.0.3"}
+        verify(exact)
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            verify(exact, "JsonSchema.Net.dll")
+        verify({**exact, "Corvus.Text.Json": f"[{CORVUS_VERSION}, {CORVUS_VERSION}]"})
+        with self.assertRaisesRegex(ValueError, "must pin"):
+            verify({"Newtonsoft.Json": "13.0.3"})
+        for bad in (CORVUS_VERSION, f"[{CORVUS_VERSION}, )", f"[{CORVUS_VERSION}, 6.0.0)", "[6.0.0]"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "must pin"):
+                verify({**exact, "Corvus.Text.Json": bad})
+        with self.assertRaisesRegex(ValueError, "must ship Newtonsoft.Json"):
+            verify({"Corvus.Text.Json": exact["Corvus.Text.Json"]})
+        for package in ("JsonSchema.Net", "Newtonsoft.Json.Schema", "Corvus.Json.Validator"):
+            with self.subTest(package=package), self.assertRaisesRegex(ValueError, "only the Corvus"):
+                verify({**exact, package: "1.0.0"})
 
     def test_release_can_check_one_package_but_rejects_missing_or_changed_notice_and_edges(self):
         self.save(self.src.with_name("Super.Other"), {

@@ -58,9 +58,9 @@ and Core depends only on Abstractions. The CLI bundles both libraries beside `Su
 ## Verify Studio Desktop restore
 
 1. Add the fresh output directory as a local feed in Studio Desktop 2026.10. In a disposable
-   project with prereleases visible, install the exact builds of Activities, Extensions
+   project with prereleases visible, install the exact builds of Activities, JSON, Extensions
    and App Insights. Check that Extensions also restores the local builds of Core and Abstractions.
-2. Reload the project. For the three packages with activities, compare the IDs and versions
+2. Reload the project. For the four packages with activities, compare the IDs and versions
    in `.local/docs/manifest.json` to the installed versions. Under `.local/docs/packages/<PackageId>/`,
    compare each Markdown file with its `content/docs/` counterpart in the archive. Follow the overview
    links, including each activity page, and check property defaults against the designer.

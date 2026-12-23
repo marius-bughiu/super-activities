@@ -1,0 +1,14 @@
+{
+  "AssemblyRelativePath": "Super.Json.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Json.Activities.ValidateJsonSchema",
+      "ShortName": "ValidateJsonSchema",
+      "DisplayNameKey": "Validate JSON Schema",
+      "DescriptionKey": "Checks JSON text, a JSON token or a dictionary against a schema and reports every validation error with a JSON Pointer.",
+      "CategoryKey": "JSON",
+      "IconKey": "ValidateJsonSchema.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel"
+    }
+  ]
+}

@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Json.Activities](src/Super.Json.Activities) adds Validate JSON Schema.
+  Check JSON text, a JSON token or a dictionary before adding a queue item. Collect
+  violations with JSON Pointers or raise one business exception.
 - [M.Super.Extensions.Core](docs/orchestrator.md) provides the Orchestrator API client
   and outbound HTTP transport without a workflow engine. Extensions restores Core and
   Abstractions from NuGet. The [Super CLI](docs/cli.md) bundles both libraries and adds
@@ -26,7 +29,7 @@ for affected and patched versions.
 - All packages have [independent API and release checks](docs/versioning.md),
   package-specific READMEs and changelogs, XML documentation, dependency notices and
   portable symbols. Super Initialize and Track Event have distinct icons and property help.
-- The three activity packages include [Studio reference pages](docs/package-docs.md) under
+- The four activity packages include [Studio reference pages](docs/package-docs.md) under
   `content/docs/`. App Insights also includes troubleshooting and queries for both event formats.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** add
   [telemetry conventions 1.0.0](docs/telemetry/1.0.0.md). **Use versioned dimensions**

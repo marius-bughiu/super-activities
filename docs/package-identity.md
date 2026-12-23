@@ -95,8 +95,8 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 ## Studio and Marketplace
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
-Use **Extensions**, **App Insights** and **Building Blocks** as the first three feature labels.
-The current two categories are flat. Implement the category metadata with the descriptions
+Use **Extensions**, **App Insights**, **Building Blocks** and **JSON** as feature labels.
+The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
 
@@ -120,6 +120,11 @@ precludes a standalone Extensions listing under its current name unless UiPath g
 | Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
 | Security evidence | Document discovery, capture defaults, redaction limits and tests. | Include destination, identity, retry storage, filtering and cleanup evidence. | Include a dependency inventory and the activity's data handling. |
 | Functionality on current stable Studio | Verify designer, analyzer, run, debug and reload. | Verify designer, Robot SDK binding and Azure ingestion. | Verify designer and execution without Extensions. |
+
+For `M.Super.Json.Activities`, verify the standalone [Validate JSON Schema](../src/Super.Json.Activities)
+designer, the Is Valid and Errors outputs, and the optional business exception with
+`UiPath.System.Activities` installed. Check the [evaluator dependency](json-schema-engine.md)
+and record Windows and cross-platform results before proposing a listing.
 
 For each candidate, also complete these shared checks.
 

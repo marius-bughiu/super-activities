@@ -47,6 +47,7 @@ fresh Windows and Linux checkouts.
 | Directory | What to change here |
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
+| [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON Schema validation and its [workflow tests](tests/Super.Json.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |

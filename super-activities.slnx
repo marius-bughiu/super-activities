@@ -9,6 +9,7 @@
     <Project Path="src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <Project Path="src/Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <Project Path="src/Super.Extensions/Super.Extensions.csproj" />
+    <Project Path="src/Super.Json.Activities/Super.Json.Activities.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IconRender.Tests/IconRender.Tests.csproj" />
@@ -19,6 +20,7 @@
     <Project Path="tests/Super.ContractSample/Super.ContractSample.csproj" />
     <Project Path="tests/Super.Extensions.Core.Tests/Super.Extensions.Core.Tests.csproj" />
     <Project Path="tests/Super.Extensions.Tests/Super.Extensions.Tests.csproj" />
+    <Project Path="tests/Super.Json.Activities.Tests/Super.Json.Activities.Tests.csproj" />
     <Project Path="tests/Super.TestFixtures/Super.TestFixtures.csproj" />
   </Folder>
   <Folder Name="/tools/">

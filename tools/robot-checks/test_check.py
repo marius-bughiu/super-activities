@@ -27,12 +27,21 @@ def restore_assets(folder, feed, version):
             packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
     elif check.ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Activities": {}}
+    elif check.JSON_ACTIVITIES in project["dependencies"]:
+        packages = {"M.Super.Json.Activities": {}}
     libraries, resolved = {}, {}
     for package, dependencies in packages.items():
         key = f"{package}/{version}"
         archive = feed / f"{package}.{version}.nupkg"
         libraries[key] = {"sha512": base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()}
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
+    if check.JSON_ACTIVITIES in packages:
+        locked = json.loads(check.JSON_LOCK.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+        for package in ("Corvus.Text.Json", "Newtonsoft.Json"):
+            pin = locked[package]
+            key = f"{package}/{pin['resolved']}"
+            libraries[key] = {"sha512": pin["contentHash"]}
+            resolved[key] = {"runtime": {f"lib/netstandard2.1/{package}.dll": {}}}
     path = folder / ".local/AllDependencies.json"
     path.parent.mkdir()
     runtime = "win-x64" if project["targetFramework"] == "Windows" or sys.platform == "win32" else (
@@ -97,6 +106,60 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual([step.tag for step in outer[1]], [wf + "Delay", wf + "WriteLine"])
                 self.assertEqual(outer[1][0].get("Duration"), "00:00:01")
 
+    def test_json_is_an_independent_package_with_a_literal_schema_and_object_input(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Json", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Json.Activities": "[2.0.0-probe.5]"})
+                main = ET.parse(folder / manifest["main"])
+                validate, = main.find("{*}Sequence")
+                self.assertEqual(validate.tag, "{clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities}"
+                                               "ValidateJsonSchema")
+                self.assertEqual(validate.get("Data"), '[CObj("{""amount"":7}")]')
+                self.assertTrue(validate.get("Schema").startswith("{}"))
+                self.assertEqual(json.loads(validate.get("Schema")[2:]), {
+                    "type": "object", "required": ["amount"], "properties": {"amount": {"type": "integer"}}})
+
+    def test_json_resolves_reviewed_schema_binaries_on_every_target_and_allows_compatible_host_patches(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Json", "net8.0", "Windows", version)
+        (self.root / f"{check.JSON_ACTIVITIES}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (check.JSON_ACTIVITIES,))
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Json", hashes)
+        for package in ("JsonSchema.Net", "Newtonsoft.Json.Schema", "Corvus.Json.Validator"):
+            with self.subTest(package=package), self.assertRaisesRegex(ValueError, "Unexpected JSON schema"):
+                assets = json.loads(original)
+                assets["targets"]["net8.0/win-x64"][f"{package}/1.0.0"] = {}
+                path.write_text(json.dumps(assets))
+                check.check_restore(folder, "Json", hashes)
+        for package in ("Corvus.Text.Json", "Newtonsoft.Json"):
+            failures = ["missing", "runtime", "major"]
+            failures += ["old", "prerelease"] if package == "Newtonsoft.Json" else ["hash"]
+            for failure in failures:
+                with self.subTest(package=package, failure=failure):
+                    assets = json.loads(original)
+                    target = assets["targets"]["net8.0/win-x64"]
+                    key, = [name for name in target if name.startswith(package + "/")]
+                    if failure == "missing":
+                        del target[key]
+                    elif failure == "runtime":
+                        del target[key]["runtime"]
+                    elif failure == "hash":
+                        assets["libraries"][key]["sha512"] = "stale"
+                    else:
+                        bad = {"old": "13.0.1", "prerelease": "13.0.4-preview", "major": "14.0.0"}[failure]
+                        target[f"{package}/{bad}"] = target.pop(key)
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaisesRegex(ValueError, package):
+                        check.check_restore(folder, "Json", hashes)
+        patched = original.replace("Newtonsoft.Json/13.0.3", "Newtonsoft.Json/13.0.4")
+        self.assertNotEqual(patched, original)
+        path.write_text(patched)
+        check.check_restore(folder, "Json", hashes)
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")
@@ -132,7 +195,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (check.SINK, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.ACTIVITIES):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -141,11 +204,13 @@ class RobotCheckTests(unittest.TestCase):
         standalone = {}
         retry = {}
         scope = {}
+        schema = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
             retry[target] = []
             scope[target] = []
+            schema[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -157,6 +222,8 @@ class RobotCheckTests(unittest.TestCase):
                     retry[target].append(verb)
                 if folder.name.startswith("SuperScope"):
                     scope[target].append((verb, options))
+                if folder.name.startswith("SuperJson"):
+                    schema[target].append((verb, options))
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":
@@ -180,6 +247,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(retry[target], ["restore", "analyze", "pack"])
                 self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
                                                 ("pack", (output.resolve() / "packages",))])
+                self.assertEqual(schema[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
@@ -198,7 +266,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

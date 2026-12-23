@@ -18,6 +18,9 @@ EXTENSIONS = "M.Super.Extensions"
 CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
+JSON_ACTIVITIES = "M.Super.Json.Activities"
+JSON_LOCK = ROOT / "src/Super.Json.Activities/packages.lock.json"
+RUNTIME_PACKAGES = (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES)
 OBSERVER = "Super.RobotProbe"
 OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERVER}.dll"
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
@@ -43,7 +46,7 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS}.get(kind, SINK)
+    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Json": JSON_ACTIVITIES}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -93,6 +96,10 @@ def project(output, kind, target, platform, version):
         ET.SubElement(inner, "Delay", DisplayName="Pause", Duration="00:00:01")
         ET.SubElement(inner, "WriteLine", DisplayName="Inside nested scope", Text="Inside")
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
+    elif kind == "Json":
+        main.set("xmlns:json", "clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities")
+        ET.SubElement(root, "json:ValidateJsonSchema", DisplayName="Validate amount", Data='[CObj("{""amount"":7}")]',
+                      Schema='{}{"type":"object","required":["amount"],"properties":{"amount":{"type":"integer"}}}')
     else:
         for step in range(1, 21):
             ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")
@@ -137,13 +144,39 @@ def sources(output, feed, test_feed=None):
     return path
 
 
-def package_hashes(feed, version):
+def package_hashes(feed, version, packages=RUNTIME_PACKAGES):
     """Use NuGet's SHA-512 format to detect reused versions from the local cache."""
     hashes = {}
-    for package in (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES):
+    for package in packages:
         archive = feed / f"{package}.{version}.nupkg"
         hashes[f"{package}/{version}"] = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
     return hashes
+
+
+def check_json_dependencies(assets):
+    """Require the reviewed Corvus binary and a compatible host Newtonsoft.Json."""
+    locked = json.loads(JSON_LOCK.read_text(encoding="utf-8-sig"))["dependencies"]["net6.0"]
+    for target, entries in assets["targets"].items():
+        other = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator"}
+        if other.intersection(key.split("/")[0].lower() for key in entries):
+            raise ValueError(f"Unexpected JSON schema evaluator on {target}")
+        for package in ("Corvus.Text.Json", "Newtonsoft.Json"):
+            matches = [key for key in entries if key.startswith(package + "/")]
+            if len(matches) != 1:
+                raise ValueError(f"Expected one {package} package on {target}, found {matches}")
+            key, = matches
+            version = key.split("/")[1]
+            expected = locked[package]["resolved"]
+            if package == "Newtonsoft.Json":
+                # Studio can select a newer compatible patch than our minimum.
+                if (not re.fullmatch(r"13\.\d+\.\d+", version)
+                        or tuple(map(int, version.split("."))) < tuple(map(int, expected.split(".")))):
+                    raise ValueError(f"Incompatible {key} on {target}")
+            elif (version != expected
+                  or assets["libraries"].get(key, {}).get("sha512") != locked[package]["contentHash"]):
+                raise ValueError(f"Unexpected {key} binary on {target}")
+            if not any(path.endswith(f"/{package}.dll") for path in entries[key].get("runtime", {})):
+                raise ValueError(f"Missing runtime assembly for {key} on {target}")
 
 
 def check_restore(folder, kind, hashes):
@@ -176,6 +209,9 @@ def check_restore(folder, kind, hashes):
         graph = {}
     elif kind == "Retry":
         graph = {ACTIVITIES: set()}
+    elif kind == "Json":
+        graph = {JSON_ACTIVITIES: set()}
+        check_json_dependencies(assets)
     elif kind not in ("Inject", "Scope"):
         graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
@@ -249,7 +285,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version)
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -259,7 +295,7 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Evidence"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

@@ -16,6 +16,8 @@ from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = "THIRD-PARTY-NOTICES"
+# The lock file controls our restore, but only the nuspec constrains consumers.
+CORVUS_VERSION = "5.8.15"
 
 
 def runtime_reference(reference):
@@ -116,8 +118,19 @@ def verify_archive(path, projects):
             raise ValueError(f"{path.name} must contain exactly the checked {NOTICES} at its root")
         # Compare actual exported dependency IDs, excluding sibling projects
         # (each ships its own notices under its own release version).
-        direct = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")
-                  if dep.attrib["id"].lower() not in projects and runtime_reference(dep.attrib)}
+        exported = [dep for dep in metadata.findall(".//{*}dependency") if runtime_reference(dep.attrib)]
+        direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
+        if name == "m.super.json.activities":
+            dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
+            if dlls != ["lib/net6.0/Super.Json.Activities.dll"]:
+                raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
+            ranges = [dep.get("version", "").replace(" ", "") for dep in exported
+                      if dep.attrib["id"].lower() == "corvus.text.json"]
+            if len(ranges) != 1 or ranges[0] not in (f"[{CORVUS_VERSION}]", f"[{CORVUS_VERSION},{CORVUS_VERSION}]"):
+                raise ValueError(f"{path.name} must pin Corvus.Text.Json to exactly [{CORVUS_VERSION}]")
+            alternatives = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator"}
+            if "newtonsoft.json" not in direct or direct & alternatives:
+                raise ValueError(f"{path.name} must ship Newtonsoft.Json and only the Corvus.Text.Json evaluator")
         if direct != public:
             raise ValueError(f"{path.name} dependency mismatch {sorted(direct ^ public)}")
 

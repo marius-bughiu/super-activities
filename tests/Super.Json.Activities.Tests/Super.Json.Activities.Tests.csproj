@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DefineConstants Condition="'$(SUPER_JSON_UIPATH)' != ''">$(DefineConstants);SUPER_JSON_UIPATH</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <None Include="../../samples/json-dispatcher/Dispatch.xaml" Link="Dispatch.xaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

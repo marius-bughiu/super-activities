@@ -9,6 +9,10 @@ The [Orchestrator API client](orchestrator.md) and HTTP transport ship in
 Its only package dependency is Abstractions. The [design decision](orchestrator-client.md)
 describes the boundary between Core and the workflow host.
 
+The standalone [JSON activities](../src/Super.Json.Activities) use `M.Super.Json.Activities-v`
+tags. The archive check verifies the [schema evaluator](json-schema-engine.md) version
+in the NuGet manifest so consumers restore the same evaluator that the workflow tests use.
+
 The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
 Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and
 JSON reports for compatibility when reviewing a change.

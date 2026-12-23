@@ -1,0 +1,43 @@
+#nullable enable
+Super.Json.Activities.JsonSchemaValidator
+Super.Json.Activities.JsonValidationError
+Super.Json.Activities.JsonValidationError.<Clone>$() -> Super.Json.Activities.JsonValidationError!
+Super.Json.Activities.JsonValidationError.Deconstruct(out string! Pointer, out string! Keyword, out string! Message) -> void
+Super.Json.Activities.JsonValidationError.Equals(Super.Json.Activities.JsonValidationError? other) -> bool
+Super.Json.Activities.JsonValidationError.JsonValidationError(string! Pointer, string! Keyword, string! Message) -> void
+Super.Json.Activities.JsonValidationError.Keyword.get -> string!
+Super.Json.Activities.JsonValidationError.Keyword.init -> void
+Super.Json.Activities.JsonValidationError.Message.get -> string!
+Super.Json.Activities.JsonValidationError.Message.init -> void
+Super.Json.Activities.JsonValidationError.Pointer.get -> string!
+Super.Json.Activities.JsonValidationError.Pointer.init -> void
+Super.Json.Activities.ValidateJsonSchema
+Super.Json.Activities.ValidateJsonSchema.Data.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.ValidateJsonSchema.Data.set -> void
+Super.Json.Activities.ValidateJsonSchema.Errors.get -> System.Activities.OutArgument<Super.Json.Activities.JsonValidationError![]!>!
+Super.Json.Activities.ValidateJsonSchema.Errors.set -> void
+Super.Json.Activities.ValidateJsonSchema.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.Json.Activities.ValidateJsonSchema.IsValid.set -> void
+Super.Json.Activities.ValidateJsonSchema.Schema.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.ValidateJsonSchema.Schema.set -> void
+Super.Json.Activities.ValidateJsonSchema.ThrowOnInvalid.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.ValidateJsonSchema.ThrowOnInvalid.set -> void
+Super.Json.Activities.ValidateJsonSchema.ValidateJsonSchema() -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Data.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Data.set -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Errors.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Json.Activities.JsonValidationError![]!>!
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Errors.set -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.IsValid.set -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Schema.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Schema.set -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ThrowOnInvalid.set -> void
+Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ValidateJsonSchemaViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+override Super.Json.Activities.JsonValidationError.Equals(object? obj) -> bool
+override Super.Json.Activities.JsonValidationError.GetHashCode() -> int
+override Super.Json.Activities.JsonValidationError.ToString() -> string!
+static Super.Json.Activities.JsonSchemaValidator.Validate(object! data, string! schema) -> Super.Json.Activities.JsonValidationError![]!
+static Super.Json.Activities.JsonValidationError.operator !=(Super.Json.Activities.JsonValidationError? left, Super.Json.Activities.JsonValidationError? right) -> bool
+static Super.Json.Activities.JsonValidationError.operator ==(Super.Json.Activities.JsonValidationError? left, Super.Json.Activities.JsonValidationError? right) -> bool
