@@ -38,11 +38,13 @@ internal sealed class BlobStore : ICoordinationStore
 
     public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
+        // The service counts whole seconds. The time to stop the body follows from what it was told.
+        var duration = TimeSpan.FromSeconds(Math.Floor(request.Duration.TotalSeconds));
         // A lock has one blob and a semaphore has one per holder. The random first blob spreads the holders.
         var first = Random.Shared.Next(request.Permits);
         for (var tried = 0; tried < request.Permits; tried++)
         {
-            var lease = new BlobLease(this, $"{request.Key.Replace(':', '/')}/{(first + tried) % request.Permits}", request.Duration);
+            var lease = new BlobLease(this, $"{request.Key.Replace(':', '/')}/{(first + tried) % request.Permits}", duration);
             try { if (await lease.AcquireAsync(cancellation, sending).ConfigureAwait(false)) return lease; }
             catch
             {

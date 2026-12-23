@@ -38,6 +38,15 @@ public sealed class BlobStoreTests
     }
 
     [Fact]
+    public async Task LeaseLastsForTheWholeSecondsThatAzureCounts()
+    {
+        await using var store = Open();
+        var lease = await store.TryAcquireAsync(Lock with { Duration = TimeSpan.FromSeconds(15.9) }, default);
+        Assert.InRange(Assert.Single(_service.Blobs.Values).End, DateTime.MinValue, DateTime.UtcNow.AddSeconds(15));
+        Assert.Equal((TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5)), (lease!.Validity, lease.Interval));
+    }
+
+    [Fact]
     public async Task ExpiredLeaseCanBeTakenOverAndIsThenLost()
     {
         await using var store = Open();

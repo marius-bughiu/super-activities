@@ -184,8 +184,8 @@ lost lock or a failed release.
 | Azure Blob | **Lease duration** plus 2 seconds, in Azure up to one minute more | The same |
 
 The times apply to a job that is already waiting. **Lease duration** is 30 seconds by default
-and does not affect SQL Server. A shorter lease frees the resource sooner after a crash, but the
-lock is also lost sooner when the network fails.
+and does not affect SQL Server. Azure Blob counts whole seconds, so a fraction is cut off. A shorter
+lease frees the resource sooner after a crash, but the lock is also lost sooner when the network fails.
 
 The tests kill the process that holds the lock and measure the first column. The other values
 are estimates. The 45 seconds follow from the [keep-alive settings](https://learn.microsoft.com/en-us/archive/blogs/sql_protocols/understand-special-tcpip-property-keep-alive-in-sql-server-2005)

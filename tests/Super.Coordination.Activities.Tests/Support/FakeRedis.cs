@@ -26,7 +26,9 @@ internal sealed class FakeRedis : IDisposable
         _ = AcceptAsync();
     }
 
-    internal string Connection => $"{_address},connectTimeout=2000,asyncTimeout=1000,password=not-a-real-secret";
+    // Without SUBSCRIBE the client library opens one socket per connection. It opens the second one later,
+    // so tests could not count connections. BackendTests use both.
+    internal string Connection => $"{_address},connectTimeout=2000,asyncTimeout=1000,password=not-a-real-secret,$SUBSCRIBE=";
 
     /// <summary>Handles scripts but sends no answer, like a network that drops the packets from the server.</summary>
     internal bool Silent { get; set; }
@@ -38,7 +40,7 @@ internal sealed class FakeRedis : IDisposable
     internal List<string> ClientNames { get; } = [];
     internal int Scripts { get; private set; }
 
-    /// <summary>Number of sockets so far. The client library opens two per connection.</summary>
+    /// <summary>Number of connections so far.</summary>
     internal int Accepted { get; private set; }
 
     internal int Connected

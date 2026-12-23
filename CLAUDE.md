@@ -119,6 +119,9 @@ an isolated project with `dotnet list package --deprecated`.
   after the build and runs every suite. The [cryptography check](tools/release-checks/test_crypto.py) runs
   with the .NET 10 tool tests. It compares the [inventory](docs/security/cryptography.md) with `src/`
   and proves that weak algorithms stop the build of every shipped project.
+  The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
+  LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
+  server fails the job. Without one the same tests are skipped on your machine.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -243,6 +246,10 @@ provenance records. Check Get Job Provenance with and without a registered sink.
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)
 with the restored YAML parser and JSON Schema evaluator.
+
+Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
+Check one [Lock Scope](docs/coordination.md) per provider on a real server and confirm that the archive
+has no SQL Server driver, which each project adds itself.
 
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.

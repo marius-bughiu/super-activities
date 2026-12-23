@@ -40,16 +40,15 @@ public sealed class RedisStoreTests : IDisposable
             await using var store = await Open();
             await (await store.TryAcquireAsync(Lock, default))!.ReleaseAsync(default);
         }
-        var sockets = _server.Accepted;
-        Assert.InRange(sockets, 1, 2);
+        Assert.Equal(1, _server.Accepted);
 
         // Different settings can mean another user, and a connection in use belongs to its scope.
         await using var other = new RedisStore(_server.Connection + ",name=Invoices");
         await other.ConnectAsync(default);
         await using var first = await Open();
-        Assert.Equal(2 * sockets, _server.Accepted);
+        Assert.Equal(2, _server.Accepted);
         await using var second = await Open();
-        Assert.Equal(3 * sockets, _server.Accepted);
+        Assert.Equal(3, _server.Accepted);
     }
 
     [Theory]
@@ -66,9 +65,9 @@ public sealed class RedisStoreTests : IDisposable
         }
         if (how == "closed") _server.Drop();
         if (how == "silent") _server.Forget();
-        var sockets = _server.Accepted;
         await using var next = await Open();
-        Assert.True(_server.Accepted > sockets);
+        // The library can also reconnect the closed one by itself.
+        Assert.True(_server.Accepted > 1);
         Assert.NotNull(await next.TryAcquireAsync(Lock, default));
     }
 
