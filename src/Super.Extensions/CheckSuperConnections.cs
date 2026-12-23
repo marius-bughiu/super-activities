@@ -29,20 +29,21 @@ public sealed class CheckSuperConnections : AsyncCodeActivity, ISuppressArgument
     protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object state)
     {
         var run = SuperExtensions.StateFor(context).Current;
-        if (run != null) SuperExtensions.TryDispatcherFor(context)?.RegisterConnectivity(run);
+        var dispatcher = run == null ? null : SuperExtensions.TryDispatcherFor(context);
         var cancellation = new CancellationTokenSource();
         context.UserState = cancellation;
         var completion = new TaskCompletionSource(state, TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = CheckAsync(run, completion, callback, cancellation.Token);
+        _ = CheckAsync(run, dispatcher, completion, callback, cancellation.Token);
         return completion.Task;
     }
 
-    private static async Task CheckAsync(RunConfiguration? run, TaskCompletionSource completion,
+    private static async Task CheckAsync(RunConfiguration? run, ExtensionDispatchTrackingParticipant? dispatcher,
+        TaskCompletionSource completion,
         AsyncCallback callback, CancellationToken token)
     {
         try
         {
-            if (run != null) await OutboundHttp.CheckRegisteredAsync(run, token).ConfigureAwait(false);
+            if (run != null) await OutboundHttp.CheckRegisteredAsync(run, token, dispatcher).ConfigureAwait(false);
             completion.TrySetResult();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

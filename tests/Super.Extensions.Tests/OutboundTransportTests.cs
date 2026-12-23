@@ -122,6 +122,8 @@ public sealed class OutboundTransportTests
         {
             Assert.False(result.Reachable);
             Assert.Equal(ConnectivityStage.Proxy, result.Stage);
+            // .NET 8 only includes the CONNECT status in the localized exception message.
+            Assert.Equal<int?>(Environment.Version.Major >= 9 ? 407 : null, result.StatusCode);
             Assert.Equal(0, server.AuthenticatedTunnels);
             Assert.Null(server.Method);
         }

@@ -110,14 +110,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     // A successful retry keeps live senders. Ask those in the accepted registry
     // for their actual routes instead of rebuilding them from new settings.
-    internal void RegisterConnectivity(RunConfiguration run)
+    internal void RegisterConnectivity(RunConfiguration run, Action<string, OutboundHttp, Uri> include)
     {
         if (!Ready || run.Disabled || run.Failed) return;
-        using var scope = new RuntimeScope(run.Runtime, run);
         foreach (var extension in Extensions)
         {
             if (ExtensionDiscovery.Unwrap(extension) is not ISinkExtension sink || Skip(extension)) continue;
-            try { sink.RegisterConnectivity(run); }
+            var registration = new OutboundHttp.Registration();
+            using var scope = new RuntimeScope(run.Runtime, run, registration: registration);
+            try
+            {
+                if (sink.SinkName is not { } name || !SinkOptions.ValidName(name)) continue;
+                sink.RegisterConnectivity(run);
+                if (registration.Destination is { } route && route.Name == name)
+                    include(name, route.Transport, route.Endpoint);
+            }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 RunHealth.Warn("SUPER-D014", "Could not register a connectivity check.");

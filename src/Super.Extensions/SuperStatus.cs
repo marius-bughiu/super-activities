@@ -17,7 +17,8 @@ public interface ISinkExtension
     /// <summary>
     /// Register the actual delivery address with <see cref="OutboundHttp.RegisterSink"/> for
     /// this check. Called only on active extensions before Check Super Connections starts.
-    /// Use the transport that owns the sender. Leave empty for a non-HTTP destination.
+    /// Register synchronously using the current <see cref="SinkName"/> and the transport
+    /// that owns the sender. Leave empty for a non-HTTP destination.
     /// </summary>
     void RegisterConnectivity(IActivitiesSettingsReader settings) { }
 }

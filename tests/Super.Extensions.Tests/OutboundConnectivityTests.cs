@@ -210,6 +210,66 @@ public sealed class OutboundConnectivityTests
     };
 
 #pragma warning disable SUPEREXP001
+    [Theory]
+    [InlineData("breaker")]
+    [InlineData("dormant")]
+    [InlineData("getter throws")]
+    [InlineData("stopped registering")]
+    [InlineData("callback throws")]
+    [InlineData("label changed")]
+    public async Task OnlySuccessfulActiveRegistrationsAreCheckedAndStandaloneSurvives(string change)
+    {
+        using var listener = Listen();
+        using var standalone = Listen();
+        var run = Run("""{"proxyMode":"none","requestTimeoutMs":1500}""");
+        var observer = new ChangingObserver(Endpoint(listener));
+        var extension = SuperExtensions.Adapt(observer);
+        var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), false,
+            new ExtensionFailureTracker(1), supplied: ExtensionRegistry.ForHost([extension]));
+        var transport = OutboundHttp.Resolve(run);
+        transport.RegisterSink(run, "Standalone", Endpoint(standalone));
+        var check = OutboundHttp.CheckRegisteredAsync(run, dispatcher: dispatcher);
+        await Task.WhenAll(Respond(listener, 204), Respond(standalone, 405));
+        await check.WaitAsync(Limit);
+        Assert.Equal(204, Report("Fixture")?.StatusCode);
+        Assert.Equal(405, Report("Standalone")?.StatusCode);
+
+        observer.Change = change;
+        if (change == "breaker") dispatcher.Failures.RecordFailure(extension, "AppliesTo", null, new Exception());
+        check = OutboundHttp.CheckRegisteredAsync(run, dispatcher: dispatcher);
+        await Respond(standalone, 200);
+        await check.WaitAsync(Limit);
+        Assert.False(listener.Pending());
+        Assert.Null(Report("Fixture"));
+        Assert.Equal(200, Report("Standalone")?.StatusCode);
+        Assert.Equal(change is "breaker" or "dormant" or "getter throws" ? 1 : 2, observer.Calls);
+
+        ConnectivityResult? Report(string name) =>
+            Assert.Single(run.Health.Sinks.Snapshot(), s => s.Name == name).Connectivity;
+    }
+
+    private sealed class ChangingObserver(Uri endpoint) : IActivityObserver, ISinkExtension
+    {
+        public string Name => "Changing";
+        public string? Change { get; set; }
+        public int Calls { get; private set; }
+        public string? SinkName => Change switch
+        {
+            "dormant" => null,
+            "getter throws" => throw new InvalidOperationException(),
+            "label changed" => "Other",
+            _ => "Fixture"
+        };
+        public ObserverCapabilities Capabilities => ObserverCapabilities.None;
+        public void RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader settings)
+        {
+            Calls++;
+            if (Change == "stopped registering") return;
+            OutboundHttp.Resolve(settings).RegisterSink(settings, "Fixture", endpoint);
+            if (Change == "callback throws") throw new InvalidOperationException();
+        }
+    }
+
     private sealed class Observer(Uri endpoint) : IActivityObserver, ISinkExtension
     {
         public string Name => "Adapted";

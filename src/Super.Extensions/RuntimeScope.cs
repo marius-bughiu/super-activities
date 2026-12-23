@@ -15,13 +15,15 @@ internal readonly ref struct RuntimeScope
     private readonly Bindings _previous;
     private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings,
         ActivityContext? Activation, Func<Type, object?>? Reload,
-        ExtensionDispatchTrackingParticipant? Dispatcher = null, ExtensionExecutionContext? Terminal = null);
+        ExtensionDispatchTrackingParticipant? Dispatcher = null, ExtensionExecutionContext? Terminal = null,
+        OutboundHttp.Registration? Registration = null);
 
     internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
-        ActivityContext? activation = null, Func<Type, object?>? reload = null)
+        ActivityContext? activation = null, Func<Type, object?>? reload = null,
+        OutboundHttp.Registration? registration = null)
     {
         _previous = _current;
-        _current = new(host, settings, activation, reload);
+        _current = new(host, settings, activation, reload, Registration: registration);
     }
 
     internal RuntimeScope(ExtensionDispatchTrackingParticipant dispatcher, ExtensionExecutionContext context)
@@ -32,6 +34,7 @@ internal readonly ref struct RuntimeScope
 
     internal static ExtensionDispatchTrackingParticipant? Dispatcher => _current.Dispatcher;
     internal static ExtensionExecutionContext? Terminal => _current.Terminal;
+    internal static OutboundHttp.Registration? Registration => _current.Registration;
 
     public void Dispose() => _current = _previous;
 

@@ -134,7 +134,10 @@ absolute path to a PEM file. Example for a service that also requires mutual TLS
 | `Tls` | Check server name, issuer trust, certificate dates, client identity and protocol versions. |
 | `Http` | Check the HTTP status, listening port and timeouts. A 401 or 405 can confirm reachability while rejecting HEAD. |
 
-The result reflects the available network evidence. A tunnel failure can hide
+The result reflects the available network evidence. For an HTTPS tunnel rejected
+with 407, .NET 10 exposes the status code. On .NET 6 and 8 the proxy stage can
+have a null status because the runtime only includes the code in localized
+exception text. A tunnel failure can hide
 a destination DNS error. A server can close a secure connection without sending
 a TLS alert. Verify ambiguous resets with the collector or proxy administrator.
 A response confirms reachability only. Check actual event delivery separately.
@@ -156,7 +159,11 @@ using var client = transport.CreateClient();
 For an extension, keep the resolved transport with the sender. Implement
 `ISinkExtension.RegisterConnectivity(settings)` to call
 `transport.RegisterSink(settings, "Orders", endpoint)` when the activity asks
-for the current destinations. A successful configuration retry can keep an
+for the current destinations. Register synchronously with the same label as
+`SinkName`. Each check asks active extensions again. Returning null from
+`SinkName`, opening the circuit breaker or throwing during registration leaves
+that extension out of the check. Standalone registrations persist for the binding.
+A successful configuration retry can keep an
 existing sender. Check its actual delivery address and profile. A declaration
 that discovery rejected must never leave a destination behind.
 

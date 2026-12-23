@@ -34,9 +34,15 @@ public sealed record ConnectivityResult(
 
 public sealed partial class OutboundHttp
 {
-    // Probes belong to this particular binding, never to the shared handler.
+    // Only standalone registrations persist for the binding. Each synchronous
+    // extension callback offers a route for one check, committed on success.
+    internal sealed class Registration
+    {
+        internal (string Name, OutboundHttp Transport, Uri Endpoint)? Destination;
+    }
+
     private sealed record Probe(OutboundHttp Transport, Uri Endpoint, SinkDiagnostics.CheckSlot Check);
-    private static readonly ConditionalWeakTable<RunConfiguration, Dictionary<string, Probe>> Probes = new();
+    private static readonly ConditionalWeakTable<RunConfiguration, Dictionary<string, Probe>> Standalone = new();
 
     /// <summary>
     /// Register the actual delivery address for a later explicit check. Use the same public name
@@ -47,7 +53,12 @@ public sealed partial class OutboundHttp
         if (!SinkOptions.ValidName(name)) throw new ArgumentException("Supply a public sink name.", nameof(name));
         ValidateEndpoint(endpoint);
         if (settings is not RunConfiguration run || run.Disabled || run.Failed) return;
-        var probes = Probes.GetOrCreateValue(run);
+        if (RuntimeScope.Registration is { } registration)
+        {
+            if (ReferenceEquals(RuntimeScope.Settings, run)) registration.Destination = (name, this, endpoint);
+            return;
+        }
+        var probes = Standalone.GetOrCreateValue(run);
         lock (probes)
         {
             if (probes.TryGetValue(name, out var current) && current.Transport == this && current.Endpoint == endpoint)
@@ -66,19 +77,30 @@ public sealed partial class OutboundHttp
             throw new ArgumentException("Supply an absolute HTTP or HTTPS address without user information or a fragment.", nameof(endpoint));
     }
 
-    internal static async Task CheckRegisteredAsync(RunConfiguration run, CancellationToken cancellationToken = default)
+    internal static Task CheckRegisteredAsync(RunConfiguration run, CancellationToken cancellationToken = default,
+        ExtensionDispatchTrackingParticipant? dispatcher = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (run.Disabled || run.Failed || !Probes.TryGetValue(run, out var probes)) return;
-        Probe[] snapshot;
-        lock (probes) snapshot = probes.Values.ToArray();
-        await Parallel.ForEachAsync(snapshot,
+        if (run.Disabled || run.Failed) return Task.CompletedTask;
+        var snapshot = new Dictionary<string, Probe>();
+        dispatcher?.RegisterConnectivity(run, (name, transport, endpoint) =>
+            snapshot[name] = new(transport, endpoint, new()));
+        if (run.Failed) return Task.CompletedTask;
+
+        var probes = Standalone.GetOrCreateValue(run);
+        lock (probes)
+        {
+            foreach (var pair in probes) snapshot.TryAdd(pair.Key, pair.Value);
+            run.Health.Sinks.ResetChecks();
+            foreach (var pair in snapshot) run.Health.Sinks.Register(pair.Key).Check = pair.Value.Check;
+        }
+        return Parallel.ForEachAsync(snapshot.Values,
             new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 4 },
             async (probe, token) =>
             {
                 var result = await probe.Transport.CheckAsync(probe.Endpoint, token).ConfigureAwait(false);
                 if (!run.Failed) probe.Check.Result = result;
-            }).ConfigureAwait(false);
+            });
     }
 
     /// <summary>
@@ -104,7 +126,8 @@ public sealed partial class OutboundHttp
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return new(FailureStage(ex, proxy, endpoint.Scheme == "https"), null, false, DateTimeOffset.UtcNow);
+            int? status = ex is HttpRequestException { StatusCode: { } code } ? (int)code : null;
+            return new(FailureStage(ex, proxy, endpoint.Scheme == "https"), status, false, DateTimeOffset.UtcNow);
         }
     }
 
