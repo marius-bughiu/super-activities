@@ -1,0 +1,10 @@
+{
+  "Rules": [
+    {
+      "Id": "SUPER-001",
+      "IsEnabled": true,
+      "ErrorLevel": "Error",
+      "Parameters": []
+    }
+  ]
+}

@@ -25,10 +25,14 @@ internal static class Symbols
         if (!File.Exists(symbols)) throw new InvalidDataException($"Missing symbol package {symbols}.");
         using var binaries = ZipFile.OpenRead(package);
         using var archive = ZipFile.OpenRead(symbols);
-        if (Identity(binaries) != Identity(archive))
+        var identity = Identity(binaries);
+        if (identity != Identity(archive))
             throw new InvalidDataException($"Symbol package ID or version differs from {package}.");
-        var assemblies = binaries.Entries.Where(e => e.FullName.StartsWith("lib/", StringComparison.Ordinal) &&
-            e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        bool tool = identity.Id == "M.Super.Cli";
+        var assemblies = binaries.Entries.Where(e => tool
+            ? e.FullName == "tools/net10.0/any/Super.Cli.dll"
+            : e.FullName.StartsWith("lib/", StringComparison.Ordinal) &&
+              e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (assemblies.Length == 0) throw new InvalidDataException($"Missing library in {package}.");
         foreach (var assembly in assemblies)
         {
@@ -37,6 +41,14 @@ internal static class Symbols
             using var dll = Read(assembly);
             using var pe = new PEReader(dll);
             using var image = Read(entry);
+            if (tool)
+            {
+                // PackAsTool also ships a PDB beside the installed command.
+                var packed = binaries.GetEntry(path) ?? throw new InvalidDataException($"Missing {path} in {package}.");
+                using var copy = Read(packed);
+                if (!image.ToArray().AsSpan().SequenceEqual(copy.ToArray()))
+                    throw new InvalidDataException($"Tool PDB {path} differs from {symbols}.");
+            }
             using var provider = MetadataReaderProvider.FromPortablePdbStream(image);
             var pdb = provider.GetMetadataReader();
             VerifyIdentity(pe, pdb.DebugMetadataHeader!, image, entry.Name);

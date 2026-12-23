@@ -1,0 +1,20 @@
+<Activity x:Class="Flow" mc:Ignorable="sap2010"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">
+  <Flowchart DisplayName="Review ticket">
+    <Flowchart.StartNode>
+      <FlowStep x:Name="review">
+        <WriteLine Text="Review request" sap2010:WorkflowViewState.IdRef="WriteLine_2" />
+        <FlowStep.Next>
+          <FlowStep x:Name="approve">
+            <WriteLine Text="Approve request" sap2010:WorkflowViewState.IdRef="WriteLine_3" />
+          </FlowStep>
+        </FlowStep.Next>
+      </FlowStep>
+    </Flowchart.StartNode>
+    <x:Reference>approve</x:Reference>
+    <x:Reference>review</x:Reference>
+  </Flowchart>
+</Activity>

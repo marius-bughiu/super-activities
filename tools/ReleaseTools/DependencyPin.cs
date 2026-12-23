@@ -49,7 +49,9 @@ internal static class DependencyPin
         {
             var tag = tagPrefix + version;
             var path = "src/" + id["M.".Length..];
-            if (Changed(repository, tag, path))
+            // Both projects compile ../Shared/*.cs directly, without a package reference.
+            string[] inputs = id is "M.Super.Extensions" or "M.Super.Cli" ? [path, ":(glob)src/Shared/*.cs"] : [path];
+            if (Changed(repository, tag, inputs))
             {
                 var api = Changed(repository, tag, $"{path}/PublicAPI.Shipped.txt", $"{path}/PublicAPI.Unshipped.txt");
                 throw new InvalidOperationException(

@@ -5,6 +5,7 @@
   <Folder Name="/src/">
     <Project Path="src/Super.Activities/Super.Activities.csproj" />
     <Project Path="src/Super.AppInsights.Activities/Super.AppInsights.Activities.csproj" />
+    <Project Path="src/Super.Cli/Super.Cli.csproj" />
     <Project Path="src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <Project Path="src/Super.Extensions/Super.Extensions.csproj" />
   </Folder>
@@ -13,6 +14,7 @@
     <Project Path="tests/ReleaseTools.Tests/ReleaseTools.Tests.csproj" />
     <Project Path="tests/Super.Activities.Tests/Super.Activities.Tests.csproj" />
     <Project Path="tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Cli.Tests/Super.Cli.Tests.csproj" />
     <Project Path="tests/Super.ContractSample/Super.ContractSample.csproj" />
     <Project Path="tests/Super.Extensions.Tests/Super.Extensions.Tests.csproj" />
     <Project Path="tests/Super.TestFixtures/Super.TestFixtures.csproj" />

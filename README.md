@@ -30,6 +30,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | **M.Super.Extensions** | **Super Initialize**, [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
+| **M.Super.Cli** (unreleased) | [`super verify` and `super inject`](docs/cli.md) check and add Super Initialize in UiPath projects from the command line | [CLI tests](tests/Super.Cli.Tests) and [UiPath build checks](tools/robot-checks/inject.py) |
 
 ## Quick start
 
@@ -391,8 +392,9 @@ and [FailureIsolationTests](https://github.com/marius-bughiu/super-activities/bl
 
 ## Building from source
 
-Install the .NET 10 SDK. The activity assemblies target `net6.0` for the UiPath host. The SDK
-resolves package versions from `Directory.Packages.props` and uses a repository-local package cache.
+Install the .NET 10 SDK. The activity assemblies target `net6.0` for the UiPath host.
+The [Super CLI](docs/cli.md) runs separately as a .NET 10 tool. The SDK resolves package
+versions from `Directory.Packages.props` and uses a repository-local package cache.
 
 ```powershell
 dotnet restore --locked-mode

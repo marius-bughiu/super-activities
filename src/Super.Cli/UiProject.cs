@@ -1,0 +1,113 @@
+namespace Super.Cli;
+
+internal sealed record Finding(string Code, string File, int Line, string? IdRef, string Message);
+internal sealed record WorkflowFile(string Path, bool IsInitialized, IReadOnlyList<ActivityLocation> Activities);
+internal sealed record ProjectSettings(bool HasSettingsFolder)
+{
+    internal const string Guidance = "Keep the Studio defaults or review Project Settings > Super Extensions in Studio. " +
+        "The CLI leaves .settings untouched.";
+}
+internal sealed record ProjectReport(string Project, string? Skipped, ProjectSettings Settings,
+    string? Dependency, List<WorkflowFile> Files, List<Finding> Findings, List<string> Manual);
+internal sealed record UiProject(string Folder, ProjectReport Report, List<Change> Changes)
+{
+    internal static UiProject Inspect(string path, bool inject, string? version)
+    {
+        const string manifest = "project.json";
+        var location = Path.GetFullPath(path);
+        string folder;
+        if (Directory.Exists(location)) folder = location;
+        else if (Path.GetFileName(location).Equals(manifest, StringComparison.OrdinalIgnoreCase))
+            folder = Path.GetDirectoryName(location)!;
+        else throw new InvalidDataException("Expected a project folder or project.json.");
+
+        SourceFile.RequireOrdinaryPath(folder);
+        var source = SourceFile.Read(Path.Combine(folder, manifest));
+        var project = ProjectManifest.Parse(source.Text);
+        var report = new ProjectReport(folder, project.Library ? "Library" : null,
+            new(Directory.Exists(Path.Combine(folder, ".settings"))), project.Extensions, [], [], []);
+        var result = new UiProject(folder, report, []);
+        if (project.Library) return result;
+
+        foreach (var file in project.Entries)
+        {
+            if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                report.Manual.Add($"SUPER-007 Review coded entry point {file} separately.");
+                continue;
+            }
+
+            var target = folder;
+            foreach (var component in file.Split('/'))
+            {
+                target = Path.Combine(target, component);
+                SourceFile.RequireOrdinaryPath(target);
+            }
+            var input = SourceFile.Read(target);
+            XamlWorkflow workflow;
+            try
+            {
+                workflow = XamlWorkflow.Parse(file, input.Text);
+                if (inject && !workflow.IsInitialized)
+                {
+                    var updated = workflow.Inject();
+                    if (!XamlWorkflow.Parse(file, updated).IsInitialized)
+                        throw new InvalidDataException("Could not verify the proposed placement.");
+                    result.Changes.Add(new(input, updated));
+                }
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException($"{file}: {ex.Message}");
+            }
+            report.Files.Add(new(file, workflow.IsInitialized, workflow.Activities));
+            if (!workflow.IsInitialized)
+                report.Findings.Add(new("SUPER-001", file, workflow.First.Line, workflow.First.IdRef,
+                    "Place Super Initialize at the first executable step."));
+        }
+
+        if (report.Files.Count == 0) return result;
+        if (project.Extensions == null)
+        {
+            report.Findings.Insert(0, new("dependency", manifest, 1, null,
+                $"Add a direct {ProjectManifest.Package} dependency."));
+            if (inject)
+            {
+                var updated = project.WithDependency(source.Text, version);
+                if (ProjectManifest.Parse(updated).Extensions != $"[{version}]")
+                    throw new InvalidDataException("Could not verify the proposed dependency.");
+                result.Changes.Insert(0, new(source, updated));
+            }
+        }
+        else if (version != null && !string.Equals(project.Extensions, $"[{version}]", StringComparison.Ordinal) &&
+                 !string.Equals(project.Extensions, version, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("The existing M.Super.Extensions dependency differs. " +
+                "Review it in Studio or omit --version to keep it.");
+        }
+
+        report.Manual.Add(ProjectSettings.Guidance);
+        return result;
+    }
+
+    internal static IReadOnlyList<string> Find(string directory, bool singleRepository = false)
+    {
+        var found = new List<string>();
+        var folders = new Stack<string>();
+        folders.Push(Path.GetFullPath(directory));
+        while (folders.TryPop(out string? folder))
+        {
+            SourceFile.RequireOrdinaryPath(folder);
+            if (File.Exists(Path.Combine(folder, "project.json"))) found.Add(folder);
+            foreach (var child in Directory.EnumerateDirectories(folder))
+            {
+                if (Path.GetFileName(child) is ".git" or ".local" or ".settings" or ".nuget" or "node_modules" or "bin" or "obj") continue;
+                if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0) continue;
+                if (singleRepository && Path.Exists(Path.Combine(child, ".git"))) continue;
+                folders.Push(child);
+            }
+        }
+        if (found.Count == 0) throw new InvalidDataException("No project.json found under the selected folder.");
+        return found.Order(StringComparer.Ordinal).ToArray();
+    }
+}

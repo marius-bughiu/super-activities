@@ -10,6 +10,7 @@ on:
       - 'M.Super.Extensions.Abstractions-v*'
       - 'M.Super.Extensions-v*'
       - 'M.Super.AppInsights.Activities-v*'
+      - 'M.Super.Cli-v*'
   workflow_dispatch:
     inputs:
       package:
@@ -21,6 +22,7 @@ on:
           - M.Super.Extensions.Abstractions
           - M.Super.Extensions
           - M.Super.AppInsights.Activities
+          - M.Super.Cli
           - train
       publish:
         description: Publish the reviewed train (requires a member tag and environment approval)
@@ -68,7 +70,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          packages='M\.Super\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities'
+          packages='M\.Super\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Cli'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages|train)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2

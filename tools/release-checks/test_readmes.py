@@ -43,9 +43,10 @@ class PackageReadmeTests(unittest.TestCase):
         self.verify()
         self.verify("M.Super.AppInsights.Activities", notes="\n".join(support))
         self.verify("M.Super.Activities", links=(), notes="")
+        self.verify("M.Super.Cli", links=(), notes="")
 
     def test_swapping_packages_or_using_repository_readme_fails(self):
-        for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Activities"):
+        for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Activities", "M.Super.Cli"):
             with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, "own README"):
                 self.verify(package_id, packed=f"{logo}\n\n# Super Activities for UiPath\n")
 

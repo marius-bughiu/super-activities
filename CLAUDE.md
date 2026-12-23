@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds four NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds five NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -15,6 +15,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. No sibling package dependencies. |
 
 ## Versioning (MinVer)
 
@@ -27,8 +28,9 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Extensions.Abstractions-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
+  - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  Abstractions starts at `1.0` with no validation baseline until its first stable release.
+  Abstractions and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -52,6 +54,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Extensions.Abstractions-v1.0.0` | `M.Super.Extensions.Abstractions` 1.0.0 |
 | `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
+| `M.Super.Cli-v1.0.0` | `M.Super.Cli` 1.0.0 |
 
 Prerelease tags work too, e.g. `M.Super.Extensions-v2.0.0-rc.1`. Any other shape (a missing patch number, a leading
 zero, build metadata, an unknown package) fails the release's first step, before anything is checked out.
@@ -125,7 +128,10 @@ or Studio compatibility. Run one locally with
 `dotnet test tests/Super.Extensions.Tests -f net8.0 --filter FullyQualifiedName~WorkflowContractTests`.
 
 The [UiPath project checks](docs/robot-compatibility.md#reproduce-the-cli-checks)
-run restore, analysis and packaging on Windows and Linux for every PR. Keep
+run restore, analysis and packaging on Windows and Linux for every PR. The
+[injection check](tools/robot-checks/inject.py) installs the local `super` tool,
+injects VB and C# projects twice and checks them with the UiPath CLI.
+Run `dotnet test tests/Super.Cli.Tests -c Release` for the .NET 10 tool tests. Keep
 `Super.RobotProbe` in the test feed only. The [nightly Robot check](docs/robot-compatibility.md#nightly-robot-check)
 requires a licensed Windows image in a private test mirror. Report a skipped
 executor job as unverified.
@@ -202,7 +208,8 @@ selects the highest eligible tag [reachable from HEAD](https://git-scm.com/docs/
 Stable releases and single-package previews select stable versions. A prerelease consumer can
 also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
-`src/<Assembly>` directory since that tag stop the pack. The error identifies public API file changes
+`src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
+the check and train preview also include `src/Shared/*.cs`. The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
 `Directory.Packages.props` in review because they sit outside those directories.
 
@@ -234,7 +241,7 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    versions of the changed packages to ship. Include changes from shared files as needed.
    For example, use `{"M.Super.Extensions.Abstractions":"1.0.0","M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
    for the matched migration **after** the [exporter checks](docs/app-insights-exporter.md#release-checks).
-   Plan the standalone package independently. Preview again on the intended commit. A planned preview
+   Plan the standalone package and CLI independently. Preview again on the intended commit. A planned preview
    uses the requested versions before their tags exist. Inspect the artifact and each pin.
 3. For an approved release, tag the exact reviewed commit with all planned versions. Each matching
    push defers publication. Dispatch once on a member tag. For the example above, from a clean
@@ -268,7 +275,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all four packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all five packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Abstractions. Releases derive each version from its own tags.
 

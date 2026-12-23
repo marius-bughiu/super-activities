@@ -1,0 +1,12 @@
+<Activity x:Class="FlowRef"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Flowchart DisplayName="Close ticket">
+    <Flowchart.StartNode>
+      <x:Reference>closeTicket</x:Reference>
+    </Flowchart.StartNode>
+    <FlowStep x:Name="closeTicket">
+      <WriteLine Text="Close ticket" />
+    </FlowStep>
+  </Flowchart>
+</Activity>

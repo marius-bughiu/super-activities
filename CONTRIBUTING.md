@@ -22,15 +22,17 @@ dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 ```
 
-The activity libraries target `net6.0` for the UiPath host. The tests run in-process without
-Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
+The activity libraries target `net6.0` for the UiPath host. The [Super CLI](docs/cli.md)
+and its tests target `net10.0`. After building, try
+`dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
+The tests run without Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
 and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
 
 For tracking or discovery changes, run the [XAML fixtures and compare expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md).
 The [analyzer tests](tests/Super.Extensions.Tests/SuperInitializeAnalyzerTests.cs) exercise
 the registered SUPER-001 and SUPER-007 callbacks with workflow and project models.
-Keep the [placement fixtures](tests/Super.Extensions.Tests/AnalyzerFixtures) aligned with the
-[CLI and Studio checks](docs/robot-compatibility.md#workflow-analyzer). The
+The [Super CLI tests](tests/Super.Cli.Tests) use the same [placement fixtures](tests/Super.Extensions.Tests/AnalyzerFixtures).
+Keep these aligned with the [UiPath CLI and Studio checks](docs/robot-compatibility.md#workflow-analyzer). The
 [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) resolve activity
 and designer types, check embedded icons and match explicit designer bindings to CLR properties.
 
@@ -48,6 +50,8 @@ fresh Windows and Linux checkouts.
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
+| [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for verification and injection |
+| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |
 

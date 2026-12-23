@@ -1,0 +1,43 @@
+<Activity x:Class="Framework" mc:Ignorable="sap2010"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">
+  <StateMachine DisplayName="Ticket transactions">
+    <StateMachine.InitialState>
+      <State x:Name="init" DisplayName="Init">
+        <State.Entry>
+          <Sequence DisplayName="Initialize applications">
+            <WriteLine Text="Read configuration" sap2010:WorkflowViewState.IdRef="WriteLine_1" />
+          </Sequence>
+        </State.Entry>
+        <State.Transitions>
+          <Transition DisplayName="Ready">
+            <Transition.To>
+              <State x:Name="transaction" DisplayName="Process Transaction">
+                <State.Entry>
+                  <WriteLine Text="Process ticket" sap2010:WorkflowViewState.IdRef="WriteLine_2" />
+                </State.Entry>
+                <State.Transitions>
+                  <Transition DisplayName="Retry after a system exception" Condition="False" To="{x:Reference init}" />
+                  <Transition DisplayName="Complete" Condition="True">
+                    <Transition.To>
+                      <State x:Name="done" DisplayName="End Process" IsFinal="True">
+                        <State.Entry>
+                          <WriteLine Text="Close applications" />
+                        </State.Entry>
+                      </State>
+                    </Transition.To>
+                  </Transition>
+                </State.Transitions>
+              </State>
+            </Transition.To>
+          </Transition>
+        </State.Transitions>
+      </State>
+    </StateMachine.InitialState>
+    <x:Reference>done</x:Reference>
+    <x:Reference>transaction</x:Reference>
+    <x:Reference>init</x:Reference>
+  </StateMachine>
+</Activity>

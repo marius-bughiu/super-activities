@@ -61,12 +61,20 @@ jobs:
           python -B -m unittest discover tools/robot-checks/binding
           python tools/robot-checks/check.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
+      - name: Install local Super CLI and build injected VB and C# projects
+        env:
+          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python -B tools/robot-checks/inject.py --feed artifacts/feed --version "$PROBE_VERSION" \
+            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/inject
       - name: Save CLI responses
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uip-${{ matrix.platform }}
-          path: artifacts/robot/*.json
+          path: |
+            artifacts/robot/*.json
+            artifacts/inject/*.json
           retention-days: 14
           if-no-files-found: warn
       - name: Report execution separately from compilation

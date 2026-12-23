@@ -4,8 +4,35 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from zipfile import ZipFile
 
-from package_history import baseline, prepare
+from package_history import REPO, baseline, check, prepare
+
+
+class PackedHistoryTests(unittest.TestCase):
+    def test_tool_xml_and_generated_notes_are_checked_at_the_installed_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            history = root / "src/Super.Cli/obj/package-history"
+            history.mkdir(parents=True)
+            notes = "# M.Super.Cli"
+            (history / "CHANGELOG.md").write_text(notes)
+            archive = root / "M.Super.Cli.1.0.0.nupkg"
+
+            def verify(assembly):
+                with ZipFile(archive, "w") as package:
+                    package.writestr("M.Super.Cli.nuspec", f"""<package xmlns="urn:test"><metadata>
+                        <id>M.Super.Cli</id><authors>Marius Bughiu</authors><copyright>Example</copyright>
+                        <projectUrl>{REPO}</projectUrl><repository type="git" url="{REPO}" commit="abc" />
+                        <releaseNotes>{notes}</releaseNotes></metadata></package>""")
+                    package.writestr("tools/net10.0/any/Super.Cli.xml",
+                                     f"<doc><assembly><name>{assembly}</name></assembly></doc>")
+                    package.writestr("CHANGELOG.md", notes)
+                return check(archive, root, "abc")
+
+            self.assertEqual(notes, verify("Super.Cli"))
+            with self.assertRaisesRegex(ValueError, "Wrong XML"):
+                verify("Wrong.Assembly")
 
 
 class PackageHistoryTests(unittest.TestCase):

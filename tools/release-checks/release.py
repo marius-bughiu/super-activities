@@ -23,13 +23,21 @@ def tags(versions):
     return {f"{package}-v{version}" for package, version in versions.items()}
 
 
+def source_paths(package):
+    paths = ["src/" + package.removeprefix("M.")]
+    if package in ("M.Super.Extensions", "M.Super.Cli"):
+        paths.append(":(glob)src/Shared/*.cs")
+    return paths
+
+
 def preview(root, packages):
     """With no reviewed train, preview all projects changed since their previous stable tag."""
     changed = {}
     for package in packages:
         project = root / "src" / package.removeprefix("M.")
         previous = (project / "obj/package-history/baseline.txt").read_text(encoding="utf-8")
-        if not previous or git(project, "diff", "--name-only", f"refs/tags/{package}-v{previous}", "HEAD", "--", "."):
+        if not previous or git(root, "diff", "--name-only", f"refs/tags/{package}-v{previous}",
+                               "HEAD", "--", *source_paths(package)):
             changed[package] = ""
     if not changed:
         raise ValueError("No packages changed since their last stable tags.")
@@ -138,7 +146,7 @@ def stage_siblings(packages, pins, output, folder):
                 tag = f"{child}-v{pin}"
                 if git(ROOT, "tag", "--merged=HEAD", "--list", tag) != tag:
                     raise ValueError(f"Cannot resolve {tag} in the release history.")
-                if git(ROOT, "diff", "--name-only", f"refs/tags/{tag}", "HEAD", "--", "src/" + child.removeprefix("M.")):
+                if git(ROOT, "diff", "--name-only", f"refs/tags/{tag}", "HEAD", "--", *source_paths(child)):
                     raise ValueError(f"{child} changed since {pin}. Release {package} with the updated dependency first.")
     return resolved
 

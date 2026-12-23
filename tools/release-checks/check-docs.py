@@ -10,6 +10,23 @@ from zipfile import ZipFile
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 DOCS = "content/docs/"
+CLI = "tools/net10.0/any/"
+
+
+def check_cli(archive, metadata):
+    types = [item.get("name") for item in metadata.findall("{*}packageTypes/{*}packageType")]
+    if types != ["DotnetTool"]:
+        raise ValueError("M.Super.Cli must be a DotnetTool package")
+    settings = CLI + "DotnetToolSettings.xml"
+    required = [settings, CLI + "Super.Cli.deps.json", CLI + "Super.Cli.runtimeconfig.json"]
+    for path in required:
+        if archive.namelist().count(path) != 1:
+            raise ValueError(f"Expected one {path}")
+    tool = ElementTree.fromstring(archive.read(settings))
+    commands = tool.findall("Commands/Command")
+    if (tool.tag != "DotNetCliTool" or len(commands) != 1 or commands[0].get("Name") != "super" or
+            commands[0].get("EntryPoint") != "Super.Cli.dll" or commands[0].get("Runner") != "dotnet"):
+        raise ValueError("Expected the super command to run Super.Cli.dll with dotnet")
 
 
 def setting_keys(project):
@@ -38,14 +55,17 @@ def check(package, src=SRC):
         project = src / assembly
         catalog = project / "Resources/ActivitiesMetadata.json"
         actual = [name[len(DOCS):] for name in archive.namelist() if name.startswith(DOCS)]
-        if package_id == "M.Super.Extensions.Abstractions":
-            # This contract library has no Studio surface. Keep it usable by plain .NET consumers.
+        if package_id in ("M.Super.Extensions.Abstractions", "M.Super.Cli"):
+            # Neither the contracts nor the command-line tool has a Studio surface.
             if catalog.exists() or any(name.lower().startswith(DOCS) or Path(name).name.lower() == "activitiesmetadata.json"
                                        for name in archive.namelist()):
                 raise ValueError(f"{package_id} cannot have Studio pages or an activities catalog")
             dlls = [name for name in archive.namelist() if name.lower().endswith(".dll")]
-            if dlls != [f"lib/net6.0/{assembly}.dll"] or metadata.findall(".//{*}dependency"):
+            folder = CLI if package_id == "M.Super.Cli" else "lib/net6.0/"
+            if dlls != [f"{folder}{assembly}.dll"] or metadata.findall(".//{*}dependency"):
                 raise ValueError(f"{package_id} must ship only its own assembly and no dependencies")
+            if package_id == "M.Super.Cli":
+                check_cli(archive, metadata)
             return
 
         activities = json.loads(catalog.read_bytes())["Activities"]

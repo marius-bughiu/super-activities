@@ -1,5 +1,5 @@
-using System.Activities.Statements;
 using System.Diagnostics;
+using Super.Shared;
 using UiPath.Studio.Activities.Api;
 using UiPath.Studio.Activities.Api.Analyzer;
 using UiPath.Studio.Activities.Api.Analyzer.Rules;
@@ -69,41 +69,15 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
     {
         var start = root switch
         {
-            IFlowchartModel flow => FirstFlowAction(flow.StartNode),
+            IFlowchartModel flow => Placement.FlowAction<IFlowNodeModel, IActivityModel>(
+                flow.StartNode, node => node.Type, node => node.ChildActivity, activity => activity.Type,
+                node => node.OutConnections is { Count: 1 } outgoing ? outgoing.First().Node : null),
             IStateMachineModel machine => machine.InitialState?.Entry,
             _ => root
         };
-        if (TypeName(start?.Type) == typeof(Sequence).FullName)
-            start = start!.Children?.FirstOrDefault(child => !IsDisabled(child));
-
-        return IsSuperInitialize(start?.Type);
+        var first = Placement.First(start, activity => activity.Type, activity => activity.Children);
+        return IsSuperInitialize(first?.Type);
     }
 
-    private static IActivityModel? FirstFlowAction(IFlowNodeModel? node)
-    {
-        var visited = new HashSet<IFlowNodeModel>(ReferenceEqualityComparer.Instance);
-        while (node != null && visited.Add(node) && TypeName(node.Type) == typeof(FlowStep).FullName)
-        {
-            if (node.ChildActivity is { } action && !IsDisabled(action)) return action;
-            // An empty or disabled step can only be skipped on an unambiguous path.
-            if (node.OutConnections is not { Count: 1 } outgoing) break;
-            node = outgoing.First().Node;
-        }
-        return null;
-    }
-
-    private static bool IsDisabled(IActivityModel activity) =>
-        TypeName(activity.Type) == "UiPath.Core.Activities.CommentOut";
-
-    // Studio supplies AssemblyQualifiedName. A simple CLR full name is also sufficient.
-    private static string? TypeName(string? type) => type?.Split(',', 2)[0].Trim();
-
-    internal static bool IsSuperInitialize(string? activityType)
-    {
-        if (activityType == null) return false;
-        var parts = activityType.Split(',', 3, StringSplitOptions.TrimEntries);
-        return parts[0] == typeof(SuperInitialize).FullName &&
-            (parts.Length == 1 || string.Equals(parts[1], typeof(SuperInitialize).Assembly.GetName().Name,
-                StringComparison.OrdinalIgnoreCase));
-    }
+    internal static bool IsSuperInitialize(string? activityType) => Placement.IsSuperInitialize(activityType);
 }
