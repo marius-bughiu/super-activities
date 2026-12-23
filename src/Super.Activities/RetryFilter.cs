@@ -1,3 +1,5 @@
+using Super.Shared;
+
 namespace Super.Activities;
 
 internal static class RetryFilter
@@ -14,7 +16,7 @@ internal static class RetryFilter
                 error.GetType().FullName == "Super.Coordination.Activities.CircuitOpenException") return false;
             foreach (var name in TypeNames(error))
             {
-                if (denied.Contains(name) || stopOnBusiness && name == BusinessRule) return false;
+                if (denied.Contains(name) || stopOnBusiness && name == BusinessFailure.TypeName) return false;
                 match |= allowed.Contains(name);
             }
         }
@@ -27,9 +29,7 @@ internal static class RetryFilter
 
     // These errors must reach the user even if the workflow is already being canceled.
     internal static bool IsBusinessOrFatal(Exception failure) =>
-        Causes(failure).Any(error => IsFatal(error) || TypeNames(error).Contains(BusinessRule));
-
-    private const string BusinessRule = "UiPath.Core.BusinessRuleException";
+        Causes(failure).Any(error => IsFatal(error) || TypeNames(error).Contains(BusinessFailure.TypeName));
 
     private static bool IsFatal(Exception error) =>
         error is OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException;

@@ -67,7 +67,7 @@ fresh Windows and Linux checkouts.
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, [Super Scope](docs/super-scope.md), Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings and [package inventories](docs/project-sbom.md) |
-| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |
+| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business). |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
 

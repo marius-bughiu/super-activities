@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/Business/BusinessFailure.cs" Link="BusinessFailure.cs" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
     <PackageReference Include="System.Activities.ViewModels" />

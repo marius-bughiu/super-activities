@@ -166,6 +166,21 @@ class TrainTests(unittest.TestCase):
         self.git("commit", "-m", "Shared screening change")
         self.assertEqual({guardrails: ""}, release.preview(self.root, packages))
 
+    def test_both_validation_packages_preview_shared_business_exception_changes(self):
+        json_activities = "M.Super.Json.Activities"
+        self.git("tag", json_activities + "-v1.0.1")
+        packages = {**PACKAGES, json_activities: []}
+        for package in packages:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        shared = Path("src/Shared/Business/BusinessFailure.cs")
+        (self.root / shared.parent).mkdir(parents=True)
+        (self.root / shared).write_text("// change")
+        self.git("add", shared)
+        self.git("commit", "-m", "Shared business exception change")
+        self.assertEqual({OTHER: "", json_activities: ""}, release.preview(self.root, packages))
+
     @staticmethod
     def parent(path, child, pin):
         version = path.name.removeprefix(CORE + ".").removesuffix(".nupkg")

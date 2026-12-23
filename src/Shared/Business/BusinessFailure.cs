@@ -1,11 +1,16 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-namespace Super.Json.Activities;
+namespace Super.Shared;
 
+// REFramework retries a transaction unless it catches UiPath's own exception type.
+// Find that type by name to avoid a package reference and a version pin.
 internal static class BusinessFailure
 {
-    internal static Exception Create(string message)
+    internal const string TypeName = "UiPath.Core.BusinessRuleException";
+
+    // Null if the project has no compatible type. Each caller explains its own alternative.
+    internal static Exception? TryCreate(string message)
     {
         try
         {
@@ -13,7 +18,7 @@ internal static class BusinessFailure
             // Do not search other workflows' load contexts or pin a Robot version.
             var host = AssemblyLoadContext.GetLoadContext(typeof(BusinessFailure).Assembly)!;
             var assembly = host.LoadFromAssemblyName(new AssemblyName("UiPath.System.Activities"));
-            var type = assembly.GetType("UiPath.Core.BusinessRuleException");
+            var type = assembly.GetType(TypeName);
             if (type is { IsPublic: true, IsAbstract: false } && type.IsSubclassOf(typeof(Exception)) &&
                 type.GetConstructor(BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding,
                     binder: null, types: [typeof(string)], modifiers: null) is { } constructor)
@@ -22,10 +27,8 @@ internal static class BusinessFailure
         catch (Exception error) when (error.GetBaseException() is not
             (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))
         {
-            // Loader and constructor failures can include paths or validation details.
+            // Loader and constructor messages can contain paths or validation details.
         }
-
-        return new InvalidOperationException("Throw on invalid requires UiPath.Core.BusinessRuleException. " +
-            "Install a compatible UiPath.System.Activities package or turn off Throw on invalid and inspect Errors.");
+        return null;
     }
 }

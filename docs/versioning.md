@@ -146,7 +146,8 @@ standalone [Retry With Backoff](../tools/robot-checks/retry/README.md) and
 
 Edit `src/<Assembly>/CHANGELOG.md` for user-facing changes and migration steps. Include any
 shared changes relevant to that package. For changes to [shared source](../src/Shared),
-review the changelogs for both Extensions and the CLI. When either bundled library changes,
+review the changelogs for both Extensions and the CLI. For a subfolder, review those of the
+[packages that compile it](../tools/release-checks/release.py). When either bundled library changes,
 review the CLI changelog too. CI and release jobs fetch full history and run
 [package_history.py](../tools/release-checks/package_history.py) **before restore**. For each
 project it finds the highest reachable stable version for its tag prefix, excluding tags

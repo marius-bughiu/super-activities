@@ -299,6 +299,7 @@ puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes unde
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
 `src/Shared/Analyzer/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+Activities and JSON include `src/Shared/Business/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as

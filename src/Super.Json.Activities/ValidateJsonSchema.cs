@@ -1,6 +1,7 @@
 using System.Activities;
 using System.ComponentModel;
 using System.Text.Json;
+using Super.Shared;
 
 namespace Super.Json.Activities;
 
@@ -50,7 +51,9 @@ public sealed class ValidateJsonSchema : CodeActivity
             // Escape property names, including line breaks, inside the single report.
             string report = string.Join(Environment.NewLine, errors.Select(error =>
                 $"{JsonSerializer.Serialize(error.Pointer)} [{error.Keyword}] {error.Message}"));
-            throw BusinessFailure.Create($"JSON validation failed ({errors.Length}).{Environment.NewLine}{report}");
+            throw BusinessFailure.TryCreate($"JSON validation failed ({errors.Length}).{Environment.NewLine}{report}") ??
+                new InvalidOperationException("Throw on invalid requires UiPath.Core.BusinessRuleException. " +
+                    "Install a compatible UiPath.System.Activities package or turn off Throw on invalid and inspect Errors.");
         }
         IsValid.Set(context, errors.Length == 0);
         Errors.Set(context, errors);
