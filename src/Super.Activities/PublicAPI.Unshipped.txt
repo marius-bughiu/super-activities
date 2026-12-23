@@ -12,6 +12,21 @@ Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.DecorrelatedJitter = 2 -> Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.Exponential = 1 -> Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.Fixed = 0 -> Super.Activities.BackoffStrategy
+Super.Activities.DataValidationError
+Super.Activities.DataValidationError.<Clone>$() -> Super.Activities.DataValidationError!
+Super.Activities.DataValidationError.DataValidationError(string! Field, int? Row, string! Rule, string! Message) -> void
+Super.Activities.DataValidationError.Deconstruct(out string! Field, out int? Row, out string! Rule, out string! Message) -> void
+Super.Activities.DataValidationError.Equals(Super.Activities.DataValidationError? other) -> bool
+Super.Activities.DataValidationError.Field.get -> string!
+Super.Activities.DataValidationError.Field.init -> void
+Super.Activities.DataValidationError.Message.get -> string!
+Super.Activities.DataValidationError.Message.init -> void
+Super.Activities.DataValidationError.Row.get -> int?
+Super.Activities.DataValidationError.Row.init -> void
+Super.Activities.DataValidationError.Rule.get -> string!
+Super.Activities.DataValidationError.Rule.init -> void
+Super.Activities.DataValidationException
+Super.Activities.DataValidationException.Errors.get -> System.Collections.Generic.IReadOnlyList<Super.Activities.DataValidationError!>!
 Super.Activities.PollUntil<T>
 Super.Activities.PollUntil<T>.Attempts.get -> System.Activities.OutArgument<int>!
 Super.Activities.PollUntil<T>.Attempts.set -> void
@@ -72,6 +87,42 @@ Super.Activities.RetryWithBackoff.StopOnBusinessException.get -> System.Activiti
 Super.Activities.RetryWithBackoff.StopOnBusinessException.set -> void
 Super.Activities.RetryWithBackoff.Strategy.get -> Super.Activities.BackoffStrategy
 Super.Activities.RetryWithBackoff.Strategy.set -> void
+Super.Activities.ValidateArguments
+Super.Activities.ValidateArguments.Culture.get -> System.Activities.InArgument<string!>!
+Super.Activities.ValidateArguments.Culture.set -> void
+Super.Activities.ValidateArguments.Errors.get -> System.Activities.OutArgument<Super.Activities.DataValidationError![]!>!
+Super.Activities.ValidateArguments.Errors.set -> void
+Super.Activities.ValidateArguments.IncludeRejectedValues.get -> System.Activities.InArgument<bool>!
+Super.Activities.ValidateArguments.IncludeRejectedValues.set -> void
+Super.Activities.ValidateArguments.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.Activities.ValidateArguments.IsValid.set -> void
+Super.Activities.ValidateArguments.Rules.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument<string!>!>!
+Super.Activities.ValidateArguments.Rules.set -> void
+Super.Activities.ValidateArguments.ThrowOnInvalid.get -> System.Activities.InArgument<bool>!
+Super.Activities.ValidateArguments.ThrowOnInvalid.set -> void
+Super.Activities.ValidateArguments.ValidateArguments() -> void
+Super.Activities.ValidateDataTable
+Super.Activities.ValidateDataTable.AllowExtraColumns.get -> System.Activities.InArgument<bool>!
+Super.Activities.ValidateDataTable.AllowExtraColumns.set -> void
+Super.Activities.ValidateDataTable.Culture.get -> System.Activities.InArgument<string!>!
+Super.Activities.ValidateDataTable.Culture.set -> void
+Super.Activities.ValidateDataTable.DataTable.get -> System.Activities.InArgument<System.Data.DataTable!>!
+Super.Activities.ValidateDataTable.DataTable.set -> void
+Super.Activities.ValidateDataTable.ErrorRows.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Activities.ValidateDataTable.ErrorRows.set -> void
+Super.Activities.ValidateDataTable.Errors.get -> System.Activities.OutArgument<Super.Activities.DataValidationError![]!>!
+Super.Activities.ValidateDataTable.Errors.set -> void
+Super.Activities.ValidateDataTable.IncludeRejectedValues.get -> System.Activities.InArgument<bool>!
+Super.Activities.ValidateDataTable.IncludeRejectedValues.set -> void
+Super.Activities.ValidateDataTable.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.Activities.ValidateDataTable.IsValid.set -> void
+Super.Activities.ValidateDataTable.Rules.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument<string!>!>!
+Super.Activities.ValidateDataTable.Rules.set -> void
+Super.Activities.ValidateDataTable.ThrowOnInvalid.get -> System.Activities.InArgument<bool>!
+Super.Activities.ValidateDataTable.ThrowOnInvalid.set -> void
+Super.Activities.ValidateDataTable.ValidRows.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.Activities.ValidateDataTable.ValidRows.set -> void
+Super.Activities.ValidateDataTable.ValidateDataTable() -> void
 Super.Activities.ViewModels.PollUntilViewModel<T>
 Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
 Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.set -> void
@@ -132,3 +183,44 @@ Super.Activities.ViewModels.RetryWithBackoffViewModel.StopOnBusinessException.ge
 Super.Activities.ViewModels.RetryWithBackoffViewModel.StopOnBusinessException.set -> void
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Strategy.get -> System.Activities.DesignViewModels.DesignProperty<Super.Activities.BackoffStrategy>!
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Strategy.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Culture.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Culture.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Errors.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Activities.DataValidationError![]!>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Errors.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.IncludeRejectedValues.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.IncludeRejectedValues.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.IsValid.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Rules.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument<string!>!>!>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.Rules.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.ValidateArgumentsViewModel.ThrowOnInvalid.set -> void
+Super.Activities.ViewModels.ValidateArgumentsViewModel.ValidateArgumentsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel
+Super.Activities.ViewModels.ValidateDataTableViewModel.AllowExtraColumns.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.AllowExtraColumns.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.Culture.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.Culture.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.DataTable.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.DataTable.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.ErrorRows.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.ErrorRows.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.Errors.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Activities.DataValidationError![]!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.Errors.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.IncludeRejectedValues.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.IncludeRejectedValues.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.IsValid.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.Rules.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument<string!>!>!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.Rules.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.ThrowOnInvalid.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.ValidRows.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Activities.ViewModels.ValidateDataTableViewModel.ValidRows.set -> void
+Super.Activities.ViewModels.ValidateDataTableViewModel.ValidateDataTableViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+override Super.Activities.DataValidationError.Equals(object? obj) -> bool
+override Super.Activities.DataValidationError.GetHashCode() -> int
+override Super.Activities.DataValidationError.ToString() -> string!
+static Super.Activities.DataValidationError.operator !=(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool
+static Super.Activities.DataValidationError.operator ==(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool

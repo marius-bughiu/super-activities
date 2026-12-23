@@ -13,10 +13,11 @@ internal static class RetryFilter
         {
             // Another attempt cannot help a cancelled operation, a failing process or an open circuit.
             if (error is OperationCanceledException || IsFatal(error) ||
-                error.GetType().FullName == "Super.Coordination.Activities.CircuitOpenException") return false;
+                error.GetType().FullName == "Super.Coordination.Activities.CircuitOpenException" ||
+                stopOnBusiness && IsBusiness(error)) return false;
             foreach (var name in TypeNames(error))
             {
-                if (denied.Contains(name) || stopOnBusiness && name == BusinessFailure.TypeName) return false;
+                if (denied.Contains(name)) return false;
                 match |= allowed.Contains(name);
             }
         }
@@ -29,7 +30,11 @@ internal static class RetryFilter
 
     // These errors must reach the user even if the workflow is already being canceled.
     internal static bool IsBusinessOrFatal(Exception failure) =>
-        Causes(failure).Any(error => IsFatal(error) || TypeNames(error).Contains(BusinessFailure.TypeName));
+        Causes(failure).Any(error => IsFatal(error) || IsBusiness(error));
+
+    // The validation activities raise their own type in a project without UiPath's.
+    private static bool IsBusiness(Exception error) =>
+        error is DataValidationException || TypeNames(error).Contains(BusinessFailure.TypeName);
 
     private static bool IsFatal(Exception error) =>
         error is OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException;

@@ -488,7 +488,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(manifest["targetFramework"], platform)
                 self.assertEqual(manifest["expressionLanguage"], "VisualBasic")
                 path = project / manifest["main"]
-                self.assertEqual(path.read_bytes(), check.RETRY.read_bytes())
+                self.assertEqual(path.read_bytes(), check.BUILDING_BLOCKS["Retry"].read_bytes())
                 main = ET.parse(path)
                 recover, fail = main.findall(".//{*}RetryWithBackoff")
                 self.assertEqual((recover.get("MaxAttempts"), recover.get("InitialDelay"), recover.get("MaxDelay")),
@@ -508,13 +508,30 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
                 self.assertEqual(manifest["targetFramework"], platform)
                 path = project / manifest["main"]
-                self.assertEqual(path.read_bytes(), check.POLL.read_bytes())
+                self.assertEqual(path.read_bytes(), check.BUILDING_BLOCKS["Poll"].read_bytes())
                 main = ET.parse(path)
                 ready, late = main.findall(".//{*}PollUntil")
                 # Compile two closed types of the generic activity.
                 types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
                 self.assertEqual((ready.get(types), late.get(types)), ("x:String", "x:Int32"))
                 self.assertIs(main.find(".//{*}TryCatch.Try/{*}PollUntil"), late)
+
+    def test_validate_uses_only_the_standalone_activities_package(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                project = check.project(self.root, "Validate", "net8.0", platform, "2.0.0-probe.1")
+                manifest = json.loads((project / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
+                self.assertEqual(manifest["targetFramework"], platform)
+                path = project / manifest["main"]
+                self.assertEqual(path.read_bytes(), check.BUILDING_BLOCKS["Validate"].read_bytes())
+                main = ET.parse(path)
+                self.assertEqual(len(main.findall(".//{*}ValidateArguments")), 1)
+                # The project has no type for a typed catch. The run reports which exception it caught.
+                self.assertEqual({catch.get("{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments")
+                                  for catch in main.findall(".//{*}Catch")}, {"s:Exception"})
+                raised, separated = main.findall(".//{*}ValidateDataTable")
+                self.assertEqual((raised.get("ThrowOnInvalid"), separated.get("ThrowOnInvalid")), (None, "False"))
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
@@ -526,8 +543,7 @@ class RobotCheckTests(unittest.TestCase):
         args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output),
                 "--observer", str(observer)]
         standalone = {}
-        retry = {}
-        poll = {}
+        blocks = {}
         scope = {}
         schema = {}
         diagnostics = {}
@@ -541,8 +557,7 @@ class RobotCheckTests(unittest.TestCase):
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
-            retry[target] = []
-            poll[target] = []
+            blocks[target] = {f"Super{kind}": [] for kind in ("Retry", "Poll", "Validate")}
             scope[target] = []
             schema[target] = []
             diagnostics[target] = []
@@ -560,10 +575,9 @@ class RobotCheckTests(unittest.TestCase):
                 standalone[target].append((verb, options))
             else:
                 self.assertNotIn("--ignored-rules", options)
-                if folder.name.startswith("SuperRetry"):
-                    retry[target].append(verb)
-                if folder.name.startswith("SuperPoll"):
-                    poll[target].append(verb)
+                for prefix, verbs in blocks[target].items():
+                    if folder.name.startswith(prefix):
+                        verbs.append(verb)
                 if folder.name.startswith("SuperScope"):
                     scope[target].append((verb, options))
                 if folder.name.startswith("SuperJson"):
@@ -624,8 +638,8 @@ class RobotCheckTests(unittest.TestCase):
                 check.main()
         for target, calls in standalone.items():
             with self.subTest(target=target):
-                self.assertEqual(retry[target], ["restore", "analyze", "pack"])
-                self.assertEqual(poll[target], retry[target])
+                for prefix, verbs in blocks[target].items():
+                    self.assertEqual(verbs, ["restore", "analyze", "pack"], prefix)
                 self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
@@ -655,7 +669,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Poll", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
+        for kind in ("Control", "Retry", "Poll", "Validate", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
                      "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)

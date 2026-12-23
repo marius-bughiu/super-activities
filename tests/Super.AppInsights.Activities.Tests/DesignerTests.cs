@@ -5,6 +5,8 @@ using System.Activities.ViewModels;
 using System.Activities.ViewModels.Widgets;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Data;
+using System.Reflection;
 using System.Security;
 using Super.Activities;
 using Super.Activities.ViewModels;
@@ -118,6 +120,85 @@ public sealed class DesignerTests
         Assert.Equal(["Fixed", "Exponential", "Decorrelated jitter"], model.Strategy.DataSource.Items.Select(x => x.Label));
         model.Strategy.Value = BackoffStrategy.Fixed;
         Assert.Contains(nameof(scope.Strategy), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
+    [Fact]
+    public async Task ValidateArgumentsEditsItsRulesInATable()
+    {
+        var errors = new Variable<DataValidationError[]>("errors");
+        var activity = new ValidateArguments { Rules = new() { ["amount"] = "number" }, Errors = errors };
+        using var model = Assert.IsType<ValidateArgumentsViewModel>(CreateDesigner(typeof(ValidateArguments)));
+        await model.InitializeAsync(Values(activity));
+        AssertRuleTable(model.Rules, activity.Rules, "Argument or variable");
+        Assert.Same(activity.Culture, model.Culture.Value);
+        Assert.Same(activity.ThrowOnInvalid, model.ThrowOnInvalid.Value);
+        Assert.Same(activity.IncludeRejectedValues, model.IncludeRejectedValues.Value);
+        Assert.Same(activity.IsValid, model.IsValid.Value);
+        Assert.Same(activity.Errors, model.Errors.Value);
+
+        model.Rules.Value = new() { ["amount"] = "number ..10", ["due"] = new InArgument<string>(_ => "required; date") };
+        Assert.Contains(nameof(activity.Rules), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+        activity.Rules = model.Rules.Value;
+        var error = Assert.Throws<DataValidationException>(() => WorkflowInvoker.Invoke(new Sequence
+        {
+            Variables = { new Variable<int>("amount", 11), new Variable<string>("due", "2026-12-31"), errors },
+            Activities = { activity }
+        }));
+        Assert.Equal("The value must be at most 10.", Assert.Single(error.Errors).Message);
+    }
+
+    [Fact]
+    public async Task ValidateDataTableBindsTheTableItsRulesAndTheSeparatedRows()
+    {
+        var table = new DataTable { Columns = { "Amount" }, Rows = { "5", "eleven" } };
+        var (valid, invalid) = (new Variable<DataTable>("valid"), new Variable<DataTable>("invalid"));
+        var activity = new ValidateDataTable
+        {
+            DataTable = new InArgument<DataTable>(_ => table),
+            Rules = new() { ["Amount"] = "optional" },
+            ValidRows = valid,
+            ErrorRows = invalid
+        };
+        using var model = Assert.IsType<ValidateDataTableViewModel>(CreateDesigner(typeof(ValidateDataTable)));
+        await model.InitializeAsync(Values(activity));
+        Assert.True(model.DataTable.IsRequired);
+        Assert.True(model.DataTable.IsPrincipal);
+        Assert.Same(activity.DataTable, model.DataTable.Value);
+        AssertRuleTable(model.Rules, activity.Rules, "Column");
+        Assert.Same(activity.AllowExtraColumns, model.AllowExtraColumns.Value);
+        Assert.Same(activity.Culture, model.Culture.Value);
+        Assert.Same(activity.ThrowOnInvalid, model.ThrowOnInvalid.Value);
+        Assert.Same(activity.IncludeRejectedValues, model.IncludeRejectedValues.Value);
+        Assert.Same(activity.IsValid, model.IsValid.Value);
+        Assert.Same(activity.Errors, model.Errors.Value);
+        Assert.Same(activity.ValidRows, model.ValidRows.Value);
+        Assert.Same(activity.ErrorRows, model.ErrorRows.Value);
+
+        model.Rules.Value = new() { ["Amount"] = "number ..10" };
+        Assert.Contains(nameof(activity.Rules), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+        activity.Rules = model.Rules.Value;
+        var error = Assert.Throws<DataValidationException>(() =>
+            WorkflowInvoker.Invoke(new Sequence { Variables = { valid, invalid }, Activities = { activity } }));
+        Assert.Equal(new DataValidationError("Amount", 2, "number", "The value must be a number."), Assert.Single(error.Errors));
+    }
+
+    private static DisplayPropertyValue[] Values(Activity activity) =>
+    [
+        .. activity.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(property => new DisplayPropertyValue { Name = property.Name, Value = property.GetValue(activity), IsVisible = true })
+    ];
+
+    private static void AssertRuleTable(DesignProperty<Dictionary<string, InArgument<string>>> table, Dictionary<string, InArgument<string>> rules, string nameTitle)
+    {
+        Assert.Same(rules, table.Value);
+        Assert.True(table.IsRequired);
+        Assert.True(table.IsPrincipal);
+        Assert.True(table.IsCollection);
+        Assert.Equal(ViewModelWidgetType.Dictionary, table.Widget.Type);
+        Assert.Equal("Rules", table.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.WindowTitle]);
+        Assert.Equal(nameTitle, table.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.ColumnKeyTitle]);
+        Assert.Equal("Rules", table.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.ColumnValueTitle]);
+        Assert.Equal("required; number 0..100", table.Widget.Metadata[WidgetMetadataConstants.DictionaryCt.ColumnValueHint]);
     }
 
     [Fact]

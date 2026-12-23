@@ -4,8 +4,10 @@
 
 **Retry With Backoff** repeats a safe workflow step with a fixed, doubling or
 randomized wait. **Poll Until** checks a file, a remote job or another value until it
-reaches the state you need or a time limit ends the wait. Both work independently of
-Super Initialize and the telemetry packages. They are new in the 2.0 development line.
+reaches the state you need or a time limit ends the wait. **Validate Arguments** and
+**Validate Data Table** find every problem in the input before the work starts. All of
+them work independently of Super Initialize and the telemetry packages. They are new in
+the 2.0 development line.
 
 ## Retry a file read
 
@@ -42,6 +44,31 @@ and [wait for an API job](https://github.com/marius-bughiu/super-activities/tree
 In the Main of an Orchestration Process, wrap this activity in **No Persist Scope** too.
 Read the [activity guide](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/PollUntil.md)
 for the time limit, sensitive values, cancellation and diagnostics.
+
+## Validate arguments and tables
+
+1. Add **Validate Arguments** before the first step that changes something. In **Rules**,
+   enter the name of an argument or variable and its rules, such as `in_Amount` with
+   `required; number 0.01..1000` or `in_Iban` with `required; iban`. Other rules check
+   whole numbers, dates, Booleans, lengths, email addresses, Luhn check digits and regular
+   expressions.
+2. For a table from Excel, CSV or a database, add **Validate Data Table** and list the
+   expected columns the same way. It also reports missing and extra columns and repeated
+   values. **Valid rows** and **Error rows** together contain every row once and in order.
+   The error rows name their problems.
+3. Catch `UiPath.Core.BusinessRuleException`, which lists all problems, or turn **Throw on
+   invalid** off and check **Is valid** and **Errors**. REFramework does not repeat a
+   transaction after this exception. A project without `UiPath.System.Activities` gets
+   `Super.Activities.DataValidationException` instead.
+
+Messages leave out the rejected values, because logs and queue items keep them. Rules use
+a decimal point and ISO dates. Set **Culture** if the values themselves follow a local
+format. The [REFramework sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-validation)
+shows both activities. Read the guides for [arguments and rules](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/ValidateArguments.md)
+and [tables](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/ValidateDataTable.md).
+
+To check the content of a queue item, use a [JSON schema for the queue](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-queues-and-transactions)
+or **Validate JSON Schema** from `M.Super.Json.Activities`.
 
 ## Migrating from 1.0.1
 

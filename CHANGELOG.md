@@ -90,6 +90,9 @@ for affected and patched versions.
   adds bounded retry delays, exception filters, a condition and cleanup.
   [Poll Until](src/Super.Activities/Documentation/activities/PollUntil.md) waits for a file,
   a remote job or another value within a time limit and returns the typed result.
+  [Validate Arguments](src/Super.Activities/Documentation/activities/ValidateArguments.md)
+  and [Validate Data Table](src/Super.Activities/Documentation/activities/ValidateDataTable.md)
+  collect every problem in the input and raise one business exception or return the list.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.

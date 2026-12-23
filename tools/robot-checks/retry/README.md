@@ -7,7 +7,8 @@ Use separate output folders. For a .NET 8 target, open `SuperRetryWindows8` and
 [VB workflow](Main.xaml) and only one direct dependency, `M.Super.Activities`.
 CI restores, analyzes and packs the projects. Run the following checks separately
 on licensed test Robots with access to that package version. Before a release, run the
-[Poll Until checks](../poll/README.md) for the same package as well.
+[Poll Until](../poll/README.md) and [validation](../validate/README.md) checks for the
+same package as well.
 
 ## Normal run
 

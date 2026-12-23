@@ -8,7 +8,7 @@ works across business domains and runs in both Windows and cross-platform projec
 Its behavior must be the same with or without Super Initialize. Document the closest
 UiPath activity and the specific capability missing from it. The
 [building blocks roadmap](../ROADMAP.md#building-blocks-in-msuperactivities) proposes
-validation and deterministic templating.
+deterministic templating.
 
 ## Retry With Backoff
 
@@ -50,6 +50,63 @@ Retry With Backoff.
   contain a secret. An enclosing Try Catch can read the value from **Result**.
 
 Check the [polling workflows](../tools/robot-checks/poll/README.md) before release.
+
+## Validate Arguments and Validate Data Table
+
+[Check True](https://docs.uipath.com/activities/other/latest/workflow/check-true) tests one
+condition and raises an error with a text that you write.
+[Verify Expression](https://docs.uipath.com/activities/other/latest/workflow/verify-expression)
+does this in a test case. [Evaluate Business Rule](https://docs.uipath.com/activities/other/latest/workflow/evaluate-business-rule)
+runs a DMN decision model from Orchestrator. The
+[System 26.4 catalog](https://github.com/UiPath/skills/blob/HEAD/skills/uipath-rpa/references/activity-docs/UiPath.System.Activities/26.4/overview.md)
+has no activity that checks the columns of a table or reports all problems of an input at
+once. [Validate Arguments](../src/Super.Activities/Documentation/activities/ValidateArguments.md)
+and [Validate Data Table](../src/Super.Activities/Documentation/activities/ValidateDataTable.md)
+do that and raise one business exception.
+
+- **Rules are a table with a name and a text such as `required; number 0..100`.** UiPath's
+  [widget guide](https://github.com/UiPath/Community.Activities/blob/HEAD/.claude/activity-development-guide/design/widgets/index.md)
+  lists a key-value editor for this shape and no table editor for custom rule objects.
+  Track Event already uses that editor, and the rules stay short in XAML. How each Studio
+  version shows them is a [pending check](../tools/robot-checks/validate/README.md#studio-designer).
+- **Validate Arguments reads its values by name.** A second table with an expression for
+  each value would repeat every name. To check another expression, assign it to a variable
+  first.
+- **An exception is the default.** Both activities guard the steps after them, so going on
+  with invalid data must be a choice. Validate JSON Schema returns its list by default,
+  because it sorts items for a queue.
+- **Mistakes in rules are found first.** They are all reported in one `ArgumentException`
+  before any value is read. They never become a business exception, because no change to
+  the data would help.
+- **The exception type comes from the project.** UiPath's `BusinessRuleException` is in the
+  assembly `UiPath.System.Activities`. The activity loads it by name, since a package
+  reference would tie every project to one version.
+  [Validate JSON Schema](json-schema-engine.md) uses the [same code](../src/Shared/Business/BusinessFailure.cs).
+  Without a compatible type the activity raises
+  [DataValidationException](../src/Super.Activities/DataValidationException.cs) and explains
+  what REFramework does with it. Retry With Backoff and Poll Until stop at both.
+- **A wrong table has no valid rows.** If a column is missing or extra, every row goes to
+  the error table. Otherwise a workflow could process the wrong file because its rows look
+  complete.
+- **Messages leave out the values.** They reach logs and queue items. Writing the values is
+  opt-in, as in Poll Until.
+- **IBANs are checked for country, length and check digits only.** National account formats
+  change more often. In 2026 [Brazil's bank code](https://github.com/mdomke/schwifty/pull/340)
+  began to allow letters while the length stayed the same. The
+  [89 lengths](../src/Super.Activities/Validation/TextFormats.cs) stand for release 103 of
+  the SWIFT registry (September 2026). They match
+  [schwifty](https://github.com/mdomke/schwifty/blob/main/schwifty/iban_registry/generated.json),
+  which read the registry file in October 2026, and
+  [python-stdnum](https://github.com/arthurdejong/python-stdnum/blob/master/stdnum/iban.dat)
+  with release 101. They have not been compared with
+  [SWIFT's own file](https://www.swift.com/standards/data-standards/iban-international-bank-account-number),
+  because the site rejects automated requests. Compare them before a release.
+- **There is no JSON Schema engine here.** Queue items belong to Orchestrator's
+  [queue schemas](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-queues-and-transactions)
+  and to Validate JSON Schema.
+
+Check the [validation workflow and a real REFramework run](../tools/robot-checks/validate/README.md)
+before release.
 
 ## What belongs elsewhere
 

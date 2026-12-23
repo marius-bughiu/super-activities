@@ -19,6 +19,24 @@
       "IconKey": "PollUntil.svg",
       "DefaultArgumentType": "System.String",
       "ViewModelType": "Super.Activities.ViewModels.PollUntilViewModel`1"
+    },
+    {
+      "FullName": "Super.Activities.ValidateArguments",
+      "ShortName": "ValidateArguments",
+      "DisplayNameKey": "Validate Arguments",
+      "DescriptionKey": "Checks workflow arguments against rules and reports every problem in one business exception or a list.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "ValidateArguments.svg",
+      "ViewModelType": "Super.Activities.ViewModels.ValidateArgumentsViewModel"
+    },
+    {
+      "FullName": "Super.Activities.ValidateDataTable",
+      "ShortName": "ValidateDataTable",
+      "DisplayNameKey": "Validate Data Table",
+      "DescriptionKey": "Checks the columns and rows of a data table against rules and separates valid rows from rows with errors.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "ValidateDataTable.svg",
+      "ViewModelType": "Super.Activities.ViewModels.ValidateDataTableViewModel"
     }
   ]
 }

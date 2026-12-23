@@ -1,0 +1,122 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.ComponentModel</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Private.Xml</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Validation checks">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="orderId" Default="A-1" />
+      <Variable x:TypeArguments="x:Double" Name="amount" Default="0" />
+      <Variable x:TypeArguments="sd:DataTable" Name="orders" Default="[New System.Data.DataTable()]" />
+      <Variable x:TypeArguments="sd:DataTable" Name="validOrders" />
+      <Variable x:TypeArguments="sd:DataTable" Name="errorOrders" />
+      <Variable x:TypeArguments="super:DataValidationError[]" Name="problems" />
+      <Variable x:TypeArguments="x:String" Name="exceptionType" />
+    </Sequence.Variables>
+    <TryCatch DisplayName="Check two variables by name">
+      <TryCatch.Try>
+        <super:ValidateArguments DisplayName="Reject the amount" Errors="[problems]">
+          <super:ValidateArguments.Rules>
+            <InArgument x:TypeArguments="x:String" x:Key="orderId">required; regex [A-Z]-[0-9]+</InArgument>
+            <InArgument x:TypeArguments="x:String" x:Key="amount">number 0.01..</InArgument>
+          </super:ValidateArguments.Rules>
+        </super:ValidateArguments>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:Exception" Name="failure" />
+            </ActivityAction.Argument>
+            <WriteLine DisplayName="Report the invalid amount" Text="[failure.Message]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <If DisplayName="Verify the invalid amount" Condition="[problems Is Nothing OrElse problems.Length &lt;&gt; 1 OrElse problems(0).Field &lt;&gt; &quot;amount&quot;]">
+      <If.Then>
+        <Throw DisplayName="Report an unexpected argument result" Exception="[New System.Exception(&quot;Expected one problem with the amount&quot;)]" />
+      </If.Then>
+    </If>
+    <ForEach x:TypeArguments="x:String" DisplayName="Add two columns" Values="[{&quot;OrderId&quot;, &quot;Amount&quot;}]">
+      <ActivityAction x:TypeArguments="x:String">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="x:String" Name="name" />
+        </ActivityAction.Argument>
+        <InvokeMethod DisplayName="Add the column" MethodName="Add">
+          <InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="sd:DataColumnCollection">[orders.Columns]</InArgument>
+          </InvokeMethod.TargetObject>
+          <InArgument x:TypeArguments="x:String">[name]</InArgument>
+        </InvokeMethod>
+      </ActivityAction>
+    </ForEach>
+    <ForEach x:TypeArguments="x:String" DisplayName="Add five orders" Values="[{&quot;1;10&quot;, &quot;2;ten&quot;, &quot;3;30&quot;, &quot;;40&quot;, &quot;5;-50&quot;}]">
+      <ActivityAction x:TypeArguments="x:String">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="x:String" Name="line" />
+        </ActivityAction.Argument>
+        <InvokeMethod DisplayName="Add the row" MethodName="Add">
+          <InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="sd:DataRowCollection">[orders.Rows]</InArgument>
+          </InvokeMethod.TargetObject>
+          <InArgument x:TypeArguments="s:Object[]">[DirectCast(line.Split(";"c), Object())]</InArgument>
+        </InvokeMethod>
+      </ActivityAction>
+    </ForEach>
+    <TryCatch DisplayName="Check a table without two of its columns">
+      <TryCatch.Try>
+        <super:ValidateDataTable DisplayName="Reject the table" DataTable="[orders]">
+          <super:ValidateDataTable.Rules>
+            <InArgument x:TypeArguments="x:String" x:Key="OrderId">required; unique</InArgument>
+            <InArgument x:TypeArguments="x:String" x:Key="Amount">number 0.01..</InArgument>
+            <InArgument x:TypeArguments="x:String" x:Key="DueDate">date</InArgument>
+            <InArgument x:TypeArguments="x:String" x:Key="Currency">length 3</InArgument>
+          </super:ValidateDataTable.Rules>
+        </super:ValidateDataTable>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:Exception" Name="failure" />
+            </ActivityAction.Argument>
+            <Sequence DisplayName="Report the invalid table">
+              <Assign x:TypeArguments="x:String" DisplayName="Keep the exception type" To="[exceptionType]" Value="[failure.GetType().FullName]" />
+              <WriteLine DisplayName="Report the problems" Text="[failure.Message]" />
+            </Sequence>
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <super:ValidateDataTable DisplayName="Separate the rows" DataTable="[orders]" ThrowOnInvalid="False"
+        Errors="[problems]" ValidRows="[validOrders]" ErrorRows="[errorOrders]">
+      <super:ValidateDataTable.Rules>
+        <InArgument x:TypeArguments="x:String" x:Key="OrderId">required; unique</InArgument>
+        <InArgument x:TypeArguments="x:String" x:Key="Amount">number 0.01..</InArgument>
+      </super:ValidateDataTable.Rules>
+    </super:ValidateDataTable>
+    <If DisplayName="Verify the separated rows"
+        Condition="[exceptionType Is Nothing OrElse problems.Length &lt;&gt; 3 OrElse validOrders.Rows.Count &lt;&gt; 2 OrElse errorOrders.Rows.Count &lt;&gt; 3 OrElse validOrders.Rows(1)(&quot;Amount&quot;).ToString() &lt;&gt; &quot;30&quot; OrElse orders.Rows.Count &lt;&gt; 5]">
+      <If.Then>
+        <Throw DisplayName="Report an unexpected table result" Exception="[New System.Exception(&quot;Expected an exception, two valid rows and three error rows&quot;)]" />
+      </If.Then>
+    </If>
+    <WriteLine DisplayName="Report the exception type" Text="[&quot;Exception type &quot; &amp; exceptionType]" />
+    <WriteLine DisplayName="Report successful checks" Text="Validation checks passed" />
+  </Sequence>
+</Activity>

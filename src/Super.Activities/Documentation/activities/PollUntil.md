@@ -66,9 +66,10 @@ all causes in an aggregate. The most recent listed error becomes the inner
 exception of the timeout error. Its message is not shortened and can contain
 paths or other details.
 
-Business rule exceptions, cancellation exceptions, fatal errors such as running
-out of memory and the exact type `Super.Coordination.Activities.CircuitOpenException`
-always end the scope, even if a listed type matches.
+Business rule exceptions, the `Super.Activities.DataValidationException` of the
+validation activities, cancellation exceptions, fatal errors such as running out of
+memory and the exact type `Super.Coordination.Activities.CircuitOpenException` always
+end the scope, even if a listed type matches.
 
 A request timeout in .NET's `HttpClient` is a cancellation exception. **HTTP
 Request** in UiPath.WebAPI.Activities 2.5.3 raises it inside a

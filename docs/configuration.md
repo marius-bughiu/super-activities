@@ -21,7 +21,8 @@ setting. Project settings and workflow inputs cannot turn tracking back on.
 The workflow engine can prepare a provider during validation. A disabled run
 never binds it or replays buffered records. A host that installs its own dispatcher
 gets the same switches before the first callback. Super's standalone activities,
-such as Retry With Backoff and Poll Until, continue to execute their workflow logic.
+such as Retry With Backoff, Poll Until and the validation activities, continue to
+execute their workflow logic.
 
 [Check Output Policy](guardrails.md) returns `Allowed = False` and
 `output.invalid-policy` when the global switch disables its settings reader.
