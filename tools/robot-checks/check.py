@@ -18,6 +18,7 @@ EXTENSIONS = "M.Super.Extensions"
 CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
+AUDIT = "M.Super.Audit.Activities"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
 JSON_LOCK = ROOT / "src/Super.Json.Activities/packages.lock.json"
 RUNTIME_PACKAGES = (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES)
@@ -46,7 +47,8 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES}.get(kind, SINK)
+    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
+               "Json": JSON_ACTIVITIES, "Audit": AUDIT}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -84,7 +86,7 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind in ("Probe", "Evidence", "Scope", "Policy"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
     if kind in ("Probe", "Evidence"):
@@ -96,6 +98,9 @@ def project(output, kind, target, platform, version):
         ET.SubElement(inner, "Delay", DisplayName="Pause", Duration="00:00:01")
         ET.SubElement(inner, "WriteLine", DisplayName="Inside nested scope", Text="Inside")
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
+    elif kind == "Audit":
+        main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
+        ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
     elif kind == "Json":
         main.set("xmlns:json", "clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities")
         ET.SubElement(root, "json:ValidateJsonSchema", DisplayName="Validate amount", Data='[CObj("{""amount"":7}")]',
@@ -209,6 +214,8 @@ def check_restore(folder, kind, hashes):
         graph = {}
     elif kind == "Retry":
         graph = {ACTIVITIES: set()}
+    elif kind == "Audit":
+        graph[AUDIT] = {EXTENSIONS}
     elif kind == "Json":
         graph = {JSON_ACTIVITIES: set()}
         check_json_dependencies(assets)
@@ -289,7 +296,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -299,7 +306,7 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Evidence"):
+        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

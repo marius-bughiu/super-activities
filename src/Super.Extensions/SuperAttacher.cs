@@ -185,6 +185,7 @@ internal static class SuperAttacher
             }
 
             resolver.Bound = true;
+            record.Dispatcher.StartProvenance(directory);
             status = new SuperAttachStatus(SuperAttachState.Attached);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))

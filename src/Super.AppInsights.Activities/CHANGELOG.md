@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- When the [Audit package](https://github.com/marius-bughiu/super-activities/blob/main/docs/job-provenance.md)
+  is active, an enabled sink sends job identity, host, package, assembly and drift
+  records as explicit events. Activity sampling does not suppress these events.
 - Azure Monitor ingestion and replay now use the [shared HTTP settings](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md).
   Non-default profiles use separate offline directories. **Check Super Connections**
   records ingestion reachability for **Get Super Status**. Review the

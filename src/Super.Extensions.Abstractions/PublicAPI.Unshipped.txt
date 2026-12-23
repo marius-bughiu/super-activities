@@ -71,6 +71,7 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.IRunContext.ProcessName.get -> string?
 [SUPEREXP001]Super.Extensions.IRunContext.ProcessVersion.get -> string?
 [SUPEREXP001]Super.Extensions.IRunContext.ProjectId.get -> string?
+[SUPEREXP001]Super.Extensions.IRunContext.ProvenanceId.get -> System.Guid
 [SUPEREXP001]Super.Extensions.IRunContext.TraceId.get -> string!
 [SUPEREXP001]Super.Extensions.IRunContext.WorkflowInstanceId.get -> System.Guid
 [SUPEREXP001]Super.Extensions.ObserverCapabilities

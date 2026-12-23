@@ -130,6 +130,32 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             license_row("Missing/1.0.0", [self.cache])
 
+    def test_audit_ships_only_its_assembly_and_declares_pkcs_as_a_dependency(self):
+        project = "M.Super.Audit.Activities"
+        path = self.root / "Audit.nupkg"
+        runtime = {"System.Activities.ViewModels", "System.Security.Cryptography.Pkcs", "System.Text.Json"}
+        projects = {project.lower(): ({name.lower() for name in runtime}, b"notices"),
+                    "m.super.extensions": (set(), b"extensions")}
+
+        def verify(dependencies, extra=None):
+            deps = "".join(f'<dependency id="{name}"/>' for name in sorted(dependencies))
+            with ZipFile(path, "w") as archive:
+                archive.writestr("Audit.nuspec", f'<package xmlns="urn:test"><metadata><id>{project}</id>'
+                                 f'<dependencies><group>{deps}<dependency id="M.Super.Extensions"/>'
+                                 '</group></dependencies></metadata></package>')
+                archive.writestr(NOTICES, "notices")
+                archive.writestr("lib/net6.0/Super.Audit.Activities.dll", b"test")
+                if extra:
+                    archive.writestr(f"lib/net6.0/{extra}.dll", b"test")
+            verify_archive(path, projects)
+
+        verify(runtime)
+        with self.assertRaisesRegex(ValueError, "dependency mismatch"):
+            verify(runtime - {"System.Security.Cryptography.Pkcs"})
+        for extra in ("System.Security.Cryptography.Pkcs", "Super.Extensions"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "only its activity assembly"):
+                verify(runtime, extra)
+
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"
         path = self.root / "Json.nupkg"

@@ -17,7 +17,7 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if check.SINK in project["dependencies"] or check.EXTENSIONS in project["dependencies"]:
+    if {check.SINK, check.EXTENSIONS, check.AUDIT}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -25,6 +25,8 @@ def restore_assets(folder, feed, version):
                     "M.Super.Extensions.Abstractions": {}}
         if check.SINK in project["dependencies"]:
             packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
+        if check.AUDIT in project["dependencies"]:
+            packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
     elif check.ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Activities": {}}
     elif check.JSON_ACTIVITIES in project["dependencies"]:
@@ -195,7 +197,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -205,12 +207,14 @@ class RobotCheckTests(unittest.TestCase):
         retry = {}
         scope = {}
         schema = {}
+        audit = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
             retry[target] = []
             scope[target] = []
             schema[target] = []
+            audit[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -224,6 +228,11 @@ class RobotCheckTests(unittest.TestCase):
                     scope[target].append((verb, options))
                 if folder.name.startswith("SuperJson"):
                     schema[target].append((verb, options))
+                if folder.name.startswith("SuperAudit"):
+                    audit[target].append((verb, options))
+                    main = ET.parse(folder / "Main.xaml")
+                    self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
+                    self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":
@@ -248,6 +257,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
+                self.assertEqual(audit[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
@@ -266,7 +276,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Audit.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Audit.Activities-v</MinVerTagPrefix>
+    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials.</Description>
+    <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="System.Text.Json" />
+    <InternalsVisibleTo Include="Super.Audit.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

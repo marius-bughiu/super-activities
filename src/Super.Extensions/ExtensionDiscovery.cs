@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Super.Extensions;
@@ -13,7 +12,6 @@ internal static class ExtensionDiscovery
     // Do not share settings, instances or an allow-list between jobs. Only assembly metadata is
     // stable across runs. Lazy prevents competing jobs from doing the same reflection or file IO.
     private static readonly ConditionalWeakTable<Assembly, Lazy<Type[]>> Declarations = new();
-    private static readonly ConditionalWeakTable<Assembly, Lazy<string>> Identities = new();
 
     internal static IEnumerable<Assembly> Dependencies(string? projectDirectory)
     {
@@ -169,22 +167,8 @@ internal static class ExtensionDiscovery
     internal static string Describe(IActivityExtension instance)
     {
         var type = ImplementationType(instance);
-        var identity = Identities.GetValue(type.Assembly, a => new Lazy<string>(() =>
-        {
-            var name = a.GetName();
-            string sha = "unavailable";
-            try
-            {
-                if (!a.IsDynamic && a.Location.Length > 0)
-                {
-                    using var stream = File.OpenRead(a.Location);
-                    using var algorithm = SHA256.Create();
-                    sha = Convert.ToHexString(algorithm.ComputeHash(stream));
-                }
-            }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { /* in-memory or inaccessible assembly */ }
-            return $"{name.Name}, Version={name.Version}, SHA-256={sha}";
-        })).Value;
-        return $"{type.FullName} ({identity})";
+        var name = type.Assembly.GetName();
+        var sha = AssemblyDigest.Read(type.Assembly) ?? "unavailable";
+        return $"{type.FullName} ({name.Name}, Version={name.Version}, SHA-256={sha})";
     }
 }

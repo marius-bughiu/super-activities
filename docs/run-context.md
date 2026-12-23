@@ -18,9 +18,13 @@ public void OnActivityClosed(ExtensionExecutionContext context)
 
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
 extensions.** The bundled App Insights client correlates events with workflow and operation
-IDs. It does not automatically export account names, machine names, paths or optional labels.
+IDs. Ordinary activity events omit account names, machine names, paths and optional labels.
 With [versioned dimensions](telemetry/1.0.0.md) enabled, the client also includes the
 executor job GUID in `io.github.marius_bughiu.super.job.key` when available.
+
+The optional [Audit package](job-provenance.md) sends separate records that include
+the machine name. Join these records to lifecycle callbacks using `RunContext.ProvenanceId`.
+The dispatcher reserves this ID before discovery, so an ID alone does not guarantee collection.
 
 ## What is available
 

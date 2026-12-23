@@ -1,0 +1,22 @@
+Third-party notices for M.Super.Audit.Activities
+
+Public NuGet runtime dependencies resolved for net6.0, including transitive
+packages and framework placeholders. The consumer may resolve different versions.
+See each dependency package for its own license and additional notices.
+
+Package | Version | Declared license or location | Attribution
+Microsoft.Bcl.AsyncInterfaces | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Bcl.Cryptography | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Activities.ViewModels | 1.20251103.2 | https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf | © UiPath
+System.Buffers | 4.6.1 | MIT | © Microsoft Corporation. All rights reserved.
+System.Formats.Asn1 | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.IO.Pipelines | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Memory | 4.6.3 | MIT | © Microsoft Corporation. All rights reserved.
+System.Runtime.CompilerServices.Unsafe | 6.1.2 | MIT | © Microsoft Corporation. All rights reserved.
+System.Security.Cryptography.Cng | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.Security.Cryptography.Pkcs | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Text.Encodings.Web | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Text.Json | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Threading.Tasks.Extensions | 4.6.3 | MIT | © Microsoft Corporation. All rights reserved.
+
+Host-provided references, build tools and sibling projects are excluded.

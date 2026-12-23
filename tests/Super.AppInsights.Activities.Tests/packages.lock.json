@@ -472,6 +472,14 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.Audit.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Security.Cryptography.Pkcs": "[10.0.16, )"
+        }
+      },
       "M.Super.Extensions": {
         "type": "Project",
         "dependencies": {
@@ -551,6 +559,12 @@
         "requested": "[1.20251103.2, )",
         "resolved": "1.20251103.2",
         "contentHash": "6F7OIIM/wpYGUDMdUXvQ/CU1gVgPX47vJZddFY0MJ51wD0v4mfwf0gXmnnvVP1LqhbsSb/PnvkMskH+FcRuXdw=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag=="
       },
       "UiPath.Workflow.Runtime": {
         "type": "CentralTransitive",
@@ -662,6 +676,14 @@
         "type": "Transitive",
         "resolved": "10.0.16",
         "contentHash": "7Fwh7T05No/iZs7TrNhld6/un77sPV7I5sPW3liBQRtmdEMUGS+tpb6IutuvZ0ylpqBYFvuY/hPCUTswVweFQA=="
+      },
+      "Microsoft.Bcl.Cryptography": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA==",
+        "dependencies": {
+          "System.Formats.Asn1": "10.0.16"
+        }
       },
       "Microsoft.Bcl.HashCode": {
         "type": "Transitive",
@@ -987,6 +1009,11 @@
           "Microsoft.NETCore.Platforms": "3.1.0"
         }
       },
+      "System.Formats.Asn1": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "FZ6x92fgHOP4GqR057MnW0iIJUUwPhgCnjZ098JMeZHkQKRTEJlsVTjcLzYpbI8AYbQuJjrb6OT9nNnwGvLKCQ=="
+      },
       "System.IO.Pipelines": {
         "type": "Transitive",
         "resolved": "10.0.16",
@@ -1073,6 +1100,15 @@
           "System.Text.Json": "[10.0.16, )"
         }
       },
+      "M.Super.Audit.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Security.Cryptography.Pkcs": "[10.0.16, )",
+          "System.Text.Json": "[10.0.16, )"
+        }
+      },
       "M.Super.Extensions": {
         "type": "Project",
         "dependencies": {
@@ -1153,6 +1189,16 @@
         "requested": "[1.20251103.2, )",
         "resolved": "1.20251103.2",
         "contentHash": "6F7OIIM/wpYGUDMdUXvQ/CU1gVgPX47vJZddFY0MJ51wD0v4mfwf0gXmnnvVP1LqhbsSb/PnvkMskH+FcRuXdw=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "System.Formats.Asn1": "10.0.16"
+        }
       },
       "System.Text.Json": {
         "type": "CentralTransitive",

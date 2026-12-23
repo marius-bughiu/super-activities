@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 7 existing and 28 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 8 existing and 27 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -347,7 +347,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Diagnostics.Activities` | Proposed | Flight recorder, failure snapshots, run summaries, capture-level overrides and structured logging. | `M.Super.Extensions` | [`pkg/diagnostics`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/diagnostics) |
 | `M.Super.Sentry.Activities` | Proposed | Sentry error tracking for robot failures. | `M.Super.Extensions` | [`pkg/sentry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sentry) |
 | `M.Super.Siem.Activities` | Proposed | Security event stream and SIEM sinks (Sentinel, Splunk HEC, syslog CEF/LEEF, Windows Event Log, Elastic) and an Orchestrator audit-log forwarder. | `M.Super.Extensions` | [`pkg/siem`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/siem) |
-| `M.Super.Audit.Activities` | Proposed | Tamper-evident audit trail, evidence sealing, runtime provenance and observed-entitlement reports. | `M.Super.Extensions` | [`pkg/audit`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/audit) |
+| `M.Super.Audit.Activities` | Existing | [Get Job Provenance](docs/job-provenance.md). Tamper-evident audit trails, evidence sealing and entitlement reports remain proposed. | `M.Super.Extensions` | [`pkg/audit`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/audit) |
 | `M.Super.Governance.Activities` | Proposed | Security and best-practice analyzer rules, runtime policy guard, guarded scope, compliance manifest and AI usage budgets. | `M.Super.Extensions` | [`pkg/governance`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/governance) |
 | `M.Super.DataProtection.Activities` | Proposed | Redaction, tokenization, masking and KMS-backed field encryption activities. | `M.Super.Extensions.Abstractions` | [`pkg/data-protection`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/data-protection) |
 | `M.Super.SecOps.Activities` | Proposed | Activities for security teams: IOC toolkit, threat and vulnerability intel, evidence queries, identity containment, email triage, certificates. | — | [`pkg/secops`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/secops) |

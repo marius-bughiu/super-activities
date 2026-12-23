@@ -1,0 +1,93 @@
+namespace Super.Extensions;
+
+/// <summary>
+/// Accepts a versioned, filtered record from a registered producer such as Job Provenance.
+/// Implement on the sink extension, alongside its normal activity callbacks.
+/// </summary>
+public interface IRunRecordSink
+{
+    /// <summary>
+    /// Submit the snapshot to <see cref="SinkPipeline.TryEnqueueExplicit"/> on the active run.
+    /// The callback must not perform network I/O or block on a flush.
+    /// </summary>
+    void EnqueueRecord(SinkEvent record);
+}
+
+// The dispatcher owns the session even when a host reuses its stateless registration.
+// This internal contract is specific to the companion Audit package. It is not a
+// general-purpose way to access unfiltered executor metadata.
+internal interface IProvenanceSource : IActivityExtension
+{
+    IProvenanceSession Start(ExtensionDispatchTrackingParticipant owner, RunContext run,
+        JobInformation job, string? directory);
+}
+
+internal interface IProvenanceSession : IDisposable
+{
+    void Drain();
+}
+
+internal sealed partial class ExtensionDispatchTrackingParticipant
+{
+    private IProvenanceSession? _provenance;
+    internal IProvenanceSession? Provenance => Ready ? _provenance : null;
+
+    internal void StartProvenance(string? directory)
+    {
+        if (_provenance != null || Extensions.Provenance is not { } source ||
+            !Ready || Skip(source) || _run == null || _metadata == null) return;
+        try
+        {
+            _provenance = source.Start(this, _run, _metadata.Job, directory);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            // File errors can include the cache path, account name or project text.
+            RunHealth.Warn("SUPER-D014", "Could not collect job provenance.");
+        }
+    }
+
+    private void DrainProvenance()
+    {
+        if (_provenance == null) return;
+        try { _provenance.Drain(); }
+        catch (Exception ex)
+        {
+            EndProvenance();
+            Failures.RecordFailure(Extensions.Provenance!, "Job provenance", null, ex);
+        }
+    }
+
+    private void EndProvenance()
+    {
+        var session = Interlocked.Exchange(ref _provenance, null);
+        if (session == null) return;
+        try { session.Dispose(); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            RunHealth.Warn("SUPER-D014", "Could not close the job provenance collector.");
+        }
+    }
+
+    internal void PublishRecord(SinkEvent record)
+    {
+        if (!Ready || Policy.Redaction.Prepare(record) is not { } prepared ||
+            !prepared.Properties.ContainsKey("Record")) return;
+        // The Get Job Provenance activity can publish an explicit drift event
+        // outside a tracking callback. Queue accounting still belongs to this run.
+        using var scope = new RuntimeScope(_runtime, _settings);
+        foreach (var extension in Extensions)
+        {
+            if (ExtensionDiscovery.Unwrap(extension) is not IRunRecordSink sink || Skip(extension)) continue;
+            try
+            {
+                sink.EnqueueRecord(prepared);
+                Failures.RecordSuccess(extension, nameof(IRunRecordSink.EnqueueRecord));
+            }
+            catch (Exception ex)
+            {
+                Failures.RecordFailure(extension, nameof(IRunRecordSink.EnqueueRecord), null, ex);
+            }
+        }
+    }
+}

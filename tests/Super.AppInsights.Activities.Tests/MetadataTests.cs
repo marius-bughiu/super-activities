@@ -18,7 +18,8 @@ public sealed class MetadataTests
     public async Task EveryShippingActivityHasARegistrationAndItsOwnIconAndDesignerHelp()
     {
         var icons = new HashSet<string>();
-        foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities", "Super.Json.Activities" })
+        foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities",
+            "Super.Audit.Activities", "Super.Json.Activities" })
         {
             var assembly = Assembly.Load(name);
             var activities = assembly.GetExportedTypes().Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Activity)));

@@ -12,10 +12,12 @@ internal sealed class ExtensionRegistry : ReadOnlyCollection<IActivityExtension>
     internal readonly record struct Candidate(IActivityExtension Extension, bool? Match = null);
     private readonly Candidate[] _candidates;
     internal ReadOnlySpan<Candidate> Candidates => _candidates;
+    internal IProvenanceSource? Provenance { get; }
 
     private ExtensionRegistry(IActivityExtension[] entries, IActivityExtension[] owned) : base(entries)
     {
         _owned = owned;
+        Provenance = Array.Find(entries, static e => e is IProvenanceSource) as IProvenanceSource;
         // A host can reuse this registry across invocations. Each dispatcher refines a
         // private copy only when a static filter returns a decision for a definition.
         _candidates = Array.ConvertAll(entries, static extension => new Candidate(extension));

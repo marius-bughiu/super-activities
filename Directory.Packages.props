@@ -16,6 +16,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
     <PackageVersion Include="OpenTelemetry" Version="1.18.0" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">

@@ -11,6 +11,12 @@ public interface IRunContext
 {
     /// <summary>Workflow instance identifier, stable across persistence and reload.</summary>
     Guid WorkflowInstanceId { get; }
+    /// <summary>
+    /// Identifier reserved for this run's provenance record before the start callback.
+    /// Only an active collector emits a record. A new host on reload reserves a new ID.
+    /// Implementations without provenance support return <see cref="Guid.Empty"/>.
+    /// </summary>
+    Guid ProvenanceId => Guid.Empty;
     /// <summary>Lowercase trace ID in 32 hexadecimal digits.</summary>
     string TraceId { get; }
     /// <summary>Nonempty job identifier supplied by the executor, when available.</summary>

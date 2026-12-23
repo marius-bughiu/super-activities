@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <InternalsVisibleTo Include="Super.Extensions" />
+    <InternalsVisibleTo Include="Super.Audit.Activities" />
     <InternalsVisibleTo Include="Super.Cli" />
     <InternalsVisibleTo Include="Super.Extensions.Core.Tests" />
     <InternalsVisibleTo Include="Super.Extensions.Tests" />

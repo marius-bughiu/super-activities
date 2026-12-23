@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- Use `RunContext.ProvenanceId` to correlate lifecycle callbacks with the optional
+  [Audit package](https://github.com/marius-bughiu/super-activities/blob/main/docs/job-provenance.md).
+  Implement `IRunRecordSink` on a sink extension to receive the filtered records.
 - [Seven new Workflow Analyzer checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
   cover repeated initialization, isolated calls, persistence, capture settings,
   stored credentials, handoffs and display names. They default to Warning or Info.
