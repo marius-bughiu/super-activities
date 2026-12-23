@@ -159,7 +159,10 @@ internal static class SchemaEngine
     {
         "type" or "minLength" or "maxLength" or "minimum" or "maximum" or "exclusiveMinimum" or
         "exclusiveMaximum" or "minItems" or "maxItems" or "minProperties" or "maxProperties" or "multipleOf" => detail,
-        "required" or "dependentRequired" or "dependencies" => "A required property is missing.",
+        "required" or "dependentRequired" => "A required property is missing.",
+        "dependencies" when detail.StartsWith("Required property not present", StringComparison.Ordinal) =>
+            "A dependent property is missing.",
+        "dependencies" or "dependentSchemas" => "This property requires the object to satisfy another schema.",
         "propertyNames" => "A property name does not meet the schema's requirements.",
         "additionalProperties" or "unevaluatedProperties" => "This property is not allowed.",
         "items" or "additionalItems" or "unevaluatedItems" => "This array item is not allowed.",

@@ -34,6 +34,17 @@ public sealed class BusinessFailureTests
         Assert.Equal(4, error.Message.Split(Environment.NewLine).Length);
     }
 
+    [Fact]
+    public void UndefinedElementUsesBusinessExceptionMode()
+    {
+        using var host = new WorkflowHost();
+        var package = host.Define(Package, Compatible);
+        var error = host.Validate(default(System.Text.Json.JsonElement));
+        Assert.Same(package.GetType("UiPath.Core.BusinessRuleException"), error.GetType());
+        Assert.Contains("\"\" [json]", error.Message);
+        Assert.Equal(2, error.Message.Split(Environment.NewLine).Length);
+    }
+
     [Theory]
     [InlineData("Other.Activities", Compatible)]
     [InlineData(Package, "public class BusinessRuleException : System.Exception { public BusinessRuleException(object value) { } }")]
@@ -68,13 +79,13 @@ public sealed class BusinessFailureTests
             return LoadFromStream(stream);
         }
 
-        internal Exception Validate()
+        internal Exception Validate(object? data = null)
         {
             var type = typeof(ValidateJsonSchema);
             var activity = (Activity)LoadFromAssemblyPath(type.Assembly.Location).CreateInstance(type.FullName!)!;
             var inputs = new Dictionary<string, object>
             {
-                [nameof(ValidateJsonSchema.Data)] = new Dictionary<string, object> { ["quantity"] = "many", ["approved"] = 1 },
+                [nameof(ValidateJsonSchema.Data)] = data ?? new Dictionary<string, object> { ["quantity"] = "many", ["approved"] = 1 },
                 [nameof(ValidateJsonSchema.Schema)] = """
                     {"type":"object","required":["line\nbreak"],"properties":{"quantity":{"type":"integer"},"approved":{"type":"boolean"}}}
                     """,

@@ -143,6 +143,34 @@ public sealed class ValidationTests
     }
 
     [Fact]
+    public void UnreadableElementsReportOneRootError()
+    {
+        var document = JsonDocument.Parse("42");
+        var disposed = document.RootElement;
+        document.Dispose();
+        foreach (object data in new object[] { default(JsonElement), disposed,
+            new Dictionary<string, object> { ["value"] = default(JsonElement) } })
+        {
+            var result = Invoke(data, "{}");
+            Assert.False((bool)result["IsValid"]);
+            var error = Assert.Single((JsonValidationError[])result["Errors"]);
+            Assert.Equal(("", "json"), (error.Pointer, error.Keyword));
+        }
+    }
+
+    [Fact]
+    public void DistinguishesSchemaDependenciesFromMissingDependentProperties()
+    {
+        var errors = Validate("""{"x":1,"y":"bad"}""", """
+            {"dependencies":{"x":{"properties":{"y":{"type":"integer"}}},"y":["z"]}}
+            """);
+        Assert.Contains(errors, e => e.Pointer == "/y" && e.Keyword == "type");
+        Assert.Contains(errors, e => e.Pointer == "/z" && e.Keyword == "dependencies" && e.Message.Contains("missing"));
+        Assert.Contains(errors, e => e.Pointer == "/x" && e.Keyword == "dependencies");
+        Assert.DoesNotContain(errors, e => e.Pointer != "/z" && e.Message.Contains("missing"));
+    }
+
+    [Fact]
     public void DepthLimitAndCyclesDoNotReportUserValues()
     {
         static string Nested(int depth) => new string('[', depth) + "0" + new string(']', depth);

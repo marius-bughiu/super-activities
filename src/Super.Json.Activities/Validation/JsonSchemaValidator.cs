@@ -30,6 +30,7 @@ public static class JsonSchemaValidator
             {
                 string text => text,
                 JToken token => token.ToString(Newtonsoft.Json.Formatting.None),
+                JsonElement { ValueKind: JsonValueKind.Undefined } => throw new JsonException(),
                 JsonElement element => element.GetRawText(),
                 _ when IsDictionary(data) => SerializeDictionary(data),
                 _ => throw new ArgumentException("Expected JSON text, a JSON token or a string-keyed dictionary.", nameof(data))
@@ -38,7 +39,8 @@ public static class JsonSchemaValidator
             // discard the first value of a duplicate member before checking it.
             using var document = SchemaEngine.Parse(json);
         }
-        catch (Exception ex) when (ex is JsonException or Newtonsoft.Json.JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or Newtonsoft.Json.JsonException or
+            NotSupportedException or ObjectDisposedException)
         {
             return [new("", "json", "Expected a JSON document with unique property names and at most 64 levels.")];
         }
@@ -61,7 +63,8 @@ public static class JsonSchemaValidator
     private static string SerializeDictionary(object data)
     {
         try { return JsonSerializer.Serialize(data, DictionaryOptions); }
-        catch (ArgumentException) { throw new JsonException(); } // Non-finite numbers, for example.
+        // A nested JsonElement may be undefined, or a number may be non-finite.
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new JsonException(); }
     }
 
     // SpecificContent can include both ordinary CLR values and already-parsed
