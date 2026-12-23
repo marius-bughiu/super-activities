@@ -1,7 +1,6 @@
 using System.Activities;
 using System.Net;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 using Super.Orchestrator;
 using UiPath.Activities.Api.Base;
@@ -26,7 +25,7 @@ public sealed class OrchestratorRunTests
     [InlineData(false)]
     public async Task OnlyUsesSupportedOverloadsAndRefreshesOnUnauthorized(bool v3)
     {
-        var responses = new Replies((401, "{}"), (200, Jobs), (200, """
+        var responses = new OutboundTestServer.Replies((401, "{}"), (200, Jobs), (200, """
             {"Name":"Testing","ValueType":"Text","StringValue":"fixture"}
             """));
         await using var server = new OutboundTestServer { Reply = responses.Send };
@@ -197,7 +196,7 @@ public sealed class OrchestratorRunTests
     [Fact]
     public async Task ExternalApplicationIsExplicitAndUsesTheRunCredentialAssetAndTrust()
     {
-        var responses = new Replies((200, """{"access_token":"external","expires_in":3600}"""), (200, Jobs));
+        var responses = new OutboundTestServer.Replies((200, """{"access_token":"external","expires_in":3600}"""), (200, Jobs));
         await using var server = new OutboundTestServer { Reply = responses.Send };
         var robot = Robot.Create(AccessProvider, AccessProviderV3);
         robot.Settings = Settings(server);
@@ -334,24 +333,6 @@ public sealed class OrchestratorRunTests
             Tokens.Add((scope, force, token));
             if (TokenError != null) throw TokenError;
             return Task.FromResult(force ? "fresh" : "first");
-        }
-    }
-
-    private sealed class Replies(params (int Code, string Json)[] responses)
-    {
-        internal List<(string[] Headers, string Body)> Requests { get; } = [];
-
-        internal async Task Send(Stream stream, string[] headers, CancellationToken token)
-        {
-            var length = headers.FirstOrDefault(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
-            var body = new byte[length == null ? 0 : int.Parse(length.Split(':')[1])];
-            await stream.ReadExactlyAsync(body, token);
-            Requests.Add((headers, Encoding.UTF8.GetString(body)));
-            var (code, json) = responses[Requests.Count - 1];
-            var bytes = Encoding.UTF8.GetBytes(json);
-            var head = $"HTTP/1.1 {code} Reply\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes(head), token);
-            await stream.WriteAsync(bytes, token);
         }
     }
 }

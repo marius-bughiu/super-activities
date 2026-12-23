@@ -24,6 +24,24 @@ internal sealed class OutboundTestServer : IAsyncDisposable
     private readonly string? _proxyAuthorization;
     private readonly Task _serve;
 
+    internal sealed class Replies(params (int Code, string Json)[] responses)
+    {
+        internal List<(string[] Headers, string Body)> Requests { get; } = [];
+
+        internal async Task Send(Stream stream, string[] headers, CancellationToken token)
+        {
+            var length = headers.FirstOrDefault(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+            var body = new byte[length == null ? 0 : int.Parse(length.Split(':')[1])];
+            await stream.ReadExactlyAsync(body, token);
+            Requests.Add((headers, Encoding.UTF8.GetString(body)));
+            var (code, json) = responses[Requests.Count - 1];
+            var bytes = Encoding.UTF8.GetBytes(json);
+            var head = $"HTTP/1.1 {code} Reply\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head), token);
+            await stream.WriteAsync(bytes, token);
+        }
+    }
+
     internal Uri Endpoint { get; }
     internal Uri Proxy { get; }
     internal string Bundle { get; }

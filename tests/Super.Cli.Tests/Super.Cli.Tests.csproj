@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Super.Cli/Super.Cli.csproj" />
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
+    <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <None Include="../Super.Extensions.Tests/AnalyzerFixtures/*.xaml" Link="AnalyzerFixtures/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
