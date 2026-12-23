@@ -31,8 +31,10 @@ Super excludes inputs and child expressions of activities implementing `ISuppres
 including Super Initialize and Track Event. It also excludes activities with **Private** set to
 true and activities whose display names match a project exclusion. It reads
 `runtimeOptions.excludedLoggedData` from the process's `project.json`, with `Private:*` and
-`*password*` as fallbacks. Expressions supplying those inputs also withhold
-their operands and results. Excluded activities can still emit identity and state.
+`*password*` as fallbacks. An excluded container also withholds values and
+fault messages for its nested steps and expressions in the same workflow.
+This does not change the capture settings of later siblings or separately
+invoked workflows. Excluded activities can still emit identity and state.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
 With [failure snapshots](failure-snapshot.md) enabled, the dispatcher
 omits exception-valued arguments across all listeners to avoid duplicating

@@ -258,6 +258,31 @@ public sealed class FailureDetailTests : IDisposable
     }
 
     [Fact]
+    public void ExcludedContainerWithholdsValuesFromScheduledDescendants()
+    {
+        var error = new InvalidOperationException("private-error-canary", new Exception("private-cause-canary"));
+        var root = new Sequence
+        {
+            DisplayName = "Private: Process document",
+            Activities =
+            {
+                new Sequence
+                {
+                    Activities = { new Fail(error) { DisplayName = "Check fee", Input = "private-input-canary" } }
+                }
+            }
+        };
+        var snapshot = Run(root, error);
+        Assert.Contains("Check fee", snapshot.GetRawText());
+        Assert.DoesNotContain("-canary", snapshot.GetRawText());
+        Assert.All(snapshot.GetProperty("exceptions"u8).EnumerateArray(), cause =>
+        {
+            Assert.Null(cause.GetProperty("message"u8).GetString());
+            Assert.Empty(cause.GetProperty("stack"u8).EnumerateArray());
+        });
+    }
+
+    [Fact]
     public void PublicWrapperCannotRevealAnEarlierPrivateCause()
     {
         var hidden = new InvalidOperationException("private-inner-canary", new Exception("private-child-canary"));

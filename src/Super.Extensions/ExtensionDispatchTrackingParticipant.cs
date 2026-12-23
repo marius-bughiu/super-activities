@@ -457,7 +457,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         return _byId;
     }
 
-    // Expressions can expose operands, results and fault messages in their own records.
+    // Both expressions and scheduled children have independent tracking records.
     // The map can predate Super Initialize, so check owners against the active policy.
     private Dictionary<Activity, Activity>? _captureParents;
 
@@ -507,11 +507,6 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
 
         foreach (var child in children)
-        {
-            // Argument.Expression is an ActivityWithResult. Keep the whole expression
-            // subtree, including helpers. Explicit suppression covers every child.
-            bool nested = child is ActivityWithResult || captureParent != null || activity is ISuppressArgumentCapture;
-            BuildMap(child, map, visited, nested ? activity : null, depth + 1, activity.Id);
-        }
+            BuildMap(child, map, visited, activity, depth + 1, activity.Id);
     }
 }
