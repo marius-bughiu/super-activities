@@ -46,7 +46,8 @@ same result.
 
 When the body is done but the server does not answer, the scope repeats its note until the claim
 would end. If that fails too, the job continues and writes an error to its log. A failed job would
-be retried, and that would repeat the step for sure.
+be retried, and that would repeat the step for sure. If you cancel the job during these attempts, it
+waits two more seconds and tries on in the background until its process ends.
 
 ## Choose the key
 
@@ -178,7 +179,7 @@ All four activities find the same step only if the key, its scope, the server an
 ```text
 [Super.Coordination.Activities] Run Once skipped its body, because step 37dd8c22d8c2 is already done.
 [Super.Coordination.Activities] Run Once waits up to 300 s for step 37dd8c22d8c2.
-[Super.Coordination.Activities] Run Once finished step 37dd8c22d8c2 but could not record that. Redis did not answer in time. The step runs again if this job is repeated.
+[Super.Coordination.Activities] Run Once finished step 37dd8c22d8c2 but could not record that. Redis did not answer in time. The step can run again if this job is repeated.
 ```
 
 The [signals of the locks](coordination.md#read-the-job-log-and-telemetry) also cover Run Once. The

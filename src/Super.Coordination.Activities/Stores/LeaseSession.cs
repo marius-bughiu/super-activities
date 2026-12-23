@@ -19,6 +19,7 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
 
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _gate = new();
     private Task _acquiring = Task.CompletedTask;
     private Task _renewing = Task.CompletedTask;
@@ -177,21 +178,28 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     /// </summary>
     internal async Task<(bool Held, string? Problem)> EndAsync(Func<Task<bool>>? result = null)
     {
-        var held = !IsLost;
-        // Without its result a finished step would run again. The lease still protects it, so use that time.
-        var limit = result is not null && Deadline - clock.Now is var left && left > EndLimit ? left : EndLimit;
+        // The server accepts a result only from the holder, so its answer counts and not our own clock.
+        var held = result is not null || !IsLost;
         var closing = CloseAsync(result);
-        if (!await clock.EndsWithin(closing, limit, CancellationToken.None).ConfigureAwait(false))
+        // Without its result a finished step would run again. The lease still protects it, so use that time.
+        if (result is not null && Deadline - clock.Now - EndLimit is var more && more > TimeSpan.Zero)
+            await clock.EndsWithin(Task.WhenAny(closing, _hurry.Task), more, CancellationToken.None).ConfigureAwait(false);
+        if (!await clock.EndsWithin(closing, EndLimit, CancellationToken.None).ConfigureAwait(false))
         {
             closing.Forget();
             return (held, "The server did not answer in time.");
         }
-        // The server accepts a result only from the holder, so its answer counts more than our own clock.
-        try { return (await closing.ConfigureAwait(false) && (held || result is not null), null); }
+        try { return (await closing.ConfigureAwait(false) && held, null); }
         catch (CoordinationStoreException ex) { return (held, ex.Message); }
         // The text of any other error could show the connection string.
         catch (Exception ex) { return (held, $"The request failed ({ex.GetType().Name})."); }
     }
+
+    /// <summary>
+    /// Limits the wait for a result to that for a release, because the job is canceled. The attempts to
+    /// record the result continue in the background while the process lives.
+    /// </summary>
+    internal void Hurry() => _hurry.TrySetResult();
 
     private async Task<bool> FinishAsync(Func<Task<bool>>? result)
     {

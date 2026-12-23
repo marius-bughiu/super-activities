@@ -31,7 +31,7 @@ The scope renews its claim while the body runs. If the job is killed, another jo
 as [Lock Scope](LockScope.md) does. If the body fails or is canceled, the key is free at once.
 
 The job continues when the result cannot be recorded. The job log then has an error, and the step
-runs again if the job is repeated.
+can run again if the job is repeated.
 
 ## Outputs
 

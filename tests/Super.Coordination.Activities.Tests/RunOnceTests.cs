@@ -245,10 +245,60 @@ public sealed class RunOnceTests
         await _clock.Advance(26, timers: 2);
         await job.Succeeds();
         Assert.Equal($"[Super.Coordination.Activities] Run Once finished {Target()} but could not record that. " +
-            "No answer. The step runs again if this job is repeated.", Assert.Single(_robot.Texts(TraceEventType.Error)));
+            "No answer. The step can run again if this job is repeated.", Assert.Single(_robot.Texts(TraceEventType.Error)));
         // No release either. Another job must not start while this one may still have its result on the way.
         Assert.Equal(1, _server.Records.Claims);
         Assert.Equal(27, asked);
+    }
+
+    [Fact]
+    public async Task OutageAfterABlockingStepOutlastedItsClaimDoesNotFailTheJob()
+    {
+        _server.Asking = request => request.Operation == RecordOperation.Claim
+            ? Task.CompletedTask : throw new CoordinationStoreException("No answer.");
+        // Nobody has said that another job entered. A failed job would repeat the finished step.
+        await Run(Once(Step(() => _clock.Sleep(31)))).Succeeds();
+        Assert.StartsWith($"[Super.Coordination.Activities] Run Once finished {Target()} but could not record that.",
+            Assert.Single(_robot.Texts(TraceEventType.Error)));
+        Assert.Empty(_robot.Texts(TraceEventType.Warning));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CanceledJobRecordsItsResultInTheBackground(bool inBody)
+    {
+        var (asked, away) = (0, true);
+        _server.Asking = request => request.Operation == RecordOperation.Complete && ++asked > 0 && Volatile.Read(ref away)
+            ? throw new CoordinationStoreException("No answer.") : Task.CompletedTask;
+        Job? job = null;
+        var once = Once(Step(() =>
+        {
+            _bodies++;
+            if (inBody) job!.App.BeginCancel(null, null);
+        }));
+        // Long enough to fail this test if the job waited for the rest of its claim.
+        once.LeaseDuration = TimeSpan.FromHours(1);
+        job = new Job(once, _server, _robot.Runtime);
+        job.Start();
+        await ManualClock.Eventually(() => asked > 0);
+        await _clock.Parked(2);
+        if (!inBody)
+        {
+            var timers = _clock.Started;
+            job.App.Cancel(Job.Limit);
+            // The shorter limit starts.
+            await ManualClock.Eventually(() => _clock.Started > timers);
+        }
+        await _clock.Advance(2, timers: 2);
+        await job.IsCanceled();
+        Assert.Contains("could not record that. The server did not answer in time.", Assert.Single(_robot.Texts(TraceEventType.Error)));
+
+        Volatile.Write(ref away, false);
+        await _clock.Advance(1);
+        await ManualClock.Eventually(() => _server.AllClosed);
+        await Run(Once()).Succeeds();
+        Assert.Equal(1, _bodies);
     }
 
     [Fact]

@@ -154,6 +154,7 @@ public abstract class CoordinationActivity : NativeActivity
     private protected void Close(NativeActivityContext context, LeaseRun run)
     {
         run.Closing = true;
+        if (context.IsCancellationRequested) run.Session.Hurry();
         Schedule(context, _ => run.EndAsync(), OnClosed);
     }
 
@@ -176,8 +177,10 @@ public abstract class CoordinationActivity : NativeActivity
     /// <inheritdoc />
     protected override void Cancel(NativeActivityContext context)
     {
-        // The default would refuse to schedule the release. A release that already runs ends on its own.
-        if (!GetRun(context).Closing) context.CancelChildren();
+        // The default would refuse to schedule the release. A release that is already scheduled must still run.
+        var run = GetRun(context);
+        if (run.Closing) run.Session.Hurry();
+        else context.CancelChildren();
     }
 
     /// <inheritdoc />

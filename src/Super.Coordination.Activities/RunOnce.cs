@@ -91,6 +91,6 @@ public sealed class RunOnce : CoordinationScope
     {
         if (run.Result is null || run.End is not { Held: true, Problem: { } problem }) base.Report(context, run);
         else CoordinationDiagnostics.Log(context, TraceEventType.Error,
-            $"{DisplayName} finished {run.Target} but could not record that. {problem} The step runs again if this job is repeated.");
+            $"{DisplayName} finished {run.Target} but could not record that. {problem} The step can run again if this job is repeated.");
     }
 }
