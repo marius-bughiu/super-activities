@@ -4,6 +4,9 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- The metadata suite loads Super.Json.Activities. Its Corvus analyzer
+         recommends UTF-8 literals for unrelated telemetry test assertions. -->
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

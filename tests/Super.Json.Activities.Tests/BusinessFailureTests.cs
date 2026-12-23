@@ -29,6 +29,9 @@ public sealed class BusinessFailureTests
         Assert.Same(package.GetType("UiPath.Core.BusinessRuleException"), error.GetType());
         Assert.Contains("/quantity", error.Message);
         Assert.Contains("/approved", error.Message);
+        Assert.Contains(@"/line\nbreak", error.Message);
+        Assert.DoesNotContain("many", error.Message);
+        Assert.Equal(4, error.Message.Split(Environment.NewLine).Length);
     }
 
     [Theory]
@@ -73,7 +76,7 @@ public sealed class BusinessFailureTests
             {
                 [nameof(ValidateJsonSchema.Data)] = new Dictionary<string, object> { ["quantity"] = "many", ["approved"] = 1 },
                 [nameof(ValidateJsonSchema.Schema)] = """
-                    {"type":"object","properties":{"quantity":{"type":"integer"},"approved":{"type":"boolean"}}}
+                    {"type":"object","required":["line\nbreak"],"properties":{"quantity":{"type":"integer"},"approved":{"type":"boolean"}}}
                     """,
                 [nameof(ValidateJsonSchema.ThrowOnInvalid)] = true
             };

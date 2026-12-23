@@ -153,6 +153,7 @@ public sealed class ValidationTests
         var error = Assert.Single(Validate(cycle, "{}"));
         Assert.Equal("json", error.Keyword);
         Assert.DoesNotContain("private-key", error.Message);
+        Assert.Equal("json", Assert.Single(Validate(new Dictionary<string, double> { ["amount"] = double.NaN }, "{}")).Keyword);
     }
 
     [Fact]
