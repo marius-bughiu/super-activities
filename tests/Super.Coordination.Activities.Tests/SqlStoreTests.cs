@@ -134,11 +134,16 @@ public sealed class SqlStoreTests
         Assert.Equal(0, _server.Open);
     }
 
-    [Fact]
-    public async Task ConnectionSettingsKeepTheLockTiedToOneSession()
+    [Theory]
+    [InlineData("")]
+    // Settings of a reporting job. Each of them could move the lock to another session or server.
+    [InlineData(";Pooling=true;Enlist=true;Connect Retry Count=3;Application Intent=ReadOnly")]
+    public async Task ConnectionSettingsKeepTheLockTiedToOneSession(string more)
     {
-        await using (await Open()) { }
+        await using (var store = new SqlStore(Connection + more, _server)) await store.ConnectAsync(default);
         var settings = new SqlConnectionStringBuilder(Assert.Single(_server.ConnectionStrings));
+        // Replicas do not share their locks, so all jobs have to reach the primary.
+        Assert.Equal(ApplicationIntent.ReadWrite, settings.ApplicationIntent);
         Assert.False(settings.Pooling);
         Assert.False(settings.Enlist);
         Assert.Equal(0, settings.ConnectRetryCount);
@@ -164,9 +169,18 @@ public sealed class SqlStoreTests
     }
 
     [Fact]
+    public void NeedsTheNameOfTheDatabaseThatKeepsTheLocks()
+    {
+        // Two logins can have different default databases and would not exclude each other.
+        var error = Assert.Throws<CoordinationStoreException>(() => new SqlStore("Server=db.example.test;Integrated Security=true", _server));
+        Assert.Contains("needs a database name", error.Message);
+        Assert.DoesNotContain("example", error.ToString());
+    }
+
+    [Fact]
     public async Task RealDriverReportsAnErrorNumberWithoutTheServerName()
     {
-        await using var store = new SqlStore("Server=tcp:127.0.0.1,1;User ID=robot;Password=not-a-real-secret;Connect Timeout=5");
+        await using var store = new SqlStore("Server=tcp:127.0.0.1,1;Database=Locks;User ID=robot;Password=not-a-real-secret;Connect Timeout=5");
         var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.ConnectAsync(default));
         Assert.Matches(@"^The SQL Server request failed \(error -?\d+\)\.$", error.Message);
         Assert.DoesNotContain("not-a-real-secret", error.ToString());

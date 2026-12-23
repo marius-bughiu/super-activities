@@ -11,6 +11,7 @@ namespace Super.Coordination.Activities;
 /// </summary>
 internal static class SuspendGuard
 {
+    // Read from the metadata of UiPath's packages. docs/coordination-stores.md names the versions.
     private const string Persistent = "UiPath.Activities.Contracts.Persistence.PersistentActivityAttribute";
     private const string DependsOn = "UiPath.Platform.Attributes.ValidatePersistenceDependsOnAttribute";
 

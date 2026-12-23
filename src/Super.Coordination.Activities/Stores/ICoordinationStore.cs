@@ -11,8 +11,12 @@ internal interface ICoordinationStore : IAsyncDisposable
     /// <summary>Connects unless that already happened. A slow connection must not use up the time of a lease.</summary>
     Task ConnectAsync(CancellationToken cancellation);
 
-    /// <summary>Makes one attempt. Null means that other holders have every permit.</summary>
-    Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation);
+    /// <summary>
+    /// Makes one attempt. Null means that other holders have every permit. The time of the lease counts from
+    /// this call. A store that sends several requests calls <paramref name="sending"/> before each one that
+    /// can grant the permit, and the time counts from the last of these calls.
+    /// </summary>
+    Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null);
 }
 
 /// <summary>A key from <see cref="ResourceKey"/>, how many jobs may hold it and for how long.</summary>
@@ -24,7 +28,7 @@ internal interface ILease
     /// <summary>How long the server keeps the lease after the last request that it confirmed.</summary>
     TimeSpan Validity { get; }
 
-    /// <summary>Pause between two confirmations.</summary>
+    /// <summary>Time from one confirmed request to the next one.</summary>
     TimeSpan Interval { get; }
 
     /// <summary>Confirms and extends the lease. False when it is gone.</summary>

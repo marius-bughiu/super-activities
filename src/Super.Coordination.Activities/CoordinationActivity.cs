@@ -31,6 +31,7 @@ public abstract class CoordinationActivity : NativeActivity
     /// Connection string of the server, or the SAS URL of an Azure Storage container. Read it from a
     /// Credential asset and never store it in the project.
     /// </summary>
+    [RequiredArgument]
     [Description(ConnectionStringDescription)]
     public InArgument<SecureString> ConnectionString { get; set; } = new();
 
@@ -80,7 +81,8 @@ public abstract class CoordinationActivity : NativeActivity
         if (WaitTimeout.Get(context) < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(WaitTimeout));
         var duration = LeaseDuration.Get(context);
         var (least, most) = Provider == CoordinationProvider.AzureBlob ? (15, 60) : (5, 3600);
-        if (duration.TotalSeconds < least || duration.TotalSeconds > most)
+        // SQL Server does not use the value.
+        if (Provider != CoordinationProvider.SqlServer && (duration.TotalSeconds < least || duration.TotalSeconds > most))
             throw new ArgumentOutOfRangeException(nameof(LeaseDuration), $"Use {least} to {most} seconds with this provider.");
         var connection = new NetworkCredential(string.Empty, ConnectionString.Get(context)).Password;
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException($"'{DisplayName}' needs a connection string.");
@@ -119,7 +121,7 @@ public abstract class CoordinationActivity : NativeActivity
             return;
         }
 
-        CoordinationDiagnostics.Shared.Waited(run.Target, outcome, run.Session.Attempts, run.Elapsed);
+        CoordinationDiagnostics.Shared.Waited(run.Target, outcome, run.Session.Refused, run.Session.Attempts, run.Elapsed);
         if (outcome == "acquired")
         {
             if (run.Waiting)

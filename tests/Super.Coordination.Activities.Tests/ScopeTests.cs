@@ -1,5 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.Validation;
+using System.Security;
 using Xunit;
 using static Super.Coordination.Activities.Tests.Make;
 using Stopwatch = System.Diagnostics.Stopwatch;
@@ -50,13 +52,13 @@ public sealed class ScopeTests
     public async Task EachProviderHasItsOwnStore()
     {
         var services = new CoordinationServices();
-        await using var sql = services.Open(CoordinationProvider.SqlServer, "Server=db.example.test");
+        await using var sql = services.Open(CoordinationProvider.SqlServer, "Server=db.example.test;Database=Locks");
         await using var redis = services.Open(CoordinationProvider.Redis, "cache.example.test");
         await using var blob = services.Open(CoordinationProvider.AzureBlob, "https://account.blob.example.test/locks?sig=secret");
         Assert.IsType<SqlStore>(sql);
         Assert.IsType<RedisStore>(redis);
         Assert.IsType<BlobStore>(blob);
-        Assert.Throws<ArgumentOutOfRangeException>(() => services.Open((CoordinationProvider)9, "Server=db.example.test"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => services.Open((CoordinationProvider)9, "Server=db.example.test;Database=Locks"));
     }
 
     [Theory]
@@ -279,7 +281,6 @@ public sealed class ScopeTests
     [InlineData("Resource")]
     [InlineData("ConnectionString")]
     [InlineData("WaitTimeout")]
-    [InlineData("LeaseDuration")]
     [InlineData("Provider")]
     public async Task RejectsInvalidInputsBeforeContactingTheServer(string input)
     {
@@ -287,14 +288,38 @@ public sealed class ScopeTests
         switch (input)
         {
             case "Resource": scope.Resource = " "; break;
-            case "ConnectionString": scope.ConnectionString = new(); break;
+            // The asset has no password.
+            case "ConnectionString": scope.ConnectionString = new InArgument<SecureString>(_ => null!); break;
             case "WaitTimeout": scope.WaitTimeout = TimeSpan.FromSeconds(-1); break;
-            case "LeaseDuration": scope.LeaseDuration = TimeSpan.FromSeconds(4.9); break;
             default: scope.Provider = (CoordinationProvider)9; break;
         }
         var end = await Run(scope).Completed;
         Assert.IsAssignableFrom<ArgumentException>(end.TerminationException);
         Assert.Empty(_server.Opened);
+    }
+
+    [Theory]
+    [InlineData(CoordinationProvider.Redis, 4.9, "5 to 3600")]
+    [InlineData(CoordinationProvider.Redis, 3600.1, "5 to 3600")]
+    [InlineData(CoordinationProvider.AzureBlob, 14.9, "15 to 60")]
+    [InlineData(CoordinationProvider.AzureBlob, 60.1, "15 to 60")]
+    public async Task RejectsALeaseThatTheServerCannotKeep(CoordinationProvider provider, double seconds, string limits)
+    {
+        var scope = Lock(Step(() => Assert.Fail("Invalid.")));
+        (scope.Provider, scope.LeaseDuration) = (provider, TimeSpan.FromSeconds(seconds));
+        Assert.Contains($"Use {limits} seconds", (await Run(scope).Fails<ArgumentOutOfRangeException>()).Message);
+        Assert.Empty(_server.Opened);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(7200)]
+    public async Task SqlServerIgnoresTheLeaseDuration(int seconds)
+    {
+        var scope = Lock(Step(() => { }));
+        scope.LeaseDuration = TimeSpan.FromSeconds(seconds);
+        await Run(scope).Succeeds();
     }
 
     [Theory]
@@ -305,6 +330,29 @@ public sealed class ScopeTests
         var scope = Ready(new SemaphoreScope { Resource = "ledger", MaxHolders = holders, Body = Body() });
         Assert.Contains("1 to 100", (await Run(scope).Fails<ArgumentOutOfRangeException>()).Message);
         Assert.Empty(_server.Opened);
+    }
+
+    private static readonly Variable<LockHandle?> Handle = new("handle");
+
+    public static TheoryData<string, Activity> Unbound => new()
+    {
+        { "Resource", Ready(new LockScope { Body = Body() }) },
+        { "Resource", Ready(new SemaphoreScope { Body = Body() }) },
+        { "Resource", Ready(new AcquireLock { Handle = Handle }) },
+        { "ConnectionString", new LockScope { Resource = "ledger", Body = Body() } },
+        { "ConnectionString", new SemaphoreScope { Resource = "ledger", Body = Body() } },
+        { "ConnectionString", new EnsureSingleInstance { Body = Body() } },
+        { "ConnectionString", new AcquireLock { Resource = "ledger", Handle = Handle } },
+        { "Handle", Ready(new AcquireLock { Resource = "ledger" }) },
+        { "Handle", new ReleaseLock() }
+    };
+
+    [Theory]
+    [MemberData(nameof(Unbound))]
+    public void MissingInputIsAValidationError(string input, Activity activity)
+    {
+        var results = ActivityValidationServices.Validate(new Sequence { Variables = { Handle }, Activities = { activity } });
+        Assert.Contains($"'{input}'", Assert.Single(results.Errors).Message);
     }
 
     [Fact]

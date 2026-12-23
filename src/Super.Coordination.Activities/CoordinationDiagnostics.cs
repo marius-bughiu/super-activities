@@ -36,14 +36,14 @@ internal sealed class CoordinationDiagnostics(string name)
     }
 
     /// <summary>Reports the end of one attempt to enter, including its wait.</summary>
-    internal void Waited(LeaseTarget target, string outcome, int attempts, TimeSpan waited)
+    internal void Waited(LeaseTarget target, string outcome, bool contended, int attempts, TimeSpan waited)
     {
         KeyValuePair<string, object?>[] tags =
         [
             new("coordination.primitive", target.Primitive),
             new("coordination.provider", target.ProviderName),
             new("coordination.outcome", outcome),
-            new("coordination.contended", attempts > 1)
+            new("coordination.contended", contended)
         ];
         Try(() =>
         {

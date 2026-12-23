@@ -64,6 +64,25 @@ public sealed class BlobStoreTests
     }
 
     [Fact]
+    public async Task LongSearchForAFreePermitDoesNotUseUpTheLease()
+    {
+        var clock = new ManualClock();
+        var searched = 0;
+        _service.Receiving = (_, _) =>
+        {
+            // The job finds the only free permit with its last request, after as many seconds as the lease lasts.
+            clock.Sleep(0.15);
+            return Task.FromResult(++searched < 100 ? FakeBlobs.Answer(409, "LeaseAlreadyPresent") : null);
+        };
+        var session = new LeaseSession(Open, Semaphore with { Permits = 100 }, clock);
+        Assert.True(await session.AcquireAsync(TimeSpan.Zero, default));
+        Assert.False(session.IsLost);
+        await clock.Advance(60);
+        Assert.True(session.IsHeld);
+        Assert.Equal((true, null), await session.EndAsync());
+    }
+
+    [Fact]
     public async Task JobsThatCreateTheBlobTogetherStillExcludeEachOther()
     {
         // The other job creates and leases the blob between the first two requests.

@@ -32,14 +32,14 @@ internal sealed class BlobStore : ICoordinationStore
     // Each request stands alone.
     public Task ConnectAsync(CancellationToken cancellation) => Task.CompletedTask;
 
-    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation)
+    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
         // A lock has one blob and a semaphore has one per holder. The random first blob spreads the holders.
         var first = Random.Shared.Next(request.Permits);
         for (var tried = 0; tried < request.Permits; tried++)
         {
             var lease = new BlobLease(this, $"{request.Key.Replace(':', '/')}/{(first + tried) % request.Permits}", request.Duration);
-            try { if (await lease.AcquireAsync(cancellation).ConfigureAwait(false)) return lease; }
+            try { if (await lease.AcquireAsync(cancellation, sending).ConfigureAwait(false)) return lease; }
             catch
             {
                 // The service may have granted the lease without telling us. Do not leave it to its expiry.
@@ -99,7 +99,7 @@ internal sealed class BlobStore : ICoordinationStore
         public TimeSpan Validity => duration;
         public TimeSpan Interval => duration / 3;
 
-        internal async Task<bool> AcquireAsync(CancellationToken cancellation)
+        internal async Task<bool> AcquireAsync(CancellationToken cancellation, Action? sending)
         {
             var (done, code) = await AskAsync().ConfigureAwait(false);
             if (code != "BlobNotFound") return done;
@@ -107,9 +107,13 @@ internal sealed class BlobStore : ICoordinationStore
             await store.PutAsync(blob, null, cancellation, ("x-ms-blob-type", "BlockBlob"), ("If-None-Match", "*")).ConfigureAwait(false);
             return (await AskAsync().ConfigureAwait(false)).Done;
 
-            Task<(bool Done, string? Code)> AskAsync() => store.PutAsync(blob, "lease", cancellation, ("x-ms-lease-action", "acquire"),
-                ("x-ms-lease-duration", ((int)duration.TotalSeconds).ToString(CultureInfo.InvariantCulture)),
-                ("x-ms-proposed-lease-id", _holder));
+            Task<(bool Done, string? Code)> AskAsync()
+            {
+                sending?.Invoke();
+                return store.PutAsync(blob, "lease", cancellation, ("x-ms-lease-action", "acquire"),
+                    ("x-ms-lease-duration", ((int)duration.TotalSeconds).ToString(CultureInfo.InvariantCulture)),
+                    ("x-ms-proposed-lease-id", _holder));
+            }
         }
 
         // The service also renews an expired lease that nobody replaced. No other job can have entered then.

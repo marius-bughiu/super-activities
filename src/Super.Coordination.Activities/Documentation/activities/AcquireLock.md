@@ -20,11 +20,20 @@ still held at the end of the workflow is released then.
 
 ## Minimal XAML
 
-Bind **Connection string** and **Handle** to variables.
+Assign the password output of **Get Credential** to `connection` first. Declare `ledger` where
+Release Lock can use it too.
 
 ```xml
-<super:AcquireLock
+<Sequence
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
-    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities"
-    Provider="Redis" Resource="finance/ledger" />
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <Sequence.Variables>
+    <Variable x:TypeArguments="sec:SecureString" Name="connection" />
+    <Variable x:TypeArguments="super:LockHandle" Name="ledger" />
+  </Sequence.Variables>
+  <super:AcquireLock Provider="Redis" ConnectionString="[connection]"
+      Resource="finance/ledger" Handle="[ledger]" />
+</Sequence>
 ```

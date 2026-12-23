@@ -19,6 +19,7 @@ public sealed class ReleaseLock : AsyncCodeActivity
     public ReleaseLock() => DisplayName = Name;
 
     /// <summary>Handle from <see cref="AcquireLock"/>. An empty handle or one that was already released is ignored.</summary>
+    [RequiredArgument]
     [Description(HandleDescription)]
     public InArgument<LockHandle?> Handle { get; set; } = new();
 

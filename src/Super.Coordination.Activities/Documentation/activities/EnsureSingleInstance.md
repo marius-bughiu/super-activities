@@ -29,17 +29,24 @@ work as described for [Lock Scope](LockScope.md).
 
 ## Minimal XAML
 
-Bind **Connection string** and replace the empty Sequence with your process.
+Assign the password output of **Get Credential** to `connection` first. Replace the empty
+Sequence in the body with your process.
 
 ```xml
-<super:EnsureSingleInstance
+<Sequence
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
-    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities"
-    Provider="Redis" WhenRunning="Exit">
-  <super:EnsureSingleInstance.Body>
-    <ActivityAction>
-      <Sequence DisplayName="Post the invoices" />
-    </ActivityAction>
-  </super:EnsureSingleInstance.Body>
-</super:EnsureSingleInstance>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <Sequence.Variables>
+    <Variable x:TypeArguments="sec:SecureString" Name="connection" />
+  </Sequence.Variables>
+  <super:EnsureSingleInstance Provider="Redis" ConnectionString="[connection]" WhenRunning="Exit">
+    <super:EnsureSingleInstance.Body>
+      <ActivityAction>
+        <Sequence DisplayName="Post the invoices" />
+      </ActivityAction>
+    </super:EnsureSingleInstance.Body>
+  </super:EnsureSingleInstance>
+</Sequence>
 ```

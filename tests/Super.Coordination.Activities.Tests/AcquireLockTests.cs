@@ -15,12 +15,14 @@ public sealed class AcquireLockTests
     private readonly Variable<bool> _wasHeld = new("wasHeld");
     private readonly List<bool> _seen = [];
 
-    private Job Run(params Activity[] steps)
+    private Job Create(params Activity[] steps)
     {
         var workflow = new Sequence { Variables = { _handle, _wasHeld } };
         foreach (var step in steps) workflow.Activities.Add(step);
-        return new Job(workflow, _server, _robot.Runtime).Start();
+        return new Job(workflow, _server, _robot.Runtime);
     }
+
+    private Job Run(params Activity[] steps) => Create(steps).Start();
 
     private AcquireLock Acquire(double wait = 0) =>
         Ready(new AcquireLock { Resource = "ledger", Handle = new OutArgument<LockHandle?>(_handle) }, wait);
@@ -120,6 +122,27 @@ public sealed class AcquireLockTests
         Assert.Empty(_seen);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForgottenLockEndsWhenTheHostAbortsTheWorkflow(bool fault)
+    {
+        // The engine does not dispose its extensions then, and the process can live on.
+        var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var job = Create(Acquire(), Async(async cancellation =>
+        {
+            started.SetResult(_server.Holders);
+            await (fault ? Task.FromException(new InvalidOperationException()) : Task.Delay(Timeout.Infinite, cancellation));
+        }));
+        job.App.OnUnhandledException = _ => UnhandledExceptionAction.Abort;
+        job.Start();
+        Assert.Equal(1, await started.Task.WaitAsync(Job.Limit));
+        if (!fault) job.App.Abort("Test");
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => job.Completed);
+        Assert.IsType(fault ? typeof(InvalidOperationException) : typeof(WorkflowApplicationAbortedException), error);
+        await ManualClock.Eventually(() => _server.Holders == 0 && _server.AllClosed);
+    }
+
     [Fact]
     public async Task CanceledAcquireReleasesWhatItWon()
     {
@@ -135,14 +158,6 @@ public sealed class AcquireLockTests
     }
 
     [Fact]
-    public async Task NeedsAVariableForTheHandle()
-    {
-        var error = await Run(Ready(new AcquireLock { Resource = "ledger" })).Fails<InvalidOperationException>();
-        Assert.Contains("needs a variable for its Handle", error.Message);
-        Assert.Empty(_server.Opened);
-    }
-
-    [Fact]
     public async Task ReleaseWithoutAHandleDoesNothing()
     {
         await Run(Release()).Succeeds();
@@ -150,16 +165,19 @@ public sealed class AcquireLockTests
     }
 
     [Fact]
-    public void ServicesForgetLocksThatWereReleased()
+    public void EndOfTheWorkflowClosesTheLocksThatItKept()
     {
-        var services = new TestServices(_server);
-        var closed = _server.Session();
-        closed.CloseAsync();
-        services.Keep(closed);
-        var open = _server.Session("other");
-        services.Keep(open);
-        services.Dispose();
+        var kept = new KeptLocks();
+        LeaseSession released = _server.Session(), open = _server.Session("open"), late = _server.Session("late");
+        released.CloseAsync();
+        kept.Keep(released);
+        kept.Keep(open);
+        Assert.False(open.IsClosed);
+        kept.Dispose();
         Assert.True(open.IsClosed);
+        // The host can abort the workflow while Acquire Lock finishes.
+        kept.Keep(late);
+        Assert.True(late.IsClosed);
     }
 
     private sealed class Read<T> : CodeActivity

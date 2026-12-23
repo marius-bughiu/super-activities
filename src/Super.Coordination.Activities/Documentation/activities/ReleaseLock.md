@@ -20,9 +20,16 @@ log and no error. The server frees the lock later, as described for [Lock Scope]
 
 ## Minimal XAML
 
-Bind **Handle** to the variable from Acquire Lock.
+Use the variable from Acquire Lock instead of declaring a new one.
 
 ```xml
-<super:ReleaseLock
-    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities" />
+<Sequence
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <Sequence.Variables>
+    <Variable x:TypeArguments="super:LockHandle" Name="ledger" />
+  </Sequence.Variables>
+  <super:ReleaseLock Handle="[ledger]" />
+</Sequence>
 ```

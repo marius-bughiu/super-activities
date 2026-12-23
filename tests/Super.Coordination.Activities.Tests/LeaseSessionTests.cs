@@ -13,6 +13,12 @@ public sealed class LeaseSessionTests
 
     private static CoordinationStoreException Outage => new("No answer.");
 
+    private Task Late(double seconds)
+    {
+        _clock.Sleep(seconds);
+        return Task.CompletedTask;
+    }
+
     private async Task<LeaseSession> Acquire()
     {
         var session = _server.Session();
@@ -88,21 +94,51 @@ public sealed class LeaseSessionTests
     {
         var session = await Acquire();
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _server.Renewing = _ => answer.Task;
+        // The server answers the first renewal late and the second one never.
+        _server.Renewing = _ => _server.Renewals == 1 ? answer.Task : new TaskCompletionSource().Task;
         await _clock.Advance(10);
         await ManualClock.Eventually(() => _server.Renewals == 1);
         await _clock.Parked();
         // The answer takes 16 seconds. The server may have counted from the beginning of the request.
         _clock.Sleep(16);
-        var timers = _clock.Started;
         answer.SetResult();
-        await ManualClock.Eventually(() => _clock.Started > timers);
-        // The lease ends 27 seconds after the request, not after the answer.
+        // The next renewal is overdue by then, so it does not wait for a third of the lease again.
+        await ManualClock.Eventually(() => _server.Renewals == 2);
+        await _clock.Parked();
+        // The lease ends 27 seconds after the first request, not after its answer.
         _clock.Sleep(10.9);
         Assert.False(session.IsLost);
         _clock.Sleep(0.1);
         Assert.True(session.IsLost);
+        await _clock.Advance(0);
+        await session.Lost.WaitAsync(Limit);
         await session.CloseAsync();
+    }
+
+    [Fact]
+    public async Task SlowGrantIsRenewedAtOnceAndNotReportedAsLost()
+    {
+        // The answer takes 18 of the 30 seconds. A renewal ten seconds after it would come too late.
+        _server.Acquiring = _ => Late(18);
+        var session = await Acquire();
+        await _clock.Advance(60);
+        Assert.True(session.IsHeld);
+        Assert.InRange(_server.Renewals, 6, 7);
+        Assert.True((await session.EndAsync()).Held);
+    }
+
+    [Fact]
+    public async Task GrantThatTookAsLongAsTheLeaseIsNotUsed()
+    {
+        // Another job may have the lock by now. The body must not start without protection.
+        _server.Acquiring = _ => Late(27);
+        var session = _server.Session();
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => session.AcquireAsync(TimeSpan.FromMinutes(5), default).WaitAsync(Limit));
+        Assert.Contains("longer to answer than the lease lasts", error.Message);
+        Assert.False(session.IsHeld);
+        Assert.Equal((1, 0), (_server.Releases, _server.Holders));
+        Assert.Equal((true, null), await session.EndAsync());
+        Assert.Equal(1, _server.Releases);
     }
 
     [Fact]
@@ -133,11 +169,7 @@ public sealed class LeaseSessionTests
     [Fact]
     public async Task SlowConnectionDoesNotUseUpTheLease()
     {
-        _server.Connecting = _ =>
-        {
-            _clock.Sleep(25);
-            return Task.CompletedTask;
-        };
+        _server.Connecting = _ => Late(25);
         var session = await Acquire();
         Assert.False(session.IsLost);
         await _clock.Advance(26);

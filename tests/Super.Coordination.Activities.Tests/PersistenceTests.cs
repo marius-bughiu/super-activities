@@ -21,7 +21,7 @@ namespace Super.Coordination.Activities.Tests
         {
             new Persist { DisplayName = "Save" },
             new WaitForTask { DisplayName = "Save" },
-            new RunJob { DisplayName = "Save", Mode = RunMode.Suspend },
+            new RunJob { DisplayName = "Save", ExecutionMode = JobExecutionMode.Suspend },
             new Sequence { Activities = { new If(true) { Then = new TryCatch { Finally = new WaitForTask { DisplayName = "Save" } } } } },
             Ready(new SemaphoreScope { Resource = "inner", DisplayName = "Lock Scope", Body = Body(new WaitForTask { DisplayName = "Save" }) })
         };
@@ -48,10 +48,12 @@ namespace Super.Coordination.Activities.Tests
             Assert.Empty(_server.Opened);
         }
 
-        [Fact]
-        public async Task ActivityThatOnlySuspendsInAnotherModeIsAllowed()
+        [Theory]
+        [InlineData(JobExecutionMode.None)]
+        [InlineData(JobExecutionMode.Busy)]
+        public async Task ActivityThatOnlySuspendsInAnotherModeIsAllowed(JobExecutionMode mode)
         {
-            await Run(Lock(new RunJob { Mode = RunMode.Background })).Succeeds();
+            await Run(Lock(new RunJob { ExecutionMode = mode })).Succeeds();
         }
 
         [Fact]
@@ -90,10 +92,10 @@ namespace Super.Coordination.Activities.Tests
             var acquire = Ready(new AcquireLock { Resource = "ledger", Handle = new OutArgument<LockHandle?>(handle) });
             var job = Run(new Sequence { Variables = { handle }, Activities = { acquire, new Persist(), Step(() => Assert.Fail("Suspended.")) } });
             var error = await Assert.ThrowsAnyAsync<Exception>(() => job.Completed);
-            Assert.Contains("cannot be suspended while it holds a lock from Acquire Lock", error.ToString());
-            // The engine aborts the workflow without disposing its extensions, so the lock ends with the process.
-            Assert.Equal(1, _server.Holders);
-            _server.Restart();
+            // The same error stops a handle on its way to an isolated workflow, which gets a serialized copy.
+            Assert.Contains("A job that holds a lock from Acquire Lock cannot be suspended or pass its handle to an " +
+                "isolated workflow. Run Release Lock first.", error.ToString());
+            await ManualClock.Eventually(() => _server.Holders == 0 && _server.AllClosed);
         }
 
         [Fact]
@@ -129,19 +131,20 @@ namespace Super.Coordination.Activities.Tests
             protected override void Execute(NativeActivityContext context) => context.CreateBookmark("task");
         }
 
-        public enum RunMode { Background, Suspend }
+        public enum JobExecutionMode { None, Busy, Suspend }
 
         [PersistentActivity]
-        [ValidatePersistenceDependsOn(nameof(Mode), nameof(RunMode.Suspend))]
+        [ValidatePersistenceDependsOn("ExecutionMode", "Suspend")]
         private sealed class RunJob : CodeActivity
         {
-            public RunMode Mode { get; set; }
+            public JobExecutionMode ExecutionMode { get; set; }
             protected override void Execute(CodeActivityContext context) { }
         }
     }
 }
 
-// UiPath marks every activity that suspends the job with these names. See docs/coordination.md.
+// The names and Run Job's values come from the metadata of UiPath.Persistence.Activities 1.13.0 and
+// UiPath.System.Activities 26.12.0. See docs/coordination-stores.md for how to check a later version.
 namespace UiPath.Activities.Contracts.Persistence
 {
     [AttributeUsage(AttributeTargets.Class)]

@@ -90,6 +90,9 @@ public sealed class DesignerTests
             Assert.Equal(field.PropertyType, Assert.IsAssignableFrom<DesignProperty>(designer.GetProperty(field.Name)!.GetValue(model)).PropertyType);
             Assert.Equal(field.GetCustomAttribute<DescriptionAttribute>()?.Description, control.Tooltip);
             Assert.Equal(field.GetValue(activity), control.Value);
+            // Validation asks for the same inputs. A missing body has its own error.
+            if (field.PropertyType.IsSubclassOf(typeof(Argument)))
+                Assert.Equal(control.IsRequired, field.IsDefined(typeof(RequiredArgumentAttribute)));
         }
         return model;
     }

@@ -53,7 +53,7 @@ internal sealed class TestServer(Clock? clock = null)
     {
         public Task ConnectAsync(CancellationToken cancellation) => server.Connecting(cancellation);
 
-        public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation)
+        public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending)
         {
             Interlocked.Increment(ref server.Attempts);
             await server.Acquiring(cancellation);

@@ -23,11 +23,13 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     private Task<bool>? _closing;
     private ICoordinationStore? _store;
     private ILease? _lease;
-    private bool _answered;
     private long _deadline = long.MaxValue;
 
     /// <summary>Number of times the store was asked for a permit.</summary>
     internal int Attempts { get; private set; }
+
+    /// <summary>True once the server answered that other jobs have every permit.</summary>
+    internal bool Refused { get; private set; }
 
     /// <summary>Completes when the lease is lost. Stays pending after an ordinary close.</summary>
     internal Task Lost => _lost.Task;
@@ -70,16 +72,23 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
             {
                 await _store.ConnectAsync(either.Token).ConfigureAwait(false);
                 var asked = clock.Now;
-                if (await _store.TryAcquireAsync(request, either.Token).ConfigureAwait(false) is { } lease)
+                var lease = await _store.TryAcquireAsync(request, either.Token, () => asked = clock.Now).ConfigureAwait(false);
+                if (lease is not null && clock.Now >= GetDeadline(lease, asked))
+                {
+                    // Another job may have the permit by now. The body must not start without protection.
+                    await lease.ReleaseAsync(CancellationToken.None).ConfigureAwait(false);
+                    throw new CoordinationStoreException("The server took longer to answer than the lease lasts. Raise Lease duration.");
+                }
+                if (lease is not null)
                 {
                     Hold(lease, asked);
                     return true;
                 }
-                _answered = true;
+                Refused = true;
             }
             // A server that never answered fails the activity at once. A job that already waits for its turn
             // outlasts a short outage.
-            catch (CoordinationStoreException ex) when (_answered) { outage = ex; }
+            catch (CoordinationStoreException ex) when (Refused) { outage = ex; }
 
             var left = wait - (clock.Now - started);
             if (left <= TimeSpan.Zero) return outage is null ? false : throw outage;
@@ -92,19 +101,21 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     {
         Confirm(lease, asked);
         _lease = lease;
-        _renewing = Task.Run(() => RenewAsync(lease));
+        _renewing = Task.Run(() => RenewAsync(lease, asked));
     }
+
+    private void Confirm(ILease lease, TimeSpan asked) => Interlocked.Exchange(ref _deadline, GetDeadline(lease, asked).Ticks);
 
     // Count from before the request was sent. The server started its own count later, so this one ends first.
     // The remaining tenth gives the body time to stop before the server admits another job.
-    private void Confirm(ILease lease, TimeSpan asked) =>
-        Interlocked.Exchange(ref _deadline, (asked + lease.Validity * 0.9).Ticks);
+    private static TimeSpan GetDeadline(ILease lease, TimeSpan asked) => asked + lease.Validity * 0.9;
 
-    private async Task RenewAsync(ILease lease)
+    private async Task RenewAsync(ILease lease, TimeSpan confirmed)
     {
         try
         {
-            var next = clock.Now + lease.Interval;
+            // Count from the same time as the deadline. After a slow answer the next request is due at once.
+            var next = confirmed + lease.Interval;
             while (clock.Now is var now && now < Deadline)
             {
                 var pause = Min(next, Deadline) - now;
@@ -116,7 +127,7 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
                 var held = await AskAsync(lease, Deadline - now).ConfigureAwait(false);
                 if (held == false) break;
                 if (held == true) Confirm(lease, now);
-                next = clock.Now + (held == true ? lease.Interval : RetryRenewal);
+                next = held == true ? now + lease.Interval : clock.Now + RetryRenewal;
             }
         }
         // Nothing would protect the body without renewals. Treat any failure as a loss.

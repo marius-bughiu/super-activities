@@ -4,7 +4,7 @@ namespace Super.Coordination.Activities;
 
 /// <summary>
 /// A lock taken by Acquire Lock. Pass it to Release Lock. It belongs to the running process, so a job
-/// cannot be suspended while the lock is held.
+/// cannot be suspended or pass it to an isolated workflow while the lock is held.
 /// </summary>
 [Serializable]
 public sealed class LockHandle : ISerializable
@@ -17,7 +17,7 @@ public sealed class LockHandle : ISerializable
         _session = session;
     }
 
-    // A handle that survives a suspended job was released before.
+    // A handle that comes from a suspended job or another process holds nothing.
     private LockHandle(SerializationInfo info, StreamingContext context) { }
 
     /// <summary>
@@ -33,7 +33,7 @@ public sealed class LockHandle : ISerializable
     void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
     {
         if (IsHeld)
-            throw new InvalidOperationException("The job cannot be suspended while it holds a lock from Acquire Lock. " +
-                "Run Release Lock first.");
+            throw new InvalidOperationException("A job that holds a lock from Acquire Lock cannot be suspended or pass its " +
+                "handle to an isolated workflow. Run Release Lock first.");
     }
 }

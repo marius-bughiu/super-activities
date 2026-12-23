@@ -74,7 +74,7 @@ internal sealed class RedisStore : ICoordinationStore
         }
     }
 
-    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation)
+    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
         var lease = new RedisLease(this, request);
         try { return await lease.AcquireAsync(cancellation).ConfigureAwait(false) ? lease : null; }

@@ -68,7 +68,7 @@ jobs:
           command -v sqllocaldb || { echo "::error::This runner image has no SQL Server LocalDB."; exit 1; }
           sqllocaldb start MSSQLLocalDB || { sleep 10; sqllocaldb start MSSQLLocalDB; }
           sqlcmd -S '(localdb)\MSSQLLocalDB' -C -b -Q 'SELECT @@VERSION'
-          echo 'SUPER_COORDINATION_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60' >> "$GITHUB_ENV"
+          echo 'SUPER_COORDINATION_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60' >> "$GITHUB_ENV"
 
       - name: Start Redis or Valkey and Azurite for the coordination tests
         if: matrix.os == 'ubuntu-latest'

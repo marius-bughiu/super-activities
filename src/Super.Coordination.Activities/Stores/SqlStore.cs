@@ -41,19 +41,25 @@ internal sealed class SqlStore : ICoordinationStore
     internal SqlStore(string connection, DbProviderFactory? factory = null)
     {
         _factory = factory ?? SqlDriver.Load();
+        var settings = _factory.CreateConnectionStringBuilder()!;
         try
         {
-            var settings = _factory.CreateConnectionStringBuilder()!;
             settings.ConnectionString = connection;
             // A pool would keep the lock after a close. A silent reconnect would lose it without an error.
             settings["Pooling"] = false;
             settings["ConnectRetryCount"] = 0;
             settings["Enlist"] = false;
+            // Replicas do not share their locks. ReadOnly could send two jobs to different ones.
+            settings["ApplicationIntent"] = "ReadWrite";
             if (!settings.ShouldSerialize("Application Name")) settings["Application Name"] = "Super.Coordination.Activities";
             _settings = settings.ConnectionString;
         }
         // The parser quotes the part it could not read, which can be the password.
         catch (Exception) { throw new CoordinationStoreException("The SQL Server connection string is not valid."); }
+        // A lock belongs to one database, and two logins can have different default databases.
+        if (settings["Initial Catalog"] is not string { Length: > 0 })
+            throw new CoordinationStoreException("The SQL Server connection string needs a database name. " +
+                "All competing jobs must use the same one.");
     }
 
     private bool IsOpen => _connection?.State == ConnectionState.Open;
@@ -71,7 +77,7 @@ internal sealed class SqlStore : ICoordinationStore
         catch (Exception ex) { throw Failure(ex, cancellation); }
     }
 
-    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation)
+    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
         try
         {

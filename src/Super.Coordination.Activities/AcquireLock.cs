@@ -23,20 +23,26 @@ public sealed class AcquireLock : CoordinationActivity
     public InArgument<string> Resource { get; set; } = new();
 
     /// <summary>The lock for <see cref="ReleaseLock"/>. Its IsHeld property tells whether the job still holds the lock.</summary>
+    [RequiredArgument]
     [Description(HandleDescription)]
     public OutArgument<LockHandle?> Handle { get; set; } = new();
 
+    /// <inheritdoc />
+    protected override void CacheMetadata(NativeActivityMetadata metadata)
+    {
+        base.CacheMetadata(metadata);
+        metadata.AddDefaultExtensionProvider(static () => new KeptLocks());
+    }
+
     private protected override (string, string?, int) Describe(NativeActivityContext context)
     {
-        if (Handle?.Expression is null)
-            throw new InvalidOperationException($"'{DisplayName}' needs a variable for its Handle. Release Lock cannot find the lock without it.");
         Handle.Set(context, null);
         return ("lock", Resource.Get(context), 1);
     }
 
     private protected override void OnAcquired(NativeActivityContext context, LeaseRun run)
     {
-        (context.GetExtension<CoordinationServices>() ?? CoordinationServices.Shared).Keep(run.Session);
+        context.GetExtension<KeptLocks>()?.Keep(run.Session);
         Handle.Set(context, new LockHandle(run.Target, run.Session));
     }
 }

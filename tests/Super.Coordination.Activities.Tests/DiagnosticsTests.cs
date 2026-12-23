@@ -122,7 +122,8 @@ public sealed class DiagnosticsTests
             job.App.Cancel(Job.Limit);
         }
         await job.Completed;
-        Assert.Equal(Tags(outcome, contended: outcome == "canceled"), Assert.Single(_measurements).Tags);
+        // The busy activity made a single attempt. Another job refused it all the same.
+        Assert.Equal(Tags(outcome, contended: outcome != "failed"), Assert.Single(_measurements).Tags);
     }
 
     [Fact]
@@ -184,7 +185,7 @@ public sealed class DiagnosticsTests
         const string name = "Super.Coordination.Activities.Tests.Publication";
         var diagnostics = new CoordinationDiagnostics(name);
         var target = new LeaseTarget(CoordinationProvider.Redis, "lock", ResourceKey.Create("lock", "ledger"));
-        void Report() => WorkflowInvoker.Invoke(new Probe(() => diagnostics.Waited(target, "acquired", 1, TimeSpan.Zero)));
+        void Report() => WorkflowInvoker.Invoke(new Probe(() => diagnostics.Waited(target, "acquired", false, 1, TimeSpan.Zero)));
         using (var trace = new ActivityListener { ShouldListenTo = source => source.Name == name ? throw new InvalidOperationException() : false })
         using (var measure = new MeterListener { InstrumentPublished = (instrument, _) => { if (instrument.Meter.Name == name) throw new InvalidOperationException(); } })
         {

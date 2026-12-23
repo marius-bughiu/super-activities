@@ -12,17 +12,24 @@ A crashed job keeps its place until the server frees it. The other places stay u
 
 ## Minimal XAML
 
-Bind **Connection string** and replace the empty Sequence with your steps.
+Assign the password output of **Get Credential** to `connection` first. Replace the empty
+Sequence in the body with your steps.
 
 ```xml
-<super:SemaphoreScope
+<Sequence
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
-    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities"
-    Provider="Redis" Resource="OCR license" MaxHolders="2">
-  <super:SemaphoreScope.Body>
-    <ActivityAction>
-      <Sequence DisplayName="Read the scans" />
-    </ActivityAction>
-  </super:SemaphoreScope.Body>
-</super:SemaphoreScope>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <Sequence.Variables>
+    <Variable x:TypeArguments="sec:SecureString" Name="connection" />
+  </Sequence.Variables>
+  <super:SemaphoreScope Provider="Redis" ConnectionString="[connection]" Resource="OCR license" MaxHolders="2">
+    <super:SemaphoreScope.Body>
+      <ActivityAction>
+        <Sequence DisplayName="Read the scans" />
+      </ActivityAction>
+    </super:SemaphoreScope.Body>
+  </super:SemaphoreScope>
+</Sequence>
 ```
