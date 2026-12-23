@@ -116,7 +116,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
 
     private static string Git(string root, params string[] args)
     {
-        var start = new ProcessStartInfo("git")
+        var start = new ProcessStartInfo(ProgramPath.Find("git"))
         {
             WorkingDirectory = root,
             UseShellExecute = false,

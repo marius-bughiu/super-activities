@@ -192,6 +192,8 @@ The tool plans every edit first. Select one worktree per repository for
 injection. Linked worktrees share branch names. Use Git with
 [`rev-parse --path-format=absolute`](https://git-scm.com/docs/git-rev-parse)
 so the tool can identify the common Git directory before switching branches.
+Git must be in a folder of the `PATH` environment variable. The tool never starts
+a program from the current folder.
 A repository with changes to apply must have a
 clean worktree, tracked target files and a new branch name. Preview creates no
 branch. Applying creates and checks out `codex/super-initialize` by default,
