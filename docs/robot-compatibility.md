@@ -97,6 +97,12 @@ the lifecycle and fault events on Super Initialize, then reads and flushes
 the [flight recorder](flight-recorder.md). It also includes
 [Save Failure Snapshot](failure-snapshot.md). The fixture itself enables no target.
 
+**Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
+The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](oauth.md)
+with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
+CI restores, analyzes and packs this project without executing it. These checks
+provide no evidence of a token exchange with a live identity provider.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the

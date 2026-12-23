@@ -412,8 +412,8 @@
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Transitive",
-        "resolved": "4.5.0",
-        "contentHash": "wLBKzFnDCxP12VL9ANydSYhk59fC4cvOr9ypYQLPnAj48NQIhqnjdD2yhP8yEKyBJEjERWS9DisKL7rX5eU25Q=="
+        "resolved": "10.0.16",
+        "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -520,6 +520,14 @@
           "M.Super.Extensions": "[1.0.0, )",
           "Markdig": "[1.8.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.Http.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Security.Cryptography.ProtectedData": "[10.0.16, )"
         }
       },
       "M.Super.Json.Activities": {
@@ -1077,8 +1085,8 @@
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Transitive",
-        "resolved": "4.5.0",
-        "contentHash": "wLBKzFnDCxP12VL9ANydSYhk59fC4cvOr9ypYQLPnAj48NQIhqnjdD2yhP8yEKyBJEjERWS9DisKL7rX5eU25Q=="
+        "resolved": "10.0.16",
+        "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
       },
       "System.Text.Encodings.Web": {
         "type": "Transitive",
@@ -1194,6 +1202,15 @@
           "M.Super.Extensions": "[1.0.0, )",
           "Markdig": "[1.8.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
+        }
+      },
+      "M.Super.Http.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Security.Cryptography.ProtectedData": "[10.0.16, )",
           "System.Text.Json": "[10.0.16, )"
         }
       },

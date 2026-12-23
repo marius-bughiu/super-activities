@@ -23,6 +23,7 @@ public sealed class HttpClientConstructionTests
     [InlineData("Super.Extensions.Abstractions")]
     [InlineData("Super.Extensions")]
     [InlineData("Super.AppInsights.Activities")]
+    [InlineData("Super.Http.Activities")]
 #endif
     public void ShippingCodeCreatesClientsOnlyInTheSharedFactory(string assembly)
     {

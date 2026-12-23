@@ -1,0 +1,64 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:http="clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities"
+    xmlns:web="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:model="clr-namespace:UiPath.Web.Activities.Http.Models;assembly=UiPath.Web.Activities">
+  <x:Members>
+    <x:Property Name="in_RunExample" Type="InArgument(x:Boolean)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Net.Primitives</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.Web.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+      <AssemblyReference>Super.Http.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Read the organization ID from Microsoft Graph">
+    <super:SuperInitialize DisplayName="Initialize the HTTP workflow" />
+    <If DisplayName="Run only when explicitly enabled" Condition="[in_RunExample]">
+      <If.Then>
+        <Sequence DisplayName="Private: Request the organization ID">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="x:String" Name="bearerToken" />
+            <Variable x:TypeArguments="model:HttpResponseSummary" Name="graphResponse" />
+          </Sequence.Variables>
+          <Sequence DisplayName="Private: Acquire an app token">
+            <Sequence.Variables>
+              <Variable x:TypeArguments="x:String" Name="clientId" />
+              <Variable x:TypeArguments="sec:SecureString" Name="clientSecret" />
+            </Sequence.Variables>
+            <ui:GetRobotCredential DisplayName="Private: Read the application credential"
+                AssetName="SuperEntraGraph" Username="[clientId]" Password="[clientSecret]" />
+            <http:GetOAuthToken DisplayName="Private: Get a Microsoft Graph token"
+                TokenEndpoint="https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token"
+                Authentication="ClientSecretPost" ClientId="[clientId]" ClientSecret="[clientSecret]"
+                Scopes="https://graph.microsoft.com/.default"
+                ExposeBearerToken="True" BearerToken="[bearerToken]" />
+          </Sequence>
+          <web:NetHttpRequest DisplayName="Private: Read only the organization ID"
+              RequestUrl="https://graph.microsoft.com/v1.0/organization?$select=id" Method="GET"
+              AuthenticationType="OAuthToken" OAuthToken="[bearerToken]"
+              FollowRedirects="False" EnableCookies="False" SaveRawRequestResponse="False"
+              RetryPolicyType="None" ContinueOnError="False" Result="[graphResponse]" />
+          <If DisplayName="Private: Check the response status"
+              Condition="[graphResponse Is Nothing OrElse graphResponse.StatusCode &lt;&gt; System.Net.HttpStatusCode.OK]">
+            <If.Then>
+              <Throw DisplayName="Private: Report an unsuccessful request"
+                  Exception="[New System.InvalidOperationException(&quot;Microsoft Graph did not return HTTP 200.&quot;)]" />
+            </If.Then>
+          </If>
+        </Sequence>
+      </If.Then>
+    </If>
+  </Sequence>
+</Activity>

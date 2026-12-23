@@ -215,14 +215,15 @@ internal sealed class OutboundTestServer : IAsyncDisposable
 
         // Schannel needs a key container. Use the default temporary lifetime, never
         // PersistKeySet, and do not install a certificate in a user or machine store.
+        // Tests that write a PFX file need an exportable key.
         using var signed = leaf.CopyWithPrivateKey(key);
         var pfx = signed.Export(X509ContentType.Pkcs12);
         try
         {
 #if NET9_0_OR_GREATER
-            return X509CertificateLoader.LoadPkcs12(pfx, null);
+            return X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.Exportable);
 #else
-            return new X509Certificate2(pfx);
+            return new X509Certificate2(pfx, (string?)null, X509KeyStorageFlags.Exportable);
 #endif
         }
         finally { CryptographicOperations.ZeroMemory(pfx); }

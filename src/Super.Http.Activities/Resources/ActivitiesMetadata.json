@@ -1,0 +1,23 @@
+{
+  "AssemblyRelativePath": "Super.Http.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Http.Activities.GetOAuthToken",
+      "ShortName": "GetOAuthToken",
+      "DisplayNameKey": "Get OAuth Token",
+      "DescriptionKey": "Acquires a bearer token for an HTTPS API using the registered OAuth application.",
+      "CategoryKey": "HTTP",
+      "IconKey": "GetOAuthToken.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.GetOAuthTokenViewModel"
+    },
+    {
+      "FullName": "Super.Http.Activities.ClearTokenCache",
+      "ShortName": "ClearTokenCache",
+      "DisplayNameKey": "Clear Token Cache",
+      "DescriptionKey": "Clears OAuth tokens from executor memory and optionally the current Windows user’s disk cache.",
+      "CategoryKey": "HTTP",
+      "IconKey": "ClearTokenCache.svg",
+      "ViewModelType": "Super.Http.Activities.ViewModels.ClearTokenCacheViewModel"
+    }
+  ]
+}

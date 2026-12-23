@@ -19,6 +19,8 @@ CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 DIAGNOSTICS = "M.Super.Diagnostics.Activities"
+HTTP = "M.Super.Http.Activities"
+HTTP_LOCK = ROOT / "src/Super.Http.Activities/packages.lock.json"
 AUDIT = "M.Super.Audit.Activities"
 CONFIG = "M.Super.Config.Activities"
 CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
@@ -53,7 +55,7 @@ def project(output, kind, target, platform, version):
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
-               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS,
+               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS, "Http": HTTP,
                "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
@@ -95,7 +97,7 @@ def project(output, kind, target, platform, version):
     if kind == "Config":
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
-    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
         if kind == "Diagnostics":
@@ -109,6 +111,18 @@ def project(output, kind, target, platform, version):
         ET.SubElement(inner, "Delay", DisplayName="Pause", Duration="00:00:01")
         ET.SubElement(inner, "WriteLine", DisplayName="Inside nested scope", Text="Inside")
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
+    elif kind == "Http":
+        main.set("xmlns:http", "clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities")
+        main.set("xmlns:sec", "clr-namespace:System.Security;assembly=System.Private.CoreLib")
+        # Compile the bindings without requesting a token, clearing a cache or contacting a tenant.
+        branch = ET.SubElement(root, "If", DisplayName="Compile only", Condition="False")
+        steps = ET.SubElement(ET.SubElement(branch, "If.Then"), "Sequence", DisplayName="Private: Test bindings")
+        ET.SubElement(ET.SubElement(steps, "Sequence.Variables"), "Variable",
+                      {"x:TypeArguments": "sec:SecureString", "Name": "clientSecret"})
+        ET.SubElement(steps, "http:GetOAuthToken", DisplayName="Private: Check token binding",
+                      TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
+                      ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
+        ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
@@ -249,6 +263,9 @@ def check_restore(folder, kind, hashes):
         graph = {ACTIVITIES: set()}
     elif kind == "Diagnostics":
         graph[DIAGNOSTICS] = {EXTENSIONS}
+    elif kind == "Http":
+        graph[HTTP] = {EXTENSIONS}
+        check_runtime_dependencies(assets, HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",))
     elif kind == "Audit":
         graph[AUDIT] = {EXTENSIONS}
     elif kind == "Config":
@@ -340,7 +357,8 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS, CONFIG, DIAGNOSTICS))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS,
+                                                         CONFIG, DIAGNOSTICS, HTTP))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -351,7 +369,7 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit",
-                     "Guardrails", "Config", "Diagnostics", "Evidence"):
+                     "Guardrails", "Config", "Diagnostics", "Http", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

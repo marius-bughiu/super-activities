@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Http.Activities](docs/oauth.md) adds **Get OAuth Token** to acquire
+  and reuse OAuth 2.0 tokens for custom APIs and **Clear Token Cache** to
+  remove cached tokens.
+
 - [Failure snapshots](docs/failure-snapshot.md) add local reports with the
   activity path, available designer IDs, filtered exception chains and recent
   transitions. Try the [REFramework Catch example](samples/reframework-failure).

@@ -1,0 +1,59 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:http="clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities">
+  <x:Members>
+    <x:Property Name="in_Provider" Type="InArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+      <AssemblyReference>Super.Http.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Check a client credentials registration">
+    <super:SuperInitialize DisplayName="Initialize the HTTP workflow" />
+    <If DisplayName="Run only when Okta is selected" Condition="[in_Provider = &quot;Okta&quot;]">
+      <If.Then>
+        <Sequence DisplayName="Private: Request a token from Okta">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="x:String" Name="oktaClientId" />
+            <Variable x:TypeArguments="sec:SecureString" Name="oktaClientSecret" />
+            <Variable x:TypeArguments="sec:SecureString" Name="oktaAccessToken" />
+          </Sequence.Variables>
+          <ui:GetRobotCredential DisplayName="Private: Read the Okta client credential"
+              AssetName="SuperOkta" Username="[oktaClientId]" Password="[oktaClientSecret]" />
+          <http:GetOAuthToken DisplayName="Private: Request read access to orders"
+              TokenEndpoint="https://okta.example.org/oauth2/default/v1/token"
+              Authentication="Basic" ClientId="[oktaClientId]" ClientSecret="[oktaClientSecret]"
+              Scopes="orders.read" AccessToken="[oktaAccessToken]" />
+        </Sequence>
+      </If.Then>
+    </If>
+    <If DisplayName="Run only when Keycloak is selected" Condition="[in_Provider = &quot;Keycloak&quot;]">
+      <If.Then>
+        <Sequence DisplayName="Private: Request a token from Keycloak">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="x:String" Name="keycloakClientId" />
+            <Variable x:TypeArguments="sec:SecureString" Name="keycloakClientSecret" />
+            <Variable x:TypeArguments="sec:SecureString" Name="keycloakAccessToken" />
+          </Sequence.Variables>
+          <ui:GetRobotCredential DisplayName="Private: Read the Keycloak client credential"
+              AssetName="SuperKeycloak" Username="[keycloakClientId]" Password="[keycloakClientSecret]" />
+          <http:GetOAuthToken DisplayName="Private: Request the default service account scopes"
+              TokenEndpoint="https://id.example.org/realms/orders/protocol/openid-connect/token"
+              Authentication="Basic" ClientId="[keycloakClientId]" ClientSecret="[keycloakClientSecret]"
+              AccessToken="[keycloakAccessToken]" />
+        </Sequence>
+      </If.Then>
+    </If>
+  </Sequence>
+</Activity>

@@ -1,0 +1,130 @@
+#nullable enable
+Super.Http.Activities.ClearTokenCache
+Super.Http.Activities.ClearTokenCache.ClearDisk.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.ClearTokenCache.ClearDisk.set -> void
+Super.Http.Activities.ClearTokenCache.ClearTokenCache() -> void
+Super.Http.Activities.ClearTokenCache.Cleared.get -> System.Activities.OutArgument<bool>?
+Super.Http.Activities.ClearTokenCache.Cleared.set -> void
+Super.Http.Activities.GetOAuthToken
+Super.Http.Activities.GetOAuthToken.AccessToken.get -> System.Activities.OutArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.AccessToken.set -> void
+Super.Http.Activities.GetOAuthToken.Audience.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.Audience.set -> void
+Super.Http.Activities.GetOAuthToken.Authentication.get -> Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.GetOAuthToken.Authentication.set -> void
+Super.Http.Activities.GetOAuthToken.BearerToken.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.GetOAuthToken.BearerToken.set -> void
+Super.Http.Activities.GetOAuthToken.CacheOnDisk.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.GetOAuthToken.CacheOnDisk.set -> void
+Super.Http.Activities.GetOAuthToken.CertificateThumbprint.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.CertificateThumbprint.set -> void
+Super.Http.Activities.GetOAuthToken.ClientId.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.GetOAuthToken.ClientId.set -> void
+Super.Http.Activities.GetOAuthToken.ClientSecret.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.ClientSecret.set -> void
+Super.Http.Activities.GetOAuthToken.DeviceAuthorizationEndpoint.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.DeviceAuthorizationEndpoint.set -> void
+Super.Http.Activities.GetOAuthToken.ExpiresAt.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Http.Activities.GetOAuthToken.ExpiresAt.set -> void
+Super.Http.Activities.GetOAuthToken.ExposeBearerToken.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.GetOAuthToken.ExposeBearerToken.set -> void
+Super.Http.Activities.GetOAuthToken.GetOAuthToken() -> void
+Super.Http.Activities.GetOAuthToken.Grant.get -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.GetOAuthToken.Grant.set -> void
+Super.Http.Activities.GetOAuthToken.GrantedScopes.get -> System.Activities.OutArgument<string!>?
+Super.Http.Activities.GetOAuthToken.GrantedScopes.set -> void
+Super.Http.Activities.GetOAuthToken.JwtAssertion.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.JwtAssertion.set -> void
+Super.Http.Activities.GetOAuthToken.KeyId.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.KeyId.set -> void
+Super.Http.Activities.GetOAuthToken.PfxPassword.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.PfxPassword.set -> void
+Super.Http.Activities.GetOAuthToken.PfxPath.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.PfxPath.set -> void
+Super.Http.Activities.GetOAuthToken.RefreshSkewSeconds.get -> System.Activities.InArgument<int>?
+Super.Http.Activities.GetOAuthToken.RefreshSkewSeconds.set -> void
+Super.Http.Activities.GetOAuthToken.RefreshToken.get -> System.Activities.InArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.RefreshToken.set -> void
+Super.Http.Activities.GetOAuthToken.Scopes.get -> System.Activities.InArgument<string!>?
+Super.Http.Activities.GetOAuthToken.Scopes.set -> void
+Super.Http.Activities.GetOAuthToken.SigningAlgorithm.get -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.GetOAuthToken.SigningAlgorithm.set -> void
+Super.Http.Activities.GetOAuthToken.TokenEndpoint.get -> System.Activities.InArgument<string!>!
+Super.Http.Activities.GetOAuthToken.TokenEndpoint.set -> void
+Super.Http.Activities.GetOAuthToken.UpdatedRefreshToken.get -> System.Activities.OutArgument<System.Security.SecureString!>?
+Super.Http.Activities.GetOAuthToken.UpdatedRefreshToken.set -> void
+Super.Http.Activities.GetOAuthToken.UseMachineStore.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.GetOAuthToken.UseMachineStore.set -> void
+Super.Http.Activities.GetOAuthToken.UseMutualTls.get -> System.Activities.InArgument<bool>?
+Super.Http.Activities.GetOAuthToken.UseMutualTls.set -> void
+Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.OAuthClientAuthentication.Basic = 0 -> Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.OAuthClientAuthentication.ClientSecretPost = 1 -> Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.OAuthClientAuthentication.None = 3 -> Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.OAuthClientAuthentication.PrivateKeyJwt = 2 -> Super.Http.Activities.OAuthClientAuthentication
+Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthGrant.ClientCredentials = 0 -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthGrant.DeviceCode = 3 -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthGrant.JwtBearer = 2 -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthGrant.RefreshToken = 1 -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.OAuthSigningAlgorithm.PS256 = 0 -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.OAuthSigningAlgorithm.RS256 = 1 -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.set -> void
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearTokenCacheViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.Cleared.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.Cleared.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.AccessToken.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.AccessToken.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Audience.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Audience.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Authentication.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.OAuthClientAuthentication>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Authentication.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.BearerToken.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.BearerToken.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.CacheOnDisk.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.CacheOnDisk.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.CertificateThumbprint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.CertificateThumbprint.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ClientId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ClientId.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ClientSecret.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ClientSecret.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.DeviceAuthorizationEndpoint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.DeviceAuthorizationEndpoint.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ExpiresAt.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ExpiresAt.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ExposeBearerToken.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.ExposeBearerToken.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.GetOAuthTokenViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Grant.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.OAuthGrant>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Grant.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.GrantedScopes.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.GrantedScopes.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.JwtAssertion.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.JwtAssertion.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.KeyId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.KeyId.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.PfxPassword.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.PfxPassword.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.PfxPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.PfxPath.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshSkewSeconds.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshSkewSeconds.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshToken.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshToken.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Scopes.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Scopes.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.SigningAlgorithm.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.OAuthSigningAlgorithm>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.SigningAlgorithm.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.TokenEndpoint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.TokenEndpoint.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UpdatedRefreshToken.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UpdatedRefreshToken.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.set -> void

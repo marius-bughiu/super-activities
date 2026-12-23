@@ -29,6 +29,10 @@ The [offline guardrails](guardrails.md) use `M.Super.Guardrails.Activities-v` ta
 start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Review changes to the default policy, scoring and verdicts against the evaluation results.
 
+The [OAuth activities](oauth.md) use `M.Super.Http.Activities-v` tags and start at `1.0`
+without a validation baseline. Release the matching Extensions package first. Review
+changes to token outputs, cache isolation and expiry for compatibility.
+
 The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
 Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and
 JSON reports for compatibility when reviewing a change.

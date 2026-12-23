@@ -18,6 +18,11 @@ Track Event. Install both updated packages before enabling a custom profile.
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before starting the process.
 
+[Get OAuth Token](oauth.md#network-settings) uses the separate identity
+connection for token and device requests. Its own **Mutual TLS** option opens
+a new connection for each request with the certificate from that activity.
+The API call that uses the token follows the settings of UiPath's HTTP Request.
+
 ## Route through a proxy
 
 For an explicit authenticated HTTP proxy, configure the following JSON. The

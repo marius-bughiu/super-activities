@@ -57,3 +57,32 @@ or the executor environment. Use a separate directory for each trust boundary.
   Restrict the workflow's logs and persistence store accordingly. The example
   can optionally upload a copy to Orchestrator. Neither this upload nor
   retention of the remote object is managed by the local file writer.
+
+## OAuth token cache
+
+The [HTTP activities](../oauth.md) normally use memory only. **Use Windows
+disk cache** explicitly allows storage under the Robot's Windows account.
+
+- The file is `%LOCALAPPDATA%\M.Super.Http.Activities\oauth-v1.bin`.
+  The writer uses an encrypted `.bin.tmp` in the same directory and a
+  `.bin.lock` file for cross-process file access. It requires a local fixed
+  volume, a private directory owned by this user and no reparse points.
+- Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope)
+  protects the complete index, including token lookup keys, access and
+  refresh tokens, scopes and expiration. It does not isolate applications
+  running as the same user. Do not copy this folder into projects, backups
+  for other users, logs or support bundles.
+- Up to 16 entries fit in the file, with a 4 MiB limit. Writes remove
+  expired entries first. No background job removes an idle cache.
+- **Clear Token Cache** with **Clear Windows disk cache** deletes the token
+  file and any stale temporary file. The directory and lock can remain.
+  Stop other writers first if the cache must stay empty. Disk errors fail
+  the operation and never trigger a plaintext fallback.
+- A supplied PFX is read from the operator's path. The activity does not
+  install the certificate in a permanent store. On Windows a key that only
+  signs client assertions stays in memory. **Mutual TLS** writes a temporary
+  [key file](https://learn.microsoft.com/en-us/windows/win32/seccng/key-storage-and-retrieval)
+  under `%APPDATA%\Microsoft\Crypto` on each call, including cache hits.
+  The activity removes it when it releases the certificate. An executor that
+  is stopped before then can leave the file behind. To avoid it, install the
+  certificate in the Windows store and select it by thumbprint.

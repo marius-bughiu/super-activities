@@ -108,6 +108,15 @@ internal sealed class HttpProfile
     /// </summary>
     internal HttpClient CreateIdentityClient() => Create(_identity.Value);
 
+    // Never use the collector certificate for OAuth. A job that explicitly
+    // opts into mTLS supplies its own identity and owns this connection pool.
+    internal HttpClient CreateIdentityClient(X509Certificate2 certificate)
+    {
+        var handler = Handler(identity: true);
+        handler.SslOptions.ClientCertificates = new X509CertificateCollection { certificate };
+        return Create(handler, disposeHandler: true);
+    }
+
     /// <summary>
     /// Prepare a separate TLS options object for a direct, non-HTTP connection to a host.
     /// Supply the expected DNS name or IP address, without a scheme, port or path.
@@ -119,8 +128,8 @@ internal sealed class HttpProfile
         return _tls.Options(targetHost);
     }
 
-    private HttpClient Create(SocketsHttpHandler handler) =>
-        new HttpClient(handler, disposeHandler: false) { Timeout = _settings.RequestTimeout };
+    private HttpClient Create(SocketsHttpHandler handler, bool disposeHandler = false) =>
+        new HttpClient(handler, disposeHandler) { Timeout = _settings.RequestTimeout };
 
     private SocketsHttpHandler Handler(bool identity)
     {

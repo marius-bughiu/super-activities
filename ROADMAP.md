@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 11 existing and 24 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 12 existing and 23 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -362,7 +362,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Testing.Activities` | Proposed | Test helpers: comparisons, golden files, fault injection and an execution recorder. | `M.Super.Extensions`, `M.Super.Diagnostics.Activities` | [`pkg/testing`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/testing) |
 | `M.Super.Data.Activities` | Proposed | Parquet, Avro and YAML; SQL over local files; ADO.NET provider plug-ins for UiPath Database activities. | — | [`pkg/data`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/data) |
 | `M.Super.Messaging.Activities` | Proposed | Broker-neutral publish/receive activities, per-broker provider packages and a broker-to-Orchestrator bridge. | — | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
-| `M.Super.Http.Activities` | Proposed | OAuth 2.0 tokens, request signing, JWT, webhook verification, SOAP/WS-Security and GraphQL. | — | [`pkg/http`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/http) |
+| `M.Super.Http.Activities` | Existing | [OAuth 2.0 token acquisition and caching](docs/oauth.md). Request signing, JWT, webhook verification, SOAP/WS-Security and GraphQL remain proposed. | `M.Super.Extensions` | [`pkg/http`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/http) |
 | `M.Super.OData.Activities` | Proposed | OData v2/v4 client for SAP Gateway and S/4HANA and for Dynamics 365 Finance and Operations, with SAP CSRF handling and $batch. | — | [`pkg/odata`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/odata) |
 | `M.Super.Sap.Activities` | Proposed | IDoc and tRFC on a customer-supplied SAP NCo. | — | [`pkg/sap`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sap) |
 | `M.Super.Terminal.Activities` | Proposed | Cross-platform headless TN3270/TN5250 client; exploratory. | — | [`pkg/terminal`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/terminal) |
@@ -684,7 +684,7 @@ Tracking issue: [#183](https://github.com/marius-bughiu/super-activities/issues/
 ### APIs, protocols and ERP connectivity
 
 <!-- GEN:EPIC:API -->
-Give Studio Desktop developers supported building blocks for the protocols that push them into Invoke Code or hand-built HTTP Request calls: OAuth 2.0 tokens, JWT and signatures, SOAP with WS-Security, GraphQL, OData for SAP and Dynamics, SAP IDoc and, after a spike, headless terminal access. The activities complement UiPath's HTTP Request rather than replace it, and work on standalone Orchestrator, Automation Suite and private networks without Integration Service.
+`M.Super.Http.Activities` provides [Get OAuth Token and Clear Token Cache](docs/oauth.md) for custom REST APIs. The guide covers the token input expected by UiPath's HTTP Request activity. Further proposals include JWT and signatures, SOAP with WS-Security, GraphQL, OData for SAP and Dynamics, SAP IDoc and an investigation of headless terminal access.
 
 Tracking issue: [#184](https://github.com/marius-bughiu/super-activities/issues/184)
 
