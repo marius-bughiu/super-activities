@@ -275,6 +275,8 @@ which each project adds itself.
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.
 Check that a successful workflow with no flush leaves no recording.
+Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
+and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 
 Release **M.Super.Guardrails.Activities** after its **M.Super.Extensions** dependency.
 Check the [offline evaluation](docs/guardrails.md) and verify that the archive has no JSON
