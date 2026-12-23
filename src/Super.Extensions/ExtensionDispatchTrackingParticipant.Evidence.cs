@@ -15,8 +15,15 @@ internal sealed record FaultDetailOptions(bool Messages, bool Stack);
 internal sealed record FaultFrame(string DefinitionId, string? InstanceId, string DisplayName,
     string ActivityType, string? IdRef);
 internal sealed record FaultCause(string Type, string? Message, string[] Stack, int? Parent);
-internal sealed class FaultKey
+// Only an opaque identity, never the exception. Privacy follows the exception
+// if a handler wraps it. Save state belongs to one source occurrence.
+internal sealed class FaultIdentity
 {
+    internal bool Restricted { get; set; }
+}
+internal sealed class FaultKey(FaultIdentity identity)
+{
+    internal FaultIdentity Identity { get; } = identity;
     internal bool Saved { get; set; }
 }
 internal sealed record FaultEvidence(FaultKey Key, DateTime Time, string Status,
@@ -24,7 +31,7 @@ internal sealed record FaultEvidence(FaultKey Key, DateTime Time, string Status,
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
-    private ConditionalWeakTable<Exception, FaultKey>? _faultKeys;
+    private ConditionalWeakTable<Exception, FaultIdentity>? _faultKeys;
     internal FaultEvidence? CurrentFault { get; private set; }
 
     // In a Catch, propagation has usually arrived but the handler hasn't yet
@@ -34,9 +41,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         if (_faults is not { Count: > 0 }) return null;
         if (error == null) return _faults.Count == 1 ? _faults.Values.First().Evidence : null;
         if (_faultKeys == null || !_faultKeys.TryGetValue(error, out var key)) return null;
+        FaultEvidence? result = null;
         foreach (var pending in _faults.Values)
-            if (pending.Evidence?.Key == key) return pending.Evidence;
-        return null;
+        {
+            if (pending.Evidence?.Key.Identity != key) continue;
+            if (result != null) return null;
+            result = pending.Evidence;
+        }
+        return result;
     }
 
     private FaultEvidence? CaptureEvidence(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time)
@@ -58,20 +70,20 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         FaultDetailOptions options)
     {
         var keys = _faultKeys ??= new();
-        // Reusing the same exception in a later loop iteration starts a new
-        // failure. Only an unresolved propagation may reuse its save marker.
-        if (keys.TryGetValue(error, out var previous) &&
-            _faults?.Values.Any(pending => pending.Evidence?.Key == previous) != true)
-            keys.Remove(error);
-        var key = keys.GetValue(error, static _ => new FaultKey());
+        var identity = keys.GetValue(error, static _ => new FaultIdentity());
+        var key = new FaultKey(identity);
         var map = EnsureMap();
-        if (!map.TryGetValue(source.Id, out var definition)) return new(key, time, "unavailable", [], [], false);
-        if (FaultDefinition(source.Id) == null) return new(key, time, "suppressed", [], [], false);
+        if (!map.TryGetValue(source.Id, out var definition) || FaultDefinition(source.Id) == null)
+        {
+            identity.Restricted = true;
+            return new(key, time, definition.Activity == null ? "unavailable" : "suppressed", [], [], false);
+        }
 
         var redaction = Policy.Redaction;
         bool truncated = false;
         string? Limit(string? text)
         {
+            if (text != null && Configuration != null) text = Configuration.Scrub(text);
             if (text == null || text.Length <= 512) return text;
             truncated = true;
             return text[..(char.IsHighSurrogate(text[511]) ? 511 : 512)];
@@ -97,17 +109,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
         path.Reverse();
 
-        bool privateSource = SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity);
-        bool showMessage = options.Messages && !privateSource && !redaction.IsSensitiveName("ExceptionMessage");
-        bool showStack = options.Stack && !privateSource && !redaction.IsSensitiveName("StackTrace");
+        identity.Restricted |= SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity);
+        bool showMessage = options.Messages && !redaction.IsSensitiveName("ExceptionMessage");
+        bool showStack = options.Stack && !redaction.IsSensitiveName("StackTrace");
         var causes = new List<FaultCause>();
-        var pending = new Queue<(Exception Error, int? Parent)>();
-        pending.Enqueue((error, null));
+        var pending = new Queue<(Exception Error, int? Parent, bool Restricted)>();
+        pending.Enqueue((error, null, identity.Restricted));
         while (pending.TryDequeue(out var item))
         {
             var current = item.Error;
             var type = current.GetType();
-            bool visible = !redaction.IsSensitiveType(type);
+            var origin = keys.GetValue(current, static _ => new FaultIdentity());
+            origin.Restricted |= item.Restricted || redaction.IsSensitiveType(type);
+            bool visible = !origin.Restricted;
             string? message = null;
             // Reuse the original filtered getter result. AggregateException.Message
             // also concatenates inner messages, including ones we may have withheld.
@@ -142,7 +156,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             bool AddChild(Exception child)
             {
                 if (pending.Count + causes.Count >= 8) { truncated = true; return false; }
-                pending.Enqueue((child, parent));
+                pending.Enqueue((child, parent, !visible));
                 return true;
             }
         }

@@ -95,6 +95,56 @@ public sealed class FailureDetailTests : IDisposable
     }
 
     [Fact]
+    public void NestedExceptionArgumentsRespectDisabledMessages()
+    {
+        Environment.SetEnvironmentVariable("SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_INCLUDE_MESSAGES", "false");
+        var error = new InvalidOperationException("outer-canary");
+        var snapshot = Run(new Fail(error)
+        {
+            Detail = new InArgument<KeyValuePair<string, Exception>>(ctx =>
+                new KeyValuePair<string, Exception>("description", new Exception("nested-canary")))
+        }, error);
+        Assert.Contains("description", snapshot.GetProperty("arguments"u8).GetProperty("Detail"u8).GetString());
+        Assert.DoesNotContain("-canary", snapshot.GetRawText());
+    }
+
+    [Fact]
+    public void ResolvedCredentialsAreWithheldBeforeLengthLimitsSplitThem()
+    {
+        const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        var credential = "canary-before-cut" + new string('x', 8192);
+        Environment.SetEnvironmentVariable(variable, credential);
+        try
+        {
+            var error = new InvalidOperationException("Failed " + credential, new Exception("Inner " + credential));
+            var root = new Sequence
+            {
+                Activities =
+                {
+                    new ResolveCredential(),
+                    new Fail(error) { DisplayName = "Check " + credential, Input = "Invoice " + credential }
+                }
+            };
+            var snapshot = Run(root, error);
+            Assert.Equal(2, snapshot.GetProperty("exceptions"u8).GetArrayLength());
+            Assert.DoesNotContain("canary-before-cut", snapshot.GetRawText());
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
+    private sealed class ResolveCredential : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+#pragma warning disable SUPEREXP001
+            Assert.NotNull(SuperExtensions.ConfigurationForRun(context)
+                .Resolve("Probe.Secret", secret: true, environmentVariable: "SUPER_DIAGNOSTICS_TEST_PROBE"));
+#pragma warning restore SUPEREXP001
+        }
+    }
+
+    [Fact]
     public void SuppressedSourcesAreNotReintroducedByTheEvidenceCollector()
     {
         var error = new InvalidOperationException("hidden-cause");
@@ -106,6 +156,26 @@ public sealed class FailureDetailTests : IDisposable
         Assert.Equal("suppressed", snapshot.GetProperty("sourceStatus"u8).GetString());
         Assert.DoesNotContain("hidden-", snapshot.GetRawText());
         Assert.Empty(snapshot.GetProperty("exceptions"u8).EnumerateArray());
+    }
+
+    [Fact]
+    public void PublicWrapperCannotRevealAnEarlierPrivateCause()
+    {
+        var hidden = new InvalidOperationException("private-inner-canary", new Exception("private-child-canary"));
+        var visible = new ApplicationException("Public description", new AggregateException(hidden));
+        var root = new TryCatch
+        {
+            Try = new Fail(hidden) { Private = true },
+            Catches = { new Catch<Exception> { Action = new ActivityAction<Exception> { Handler = new Fail(visible) } } }
+        };
+        var snapshot = Run(root, visible);
+        Assert.Contains("Public description", snapshot.GetRawText());
+        Assert.DoesNotContain("private-", snapshot.GetRawText());
+        foreach (var cause in snapshot.GetProperty("exceptions"u8).EnumerateArray().Skip(2))
+        {
+            Assert.Empty(cause.GetProperty("stack"u8).EnumerateArray());
+            Assert.Null(cause.GetProperty("message"u8).GetString());
+        }
     }
 
     [Fact]
@@ -172,6 +242,7 @@ public sealed class FailureDetailTests : IDisposable
         public bool Private { get; init; }
         public InArgument<string> Input { get; set; } = new();
         public InArgument<string> Password { get; set; } = new();
+        public InArgument<KeyValuePair<string, Exception>> Detail { get; set; } = new();
         protected override void Execute(CodeActivityContext context) => throw error;
     }
 }

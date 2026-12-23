@@ -68,6 +68,26 @@ def restore_assets(folder, feed, version):
 
 
 class RobotCheckTests(unittest.TestCase):
+    def test_failure_sample_requires_explicit_upload_and_rethrows_the_original(self):
+        sample = check.ROOT / "samples" / "reframework-failure" / "Main.xaml"
+        root = ET.parse(sample).getroot()
+        self.assertEqual(root.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
+        design = "{http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation}"
+        self.assertEqual(root.find(".//{*}Throw").get(design + "WorkflowViewState.IdRef"), "Throw_1")
+        handler = root.find(".//{*}Catch/{*}ActivityAction/{*}Sequence")
+        self.assertEqual([item.tag.split("}")[-1] for item in handler], ["TryCatch", "Rethrow"])
+        save = handler.find(".//{*}SaveFailureSnapshot")
+        self.assertEqual(save.get("Failure"), "[transactionError]")
+        self.assertEqual(save.get("Saved"), "[snapshotSaved]")
+        self.assertEqual(save.get("FilePath"), "[snapshotPath]")
+        self.assertIsNone(save.get("Json"))
+        upload = handler.find(".//{*}If")
+        self.assertTrue(upload.get("Condition").startswith("[in_UploadSnapshot AndAlso snapshotSaved AndAlso "))
+        self.assertEqual(upload.findall("./{*}If.Then/{*}UploadStorageFile"), root.findall(".//{*}UploadStorageFile"))
+        self.assertEqual(upload.find("./{*}If.Then/{*}UploadStorageFile").get("Path"), "[snapshotPath]")
+        self.assertTrue(upload.find(".//{*}UploadStorageFile").get("DisplayName").startswith("Private:"))
+        self.assertNotIn("snapshotError", handler.find(".//{*}LogMessage").get("Message"))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

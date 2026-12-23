@@ -41,6 +41,34 @@ public sealed class FailureLifecycleTests : IDisposable
         AssertSource(report, "Check amount", error);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RebindingClearsDetailsButKeepsTheSaveDecision(bool savedBefore)
+    {
+        var error = new InvalidOperationException("Bad amount");
+        var root = Handle(Fail("Check amount", error), caught => new Sequence
+        {
+            Activities =
+            {
+                savedBefore ? Save(caught) : new Sequence(),
+                new SuperInitialize { AdditionalEvents = WorkflowEvents.Faults | WorkflowEvents.Lifecycle },
+                Save(caught),
+                new Rethrow()
+            }
+        });
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => Invoke(root)));
+
+        var report = Assert.Single(Reports());
+        Assert.Equal("manual", report.GetProperty("reason"u8).GetString());
+        if (savedBefore) AssertSource(report, "Check amount", error);
+        else
+        {
+            AssertUnavailable(report);
+            Assert.DoesNotContain("Bad amount", report.GetRawText());
+        }
+    }
+
     [Fact]
     public void HandlingWithoutAnExplicitSaveWritesNothing()
     {
@@ -123,6 +151,28 @@ public sealed class FailureLifecycleTests : IDisposable
         Assert.Same(replacement, Assert.Throws<ArgumentException>(() => Invoke(root)));
 
         AssertSource(Assert.Single(Reports()), "Adjust amount", replacement);
+    }
+
+    [Fact]
+    public void ReusedExceptionWithTwoPendingSourcesIsAmbiguous()
+    {
+        var error = new InvalidOperationException("Reused");
+        var root = Handle(Fail("Outer error", error), _ =>
+            Handle(Fail("Inner error", error), Save, "inner"));
+        Invoke(root);
+        AssertUnavailable(Assert.Single(Reports()));
+    }
+
+    [Fact]
+    public void SavingTheFirstSourceDoesNotSilenceANewThrowOfTheSameException()
+    {
+        var error = new InvalidOperationException("Reused");
+        var root = Handle(Fail("Outer error", error), caught =>
+            new Sequence { Activities = { Save(caught), Fail("New error", error) } });
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => Invoke(root)));
+        var reports = Reports();
+        Assert.Equal(2, reports.Length);
+        AssertSource(Assert.Single(reports, r => r.GetProperty("reason"u8).GetString() == "unhandled"), "New error", error);
     }
 
     [Fact]

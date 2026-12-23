@@ -14,10 +14,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     // Keep the outcome, but never retain the raw message to re-filter it.
     private void ForgetPendingMessages()
     {
-        _faultKeys = null;
         if (_faults is not { Count: > 0 }) return;
         foreach (var (key, pending) in _faults)
-            _faults[key] = pending with { Exception = pending.Exception with { Message = null }, Evidence = null };
+        {
+            // Keep the opaque occurrence key so a later save or rethrow
+            // still knows about an earlier write. Discard all former details.
+            var evidence = pending.Evidence;
+            if (evidence != null)
+            {
+                evidence.Key.Identity.Restricted = true;
+                evidence = new(evidence.Key, evidence.Time, "unavailable", [], [], false);
+            }
+            _faults[key] = pending with { Exception = pending.Exception with { Message = null }, Evidence = evidence };
+        }
     }
 
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)

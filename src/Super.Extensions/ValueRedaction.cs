@@ -402,6 +402,9 @@ public sealed partial class ValueRedaction
             case Kind.DataSet:
                 return Tables((DataSet)value);
             case Kind.Exception:
+                // Structured arguments can hide an exception several levels
+                // deep. Snapshot causes have their own message policy.
+                if (RuntimeScope.Dispatcher?.CapturingFailures == true) return RedactedValue;
                 // Its message as any text, checked before the type goes in front: it can hold a response body.
                 string message = RenderText(((Exception)value).Message ?? string.Empty);
                 if (!AlreadyPrepared(message)) return $"{type.FullName}: {message}";
@@ -458,7 +461,13 @@ public sealed partial class ValueRedaction
     /// Text Super didn't build, as a string, an exception's message or an object's own string form: JSON text, such as a
     /// request body, has its names checked. Other text is sent as it is.
     /// </summary>
-    private string RenderText(string text) => LooksLikeJson(text) ? RedactJsonText(text, strictFor: null, nesting: 0) : text;
+    private string RenderText(string text)
+    {
+        // Check the whole configured value before a length limit can split it.
+        if (RuntimeScope.Dispatcher is { CapturingFailures: true, Configuration: { } settings })
+            text = settings.Scrub(text);
+        return LooksLikeJson(text) ? RedactJsonText(text, strictFor: null, nesting: 0) : text;
+    }
 
     /// <summary>
     /// Newtonsoft JSON: values and tokens of a sensitive type are replaced first (a <c>byte[]</c> would be written as
@@ -727,6 +736,8 @@ public sealed partial class ValueRedaction
         switch (value)
         {
             case string s:
+                if (RuntimeScope.Dispatcher is { CapturingFailures: true, Configuration: { } settings })
+                    s = settings.Scrub(s);
                 return JsonValue.Create(walk.Take(s.Length) ? s : TruncatedValue);
             // Not a query of characters (it isn't run), nor a group of them (its key is judged with the group).
             case IEnumerable<char> chars when kind != Kind.Opaque && GroupKey(type) is null:

@@ -26,6 +26,9 @@ original exception. **The job is expected to fail.** Upload is off by default.
 The sample passes only the caught exception. Leave **Variables** and
 **Screenshot reference** empty unless you have approved specific values
 or a screenshot file name. Keep the snapshot and its path out of logs.
+Leave automatic argument capture off. If another extension enables it,
+keep the default `Private:*` exclusion or add an equivalent rule for the
+upload condition and activity. Their inputs include the path and bucket.
 
 ## Send a copy to an Orchestrator storage bucket
 

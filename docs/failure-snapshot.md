@@ -49,7 +49,9 @@ source. The activity never extracts arbitrary exception details from the input.
 **JSON**. Disabled, failed and duplicate saves return false and empty strings.
 A successful manual save suppresses a duplicate automatic save for the same
 rethrow. A new failure can produce a new snapshot. The handler retains control
-of retry and rethrow behavior. A file can be pruned before a later retry.
+of retry and rethrow behavior. Rebinding the workflow configuration clears
+earlier fault details and history but keeps the record of a successful save
+for that fault. A file can be pruned before a later retry.
 
 The [sample](../samples/reframework-failure/Main.xaml) uses an inner Try Catch
 to preserve the original error. Its optional [Upload Storage File](https://docs.uipath.com/activities/other/latest/workflow/upload-storage-file)
@@ -89,11 +91,14 @@ or sink submissions. Both features can run together.
 - Keep **Capture arguments** off. When enabled on the recorder, the report
   can reuse arguments still present for the failing instance. It cannot
   recover evicted values. With failure details active, all listeners skip
-  exception-valued arguments. Review [capture rules](telemetry-capture.md).
+  exception-valued arguments and redact exceptions inside structured values.
+  Review [capture rules](telemetry-capture.md).
 - Do not use secrets in display names, exception messages or filenames.
   Filtering cannot reliably recognize free-form data. Turn off messages and
   stack frames where these labels are sensitive. Private and excluded sources
-  suppress message text, stacks and arguments. Activity levels Off and Summary
+  suppress message text, stacks and arguments. Wrapping a private exception
+  in another exception does not restore its details in the chain. Messages
+  copied into a new string still require care. Activity levels Off and Summary
   omit the individual source. No exception Data, file paths from stack frames,
   line numbers or original exception objects are serialized.
 - For **Variables**, pass a dictionary of deliberately selected named scalar

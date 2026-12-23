@@ -8,7 +8,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private readonly List<(IWorkflowEventExtension Listener, WorkflowEvents Kinds)> _listeners = new();
     private WorkflowEvents _subscribed;
     private WorkflowEvents _requested;
-    private bool _skipExceptionArguments;
+    internal bool CapturingFailures { get; private set; }
 
     public override TrackingProfile TrackingProfile
     {
@@ -40,7 +40,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     internal void Subscribe(ExtensionRegistry registry)
     {
-        _skipExceptionArguments = registry.Any(extension =>
+        CapturingFailures = registry.Any(extension =>
             extension is IFaultEvidenceConsumer { FaultDetails: not null });
         // A newly discovered observer can precede a host listener. Rebuild in registry
         // order without re-reading user subscription getters during initialization.

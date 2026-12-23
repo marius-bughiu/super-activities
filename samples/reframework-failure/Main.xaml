@@ -8,6 +8,7 @@
     xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
     xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
     xmlns:diag="clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
     xmlns:storage="clr-namespace:UiPath.Core.Activities.Storage;assembly=UiPath.System.Activities">
   <x:Members>
     <x:Property Name="in_UploadSnapshot" Type="InArgument(x:Boolean)" />
@@ -24,7 +25,7 @@
     </sco:Collection>
   </TextExpression.ReferencesForImplementation>
   <Sequence DisplayName="Demonstrate failure handling">
-    <super:SuperInitialize DisplayName="Super Initialize" AdditionalEvents="Lifecycle, Faults" />
+    <super:SuperInitialize DisplayName="Observe transaction failures" AdditionalEvents="Lifecycle, Faults" />
     <TryCatch DisplayName="Process a transaction">
       <TryCatch.Try>
         <Throw DisplayName="Simulate a transaction failure" sap2010:WorkflowViewState.IdRef="Throw_1"
@@ -44,12 +45,12 @@
                       <Variable x:TypeArguments="x:Boolean" Name="snapshotSaved" />
                       <Variable x:TypeArguments="x:String" Name="snapshotPath" />
                     </Sequence.Variables>
-                    <diag:SaveFailureSnapshot DisplayName="Save Failure Snapshot"
+                    <diag:SaveFailureSnapshot DisplayName="Save transaction evidence"
                         Failure="[transactionError]" Saved="[snapshotSaved]" FilePath="[snapshotPath]" />
-                    <If DisplayName="Upload only when requested and a file was saved"
+                    <If DisplayName="Private: Upload only when requested and a file was saved"
                         Condition="[in_UploadSnapshot AndAlso snapshotSaved AndAlso Not System.String.IsNullOrWhiteSpace(snapshotPath) AndAlso Not System.String.IsNullOrWhiteSpace(in_BucketName)]">
                       <If.Then>
-                        <storage:UploadStorageFile DisplayName="Upload failure snapshot"
+                        <storage:UploadStorageFile DisplayName="Private: Upload failure snapshot"
                             StorageBucketName="[in_BucketName]" Path="[snapshotPath]"
                             Destination="[&quot;failures/&quot; &amp; System.IO.Path.GetFileName(snapshotPath)]"
                             ContinueOnError="False" />
@@ -63,8 +64,8 @@
                       <ActivityAction.Argument>
                         <DelegateInArgument x:TypeArguments="s:Exception" Name="snapshotError" />
                       </ActivityAction.Argument>
-                      <WriteLine DisplayName="Report failed diagnostics"
-                          Text="The failure snapshot could not be saved or uploaded." />
+                      <ui:LogMessage DisplayName="Report failed diagnostics" Level="Warn"
+                          Message="[&quot;The failure snapshot could not be saved or uploaded.&quot;]" />
                     </ActivityAction>
                   </Catch>
                 </TryCatch.Catches>
