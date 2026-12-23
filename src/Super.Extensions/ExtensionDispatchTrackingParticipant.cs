@@ -318,6 +318,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         bool started = asr.State == ActivityStates.Executing;
         var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
+        int capturedWith = 0;
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
         string? safeName = null;
@@ -356,8 +357,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
                 policy ??= Policy;
                 settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
+                // An earlier observer may have resolved a credential since
+                // this record's values were filtered. Never reuse clipped text.
+                if (arguments == null)
+                {
+                    if (CapturingFailures) capturedWith = Configuration?.SensitiveValueCount ?? 0;
+                    arguments = ReadArguments(asr, activity, policy);
+                }
+                if (CapturingFailures && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
+                {
+                    arguments = EmptyArguments;
+                    safeName = null;
+                }
                 safeName ??= policy.Redaction.Redact(asr.Activity.Name) ?? ValueRedaction.RedactedValue;
-                arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     position: position,

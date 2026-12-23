@@ -20,7 +20,7 @@ public sealed class FlightSnapshot
     public string Json { get; }
     /// <summary>Number of transitions present in <see cref="Json"/>.</summary>
     public int Count { get; }
-    /// <summary>Transitions evicted or skipped because of either recording limit.</summary>
+    /// <summary>Transitions lost to recording limits or discarded after resolving a new credential.</summary>
     public long Dropped { get; }
 }
 
@@ -35,6 +35,18 @@ internal sealed class Recording(RecorderSettings settings)
     private string? _lastFault;
     private bool _failed;
     private bool _released;
+    private int _sensitiveValueCount;
+
+    // Never attempt to match newly resolved credentials against clipped
+    // strings. Retire the bytes before any further append, read or publish.
+    private void CheckCredentials()
+    {
+        int current = RuntimeScope.Dispatcher?.Configuration?.SensitiveValueCount ?? 0;
+        if (_sensitiveValueCount == current) return;
+        _sensitiveValueCount = current;
+        _lastFault = null;
+        _ring.DiscardHistory();
+    }
 
     // Another extension can keep the public RunContext after completion.
     // Keep only an empty, closed recording to reject duplicate fault signals.
@@ -58,6 +70,7 @@ internal sealed class Recording(RecorderSettings settings)
         lock (_gate)
         {
             if (_failed) return;
+            CheckCredentials();
             Add(context.Run, context.Activity, context.RecordNumber, context.EventTime, context.State,
                 context.Duration, context.DesignId, arguments, context.Redaction);
         }
@@ -70,6 +83,7 @@ internal sealed class Recording(RecorderSettings settings)
         lock (_gate)
         {
             if (_failed) return null;
+            CheckCredentials();
             _failed = true;
             if (failure != null && _lastFault != failure.FaultSource.InstanceId &&
                 RuntimeScope.Dispatcher is { } owner &&
@@ -160,6 +174,7 @@ internal sealed class Recording(RecorderSettings settings)
     {
         lock (_gate)
         {
+            CheckCredentials();
             var bytes = new ArrayBufferWriter<byte>(_ring.BytesUsed + Envelope);
             using (var json = new Utf8JsonWriter(bytes))
             {

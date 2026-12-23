@@ -19,7 +19,8 @@ are zero. When active, the JSON document contains a `transitions` array.
 Each transition describes one state change, such as `Executing` or `Closed`.
 
 **Count** is the number of retained transitions. **Dropped** counts those
-evicted or skipped because of the recording limits. A zero value does not
+lost to recording limits or discarded after the run resolves a new credential.
+A zero value does not
 guarantee that every activity is present. Filters and tracking delays can
 affect what the recorder has observed at the time of the read.
 

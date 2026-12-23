@@ -46,6 +46,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             }
         }
 
+        int sensitiveValueCount = Configuration?.SensitiveValueCount ?? 0;
         string? message = null;
         if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
             !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
@@ -57,7 +58,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
         var info = new ExceptionInfo(type.FullName ?? type.Name, message);
         return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info,
-            Ready ? CaptureEvidence(source, error, info, time) : null);
+            Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
     }
 
     private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
@@ -101,8 +102,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
+        var info = fault.Exception;
+        if (fault.Evidence is { } evidence && evidence.Key.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
+            info = info with { Message = null };
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
-            handled, fault.Kind, fault.Exception)
+            handled, fault.Kind, info)
         {
             FirstPropagationRecordNumber = fault.Number,
             DecisionTime = time

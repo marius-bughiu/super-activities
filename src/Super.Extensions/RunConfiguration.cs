@@ -387,6 +387,13 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             RuntimeScope.LogTo(Runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
     }
 
+    // Bindings of one workflow share this append-only set. Its size lets
+    // diagnostics discard text clipped before a new value became known.
+    internal int SensitiveValueCount
+    {
+        get { lock (_sensitive) return _sensitive.Count; }
+    }
+
     internal string Scrub(string message)
     {
         lock (_sensitive)

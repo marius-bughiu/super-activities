@@ -106,7 +106,8 @@ public sealed partial class FlightRecorderExtension : IWorkflowEventExtension, I
         ArgumentNullException.ThrowIfNull(context);
         var owner = SuperExtensions.TryDispatcherFor(context);
         if (Active(owner) is not { } recorder) return null;
-        var run = owner!.ContextFor(context.WorkflowInstanceId);
+        using var scope = new RuntimeScope(owner!.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
+        var run = owner.ContextFor(context.WorkflowInstanceId);
         return recorder.For(run).Snapshot(run, "read");
     }
 

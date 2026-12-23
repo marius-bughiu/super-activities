@@ -82,6 +82,13 @@ internal sealed class TransitionRing
         writer.WriteEndArray();
     }
 
+    internal void DiscardHistory()
+    {
+        long lost = Dropped + Count;
+        Clear();
+        Dropped = lost;
+    }
+
     internal void Clear()
     {
         _buffer.AsSpan().Clear();

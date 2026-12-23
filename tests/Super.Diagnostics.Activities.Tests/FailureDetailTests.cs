@@ -204,6 +204,108 @@ public sealed class FailureDetailTests : IDisposable
         finally { Environment.SetEnvironmentVariable(variable, previous); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LearningACredentialInCatchInvalidatesCapturedDetailsAndClippedHistory(bool manual)
+    {
+        const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        var credential = "late-canary" + new string('x', 1600);
+        Environment.SetEnvironmentVariable(variable, credential);
+        try
+        {
+            var error = new InvalidOperationException("Failed " + credential);
+            var caught = new DelegateInArgument<Exception>("caught");
+            string? read = null;
+            var handler = new Sequence { Activities = { new ResolveAndRead(json => read = json) } };
+            if (manual) handler.Activities.Add(new SaveFailureSnapshot
+            {
+                Failure = new InArgument<Exception>(c => caught.Get(c))
+            });
+            handler.Activities.Add(new Rethrow());
+            var root = new TryCatch
+            {
+                Try = new Fail(error) { DisplayName = "Check " + credential, Input = "Invoice " + credential },
+                Catches =
+                {
+                    new Catch<Exception>
+                    {
+                        Action = new ActivityAction<Exception>
+                        {
+                            Argument = caught,
+                            Handler = handler
+                        }
+                    }
+                }
+            };
+            var snapshot = Run(root, error);
+            Assert.NotNull(read);
+            Assert.DoesNotContain("late-canary", read);
+            Assert.Equal(manual ? "manual" : "unhandled", snapshot.GetProperty("reason"u8).GetString());
+            Assert.DoesNotContain("late-canary", snapshot.GetRawText());
+            Assert.True(snapshot.GetProperty("flightRecorder"u8).GetProperty("dropped"u8).GetInt64() > 0);
+            Assert.Empty(snapshot.GetProperty("arguments"u8).EnumerateObject());
+            Assert.Empty(snapshot.GetProperty("exceptions"u8).EnumerateArray());
+            Assert.Equal("unavailable", snapshot.GetProperty("sourceStatus"u8).GetString());
+            Assert.True(snapshot.GetProperty("truncated"u8).GetBoolean());
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
+    [Fact]
+    public void EarlierObserverCanResolveACredentialDuringTheSameRecord()
+    {
+        const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        var credential = "observer-canary" + new string('x', 1600);
+        Environment.SetEnvironmentVariable(variable, credential);
+        try
+        {
+            var error = new InvalidOperationException();
+            var root = new Fail(error) { DisplayName = "Check " + credential, Input = "Invoice " + credential };
+            var observer = new ResolveInObserver();
+            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer, new FlightRecorderExtension()],
+                captureArguments: true);
+            Assert.Same(error, Record.Exception(() => invoker.Invoke(TimeSpan.FromSeconds(15))));
+            Assert.True(observer.SawInput);
+            string json = File.ReadAllText(Assert.Single(_root.GetFiles()).FullName);
+            Assert.DoesNotContain("observer-canary", json);
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
+    private sealed class ResolveInObserver : IActivityExtension
+    {
+        public string Name => "First";
+        public bool SawInput { get; private set; }
+        public bool AppliesTo(Activity activity) => activity is Fail;
+        public void OnActivityStarted(ExtensionExecutionContext context) => Inspect(context);
+        public void OnActivityClosed(ExtensionExecutionContext context) => Inspect(context);
+
+        private void Inspect(ExtensionExecutionContext context)
+        {
+            if (!context.Arguments.TryGetValue("Input", out var value) ||
+                value is not string text || !text.Contains("observer-canary")) return;
+#pragma warning disable SUPEREXP001
+            SawInput = SuperExtensions.CurrentConfiguration!.Resolve("Probe.Secret", secret: true,
+                environmentVariable: "SUPER_DIAGNOSTICS_TEST_PROBE") != null;
+#pragma warning restore SUPEREXP001
+        }
+    }
+
+    private sealed class ResolveAndRead(Action<string> read) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+#pragma warning disable SUPEREXP001
+            _ = SuperExtensions.ConfigurationForRun(context)
+                .Resolve("Probe.Secret", secret: true, environmentVariable: "SUPER_DIAGNOSTICS_TEST_PROBE");
+#pragma warning restore SUPEREXP001
+            read(FlightRecorderExtension.GetSnapshot(context)!.Json);
+        }
+    }
+
     [Fact]
     public void ResolvedCredentialsAreWithheldBeforeLengthLimitsSplitThem()
     {

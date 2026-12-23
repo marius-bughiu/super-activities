@@ -21,9 +21,10 @@ internal sealed class FaultIdentity
 {
     internal bool Restricted { get; set; }
 }
-internal sealed class FaultKey(FaultIdentity identity)
+internal sealed class FaultKey(FaultIdentity identity, int sensitiveValueCount)
 {
     internal FaultIdentity Identity { get; } = identity;
+    internal int SensitiveValueCount { get; } = sensitiveValueCount;
     internal bool Saved { get; set; }
 }
 internal sealed record FaultEvidence(FaultKey Key, DateTime Time, string Status,
@@ -51,13 +52,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         return result;
     }
 
-    private FaultEvidence? CaptureEvidence(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time)
+    private FaultEvidence? CaptureEvidence(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time,
+        int sensitiveValueCount)
     {
         try
         {
             foreach (var extension in Extensions)
                 if (extension is IFaultEvidenceConsumer consumer && !Skip(extension) && consumer.FaultDetails is { } options)
-                    return DescribeFault(source, error, first, time, options);
+                    return DescribeFault(source, error, first, time, options, sensitiveValueCount);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
@@ -67,11 +69,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     }
 
     private FaultEvidence DescribeFault(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time,
-        FaultDetailOptions options)
+        FaultDetailOptions options, int sensitiveValueCount)
     {
         var keys = _faultKeys ??= new();
         var identity = keys.GetValue(error, static _ => new FaultIdentity());
-        var key = new FaultKey(identity);
+        var key = new FaultKey(identity, sensitiveValueCount);
         var map = EnsureMap();
         if (!map.TryGetValue(source.Id, out var definition) || FaultDefinition(source.Id) == null)
         {
