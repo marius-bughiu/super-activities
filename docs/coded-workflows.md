@@ -123,8 +123,9 @@ task, so await that task.
   `Handled = false`.
 - An `AggregateException` that comes from no step is reported without its message, because that text repeats the
   messages of its inner exceptions. Use `await` to get the original one.
-- `OperationCanceledException` ends a step as **Canceled**. A timeout of `HttpClient`, which carries a
-  `TimeoutException`, is a failure.
+- `OperationCanceledException` ends a step or the run as **Canceled** without a fault event. The same applies to
+  an `AggregateException` with nothing else, for example from `Task.Wait`. A timeout of `HttpClient`, which
+  carries a `TimeoutException`, is a failure. Orchestrator can still show the job as faulted.
 - A scope always closes normally, because a `using` statement does not see the exception.
 
 ## Limits

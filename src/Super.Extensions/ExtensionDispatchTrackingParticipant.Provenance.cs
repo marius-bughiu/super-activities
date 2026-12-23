@@ -90,8 +90,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             requireRecord && !prepared.Properties.ContainsKey("Record")) return false;
         bool submitted = false, declined = false;
         // The Get Job Provenance activity can publish an explicit drift event
-        // outside a tracking callback. Queue accounting still belongs to this run.
-        using var scope = new RuntimeScope(_runtime, _settings);
+        // outside a tracking callback. Queue accounting still belongs to this run. A sink that sends
+        // a coded event itself must not start another record inside the current one.
+        using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this);
         foreach (var extension in Extensions)
         {
             if (ExtensionDiscovery.Unwrap(extension) is not IRunRecordSink sink) continue;

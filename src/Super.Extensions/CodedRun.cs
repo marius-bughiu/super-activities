@@ -167,7 +167,8 @@ public sealed class CodedRun : IDisposable
     /// <summary>Run the action and report its start, duration and outcome. An exception reaches the caller unchanged.</summary>
     /// <remarks>
     /// The outcome is Canceled for an <see cref="OperationCanceledException"/> that does not come from a
-    /// timeout. The action always runs, also when Super is disabled.
+    /// timeout, also inside an <see cref="AggregateException"/> with nothing else. The action always runs,
+    /// also when Super is disabled.
     /// </remarks>
     public void Step(string name, Action action)
     {
@@ -275,15 +276,17 @@ public sealed class CodedRun : IDisposable
     }
 
     /// <summary>
-    /// Report the end of the run and flush the sinks. Pass the exception that ended it, if any.
-    /// Later calls have no effect.
+    /// Report the end of the run and flush the sinks. Pass the exception that ended it, if any. A cancellation
+    /// ends the run as Canceled, by the same rule as for a step. Later calls have no effect.
     /// </summary>
     public void Complete(Exception? exception = null) => Finish(() =>
     {
-        if (exception == null)
+        bool canceled = IsCancellation(exception);
+        if (exception == null || canceled)
         {
-            Emit(State(_root!, ActivityStates.Closed));
-            Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Completed));
+            Emit(State(_root!, canceled ? ActivityStates.Canceled : ActivityStates.Closed));
+            Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root,
+                canceled ? WorkflowInstanceStates.Canceled : WorkflowInstanceStates.Completed));
             return;
         }
         // Same order as CoreWF. The fault belongs to the step that raised it, or to the run itself. Several
@@ -347,8 +350,7 @@ public sealed class CodedRun : IDisposable
             if (_ended) return;
 
             var state = error == null ? ActivityStates.Closed
-                : error is OperationCanceledException { InnerException: not TimeoutException }
-                    ? ActivityStates.Canceled : ActivityStates.Faulted;
+                : IsCancellation(error) ? ActivityStates.Canceled : ActivityStates.Faulted;
             // A step decides about the exceptions of its own steps when it ends. A scope cannot see them.
             Fault? passed = null;
             foreach (var fault in _faults.Where(fault => fault.At == frame).ToArray())
@@ -374,6 +376,11 @@ public sealed class CodedRun : IDisposable
             Emit(Propagation(passed.Source.Info, passed.Source.Info, error!));
         }
     }
+
+    // HttpClient reports its timeout as a cancellation. Task.Wait wraps one that is none.
+    private static bool IsCancellation(Exception? error) => error is AggregateException { InnerExceptions.Count: > 0 } group
+        ? group.InnerExceptions.All(IsCancellation)
+        : error is OperationCanceledException { InnerException: not TimeoutException };
 
     // Parallel, Task.Wait and Task.Result wrap the exceptions of their steps.
     private static bool Carries(Exception? error, Exception fault) => ReferenceEquals(error, fault) ||

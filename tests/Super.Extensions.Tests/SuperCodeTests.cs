@@ -275,6 +275,37 @@ public sealed class SuperCodeTests
         Assert.Equal("Timeout", Assert.Single(events.Faults).FaultSource.Name);
     }
 
+    [Theory]
+    [InlineData(false, false, "Canceled")]
+    [InlineData(true, false, "Canceled")]
+    [InlineData(false, true, "Faulted")]
+    [InlineData(true, true, "Faulted")]
+    public void ACancellationThatEndsTheRunIsNoFault(bool wrapped, bool timeout, string state)
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        Exception error = new TaskCanceledException("", timeout ? new TimeoutException() : null);
+        if (wrapped) error = new AggregateException(new OperationCanceledException(), error);
+        Assert.Same(error, Record.Exception(() => SuperCode.Step("Wait", () => Fail(error))));
+        run.Complete(error);
+
+        Assert.Equal(state, events.Closed("Wait").State);
+        Assert.Equal([$"Main {state}", $"run {state}"], events.Log.TakeLast(2));
+        Assert.Equal(timeout ? 1 : 0, events.Faults.Count);
+    }
+
+    [Fact]
+    public void ACanceledRunSettlesTheFailureThatItHandled()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        Assert.Throws<FormatException>(() => SuperCode.Step("Parse", () => Fail(new FormatException())));
+        run.Complete(new OperationCanceledException());
+
+        Assert.True(Assert.Single(events.Faults).Handled);
+        Assert.Equal(["Main Canceled", "run Canceled"], events.Log.Where(line => line is "Main Canceled" or "run Canceled"));
+    }
+
     [Fact]
     public void ScopesGroupStepsLikeSuperScope()
     {
@@ -622,6 +653,21 @@ public sealed class SuperCodeTests
     }
 
     [Fact]
+    public void ARecordSinkThatUsesTheRunDoesNotReportItself()
+    {
+        var recorder = new Recorder();
+        var nested = new List<bool>();
+        var sink = new Sink { Callback = () => { if (nested.Count < 3) nested.Add(SuperCode.Track("Again")); SuperCode.Step("Inside", () => { }); } };
+        using var run = CodedRun.Begin("Main", extensions: [sink, recorder]);
+        Assert.True(SuperCode.Track("Event"));
+        run.Complete();
+
+        Assert.Equal([false], nested);
+        Assert.Equal("Event", Assert.Single(sink.Records).Name);
+        Assert.DoesNotContain(recorder.Log, line => line.StartsWith("Inside", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TrackWithoutARecordSinkReportsThatNothingWasSent()
     {
         using var run = Begin(new Recorder());
@@ -807,7 +853,12 @@ public sealed class SuperCodeTests
     {
         public List<SinkEvent> Records { get; } = [];
         public string Name => "Sink";
+        public Action? Callback { get; init; }
         public bool AppliesTo(Activity activity) => false;
-        public void EnqueueRecord(SinkEvent record) => Records.Add(record);
+        public void EnqueueRecord(SinkEvent record)
+        {
+            Records.Add(record);
+            Callback?.Invoke();
+        }
     }
 }
