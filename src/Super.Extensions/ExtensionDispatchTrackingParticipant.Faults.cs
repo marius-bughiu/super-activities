@@ -76,18 +76,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private void NoteFault(string source, string? handler, long number, DateTime time, Func<PendingFault> snapshot)
     {
-        // A retry scope stays open while it handles one fault after the other.
-        if (handler != null) SettleFaults(handler, number, time, except: source);
         _faults ??= new(StringComparer.Ordinal);
         // Live and replayed propagation both advance the handler. Keep the first observation
         // and never read a message again, even if binding happened between the two records.
         bool known = _faults.TryGetValue(source, out var first);
         var fault = _faults[source] = known ? first! with { Handler = handler } : snapshot();
         _spans?.FaultRaised(source, Describe(fault));
-        if (known) return;
-        Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
-            new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
-            static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
+        if (!known)
+            Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
+                new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
+                static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
+        // A retry scope stays open while it handles one fault after the other. Report the earlier one last,
+        // because a listener expects the type of an exception directly after its source's state.
+        if (handler != null) SettleFaults(handler, number, time, except: source);
     }
 
     private void Unhandled(WorkflowInstanceUnhandledExceptionRecord record, DateTime time)
