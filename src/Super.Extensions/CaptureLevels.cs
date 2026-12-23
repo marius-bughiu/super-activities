@@ -46,13 +46,13 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
     /// <summary>True if the machine file wants each process to have a readable override.</summary>
     internal static bool IsRequired(RunConfiguration run) => run.ResolveMachine(RequiredKey) is { } flag && bool.Parse(flag);
 
-    /// <summary>False if the machine file wants a level and this value names none.</summary>
-    internal static bool Satisfies(RunConfiguration run, string? text)
+    /// <summary>False if a run with this override ignores it, or fails because the machine file wants a level.</summary>
+    internal static bool Accepts(string? text, bool required)
     {
-        if (!IsRequired(run)) return true;
         try
         {
-            ActivitySettings.ParseLevel(text?.Trim());
+            if (required) ActivitySettings.ParseLevel(text?.Trim());
+            else Parse(text);
             return true;
         }
         catch (FormatException) { return false; }

@@ -205,7 +205,11 @@ public sealed class SharedResolverTests
         {
             if (required)
                 MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes($$"""{"{{CaptureLevels.RequiredKey}}":true}"""));
-            Assert.IsType<LoadedConfiguration>(WorkflowInvoker.Invoke(WithLevel(level))["Configuration"]);
+            var outputs = WorkflowInvoker.Invoke(WithLevel(level));
+            Assert.IsType<LoadedConfiguration>(outputs["Configuration"]);
+            // The run ignores a level that it does not know. A blank one is valid and means no override.
+            string[] expected = level is null or "unknown" ? [] : [SuperExtensionsSettingKeys.CaptureLevel];
+            Assert.Equal(expected, Assert.IsType<Dictionary<string, string>>(outputs["Provenance"]).Keys);
         }
         finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
     }
