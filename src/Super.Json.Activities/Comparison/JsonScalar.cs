@@ -79,8 +79,30 @@ internal static class JsonScalar
     {
         if (number == decimal.Truncate(number)) return new BigInteger(number).ToString(CultureInfo.InvariantCulture);
         // 0.1 as a decimal equals 0.1 as a double. Keep digits that a double cannot hold.
-        var rounded = (double)number;
-        return Math.Abs(rounded) < 1e28 && (decimal)rounded == number ? Double(rounded)
-            : number.ToString("0.############################", CultureInfo.InvariantCulture);
+        var text = number.ToString("0.############################", CultureInfo.InvariantCulture);
+        var rounded = double.Parse(text, CultureInfo.InvariantCulture);
+        return CompareNotation(new JValue(number), new JValue(rounded)) == 0 ? Double(rounded) : text;
+    }
+
+    /// <summary>Compares two numbers by the digits of their text, so 0.1 is the same as a Double and as a Decimal.</summary>
+    internal static int CompareNotation(JValue left, JValue right)
+    {
+        var (first, x) = Notation(left);
+        var (second, y) = Notation(right);
+        var common = Math.Min(x, y);
+        return (first * BigInteger.Pow(10, x - common)).CompareTo(second * BigInteger.Pow(10, y - common));
+    }
+
+    // All digits as a whole number and the power of ten that restores the value. 0.25 is 25 and -2.
+    private static (BigInteger Digits, int Exponent) Notation(JValue number)
+    {
+        if (number.Value is not (decimal or double or float)) return (ToBigInteger(number.Value!), 0);
+        var text = number.Value is decimal exact ? exact.ToString(CultureInfo.InvariantCulture)
+            : ToDouble(number.Value).ToString("R", CultureInfo.InvariantCulture);
+        var parts = text.Split('E');
+        var exponent = parts.Length == 1 ? 0 : int.Parse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var point = parts[0].IndexOf('.');
+        if (point >= 0) exponent -= parts[0].Length - point - 1;
+        return (BigInteger.Parse(parts[0].Replace(".", ""), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture), exponent);
     }
 }

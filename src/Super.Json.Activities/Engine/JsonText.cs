@@ -30,14 +30,17 @@ internal static class JsonText
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new JsonException(); }
     }
 
-    /// <summary>Writes a token as JSON text. An ArgumentOutOfRangeException stops a text that gets much longer than the limit.</summary>
+    /// <summary>
+    /// Writes a token as JSON text. An ArgumentOutOfRangeException stops a text that gets much longer than the limit.
+    /// A FormatException stops a token with too many levels. Its message continues a sentence.
+    /// </summary>
     /// <remarks>The builder checks the limit only when it grows.</remarks>
     internal static string FromToken(JToken token, int limit = int.MaxValue)
     {
         // Json.NET normally turns non-finite numbers into JSON strings.
         // Emit the symbols so strict parsing rejects them at any depth.
         using var buffer = new StringWriter(new StringBuilder(0, limit), System.Globalization.CultureInfo.InvariantCulture);
-        using var writer = new Newtonsoft.Json.JsonTextWriter(buffer)
+        using var writer = new BoundedWriter(buffer)
         {
             FloatFormatHandling = Newtonsoft.Json.FloatFormatHandling.Symbol
         };
@@ -45,6 +48,30 @@ internal static class JsonText
         token.WriteTo(writer, []);
         writer.Flush();
         return buffer.ToString();
+    }
+
+    // Json.NET writes nested tokens recursively. Stop at the limit, long before the stack overflows.
+    private sealed class BoundedWriter(TextWriter text) : Newtonsoft.Json.JsonTextWriter(text)
+    {
+        public override void WriteStartObject()
+        {
+            Enter();
+            base.WriteStartObject();
+        }
+
+        public override void WriteStartArray()
+        {
+            Enter();
+            base.WriteStartArray();
+        }
+
+        public override void WriteStartConstructor(string name) =>
+            throw new FormatException("contains a Constructor token, which is not a JSON value.");
+
+        private void Enter()
+        {
+            if (Top >= JsonInput.MaxDepth) throw new FormatException($"has more than {JsonInput.MaxDepth} levels.");
+        }
     }
 
     // SpecificContent can include both ordinary CLR values and already-parsed

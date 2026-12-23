@@ -117,6 +117,8 @@ public sealed class CompareTests
         // A decimal token keeps digits that JSON text loses when it becomes a double.
         Assert.Equal(["Changed /exact"], Compare(token, text).Differences);
         Assert.True(Compare(token, token.DeepClone()).AreEqual);
+        // A double writes this number with an exponent and a decimal does not.
+        Assert.True(Compare(new JArray(0.000030000000000000004m), "[3.0000000000000004E-05]").AreEqual);
         // Deserialize JSON converts date text to a date. Both forms are equal.
         Assert.True(Compare(JToken.Parse("""{"d":"2026-12-01T08:00:00Z"}"""), """{"d":"2026-12-01T08:00:00Z"}""").AreEqual);
     }

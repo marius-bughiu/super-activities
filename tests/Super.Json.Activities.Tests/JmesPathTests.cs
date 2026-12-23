@@ -110,6 +110,22 @@ public sealed class JmesPathTests
         Assert.Equal(expected, Text(JsonQuery.JmesPath(new JValue(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)), query)));
 
     [Theory]
+    [InlineData("max(@[0:2])", "1.0000000000000000000000000001")]
+    [InlineData("[0] < [1]", "true")]
+    [InlineData("[1] <= [0]", "false")]
+    [InlineData("[?@ > `1`]", "[1.0000000000000000000000000001,2.5,2.5000000000000000000000000001,2.5,1000000000000000000000000000000]")]
+    [InlineData("[?@ == `2.5`]", "[2.5,2.5]")]
+    [InlineData("[?@ < `0`]", "[-1E-30]")]
+    // Equal numbers keep their order.
+    [InlineData("sort(@)", "[-1E-30,0.0000000000000000000000000001,1.0,1.0000000000000000000000000001,2.5,2.5,2.5000000000000000000000000001,1000000000000000000000000000000]")]
+    public void ComparesDecimalTokensWithAllDigits(string query, string expected)
+    {
+        var document = new JArray(1.0m, 1.0000000000000000000000000001m, 2.5, 2.5000000000000000000000000001m, 2.5m,
+            new JValue((object)System.Numerics.BigInteger.Pow(10, 30)), -1e-30, 0.0000000000000000000000000001m);
+        Assert.Equal(expected, Text(JsonQuery.JmesPath(document, query)));
+    }
+
+    [Theory]
     [InlineData("[0:999999999999]", "[1,2,3]")]
     [InlineData("[-99999999999999999999:2]", "[1,2]")]
     [InlineData("[99999999999999999999::-1]", "[3,2,1]")]
@@ -386,7 +402,9 @@ public sealed class JmesPathTests
     [InlineData("length([to_array(map), to_array(map)])", 4)]
     [InlineData("to_string([list])", 6)]
     [InlineData("[list] == [list]", 12)]
-    // The result has a limit of its own.
+    // The result has a limit of its own. A part of the document counts too, because the activity copies it.
+    [InlineData("map", 3)]
+    [InlineData("@", 14)]
     [InlineData("[list, map]", 8)]
     [InlineData("{a: list, b: map}", 8)]
     public void CountsTheValuesOfEveryStep(string expression, int needed)

@@ -22,7 +22,7 @@ internal static partial class JmesPathEngine
     internal static Func<JToken, JToken> Parse(string expression, int maxItems = MaxItems, int maxText = MaxText)
     {
         var root = new Parser(Scan(expression)).Run();
-        return document => ToToken(root.Evaluate(Plain(document), new(maxItems, maxText)), new(maxItems, maxText));
+        return document => ToResult(root.Evaluate(Plain(document), new(maxItems, maxText)), new(maxItems, maxText));
     }
 
     /// <summary>Limits all steps of one evaluation together. The copy of the result has a budget of its own.</summary>
@@ -74,6 +74,14 @@ internal static partial class JmesPathEngine
     }
 
     private static object? Plain(JToken token) => token.Type == JTokenType.Null ? null : token;
+
+    // A part of the document costs nothing yet, but the caller copies it.
+    private static JToken ToResult(object? value, Budget budget)
+    {
+        if (value is not JContainer part) return ToToken(value, budget);
+        budget.Take(JsonInput.Measure(part).Values);
+        return part;
+    }
 
     // Returns a part of the document as is. Everything inside a new list or object is a copy.
     private static JToken ToToken(object? value, Budget budget)
@@ -140,8 +148,10 @@ internal static partial class JmesPathEngine
         if (first.Value is string a && second.Value is string b) return CompareText(a, b);
         if (!IsNumber(first) || !IsNumber(second)) return null;
         if (first.Value is long x && second.Value is long y) return x.CompareTo(y);
-        // Two large whole numbers can round to the same double.
-        return Whole(first) is { } m && Whole(second) is { } n ? m.CompareTo(n) : ToDouble(first).CompareTo(ToDouble(second));
+        // Two large whole numbers can round to the same double, and so can two decimals.
+        if (Whole(first) is { } m && Whole(second) is { } n) return m.CompareTo(n);
+        return first.Value is decimal || second.Value is decimal ? JsonScalar.CompareNotation(first, second)
+            : ToDouble(first).CompareTo(ToDouble(second));
     }
 
     // By code point. An ordinary ordinal comparison puts emoji before U+E000 to U+FFFF.

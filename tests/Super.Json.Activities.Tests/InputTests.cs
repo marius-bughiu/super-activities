@@ -74,6 +74,31 @@ public sealed class InputTests
             ("Pointer", string.Concat(Enumerable.Repeat("/a", 100_000))), ("Value", 1), ("CreateParents", true)));
     }
 
+    // System.Text.Json passes a token inside a dictionary to Json.NET, which writes it recursively.
+    [Theory]
+    [InlineData(65)]
+    [InlineData(200_000)]
+    public void ADeepTokenInsideADictionaryIsAnInputError(int levels)
+    {
+        JToken token = new JArray(), member = new JObject();
+        for (var i = 1; i < levels; i++) (token, member) = (new JArray(token), new JObject { ["a"] = member });
+        foreach (var deep in new[] { token, member })
+        {
+            var data = new Dictionary<string, object> { ["secret-value"] = deep };
+            foreach (var error in new Exception[]
+            {
+                Assert.Throws<ArgumentException>(() => Merge(data)),
+                Assert.Throws<ArgumentException>(() => Run(new SetJsonValue(), ("Document", "{}"), ("Pointer", "/a"), ("Value", data)))
+            })
+            {
+                Assert.Contains("more than 64 levels", error.Message);
+                Assert.DoesNotContain("secret-value", error.ToString());
+            }
+            foreach (var input in new object[] { data, deep })
+                Assert.Contains("at most 64 levels", Assert.Single(JsonSchemaValidator.Validate(input, "{}")).Message);
+        }
+    }
+
     [Fact]
     public void AcceptsTokensAndDictionariesAndRejectsOtherObjects()
     {
@@ -83,7 +108,8 @@ public sealed class InputTests
             Assert.Equal("""{"a":1}""", Text(Merge(document)));
         foreach (var document in new object[] { 1, new[] { 1 }, new Dictionary<int, int>(), new JRaw("{}"), JValue.CreateUndefined(),
             new JValue(double.NaN), new JArray(new JConstructor("Date")), default(JsonElement),
-            new Dictionary<string, object> { ["a"] = double.PositiveInfinity } })
+            new Dictionary<string, object> { ["a"] = double.PositiveInfinity },
+            new Dictionary<string, object> { ["a"] = new JConstructor("Date") } })
             Assert.Throws<ArgumentException>(() => Merge(document));
         Assert.Contains("Document has no value", Assert.Throws<ArgumentNullException>(() => Merge(null!)).Message);
     }

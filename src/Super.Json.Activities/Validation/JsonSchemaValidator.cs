@@ -35,7 +35,7 @@ public static class JsonSchemaValidator
             // discard the first value of a duplicate member before checking it.
             using var document = SchemaEngine.Parse(json);
         }
-        catch (Exception ex) when (ex is JsonException or Newtonsoft.Json.JsonException or
+        catch (Exception ex) when (ex is JsonException or Newtonsoft.Json.JsonException or FormatException or
             NotSupportedException or ObjectDisposedException)
         {
             return [new("", "json", "Expected a JSON document with unique property names and at most 64 levels.")];
