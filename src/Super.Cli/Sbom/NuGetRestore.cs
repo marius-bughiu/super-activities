@@ -118,7 +118,7 @@ internal sealed class NuGetRestore(string directory, SbomCommand options)
 
     private async Task<InventoryPackage> InspectAsync(string file, CancellationToken token)
     {
-        var package = PackageArchive.Read(file, []);
+        var package = PackageArchive.Read(file, [], spdx: options.Format == BomFormat.Spdx23);
         if (!Automation.PackageId(package.Name))
             throw new InvalidDataException("Invalid package identity.");
         package = package with { Version = Normalize(package.Version) };

@@ -13,6 +13,29 @@ public sealed class PackageArchiveTests : IDisposable
     private const string Project = """{"name":"Process","targetFramework":"Portable","dependencies":{}}""";
 
     [Fact]
+    public void SpdxVerificationUsesEveryRegularFileExceptNamedSpdxDocuments()
+    {
+        using (var zip = ZipFile.Open(FileName, ZipArchiveMode.Create))
+        {
+            Add(zip, "root.nuspec", Manifest());
+            Add(zip, ".signature.p7s", "signature");
+            zip.CreateEntry("lib/");
+            Add(zip, "lib/a.dll", "abc");
+            Add(zip, "lib/b.dll", "abc");
+            Add(zip, "README", "important");
+            Add(zip, "empty", "");
+            Add(zip, "z.spdx", "one");
+            Add(zip, @"docs\existing.SPDX.JSON", "two");
+        }
+        Assert.Null(PackageArchive.Read(FileName, []).Verification);
+        var code = Assert.IsType<VerificationCode>(PackageArchive.Read(FileName, [], spdx: true).Verification);
+        Assert.Equal(["./docs/existing.SPDX.JSON", "./z.spdx"], code.ExcludedFiles);
+        string[] contents = [Manifest(), "signature", "abc", "abc", "important", ""];
+        Assert.Equal(Sha1(string.Concat(contents.Select(Sha1).Order(StringComparer.Ordinal))), code.Value);
+        static string Sha1(string content) => Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(content)));
+    }
+
+    [Fact]
     public void ReadsAllDllsWithContentHashesAndManagedIdentityFromTheImage()
     {
         var source = typeof(PackageArchiveTests).Assembly;

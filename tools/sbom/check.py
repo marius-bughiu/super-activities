@@ -69,6 +69,29 @@ def compare(doc, libraries, cache, package=None):
     print(f"Matched {len(actual)} packages and {len(found)} DLLs")
 
 
+def verify_spdx(doc, cache, process):
+    checked = 0
+    for package in doc["packages"]:
+        if not package["filesAnalyzed"]:
+            if "packageVerificationCode" in package:
+                raise ValueError("Unexpected verification code on metadata-only package")
+            continue
+        name, version = package["name"].lower(), package["versionInfo"].lower()
+        archive = process if package["primaryPackagePurpose"] == "APPLICATION" else (
+            cache / name / version / f"{name}.{version}.nupkg")
+        code = package["packageVerificationCode"]
+        with ZipFile(archive) as source:
+            hashes = [hashlib.sha1(source.read(entry)).hexdigest() for entry in source.infolist()
+                      if not entry.is_dir() and "./" + entry.filename.replace("\\", "/")
+                      not in code.get("packageVerificationCodeExcludedFiles", [])]
+        if hashlib.sha1("".join(sorted(hashes)).encode()).hexdigest() != code["packageVerificationCodeValue"]:
+            raise ValueError("Incorrect package verification code")
+        checked += 1
+    if not checked:
+        raise ValueError("Expected DLL-bearing packages in the SPDX report")
+    print(f"Verified {checked} SPDX package verification codes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tools", type=Path, required=True)
@@ -101,6 +124,8 @@ def main():
                 first = body if fmt == "cyclonedx-1.6" else subprocess.check_output(offline, timeout=120)
                 if subprocess.check_output(offline, timeout=120) != first:
                     raise ValueError("Report bytes changed during isolated offline restore")
+                if fmt == "spdx-2.3":
+                    verify_spdx(json.loads(first), cache, archive if label == "package" else None)
                 (reports / f"{fmt}-{name}-{label}.json").write_bytes(first)
     validate_schemas(args.schemas, reports)
 

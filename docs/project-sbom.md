@@ -76,6 +76,13 @@ before consulting a feed. Give untrusted jobs neither credentials nor a shared c
   file even when the bytes match. CycloneDX links files with `super:package` and
   `super:path`. SPDX links packages and files with `CONTAINS`, records assembly
   metadata in comments and includes both SHA-1 and SHA-256 file checksums.
+- In SPDX, packages with DLLs also include a
+  [verification code](https://github.com/spdx/spdx-spec/blob/v2.3/chapters/package-information.md#7.9).
+  It covers all uncompressed files, including the manifest and any signature.
+  The CLI skips directory entries and lists excluded SPDX documents identified by
+  `.spdx`, `.spdx.json`, `.spdx.xml`, `.spdx.rdf`, `.spdx.yaml` or `.spdx.yml`.
+  This costs an extra read of non-DLL contents. Source projects and packages
+  without DLLs have `filesAnalyzed: false` and omit the code.
 - `super:signature` is a property in CycloneDX and part of the SPDX package comment.
   `unsigned` means no signature entry was present, `signed-unverified` records its
   presence and `not-applicable` marks a source project. With verification enabled,

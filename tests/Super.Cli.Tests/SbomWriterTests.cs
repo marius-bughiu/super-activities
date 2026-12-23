@@ -13,9 +13,11 @@ public sealed class SbomWriterTests
     private static readonly AssemblyFile Shared = new(SharedPath, "Shared", "1.2.3.4", new string('b', 64), new string('a', 40));
     private static readonly AssemblyFile Native = new("runtimes/linux/native/Native.dll", "Native", null, new string('c', 64), new string('d', 40));
     private static readonly InventoryPackage Leaf = new("Z.Library", "1.0.0", new string('e', 64),
-        "signed-unverified", null, @"licenses\LICENSE.txt", [Shared], []);
+        "signed-unverified", null, @"licenses\LICENSE.txt", [Shared], [])
+        { Verification = new(new string('e', 40), []) };
     private static readonly InventoryPackage Parent = new("A.Managed", "2.0.0-rc.2", new string('f', 64),
-        "verified", Expression, null, [Native, Shared], [Leaf.Purl]);
+        "verified", Expression, null, [Native, Shared], [Leaf.Purl])
+        { Verification = new(new string('f', 40), ["./content/doc.spdx.json"]) };
     private static readonly InventoryPackage Project = new("Robot Test", "", null, "not-applicable",
         null, null, [], [Leaf.Purl, Parent.Purl, Leaf.Purl]);
     private static readonly Inventory Sample = new(Project, [Leaf, Parent],
@@ -93,6 +95,11 @@ public sealed class SbomWriterTests
         var root = packages[Project.Name];
         Assert.Equal("APPLICATION", Value(root, "primaryPackagePurpose"));
         Assert.False(root.GetProperty("filesAnalyzed").GetBoolean());
+        Assert.False(root.TryGetProperty("packageVerificationCode", out _));
+        Assert.False(packages[Leaf.Name].GetProperty("packageVerificationCode")
+            .TryGetProperty("packageVerificationCodeExcludedFiles", out _));
+        Assert.Equal("./content/doc.spdx.json", packages[Parent.Name].GetProperty("packageVerificationCode")
+            .GetProperty("packageVerificationCodeExcludedFiles")[0].GetString());
         foreach (var key in new[] { "externalRefs", "checksums", "versionInfo" })
             Assert.False(root.TryGetProperty(key, out _));
 
@@ -114,6 +121,7 @@ public sealed class SbomWriterTests
             Assert.Contains((Value(root, "SPDXID"), "DEPENDS_ON", id), links);
             Assert.Equal("NOASSERTION", Value(item, "downloadLocation"));
             Assert.True(item.GetProperty("filesAnalyzed").GetBoolean());
+            Assert.Equal(package.Verification!.Value, Value(item.GetProperty("packageVerificationCode"), "packageVerificationCodeValue"));
             Assert.Equal(package.LicenseExpression ?? "NOASSERTION", Value(item, "licenseDeclared"));
             Assert.Equal("NOASSERTION", Value(item, "licenseConcluded"));
             Assert.Equal(package.Version, Value(item, "versionInfo"));

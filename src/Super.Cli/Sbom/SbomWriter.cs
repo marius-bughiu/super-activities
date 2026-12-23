@@ -174,6 +174,14 @@ internal static class SbomWriter
         };
         if (package.Version.Length != 0) item["versionInfo"] = package.Version;
         if (package.Sha256 != null) item["checksums"] = new JsonArray(Checksum("SHA256", package.Sha256));
+        if (package.Files.Count != 0)
+        {
+            var code = package.Verification ?? throw new InvalidDataException("Missing SPDX package verification code.");
+            var verification = new JsonObject { ["packageVerificationCodeValue"] = code.Value };
+            if (code.ExcludedFiles.Count > 0)
+                verification["packageVerificationCodeExcludedFiles"] = JsonSerializer.SerializeToNode(code.ExcludedFiles);
+            item["packageVerificationCode"] = verification;
+        }
         if (package.Signature != "not-applicable")
             item["externalRefs"] = new JsonArray(new JsonObject
             {
