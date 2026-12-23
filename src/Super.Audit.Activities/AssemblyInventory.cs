@@ -92,7 +92,8 @@ internal sealed class AssemblyInventory : IDisposable
             string path = assembly.Location;
             if (!direct)
             {
-                if (_scope == null || !path.StartsWith(_scope.Root, Paths)) return;
+                // Normalize mixed separators before testing the directory boundary.
+                if (_scope == null || !Path.IsPathFullyQualified(path)) return;
                 path = Path.GetFullPath(path);
                 if (!_scope.Includes(path)) return;
             }

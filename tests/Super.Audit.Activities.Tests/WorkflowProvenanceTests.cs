@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using Stopwatch = System.Diagnostics.Stopwatch;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -21,6 +22,20 @@ public sealed class WorkflowProvenanceTests(Xunit.Abstractions.ITestOutputHelper
 
     [Fact]
     public void RepeatedInitializationAndMidJobLoadAppendToOneRecord()
+    {
+        var unloading = RunWithCollectibleAssembly();
+        // Windows holds a mapped DLL until the collectible context is reclaimed.
+        // Keep JIT locals and the workflow's Step closure outside this stack frame.
+        for (int attempt = 0; unloading.IsAlive && attempt < 10; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.False(unloading.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference RunWithCollectibleAssembly()
     {
         var job = Guid.NewGuid();
         var project = Project("work");
@@ -70,6 +85,7 @@ public sealed class WorkflowProvenanceTests(Xunit.Abstractions.ITestOutputHelper
             });
         }
         finally { load.Unload(); }
+        return new WeakReference(load);
     }
 
     [Fact]
