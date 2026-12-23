@@ -389,6 +389,26 @@ public sealed class TraceContextTests
         Assert.Contains("SUPER-D022", Assert.Single(job.Warnings));
     }
 
+    // Its values can change. Its keys cannot.
+    private sealed class FixedKeys : Hashtable
+    {
+        public override bool IsFixedSize => true;
+        public override void Remove(object key) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void ADictionaryThatCannotLoseAKeyKeepsTheOldContext()
+    {
+        using var job = new TestJob();
+        job.Settings[Keys.Enabled] = false;
+        var target = new FixedKeys { ["traceparent"] = Other, ["tracestate"] = "old=1" };
+        var results = new List<bool>();
+        job.Run(Workflow(Inject(target, results, overwrite: true)));
+        Assert.False(Assert.Single(results));
+        Assert.Equal((Other, "old=1"), (target["traceparent"], target["tracestate"]));
+        Assert.Contains("SUPER-D022", Assert.Single(job.Warnings));
+    }
+
     [Fact]
     public void ADisabledRunHasNoContextAndNoWarning()
     {

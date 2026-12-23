@@ -191,9 +191,30 @@ public sealed class AnalyzerHandoffsTests
     [InlineData(Queue, "Customer", true)]
     public void OnlyTheInputForTheWholeDictionaryPassesTheContextOn(string type, string name, bool missing)
     {
-        var inject = Activity(typeof(InjectTraceContext).FullName!, arguments: [Member<IArgumentModel>("Target", "data")]);
+        var inject = Inject("data", type.Contains(".Queue") || type == Queue ? "Message" : "JobArguments");
         var handoff = Activity(type, arguments: [Member<IArgumentModel>(name, "data")]);
         Assert.Equal(missing, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, handoff))));
+    }
+
+    [Theory]
+    [InlineData(null, true, false)]
+    [InlineData("", true, false)]
+    [InlineData("Message", true, false)]
+    [InlineData("JobArguments", false, true)]
+    [InlineData("\"Job arguments\"", false, true)]
+    [InlineData("TraceContextKeys.JobArguments", false, true)]
+    // A later value or a binding that nobody can read here proves nothing against the step.
+    [InlineData("7", true, true)]
+    [InlineData("[keys]", true, true)]
+    public void TheNamesMustFitTheReceiver(string? keys, bool fitsQueue, bool fitsJob)
+    {
+        var queue = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", "data")]);
+        var job = Activity("UiPath.Activities.System.Jobs.RunJob", arguments: [Member<IArgumentModel>("Input", "data")]);
+        Assert.Equal(!fitsQueue, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(Inject("data", keys), queue))));
+        Assert.Equal(!fitsJob, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(Inject("data", keys), job))));
+        // Each receiver can have its own step.
+        Assert.False(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml",
+            Sequence(Inject("data", "Message"), Inject("data", "JobArguments"), queue, job))));
     }
 
     [Fact]
@@ -224,6 +245,10 @@ public sealed class AnalyzerHandoffsTests
 
     private static IActivityModel Sequence(params IActivityModel[] steps) =>
         Activity("System.Activities.Statements.Sequence", steps);
+
+    private static IActivityModel Inject(string target, string? keys) => Activity(typeof(InjectTraceContext).FullName!,
+        arguments: [Member<IArgumentModel>("Target", target)],
+        properties: keys == null ? [] : [Member<IPropertyModel>("Keys", keys)]);
 
     private static IActivityModel Isolated(string? path, bool? literal = true, string member = "Workflow file name") =>
         Activity(Invoke, arguments: [Member<IArgumentModel>(member, path, literal)],

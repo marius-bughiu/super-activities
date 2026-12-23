@@ -72,7 +72,8 @@ public sealed class InjectTraceContext : CodeActivity, ISuppressArgumentCapture
 
     private bool Inject(IDictionary? target, TraceContext current)
     {
-        if (target == null || target.IsReadOnly) throw new ArgumentException(null, nameof(target));
+        // A dictionary of fixed size would take the new parent and then fail to give up the old state.
+        if (target == null || target.IsReadOnly || target.IsFixedSize) throw new ArgumentException(null, nameof(target));
         var (parent, state) = Keys == TraceContextKeys.JobArguments
             ? (TraceContextSource.ParentArgument, TraceContextSource.StateArgument)
             : (TraceContext.TraceParentKey, TraceContext.TraceStateKey);

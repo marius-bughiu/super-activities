@@ -72,7 +72,8 @@ SUPER-008 recognizes a nonempty incoming `traceparent` or `in_TraceParent`
 binding on known queue and job activities. It also accepts
 [Inject Trace Context](trace-context.md#pass-the-context-on) in the same workflow
 if its **Target** and the dictionary of the queue or job activity are the same
-expression. Other dictionary variables can trigger a reminder even when populated
+expression and its **Keys** fit, which is **Message** for a queue item and **Job arguments**
+for a job. Other dictionary variables can trigger a reminder even when populated
 at runtime. The rule cannot check the order of the steps, validate the
 trace format or confirm that the child uses it. Member names such as
 `Isolated` and `Workflow file name` were checked in English. A localized

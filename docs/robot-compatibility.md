@@ -602,4 +602,5 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
    Studio accepts both without a cast. Save, reopen and check the icons, tooltips, the **Keys** list and
    **Trace ID from job key** in Project Settings.
 10. **Analyzer.** Add **Add Queue Item** and **Run Job** with and without **Inject Trace Context** on the same dictionary
-    variable. SUPER-008 must report only the ones without it.
+    variable, with **Keys** set to **Message** for the item and **Job arguments** for the job. SUPER-008 must report only
+    the ones without it. Then swap the two values of **Keys**. The rule must report all of them.
