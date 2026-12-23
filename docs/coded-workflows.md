@@ -120,7 +120,9 @@ task, so await that task.
   a step around the `try` to get the decision earlier. Super keeps 64 open decisions and treats older ones as handled.
 - `Parallel`, `Task.Wait` and `Task.Result` wrap the exceptions of their steps in an `AggregateException`.
   Super reports each step that failed, not the wrapper. If the wrapper ends the run, all of them have
-  `Handled = false`.
+  `Handled = false`. This includes a step that only waits for the tasks of earlier steps.
+- A step that uses `await` on the task of an earlier step raises the same exception again. Super then reports both
+  steps, and only the last one has `Handled = false`. If the first step withholds the message, the other does too.
 - An `AggregateException` that comes from no step is reported without its message, because that text repeats the
   messages of its inner exceptions. Use `await` to get the original one.
 - `OperationCanceledException` ends a step or the run as **Canceled** without a fault event. The same applies to

@@ -11,9 +11,12 @@ internal sealed class RunTrace
     private string? _traceId, _spanId;
     private bool _used;
 
-    internal string TraceId => _traceId ??= ActivityTraceId.CreateRandom().ToHexString();
+    // Parallel branches of coded workflows can ask for the first time together. All must get the same ID.
+    internal string TraceId =>
+        LazyInitializer.EnsureInitialized(ref _traceId, static () => ActivityTraceId.CreateRandom().ToHexString());
     /// <summary>The span of the whole job.</summary>
-    internal string SpanId => _spanId ??= ActivitySpanId.CreateRandom().ToHexString();
+    internal string SpanId =>
+        LazyInitializer.EnsureInitialized(ref _spanId, static () => ActivitySpanId.CreateRandom().ToHexString());
     internal byte Flags { get; private set; } = TraceContext.SampledFlag | TraceContext.RandomFlag;
     internal bool Sampled => (Flags & TraceContext.SampledFlag) != 0;
     /// <summary>The caller's span that the job continues.</summary>

@@ -194,6 +194,82 @@ public sealed class SuperCodeTests
         Assert.All(spans.Spans, span => Assert.True(span.Failed));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStepThatWaitsForOtherStepsAddsNoFault(bool scoped)
+    {
+        var events = new Recorder();
+        var spans = new SpanTreeTests.SpanRecorder();
+        using var run = CodedRun.Begin("Main", extensions: [events, spans]);
+        Task[] tasks =
+        [
+            SuperCode.Step("First", async () => { await Task.Yield(); Fail(new ArgumentException("One")); }),
+            SuperCode.Step("Second", async () => { await Task.Yield(); Fail(new FormatException("Two")); })
+        ];
+        void Wait() => SuperCode.Step("Wait", () => Task.WaitAll(tasks));
+        var error = Assert.Throws<AggregateException>(() =>
+        {
+            if (scoped) using (run.Scope("Finish")) SuperCode.Step("Outer", Wait);
+            else Wait();
+        });
+        run.Complete(error);
+
+        Assert.Equal([("First", false, "One"), ("Second", false, "Two")],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderBy(item => item.Name));
+        Assert.Contains("Wait Faulted", events.Log);
+        Assert.Equal(["First", "Second"], spans.Spans.Where(span => span.Fault != null).Select(span => span.Name).Order());
+        Assert.Equal("run Faulted", events.Log[^1]);
+    }
+
+    [Fact]
+    public void AStepThatWaitsForMoreThanStepsReportsTheRest()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var step = SuperCode.Step("First", async () => { await Task.Yield(); Fail(new ArgumentException("One")); });
+        run.Complete(Assert.Throws<AggregateException>(() =>
+            SuperCode.Step("Wait", () => Task.WaitAll(step, Task.FromException(new FormatException("Secret detail"))))));
+        Assert.Equal([("First", false, "One"), ("Wait", false, null)],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderBy(item => item.Name));
+    }
+
+    [Fact]
+    public void AnExceptionThatLeavesTwoBranchesEndsTheRunOnce()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        Task? failing = null;
+        using var started = new ManualResetEventSlim();
+        var error = Assert.Throws<AggregateException>(() => Task.WaitAll(
+            SuperCode.Step("Producer", async () =>
+            {
+                await Task.Yield();
+                failing = SuperCode.Step("Read", async () => { await Task.Yield(); Fail(new FormatException("Bad")); });
+                started.Set();
+                await failing;
+            }),
+            Task.Run(() => SuperCode.Step("Consumer", () =>
+            {
+                Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+                failing!.Wait();
+            }))));
+        run.Complete(error);
+        var fault = Assert.Single(events.Faults, item => !item.Handled);
+        Assert.Equal(("Read", "Bad"), (fault.FaultSource.Name, fault.Exception.Message));
+    }
+
+    [Fact]
+    public async Task AnotherStepThatRaisesAPrivateExceptionAgainWithholdsItsMessageToo()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var signIn = SuperCode.Step("Private: sign in", async () => { await Task.Yield(); Fail(new FormatException("Secret detail")); });
+        run.Complete(await Assert.ThrowsAsync<FormatException>(() => SuperCode.Step("Load orders", async () => await signIn)));
+        Assert.Equal([("Private: sign in", true, null), ("Load orders", false, null)],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderByDescending(item => item.Handled));
+    }
+
     [Fact]
     public void AnAggregateExceptionFromNoStepHasNoMessage()
     {
@@ -359,6 +435,25 @@ public sealed class SuperCodeTests
         run.Complete();
         Assert.Equal(2 * (3 * CodedRun.MaxDefinitions + 2), events.Received);
         Assert.Equal(0, run.Status.UnmappedActivities);
+    }
+
+    [Fact]
+    public async Task ManyNamesDoNotUncoverTheMessageOfAPendingStep()
+    {
+        var events = new Recorder { Keep = false };
+        using var run = Begin(events);
+        var ready = new TaskCompletionSource();
+        Task pending;
+        using (run.Scope("Private: batch"))
+        using (run.Scope("Items"))
+            pending = SuperCode.Step("Read", async () => { await ready.Task; Fail(new FormatException("Secret detail")); });
+        // Both scopes are closed. Only the open step still depends on them.
+        for (int i = 0; i <= CodedRun.MaxDefinitions; i++) SuperCode.Step($"Item {i}", () => { });
+        Assert.InRange(run.DefinitionCount, 3, CodedRun.MaxDefinitions);
+        ready.SetResult();
+        await Assert.ThrowsAsync<FormatException>(() => pending);
+        run.Complete();
+        Assert.Null(Assert.Single(events.Faults).Exception.Message);
     }
 
     [Fact]
@@ -790,6 +885,26 @@ public sealed class SuperCodeTests
         {
             Environment.SetEnvironmentVariable("TRACEPARENT", null);
             Environment.SetEnvironmentVariable("TRACESTATE", null);
+        }
+    }
+
+    [Fact]
+    public async Task ParallelBranchesReadTheSameTraceFirst()
+    {
+        // The IDs come into being with the first read. Repeat, because a race does not show every time.
+        for (int round = 0; round < 50; round++)
+        {
+            var spans = new SpanTreeTests.SpanRecorder();
+            using var run = CodedRun.Begin("Main", extensions: [spans]);
+            using var gate = new Barrier(4);
+            var read = await Task.WhenAll(Enumerable.Range(0, gate.ParticipantCount).Select(_ => Task.Factory.StartNew(() =>
+            {
+                gate.SignalAndWait(TimeSpan.FromSeconds(10));
+                return run.TraceParent;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
+            run.Complete();
+            var job = Assert.Single(spans.Spans, span => span.ParentSpanId == null);
+            Assert.All(read, parent => Assert.StartsWith($"00-{job.TraceId}-{job.SpanId}-", parent));
         }
     }
 

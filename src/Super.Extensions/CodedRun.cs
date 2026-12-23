@@ -23,9 +23,10 @@ public sealed class CodedRun : IDisposable
     private const string Root = ExtensionDispatchTrackingParticipant.CodeRootId;
     internal static readonly CodedRun None = new();
 
-    internal sealed class Item(Definition definition)
+    internal sealed class Item(Definition definition, Item? parent)
     {
         internal Definition Definition { get; } = definition;
+        internal Item? Parent { get; } = parent;
         internal int Children { get; set; }
         /// <summary>Open frames and undecided faults that still need the definition.</summary>
         internal int Uses { get; set; }
@@ -94,7 +95,7 @@ public sealed class CodedRun : IDisposable
         IActivitiesSettingsReader? projectSettings)
     {
         WorkflowInstanceId = id;
-        var root = new Item(new(new CodeWorkflow(name), 0, null) { Id = Root });
+        var root = new Item(new(new CodeWorkflow(name), 0, null) { Id = Root }, null);
         var dispatcher = ExtensionDispatchTrackingParticipant.ForCode(root.Definition,
             extensions == null ? null : ExtensionRegistry.ForHost(extensions), projectSettings);
         var result = SuperAttacher.Begin(dispatcher, id, type =>
@@ -291,10 +292,12 @@ public sealed class CodedRun : IDisposable
         }
         // Same order as CoreWF. The fault belongs to the step that raised it, or to the run itself. Several
         // parallel steps can end a run together. A step that was repeated can raise one exception again,
-        // for example by awaiting the same task. Then only the last attempt ended the run.
-        var known = _faults.Where(fault => Carries(exception, fault.Error))
-            .GroupBy(fault => (object)fault.Error, ReferenceEqualityComparer.Instance)
-            .Select(same => same.Last().Source).ToArray();
+        // for example by awaiting the same task. Then only the last attempt ended the run. A step that waited
+        // for others counts only for what no other step raised.
+        var carried = _faults.Where(fault => Carries(exception, fault.Error)).ToArray();
+        var ended = Causes(exception).Select(cause => carried.LastOrDefault(fault => ReferenceEquals(fault.Error, cause)) ??
+            carried.LastOrDefault(fault => Carries(fault.Error, cause))).ToHashSet();
+        var known = carried.Where(ended.Contains).Select(fault => fault.Source).ToArray();
         if (known.Length == 0) Emit(State(_root!, ActivityStates.Faulted));
         foreach (var frame in known.DefaultIfEmpty(_root!))
         {
@@ -365,6 +368,7 @@ public sealed class CodedRun : IDisposable
             }
             Emit(State(frame, state));
             if (state != ActivityStates.Faulted) return;
+            passed ??= Awaited(error!, frame);
             if (passed == null)
             {
                 if (_faults.Count == MaxFaults) Settle(_faults[0]);
@@ -386,6 +390,31 @@ public sealed class CodedRun : IDisposable
     private static bool Carries(Exception? error, Exception fault) => ReferenceEquals(error, fault) ||
         error is AggregateException group && group.InnerExceptions.Any(inner => Carries(inner, fault));
 
+    // The exceptions that are no wrappers.
+    private static IEnumerable<Exception> Causes(Exception error) => error is AggregateException { InnerExceptions.Count: > 0 } group
+        ? group.InnerExceptions.SelectMany(Causes) : [error];
+
+    // A step can wait for the tasks of other steps. What Task.Wait throws is no new fault if it holds nothing but
+    // the faults of steps beside this one or beside the steps around it.
+    private Fault? Awaited(Exception error, Frame frame)
+    {
+        if (error is not AggregateException group) return null;
+        Fault? first = null;
+        foreach (var inner in group.InnerExceptions)
+        {
+            var found = _faults.LastOrDefault(fault => ReferenceEquals(fault.Error, inner) && Around(fault.At, frame)) ?? Awaited(inner, frame);
+            if (found == null) return null;
+            first ??= found;
+        }
+        return first;
+    }
+
+    private static bool Around(Frame outer, Frame? frame)
+    {
+        while (frame != null && frame != outer) frame = frame.Parent;
+        return frame != null;
+    }
+
     private void Settle(Fault fault)
     {
         _faults.Remove(fault);
@@ -404,18 +433,28 @@ public sealed class CodedRun : IDisposable
     {
         var key = (parent.Definition.Id, scope, name);
         if (_definitions.TryGetValue(key, out var item)) return item;
-        if (_definitions.Count >= MaxDefinitions)
-            foreach (var (old, unused) in _definitions)
-            {
-                if (unused.Uses > 0) continue;
-                _definitions.Remove(old);
-                _dispatcher!.Forget(unused.Definition);
-            }
+        if (_definitions.Count >= MaxDefinitions) Evict();
         // Numbers, because a name can contain data that the redaction rules withhold.
         item = new(new(scope ? new CodeScope(name) : new CodeStep(name), parent.Definition.Depth + 1, parent.Definition.Id)
-            { Id = $"{parent.Definition.Id}.{++parent.Children}" });
+            { Id = $"{parent.Definition.Id}.{++parent.Children}" }, parent);
         _dispatcher!.Define(item.Definition, parent.Definition);
         return _definitions[key] = item;
+    }
+
+    // Keep each definition in use and all those around it. A scope can close before a step that began in it,
+    // and its name can still decide that the data of this step is withheld.
+    private void Evict()
+    {
+        var needed = new HashSet<Item>();
+        foreach (var item in _definitions.Values)
+            if (item.Uses > 0)
+                for (var current = item; current != null && needed.Add(current); current = current.Parent) { }
+        foreach (var (key, item) in _definitions)
+        {
+            if (needed.Contains(item)) continue;
+            _definitions.Remove(key);
+            _dispatcher!.Forget(item.Definition);
+        }
     }
 
     private static ActivityInfo Describe(Definition definition, string instance) =>

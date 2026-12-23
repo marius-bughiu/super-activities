@@ -63,8 +63,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
         int sensitiveValueCount = Configuration?.SensitiveValueCount ?? 0;
         string? message = null;
-        if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
-            !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
+        bool known = EnsureMap().TryGetValue(source.Id, out var definition);
+        bool restricted = known && (SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity));
+        if (IsCode)
+        {
+            // Another step can raise the exception of a private one again, for example by awaiting its task.
+            var identity = (_faultKeys ??= new()).GetValue(error, static _ => new FaultIdentity());
+            restricted = identity.Restricted |= restricted;
+        }
+        if (Ready && known && !restricted &&
             !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage") &&
             // Its message repeats those of the inner exceptions, which a step in the code can withhold.
             !(IsCode && error is AggregateException))
