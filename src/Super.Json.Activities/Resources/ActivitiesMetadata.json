@@ -9,6 +9,79 @@
       "CategoryKey": "JSON",
       "IconKey": "ValidateJsonSchema.svg",
       "ViewModelType": "Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.QueryJson`1",
+      "ShortName": "QueryJson",
+      "DisplayNameKey": "Query JSON",
+      "DescriptionKey": "Reads one typed value or a list from JSON with a JSONPath or JMESPath expression.",
+      "CategoryKey": "JSON",
+      "IconKey": "QueryJson.svg",
+      "DefaultArgumentType": "System.String",
+      "ViewModelType": "Super.Json.Activities.ViewModels.QueryJsonViewModel`1"
+    },
+    {
+      "FullName": "Super.Json.Activities.SetJsonValue",
+      "ShortName": "SetJsonValue",
+      "DisplayNameKey": "Set JSON Value",
+      "DescriptionKey": "Sets one value of a JSON document at a JSON Pointer and returns the changed copy.",
+      "CategoryKey": "JSON",
+      "IconKey": "SetJsonValue.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.SetJsonValueViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.RemoveJsonValue",
+      "ShortName": "RemoveJsonValue",
+      "DisplayNameKey": "Remove JSON Value",
+      "DescriptionKey": "Removes one value of a JSON document at a JSON Pointer and returns the changed copy.",
+      "CategoryKey": "JSON",
+      "IconKey": "RemoveJsonValue.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.RemoveJsonValueViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.MergeJson",
+      "ShortName": "MergeJson",
+      "DisplayNameKey": "Merge JSON",
+      "DescriptionKey": "Applies the changes of a JSON Merge Patch to a document and returns the changed copy.",
+      "CategoryKey": "JSON",
+      "IconKey": "MergeJson.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.MergeJsonViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.PatchJson",
+      "ShortName": "PatchJson",
+      "DisplayNameKey": "Patch JSON",
+      "DescriptionKey": "Applies the operations of a JSON Patch to a document and returns the changed copy.",
+      "CategoryKey": "JSON",
+      "IconKey": "PatchJson.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.PatchJsonViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.CompareJson",
+      "ShortName": "CompareJson",
+      "DisplayNameKey": "Compare JSON",
+      "DescriptionKey": "Compares two JSON documents by meaning and lists added, removed and changed values.",
+      "CategoryKey": "JSON",
+      "IconKey": "CompareJson.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.CompareJsonViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.WriteJsonLines",
+      "ShortName": "WriteJsonLines",
+      "DisplayNameKey": "Write JSON Lines",
+      "DescriptionKey": "Writes records to a JSON Lines file, one JSON value per line, or appends them.",
+      "CategoryKey": "JSON",
+      "IconKey": "WriteJsonLines.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.WriteJsonLinesViewModel"
+    },
+    {
+      "FullName": "Super.Json.Activities.ReadJsonLines",
+      "ShortName": "ReadJsonLines",
+      "DisplayNameKey": "Read JSON Lines",
+      "DescriptionKey": "Reads a JSON Lines file in batches and runs the contained activities for each batch.",
+      "CategoryKey": "JSON",
+      "IconKey": "ReadJsonLines.svg",
+      "ViewModelType": "Super.Json.Activities.ViewModels.ReadJsonLinesViewModel"
     }
   ]
 }

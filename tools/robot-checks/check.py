@@ -208,6 +208,10 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:json", "clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities")
         ET.SubElement(root, "json:ValidateJsonSchema", DisplayName="Validate amount", Data='[CObj("{""amount"":7}")]',
                       Schema='{}{"type":"object","required":["amount"],"properties":{"amount":{"type":"integer"}}}')
+        ET.SubElement(root, "json:QueryJson", {"x:TypeArguments": "x:String"}, DisplayName="Read amount",
+                      Document='[CObj("{""amount"":7}")]', Query="amount", Language="JmesPath")
+        ET.SubElement(root, "json:CompareJson", DisplayName="Compare amounts", Expected='[CObj("7")]',
+                      Actual='[CObj("7.0")]')
     else:
         for step in range(1, 21):
             ET.SubElement(root, "WriteLine", DisplayName=f"Reference step {step}", Text=f"Checkpoint {step}")

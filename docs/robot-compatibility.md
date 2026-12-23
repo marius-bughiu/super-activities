@@ -196,10 +196,10 @@ Super Initialize followed by Get Job Provenance. For licensed execution, check
 [cache location, package evidence and overhead](job-provenance.md) on both user and service accounts.
 
 **Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
-packs Validate JSON Schema with a Visual Basic object expression and a literal schema.
-The restore check compares the `Corvus.Text.Json` version and SHA-512 hash with the
+packs Validate JSON Schema with a Visual Basic object expression and a literal schema, a typed
+Query JSON step and Compare JSON. The restore check compares the `Corvus.Text.Json` version and SHA-512 hash with the
 [package lock](../src/Super.Json.Activities/packages.lock.json). Each target must include
-the evaluator and a compatible Newtonsoft.Json 13.x runtime assembly. No analyzer rules
+that library and a compatible Newtonsoft.Json 13.x runtime assembly. No analyzer rules
 are suppressed. The [workflow tests](../tests/Super.Json.Activities.Tests) cover execution in process.
 
 **Calendar** references only `M.Super.Calendar.Activities`. The project contains the
@@ -209,6 +209,21 @@ analyzes and packs it as well. The restore check compares Cronos and TimeZoneCon
 Super package entered the graph. The [workflow tests](../tests/Super.Calendar.Activities.Tests)
 run the sample in process. The [live checks](#verify-the-business-calendar-on-a-licensed-test-robot)
 have not been run.
+### JSON live checks
+
+These results are unverified and need a live check in Studio and on a Robot. Use synthetic files.
+
+1. In a project with UiPath.System.Activities and UiPath.WebAPI.Activities, pass the JObject from
+   **Deserialize JSON** to Query JSON. Log `GetType(Newtonsoft.Json.Linq.JToken).Assembly.Location` and the
+   file version of that DLL. It should be 13.0.3 or later. Query `to_string(@)` with JMESPath. If the process
+   loaded an older copy, the query must still work. Record the Studio and Robot versions.
+2. Drop all nine activities in Studio. Change the type argument of Query JSON to `Int32` and to JArray.
+   Drop **For Each** into Read JSON Lines and use the argument `records` as its collection. Check that the body, the
+   language list and the inputs survive saving and reopening.
+3. Run the [order](../samples/json-order/README.md) and [large file](../samples/json-lines/README.md) samples on
+   Windows and in a cross-platform job. For a file of 1 GB, record the memory of the executor.
+4. Stop a job in the middle of Read JSON Lines. No further batch may start. Test **Break** separately inside
+   the scope and record what happens.
 
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 

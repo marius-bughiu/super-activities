@@ -58,6 +58,54 @@ public sealed class DesignerTests
     }
 
     [Fact]
+    public async Task QueryJsonDesignerOffersBothLanguagesAndTypedOutputs()
+    {
+        var query = new QueryJson<string>
+        {
+            Document = new InArgument<object>(_ => "{}"),
+            Query = "$.id",
+            Values = new OutArgument<string[]>(new Variable<string[]>("ids"))
+        };
+        // The registration supplies the type argument.
+        using var model = Assert.IsType<QueryJsonViewModel<string>>(CreateDesigner(typeof(QueryJson<>)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(query.Document), Value = query.Document, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(query.Query), Value = query.Query, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(query.Language), Value = query.Language, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(query.Values), Value = query.Values, IsVisible = true }
+        ]);
+        Assert.All(new DesignProperty[] { model.Document, model.Query }, property =>
+        {
+            Assert.True(property.IsRequired);
+            Assert.True(property.IsPrincipal);
+        });
+        Assert.Same(query.Document, model.Document.Value);
+        Assert.Same(query.Values, model.Values.Value);
+        Assert.Equal(ViewModelWidgetType.Dropdown, model.Language.Widget.Type);
+        Assert.Equal(["JSONPath", "JMESPath"], model.Language.DataSource.Items.Select(x => x.Label));
+        model.Language.Value = JsonQueryLanguage.JmesPath;
+        Assert.Contains(nameof(query.Language), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
+    [Fact]
+    public async Task ReadJsonLinesDesignerShowsTheBodyWithItsRecordsArgument()
+    {
+        var scope = new ReadJsonLines { FilePath = "export.jsonl" };
+        using var model = Assert.IsType<ReadJsonLinesViewModel>(CreateDesigner(typeof(ReadJsonLines)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(scope.Body), Value = scope.Body, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.FilePath), Value = scope.FilePath, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.BatchSize), Value = scope.BatchSize, IsVisible = true }
+        ]);
+        Assert.Equal(ViewModelWidgetType.Container, model.Body.Widget.Type);
+        Assert.True(model.Body.IsPrincipal);
+        Assert.Same(scope.Body, model.Body.Value);
+        Assert.Equal("records", model.Body.Value.Argument.Name);
+        Assert.Same(scope.FilePath, model.FilePath.Value);
+        Assert.Same(scope.BatchSize, model.BatchSize.Value);
+    }
+
+    [Fact]
     public async Task RetryDesignerBindsBothActionsConditionAndStrategy()
     {
         var scope = new RetryWithBackoff

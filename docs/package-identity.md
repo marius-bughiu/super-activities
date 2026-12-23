@@ -125,7 +125,7 @@ precludes a standalone Extensions listing under its current name unless UiPath g
 
 For `M.Super.Json.Activities`, verify the standalone [Validate JSON Schema](../src/Super.Json.Activities)
 designer, the Is Valid and Errors outputs, and the optional business exception with
-`UiPath.System.Activities` installed. Check the [evaluator dependency](json-schema-engine.md)
+`UiPath.System.Activities` installed. Run the [JSON live checks](robot-compatibility.md#json-live-checks). Check the [evaluator dependency](json-schema-engine.md)
 and record Windows and cross-platform results before proposing a listing.
 
 For `M.Super.Audit.Activities`, verify the [Get Job Provenance](../src/Super.Audit.Activities)

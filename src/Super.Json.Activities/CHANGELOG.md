@@ -5,3 +5,10 @@
 - Validate JSON text, a JSON token or a dictionary against a local schema before adding
   an item to a queue. Return every validation error with a JSON Pointer or raise one
   UiPath business exception.
+- **Query JSON** reads typed values with JSONPath or JMESPath.
+- **Set JSON Value** and **Remove JSON Value** change one value by JSON Pointer. **Merge JSON** applies an
+  RFC 7396 merge patch and **Patch JSON** an RFC 6902 patch. The input document never changes.
+- **Compare JSON** lists added, removed and changed values. It can leave out paths and tolerate
+  another array order. .NET code can call `JsonComparer.Compare`.
+- **Read JSON Lines** processes a file in batches with bounded memory. **Write JSON Lines** replaces
+  or extends a file and keeps the previous content if a record fails.

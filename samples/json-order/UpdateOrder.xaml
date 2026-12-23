@@ -1,0 +1,46 @@
+<Activity x:Class="UpdateOrder"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:njl="clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json"
+    xmlns:json="clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities">
+  <x:Members>
+    <x:Property Name="in_Order" Type="InArgument(x:String)" />
+    <x:Property Name="in_Changes" Type="InArgument(x:String)" />
+    <x:Property Name="out_Order" Type="OutArgument(njl:JToken)" />
+    <x:Property Name="out_LargeLines" Type="OutArgument(s:String[])" />
+    <x:Property Name="out_Differences" Type="OutArgument(json:JsonDifference[])" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Newtonsoft.Json</AssemblyReference>
+      <AssemblyReference>Super.Json.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Update an order from an API response">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="njl:JToken" Name="order" />
+      <Variable x:TypeArguments="x:Double" Name="total" />
+    </Sequence.Variables>
+    <json:MergeJson DisplayName="Apply the changes" Document="[in_Order]" Patch="[in_Changes]" Result="[order]" />
+    <json:PatchJson DisplayName="Add a shipping line to an open order" Document="[order]" Result="[order]">
+      <json:PatchJson.Patch>
+        <InArgument x:TypeArguments="x:Object">["[ {""op"": ""test"", ""path"": ""/status"", ""value"": ""Open""}, {""op"": ""add"", ""path"": ""/lines/-"", ""value"": {""sku"": ""SHIPPING"", ""quantity"": 1, ""amount"": 4.9}} ]"]</InArgument>
+      </json:PatchJson.Patch>
+    </json:PatchJson>
+    <json:QueryJson x:TypeArguments="x:Double" DisplayName="Add up the lines" Document="[order]" Language="JmesPath"
+        Query="sum(lines[*].amount)" ThrowOnMissing="True" Value="[total]" />
+    <json:SetJsonValue DisplayName="Store the total" Document="[order]" Pointer="/totals/net" Value="[total]"
+        CreateParents="True" Result="[order]" />
+    <json:RemoveJsonValue DisplayName="Remove the internal note" Document="[order]" Pointer="/internalNote" Result="[order]" />
+    <json:QueryJson x:TypeArguments="x:String" DisplayName="Find large lines" Document="[order]"
+        Query="$.lines[?(@.quantity &gt;= 10)].sku" Values="[out_LargeLines]" />
+    <json:CompareJson DisplayName="List what changed" Expected="[in_Order]" Actual="[order]"
+        IgnoredPaths="[New String() {&quot;$..updatedAt&quot;}]" Differences="[out_Differences]" />
+    <Assign x:TypeArguments="njl:JToken" DisplayName="Return the order" To="[out_Order]" Value="[order]" />
+  </Sequence>
+</Activity>

@@ -111,6 +111,7 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
             InArgument<TimeSpan> { Expression: Literal<TimeSpan> duration } => duration.Value.ToString("c", CultureInfo.InvariantCulture),
             InArgument<bool> { Expression: Literal<bool> flag } => flag.Value.ToString(),
             ICollection { Count: 0 } => "empty",
+            ActivityDelegate { Handler: Sequence { Activities.Count: 0 } } => "empty",
             Enum or string or IConvertible => Convert.ToString(value, CultureInfo.InvariantCulture)!,
             _ => throw new InvalidDataException($"Unsupported activity property default of type {value.GetType()}.")
         };
