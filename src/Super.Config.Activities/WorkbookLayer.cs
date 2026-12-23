@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using Super.Extensions;
@@ -12,6 +13,8 @@ internal static class WorkbookLayer
 {
     private const int ArchiveLimit = 2 * 1024 * 1024;
     private const int ExpandedLimit = 8 * 1024 * 1024;
+    private const int CellLimit = 32767;
+    private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly XNamespace Sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace Package = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace Office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -207,12 +210,12 @@ internal static class WorkbookLayer
             var inline = cell.Elements(Sheet + "is").SingleOrDefault();
             if (inline != null) return type == "inlineStr" && raw == null ? Text(inline) : throw new InvalidDataException();
             if (raw == null && type is null or "n" or "s" or "inlineStr" or "str") return "";
-            if (raw == null || raw.HasElements || raw.Value.Length > 32767) throw new InvalidDataException();
+            if (raw == null || raw.HasElements || raw.Value.Length > CellLimit) throw new InvalidDataException();
             string value = raw.Value;
             return type switch
             {
                 "s" => _strings[Index(value)],
-                "str" => value,
+                "str" => Decode(value),
                 "b" when value is "1" or "true" => "true",
                 "b" when value is "0" or "false" => "false",
                 null or "n" when value.Length == 0 || (double.TryParse(value, NumberStyles.Float,
@@ -228,8 +231,41 @@ internal static class WorkbookLayer
         var plain = item.Elements(Sheet + "t").SingleOrDefault();
         var runs = item.Elements(Sheet + "r");
         if (plain?.HasElements == true || (plain != null && runs.Any())) throw new InvalidDataException();
-        var value = plain?.Value ?? string.Concat(runs.Select(r => r.Elements(Sheet + "t").Single().Value));
-        return value.Length <= 32767 ? value : throw new InvalidDataException();
+        if (plain != null) return plain.Value.Length <= CellLimit ? Decode(plain.Value) : throw new InvalidDataException();
+
+        // Each run has its own ST_Xstring. Concatenation must not create new escapes.
+        var result = new StringBuilder();
+        int remaining = CellLimit;
+        foreach (var run in runs)
+        {
+            var text = run.Elements(Sheet + "t").Single();
+            if (text.HasElements || (remaining -= text.Value.Length) < 0) throw new InvalidDataException();
+            result.Append(Decode(text.Value));
+        }
+        return result.ToString();
+    }
+
+    private static string Decode(string text)
+    {
+        // Scan only the original XML text. Excel writes a literal _x0041_ as
+        // _x005F_x0041_, so the decoded underscore must never start another escape.
+        StringBuilder? result = null;
+        int start = 0;
+        for (int i = 0; i <= text.Length - 7; i++)
+        {
+            if (text[i] != '_' || text[i + 1] != 'x' || text[i + 6] != '_' ||
+                !ushort.TryParse(text.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture, out var code)) continue;
+            if (code == 0) throw new InvalidDataException();
+            result ??= new StringBuilder(text.Length);
+            result.Append(text, start, i - start).Append((char)code);
+            i += 6;
+            start = i + 1;
+        }
+        if (result == null) return text;
+        string value = result.Append(text, start, text.Length - start).ToString();
+        Utf8.GetByteCount(value); // Reject unmatched UTF-16 surrogate escapes.
+        return value;
     }
 
     private static int Column(string address, int row)

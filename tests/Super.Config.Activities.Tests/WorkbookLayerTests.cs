@@ -64,6 +64,53 @@ public sealed class WorkbookLayerTests
         Assert.Equal("asset:42", WorkbookLayer.Read(populated)["Order.Id"]);
     }
 
+    [Theory]
+    [InlineData("First_x000D_&#10;Second", "First\r\nSecond")]
+    [InlineData("A&amp;B_x000d__x000A_C", "A&B\r\nC")]
+    [InlineData("_x005F_x0041_", "_x0041_")]
+    [InlineData("_x005f_x005F_x005F_x0041_", "_x005F_x0041_")]
+    [InlineData("_x0041__x005F_x0042__x0043_", "A_x0042_C")]
+    [InlineData("_xD83D__xDE42_", "\U0001F642")]
+    [InlineData("_x00G1_ _x00000041_ _x000", "_x00G1_ _x00000041_ _x000")]
+    public void SpreadsheetEscapesRoundTripOnceInAllStringCellTypes(string encoded, string expected)
+    {
+        var files = Parts(("Settings", Header + $"""
+            <row><c t="str"><v>Shared</v></c><c t="s"><v>0</v></c></row>
+            <row><c t="str"><v>Inline</v></c><c t="inlineStr"><is><t>{encoded}</t></is></c></row>
+            <row><c t="str"><v>Direct</v></c><c t="str"><v>{encoded}</v></c></row>
+            """));
+        AddStrings(files, $"<si><t>{encoded}</t></si>");
+        using var workbook = Archive(files);
+        var values = WorkbookLayer.Read(workbook);
+        Assert.Equal(expected, values["Shared"]);
+        Assert.Equal(expected, values["Inline"]);
+        Assert.Equal(expected, values["Direct"]);
+    }
+
+    [Fact]
+    public void RichTextDecodesEachRunBeforeCombiningAndValidatingCells()
+    {
+        var files = Parts(("Assets", Header + """
+            <row><c t="s"><v>0</v></c><c t="inlineStr"><is>
+              <r><t>Order_x0020__x00</t></r><r><t>41_</t></r>
+            </is></c></row>
+            """));
+        AddStrings(files, "<si><r><t>Order_x002E_</t></r><r><t>Id</t></r></si>");
+        using var workbook = Archive(files);
+        Assert.Equal("asset:Order _x0041_", WorkbookLayer.Read(workbook)["Order.Id"]);
+
+        Reject(Parts(("Settings", Header + Entry + Entry.Replace("Order.Id", "Order_x002E_Id"))));
+        Reject(Parts(("Assets", Header + "<row><c t='str'><v>Order.Id</v></c><c t='str'><v>A_x000D_B</v></c></row>")));
+    }
+
+    [Fact]
+    public void CellLimitStillAppliesToEncodedTextAcrossRichTextRuns()
+    {
+        var files = Parts(("Settings", Header + Entry));
+        AddStrings(files, $"<si><r><t>{new string('a', 32761)}</t></r><r><t>_x000D_</t></r></si>");
+        Reject(files);
+    }
+
     [Fact]
     public void DuplicateKeysAcrossSheetsAreAmbiguousEvenWithDifferentCase()
     {
@@ -96,6 +143,10 @@ public sealed class WorkbookLayerTests
     [InlineData("<c t='n'><v>NaN</v></c>")]
     [InlineData("<c><v>Private</v></c>")]
     [InlineData("<c t='str'><v>one</v><v>two</v></c>")]
+    [InlineData("<c t='str'><v>Private_x0000_</v></c>")]
+    [InlineData("<c t='inlineStr'><is><t>Private_xD800_</t></is></c>")]
+    [InlineData("<c t='inlineStr'><is><r><t>_xDC00_</t></r></is></c>")]
+    [InlineData("<c t='inlineStr'><is><r><t><bad/></t></r></is></c>")]
     [InlineData("<c t='inlineStr'><is><t>one</t></is><v>two</v></c>")]
     public void RejectsUnsupportedAndAmbiguousValues(string cell) =>
         Reject(Parts(("Settings", Header + "<row><c t='str'><v>Key</v></c>" + cell + "</row>")));

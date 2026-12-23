@@ -181,6 +181,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (key is null || !MachineConfiguration.ValidKey(key) ||
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))
             throw new ArgumentException("Supply a logical setting key and an optional environment variable name.");
+        // A sink may explicitly pass the primary variable as its fallback.
+        // That is one selection, including when a loader already validated it.
+        if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||

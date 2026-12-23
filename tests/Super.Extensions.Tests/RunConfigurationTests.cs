@@ -55,6 +55,26 @@ public sealed class RunConfigurationTests
         Assert.DoesNotContain("from-", entry.Message);
     }
 
+    [Theory]
+    [InlineData("Super.Orchestrator.ClientId", "SUPER_ORCHESTRATOR_CLIENT_ID", false)]
+    [InlineData("Super.Orchestrator.ClientSecret", "SUPER_ORCHESTRATOR_CLIENT_SECRET", true)]
+    public void PrimaryAliasCannotBypassAnAlreadyValidatedSelection(string key, string alias, bool secret)
+    {
+        string current = "first";
+        var state = new RunConfigurationState();
+        var original = state.Current = new RunConfiguration(state: state,
+            environment: name => name == alias ? current : null);
+        var layers = new ConfigurationLayers();
+        if (secret) layers.SecretKeys.Add(key);
+        var reader = original.WithLayers(layers, state, null, null);
+        Assert.Null(reader.SelectForLoad(key));
+        current = "after-selection";
+        var validated = reader.Resolve(key);
+        Assert.Equal("first", validated!.GetValue());
+        current = "after-validation";
+        Assert.Same(validated, reader.Resolve(key, secret, alias));
+    }
+
     [Fact]
     public void StandardAliasIsOptionalAndFallsBehindTheSuperVariable()
     {

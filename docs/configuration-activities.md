@@ -87,6 +87,13 @@ isolated child or resumed instance cannot use it to recover values. Pass typed
 non-secret inputs explicitly and resolve protected values in the receiving job.
 Use a provider or job environment for settings needed across persistence.
 
+In a monitored workflow Super rebinds to the new host **before** the resumed
+bookmark runs. The new reader is already bound. You cannot run the loader
+again to rebuild that snapshot or call the getters with the persisted handle.
+Carry typed non-secret values in ordinary workflow variables. If a standalone
+workflow resumes without a monitoring binding, it can load a new snapshot
+and replace the expired handle. See [the reload tests](../tests/Super.AppInsights.Activities.Tests/ConfigurationReloadTests.cs).
+
 ## Read and validate values
 
 - Names are case-sensitive, start with an ASCII letter and contain up to 160
@@ -174,6 +181,8 @@ accepted. Include the files in the deployment and check the packaged contents.
 - [REFramework workbooks](../samples/reframework-config/README.md) use **Name**
   and **Value** columns on Settings and Constants. On Assets the **Asset** or
   **Value** column supplies the referenced asset name. Use plain cells with
-  unique names. Numeric cells use their stored values. Formulas in data cells
+  unique names. Numeric cells use their stored values. Excel string escapes
+  are decoded once, including carriage returns and literal escaped underscores.
+  Formulas in data cells
   and external workbook links are rejected. Limits include 2 MiB compressed,
   8 MiB expanded, 256 archive parts and 4,096 settings. No Excel host is required.

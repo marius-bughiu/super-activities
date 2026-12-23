@@ -5,7 +5,7 @@ using Super.Json.Activities;
 
 namespace Super.Config.Activities;
 
-/// <summary>A handle to the typed settings of one live workflow. Recreate it after a reload.</summary>
+/// <summary>A handle to one live workflow's typed settings. It expires on unload.</summary>
 [DataContract]
 public sealed class LoadedConfiguration
 {
