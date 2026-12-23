@@ -119,7 +119,6 @@ public sealed class SampleProcessTests : IDisposable
     [InlineData(SuperExtensionsSettingKeys.VolumePolicy, """{"exclude":["UiPath.Web.*"]}""", "http.request")]
     [InlineData(SuperExtensionsSettingKeys.AllowedExtensionTypes, "Company.OtherExtension", "everything")]
     [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, "{", "everything", true)]
-    [InlineData(SiemSettingKeys.Properties, "asset:Missing", "everything", true)]
     public void TheEnvironmentStopsAProjectFromRemovingRecords(string key, string value, string removed, bool logged = false)
     {
         _job.ProjectSettings[key] = value;
@@ -151,7 +150,7 @@ public sealed class SampleProcessTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AMissingAssetInAnySettingStopsTheForwarderAndCanFailTheJob(bool failJob)
+    public void AMissingAssetInAnyOtherSettingStopsTheForwarderAndCanFailTheJob(bool failJob)
     {
         string variable = RunConfiguration.Variable(SuperExtensionsSettingKeys.FailJobOnAttachFailure);
         _job.ProjectSettings[SuperExtensionsSettingKeys.FailureThreshold] = "asset:Missing";
@@ -168,7 +167,9 @@ public sealed class SampleProcessTests : IDisposable
     // These settings serve the project's own extensions or hold a mistake.
     [Theory]
     [InlineData(SiemSettingKeys.Properties, "not valid")]
+    [InlineData(SiemSettingKeys.Properties, "asset:Missing")]
     [InlineData(SiemSettingKeys.ActivityMap, "[]")]
+    [InlineData(SiemSettingKeys.ActivityMap, "asset:Missing")]
     [InlineData(SuperExtensionsSettingKeys.SensitiveNames, "Record,service.name,host.name,user.name")]
     [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, """{"mode":"drop","patterns":["security"]}""")]
     [InlineData(SuperExtensionsSettingKeys.RedactionPolicy, """{"allowListOnly":true}""")]

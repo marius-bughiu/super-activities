@@ -191,7 +191,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
-    private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable)
+    // For a setting with a safe default. A missing asset or a rejected value then costs this one
+    // setting and not the configuration of the whole run.
+    internal string? ResolveOptional(string key) =>
+        ResolveCore(key, secret: false, environmentVariable: null, optional: true)?.GetValue();
+
+    private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable, bool optional = false)
     {
         if (key is null || !MachineConfiguration.ValidKey(key) ||
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))
@@ -235,7 +240,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
-                _failure ??= ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
+                var failure = ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
+                if (optional) throw failure;
+                _failure ??= failure;
                 throw _failure;
             }
             _values.Add(request, result);

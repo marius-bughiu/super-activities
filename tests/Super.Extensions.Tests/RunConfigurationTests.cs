@@ -55,6 +55,22 @@ public sealed class RunConfigurationTests
         Assert.DoesNotContain("from-", entry.Message);
     }
 
+    [Fact]
+    public void AnOptionalSettingWithAMissingAssetLeavesTheOthersUsable()
+    {
+        const string optional = "Super.Example.Map";
+        var resolver = new RunConfiguration(new DictionarySettingsReader(new() { [Key] = "queue", [optional] = "asset:Missing" }), _runtime,
+            environment: _ => null, machine: () => new Dictionary<string, string>());
+        Assert.Equal("queue", resolver.ResolveOptional(Key));
+        Assert.Null(resolver.ResolveOptional("Super.Example.Absent"));
+        Assert.Throws<ConfigurationFailure>(() => resolver.ResolveOptional(optional));
+        Assert.False(resolver.Failed);
+        Assert.Equal("queue", resolver.Resolve(Key)?.GetValue());
+        // Required settings keep their rule. One failure ends the configuration.
+        Assert.Throws<ConfigurationFailure>(() => resolver.Resolve(optional));
+        Assert.True(resolver.Failed);
+    }
+
     [Theory]
     [InlineData("Super.Orchestrator.ClientId", "SUPER_ORCHESTRATOR_CLIENT_ID", false)]
     [InlineData("Super.Orchestrator.ClientSecret", "SUPER_ORCHESTRATOR_CLIENT_SECRET", true)]

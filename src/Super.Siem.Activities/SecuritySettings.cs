@@ -29,11 +29,10 @@ internal sealed class SecuritySettings
             // A mistake in the project must not turn off what the operator enabled.
             T Project<T>(string key, Func<string?, T> parse, string fallback)
             {
-                string? text = settings.Resolve(key)?.GetValue();
-                try { return parse(text); }
+                try { return parse(settings.ResolveOptional(key)); }
                 catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
                 {
-                    RunHealth.Warn("SUPER-D014", $"{key} is invalid. This run uses {fallback}.");
+                    RunHealth.Warn("SUPER-D014", $"{key} is invalid or unavailable. This run uses {fallback}.");
                     return parse(null);
                 }
             }

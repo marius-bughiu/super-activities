@@ -144,6 +144,8 @@ public sealed class SecuritySettingsTests : IDisposable
     // A project can set both of these. Its mistake must not turn off what the operator enabled.
     [Theory]
     [InlineData("Properties", "private canary")]
+    [InlineData("Properties", "asset:Missing-canary")]
+    [InlineData("ActivityMap", "asset:Missing-canary")]
     [InlineData("Properties", "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q")]
     [InlineData("ActivityMap", "[]")]
     [InlineData("ActivityMap", """{"private-canary":"http.request"}""")]
@@ -164,6 +166,17 @@ public sealed class SecuritySettingsTests : IDisposable
             Assert.Single(_robot.Messages, message => message.Contains("SUPER-D014") && message.Contains(SecuritySettings.Prefix + name));
             Assert.DoesNotContain(_robot.Messages, message => message.Contains("canary", StringComparison.OrdinalIgnoreCase));
         }
+    }
+
+    [Fact]
+    public void AMapThatThePolicyRejectsFallsBackToo()
+    {
+        var settings = Read(environment: Operator(("Properties", "Region"), ("ActivityMap", """{"Company.Upload":"http.request"}""")),
+            policy: new Reject(SecuritySettings.Prefix + "ActivityMap"));
+        Assert.True(settings.Enabled);
+        Assert.Same(SecurityActivityMap.Default, settings.Map);
+        Assert.Equal(["Region"], settings.Properties);
+        Assert.Equal(1, Warnings);
     }
 
     [Fact]

@@ -173,9 +173,10 @@ Some versions of Orchestrator can [set variables for a process](configuration.md
 They win over the machine file. Treat the right to edit them like the right to change every
 setting in this guide.
 
-Some gaps remain. A project can leave out the package or **Super Initialize**. A Super setting that
-refers to a missing asset stops all Super extensions for the run and logs `SUPER-D004`. Set
-`SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
+Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map
+and the property list, a Super setting that refers to a missing asset stops all Super extensions for
+the run and logs `SUPER-D004`. Set `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to
+[fail such a job](configuration.md).
 Compare the jobs in Orchestrator with the records to find the others.
 
 A project's sensitive names still hide inputs and business properties with these names. The
@@ -217,9 +218,9 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for one of the first six keys turns the forwarder off for the run. An invalid
-map or property list falls back to its default and recording continues. Both cases log
-`SUPER-D014` without the value.
+An invalid value for one of the first six keys turns the forwarder off for the run. A map or
+property list that is invalid or refers to a missing asset falls back to its default, and recording
+continues. Both cases log `SUPER-D014` without the value.
 
 ## Read the files
 
