@@ -1,5 +1,7 @@
 import base64
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -437,6 +439,21 @@ class RobotCheckTests(unittest.TestCase):
                 for step in steps[:4]:
                     self.assertEqual(step.get("ConnectionString"), "[server]")
                 self.assertEqual({step.get("Handle") for step in steps[3:]}, {"[handle]"})
+
+    def test_repeats_a_command_once_after_a_crash_of_the_cli(self):
+        crash = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 3221225477"}
+        failure = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 1"}
+        success = {"Result": "Success", "Data": {"Success": True}}
+        for responses, calls, passes in (([crash, success], 2, True), ([crash, crash], 2, False), ([failure], 1, False)):
+            with self.subTest(responses=responses), contextlib.redirect_stdout(io.StringIO()) as output, \
+                    patch.object(check, "run_cli", side_effect=[(None, item) for item in responses]) as run:
+                if passes:
+                    self.assertEqual(check.invoke("uip", "config", self.root / "Probe", "analyze"), success["Data"])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "analyze failed for Probe"):
+                        check.invoke("uip", "config", self.root / "Probe", "analyze")
+                self.assertEqual(run.call_count, calls)
+                self.assertEqual(output.getvalue().count("::warning::"), calls - 1)
 
     def test_coordination_requires_the_locked_redis_client_on_every_target(self):
         version = "2.0.0-probe.5"
