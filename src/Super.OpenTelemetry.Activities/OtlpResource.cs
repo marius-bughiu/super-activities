@@ -64,8 +64,12 @@ internal sealed class OtlpResource
     }
 
     /// <summary>The run's identity, already filtered by its redaction policy, below the configured attributes.</summary>
-    internal IReadOnlyCollection<KeyValuePair<string, string>> For(RunContext run)
+    /// <param name="run">The run with everything that is known now.</param>
+    /// <param name="origin">The run as the first span of the trace described it. Backends would show a second service if
+    /// a later span supplied the missing name or another instance ID.</param>
+    internal IReadOnlyCollection<KeyValuePair<string, string>> For(RunContext run, RunContext? origin = null)
     {
+        origin ??= run;
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         void Add(string key, string? value)
         {
@@ -73,9 +77,9 @@ internal sealed class OtlpResource
         }
         // The specification defines this name for a service without one.
         Add(Names.ServiceName, "unknown_service:" + Path.GetFileNameWithoutExtension(Environment.ProcessPath));
-        Add(Names.ServiceName, run.ProcessName);
+        if (origin.ProcessName != null) Add(Names.ServiceName, run.ProcessName);
         Add(Names.ServiceVersion, run.ProcessVersion);
-        Add(Names.ServiceInstanceId, (run.JobId ?? run.ProvenanceId).ToString("D"));
+        Add(Names.ServiceInstanceId, (origin.JobId ?? origin.ProvenanceId).ToString("D"));
         Add(Names.HostName, run.MachineName);
         Add(Names.JobKey, run.JobId?.ToString("D"));
         Add(Names.ProcessKey, run.ProcessKey);

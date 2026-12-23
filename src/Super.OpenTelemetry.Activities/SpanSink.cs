@@ -26,9 +26,9 @@ internal sealed class SpanSink(OtlpSettings settings, OtlpClient client, Action<
         var spans = batch.Select(item => _spans.TryGetValue(item, out var span) ? span : null).OfType<SpanRecord>();
         bool failed = false;
         // A host can share one instance between runs. Each run has its own resource.
-        foreach (var run in spans.GroupBy(static span => span.Run))
+        foreach (var run in spans.GroupBy(static span => (span.Run, span.Origin)))
         {
-            foreach (var request in OtlpRequest.Encode(settings.Resource.For(run.Key), run, encoder.Write))
+            foreach (var request in OtlpRequest.Encode(settings.Resource.For(run.Key.Run, run.Key.Origin), run, encoder.Write))
             {
                 var reply = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (reply.Error != null)

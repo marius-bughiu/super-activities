@@ -195,8 +195,14 @@ public sealed class DeliveryTests
         }
 
         var spans = receiver.Spans;
-        // The first span has left before Super Initialize reads the job. A backend joins spans by this ID.
+        // The first span has left before Super Initialize reads the job. A backend joins spans by the trace ID
+        // and would show a second service for another name or instance.
         Assert.Single(spans.Select(span => span.TraceId).Distinct());
+        Assert.StartsWith("unknown_service:", (string)Assert.Single(spans.Select(span => span.Resource["service.name"]).Distinct()));
+        Assert.Single(spans.Select(span => span.Resource["service.instance.id"]).Distinct());
+        // The job is still added as soon as it is known.
+        Assert.DoesNotContain(TelemetryConventions.JobKey, Assert.Single(spans, span => span.Name == "Early").Resource.Keys);
+        Assert.Contains(TelemetryConventions.JobKey, Assert.Single(spans, span => span.Name == "Late").Resource.Keys);
         var main = Assert.Single(spans, span => span.Name == "Main");
         Assert.All(["Early", "Late"], name => Assert.Equal(main.Id, Assert.Single(spans, span => span.Name == name).ParentId));
         Assert.Equal(main.ParentId, Assert.Single(spans, span => span.ParentId == null).Id);

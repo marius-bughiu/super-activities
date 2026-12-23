@@ -66,7 +66,8 @@ internal sealed class SpanTree
     // Complete spans of the trace, which leave with the next commit.
     private readonly List<Node> _ready = new();
     private readonly string _jobSpan = NewSpanId();
-    private string? _trace, _unhandled;
+    private RunContext? _origin;
+    private string? _unhandled;
     private bool _warned;
 
     /// <param name="define">Looks up an activity definition by ID.</param>
@@ -292,7 +293,7 @@ internal sealed class SpanTree
         var name = string.IsNullOrWhiteSpace(label) ? shortName : label;
         return new(run, node.SpanId, ParentId(node), name, start, Later(start, ending.Time))
         {
-            TraceId = _trace ??= run.TraceId,
+            Origin = _origin ??= run,
             Failed = failed,
             Fault = node.Fault,
             Attributes = attributes,
@@ -321,7 +322,7 @@ internal sealed class SpanTree
         if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString()));
         return new(run, _jobSpan, null, name, start, Later(start, end))
         {
-            TraceId = _trace ??= run.TraceId,
+            Origin = _origin ??= run,
             IsJob = true,
             Failed = failed,
             Attributes = attributes,

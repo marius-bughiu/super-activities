@@ -122,6 +122,10 @@ Backends group traces by `service.name`. It is the process name unless you set *
 plus the folder, Robot, tenant and organization that you enter on Super Initialize. See the
 [list of resource fields](telemetry/1.1.0.md#resource-and-correlation-fields).
 
+Set a service name in an application that passes its own exporter to `UseSuperExtensions`. If a span
+leaves before Super Initialize has read the job, the whole trace belongs to `unknown_service:` and the
+name of the executable. The job key is still added to later spans.
+
 Add your own fields, such as the environment, as `key=value` pairs.
 
 ```text
