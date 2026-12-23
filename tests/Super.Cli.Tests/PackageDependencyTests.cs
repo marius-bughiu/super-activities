@@ -84,6 +84,50 @@ public sealed class PackageDependencyTests : IDisposable
     }
 
     [Theory]
+    [InlineData("net8.0-windows7.0", "Older")]
+    [InlineData("net8.0-windows10.0", "Newer")]
+    public void QualifiedProcessLibrarySelectsItsExactGroupBeforeOtherWindowsTargets(string library, string package)
+    {
+        var path = Package("""
+            <dependencies>
+              <group targetFramework="net8.0-windows10.0"><dependency id="Newer" version="2"/></group>
+              <group targetFramework="net8.0"><dependency id="Neutral" version="3"/></group>
+              <group targetFramework="net8.0-windows7.0"><dependency id="Older" version="1"/></group>
+              <group><dependency id="Default" version="4"/></group>
+            </dependencies>
+            """, "Windows", library);
+        var project = Automation.Load(path, null);
+        Assert.Equal(library, project.Framework);
+        Assert.Equal(package, Assert.Single(project.Packages).Key);
+    }
+
+    [Fact]
+    public void UnqualifiedLibraryDoesNotChooseArbitrarilyBetweenTwoWindowsVersions()
+    {
+        var path = Package("""
+            <dependencies>
+              <group targetFramework="net8.0-windows7.0"/>
+              <group targetFramework="net8.0-windows10.0"/>
+            </dependencies>
+            """, "Windows");
+        Assert.Throws<InvalidDataException>(() => Automation.Load(path, null));
+    }
+
+    [Fact]
+    public void QualifiedLibraryKeepsItsPlatformWhenOnlyANeutralOrNewerTargetIsAvailable()
+    {
+        var path = Package("""
+            <dependencies>
+              <group targetFramework="net8.0"><dependency id="Neutral" version="3"/></group>
+              <group targetFramework="net8.0-windows10.0"><dependency id="Newer" version="2"/></group>
+            </dependencies>
+            """, "Windows", "net8.0-windows7.0");
+        var project = Automation.Load(path, null);
+        Assert.Equal("net8.0-windows7.0", project.Framework);
+        Assert.Equal("Neutral", Assert.Single(project.Packages).Key);
+    }
+
+    [Theory]
     [InlineData("<group targetFramework='net8.0'/><group targetFramework='.NETCoreApp8.0'/>")]
     [InlineData("<group/><group/>")]
     [InlineData("<dependency id='Flat' version='1'/><group targetFramework='net8.0'/>")]
@@ -111,7 +155,7 @@ public sealed class PackageDependencyTests : IDisposable
                 """);
         using (var project = new StreamWriter(zip.CreateEntry("content/project.json").Open()))
             project.Write($$"""
-                {"name":"Process","targetFramework":"{{platform}}","dotNetVersion":"{{library}}",
+                {"name":"Process","targetFramework":"{{platform}}","dotNetVersion":"{{library.Split('-')[0]}}",
                  "dependencies":{"Shared":"[1.0.0]","Source.Only":"1.2.3"}
                 }
                 """);

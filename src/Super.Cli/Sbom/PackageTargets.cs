@@ -50,13 +50,14 @@ internal sealed class PackageTargets
         var libraries = _libraries.Where(f => f.Split('-')[0] == target).ToArray();
         if (_libraries.Length != 0 && libraries.Length == 0) throw new InvalidDataException();
 
-        // A Windows process may use net8.0 in lib/ and net8.0-windows7.0 in
-        // its dependencies. A more specific Windows library also wins over
-        // an unqualified group, but conflicting OS versions are ambiguous.
-        var qualified = libraries.Where(f => f.Contains('-'))
-            .Concat(groups.Where(f => platform == "Windows" && f.StartsWith(target + "-", StringComparison.Ordinal)))
-            .Distinct().SingleOrDefault();
-        return qualified ?? target;
+        // The compiled process identifies its platform even when the nuspec
+        // offers alternative groups. Only infer it from the groups when lib/
+        // omits the qualifier (for example net8.0 vs net8.0-windows7.0).
+        var qualified = libraries.Where(f => f.Contains('-')).SingleOrDefault();
+        if (qualified != null) return qualified;
+        if (platform != "Windows") return target;
+        return groups.Where(f => f.StartsWith(target + "-windows", StringComparison.Ordinal))
+            .SingleOrDefault() ?? target;
     }
 
     internal IReadOnlyDictionary<string, string>? Dependencies(string target)
