@@ -21,8 +21,9 @@
 - [Redaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)
   also masks passwords in connection strings and URLs, and tokens of more providers.
 
-- SUPER-005 now recognizes Get Username/Password as a credential activity. The rule used a
-  type name that UiPath.System.Activities does not contain.
+- SUPER-005 now also recognizes Get Username/Password, and Get Credential from
+  UiPath.Credentials.Activities. The rule had a type name for Get Username/Password that
+  UiPath.System.Activities does not contain.
 
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   use a span tree that this package builds once per run. SUPER-005 and SUPER-006 also

@@ -147,7 +147,6 @@ public sealed class AnalyzerSettingsTests
     [InlineData("UiPath.Credentials.Activities.DeleteCredential")]
     [InlineData("UiPath.Credentials.Activities.GetCredential")]
     [InlineData("UiPath.Activities.System.GetUsernamePasswordX, UiPath.System.Activities, Version=26.12.0.0")]
-    [InlineData("UiPath.System.GetUsernamePasswordX")]
     public void CredentialTypeAloneIsSufficient(string type)
     {
         var activity = For<IActivityModel>((member, _) =>

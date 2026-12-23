@@ -45,6 +45,7 @@
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/rules.json;../../docs/RuleConfig.json;../../docs/governance.md;../../docs/security-rules.md"
           Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../.github/release.json" Link="release.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/**/*" Link="telemetry/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.AppInsights.Activities/Documentation/telemetry-schema.md"
           Link="telemetry-schema.md" CopyToOutputDirectory="PreserveNewest" />

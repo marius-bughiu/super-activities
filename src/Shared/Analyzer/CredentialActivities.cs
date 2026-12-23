@@ -12,7 +12,7 @@ internal static class CredentialActivities
         "UiPath.Credentials.Activities.GetCredential" or "UiPath.Credentials.Activities.GetSecureCredential" or
         "UiPath.Credentials.Activities.RequestCredential" or
         "UiPath.Credentials.Activities.AddCredential" or "UiPath.Credentials.Activities.DeleteCredential" or
-        "UiPath.Activities.System.GetUsernamePasswordX" or "UiPath.System.GetUsernamePasswordX";
+        "UiPath.Activities.System.GetUsernamePasswordX";
 
     // Studio adds the prefix to the name of an activity that is marked Private.
     internal static bool IsPrivate(IActivityModel activity) =>

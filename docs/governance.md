@@ -160,9 +160,10 @@ Projects created outside Studio need their own check. Pin the [UiPath CLI
 and RPA tool](../tools/robot-checks/package.json) to `1.208.0` and use a
 Windows runner for Windows projects. The analyzer can load project
 dependencies. Use trusted sources and keep raw reports private.
-The CLI runs the security rules if the project depends on
+The CLI loads the security rules if the project depends on
 `M.Super.Governance.Activities`. To keep that dependency out of the published
-process, add it to a temporary copy of the project in the CI job.
+process, add it to a temporary copy of the project in the CI job. See the
+[state of our own CLI check](robot-compatibility.md#security-rules-in-studio).
 
 To test the sample in Bash, use a signed-out runner with the required
 packages available. Run from a checkout containing `Orders/project.json`
@@ -203,8 +204,14 @@ UiPath.Studio.CommandLine.exe analyze -p "C:\Orders\project.json" -c "C:\Policie
 severity and guide. Change it together with the rule, the table in the guide and
 [RuleConfig.json](RuleConfig.json). The [registry test](../tests/Super.AppInsights.Activities.Tests/RuleRegistryTests.cs)
 compares all four with the rules that the packages register. It fails if two rules
-share an ID, if an ID starts with a UiPath prefix and if its family is not
-reserved. A family without rules is reserved for planned work.
+share an ID, if an ID starts with a UiPath prefix, if its family is not reserved
+and if a package is missing from the list of assemblies that it loads. A family
+without rules is reserved for planned work.
+
+For a security rule, add an unsafe and a safe example to the
+[VB and C# fixtures](../tests/Super.Governance.Activities.Tests/Fixtures) and to the
+[workflows that the UiPath CLI analyzes](../tools/robot-checks/rules). Never put a matched value into
+a message. [Measure the false positives](security-rules.md#results-on-public-samples) again.
 
 UiPath documents rules with the prefixes ST, UI, UX, SY, TA, XL and MA. Its packages
 contain more: WB in WebAPI 1.21.1 and 2.5.3, and RT, HA and PT in UI Automation

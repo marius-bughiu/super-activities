@@ -25,6 +25,16 @@ public sealed class RuleRegistryTests
     [Fact]
     public void RegistryListsTheRulesThatThePackagesRegister() => Assert.Empty(Problems(Load(), Registered()));
 
+    // The list of assemblies is written by hand. A package outside of it could register any rule.
+    [Fact]
+    public void EveryPackageThatCanHoldRulesIsChecked()
+    {
+        using var release = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "release.json")));
+        string[] withoutUiPath = ["M.Super.Extensions.Abstractions", "M.Super.Extensions.Core", "M.Super.Cli"];
+        Assert.Equal(release.RootElement.GetProperty("packages").EnumerateObject().Select(package => package.Name).Except(withoutUiPath).Order(),
+            MetadataTests.ShippingAssemblies.Select(name => "M." + name).Order());
+    }
+
     [Fact]
     public void DescribesEachConflict()
     {
