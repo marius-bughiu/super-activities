@@ -28,6 +28,9 @@ public static class SuperExtensionsSettingKeys
     /// <summary>Ordered JSON rules for individual activity definitions. Blank keeps the run defaults.</summary>
     public const string ActivityRules = "Super.Extensions.ActivityRules";
 
+    /// <summary>JSON filters, sampling and limits for automatic activity telemetry.</summary>
+    public const string VolumePolicy = "Super.Extensions.VolumePolicy";
+
     /// <summary>JSON policy with a public id, mask/drop/hmac mode and optional allow-lists and patterns.</summary>
     public const string RedactionPolicy = "Super.Extensions.RedactionPolicy";
 

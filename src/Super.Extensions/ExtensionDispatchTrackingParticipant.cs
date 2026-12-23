@@ -28,7 +28,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private bool _captureArguments;
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
-    private Dictionary<string, Activity>? _byId;
+    private readonly record struct Definition(Activity Activity, int Depth);
+    private Dictionary<string, Definition>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
     private RunMetadata? _metadata;
@@ -88,6 +89,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                     Volatile.Write(ref _run, new RunContext(current.WorkflowInstanceId, source,
                         current.TraceId, policy.Redaction));
                 ForgetPendingMessages();
+                DiscardVolume();
             }
             _runtime = settings.Runtime;
             _settings = settings;
@@ -111,7 +113,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             _metadata ??= new();
             _metadata.Job = job;
             _metadata.Labels = labels;
-            if (!ReferenceEquals(_settings, settings)) ForgetPendingMessages();
+            if (!ReferenceEquals(_settings, settings))
+            {
+                ForgetPendingMessages();
+                DiscardVolume();
+            }
             Volatile.Write(ref _run, new RunContext(instanceId, _metadata, _run?.TraceId,
                 ValueRedaction.FromSettings(settings)));
         }
@@ -177,6 +183,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void Suspend()
     {
         _suspended = true;
+        DiscardVolume();
         _early = null;
     }
 
@@ -187,6 +194,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal void Stop()
     {
         _stopped = true;
+        DiscardVolume();
         _early = null;
     }
 
@@ -204,6 +212,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
             if (_stopped || _suspended || Configuration?.Failed == true)
             {
+                DiscardVolume();
                 // Disposal runs extension code and needs the same containment as callbacks.
                 if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
                     WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
@@ -233,6 +242,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private void Dispatch(ActivityStateRecord asr, DateTime time)
     {
+        if (asr.State == ActivityStates.Faulted) KeepVolume();
         var key = asr.Activity.InstanceId;
         var position = _positions?.GetValueOrDefault(key) ?? default;
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
@@ -241,11 +251,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             if (asr.State == ActivityStates.Closed) HandlerFinished(key, asr.RecordNumber, time);
         }
         var map = EnsureMap();
-        if (!map.TryGetValue(asr.Activity.Id, out var activity))
+        if (!map.TryGetValue(asr.Activity.Id, out var definition))
         {
             return;
         }
 
+        var (activity, depth) = definition;
+        _definitionDepth = depth;
         bool started = asr.State == ActivityStates.Executing;
         var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
@@ -301,6 +313,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 else
                 {
                     callback = nameof(IActivityExtension.OnActivityClosed);
+                    using var terminal = new RuntimeScope(this, ctx);
                     ext.OnActivityClosed(ctx);
                 }
 
@@ -311,6 +324,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 Failures.RecordFailure(ext, callback, safeName ?? ValueRedaction.RedactedValue, ex);
             }
         }
+
+        _group = null;
+        _filtered = false;
 
         if (revised != null)
         {
@@ -325,7 +341,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             asr.State is ActivityStates.Closed or ActivityStates.Faulted or ActivityStates.Canceled)
         {
             Timings.Clear();
-            if (!Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) Extensions.ReleaseOwned();
+            if (_tail == null && _flushes == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
+                Extensions.ReleaseOwned();
         }
     }
 
@@ -355,7 +372,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
     }
 
-    private Dictionary<string, Activity> EnsureMap()
+    private Dictionary<string, Definition> EnsureMap()
     {
         if (_byId is not null)
         {
@@ -366,7 +383,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             if (_byId is null)
             {
-                var map = new Dictionary<string, Activity>(StringComparer.Ordinal);
+                var map = new Dictionary<string, Definition>(StringComparer.Ordinal);
                 if (_root != null) BuildMap(_root, map, new HashSet<Activity>());
                 _byId = map;
             }
@@ -381,8 +398,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private bool SuppressesCapture(Activity activity) =>
         activity is ISuppressArgumentCapture || _suppressedInputs?.Contains(activity) == true;
 
-    private void BuildMap(Activity activity, Dictionary<string, Activity> map, HashSet<Activity> visited,
-        bool suppressed = false)
+    private void BuildMap(Activity activity, Dictionary<string, Definition> map, HashSet<Activity> visited,
+        bool suppressed = false, int depth = 0)
     {
         if (activity is null || !visited.Add(activity))
         {
@@ -391,7 +408,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         if (!string.IsNullOrEmpty(activity.Id))
         {
-            map[activity.Id] = activity;
+            map[activity.Id] = new(activity, depth);
             if (suppressed)
                 (_suppressedInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
         }
@@ -411,7 +428,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         foreach (var child in children)
         {
-            BuildMap(child, map, visited, suppressed || activity is ISuppressArgumentCapture);
+            BuildMap(child, map, visited, suppressed || activity is ISuppressArgumentCapture, depth + 1);
         }
     }
 }

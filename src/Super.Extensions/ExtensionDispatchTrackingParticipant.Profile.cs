@@ -22,7 +22,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 {
                     // CoreWF keeps just one provider per concrete type. Read the union from
                     // the validated definition so a repeated initializer cannot erase a selection.
-                    foreach (var activity in EnsureMap().Values)
+                    foreach (var (activity, _) in EnsureMap().Values)
                         if (activity is SuperInitialize init)
                             _requested |= init.AdditionalEvents & WorkflowEvents.All;
                 }

@@ -69,8 +69,9 @@ results are independent of Studio, production Robot executors and Azure.
   Keep standalone service principal senders within one workflow binding so equal client IDs
   cannot cause separate jobs to share a secret. Other standalone calls can reuse a matching
   sender in the same loaded package.
-- Set the sampling ratio to 1.0, clear the rate limit and disable trace-based log filtering.
-  Keep the legacy event format. An unsampled parent trace must still yield its completion event.
+- Set the exporter sampling ratio to 1.0, clear its rate limit and disable trace-based log
+  filtering. Keep the legacy event format. An unsampled parent trace must still allow the
+  events selected by Super's [volume policy](volume-control.md).
 - The [OpenTelemetry batch worker](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.18.0/src/OpenTelemetry/Internal/BatchExportThreadWorker.cs)
   can report a drained queue while the last POST is pending. Serialize export completion with
   flush on the background worker and inspect the HTTP status, including 206. One timed-out

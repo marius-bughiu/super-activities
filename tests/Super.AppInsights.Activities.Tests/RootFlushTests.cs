@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Globalization;
 using Super.Extensions;
+using Super.TestFixtures;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -21,7 +22,7 @@ public sealed class RootFlushTests : IDisposable
     [Fact]
     public void FlushesAfterTheTrackedRootClosesEvenWhenItsIdIsNotOne()
     {
-        var tracked = new Sequence { Activities = { new Sequence() } };
+        var tracked = new Sequence { Activities = { new WriteMessage { Message = "child" } } };
         var outer = new Sequence { Activities = { tracked } };
         new WorkflowInvoker(outer).UseSuperExtensions(tracked, [_extension]).Invoke();
 

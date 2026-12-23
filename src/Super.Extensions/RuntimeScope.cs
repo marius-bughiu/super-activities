@@ -14,7 +14,8 @@ internal readonly ref struct RuntimeScope
     [ThreadStatic] private static Bindings _current;
     private readonly Bindings _previous;
     private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings,
-        ActivityContext? Activation, Func<Type, object?>? Reload);
+        ActivityContext? Activation, Func<Type, object?>? Reload,
+        ExtensionDispatchTrackingParticipant? Dispatcher = null, ExtensionExecutionContext? Terminal = null);
 
     internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
         ActivityContext? activation = null, Func<Type, object?>? reload = null)
@@ -22,6 +23,15 @@ internal readonly ref struct RuntimeScope
         _previous = _current;
         _current = new(host, settings, activation, reload);
     }
+
+    internal RuntimeScope(ExtensionDispatchTrackingParticipant dispatcher, ExtensionExecutionContext context)
+    {
+        _previous = _current;
+        _current = _previous with { Dispatcher = dispatcher, Terminal = context };
+    }
+
+    internal static ExtensionDispatchTrackingParticipant? Dispatcher => _current.Dispatcher;
+    internal static ExtensionExecutionContext? Terminal => _current.Terminal;
 
     public void Dispose() => _current = _previous;
 

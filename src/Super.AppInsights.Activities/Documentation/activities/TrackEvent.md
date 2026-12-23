@@ -2,9 +2,10 @@
 
 Place **Track Event** at the business step to record. For automatic monitoring,
 run **Super Initialize** first in each XAML entry point. The registered extension
-queues the named event for the workflow's completion flush. Track Event produces
-no second automatic event for itself. Super excludes the activity's arguments
-and its nested input expressions from automatic value capture, even when
+queues the named event immediately. It bypasses automatic sampling and can arrive
+before earlier buffered completions. Track Event produces no second automatic
+event for itself. Super excludes the activity's arguments and nested input
+expressions from automatic value capture, even when
 **Capture output arguments** is on. The expressions still run to supply the
 explicit event.
 

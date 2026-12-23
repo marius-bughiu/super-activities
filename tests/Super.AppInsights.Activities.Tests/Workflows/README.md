@@ -26,7 +26,11 @@ custom properties sorted by key. Track Event itself produces no additional `Step
 The host checks that these events share a nonzero `OperationId` of 32 lowercase hexadecimal
 digits within one run. The resume fixture compares each explicit event's `OperationId`
 with that host's `RunContext.TraceId` at the bookmark. The comparison omits runtime IDs and timestamps.
-Ordering, duplicates and gaps are significant.
+Ordering, duplicates and gaps are significant. The host sets
+`Super.Extensions.VolumePolicy` to `{"successPercent":100,"exclude":[]}` so the fixtures
+include nested sequences and preserve the order of automatic and explicit submissions.
+[VolumePolicyTests](../VolumePolicyTests.cs) exercise the [default policy](../../../docs/volume-control.md)
+separately, including a 1,000-iteration loop.
 
 | Fixture | What the test observes |
 | --- | --- |

@@ -53,10 +53,13 @@ internal sealed class CapturePolicy
     /// <summary>The rules for this run's project settings, and its <c>project.json</c> in <paramref name="projectDirectory"/>.</summary>
     public static CapturePolicy Create(IActivitiesSettingsReader? settings, string? projectDirectory,
         UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null)
-        => new(
-            ValueRedaction.FromSettings(settings),
-            SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
-            projectDirectory) { Rules = ActivityRules.Read(settings, runtime) };
+    {
+        var volume = VolumePolicy.Read(settings);
+        return new(ValueRedaction.FromSettings(settings), SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
+            projectDirectory) { Rules = ActivityRules.Read(settings, runtime).WithVolume(volume), Volume = volume };
+    }
+
+    internal VolumePolicy Volume { get; private init; } = VolumePolicy.Default;
 
     internal ActivityRules Rules { get; private init; } = ActivityRules.Empty;
 

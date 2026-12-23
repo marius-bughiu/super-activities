@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- `SinkPipeline.TryEnqueue` calls in completion callbacks share a [volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
+  across destinations. Short successful runs keep the root and up to ten of the slowest
+  other activities by default. Use `context.FlushOnCompletion` at the root and
+  `context.Run.Volume` for live selection counters. Callback delivery continues during sampling.
 - Arguments now contain read-only string snapshots. Remove casts to live input types.
   The built-in policy masks recognized values before callbacks and sink delivery.
   Use Redaction policy to drop or tokenize matches and require explicit allow-lists.
@@ -25,6 +29,7 @@
   for per-activity configuration. Review capture filters for implementation activities.
 - The package adds telemetry conventions 1.0.0 and local Studio reference pages.
 - SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
-  retries, counters and drain deadlines. IStaticActivityFilter opts into cached matching.
+  retries, counters and drain deadlines. The default queue holds 4,096 pending events.
+  IStaticActivityFilter opts into cached matching.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

@@ -40,6 +40,8 @@ The dispatcher contributes a persistence participant. Its only saved value is a 
 `{urn:super:extensions:v1}Initialized` marker. Workflows saved before their first successful
 initialization, including older snapshots without the marker, still need to execute Super Initialize.
 Buffered records, settings, labels, job IDs and extension instances are never written by Super.
+Persistence and unload records release pending [automatic events](volume-control.md)
+to the sink queues within the configured limits. Reload starts fresh selection counters.
 
 CoreWF [tracks unload before saving the workflow](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/WorkflowApplication.cs#L2202-L2318).
 Super waits for the store write and any ambient transaction commit before disposing discovered

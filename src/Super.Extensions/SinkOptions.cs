@@ -14,8 +14,8 @@ public enum SinkDrainResult
 /// <summary>Limits for a single sink, fixed for the life of its pipeline.</summary>
 public sealed class SinkOptions
 {
-    /// <summary>Maximum queued events in addition to the one batch in flight. Defaults to 512.</summary>
-    public int Capacity { get; init; } = 512;
+    /// <summary>Maximum queued events in addition to the one batch in flight. Defaults to one 4096-event tail.</summary>
+    public int Capacity { get; init; } = VolumePolicy.DefaultBufferEvents;
     /// <summary>Maximum events per export, from 1 to 4096. Defaults to 64.</summary>
     public int BatchSize { get; init; } = 64;
     /// <summary>Time to gather a partial batch, up to 30 seconds. A flush bypasses the delay.</summary>

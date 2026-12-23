@@ -85,7 +85,7 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
                     var rules = ValueRedaction.ForRun(context);
                     if (!SuperExtensions.IsDisabled<AppInsightsActivityExtension>(context)
                         && rules.RedactEventName(name) is { } safeName)
-                        extension.TrackFromActivity(safeName, Dimensions(context, rules, extension.Dimensions));
+                        extension.TrackFromActivity(context, safeName, Dimensions(context, rules, extension.Dimensions));
                 }
                 return;
             }
@@ -118,7 +118,7 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
             }
             // Without a dispatcher there is no root completion callback.
             var failure = lease.Delivery.TrackAndFlush(standaloneName, Dimensions(context, redaction,
-                new AppInsightsDimensions(settings.UseVersionedDimensions)));
+                new AppInsightsDimensions(settings.UseVersionedDimensions)), context);
             if (failure != null) warnings.Delivery(context, failure);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))

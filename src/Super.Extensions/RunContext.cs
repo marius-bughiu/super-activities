@@ -21,6 +21,7 @@ public sealed class RunContext : IRunContext
     internal RunContext(Guid workflowInstanceId, RunMetadata source, string? existingTrace, ValueRedaction policy)
     {
         WorkflowInstanceId = workflowInstanceId;
+        Volume = source.Volume;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
         _job = source.Job.Filter(Safe);
         RobotName = Safe(source.Labels.RobotName);
@@ -34,6 +35,9 @@ public sealed class RunContext : IRunContext
         SuperVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(RunContext).Assembly));
         WorkflowVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(Activity).Assembly));
     }
+
+    /// <summary>Live automatic activity selection counters for this dispatcher, shared by all sinks.</summary>
+    public ActivityVolumeStatistics Volume { get; }
 
     /// <summary>CoreWF identifier retained across persistence and reload of this workflow instance.</summary>
     public Guid WorkflowInstanceId { get; }
@@ -96,6 +100,7 @@ internal readonly record struct RunLabels(string? RobotName, string? FolderName,
 // object, the executor or an earlier policy. Rebinding must never rehash a token.
 internal sealed class RunMetadata
 {
+    internal ActivityVolumeStatistics Volume { get; } = new();
     internal JobInformation Job { get; set; } = JobInformation.Empty;
     internal RunLabels Labels { get; set; }
     internal string? MachineName { get; } = RunContext.TryRead(() => Environment.MachineName);

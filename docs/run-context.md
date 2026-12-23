@@ -2,7 +2,9 @@
 
 Read `context.Run` in an extension's start or completion callback. Inside an activity, call
 `SuperExtensions.ContextForRun(context)`. It returns null until the dispatcher is ready.
-Capture the immutable snapshot if you need to use it later. Never cache an ActivityContext.
+Keep the identity snapshot if you need it later. Never cache an ActivityContext.
+`context.Run.Volume` exposes live [automatic activity counters](volume-control.md)
+shared by the dispatcher's sinks. They can change after the callback returns.
 
 ```csharp
 public void OnActivityClosed(ExtensionExecutionContext context)
@@ -75,7 +77,7 @@ When no job GUID becomes available the preliminary trace ID is preserved.
 If a host later binds Robot settings or a successful retry replaces a failed
 configuration, Super applies the new redaction policy to the original metadata.
 Subsequent callbacks receive a fresh snapshot with the same correlation IDs.
-Existing snapshots remain unchanged. A pending fault crossing this boundary
+Existing identity fields remain unchanged. A pending fault crossing this boundary
 loses its message because Super retains no original exception to filter again.
 
 The default provider replays early records with the bound snapshot. [Reloading a workflow](workflow-attachment.md#persistence)

@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- Short successful runs now keep the root and up to ten of the slowest other activities.
+  Track Event can arrive first. To submit all eligible completions immediately, set
+  [Volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
+  to `{"successPercent":100,"exclude":[]}`. Rate limits still apply.
 - Automatic events and Track Event use per-run settings and operational disable switches.
   SUPER_APPINSIGHTS_CONNECTION_STRING and APPLICATIONINSIGHTS_CONNECTION_STRING take
   precedence over the existing Studio setting. Supply service principal secrets through

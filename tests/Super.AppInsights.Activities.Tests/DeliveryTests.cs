@@ -159,7 +159,7 @@ public sealed class DeliveryTests
             extension.TrackCustomEvent("snapshot", data);
             value[0] = "later";
             data.Clear();
-            for (int i = 1; i < 600; i++) extension.TrackCustomEvent($"queued-{i}", null);
+            for (int i = 1; i < 4096 + 88; i++) extension.TrackCustomEvent($"queued-{i}", null);
             Assert.Equal(88, extension.DroppedEventCount);
             Assert.Contains("full", Assert.Single(_log.Warnings));
             Assert.Empty(sink.Sent);
@@ -167,12 +167,12 @@ public sealed class DeliveryTests
         finally { release.Set(); }
         extension.Flush();
         Assert.All(workerContexts, Assert.Null);
-        Assert.Equal(513, sink.Sent.Count);
+        Assert.Equal(4097, sink.Sent.Count);
         Assert.Equal("first", sink.Sent[0].Name);
         Assert.Equal("snapshot", sink.Sent[1].Name);
         Assert.Equal("[\"original\"]", sink.Sent[1].Properties["payload"]);
         Assert.False(sink.Sent[1].Properties.ContainsKey("password"));
-        Assert.Equal(Enumerable.Range(1, 511).Select(i => $"queued-{i}"), sink.Sent.Skip(2).Select(e => e.Name));
+        Assert.Equal(Enumerable.Range(1, 4095).Select(i => $"queued-{i}"), sink.Sent.Skip(2).Select(e => e.Name));
     }
 
     [Fact]

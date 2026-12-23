@@ -37,6 +37,8 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
             ["Super.AppInsights.Enabled"] = enabled,
             ["Super.AppInsights.EventName"] = automaticEventName,
             ["Super.AppInsights.InstrumentationKey"] = $"InstrumentationKey={_key};IngestionEndpoint=http://{_listener.LocalEndpoint}/",
+            // These fixtures pin the original interleaving of explicit and automatic events.
+            [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[]}""",
         }));
     }
 

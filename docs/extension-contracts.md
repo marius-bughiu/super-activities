@@ -79,9 +79,11 @@ and reload can create a fresh observer, so this counter covers one activation.
   export. Any of them can still contain sensitive information.
 - The observer decides which events to create and explicitly calls any
   `IEventEnricher` first and `IEventRedactor` last. Discard a null result or a
-  processing failure. Only approved `SinkEvent` snapshots enter the
-  [bounded queue](sink-delivery.md). Implementing a sink or filter alone does
-  not register a workflow observer.
+  processing failure. `SinkPipeline.TryEnqueue` submissions during completion callbacks
+  share the dispatcher's [volume policy](volume-control.md) before entering each
+  [bounded queue](sink-delivery.md). An observer that counts callbacks can therefore
+  see more completions than its sink. Implementing a sink or filter alone does not
+  register a workflow observer.
 
 ## Upgrade existing plugins
 

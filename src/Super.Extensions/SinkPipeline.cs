@@ -1,3 +1,4 @@
+using ActivityContext = System.Activities.ActivityContext;
 using System.Diagnostics;
 using System.Threading.Channels;
 
@@ -21,6 +22,7 @@ public sealed class SinkPipeline : IDisposable
     private long _accepted, _dropped, _exported, _failed, _retries;
     private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1;
     private bool _running, _closing;
+    private int _reportedDeferredDrop;
 
     /// <summary>
     /// Take ownership of a destination. Its IDisposable.Dispose runs after its last export,
@@ -63,20 +65,48 @@ public sealed class SinkPipeline : IDisposable
     public Task Completion => _completion.Task;
     internal TimeSpan DrainTimeout => _options.DrainTimeout;
 
-    /// <summary>Try to append a snapshot. If full, discard the incoming item and return false.</summary>
+    /// <summary>
+    /// Submit an automatic event to the run's selection policy during a synchronous terminal
+    /// activity callback. True includes pending and filtered submissions. Outside those callbacks,
+    /// try to append immediately. Only actual queue admissions increase <see cref="AcceptedCount"/>.
+    /// </summary>
     public bool TryEnqueue(SinkEvent item)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (Prepare(item) is not { } safe) return false;
-        lock (_gate) return Admit(safe);
+        if (RuntimeScope.Terminal is { } terminal && !IsClosing)
+            return RuntimeScope.Dispatcher!.Stage(terminal, this, safe);
+        return AdmitPrepared(safe);
     }
 
-    private SinkEvent? Prepare(SinkEvent item)
+    /// <summary>
+    /// Submit an explicit event immediately, even inside another workflow's terminal callback.
+    /// Pass the sending activity's context to apply its own run policy in a nested invocation.
+    /// </summary>
+    public bool TryEnqueueExplicit(SinkEvent item, ActivityContext? context = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Prepare(item, context) is { } safe && AdmitPrepared(safe);
+    }
+
+    internal void AdmitDeferred(SinkEvent item)
+    {
+        if (!AdmitPrepared(item) && Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
+            RuntimeScope.Log("Selected activity telemetry could not enter a full or closed sink queue.",
+                TraceEventType.Warning);
+    }
+
+    internal bool AdmitPrepared(SinkEvent item)
+    {
+        lock (_gate) return Admit(item);
+    }
+
+    private SinkEvent? Prepare(SinkEvent item, ActivityContext? context = null)
     {
         // A shared sender can serve different bindings. Never cache the first
         // producer's policy on the worker or delay redaction until export.
-        var settings = RuntimeScope.Settings;
-        var policy = ValueRedaction.FromSettings(settings);
+        var settings = context == null ? RuntimeScope.Settings : SuperExtensions.SettingsForRun(context);
+        var policy = context == null ? ValueRedaction.FromSettings(settings) : ValueRedaction.ForRun(context);
         if (settings is not RunConfiguration { Failed: true } && policy.Prepare(item) is { } safe) return safe;
         Interlocked.Increment(ref _dropped);
         return null;
@@ -108,10 +138,17 @@ public sealed class SinkPipeline : IDisposable
     /// snapshot before attempting admission. Use it to associate a receipt with the queued instance.
     /// The callback runs synchronously outside the queue lock, even if the queue later rejects the event.
     /// </summary>
-    public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared)
+    public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared) =>
+        EnqueueAndFlush(item, onPrepared, null);
+
+    /// <summary>
+    /// Submit an explicit event and wait for its batch under the sending activity's run policy.
+    /// A null context selects the current synchronous callback's settings.
+    /// </summary>
+    public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared, ActivityContext? context)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (Prepare(item) is not { } safe) return SinkDrainResult.Rejected;
+        if (Prepare(item, context) is not { } safe) return SinkDrainResult.Rejected;
         onPrepared?.Invoke(safe);
         long start = Environment.TickCount64;
         lock (_gate)

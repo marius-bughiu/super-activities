@@ -54,17 +54,38 @@ before the admission attempt, even if the queue then rejects it. Only synchronou
 scope carries the run policy. Format additional properties with `SerializeProperties` at
 their source, where their types, label pairs and property allow-list are known.
 
+## Automatic activity selection
+
+Call `TryEnqueue` synchronously in `OnActivityClosed`. The dispatcher applies one
+[volume decision](volume-control.md) to all sinks for that activity. A `true` return
+can include a buffered or filtered event. `context.Run.Volume` counts selected activities
+once across sinks, while `AcceptedCount` counts actual admissions to this pipeline.
+Outside terminal activity callbacks, `TryEnqueue` attempts immediate queue admission.
+Use `TryEnqueueExplicit` for a named business event that should bypass activity sampling.
+In an activity, pass the sending `ActivityContext` to `TryEnqueueExplicit` or the three-argument
+`EnqueueAndFlush` overload so nested workflows use their own redaction rules.
+
+By default, the dispatcher buffers up to 4,096 activities or an estimated 8 MiB.
+A persist or unload record releases pending events, as does the next eligible
+submission after 60 seconds. Partial and final selections share limits of 10,000
+activities per dispatcher and 5,000 per fixed one-minute window. A selected event
+can still encounter a full destination queue.
+
 ## Queue and worker behavior
 
 | Setting | Default | Effect |
 | --- | ---: | --- |
-| `Capacity` | 512 | Pending events in addition to the batch being exported |
+| `Capacity` | 4,096 | Pending events in addition to the batch being exported |
 | `BatchSize` | 64 | Maximum events handed to the sink at once, capped at the queue capacity |
 | `BatchDelay` | 100 ms | Time the worker allows a partial batch to fill when ready to read |
 | `MaxRetries` | 2 | Extra attempts on export exceptions |
 | `RetryDelay` | 100 ms | First backoff, doubled for each retry up to 30 seconds |
 | `DrainTimeout` | 2 s | Maximum caller wait per drain, adjustable from 1 ms to 60 s |
 | `ReportShutdownTimeout` | true | Warn the activating job on a new disposal, unload or exit timeout |
+
+An empty default queue can accept one event per activity from a full default selection
+buffer. The [standalone Track Event sender](app-insights-connection.md#track-event)
+uses a smaller queue of 512 pending events.
 
 The bounded [channel](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels#full-mode-behavior)
 uses `TryWrite` in Wait mode. A full or closing queue rejects the new event immediately and
@@ -81,9 +102,12 @@ batches can proceed. These counts describe the sink's response. Check downstream
 
 ## Waiting and shutdown
 
-- For normal callbacks use `TryEnqueue`. At the root, `Flush()` skips the batch delay and
-  waits through the events admitted so far. It returns false on timeout. A completed
-  drain can include failed events, so check the counters too.
+- In `OnActivityClosed`, call `context.FlushOnCompletion(() => sender.Flush())` when
+  `context.IsRoot`, even when the root event is hidden. This defers the drain until after
+  selection. Only the last request per extension runs, so combine drains in one action.
+- `Flush()` skips the batch delay and waits through the events already admitted to the queue.
+  Calling it directly inside the callback can miss buffered events. It returns false on
+  timeout. A completed drain can include failed events, so check the counters too.
 - `EnqueueAndFlush` lets an explicit caller wait through its own batch. The result is
   `Rejected`, `TimedOut` or `Drained`. The latter two mean the event entered the queue.
   A later batch cannot extend the caller's wait. A timeout leaves the work eligible to finish.
@@ -97,6 +121,8 @@ batches can proceed. These counts describe the sink's response. Check downstream
   loaded copy of Extensions start draining together against one clock, with the shortest
   deadlines checked first. Separate runtime copies have independent shutdown handlers.
   A forced process kill can lose pending data. The queue lives in memory.
+  Shutdown drains only admitted queue entries. Even a normal exit before workflow
+  completion can lose unselected activity snapshots in the dispatcher's memory.
 
 On .NET 6, 8 and 10 a plugin can receive its unload callback before the default context
 at process exit. The [runtime raises the same event](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/Loader/AssemblyLoadContext.cs#L426-L445)
