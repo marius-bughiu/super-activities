@@ -4,6 +4,8 @@ using System.Activities.Statements;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Newtonsoft.Json.Linq;
 using Super.Extensions;
 using Super.Extensions.Tests;
 using UiPath.Robot.Activities.Api;
@@ -109,6 +111,100 @@ public sealed class FailureDetailTests : IDisposable
     }
 
     [Fact]
+    public void MaskedWorkflowFileCannotBeUsedAsASourceLocation()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        ((RecordingExecutorRuntime)runtime).JobInformation = DispatchProxy.Create<IRunningJobInformation, Job>();
+        var error = new InvalidOperationException();
+        var fail = new Fail(error);
+        WorkflowViewState.SetIdRef(fail, "Check_7");
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize { AdditionalEvents = WorkflowEvents.Faults | WorkflowEvents.Lifecycle },
+                fail
+            }
+        };
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"mask","patterns":["Main"]}"""
+        });
+        var snapshot = Run(root, error, settings, runtime);
+        var leaf = snapshot.GetProperty("activityPath"u8).EnumerateArray().Last();
+        Assert.Equal("Check_7", leaf.GetProperty("idRef"u8).GetString());
+        Assert.Null(leaf.GetProperty("workflowFile"u8).GetString());
+        Assert.NotEmpty(leaf.GetProperty("workflowFileUnavailable"u8).GetString()!);
+        Assert.All(snapshot.GetProperty("flightRecorder"u8).GetProperty("transitions"u8).EnumerateArray(),
+            step => Assert.Null(step.GetProperty("workflowFile"u8).GetString()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChangedOrClippedIdRefIsUnavailable(bool mask)
+    {
+        var error = new InvalidOperationException();
+        var fail = new Fail(error);
+        WorkflowViewState.SetIdRef(fail, mask ? "Masked_7" : new string('A', 600));
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"mask","patterns":["Masked"]}"""
+        });
+        var snapshot = Run(fail, error, settings);
+        var leaf = snapshot.GetProperty("activityPath"u8)[0];
+        Assert.Null(leaf.GetProperty("idRef"u8).GetString());
+        Assert.NotEmpty(leaf.GetProperty("idRefUnavailable"u8).GetString()!);
+        if (!mask) Assert.True(snapshot.GetProperty("truncated"u8).GetBoolean());
+        Assert.All(snapshot.GetProperty("flightRecorder"u8).GetProperty("transitions"u8).EnumerateArray(),
+            step => Assert.Null(step.GetProperty("idRef"u8).GetString()));
+    }
+
+    [Theory]
+    [InlineData("element")]
+    [InlineData("property")]
+    [InlineData("node")]
+    [InlineData("escaped")]
+    [InlineData("escaped-name")]
+    [InlineData("token")]
+    [InlineData("value")]
+    public void ScrubsDecodedCredentialsBeforeClippingJson(string kind)
+    {
+        const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        var credential = "canary-before-cut" + new string('x', 1600);
+        Environment.SetEnvironmentVariable(variable, credential);
+        try
+        {
+            string text = JsonSerializer.Serialize(new { reference = credential });
+            using var json = JsonDocument.Parse(text);
+            object payload = kind switch
+            {
+                "element" => json.RootElement,
+                "property" => json.RootElement.EnumerateObject().Single(),
+                "node" => JsonNode.Parse(text)!,
+                "escaped" => text.Replace("xxx", @"\u0078xx"),
+                "escaped-name" => "{\"" + credential.Replace("xxx", @"\u0078xx") + "\":1}",
+                "token" => JObject.Parse(text),
+                _ => new JValue(credential)
+            };
+            var error = new InvalidOperationException("Failed");
+            var root = new Sequence
+            {
+                Activities =
+                {
+                    new ResolveCredential(),
+                    new Fail(error) { Payload = new InArgument<object>(_ => payload) }
+                }
+            };
+            var snapshot = Run(root, error);
+            Assert.True(snapshot.GetProperty("arguments"u8).TryGetProperty("Payload"u8, out _));
+            Assert.DoesNotContain("canary-before-cut", snapshot.GetRawText());
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
+    [Fact]
     public void ResolvedCredentialsAreWithheldBeforeLengthLimitsSplitThem()
     {
         const string variable = "SUPER_DIAGNOSTICS_TEST_PROBE";
@@ -118,15 +214,18 @@ public sealed class FailureDetailTests : IDisposable
         try
         {
             var error = new InvalidOperationException("Failed " + credential, new Exception("Inner " + credential));
+            var fail = new Fail(error) { DisplayName = "Check " + credential, Input = "Invoice " + credential };
+            WorkflowViewState.SetIdRef(fail, credential);
             var root = new Sequence
             {
                 Activities =
                 {
                     new ResolveCredential(),
-                    new Fail(error) { DisplayName = "Check " + credential, Input = "Invoice " + credential }
+                    fail
                 }
             };
             var snapshot = Run(root, error);
+            Assert.Null(snapshot.GetProperty("activityPath"u8).EnumerateArray().Last().GetProperty("idRef"u8).GetString());
             Assert.Equal(2, snapshot.GetProperty("exceptions"u8).GetArrayLength());
             Assert.DoesNotContain("canary-before-cut", snapshot.GetRawText());
         }
@@ -243,6 +342,7 @@ public sealed class FailureDetailTests : IDisposable
         public InArgument<string> Input { get; set; } = new();
         public InArgument<string> Password { get; set; } = new();
         public InArgument<KeyValuePair<string, Exception>> Detail { get; set; } = new();
+        public InArgument<object> Payload { get; set; } = new();
         protected override void Execute(CodeActivityContext context) => throw error;
     }
 }

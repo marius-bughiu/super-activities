@@ -88,7 +88,7 @@ internal sealed class Recording(RecorderSettings settings)
         // The dispatcher filters display names and the run's workflow file.
         // Filter the remaining metadata before any clipping or retry.
         string typeName = policy.Redact(activity.TypeName) ?? ValueRedaction.RedactedValue;
-        if (idRef != null) idRef = policy.Redact(idRef);
+        if (idRef != null && policy.Redact(idRef) != idRef) idRef = null;
         var buffer = new ArrayBufferWriter<byte>(512);
         Serialize(details: true);
         if (buffer.WrittenCount + sizeof(int) > settings.Bytes - Envelope)
@@ -111,9 +111,9 @@ internal sealed class Recording(RecorderSettings settings)
             writer.WriteString("definitionId", activity.Id);
             writer.WriteString("displayName", Safe(activity.Name, details ? 256 : 64));
             writer.WriteString("activityType", Safe(typeName, details ? 256 : 64));
-            string? file = FileName(run.WorkflowFilePath);
-            writer.WriteString("workflowFile", Safe(file, details ? 256 : 64));
-            writer.WriteString("idRef", Safe(idRef, details ? 128 : 64));
+            string? file = run.WorkflowFileUnchanged ? FileName(run.WorkflowFilePath) : null;
+            writer.WriteString("workflowFile", Safe(file, details ? 256 : 64) == file ? file : null);
+            writer.WriteString("idRef", Safe(idRef, details ? 128 : 64) == idRef ? idRef : null);
             if (duration.HasValue) writer.WriteNumber("durationMs", duration.Value.TotalMilliseconds);
             else writer.WriteNull("durationMs");
             bool reduced = !details || activity.Name.Length > 256 || typeName.Length > 256 ||

@@ -131,7 +131,9 @@ Use `jobId` when present to find the corresponding job. The host can omit it.
 2. Match `workflowFile` to the same project revision. The executor supplies
    the workflow filename, which can be absent. Only the base name is retained.
    Confirm the relative path manually if subfolders share that name.
-   `workflowFileUnavailable` and `idRefUnavailable` describe missing metadata.
+   `workflowFileUnavailable` and `idRefUnavailable` explain missing metadata.
+   A masked, tokenized or shortened location is unavailable. Use only exact
+   identifiers when setting breakpoints.
    Compilation can discard designer properties. With no ID, locate the step by
    type, display name and parents, then verify its `sap2010:WorkflowViewState.IdRef`
    in source. Never substitute the workflow instance GUID.

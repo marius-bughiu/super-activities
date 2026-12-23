@@ -101,9 +101,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             if (Policy.Rules.For(activity).ShouldEmit(ActivityStates.Faulted))
             {
                 var design = ActivityIdentity.IdRef(activity);
+                // A shortened or filtered ID cannot name the original breakpoint.
+                if (design != null && Limit(redaction.Redact(design)) != design) design = null;
                 path.Add(new(id, id == source.Id ? source.InstanceId : null,
                     Label(activity.DisplayName), Label(activity.GetType().FullName ?? activity.GetType().Name),
-                    design == null ? null : Limit(redaction.Redact(design))));
+                    design));
             }
             id = frame.ParentId;
         }

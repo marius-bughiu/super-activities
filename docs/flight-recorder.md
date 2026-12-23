@@ -111,7 +111,8 @@ Unmapped sources and steps set to **Off** or **Summary** are omitted.
 The marker can repeat
 an earlier activity ID. The marker has no captured values or measured duration.
 `workflowFile` is the base name when supplied by the host. `idRef` depends on
-retained designer metadata. `durationMs` is null without a matching start.
+retained designer metadata. Either location is null if filtering or clipping
+would change it. `durationMs` is null without a matching start.
 Tracking delivery can lag execution. A read reflects records already delivered.
 
 The ring reserves 512 bytes for the envelope and four bytes per transition

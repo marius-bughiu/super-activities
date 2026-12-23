@@ -72,7 +72,9 @@ public sealed partial class FlightRecorderExtension
 
         // Include only a base file name supplied by the executor. A definition
         // path within this workflow cannot describe separate invoked instances.
-        string? file = Safe(run.WorkflowFilePath)?.Replace('\\', '/').Split('/').Last();
+        string? SourceLocation(string? value) => Safe(value) == value ? value : null;
+        string? file = run.WorkflowFileUnchanged
+            ? SourceLocation(run.WorkflowFilePath)?.Replace('\\', '/').Split('/').Last() : null;
         if (string.IsNullOrWhiteSpace(file) || file.Length > 512 || !file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
             file = null;
         var frames = (evidence?.Path ?? []).Select(frame => new
@@ -80,9 +82,9 @@ public sealed partial class FlightRecorderExtension
             frame.DefinitionId, frame.InstanceId,
             DisplayName = Safe(frame.DisplayName), ActivityType = Safe(frame.ActivityType),
             WorkflowFile = file,
-            WorkflowFileUnavailable = file == null ? "Host did not expose a usable workflow file" : null,
-            IdRef = Safe(frame.IdRef),
-            IdRefUnavailable = frame.IdRef == null ? "Designer metadata missing or filtered" : null
+            WorkflowFileUnavailable = file == null ? "Workflow file missing or filtered" : null,
+            IdRef = SourceLocation(frame.IdRef),
+            IdRefUnavailable = SourceLocation(frame.IdRef) == null ? "Designer metadata missing or filtered" : null
         }).ToArray();
         var exceptions = (evidence?.Causes ?? []).Select(cause => new
         {

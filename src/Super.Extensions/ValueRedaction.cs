@@ -461,11 +461,14 @@ public sealed partial class ValueRedaction
     /// Text Super didn't build, as a string, an exception's message or an object's own string form: JSON text, such as a
     /// request body, has its names checked. Other text is sent as it is.
     /// </summary>
+    private static string ScrubFailureValue(string text) =>
+        RuntimeScope.Dispatcher is { CapturingFailures: true, Configuration: { } settings }
+            ? settings.Scrub(text) : text;
+
     private string RenderText(string text)
     {
         // Check the whole configured value before a length limit can split it.
-        if (RuntimeScope.Dispatcher is { CapturingFailures: true, Configuration: { } settings })
-            text = settings.Scrub(text);
+        text = ScrubFailureValue(text);
         return LooksLikeJson(text) ? RedactJsonText(text, strictFor: null, nesting: 0) : text;
     }
 
@@ -736,8 +739,7 @@ public sealed partial class ValueRedaction
         switch (value)
         {
             case string s:
-                if (RuntimeScope.Dispatcher is { CapturingFailures: true, Configuration: { } settings })
-                    s = settings.Scrub(s);
+                s = ScrubFailureValue(s);
                 return JsonValue.Create(walk.Take(s.Length) ? s : TruncatedValue);
             // Not a query of characters (it isn't run), nor a group of them (its key is judged with the group).
             case IEnumerable<char> chars when kind != Kind.Opaque && GroupKey(type) is null:
