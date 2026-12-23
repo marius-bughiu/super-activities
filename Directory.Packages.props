@@ -16,7 +16,14 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
     <PackageVersion Include="OpenTelemetry" Version="1.18.0" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
-
+  </ItemGroup>
+  <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- Pin the reviewed evaluator and its diagnostic format. See docs/json-schema-engine.md. -->
+    <PackageVersion Include="Corvus.Text.Json" Version="[5.8.15]" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Build tools and tests -->
     <!-- Match the Studio compiler on the Official feed for the benchmark harness. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />

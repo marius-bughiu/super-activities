@@ -7,6 +7,7 @@ on:
   push:
     tags:
       - 'M.Super.Activities-v*'
+      - 'M.Super.Json.Activities-v*'
       - 'M.Super.Extensions.Abstractions-v*'
       - 'M.Super.Extensions.Core-v*'
       - 'M.Super.Extensions-v*'
@@ -20,6 +21,7 @@ on:
         type: choice
         options:
           - M.Super.Activities
+          - M.Super.Json.Activities
           - M.Super.Extensions.Abstractions
           - M.Super.Extensions.Core
           - M.Super.Extensions
@@ -72,7 +74,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          packages='M\.Super\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Cli'
+          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Cli'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages|train)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2

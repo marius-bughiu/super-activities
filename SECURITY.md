@@ -27,6 +27,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | Package | Supported release |
 | --- | --- |
 | [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/) | 1.0.1 |
+| [M.Super.Json.Activities](src/Super.Json.Activities) | Unreleased |
 | [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/) | 1.0.1 |
 | [M.Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Unreleased |
 | [M.Super.Extensions.Core](src/Super.Extensions.Core) | Unreleased |

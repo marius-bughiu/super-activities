@@ -11,6 +11,8 @@ using Super.Activities.ViewModels;
 using Super.AppInsights.Activities.ViewModels;
 using Super.Extensions;
 using Super.Extensions.ViewModels;
+using Super.Json.Activities;
+using Super.Json.Activities.ViewModels;
 using Super.TestFixtures;
 using Xunit;
 
@@ -18,6 +20,41 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class DesignerTests
 {
+    [Fact]
+    public async Task ValidateJsonSchemaBindsQueueDataAndTypedValidationOutputs()
+    {
+        var activity = new ValidateJsonSchema
+        {
+            Data = new InArgument<object>(_ => new Dictionary<string, object>()),
+            Schema = new InArgument<string>("{}"),
+            ThrowOnInvalid = new InArgument<bool>(true),
+            IsValid = new OutArgument<bool>(new Variable<bool>("valid")),
+            Errors = new OutArgument<JsonValidationError[]>(new Variable<JsonValidationError[]>("errors"))
+        };
+        using var model = Assert.IsType<ValidateJsonSchemaViewModel>(CreateDesigner(typeof(ValidateJsonSchema)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(activity.Data), Value = activity.Data, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.Schema), Value = activity.Schema, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.ThrowOnInvalid), Value = activity.ThrowOnInvalid, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.IsValid), Value = activity.IsValid, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.Errors), Value = activity.Errors, IsVisible = true }
+        ]);
+
+        Assert.True(model.Data.IsRequired);
+        Assert.True(model.Data.IsPrincipal);
+        Assert.True(model.Data.SupportsExpressions);
+        Assert.Same(activity.Data, model.Data.Value);
+        Assert.True(model.Schema.IsRequired);
+        Assert.True(model.Schema.IsPrincipal);
+        Assert.Same(activity.Schema, model.Schema.Value);
+        Assert.False(model.ThrowOnInvalid.IsRequired);
+        Assert.Same(activity.ThrowOnInvalid, model.ThrowOnInvalid.Value);
+        Assert.False(model.IsValid.IsRequired);
+        Assert.Same(activity.IsValid, model.IsValid.Value);
+        Assert.False(model.Errors.IsRequired);
+        Assert.Same(activity.Errors, model.Errors.Value);
+    }
+
     [Fact]
     public async Task RetryDesignerBindsBothActionsConditionAndStrategy()
     {

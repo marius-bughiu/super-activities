@@ -6,12 +6,13 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds six NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds seven NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
+| `M.Super.Json.Activities` | `src/Super.Json.Activities` | Validate JSON Schema without a dependency on another Super package. |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
@@ -26,13 +27,14 @@ records the intended tags in [release.json](.github/release.json).
 - Each packable project sets its own `<MinVerTagPrefix>` (in its `.csproj`), so the packages version
   **independently**:
   - `M.Super.Activities-v`
+  - `M.Super.Json.Activities-v`
   - `M.Super.Extensions.Abstractions-v`
   - `M.Super.Extensions.Core-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  Abstractions, Core and the CLI each start at `1.0` with no validation baseline until their first stable releases.
+  JSON, Abstractions, Core and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -53,6 +55,7 @@ git push origin M.Super.Activities-v2.0.0
 | Push this tag | Releases |
 | --- | --- |
 | `M.Super.Activities-v2.0.0` | `M.Super.Activities` 2.0.0 |
+| `M.Super.Json.Activities-v1.0.0` | `M.Super.Json.Activities` 1.0.0 |
 | `M.Super.Extensions.Abstractions-v1.0.0` | `M.Super.Extensions.Abstractions` 1.0.0 |
 | `M.Super.Extensions.Core-v1.0.0` | `M.Super.Extensions.Core` 1.0.0 |
 | `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
@@ -157,7 +160,7 @@ for each local measurement.
 dotnet build -c Release
 for tfm in net8.0 net10.0; do
   results="$(mktemp -d)"
-  for suite in Super.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
+  for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -291,7 +294,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all six packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all seven packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 
@@ -397,6 +400,10 @@ requires the explicit registry to restore the solution, including ignored depend
 Check every bot PR for changes to central versions and all affected locks. If necessary,
 run `dotnet restore --force-evaluate --configfile nuget.config`, inspect the diff and
 commit the refreshed locks before merging.
+
+The JSON package pins `Corvus.Text.Json` exactly. When changing the evaluator, review the
+[schema engine decision](docs/json-schema-engine.md), update the [archive check](tools/release-checks/notices.py)
+and verify the [UiPath CLI probe](docs/robot-compatibility.md) against the new lock file.
 
 [Dependency review](.github/workflows/dependencies.yml) checks new dependencies in the
 GitHub graph. [Automatic submission](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/submit-dependencies-automatically)

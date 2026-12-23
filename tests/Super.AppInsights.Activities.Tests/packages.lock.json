@@ -79,6 +79,20 @@
           "System.Memory.Data": "10.0.10"
         }
       },
+      "Corvus.Regex.Ecma262": {
+        "type": "Transitive",
+        "resolved": "1.0.15",
+        "contentHash": "wDC21MqsPI9L8PBs3dst8kebfY0rxE9KFiacCuk2Zwju6q3+DO49JFnQ61SwBBJgVUh2xSx2L6NQ4C6LXL6Vrg=="
+      },
+      "Corvus.Text.Json": {
+        "type": "Transitive",
+        "resolved": "5.8.15",
+        "contentHash": "h83se4mxgD6zo9MJU9O2g6+hjKDucYv190uxj4E862vImuCnUXhvMsSsYN/53jd21hjVFQD7WhQ4r4oiX3oIig==",
+        "dependencies": {
+          "Corvus.Regex.Ecma262": "1.0.15",
+          "NodaTime": "3.3.1"
+        }
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
         "resolved": "10.0.10",
@@ -305,8 +319,8 @@
       },
       "Newtonsoft.Json": {
         "type": "Transitive",
-        "resolved": "13.0.1",
-        "contentHash": "ppPFpBcvxdsfUonNcvITKqLl3bqxWbDCZIzDWHzjpdAHRFfZe0Dw9HmA0+za13IdyrgJwpkDTDA9fHaxOrt20A=="
+        "resolved": "13.0.3",
+        "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
       },
       "Nito.AsyncEx.Tasks": {
         "type": "Transitive",
@@ -320,6 +334,11 @@
         "type": "Transitive",
         "resolved": "2.2.1",
         "contentHash": "6sZ5uynQeAE9dPWBQGKebNmxbY4xsvcc5VplB5WkYEESUS7oy4AwnFp0FhqxTSKm/PaFrFqLrYr696CYN8cugg=="
+      },
+      "NodaTime": {
+        "type": "Transitive",
+        "resolved": "3.3.1",
+        "contentHash": "7zkTEqmakybTTuDuifpnzl5s8MkmpAdyvoqIPIO2+M2ThF8ixavPcPt1afPfFyCI+A6t3ySujgpGq/5iWc4/RQ=="
       },
       "OpenTelemetry.Api": {
         "type": "Transitive",
@@ -470,6 +489,14 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Json.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Corvus.Text.Json": "[5.8.15, 5.8.15]",
+          "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "super.testfixtures": {
         "type": "Project",
         "dependencies": {
@@ -613,10 +640,33 @@
           "System.Text.Json": "10.0.10"
         }
       },
+      "Corvus.Regex.Ecma262": {
+        "type": "Transitive",
+        "resolved": "1.0.15",
+        "contentHash": "wDC21MqsPI9L8PBs3dst8kebfY0rxE9KFiacCuk2Zwju6q3+DO49JFnQ61SwBBJgVUh2xSx2L6NQ4C6LXL6Vrg=="
+      },
+      "Corvus.Text.Json": {
+        "type": "Transitive",
+        "resolved": "5.8.15",
+        "contentHash": "h83se4mxgD6zo9MJU9O2g6+hjKDucYv190uxj4E862vImuCnUXhvMsSsYN/53jd21hjVFQD7WhQ4r4oiX3oIig==",
+        "dependencies": {
+          "Corvus.Regex.Ecma262": "1.0.15",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.16",
+          "Microsoft.Bcl.HashCode": "6.0.0",
+          "NodaTime": "3.3.1",
+          "System.IO.Pipelines": "10.0.16",
+          "System.Text.Encodings.Web": "10.0.16"
+        }
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
-        "resolved": "10.0.10",
-        "contentHash": "TFI6OKYE1XZz4SGuTSH70c6SBdPpFktXsoa1gCxTr3mKrhmXirnvaS0tKz+J3ZWICEAmMpEGn59nO4ICtUpQXA=="
+        "resolved": "10.0.16",
+        "contentHash": "7Fwh7T05No/iZs7TrNhld6/un77sPV7I5sPW3liBQRtmdEMUGS+tpb6IutuvZ0ylpqBYFvuY/hPCUTswVweFQA=="
+      },
+      "Microsoft.Bcl.HashCode": {
+        "type": "Transitive",
+        "resolved": "6.0.0",
+        "contentHash": "GI4jcoi6eC9ZhNOQylIBaWOQjyGaR8T6N3tC1u8p3EXfndLCVNNWa+Zp+ocjvvS3kNBN09Zma2HXL0ezO0dRfw=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
@@ -840,8 +890,8 @@
       },
       "Newtonsoft.Json": {
         "type": "Transitive",
-        "resolved": "13.0.1",
-        "contentHash": "ppPFpBcvxdsfUonNcvITKqLl3bqxWbDCZIzDWHzjpdAHRFfZe0Dw9HmA0+za13IdyrgJwpkDTDA9fHaxOrt20A=="
+        "resolved": "13.0.3",
+        "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
       },
       "Nito.AsyncEx.Tasks": {
         "type": "Transitive",
@@ -855,6 +905,11 @@
         "type": "Transitive",
         "resolved": "2.2.1",
         "contentHash": "6sZ5uynQeAE9dPWBQGKebNmxbY4xsvcc5VplB5WkYEESUS7oy4AwnFp0FhqxTSKm/PaFrFqLrYr696CYN8cugg=="
+      },
+      "NodaTime": {
+        "type": "Transitive",
+        "resolved": "3.3.1",
+        "contentHash": "7zkTEqmakybTTuDuifpnzl5s8MkmpAdyvoqIPIO2+M2ThF8ixavPcPt1afPfFyCI+A6t3ySujgpGq/5iWc4/RQ=="
       },
       "OpenTelemetry.Api": {
         "type": "Transitive",
@@ -1033,6 +1088,15 @@
         "type": "Project",
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
+        }
+      },
+      "M.Super.Json.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Corvus.Text.Json": "[5.8.15, 5.8.15]",
+          "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "System.Text.Json": "[10.0.16, )"
         }
       },
       "super.testfixtures": {

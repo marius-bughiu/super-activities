@@ -92,6 +92,13 @@ nested Super Scope containing a Delay and a Write Line. The hosted CLI checks re
 analyze and pack this workflow for each selected target without suppressing analyzer rules.
 The licensed Robot job runs a separate set of workflows.
 
+**Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
+packs Validate JSON Schema with a Visual Basic object expression and a literal schema.
+The restore check compares the `Corvus.Text.Json` version and SHA-512 hash with the
+[package lock](../src/Super.Json.Activities/packages.lock.json). Each target must include
+the evaluator and a compatible Newtonsoft.Json 13.x runtime assembly. No analyzer rules
+are suppressed. The [workflow tests](../tests/Super.Json.Activities.Tests) cover execution in process.
+
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 
 **Evidence** uses Probe's XAML and adds a [test observer](../tools/robot-checks/observer/Observer.cs)

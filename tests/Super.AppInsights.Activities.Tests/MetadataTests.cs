@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 using Super.Extensions;
+using Super.Json.Activities;
 using Xunit;
 
 namespace Super.AppInsights.Activities.Tests;
@@ -17,7 +18,7 @@ public sealed class MetadataTests
     public async Task EveryShippingActivityHasARegistrationAndItsOwnIconAndDesignerHelp()
     {
         var icons = new HashSet<string>();
-        foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities" })
+        foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities", "Super.Json.Activities" })
         {
             var assembly = Assembly.Load(name);
             var activities = assembly.GetExportedTypes().Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Activity)));
@@ -26,6 +27,16 @@ public sealed class MetadataTests
             foreach (var registration in registrations)
                 await Validate(assembly, registration, icons);
         }
+    }
+
+    [Fact]
+    public void ValidateJsonSchemaUsesTheJsonCategoryAndRegisteredDisplayName()
+    {
+        var type = typeof(ValidateJsonSchema);
+        var registration = Assert.Single(ActivityMetadata.Read(type.Assembly), entry => entry.FullName == type.FullName);
+        Assert.Equal("JSON", registration.CategoryKey);
+        Assert.Equal("Validate JSON Schema", registration.DisplayNameKey);
+        Assert.Equal(registration.DisplayNameKey, type.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName);
     }
 
     [Fact]
@@ -184,7 +195,7 @@ public sealed class MetadataTests
 internal sealed record ActivityMetadata(string AssemblyRelativePath, ActivityMetadata.Entry[] Activities)
 {
     internal sealed record Entry(string FullName, string IconKey, string ViewModelType, string DescriptionKey,
-        string DisplayNameKey)
+        string DisplayNameKey, string CategoryKey)
     {
         internal DesignPropertiesViewModel CreateDesigner(Assembly assembly)
         {

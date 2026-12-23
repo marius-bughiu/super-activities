@@ -41,8 +41,8 @@ def check(covered, total, floor, previous):
 
 def main(directory):
     reports = []
-    for suite in ("Super.Activities.Tests", "Super.Extensions.Core.Tests", "Super.Extensions.Tests",
-                  "Super.AppInsights.Activities.Tests"):
+    for suite in ("Super.Activities.Tests", "Super.Json.Activities.Tests", "Super.Extensions.Core.Tests",
+                  "Super.Extensions.Tests", "Super.AppInsights.Activities.Tests"):
         files = list((directory / suite).glob("*/coverage.cobertura.xml"))
         if len(files) != 1:
             raise ValueError(f"Expected one fresh coverage report for {suite}, found {len(files)}")

@@ -1,0 +1,40 @@
+<Activity x:Class="Dispatch"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:json="clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities">
+  <x:Members>
+    <x:Property Name="SpecificContent" Type="InArgument(scg:Dictionary(x:String, x:Object))" />
+    <x:Property Name="IsValid" Type="OutArgument(x:Boolean)" />
+    <x:Property Name="Errors" Type="OutArgument(json:JsonValidationError[])" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Json.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Check an order before adding it to the queue">
+    <json:ValidateJsonSchema DisplayName="Check order details" Data="[SpecificContent]"
+        ThrowOnInvalid="False" IsValid="[IsValid]" Errors="[Errors]">
+      <json:ValidateJsonSchema.Schema>
+        <InArgument x:TypeArguments="x:String">{
+          "type": "object",
+          "required": ["orderId", "quantity"],
+          "properties": {
+            "orderId": { "type": "string", "minLength": 1 },
+            "quantity": { "type": "integer", "minimum": 1 }
+          }
+        }</InArgument>
+      </json:ValidateJsonSchema.Schema>
+    </json:ValidateJsonSchema>
+    <If DisplayName="Only dispatch valid orders" Condition="[IsValid]">
+      <If.Then>
+        <WriteLine DisplayName="Replace with Add Queue Item" Text="Ready to enqueue" />
+      </If.Then>
+    </If>
+  </Sequence>
+</Activity>
