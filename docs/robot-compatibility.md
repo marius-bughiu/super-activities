@@ -190,6 +190,14 @@ has been changed on that basis.
 
 ## Workflow Analyzer
 
+See [coverage rules and governance](governance.md) for all nine rule IDs
+and their defaults. The [CLI tests](../tools/robot-checks/inject.py) run
+the sample policy with `--stop-on-rule-violation`. They require exit 1 for
+a missing dependency or missing initializer and exit 0 for a clean project
+and one with SUPER-002, SUPER-004 and SUPER-009 advisories.
+The [Studio publish check](governance.md#verify-the-publish-gate-in-studio)
+requires a separate deployment of the policy.
+
 When Studio loads M.Super.Extensions, **SUPER-001** checks each XAML entry point independently.
 The default stays **Error** because activities executed before attachment can go unobserved.
 If your policy enforces analysis before publishing, move Super Initialize before the first business

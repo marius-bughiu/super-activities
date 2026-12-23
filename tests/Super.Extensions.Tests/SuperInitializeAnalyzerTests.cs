@@ -1,6 +1,7 @@
 using System.Activities.Statements;
 using System.Diagnostics;
 using System.Reflection;
+using System.Text.Json;
 using UiPath.Studio.Activities.Api.Analyzer;
 using UiPath.Studio.Activities.Api.Analyzer.Rules;
 using UiPath.Studio.Analyzer.Models;
@@ -10,6 +11,41 @@ namespace Super.Extensions.Tests;
 
 public sealed class SuperInitializeAnalyzerTests
 {
+    [Fact]
+    public void ReferencedPolicyAndGovernanceGuideMatchRegisteredRules()
+    {
+        var ids = Enumerable.Range(1, 9).Select(number => $"SUPER-{number:000}").ToArray();
+        var rules = AllRules();
+        Assert.All(rules, rule => Assert.True(rule.DefaultIsEnabled, rule.Id));
+        var registered = rules.ToDictionary(rule => rule.Id, rule => rule.DefaultErrorLevel.ToString());
+        Assert.Equal(ids, registered.Keys.Order());
+
+        var docs = Path.Combine(AppContext.BaseDirectory, "docs");
+        var documented = File.ReadLines(Path.Combine(docs, "governance.md"))
+            .Where(line => line.StartsWith("| SUPER-", StringComparison.Ordinal))
+            .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
+            .ToDictionary(cells => cells[1], cells => cells[2]);
+        Assert.Equal(ids, documented.Keys.Order());
+
+        using var policy = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(docs, "RuleConfig.json")));
+        var configured = policy.RootElement.GetProperty("Rules").EnumerateArray()
+            .ToDictionary(rule => rule.GetProperty("Id").GetString()!);
+        Assert.Equal(ids.Append("ST-USG-027").Order(), configured.Keys.Order());
+        Assert.All(configured.Values, rule => Assert.True(rule.GetProperty("IsEnabled").GetBoolean()));
+        foreach (var id in ids)
+        {
+            Assert.Equal(registered[id], documented[id]);
+            Assert.Equal(registered[id], configured[id].GetProperty("ErrorLevel").GetString());
+            Assert.Empty(configured[id].GetProperty("Parameters").EnumerateArray());
+        }
+
+        var required = configured["ST-USG-027"];
+        Assert.Equal("Error", required.GetProperty("ErrorLevel").GetString());
+        var parameter = Assert.Single(required.GetProperty("Parameters").EnumerateArray());
+        Assert.Equal("RequiredPackages", parameter.GetProperty("Name").GetString());
+        Assert.Equal("M.Super.Extensions", parameter.GetProperty("Value").GetString());
+    }
+
     [Fact]
     public void RegistersAWorkflowRuleAndReportsTheMissingActivity()
     {
@@ -164,8 +200,15 @@ public sealed class SuperInitializeAnalyzerTests
 
     private static Rule<IWorkflowModel> RegisteredRule() => RegisteredRules().Workflow;
 
-    // Capture the callbacks installed by the public entry point, just as Studio does.
     private static (Rule<IWorkflowModel> Workflow, Rule<IProjectModel> Coded) RegisteredRules()
+    {
+        var rules = AllRules();
+        return (Assert.Single(rules.OfType<Rule<IWorkflowModel>>(), rule => rule.Id == "SUPER-001"),
+            Assert.Single(rules.OfType<Rule<IProjectModel>>(), rule => rule.Id == "SUPER-007"));
+    }
+
+    // Capture the callbacks installed by the public entry point, just as Studio does.
+    internal static IReadOnlyList<Rule> AllRules(Action<IAnalyzerConfigurationService>? setup = null)
     {
         var rules = new List<Rule>();
         var service = AnalyzerProxy.For<IAnalyzerConfigurationService>((name, args) =>
@@ -175,8 +218,8 @@ public sealed class SuperInitializeAnalyzerTests
             return null;
         });
         new SuperInitializeAnalyzerRule().Initialize(service);
-        Assert.Equal(2, rules.Count);
-        return (Assert.Single(rules.OfType<Rule<IWorkflowModel>>()), Assert.Single(rules.OfType<Rule<IProjectModel>>()));
+        setup?.Invoke(service);
+        return rules;
     }
 
     private static IProjectModel Project(string main, params string[] entries) => Summary(main, entries, []);

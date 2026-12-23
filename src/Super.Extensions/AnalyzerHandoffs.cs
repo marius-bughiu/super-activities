@@ -1,0 +1,86 @@
+using Super.Shared;
+using UiPath.Studio.Analyzer.Models;
+
+namespace Super.Extensions;
+
+internal static class AnalyzerHandoffs
+{
+    // An external process name, even with an explicit entry point, cannot
+    // identify a deployed package version in the current Studio model.
+    private static bool LaunchesProcess(string type) => type is
+        "UiPath.Core.Activities.InvokeProcess" or "UiPath.Core.Activities.BeginProcess" or
+        "UiPath.Core.Activities.StartJob" or "UiPath.Activities.System.Jobs.RunJob" or
+        "UiPath.Persistence.Activities.Job.StartJobAndGetReference";
+
+    internal static bool HasUncoveredTarget(IProjectModel project)
+    {
+        var workflows = project.Workflows ?? Array.Empty<IWorkflowModel>();
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var workflow in workflows)
+        foreach (var activity in AnalyzerModels.Active(workflow))
+        {
+            string type = AnalyzerModels.TypeName(activity);
+            if (LaunchesProcess(type)) return true;
+            if (type != "UiPath.Core.Activities.InvokeWorkflowFile" ||
+                AnalyzerModels.LiteralBoolean(activity, "Isolated") != true) continue;
+
+            var path = ManifestEntries.Relative(WorkflowFileName(activity), project.Directory);
+            if (!path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)) return true;
+            targets.Add(path);
+        }
+        if (targets.Count == 0) return false;
+
+        // WorkflowFileName is relative to the project, even in a nested caller.
+        // Check each target once, without following calls or opening arbitrary paths.
+        var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var workflow in workflows)
+        {
+            string path = ManifestEntries.Relative(workflow.RelativePath, project.Directory);
+            if (!targets.Contains(path)) continue;
+            if (!covered.Add(path) || !SuperInitializeAnalyzerRule.StartsWithInitialization(workflow)) return true;
+        }
+        return covered.Count != targets.Count;
+    }
+
+    private static string? WorkflowFileName(IActivityModel activity)
+    {
+        string? path = null;
+        foreach (var member in AnalyzerModels.Members(activity))
+        {
+            if (!string.Equals(member.DisplayName, "Workflow file name", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(member.DisplayName, "WorkflowFileName", StringComparison.OrdinalIgnoreCase)) continue;
+            // Studio presents a Literal<string> in double quotes. Never resolve a
+            // variable, concatenate paths or evaluate workflow expressions here.
+            if (path != null || member.HasLiteralExpression == false ||
+                member.DefinedExpression is not { Length: > 0 } text) return null;
+            if (text.Length >= 2 && text[0] == '"' && text[^1] == '"') path = text[1..^1];
+            else if (member.HasLiteralExpression == true) path = text;
+            else return null;
+            if (path.Contains('"')) return null;
+        }
+        return path;
+    }
+
+    internal static bool MissingTrace(IActivityModel activity)
+    {
+        string type = AnalyzerModels.TypeName(activity);
+        if (!LaunchesProcess(type) && type is not ("UiPath.Core.Activities.AddQueueItem" or
+            "UiPath.Core.Activities.AddTransactionItem" or "UiPath.Core.Activities.BulkAddQueueItems" or
+            "UiPath.Persistence.Activities.Queue.AddQueueItemAndGetReference")) return false;
+
+        // Studio flattens static queue and process dictionaries into named
+        // arguments. An opaque dictionary variable gives no evidence of a key.
+        return !AnalyzerModels.Members(activity).OfType<IArgumentModel>().Any(HasTraceParent);
+    }
+
+    private static bool HasTraceParent(IArgumentModel member)
+    {
+        if (!string.Equals(member.DisplayName, "traceparent", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(member.DisplayName, "in_TraceParent", StringComparison.OrdinalIgnoreCase)) return false;
+        if (member.Direction == ArgumentDirection.Out) return false;
+        var expression = member.DefinedExpression?.Trim();
+        return expression != null && !string.IsNullOrWhiteSpace(expression.Trim('"')) &&
+            !expression.Equals("Nothing", StringComparison.OrdinalIgnoreCase) &&
+            !expression.Equals("null", StringComparison.OrdinalIgnoreCase);
+    }
+}

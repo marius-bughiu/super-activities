@@ -30,7 +30,9 @@ specific extension types. The startup log identifies configuration sources.
    In a Flowchart, use the start step. In a State Machine, use the first activity
    in the initial state's Entry. **SUPER-001** reports missing, late or disabled
    initialization as an error by default. **SUPER-007** flags coded entry points
-   for manual review.
+   for manual review. The [coverage rules and policy template](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
+   also cover isolated calls, persistence, capture settings and handoffs. Review
+   Project Settings separately when the analyzer lacks a Studio settings reader.
 3. Check `extension inventory` on the Robot startup line. If it lists `none`, check the
    direct dependencies and **Project Settings → Super Extensions → Allowed extension
    types**. A blank list permits all valid declarations. To restrict it, enter

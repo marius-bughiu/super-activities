@@ -1,0 +1,16 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="Process order">
+    <super:SuperInitialize DisplayName="Initialize" />
+    <WriteLine DisplayName="Order received" Text="Example" />
+    <ui:InvokeWorkflowFile DisplayName="Read order" WorkflowFileName="Child.xaml" UnSafe="True" />
+    <ui:AddQueueItem DisplayName="Send order" QueueType="Orders">
+      <ui:AddQueueItem.ItemInformation>
+        <InArgument x:TypeArguments="x:String" x:Key="traceparent">00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01</InArgument>
+      </ui:AddQueueItem.ItemInformation>
+    </ui:AddQueueItem>
+  </Sequence>
+</Activity>

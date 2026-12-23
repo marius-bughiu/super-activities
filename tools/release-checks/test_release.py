@@ -134,6 +134,18 @@ class TrainTests(unittest.TestCase):
         self.assertEqual({CLI: "1.0.2"}, release.selection(
             self.root, self.data, CLI, "1.0.2", True, CLI + "-v1.0.2"))
 
+    def test_only_extensions_compiles_shared_analyzer_sources(self):
+        for package in PACKAGES:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        shared = Path("src/Shared/Analyzer/AnalyzerModels.cs")
+        (self.root / shared.parent).mkdir(parents=True)
+        (self.root / shared).write_text("// change")
+        self.git("add", shared)
+        self.git("commit", "-m", "Shared analyzer change")
+        self.assertEqual({CORE: ""}, release.preview(self.root, PACKAGES))
+
     @staticmethod
     def parent(path, child, pin):
         version = path.name.removeprefix(CORE + ".").removesuffix(".nupkg")

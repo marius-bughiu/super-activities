@@ -166,6 +166,45 @@ def compile_project(cli, config, folder, before, hashes):
     check.check_findings(check.invoke(cli, config, folder, "analyze"), folder, ())
 
 
+def analyze_policy(cli, config, folder, case, expected):
+    """Verify both the exit code and the cause. Restore errors must never prove enforcement."""
+    process, response = check.run_cli(cli, config, folder, "analyze", "--policy-file-type", "Studio",
+                                      "--policy-file", POLICY, "--stop-on-rule-violation", "--log-level", "info",
+                                      report=f"{case}-analyze")
+    blocked = any(level == "Error" for level, _, _ in expected)
+    status = (process.returncode, response["Result"], response["Code"], response["Data"]["Success"])
+    wanted = (1, "Failure", "AnalyzeRuleViolation", False) if blocked else (0, "Success", "Analyze", True)
+    if status != wanted or (blocked and response.get("ErrorCode") != "execution_failed"):
+        raise RuntimeError(f"Unexpected policy result for {case}. See the saved CLI response.")
+
+    findings = []
+    prefix = folder.as_posix() + "/"
+    for finding in response["Data"]["Findings"]:
+        level, code = finding["Level"], finding["ErrorCode"]
+        if code.startswith("SUPER-") or code == "ST-USG-027" or level in ("Error", "Critical"):
+            # The required package rule applies to the whole project.
+            path = "" if code == "ST-USG-027" else (finding.get("FilePath") or "").replace("\\", "/").removeprefix(prefix)
+            findings.append((level, code, path))
+    if sorted(findings) != sorted(expected):
+        raise RuntimeError(f"Unexpected findings for {case}: {findings}, expected {expected}")
+
+
+def check_policy(cli, config, output, platform, version, hashes):
+    control, policy = (check.project(output, kind, "net8.0", platform, version) for kind in ("Control", "Policy"))
+    for folder, kind in ((control, "Control"), (policy, "Policy")):
+        check.invoke(cli, config, folder, "restore")
+        check.check_restore(folder, kind, hashes)
+    analyze_policy(cli, config, control, "no-package", [("Error", "ST-USG-027", "")])
+    analyze_policy(cli, config, policy, "good", [])
+    shutil.copyfile(control / "Main.xaml", policy / "Main.xaml")
+    analyze_policy(cli, config, policy, "no-init", [("Error", "SUPER-001", "Main.xaml")])
+    shutil.copytree(FIXTURES.with_name("policy"), policy, dirs_exist_ok=True)
+    analyze_policy(cli, config, policy, "warnings", [
+        ("Warning", "SUPER-002", "Main.xaml"), ("Warning", "SUPER-002", "Loop.xaml"),
+        ("Warning", "SUPER-004", "Main.xaml"), ("Information", "SUPER-009", "Main.xaml"),
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
@@ -183,6 +222,8 @@ def main():
     check_tool_bundle(feed, args.version)
     config = check.sources(output, feed)
     tool = install(output, config, args.version)
+    check_policy(cli, config, output, args.platform, args.version, hashes)
+    print("CLI policy blocked missing dependencies and initialization and allowed advisory findings")
     for language in LANGUAGES:
         library = project(output, args.platform, language, library=True)
         round_trip(tool, library, args.version, library=True)

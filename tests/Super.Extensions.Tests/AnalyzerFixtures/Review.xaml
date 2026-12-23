@@ -1,0 +1,17 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="Process order">
+    <WriteLine DisplayName="Private: order" Text="Example" />
+    <ui:InterruptibleWhile Condition="False">
+      <ui:InterruptibleWhile.Body>
+        <super:SuperInitialize DisplayName="Initialize" />
+      </ui:InterruptibleWhile.Body>
+    </ui:InterruptibleWhile>
+    <Persist DisplayName="Save order" />
+    <ui:InvokeWorkflowFile DisplayName="Read order" WorkflowFileName="Child.xaml" UnSafe="True" />
+    <ui:AddQueueItem DisplayName="Read order" QueueType="Orders" />
+  </Sequence>
+</Activity>

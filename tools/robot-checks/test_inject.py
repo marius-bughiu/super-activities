@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -136,3 +137,65 @@ class InjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing runtime assembly"):
                 inject.compile_project(*args)
             invoke.assert_called_once_with("uip", "config", folder, "restore")
+
+    def test_policy_gate_checks_both_blockers_and_advisories_with_the_documented_rules(self):
+        packages = (check.EXTENSIONS, check.CORE, check.ABSTRACTIONS)
+        for package in packages:
+            (self.root / f"{package}.2.0.0.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, "2.0.0", packages)
+        cases = []
+
+        def run(args, **kwargs):
+            folder = Path(args[3])
+            if args[2] == "restore":
+                restore_assets(folder, self.root, "2.0.0")
+                return subprocess.CompletedProcess(args, 0, '{"Result":"Success","Data":{"Success":true}}')
+            self.assertEqual(args[:3], ["uip", "rpa", "analyze"])
+            self.assertEqual(args[4:], ["--policy-file-type", "Studio", "--policy-file",
+                                        str(check.ROOT / "docs/RuleConfig.json"), "--stop-on-rule-violation",
+                                        "--log-level", "info", "--exclude-configured-sources",
+                                        "--nuget-sources-config-path", "config", "--output", "json"])
+            manifest = json.loads((folder / "project.json").read_bytes())
+            main = ET.parse(folder / "Main.xaml")
+            count = len(main.findall(".//{*}SuperInitialize"))
+            findings = []
+            if not manifest["dependencies"]:
+                self.assertEqual(count, 0)
+                cases.append("no-package")
+                findings.append(("Error", "ST-USG-027", None))
+            elif not count:
+                cases.append("no-init")
+                findings.append(("Error", "SUPER-001", str(folder / "Main.xaml")))
+            elif count == 1:
+                cases.append("good")
+            else:
+                cases.append("warnings")
+                self.assertEqual(count, 2)
+                self.assertIsNotNone(main.find(".//{*}Persist"))
+                self.assertEqual(len(main.findall(".//{*}WriteLine[@DisplayName='Record progress']")), 2)
+                loop = ET.parse(folder / "Loop.xaml")
+                self.assertEqual(len(loop.findall(".//{*}SuperInitialize")), 1)
+                self.assertIsNotNone(loop.find(".//{*}While/{*}SuperInitialize"))
+                findings.extend([("Warning", "SUPER-002", "Loop.xaml"), ("Warning", "SUPER-004", "Main.xaml"),
+                                 ("Information", "SUPER-009", "Main.xaml"), ("Warning", "SUPER-002", "Main.xaml")])
+            blocked = any(level == "Error" for level, _, _ in findings)
+            body = {"Result": "Success", "Code": "Analyze", "Data": {"Success": not blocked, "Findings": [
+                {"Level": level, "ErrorCode": code, "FilePath": path} for level, code, path in findings]}}
+            if blocked:
+                body.update(Result="Failure", Code="AnalyzeRuleViolation", ErrorCode="execution_failed")
+            return subprocess.CompletedProcess(args, int(blocked), json.dumps(body))
+
+        with patch("subprocess.run", side_effect=run):
+            inject.check_policy("uip", "config", self.root, "Portable", "2.0.0", hashes)
+        self.assertCountEqual(cases, ["no-package", "no-init", "good", "warnings"])
+        self.assertEqual(len(list(self.root.glob("*-analyze.json"))), 4)
+
+    def test_policy_gate_rejects_wrong_exit_status_failure_reason_and_findings(self):
+        response = {"Result": "Failure", "Code": "AnalyzeRuleViolation", "ErrorCode": "execution_failed",
+                    "Data": {"Success": False, "Findings": [{"Level": "Error", "ErrorCode": "ST-USG-027"}]}}
+        for exit_code, change in [(0, {}), (1, {"Code": "RestoreFailed"}), (1, {"ErrorCode": "other"}),
+                                  (1, {"Data": {"Success": False, "Findings": []}})]:
+            process = subprocess.CompletedProcess([], exit_code)
+            with self.subTest(exit=exit_code, change=change), self.assertRaises(RuntimeError):
+                with patch.object(check, "run_cli", return_value=(process, {**response, **change})):
+                    inject.analyze_policy("uip", "config", self.root, "no-package", [("Error", "ST-USG-027", "")])

@@ -10,7 +10,12 @@ namespace Super.Extensions;
 public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignApi
 {
     /// <summary>Registers the Super Extensions project settings in Studio.</summary>
-    public void Initialize(IWorkflowDesignApi api) => Register(api.Settings);
+    public void Initialize(IWorkflowDesignApi api)
+    {
+        var settings = api.Settings;
+        Register(settings);
+        AnalyzerSettings.Connect(api, settings);
+    }
 
     internal static void Register(IActivitiesSettingsService settings)
     {

@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Workflow Analyzer](docs/governance.md) warns about repeated initialization,
+  isolated calls, persistence and capture risks. The policy template requires
+  M.Super.Extensions and first-step initialization.
 - [Super CLI](docs/sarif.md) maps Workflow Analyzer findings to XAML lines
   and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
 - [Super CLI](docs/project-sbom.md) generates CycloneDX and SPDX inventories

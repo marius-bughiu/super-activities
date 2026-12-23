@@ -98,17 +98,20 @@ public sealed class PinTests : IDisposable
     }
 
     [Theory]
-    [InlineData("M.Super.Extensions-v", true)]
-    [InlineData("M.Super.Cli-v", true)]
-    [InlineData("M.Super.Extensions.Abstractions-v", false)]
-    public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, bool usesSharedSource)
+    [InlineData("M.Super.Extensions-v", "Shared", true)]
+    [InlineData("M.Super.Cli-v", "Shared", true)]
+    [InlineData("M.Super.Extensions.Abstractions-v", "Shared", false)]
+    [InlineData("M.Super.Extensions-v", "Shared/Analyzer", true)]
+    [InlineData("M.Super.Cli-v", "Shared/Analyzer", false)]
+    [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Analyzer", false)]
+    public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource)
     {
         CommitFirstVersion();
         Git("tag", prefix + "1.0.1");
         string Check() => DependencyPin.Select(_repo.FullName, prefix, "2.0.0", checkSource: true);
-        CommitFile("Shared", "README.md");
+        CommitFile(directory, "README.md");
         Assert.Equal("1.0.1", Check());
-        CommitFile("Shared", "Workflow.cs");
+        CommitFile(directory, "Workflow.cs");
         if (usesSharedSource)
             Assert.Contains("changed since", Assert.Throws<InvalidOperationException>(() => Check()).Message);
         else
