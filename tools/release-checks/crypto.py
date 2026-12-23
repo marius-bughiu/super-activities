@@ -77,12 +77,11 @@ STRING = r'"(?:\\.|[^"\\\n])*"'
 CHAR = r"'(?:\\.|[^'\\\n])+'"
 HOLE = rf"""\{{(?!\{{)(?:[^{{}}"']|{STRING}|{CHAR}|\{{[^{{}}]*\}})*\}}"""
 # Comments, strings and characters can mention a name without using it. Keep the text of
-# new("MD5"), which selects an algorithm, and interpolated strings, which can hold code.
+# new("MD5"), which selects an algorithm, and the code between the braces of an interpolated string.
 TEXT = re.compile(rf"""
     (?P<keep> (?<=new\()"\w+"
       | \$+(?P<interpolated>"{{3,}}).*?(?P=interpolated)
-      | (?:\$@|@\$)"(?:""|\{{\{{|{HOLE}|[^"{{])*"
-      | \$"(?:\\.|\{{\{{|{HOLE}|[^"\\{{\n])*"
+      | (?P<holes> (?:\$@|@\$)"(?:""|\{{\{{|{HOLE}|[^"{{])*" | \$"(?:\\.|\{{\{{|{HOLE}|[^"\\{{\n])*" )
       | \$.* )  # Keep the rest of the file if the end of a string is unclear.
     | //[^\n]* | /\*.*?\*/ | (?P<raw>"{{3,}}).*?(?P=raw) | @"(?:[^"]|"")*" | {STRING} | {CHAR}""", re.S | re.X)
 
@@ -91,9 +90,17 @@ def contains(pattern, code):
     return re.search(rf"(?<!\w)(?:{pattern})(?!\w)", code)
 
 
+def strip_text(match):
+    if match["holes"]:
+        # Skip the escaped braces {{ and }}. A hole can hold strings of its own.
+        holes = re.findall(rf"\{{\{{|\}}\}}|({HOLE})", match["holes"])
+        return " ".join(TEXT.sub(strip_text, hole) for hole in holes) or " "
+    return match["keep"] or " "
+
+
 def read_code(path):
     """Return the code of a file on one line, without its comments and strings."""
-    code = " ".join(TEXT.sub(lambda match: match["keep"] or " ", path.read_text(encoding="utf-8")).split())
+    code = " ".join(TEXT.sub(strip_text, path.read_text(encoding="utf-8")).split())
     # `client = new()` leaves out the type. Take it from `HttpClient client` in the same file.
     types = {}
     for kind, name in re.findall(r"([A-Z]\w*)\?? (\w+)", code):

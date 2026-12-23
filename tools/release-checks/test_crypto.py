@@ -132,8 +132,12 @@ class InventoryTests(unittest.TestCase):
                 "SHA256"
                 """;
             var name = $"{key}"; var last = "SHA256"; // SHA256
+            var note = $"MD5 is off: {name}"; var escaped = $"{{MD5}} {name}";
+            var nested = $@"""DES"" {Say("MD5")} {name:X2}
+                SHA1"; var end = $"{Say($"MD5 {name}")}";
             '''))
-        for code in ('$"{Hex(SHA256.HashData(data))}"', '$$"""\n{{Hex(SHA256.HashData(data))}}\n"""',
+        for code in ('$"MD5 {Hex(SHA256.HashData(data))}"', '$$"""\n{{Hex(SHA256.HashData(data))}}\n"""',
+                     '$"{{MD5}} {Say($"DES {Hex(SHA256.HashData(data))}")}"',
                      '"//"; SHA256.HashData(data);', "'\"'; SHA256.HashData(data); // \"",
                      '$@"client {id}\nend"; SHA256.HashData(data); var tail = "x";',
                      '@$"""{id}""\n"; SHA256.HashData(data); var tail = "x";',

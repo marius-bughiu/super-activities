@@ -53,7 +53,7 @@ Super is not FIPS validated or certified.
 
 | Tested with the policy on | Result |
 | --- | --- |
-| All test suites on .NET 8 and 10, GitHub-hosted Windows | CI job **Windows FIPS policy**. Its first hosted run was pending on 2026-12-23. |
+| All test suites on .NET 8 and 10, GitHub-hosted Windows | Passed on 2026-12-23 in the CI job [Windows FIPS policy](https://github.com/marius-bughiu/super-activities/actions/runs/51363335405/job/158689056428) on Windows Server 2025 (10.0.26100) with .NET 8.0.34 and 10.0.16. The job repeats for every pull request and every push to main. |
 | Studio and live Robots | Unverified |
 
 To find the result, open the newest [successful CI run on main](https://github.com/marius-bughiu/super-activities/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
