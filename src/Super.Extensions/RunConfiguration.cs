@@ -11,7 +11,11 @@ namespace Super.Extensions;
 
 #pragma warning disable SUPEREXP001
 // Never wrap a provider exception. Its message, inner exceptions and Data may include credentials.
-internal sealed class ConfigurationFailure(string message) : InvalidOperationException(message);
+internal sealed class ConfigurationFailure(string message) : InvalidOperationException(message)
+{
+    /// <summary>The host's policy rejected the value. Nothing may then choose another source.</summary>
+    internal bool Vetoed { get; init; }
+}
 
 /// <summary>One settings view per workflow binding. Providers are consulted only for requested keys.</summary>
 internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurationResolver, IHttpProfileProvider
@@ -149,8 +153,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         var result = FromOperator(Variable(key), key);
         if (result == null) return null;
-        if (_policy?.Allows(key, result) == false)
-            throw new ConfigurationFailure("Configuration policy rejected a setting.");
+        CheckPolicy(key, result);
         lock (_gate) Report(key, result.Source);
         return result.GetValue();
     }
@@ -168,9 +171,25 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     /// <summary>Read once per binding, so an unreadable override logs one warning.</summary>
     internal CaptureLevels CaptureLevels => _captureLevels ??= CaptureLevels.Read(this);
 
-    // The project's own value, whatever a source above it says.
-    internal string? ProjectLiteral(string key) =>
-        (Project ?? _hostPrivacy)?.TryGetValue(key, out string text) == true && !IsReference(text) ? text : null;
+    // The literal defaults in the order of Select, for a setting whose selected value cannot be read.
+    // The caller must pass the one it uses to CheckPolicy.
+    internal IEnumerable<ConfigurationValue> LiteralDefaults(string key)
+    {
+        if (_machine.Value.TryGetValue(key, out var machine) && !IsReference(machine))
+            yield return new(machine, ConfigurationSource.Machine);
+        if (Layers?.Defaults.TryGetValue(key, out var file) == true && !IsReference(file.GetValue())) yield return file;
+        if ((Project ?? _hostPrivacy)?.TryGetValue(key, out string text) == true && !IsReference(text))
+            yield return new(text, ConfigurationSource.Project);
+    }
+
+    internal void CheckPolicy(string key, ConfigurationValue value)
+    {
+        bool allowed;
+        try { allowed = _policy?.Allows(key, value) != false; }
+        // A policy that cannot decide has not allowed the value.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { allowed = false; }
+        if (!allowed) throw new ConfigurationFailure("Configuration policy rejected a setting.") { Vetoed = true };
+    }
 
     // The OpenTelemetry specification treats an empty OTEL_* variable as unset.
     internal string? EnvironmentValue(string name) =>
@@ -262,8 +281,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                             if (credential) _secrets.Add(result.GetValue());
                         }
                     }
-                    if (_policy?.Allows(key, result) == false)
-                        throw new ConfigurationFailure("Configuration policy rejected a setting.");
+                    CheckPolicy(key, result);
                     Report(key, result.Source);
                 }
             }

@@ -24,8 +24,8 @@ public sealed class CaptureLevelTests
     private string[] Warnings => [.. Host.Entries.Where(entry => entry.Level == TraceEventType.Warning).Select(entry => entry.Message)];
 
     private RunConfiguration Settings(Dictionary<string, string>? machine = null, string? environment = null,
-        Dictionary<string, object>? project = null, Dictionary<string, string>? inputs = null) =>
-        new(new DictionarySettingsReader(project ?? new()), _runtime, inputs: inputs,
+        Dictionary<string, object>? project = null, Dictionary<string, string>? inputs = null, IConfigurationPolicy? policy = null) =>
+        new(new DictionarySettingsReader(project ?? new()), _runtime, inputs: inputs, policy: policy,
             environment: name => name == Variable ? environment : null, machine: () => machine ?? new());
 
     // Columns follow the table in docs/capture-level.md from the lowest to the highest precedence.
@@ -112,6 +112,76 @@ public sealed class CaptureLevelTests
         Assert.Contains("Cannot read the capture level override", warning);
         Assert.Contains("[SUPER-D013]", warning);
         Assert.All(Host.Messages, message => Assert.DoesNotContain("private-", message));
+    }
+
+    [Theory]
+    [InlineData("Off", "Span+Arguments", Off)]
+    [InlineData("verbose", "Span", Span)]
+    [InlineData("asset:private-name", "Errors", Errors)]
+    [InlineData(" ", "Span", Inherit)]
+    public void AnUnreadableOverrideUsesTheMachineDefaultBeforeTheProject(string machine, string project, ActivityTelemetryLevel expected)
+    {
+        var settings = Settings(new() { [Key] = machine }, "private-text", new() { [Key] = project });
+        Assert.Equal(new(expected, Inherit), settings.CaptureLevels);
+        settings.EnsureValid();
+        Assert.Single(Warnings);
+    }
+
+    [Fact]
+    public void AnUnreadableOverrideUsesALoadedFileBeforeTheProject()
+    {
+        var layers = new ConfigurationLayers();
+        layers.Defaults[Key] = new("Errors", ConfigurationSource.BaseFile);
+        var project = Settings(environment: "private-text", project: new() { [Key] = "Span+Arguments" });
+        var settings = project.WithLayers(layers, new() { Current = project }, null, null);
+        Assert.Equal(new(Errors, Inherit), settings.CaptureLevels);
+    }
+
+    // A veto must not look like an unreadable value, which would read the project setting around the policy.
+    [Theory]
+    [InlineData(null, null, "Span+Arguments", "Span+Arguments")]
+    [InlineData("Span+Arguments", null, "Off", "Span+Arguments")]
+    [InlineData("private-text", null, "Span+Arguments", "Span+Arguments")]
+    [InlineData("private-text", "Span+Arguments", "Off", "Span+Arguments")]
+    [InlineData("Span", null, "Off", "throw")]
+    public void AVetoedLevelFailsTheConfigurationAndTriesNoOtherSource(string? environment, string? machine, string project, string veto)
+    {
+        var settings = Settings(machine == null ? null : new() { [Key] = machine }, environment, new() { [Key] = project }, policy: new Veto(veto));
+        Assert.Equal(new(Off, Off), settings.CaptureLevels);
+        Assert.True(settings.Failed);
+        Assert.Equal("Configuration policy rejected a setting.", Assert.Throws<ConfigurationFailure>(settings.EnsureValid).Message);
+        Assert.Empty(Warnings);
+        Assert.All(Host.Messages, message => Assert.DoesNotContain("private-", message));
+    }
+
+    [Fact]
+    public void APolicyThatAllowsTheDefaultLeavesTheFallbackAlone()
+    {
+        var settings = Settings(environment: "private-text", project: new() { [Key] = "Errors" }, policy: new Veto("Span+Arguments"));
+        Assert.Equal(new(Errors, Inherit), settings.CaptureLevels);
+        settings.EnsureValid();
+        Assert.Single(Warnings);
+    }
+
+    [Theory]
+    [InlineData("Span+Arguments", false)]
+    [InlineData("Off", true)]
+    public void AVetoedLevelReachesNoExtension(string vetoed, bool emitted)
+    {
+        var root = new Sequence { Activities = { new SuperInitialize(), new WriteMessage { DisplayName = "Step", Message = "x" } } };
+        Host.Settings = new DictionarySettingsReader(new() { [Key] = "Span+Arguments" });
+        var probe = new Levels();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [probe]);
+        invoker.Extensions.Add(_runtime);
+        invoker.Extensions.Add(new Veto(vetoed));
+        invoker.Invoke(Timeout);
+        Assert.Equal(emitted, probe.Emitted.Contains("Step"));
+    }
+
+    private sealed class Veto(string level) : IConfigurationPolicy
+    {
+        public bool Allows(string key, ConfigurationValue value) =>
+            key != Key || (level == "throw" ? throw new InvalidOperationException("private-detail") : value.GetValue() != level);
     }
 
     [Theory]

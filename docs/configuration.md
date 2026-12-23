@@ -73,6 +73,8 @@ For each requested logical key the resolver uses the first applicable source.
 An explicitly empty string overrides a lower default where the source supports
 empty strings. An empty `OTEL_*` variable is the exception. It counts as unset, as
 OpenTelemetry requires. A rejected setting or missing asset never selects a lower value.
+One exception is a [capture level override that cannot be read](capture-level.md#when-the-override-cannot-be-read).
+Super then uses the first readable default. A policy can still reject that default.
 The resolver caches requested values. A later Super Initialize with new inputs
 can replace a standalone reader created before binding. Subsequent initializers
 after a successful binding keep the original selection while it remains valid.

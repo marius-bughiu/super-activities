@@ -64,15 +64,20 @@ you change one.
 ### When the override cannot be read
 
 An unknown level or a missing asset does not stop the job. Super logs one warning with code
-`SUPER-D013` and uses the level from **Project Settings**. If the project has none, or only an asset
-reference, the scopes and rules apply as if there were no override. The warning contains neither the
-value nor the name of the asset.
+`SUPER-D013` and uses the first readable default. It looks in the machine file, then in the files of
+[Load Configuration](configuration-activities.md), then in **Project Settings**. Asset references do not
+count. Without a default, the scopes and rules apply as if there were no override. The warning contains
+neither the value nor the name of the asset.
+
+A level that the host's [configuration policy](configuration.md#integrate-an-extension) rejects is
+different. Super then tries no other source. The configuration of the run fails, as it does for any other
+rejected setting, and Super records nothing. The same happens if the policy rejects the default.
 
 ## Change it for a part of a workflow
 
 Install [M.Super.Diagnostics.Activities](../src/Super.Diagnostics.Activities). Put the steps in the
 body of **Set Capture Level** and choose a **Level**. The [activity reference](../src/Super.Diagnostics.Activities/Documentation/activities/SetCaptureLevel.md)
-has a minimal example.
+has a minimal example. If you edit the XAML by hand, write `SpanWithArguments` for `Span+Arguments`.
 
 The level belongs to the activities in the body, not to a moment in time. Steps after the scope and in
 other branches of a Parallel keep their own level. This also holds when the body fails or is canceled,

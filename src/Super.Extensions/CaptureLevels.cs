@@ -38,7 +38,8 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            run.Reject("The capture level that the machine configuration limits or requires is missing or invalid.");
+            run.Reject(ex is ConfigurationFailure { Vetoed: true } ? ex.Message :
+                "The capture level that the machine configuration limits or requires is missing or invalid.");
             return Blocked;
         }
     }
@@ -46,12 +47,26 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
     private static ActivityTelemetryLevel ReadOptional(RunConfiguration run)
     {
         try { return Parse(run.ResolveOptional(SuperExtensionsSettingKeys.CaptureLevel)); }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        // A veto fails the configuration, as for any other setting.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && ex is not ConfigurationFailure { Vetoed: true })
         {
-            RunHealth.WarnPolicy(run, run.Runtime, "Cannot read the capture level override. This run uses the project settings.");
+            var level = ReadDefault(run);
+            RunHealth.WarnPolicy(run, run.Runtime, "Cannot read the capture level override. This run uses the configured default.");
+            return level;
         }
-        try { return Parse(run.ProjectLiteral(SuperExtensionsSettingKeys.CaptureLevel)); }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return Inherit; }
+    }
+
+    private static ActivityTelemetryLevel ReadDefault(RunConfiguration run)
+    {
+        foreach (var value in run.LiteralDefaults(SuperExtensionsSettingKeys.CaptureLevel))
+        {
+            ActivityTelemetryLevel level;
+            try { level = Parse(value.GetValue()); }
+            catch (FormatException) { continue; }
+            run.CheckPolicy(SuperExtensionsSettingKeys.CaptureLevel, value);
+            return level;
+        }
+        return Inherit;
     }
 
     // A blank value cancels an override from a lower source.
