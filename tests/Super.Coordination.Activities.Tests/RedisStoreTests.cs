@@ -9,9 +9,12 @@ public sealed class RedisStoreTests : IDisposable
 
     public void Dispose() => _server.Dispose();
 
-    private async Task<RedisStore> Open()
+    // For tests in which the server never answers.
+    private const string Impatient = ",connectTimeout=2000,asyncTimeout=1000";
+
+    private async Task<RedisStore> Open(string more = "")
     {
-        var store = new RedisStore(_server.Connection);
+        var store = new RedisStore(_server.Connection + more);
         await store.ConnectAsync(default);
         await store.ConnectAsync(default);
         return store;
@@ -120,10 +123,10 @@ public sealed class RedisStoreTests : IDisposable
     public async Task UnreachableServerAndWrongPasswordAreReportedWithoutTheEndpoint()
     {
         _server.RejectPassword = true;
-        var error = await Assert.ThrowsAsync<CoordinationStoreException>(Open);
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => Open());
         Assert.Equal("Cannot connect to Redis (AuthenticationFailure).", error.Message);
         _server.Dispose();
-        error = await Assert.ThrowsAsync<CoordinationStoreException>(Open);
+        error = await Assert.ThrowsAsync<CoordinationStoreException>(() => Open(Impatient));
         Assert.Equal("Cannot connect to Redis (UnableToConnect).", error.Message);
         Assert.DoesNotContain("not-a-real-secret", error.ToString());
     }
@@ -142,8 +145,9 @@ public sealed class RedisStoreTests : IDisposable
     [Fact]
     public async Task SilentServerIsAnOutageAndItsLateGrantIsReleased()
     {
-        await using var store = await Open();
-        Assert.NotNull(await store.TryAcquireAsync(Lock with { Key = "other" }, default));
+        await using var other = await Open();
+        Assert.NotNull(await other.TryAcquireAsync(Lock with { Key = "other" }, default));
+        await using var store = await Open(Impatient);
         _server.Silent = true;
         var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.TryAcquireAsync(Lock, default));
         Assert.Equal("Redis did not answer in time.", error.Message);
@@ -154,7 +158,7 @@ public sealed class RedisStoreTests : IDisposable
     [Fact]
     public async Task CancellationStopsAWaitForTheServer()
     {
-        var store = await Open();
+        var store = await Open(Impatient);
         _server.Silent = true;
         using var cancel = new CancellationTokenSource(200);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.TryAcquireAsync(Lock, cancel.Token));
@@ -197,12 +201,20 @@ public sealed class RedisStoreTests : IDisposable
     [Fact]
     public async Task SessionNoticesALeaseThatTheServerForgot()
     {
-        var session = new LeaseSession(() => new RedisStore(_server.Connection), Lock with { Duration = TimeSpan.FromSeconds(3) }, Clock.System);
+        // Only the test moves the time, so a busy build machine cannot end the lease.
+        var clock = new ManualClock();
+        var session = new LeaseSession(() => new RedisStore(_server.Connection), Lock, clock);
         Assert.True(await session.AcquireAsync(TimeSpan.Zero, default));
-        await ManualClock.Eventually(() => _server.Scripts >= 3);
+        for (var renewals = 1; renewals <= 2; renewals++)
+        {
+            await clock.Advance(10);
+            await ManualClock.Eventually(() => _server.Scripts == 1 + renewals);
+        }
         Assert.True(session.IsHeld);
         _server.Clear();
-        await session.Lost.WaitAsync(TimeSpan.FromSeconds(10));
+        await clock.Advance(10);
+        await session.Lost.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(4, _server.Scripts);
         Assert.False((await session.EndAsync()).Held);
     }
 }
