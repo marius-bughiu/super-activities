@@ -10,6 +10,10 @@ public sealed partial class XamlWorkflowTests
     [InlineData("<Flowchart.StartNode><x:Reference Name='start' /></Flowchart.StartNode>")]
     [InlineData("StartNode = '{x:Reference start}'")]
     [InlineData("StartNode=\"{x:Reference Name=start}\"")]
+    [InlineData("StartNode=\"{x:Reference Name='start'}\"")]
+    [InlineData("StartNode=\"{x:Reference Name = start}\"")]
+    [InlineData("StartNode=\"{x:Reference Name = &quot;start&quot;}\"")]
+    [InlineData("StartNode=\"{x:Reference 'start'}\"")]
     public void FlowchartInsertsOneStepAndPreservesTheOldStartAndItsBackEdge(string start)
     {
         const string nodes = """
@@ -53,6 +57,28 @@ public sealed partial class XamlWorkflowTests
         Assert.Contains("<!-- first branch decision -->", result);
         Assert.Contains($"<w:FlowStep.Next>{old}</w:FlowStep.Next>", result);
         Assert.Contains("<q:Reference>superInitialize1</q:Reference>", result);
+        CheckResult(result);
+    }
+
+    [Fact]
+    public void ReadsQuotedNextStepAndStateReferencesWithoutRewritingTheirMarkup()
+    {
+        var flow = Project("""
+            <Flowchart StartNode="{x:Reference Name = 'empty'}">
+              <FlowStep x:Name="empty" Next="{x:Reference Name = &quot;first&quot;}" />
+              <FlowStep x:Name="first"><s:SuperInitialize /></FlowStep>
+            </Flowchart>
+            """);
+        CheckResult(flow);
+
+        const string reference = "InitialState=\"{x:Reference Name = 'first'}\"";
+        var state = Project($"""
+            <StateMachine {reference}>
+              <State x:Name="first"><State.Entry><WriteLine /></State.Entry></State>
+            </StateMachine>
+            """);
+        var result = Read(state).Inject();
+        Assert.Contains(reference, result);
         CheckResult(result);
     }
 
@@ -170,6 +196,9 @@ public sealed partial class XamlWorkflowTests
     [InlineData("<If Condition='True'><If.Then><s:SuperInitialize /></If.Then></If>")]
     [InlineData("<Flowchart><FlowStep><s:SuperInitialize /></FlowStep></Flowchart>")]
     [InlineData("<Flowchart StartNode='{x:Reference missing}'><FlowStep x:Name='other' /></Flowchart>")]
+    [InlineData("<Flowchart StartNode=\"{x:Reference Name='a}\"><FlowStep x:Name='a' /></Flowchart>")]
+    [InlineData("<Flowchart StartNode=\"{x:Reference Other = a}\"><FlowStep x:Name='a' /></Flowchart>")]
+    [InlineData("<Flowchart StartNode=\"{x:Reference Name='a', Name='b'}\"><FlowStep x:Name='a' /></Flowchart>")]
     [InlineData("<Flowchart StartNode='{x:Reference a}'><FlowStep x:Name='a' /><FlowStep x:Name='a' /></Flowchart>")]
     [InlineData("<StateMachine><State><State.Entry><s:SuperInitialize /></State.Entry></State></StateMachine>")]
     [InlineData("<StateMachine InitialState='{x:Reference missing}'><State x:Name='other' /></StateMachine>")]

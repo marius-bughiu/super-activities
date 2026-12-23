@@ -157,9 +157,7 @@ internal sealed partial class XamlWorkflow
         if (owner.Attribute(property) is { } attribute)
         {
             if (container != null) throw Unsupported();
-            reference = Markup(owner, attribute, "Reference");
-            if (reference?.StartsWith("Name=", StringComparison.Ordinal) == true)
-                reference = reference[5..].Trim();
+            reference = ReferenceName(Markup(owner, attribute, "Reference"));
         }
         else
         {
@@ -168,6 +166,22 @@ internal sealed partial class XamlWorkflow
             reference = ((string?)value.Attribute("Name") ?? value.Value).Trim();
         }
         return reference == null ? null : _nodes.GetValueOrDefault(reference);
+    }
+
+    // x:Reference accepts a positional argument or Name = value. XML entities
+    // have already been decoded, so either markup quote style is possible.
+    private static string? ReferenceName(string? value)
+    {
+        if (value == null) return null;
+        int equals = value.IndexOf('=');
+        if (equals >= 0)
+        {
+            if (value[..equals].TrimEnd() != "Name") return null;
+            value = value[(equals + 1)..].TrimStart();
+        }
+        if (value.Length >= 2 && value[0] is '\'' or '"' && value[^1] == value[0])
+            value = value[1..^1];
+        return value.Length > 0 && value.IndexOfAny(['\'', '"', ',', '=']) < 0 ? value : null;
     }
 
     private static string? Markup(XElement owner, XAttribute attribute, string kind)
