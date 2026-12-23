@@ -219,8 +219,11 @@ It also lists the Studio steps for a generic activity. The
 [workflow tests](../tests/Super.Activities.Tests/PollWorkflowTests.cs) run the same XAML
 files and the [file](../samples/poll-file/README.md) and [job](../samples/poll-api-job/README.md)
 samples in process with simulated time. The job sample runs with a stand-in for UiPath's
-HTTP Request. Studio's handling of the generic activity and live execution remain
-unverified. The nightly Robot check leaves Poll out.
+HTTP Request. Outside CI it also ran in a macOS CoreWF host on .NET 8 with the real
+activity from UiPath.WebAPI.Activities.Runtime 2.5.3, a local endpoint and placeholders for
+three other UiPath assemblies. The wait continued after refused, interrupted and slow
+requests. Studio's handling of the generic activity and live execution remain unverified.
+The nightly Robot check leaves Poll out.
 
 ## Nightly Robot check
 

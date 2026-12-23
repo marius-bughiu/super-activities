@@ -1,6 +1,7 @@
 <Activity x:Class="WaitForJob"
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
     xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
     xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities"
     xmlns:web="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
@@ -35,12 +36,35 @@
             <Sequence.Variables>
               <Variable x:TypeArguments="model:HttpResponseSummary" Name="response" />
             </Sequence.Variables>
-            <web:NetHttpRequest DisplayName="Request the job" Method="GET"
-                RequestUrl="[&quot;https://jobs.example.invalid/v1/jobs/&quot; &amp; System.Uri.EscapeDataString(in_JobId)]"
-                FollowRedirects="False" EnableCookies="False" SaveRawRequestResponse="False"
-                RetryPolicyType="None" ContinueOnError="True" Result="[response]" />
+            <TryCatch DisplayName="Request the job within the time limit">
+              <TryCatch.Try>
+                <web:NetHttpRequest DisplayName="Request the job" Method="GET"
+                    RequestUrl="[&quot;https://jobs.example.invalid/v1/jobs/&quot; &amp; System.Uri.EscapeDataString(in_JobId)]"
+                    FollowRedirects="False" EnableCookies="False" SaveRawRequestResponse="False"
+                    RetryPolicyType="None" ContinueOnError="True" Result="[response]" />
+              </TryCatch.Try>
+              <TryCatch.Catches>
+                <Catch x:TypeArguments="s:Exception">
+                  <ActivityAction x:TypeArguments="s:Exception">
+                    <ActivityAction.Argument>
+                      <DelegateInArgument x:TypeArguments="s:Exception" Name="failure" />
+                    </ActivityAction.Argument>
+                    <If DisplayName="Did the request take too long?"
+                        Condition="[TypeOf failure Is System.OperationCanceledException OrElse TypeOf failure.InnerException Is System.OperationCanceledException]">
+                      <If.Then>
+                        <Throw DisplayName="Check again after a slow answer"
+                            Exception="[New System.Net.Http.HttpRequestException(&quot;The job service did not answer in time.&quot;)]" />
+                      </If.Then>
+                      <If.Else>
+                        <Rethrow DisplayName="Keep any other error" />
+                      </If.Else>
+                    </If>
+                  </ActivityAction>
+                </Catch>
+              </TryCatch.Catches>
+            </TryCatch>
             <If DisplayName="Did the service fail for now?"
-                Condition="[response Is Nothing OrElse CInt(response.StatusCode) = 429 OrElse CInt(response.StatusCode) &gt;= 500]">
+                Condition="[CInt(response.StatusCode) = 429 OrElse CInt(response.StatusCode) &gt;= 500]">
               <If.Then>
                 <Throw DisplayName="Check again later"
                     Exception="[New System.Net.Http.HttpRequestException(&quot;The job service is temporarily unavailable.&quot;)]" />

@@ -19,18 +19,21 @@ The address in the sample is a placeholder that cannot be reached.
 | `200` with `Running` or another open status | Checks again after 1, 2, 4, 8 and 16 seconds, then every 30 seconds. |
 | `200` with `Completed` | Ends the wait and continues. |
 | `200` with `Failed` or `Canceled` | Ends the wait and raises an error that names the status. |
-| No response, `429` or a `5xx` status | Raises an `HttpRequestException` in the body. **Not ready on** lists it, so the next check follows. |
+| `429`, a `5xx` status or a failed connection | Raises an `HttpRequestException` in the body. **Not ready on** lists it, so the next check follows. HTTP Request reports a failed connection as `503`. |
+| No answer within 10 seconds | HTTP Request raises a cancellation error, which would end the wait. The Try Catch around it raises an `HttpRequestException` instead, so the next check follows. |
 | Any other status, such as `404` | Ends the wait at once and names the HTTP status. |
 | No final status within 10 minutes | Raises `System.TimeoutException` with the number of attempts. |
 
 [HTTP Request](https://docs.uipath.com/activities/other/latest/developer/http-request)
-stops waiting for a response after 10 seconds by default. Keep that limit, because Poll
-Until never stops a check that is already running. The sample turns off the activity's own
-retries and does not read a `Retry-After` header.
+waits 10 seconds for the response headers by default. Keep that limit, because Poll Until
+never stops a check that is already running. The limit does not cover the rest of the
+answer. The sample turns off the activity's own retries and does not read a `Retry-After`
+header.
 
 For an API with OAuth, add [Get OAuth Token](../../docs/oauth.md) to the body before the
 request. It reuses the cached token and requests a new one when the old one is about to
 expire. Keep credentials, tokens and response bodies out of logs and error messages.
 
 The automated tests run this workflow with a stand-in for HTTP Request. Before you rely on
-it, stop your test service for one check and confirm that the wait continues.
+it, stop your test service for one check and delay another answer for more than 10 seconds.
+Confirm that the wait continues both times.

@@ -10,6 +10,11 @@ namespace Super.Activities.Tests
     public sealed class PollWorkflowTests
     {
         private static readonly HttpResponseSummary Running = Status("Running");
+        // Only the HTTP activity is replaced. The rest of the sample runs unchanged.
+        private static readonly Lazy<Activity> JobSample = new(() => WorkflowFile.Compile(XDocument.Parse(
+            WorkflowFile.Read("Samples/WaitForJob.xaml")
+                .Replace("assembly=UiPath.Web.Activities", "assembly=Super.Activities.Tests")
+                .Replace("<AssemblyReference>UiPath.Web.Activities<", "<AssemblyReference>Super.Activities.Tests<"))));
         private readonly ManualTimers _timers = new();
 
         [Fact]
@@ -62,12 +67,48 @@ namespace Super.Activities.Tests
         [Fact]
         public async Task JobSampleChecksAgainAfterTemporaryFailures()
         {
-            var service = new JobService(_timers.Clock, Running, null, Status(HttpStatusCode.ServiceUnavailable),
-                Status(HttpStatusCode.TooManyRequests), Status("Completed"));
+            // A failed connection also arrives as 503.
+            var service = new JobService(_timers.Clock, Running, Status(HttpStatusCode.ServiceUnavailable),
+                Status(HttpStatusCode.TooManyRequests), new HttpRequestException("The answer ended early."), Status("Completed"));
             var job = await WaitForJob(service);
             Assert.Null(job.TerminationException);
             Assert.Equal(5, service.Requests.Count);
             Assert.All(service.Requests, request => Assert.Equal("https://jobs.example.invalid/v1/jobs/7%2F1", request.Url));
+        }
+
+        // HTTP Request 2.5.3 raises the aggregate at its time limit, even with Continue on error.
+        // Its documentation names the cancellation exception alone.
+        public static TheoryData<Exception> SlowAnswers => new()
+        {
+            new AggregateException(new TaskCanceledException()),
+            new TaskCanceledException()
+        };
+
+        [Theory]
+        [MemberData(nameof(SlowAnswers), DisableDiscoveryEnumeration = true)]
+        public async Task JobSampleChecksAgainAfterASlowAnswer(Exception slow)
+        {
+            var service = new JobService(_timers.Clock, slow, Status("Completed"));
+            Assert.Null((await WaitForJob(service)).TerminationException);
+            Assert.Equal(2, service.Requests.Count);
+        }
+
+        [Theory]
+        [MemberData(nameof(SlowAnswers), DisableDiscoveryEnumeration = true)]
+        public async Task JobSampleTimesOutWithTheSlowServiceAsCause(Exception slow)
+        {
+            var job = await WaitForJob(new(_timers.Clock, slow));
+            var error = Assert.IsType<TimeoutException>(job.TerminationException);
+            Assert.Equal("The job service did not answer in time.", Assert.IsType<HttpRequestException>(error.InnerException).Message);
+        }
+
+        [Fact]
+        public async Task JobSampleStopsAtOnceOnAnyOtherErrorOfTheRequest()
+        {
+            var failure = new ArgumentException("synthetic");
+            var service = new JobService(_timers.Clock, failure);
+            Assert.Same(failure, (await WaitForJob(service)).TerminationException);
+            Assert.Single(service.Requests);
         }
 
         [Theory]
@@ -116,15 +157,8 @@ namespace Super.Activities.Tests
             WorkflowFile.Compile(XDocument.Parse(WorkflowFile.Read("Samples/WaitForFile.xaml"))), _timers,
             new Dictionary<string, object> { ["in_FilePath"] = file });
 
-        private Task<WorkflowApplicationCompletedEventArgs> WaitForJob(JobService service)
-        {
-            // Only the HTTP activity is replaced. The rest of the sample runs unchanged.
-            var sample = WorkflowFile.Read("Samples/WaitForJob.xaml")
-                .Replace("assembly=UiPath.Web.Activities", "assembly=Super.Activities.Tests")
-                .Replace("<AssemblyReference>UiPath.Web.Activities<", "<AssemblyReference>Super.Activities.Tests<");
-            return new Job(WorkflowFile.Compile(XDocument.Parse(sample)), _timers,
-                new Dictionary<string, object> { ["in_JobId"] = "7/1" }, service).RunToEnd(_timers);
-        }
+        private Task<WorkflowApplicationCompletedEventArgs> WaitForJob(JobService service) =>
+            new Job(JobSample.Value, _timers, new Dictionary<string, object> { ["in_JobId"] = "7/1" }, service).RunToEnd(_timers);
 
         private static HttpResponseSummary Status(string status) =>
             new() { StatusCode = HttpStatusCode.OK, TextContent = $$"""{"status":"{{status}}"}""" };
@@ -132,15 +166,16 @@ namespace Super.Activities.Tests
         private static HttpResponseSummary Status(HttpStatusCode code) => new() { StatusCode = code };
     }
 
-    /// <summary>Returns the prepared responses in turn and repeats the last one.</summary>
-    internal sealed class JobService(ManualClock clock, params HttpResponseSummary?[] responses)
+    /// <summary>Returns or raises the prepared answers in turn and repeats the last one.</summary>
+    internal sealed class JobService(ManualClock clock, params object[] answers)
     {
         internal List<(string Url, TimeSpan Time)> Requests { get; } = [];
 
-        internal HttpResponseSummary? Get(string url)
+        internal HttpResponseSummary Get(string url)
         {
             Requests.Add((url, clock.Now));
-            return responses[Math.Min(Requests.Count, responses.Length) - 1];
+            var answer = answers[Math.Min(Requests.Count, answers.Length) - 1];
+            return answer is Exception failure ? throw failure : (HttpResponseSummary)answer;
         }
     }
 }
@@ -148,7 +183,7 @@ namespace Super.Activities.Tests
 // The parts of UiPath.WebAPI.Activities 2.5.3 that the job sample uses.
 namespace UiPath.Web.Activities.Http
 {
-    public sealed class NetHttpRequest : CodeActivity<HttpResponseSummary?>
+    public sealed class NetHttpRequest : CodeActivity<HttpResponseSummary>
     {
         public string? Method { get; set; }
         public InArgument<string> RequestUrl { get; set; } = new();
@@ -158,7 +193,7 @@ namespace UiPath.Web.Activities.Http
         public string? RetryPolicyType { get; set; }
         public InArgument<bool> ContinueOnError { get; set; } = true;
 
-        protected override HttpResponseSummary? Execute(CodeActivityContext context) =>
+        protected override HttpResponseSummary Execute(CodeActivityContext context) =>
             context.GetExtension<Super.Activities.Tests.JobService>().Get(RequestUrl.Get(context));
     }
 }

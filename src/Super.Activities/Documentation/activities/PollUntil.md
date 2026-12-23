@@ -68,9 +68,14 @@ paths or other details.
 
 Business rule exceptions, cancellation exceptions, fatal errors such as running
 out of memory and the exact type `Super.Coordination.Activities.CircuitOpenException`
-always end the scope, even if a listed type matches. A request timeout in .NET's
-`HttpClient` is a cancellation exception. Catch it in the body if the next check
-should still run.
+always end the scope, even if a listed type matches.
+
+A request timeout in .NET's `HttpClient` is a cancellation exception. **HTTP
+Request** in UiPath.WebAPI.Activities 2.5.3 raises it inside a
+`System.AggregateException`, even with **Continue on error** on. If the next check
+should still run, catch it in the body and raise a listed error, as the API job
+sample does. Leave out the original as inner exception, because it would end the
+scope as well.
 
 Workflow cancellation ends a wait without another check. Orchestrator's graceful
 **Stop** only sends a request. To respond to it, put the scope in **Parallel**

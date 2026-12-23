@@ -63,7 +63,8 @@ Use a fresh copy for each change.
 
 Run the [file sample](../../../samples/poll-file/README.md) with a file that grows during
 the wait. Run the [job sample](../../../samples/poll-api-job/README.md) against a test
-endpoint and stop that endpoint for one check. The wait should continue.
+endpoint. Stop that endpoint for one check and delay another answer for more than 10
+seconds. The wait should continue both times.
 
 Record the project target, OS, Studio and Robot builds, package versions, log counts,
 timings and outcomes for [#72](https://github.com/marius-bughiu/super-activities/issues/72).
