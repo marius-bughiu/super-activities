@@ -35,6 +35,10 @@ internal sealed class SpanTree
         internal Ending? End { get; set; }
         /// <summary>Part of the exported trace. The volume policy chose it or an exported child names it.</summary>
         internal bool Kept { get; set; }
+        /// <summary>A span that already left names it, so it has to follow under any later settings.</summary>
+        internal bool Named { get; set; }
+        internal FaultStage Stage { get; set; }
+        /// <summary>Absent if a rule or new settings hide the details, whatever the stage.</summary>
         internal SpanFault? Fault { get; set; }
         internal string? ErrorType { get; set; }
         /// <summary>Failed children that are not decided yet.</summary>
@@ -42,12 +46,19 @@ internal sealed class SpanTree
         internal string SpanId => _spanId ??= NewSpanId();
     }
 
-    /// <summary>The filtered content of a terminal record, or of the last known state without one.</summary>
-    internal sealed record Ending(DateTime Time, string State, string Name, string? Milestone,
+    /// <summary>Which of the two fault records of an activity arrived.</summary>
+    internal enum FaultStage { None, Raised, Decided }
+
+    /// <summary>
+    /// The filtered content of a terminal record, or the last known state without one.
+    /// An absent name takes the text that the current settings allow when the span leaves.
+    /// </summary>
+    internal sealed record Ending(DateTime Time, string State, string? Name = null, string? Milestone = null,
         IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false);
 
     private readonly Func<string, Definition?> _define;
     private readonly Func<Definition, bool> _mayExport;
+    private readonly Func<Definition, (string Name, string? Milestone)> _label;
     private readonly Action<SpanRecord> _send;
     private readonly Dictionary<string, Node> _open = new(StringComparer.Ordinal);
     // Faulted activities still waiting for their fault record or for a handler's decision. No more than MaxOpen.
@@ -60,11 +71,14 @@ internal sealed class SpanTree
 
     /// <param name="define">Looks up an activity definition by ID.</param>
     /// <param name="mayExport">Whether the rules and filters could keep a span that is still open.</param>
+    /// <param name="label">Filters the name and the milestone of an activity with the current settings.</param>
     /// <param name="send">Receives each finished span once.</param>
-    internal SpanTree(Func<string, Definition?> define, Func<Definition, bool> mayExport, Action<SpanRecord> send)
+    internal SpanTree(Func<string, Definition?> define, Func<Definition, bool> mayExport,
+        Func<Definition, (string Name, string? Milestone)> label, Action<SpanRecord> send)
     {
         _define = define;
         _mayExport = mayExport;
+        _label = label;
         _send = send;
     }
 
@@ -138,12 +152,12 @@ internal sealed class SpanTree
         // A child that failed without a fault record was stopped by its host or by Terminate Workflow.
         if (node.Waiting is { } children)
             foreach (var child in children)
-                if (child.Fault == null) Settle(child.Instance!);
+                if (child.Stage == FaultStage.None) Settle(child.Instance!);
         if (ending?.State == ActivityStates.Faulted)
         {
             // After an unhandled fault the runtime also faults the ancestors, without records of their own.
             if (_unhandled != null) node.ErrorType = _unhandled;
-            else if (awaitFault && node.Fault?.Handled == null && Wait(node)) return;
+            else if (awaitFault && node.Stage != FaultStage.Decided && Wait(node)) return;
         }
         Finish(node);
     }
@@ -154,7 +168,7 @@ internal sealed class SpanTree
         // The record that shows an unhandled one follows at once, so the earlier ones were handled.
         if (_undecided.Count >= MaxOpen)
             foreach (var (instance, earlier) in _undecided)
-                if (earlier.Fault == null) Settle(instance);
+                if (earlier.Stage == FaultStage.None) Settle(instance);
         if (_undecided.Count >= MaxOpen) return false;
         _undecided[node.Instance!] = node;
         if (node.Parent is { } parent) (parent.Waiting ??= []).Add(node);
@@ -192,11 +206,12 @@ internal sealed class SpanTree
         {
             node.Fault ??= fault;
             node.Skipped = false;
+            if (node.Stage == FaultStage.None) node.Stage = FaultStage.Raised;
         }
         // Rethrow fails with its own state record, but the runtime reports the original source again.
         foreach (var (instance, other) in _undecided)
         {
-            if (other.Fault != null || instance == source) continue;
+            if (other.Stage != FaultStage.None || instance == source) continue;
             other.ErrorType = fault?.Type;
             Settle(instance);
         }
@@ -205,7 +220,11 @@ internal sealed class SpanTree
     internal void FaultDecided(string source, bool handled, SpanFault? fault)
     {
         if (!handled) _unhandled ??= fault?.Type ?? OtherError;
-        if (FaultSource(source) is { } node) node.Fault = fault;
+        if (FaultSource(source) is { } node)
+        {
+            node.Fault = fault;
+            node.Stage = FaultStage.Decided;
+        }
         Settle(source);
     }
 
@@ -237,6 +256,7 @@ internal sealed class SpanTree
             if (!parent.Kept && (parent.Closed && !parent.Skipped ||
                 parent.Definition is not { } definition || !_mayExport(definition))) continue;
             parent.Skipped = false;
+            parent.Named = true;
             Keep(parent);
             return parent.SpanId;
         }
@@ -247,6 +267,7 @@ internal sealed class SpanTree
     {
         var activity = node.Definition!.Value.Activity;
         var ending = node.End!;
+        var (label, milestone) = ending.Name == null ? _label(node.Definition.Value) : (ending.Name, ending.Milestone);
         var type = activity.GetType();
         string typeName = type.FullName ?? type.Name, shortName = ActivityIdentity.ShortName(typeName);
         var attributes = new List<KeyValuePair<string, object>>(8)
@@ -258,7 +279,7 @@ internal sealed class SpanTree
         };
         if (node.Instance != null) attributes.Add(new(Names.ActivityInstanceId, node.Instance));
         if (ending.NeverRan) attributes.Add(new(Names.ActivityStarted, false));
-        if (ending.Milestone != null) attributes.Add(new(Names.Milestone, ending.Milestone));
+        if (milestone != null) attributes.Add(new(Names.Milestone, milestone));
         if (node.Fault is { } fault)
         {
             attributes.Add(new(Names.FaultKind, fault.Kind.ToString()));
@@ -268,7 +289,7 @@ internal sealed class SpanTree
         if (failed) attributes.Add(new(Names.ErrorType, node.Fault?.Type ?? node.ErrorType ?? OtherError));
         var start = node.Start!.Value;
         // Trace backends reject or mislabel a span without a name.
-        var name = string.IsNullOrWhiteSpace(ending.Name) ? shortName : ending.Name;
+        var name = string.IsNullOrWhiteSpace(label) ? shortName : label;
         return new(run, node.SpanId, ParentId(node), name, start, Later(start, ending.Time))
         {
             Failed = failed,
@@ -278,8 +299,10 @@ internal sealed class SpanTree
         };
     }
 
-    /// <summary>The root of the trace. An absent outcome means that no terminal workflow record arrived.</summary>
-    /// <param name="unhandled">Whether an exception reached the host. Its type is known only with fault records.</param>
+    /// <summary>
+    /// The root of the trace. An absent outcome means that no terminal workflow record arrived. An exception
+    /// can reach the host without fault records, so the dispatcher passes that fact on its own.
+    /// </summary>
     internal SpanRecord Job(RunContext run, string name, DateTime start, DateTime end, RunOutcome? outcome, bool unhandled)
     {
         var attributes = new List<KeyValuePair<string, object>>(4)
@@ -307,18 +330,32 @@ internal sealed class SpanTree
     private static DateTime Later(DateTime start, DateTime end) => end < start ? start : end;
 
     /// <summary>
-    /// Drop everything filtered under an earlier policy. Open activities stay, since they hold no text yet.
-    /// A pause hides terminal records, so only the parents of spans that already left survive one.
+    /// Drop everything filtered under an earlier policy. Open activities hold no text yet, so they stay unless
+    /// a pause hides their terminal records. A parent that a sent span names has to follow in any case.
     /// </summary>
     internal void Reset(bool paused)
     {
-        _undecided.Clear();
-        _ready.Clear();
+        // When such a parent leaves, it can name any of its own ancestors.
+        var needed = new HashSet<Node>();
+        foreach (var node in _ready.Concat(_undecided.Values).Concat(_open.Values))
+            for (var item = node.Named ? node : null; item != null && needed.Add(item); item = item.Parent)
+            {
+                item.Fault = null;
+                item.ErrorType = null;
+                if (item.End is { } end) item.End = new(end.Time, end.State, NeverRan: end.NeverRan);
+            }
+
+        _ready.RemoveAll(node => !needed.Contains(node));
+        foreach (var (instance, node) in _undecided)
+        {
+            if (needed.Contains(node)) continue;
+            _undecided.Remove(instance);
+            node.Parent?.Waiting?.Remove(node);
+        }
         foreach (var (key, node) in _open)
         {
-            node.Waiting = null;
-            if (paused && !node.Kept) _open.Remove(key);
-            else node.Fault = null;
+            node.Fault = null;
+            if (paused && !needed.Contains(node)) _open.Remove(key);
         }
     }
 }

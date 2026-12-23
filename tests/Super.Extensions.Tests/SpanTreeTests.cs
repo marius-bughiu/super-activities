@@ -912,6 +912,92 @@ public sealed class SpanTreeTests
         Assert.Contains("After", ChildrenOf(recorder.Spans, "Main"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NewSettingsInAHandlerKeepTheFailedParentOfSentSpans(bool pause)
+    {
+        const string lookup = "Example.Lookup";
+        var host = JobRuntime.Create(ExecutorFeatureKeys.Settings);
+        host.Settings = new DictionarySettingsReader(new()
+        {
+            [lookup] = "asset:Missing", [Volume] = Everything, [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"mask"}"""
+        });
+        // The loop fails after its first item, so a span that names it has left. Its own span waits for the handler.
+        var loop = Loop("Rows of buyer@example.org");
+        loop.Values = new InArgument<IEnumerable<int>>(_ => OneThenError());
+        var values = new Dictionary<string, string> { ["Missing"] = "bound" };
+        var handler = new Sequence { DisplayName = "Handler", Activities = { new SuperInitialize { Configuration = new InArgument<Dictionary<string, string>>(_ => values) } } };
+        var attempt = new Sequence { DisplayName = "Attempt", Activities = { loop } };
+        var root = Workflow(Handle<IOException>(attempt, handler), Work("After"));
+        if (pause)
+        {
+            // No sent span names Main before the pause. It still has to keep its identity.
+            attempt.Activities.Insert(0, new SuperInitialize());
+            handler.Activities.Insert(0, new ReadFailure(lookup));
+        }
+        var recorder = new SpanRecorder { CapturesArguments = true };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true, projectSettings: Settings(Everything));
+        invoker.Extensions.Add(host.Executor);
+        invoker.Invoke(Timeout);
+
+        AssertOneTree(recorder.Spans);
+        Assert.Equal(["After", "TryCatch"], ChildrenOf(recorder.Spans, "Main").Order());
+        var failed = recorder.Spans.Single(span => span.Name.StartsWith("Rows of", StringComparison.Ordinal));
+        Assert.Equal(["Body"], ChildrenOf(recorder.Spans, failed));
+        Assert.True(failed.Failed);
+        Assert.Equal(typeof(IOException).FullName, Value(failed, Names.ErrorType));
+        Assert.True(failed.Fault!.Handled);
+        // The text comes from the new settings, and nothing that the earlier ones allowed is left.
+        Assert.DoesNotContain("buyer@", failed.Name);
+        Assert.Null(failed.Fault.Message);
+        Assert.Null(failed.Arguments);
+    }
+
+    private static IEnumerable<int> OneThenError()
+    {
+        yield return 1;
+        throw new IOException("Row of buyer@example.org");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void OnlyTheNamedParentOutlivesTheSettingsThatFilteredIt(bool? decidedBefore)
+    {
+        var sent = new List<SpanRecord>();
+        var tree = Tree(sent, out var leaf, out var run);
+        var now = DateTime.UtcNow;
+        var parent = tree.Observe(leaf("Parent"), now)!;
+        tree.Schedule(leaf("Parent"), leaf("Child"));
+        var child = tree.Observe(leaf("Child"), now)!;
+        tree.Close(child, new(now, ActivityStates.Closed, "Child"), awaitFault: true);
+        tree.Keep(child);
+        tree.Commit(run);
+        var other = tree.Observe(leaf("Other"), now)!;
+        foreach (var node in new[] { parent, other })
+        {
+            tree.Keep(node);
+            tree.Close(node, new(now, ActivityStates.Faulted, "Secret", "Secret", new Dictionary<string, object?>()), awaitFault: true);
+            tree.FaultRaised(node.Instance!, new("Secret", FaultKind.System, now));
+            if (decidedBefore == true) tree.FaultDecided(node.Instance!, handled: true, new("Secret", FaultKind.System, now, true));
+        }
+
+        tree.Reset(paused: false);
+        // Another fault in the handler says nothing about this one.
+        tree.FaultRaised("Later", new("Unrelated", FaultKind.System, now));
+        if (decidedBefore == false) tree.FaultDecided("Parent", handled: true, new("New", FaultKind.System, now, true));
+        tree.Commit(run, force: true);
+
+        Assert.Equal(["Child", "Filtered again"], sent.Select(span => span.Name));
+        Assert.Equal(sent[1].SpanId, sent[0].ParentSpanId);
+        Assert.Equal(decidedBefore == false ? "New" : SpanTree.OtherError, Value(sent[1], Names.ErrorType));
+        Assert.DoesNotContain("Secret", Text(sent[1]));
+        Assert.Null(sent[1].Arguments);
+        Assert.Equal(0, tree.UndecidedCount);
+    }
+
     /// <summary>A tree without a dispatcher. Each instance of the leaf runs directly below the job.</summary>
     private static SpanTree Tree(List<SpanRecord> sent, out Func<string, ActivityInfo> leaf, out RunContext run)
     {
@@ -919,7 +1005,7 @@ public sealed class SpanTreeTests
         WorkflowInspectionServices.CacheMetadata(definition);
         leaf = instance => new ActivityInfo("Leaf", definition.Id, instance, typeof(Sequence).FullName!);
         run = new RunContext(Guid.NewGuid(), new(), null, ValueRedaction.Default);
-        return new(id => id == definition.Id ? new(definition, 0, null) : null, _ => true, sent.Add);
+        return new(id => id == definition.Id ? new(definition, 0, null) : null, _ => true, _ => ("Filtered again", null), sent.Add);
     }
 
     private static Sequence Workflow(params Activity[] steps)

@@ -17,7 +17,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _spanSinks = registry.OfType<ISpanSink>().Where(static sink => sink.AcceptsSpans).ToArray();
         _spanArguments = _spanSinks.Any(static sink => sink.CapturesArguments);
         _spans = _spanSinks.Length == 0 ? null : _spans ??
-            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, SendSpan);
+            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan);
     }
 
     // What an open activity could still become. Its duration and state are unknown.
@@ -50,7 +50,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     private long Charge(SpanTree.Ending item)
     {
-        long bytes = 512 + 2L * item.Name.Length;
+        long bytes = 512 + 2L * (item.Name?.Length ?? 0);
         // The message of the exception arrives later. Count it now with its greatest length.
         if (item.State == ActivityStates.Faulted && Has(WorkflowEvents.Faults)) bytes += 2L * Policy.Redaction.MaxLength;
         if (item.Arguments == null) return bytes;
@@ -87,9 +87,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             bool neverRan = Timings.NotStarted(node.Instance);
             node.Skipped = neverRan && !node.Kept;
             tree.Keep(node);
-            tree.Close(node, new(end, neverRan ? "Scheduled" : ActivityStates.Executing, SafeName(definition),
-                Policy.Rules.For(definition.Activity).SafeFor(Policy.Redaction).Milestone, NeverRan: neverRan),
-                awaitFault: false);
+            tree.Close(node, new(end, neverRan ? "Scheduled" : ActivityStates.Executing, NeverRan: neverRan), awaitFault: false);
         }
         tree.Commit(run, force: true);
         var root = _root != null && EnsureMap().TryGetValue(_root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
@@ -98,6 +96,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         foreach (var sink in _spanSinks)
             if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
     }
+
+    private (string Name, string? Milestone) Label(Definition item) =>
+        (SafeName(item), Policy.Rules.For(item.Activity).SafeFor(Policy.Redaction).Milestone);
 
     private string SafeName(Definition item) =>
         Policy.Redaction.Redact(item.Activity.DisplayName) ?? ValueRedaction.RedactedValue;
