@@ -8,14 +8,16 @@ Super Initialize or project settings are required.
 1. Open **Rules** and add a row for each value. Enter the name of the argument
    or variable in the first column and its rules in the second. In an expression
    editor, put the rules in quotation marks.
-2. Leave **Throw on invalid** on to raise one business exception that lists all
+2. Leave **Throw on invalid** on to raise one business exception that lists the
    problems. Turn it off to continue and check **Is valid** and **Errors**.
 
-You can check every argument and variable that an expression in the same place could
-read. To check another expression, assign it to a variable first. If two names
-differ only in case, the exact one wins. A name in **Rules** is text, so change it
-there as well when you rename an argument. Studio shows a warning for an unknown
-name, and the step fails when it runs.
+You can check every argument and variable of the workflow that an expression in the
+same place could read. Assign any other expression to a variable first. That includes
+UiPath's [global variables and constants](https://docs.uipath.com/studio/standalone/latest/user-guide/managing-variables),
+which belong to the project and not to the workflow. If two names differ only in case,
+the exact one wins. A name in **Rules** is text, so change it there as well when you
+rename an argument. Studio shows a warning for an unknown name, and the step fails when
+it runs.
 
 Use [Validate Data Table](ValidateDataTable.md) for the columns and rows of a
 table. For the content of a queue item, add a JSON schema to the queue in
@@ -49,8 +51,9 @@ Only `required` rejects a missing value. All other rules skip it. Write a range 
 use a decimal point and ISO dates in every culture. A last day without a time
 includes the whole day.
 
-A pattern can contain semicolons, so `regex` must be the last rule. If the text
-after a semicolon looks like another rule, write that semicolon as `[;]`.
+Write a semicolon inside a pattern as `\;`, for example `regex [A-Z]+\;[0-9]+`.
+Every other semicolon ends the pattern, also one in square brackets. In a C#
+expression, put `@` before the quotation marks to keep the backslashes.
 
 The rules can also come from an expression, for example from a setting. Take
 patterns only from a source you trust.
@@ -61,25 +64,30 @@ patterns only from a source you trust.
   culture unless you set **Culture**, for example to `de-DE`.
 - Every culture accepts ISO dates such as `2026-12-31` and `2026-12-31T08:30`.
   Other dates follow the culture. The invariant culture reads `01/02/2026` as
-  2 January. Set **Culture** if the text uses the day first.
+  2 January. Set **Culture** if the text uses the day first. A time after the date
+  can use 24 hours, as in `20:30`, or AM and PM as the culture writes them.
 - A number in text cannot have thousands separators. Otherwise `1,5` would become
   15 in the invariant culture.
 - The time of a date with an offset is not converted to another time zone.
-- `length`, `email`, `luhn`, `iban` and `regex` need text or a number with at most
-  15 digits. Excel rounds longer numbers. Keep them in text cells.
+- `length`, `email`, `luhn`, `iban` and `regex` need text or a number. Decimal and the
+  whole-number types are read in full. Double and Single round long numbers. A Double
+  can have at most 15 digits before the decimal point and a Single 7. Excel also keeps
+  only 15 digits, so store card and account numbers in text cells.
 
 ## Formats
 
 - `email` checks the form of the address and not whether the mailbox exists. It
-  rejects display names, quoted names and domains without a dot.
+  rejects display names, quoted names, misplaced dots, IP addresses and domains
+  without a dot.
 - `luhn` ignores spaces and hyphens.
 - `iban` ignores spaces and accepts small letters. It knows the 89 countries in
   release 103 of the SWIFT IBAN registry (September 2026). Accounts from other
   countries are rejected, even if their banks issue similar numbers. The structure
   of the national account number is not checked.
 - `regex` uses .NET syntax and can take up to one second for each value. A value
-  that needs longer is reported. After three slow values in a column the pattern is
-  not tried again, and the rest of the column is reported as well.
+  that needs longer is reported. A slow pattern is also stopped after three seconds in
+  total, plus one millisecond for each value it has checked. The rest of the column is
+  then reported as well.
 
 ## Exceptions
 
@@ -95,7 +103,7 @@ Retry With Backoff and Poll Until end at once for both types.
 
 **Is valid** and **Errors** are set before the exception is raised, so an enclosing
 Try Catch can read them. Each entry has a **Field**, **Rule** and **Message**. The
-exception lists the first 50 problems.
+exception lists the first 50 problems and **Errors** has all of them.
 
 A mistake in **Rules** or **Culture** raises `System.ArgumentException` with every
 mistake, before any value is read. It is never a business exception, because the
@@ -105,11 +113,11 @@ in rules that are plain text.
 ## Sensitive values
 
 Error messages reach the Robot and Orchestrator logs, and REFramework copies them to
-the queue item. They name the field and the rule but leave out the value. The text of
-a pattern is left out too. **Include rejected values** adds the values. Numbers,
-dates, Booleans, enums, GUIDs and text are printed. Text is cut after 200 characters
-and stays on one line. Secure strings, credentials, collections and all other types
-are named by type only.
+the queue item. They name the field and the rule but leave out the value and the
+pattern that it failed. **Include rejected values** adds the values. Numbers, dates,
+Booleans, enums, GUIDs and text are printed. Text is cut after 200 characters and
+stays on one line. Secure strings, credentials, collections and all other types are
+named by type only.
 
 ## Minimal XAML
 

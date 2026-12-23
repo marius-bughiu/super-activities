@@ -19,17 +19,19 @@ dictionary editor. Run these steps in each Studio version that you support.
 2. Add the rows `in_Amount` with `number 0.01..1000` and `email` with `required; email`.
    Expect the column titles **Argument or variable** and **Rules**. Record whether the
    value needs quotation marks and whether the editor accepts a regular expression such as
-   `regex [A-Z]{2};[0-9]+`.
+   `regex [A-Z]{2}\;[0-9]+`.
 3. Save, reopen and compare the rows, their order and their text. Do the same for
    **Validate Data Table** with the column names `Order ID` and `Culture`.
 4. Change `number` to `numbr` and expect a validation error that lists the rules. Change
    `email` to `mail` in the first column and expect a warning that nothing in scope has
    that name. Note where Studio shows both messages. If it stores the rules as an
    expression, the first error appears only when the workflow runs.
-5. Add a second row with the name `email`. Record what the editor does with the duplicate.
-6. Rename `in_Amount` in the Arguments panel. The name in **Rules** is text, so expect the
+5. Create a global variable in the Data Manager and enter its name in the first column.
+   Expect the same warning, because the variable is not part of the workflow.
+6. Add a second row with the name `email`. Record what the editor does with the duplicate.
+7. Rename `in_Amount` in the Arguments panel. The name in **Rules** is text, so expect the
    warning from step 4 until you change it as well.
-7. Bind **Errors** to a `Super.Activities.DataValidationError[]` variable and the two row
+8. Bind **Errors** to a `Super.Activities.DataValidationError[]` variable and the two row
    outputs to `DataTable` variables. Save, reopen and compare them.
 
 ## Normal run

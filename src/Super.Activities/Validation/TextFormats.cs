@@ -5,9 +5,12 @@ namespace Super.Activities;
 /// <summary>Checks for well-known formats. Each returns what is wrong, or null.</summary>
 internal static class TextFormats
 {
-    // One plain address with a dotted domain. Letters of any script are valid in both parts.
+    // One plain address. Letters of any script are valid. A dot only separates two parts of the name or the domain.
+    // The last part of a domain has a letter. Without one the text ends in a number or is an IP address.
+    private const string NamePart = @"[^\s\p{C}@()<>\[\]:;,.\\""]+";
+    private const string DomainPart = @"[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?";
     private static readonly Regex Address = new(
-        @"\A[^\s\p{C}@()<>\[\]:;,\\""]{1,64}@(?:[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\z",
+        $@"\A(?=[^@]{{1,64}}@){NamePart}(?:\.{NamePart})*@(?:{DomainPart}\.)+(?!\P{{L}}+\z){DomainPart}\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     // The length limit of RFC 5321 also keeps the match short.

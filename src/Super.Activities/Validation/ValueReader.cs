@@ -10,8 +10,10 @@ internal sealed class ValueReader(CultureInfo culture)
     // Read the same way in every culture and the only formats for a bound. K is an optional Z or offset.
     private static readonly string[] IsoDates =
     [
-        "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd HH:mmK", "yyyy-MM-dd HH:mm:ss.FFFFFFFK"
+        "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd H:mmK", "yyyy-MM-dd H:mm:ss.FFFFFFFK"
     ];
+    // Can follow every date. Excel writes a 24-hour time also in countries that use AM and PM.
+    private static readonly string[] Times = ["", " H:mm", " H:mm:ss.FFFFFFF", " h:mm tt", " h:mm:ss tt"];
     private readonly Lazy<string[]> _dates = new(() => [.. DatePatterns(culture.DateTimeFormat)]);
 
     // Bounds never depend on the culture, so a rule means the same on every Robot.
@@ -49,8 +51,9 @@ internal sealed class ValueReader(CultureInfo culture)
         char character => character.ToString(),
         sbyte or byte or short or ushort or int or uint or long or ulong or decimal =>
             Convert.ToString(value, CultureInfo.InvariantCulture),
-        // Excel and Double keep 15 digits. An account number with more has already lost some.
-        float or double when Math.Abs(Convert.ToDouble(value)) < 1e15 => Convert.ToString(value, CultureInfo.InvariantCulture),
+        // A type that rounds keeps 15 or 7 digits. An account number with more has already lost some.
+        double number when Math.Abs(number) < 1e15 => number.ToString(CultureInfo.InvariantCulture),
+        float number when Math.Abs(number) < 1e7f => number.ToString(CultureInfo.InvariantCulture),
         _ => null
     };
 
@@ -63,8 +66,16 @@ internal sealed class ValueReader(CultureInfo culture)
             out var date) ? date.DateTime : null;
 
     // Only patterns with a day, month and year. The general parser also accepts "1.5" and "10:30" as dates.
-    // A one-digit pattern reads both 1/2/2026 and 01/02/2026.
-    private static IEnumerable<string> DatePatterns(DateTimeFormatInfo format) =>
-        "dDfFgG".SelectMany(kind => format.GetAllDateTimePatterns(kind))
-            .Select(pattern => Regex.Replace(pattern, "(?<!d)dd(?!d)|(?<!M)MM(?!M)", match => match.Value[..1])).Distinct();
+    // The culture's own times come last. Some have a 12-hour time without AM or PM, which reads 12:30 as 00:30.
+    private static IEnumerable<string> DatePatterns(DateTimeFormatInfo format)
+    {
+        IEnumerable<string> Patterns(string kinds) => kinds.SelectMany(kind => format.GetAllDateTimePatterns(kind));
+        return Patterns("dD").SelectMany(date => Times.Select(time => date + time)).Concat(Patterns("fFgG"))
+            // Arabic dates have invisible direction marks that nobody types.
+            .SelectMany(pattern => new[] { pattern, pattern.Replace("\u200F", "") }).Select(Relax).Distinct();
+    }
+
+    // A one-digit pattern reads both 1/2/2026 8:30 and 01/02/2026 08:30. .NET 6 needs ordinary spaces in it.
+    private static string Relax(string pattern) =>
+        Regex.Replace(Regex.Replace(pattern, @"\s", " "), "(?<!d)dd(?!d)|(?<!M)MM(?!M)|HH|hh", match => match.Value[..1]);
 }

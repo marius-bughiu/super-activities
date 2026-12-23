@@ -13,6 +13,7 @@ public sealed class TextFormatTests
     [InlineData("first.last+tag@sub.example.co.uk")]
     [InlineData("o'brien_1=x@example-host.org")]
     [InlineData("jörg@bücher.example")]
+    [InlineData("a@1and1.123.x1")]
     public void EmailAcceptsOnePlainAddress(string text) => Assert.Null(TextFormats.Email(text));
 
     [Theory]
@@ -29,6 +30,11 @@ public sealed class TextFormatTests
     [InlineData("name@example.com ")]
     [InlineData("name@example.com\n")]
     [InlineData("na\u200Bme@example.com")]
+    [InlineData(".name@example.com")]
+    [InlineData("name.@example.com")]
+    [InlineData("first..last@example.com")]
+    [InlineData("name@192.0.2.1")]
+    [InlineData("name@example.123")]
     public void EmailRejectsAnythingElse(string text) =>
         Assert.Equal("The value must be one email address such as name@example.com.", TextFormats.Email(text));
 

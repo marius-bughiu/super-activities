@@ -7,7 +7,12 @@ namespace Super.Activities.Tests;
 public sealed class RuleTests
 {
     private static readonly object?[] Blank = [null, DBNull.Value, "", " \t\r\n", new SecureString()];
-    private const string TextOnly = "The value must be text or a number with at most 15 digits.";
+    private const string TextOrNumber = "The value must be text or a number.";
+    private const string RoundedDouble = "The value must be text. A Double rounds numbers with more than 15 digits.";
+    private const string TooSlow = "The pattern was too slow for earlier values and was not checked again.";
+    private const string RuleNames = "Separate rules with semicolons and use required, optional, text, integer, number, date, boolean, length, email, luhn, iban, unique, regex.";
+    private const string SemicolonHint = @" Use \; for a semicolon in a pattern.";
+    private const string PatternUsage = "needs a valid regular expression." + SemicolonHint;
     private static readonly DateTime Noon = new(2026, 12, 31, 12, 0, 0);
 
     // A rule, values that satisfy it, values that do not and the message for those.
@@ -28,15 +33,19 @@ public sealed class RuleTests
         { "date 2026-01-01..2026-12-31", [new DateTime(2026, 1, 1), new DateTime(2026, 12, 31, 23, 59, 59, 999), "12/31/2026"], [new DateTime(2025, 12, 31, 23, 59, 59), new DateTime(2027, 1, 1), "2027-01-01"], "The value must be from 2026-01-01 to 2026-12-31." },
         { "date 2026-12-31", [new DateTime(2026, 12, 31), Noon], [new DateTime(2027, 1, 1)], "The value must be 2026-12-31." },
         { "date ..2026-12-31T12:00", [Noon], [Noon.AddTicks(1)], "The value must be at most 2026-12-31T12:00." },
+        { "date ..2026 - 12 - 31", [Noon], [new DateTime(2027, 1, 1)], "The value must be at most 2026 - 12 - 31." },
         { "length 2..3", ["ab", "abc", 12, 123L], ["a", "abcd", 1234], "The number of characters must be from 2 to 3." },
         { "length 10", ["0123456789", 1234567890.0], ["012345678"], "The number of characters must be 10." },
-        { "length ..5", ["12345", 'x'], [true, Noon, 1e15, new object()], TextOnly },
+        { "length ..5", ["12345", 'x'], [true, Noon, new object()], TextOrNumber },
+        { "length ..16", [1234567890123456L, 1234567890123456m, 999999999999999.0], [1e15, -1e15, double.NaN], RoundedDouble },
+        { "length ..9", [9999999f, 123456789], [1e7f, 123456789f], "The value must be text. A Single rounds numbers with more than 7 digits." },
         { "regex [A-Z]{2}|x", ["AB", "x"], ["ABC", "xAB", "AB\n", "ab"], "The text does not match the required pattern." },
-        { "regex a;b", ["a;b"], ["a"], "The text does not match the required pattern." },
-        { "regex a[;]length 5", ["a;length 5"], ["a"], "The text does not match the required pattern." },
+        { @"regex a\;b[^\;]*", ["a;b", "a;b\\"], ["a", "a;b;"], "The text does not match the required pattern." },
+        { "regex [A-Z]{2}[0-9]{4};", ["AB1234"], ["AB1234;"], "The text does not match the required pattern." },
+        { @"regex [a-z]+\\; length 3", [@"ab\"], [@"abc\"], "The number of characters must be 3." },
         { "email", ["name@example.com"], ["name"], "The value must be one email address such as name@example.com." },
-        { "luhn", ["4111 1111 1111 1111", 79927398713L, 79927398713.0], ["79927398710"], "The Luhn check digit does not match." },
-        { "luhn", [], [4111111111111111d], TextOnly },
+        { "luhn", ["4111 1111 1111 1111", 4111111111111111L, 4111111111111111m, 79927398713.0], ["79927398710"], "The Luhn check digit does not match." },
+        { "luhn", [], [4111111111111111d], RoundedDouble },
         { "iban", ["GB29NWBK60161331926819"], ["GB30NWBK60161331926819"], "The IBAN check digits do not match." }
     };
 
@@ -82,6 +91,50 @@ public sealed class RuleTests
     public void DatesInTextFollowTheChosenCultureOrIso(string culture, params string[] accepted) => Under("fr-FR", () =>
         Assert.All([.. accepted, "2026-02-01", "2026-02-01T13:45:10.123+05:00"], text => Assert.Empty(Check("date 2026-02-01", text, culture))));
 
+    // Excel writes a date with a time as "m/d/yyyy h:mm", also where people use AM and PM. Some cultures such as the last two
+    // can list a 12-hour time without a marker on .NET 8. It must not turn 12:30 into 00:30. The short Arabic date has
+    // invisible direction marks that nobody types. The Bulgarian one has a no-break space, which .NET 6 handles differently.
+    [Theory]
+    [InlineData("")]
+    [InlineData("en-US")]
+    [InlineData("en-GB")]
+    [InlineData("en-AU")]
+    [InlineData("en-IN")]
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    [InlineData("fr-CA")]
+    [InlineData("sv-SE")]
+    [InlineData("da-DK")]
+    [InlineData("fi-FI")]
+    [InlineData("pt-BR")]
+    [InlineData("ja-JP")]
+    [InlineData("ko-KR")]
+    [InlineData("ar-AE")]
+    [InlineData("bg-BG")]
+    [InlineData("zh-CN")]
+    [InlineData("zh-TW")]
+    [InlineData("hi-IN")]
+    public void EveryCultureReadsADateWithATwentyFourHourTime(string culture)
+    {
+        var format = CultureInfo.GetCultureInfo(culture);
+        var reader = new ValueReader(format);
+        var day = new DateTime(2026, 2, 1);
+        foreach (var date in new[] { day.ToString("d", format), day.ToString("d", format).Replace("\u200F", ""), day.ToString("D", format), "2026-02-01" })
+        {
+            foreach (var (time, hours) in new[] { ("", 0), ("8:30", 8.5), ("08:30", 8.5), ("8:30:00", 8.5), ("12:30", 12.5), ("0:30", 0.5), ("13:45", 13.75), ("20:30:00.000", 20.5) })
+                Assert.Equal(day.AddHours(hours), reader.Date($"{date} {time}"));
+        }
+    }
+
+    [Theory]
+    [InlineData("en-US", "2/1/2026 12:30 AM", 0.5)]
+    [InlineData("en-US", "2/1/2026 08:30:00 PM", 20.5)]
+    [InlineData("en-US", "February 1, 2026 12:30 PM", 12.5)]
+    [InlineData("en-GB", "01/02/2026 8:30 pm", 20.5)]
+    [InlineData("ko-KR", "2026. 2. 1. \uC624\uD6C4 8:30", 20.5)]
+    public void AMarkerForMorningOrAfternoonFollowsTheCulture(string culture, string text, double hours) =>
+        Assert.Equal(new DateTime(2026, 2, 1).AddHours(hours), new ValueReader(CultureInfo.GetCultureInfo(culture)).Date(text));
+
     // These calendars count their years differently.
     [Theory]
     [InlineData("th-TH")]
@@ -93,7 +146,7 @@ public sealed class RuleTests
     [Theory]
     [InlineData("", "rules are missing. Use optional to accept every value.")]
     [InlineData(" ; ", "rules are missing. Use optional to accept every value.")]
-    [InlineData("requird", "\"requird\" is not a rule. Separate rules with semicolons and use required, optional, text, integer, number, date, boolean, length, email, luhn, iban, unique, regex.")]
+    [InlineData("requird", "\"requird\" is not a rule. " + RuleNames)]
     [InlineData("required number", "required takes no setting.")]
     [InlineData("required; Required", "required is repeated.")]
     [InlineData("required; optional", "required and optional exclude each other.")]
@@ -106,10 +159,13 @@ public sealed class RuleTests
     [InlineData("date 31.12.2026..", "date takes a range of ISO dates such as 2026-01-01..2026-12-31, 2026-01-01.. or ..2026-12-31.")]
     [InlineData("length", "length needs a number of characters such as 1..50, ..50 or 10.")]
     [InlineData("length -1..5", "length needs a number of characters such as 1..50, ..50 or 10.")]
-    [InlineData("regex", "regex needs a valid regular expression and must be the last rule.")]
-    [InlineData("regex [private", "regex needs a valid regular expression and must be the last rule.")]
-    [InlineData("regex a)|(b", "regex needs a valid regular expression and must be the last rule.")]
-    [InlineData("regex [A-Z]+; required", "regex needs a valid regular expression and must be the last rule.")]
+    [InlineData("regex", "regex " + PatternUsage)]
+    [InlineData("regex [private", "regex " + PatternUsage)]
+    [InlineData("regex a)|(b", "regex " + PatternUsage)]
+    [InlineData("regex [A-Z]+; regex [0-9]+", "regex is repeated.")]
+    [InlineData("regex [A-Z]+; requird", "\"requird\" is not a rule. " + RuleNames + SemicolonHint)]
+    [InlineData("regex [A-Z]+; min 3", "\"min\" is not a rule. " + RuleNames + SemicolonHint)]
+    [InlineData("regex a;b", "\"b\" is not a rule. " + RuleNames + SemicolonHint)]
     [InlineData("unique", "unique works only for the columns of a data table.")]
     public void AMistakeInTheRulesNamesTheFieldAndTheFix(string rules, string mistake)
     {
@@ -127,6 +183,11 @@ public sealed class RuleTests
             "\" \": integer and date exclude each other."];
         Assert.Equal(expected.Length, mistakes.Count);
         Assert.All(expected.Zip(mistakes), pair => Assert.StartsWith(pair.First, pair.Second));
+
+        // Both parts of a pattern that was split by its semicolon are mistakes.
+        mistakes.Clear();
+        RuleParser.Parse("in_List", "regex [^;]+", table: false, mistakes);
+        Assert.Equal(["\"in_List\": regex " + PatternUsage, "\"in_List\": \"]+\" is not a rule. " + RuleNames + SemicolonHint], mistakes);
     }
 
     [Theory]
@@ -135,16 +196,19 @@ public sealed class RuleTests
     [InlineData("optional", null)]
     public void OnlyTableColumnsCanShareAKey(string rules, string? key) => Assert.Equal(key, Parse(rules, table: true).Key);
 
-    // The pattern needs far more than a second for this text. The Robot cannot stop a running match.
-    [Fact]
-    public void ASlowPatternIsReportedAndThenNoLongerTried()
+    // The Robot cannot stop a running match. The pattern needs far more than a second for 60 letters. For 18 letters it needs
+    // some milliseconds, which would add up to hours in a long table without ever reaching the limit for one value.
+    [Theory]
+    [InlineData(60, "The pattern could not be checked within 1 second.")]
+    [InlineData(18, "The text does not match the required pattern.")]
+    public void ASlowPatternIsReportedAndSoonNoLongerTried(int letters, string first)
     {
         var field = Parse(@"regex (\w+\s?)*");
         var reader = new ValueReader(CultureInfo.InvariantCulture);
-        var slow = new string('a', 60) + "!";
-        Assert.All(Enumerable.Range(0, RuleParser.MaxTimeouts), _ =>
-            Assert.Equal(("regex", "The pattern could not be checked within 1 second."), Assert.Single(field.Check(slow, reader))));
-        Assert.Equal(("regex", "The pattern was too slow for earlier values and was not checked again."), Assert.Single(field.Check("a", reader)));
+        string Message(string value) => Assert.Single(field.Check(value, reader)).Message;
+        Assert.Equal(first, Message(new string('a', letters) + "!"));
+        Assert.Contains(TooSlow, Enumerable.Range(0, 1000).Select(_ => Message(new string('a', letters) + "!")));
+        Assert.Equal(TooSlow, Message("a"));
     }
 
     private static string[] Check(string rules, object? value, string culture = "") =>

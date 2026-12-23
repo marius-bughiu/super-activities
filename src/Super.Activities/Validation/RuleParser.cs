@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace Super.Activities;
@@ -5,9 +6,11 @@ namespace Super.Activities;
 /// <summary>Reads the rules of one row, such as <c>required; number 0..100</c>.</summary>
 internal static class RuleParser
 {
-    internal const int MaxTimeouts = 3;
-    internal static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(1);
+    // For one value, and in total for all slow values of an argument or column.
+    private static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PatternBudget = TimeSpan.FromSeconds(3);
     private const string NoSetting = "takes no setting";
+    private const string SemicolonHint = @". Use \; for a semicolon in a pattern";
 
     // Each rule with the end of the sentence that explains a wrong setting.
     private static readonly Dictionary<string, string> Rules = new()
@@ -24,7 +27,7 @@ internal static class RuleParser
         ["luhn"] = NoSetting,
         ["iban"] = NoSetting,
         ["unique"] = "works only for the columns of a data table",
-        ["regex"] = "needs a valid regular expression and must be the last rule"
+        ["regex"] = "needs a valid regular expression" + SemicolonHint
     };
     private static readonly string[] Types = ["text", "integer", "number", "date", "boolean"];
 
@@ -42,7 +45,7 @@ internal static class RuleParser
         foreach (var (rule, setting) in parts)
         {
             if (!Rules.TryGetValue(rule, out var usage))
-                Reject($"{ValueText.Describe(rule)} is not a rule. Separate rules with semicolons and use {string.Join(", ", Rules.Keys)}");
+                Reject($"{ValueText.Describe(rule)} is not a rule. Separate rules with semicolons and use {string.Join(", ", Rules.Keys)}{(used.Contains("regex") ? SemicolonHint : "")}");
             else if (!used.Add(rule)) Reject($"{rule} is repeated");
             else if (rule == "unique" && table) key = setting;
             else if (Check(rule, setting) is { } check) checks.Add((rule, check));
@@ -58,10 +61,11 @@ internal static class RuleParser
         for (var rest = text.Trim(); rest.Length > 0;)
         {
             var name = rest.IndexOfAny([' ', '\t', '\r', '\n', ';']) is >= 0 and var length ? length : rest.Length;
-            var rule = rest[..name].ToLowerInvariant();
-            // A pattern can contain semicolons, so it takes the rest of the text.
-            var end = rule != "regex" && rest.IndexOf(';', name) is >= 0 and var separator ? separator : rest.Length;
-            if (rule.Length > 0) yield return (rule, rest[name..end].Trim());
+            // A semicolon after a backslash belongs to a pattern. One after an escaped backslash does not.
+            var end = name;
+            while (end < rest.Length && rest[end] != ';') end += rest[end] == '\\' ? 2 : 1;
+            end = Math.Min(end, rest.Length);
+            if (name > 0) yield return (rest[..name].ToLowerInvariant(), rest[name..end].Trim());
             rest = end < rest.Length ? rest[(end + 1)..].TrimStart() : "";
         }
     }
@@ -101,16 +105,18 @@ internal static class RuleParser
 
     // A date without a time includes the whole day.
     private static DateTime? EndOfDate(string text) =>
-        ValueReader.DateBound(text) is { } date ? text.Length == 10 ? date.AddTicks(TimeSpan.TicksPerDay - 1) : date : null;
+        ValueReader.DateBound(text) is { } date ? text.Contains(':') ? date : date.AddTicks(TimeSpan.TicksPerDay - 1) : null;
 
-    private static ValueCheck Text(Func<string, string?> check) => (value, _) => ValueReader.Text(value) is { } text
-        ? check(text) : "The value must be text or a number with at most 15 digits.";
+    private static ValueCheck Text(Func<string, string?> check) => (value, _) => (ValueReader.Text(value), value) switch
+    {
+        ({ } text, _) => check(text),
+        (_, double) => "The value must be text. A Double rounds numbers with more than 15 digits.",
+        (_, float) => "The value must be text. A Single rounds numbers with more than 7 digits.",
+        _ => "The value must be text or a number."
+    };
 
     private static ValueCheck? Pattern(string pattern)
     {
-        // Rules after the pattern would silently become part of it.
-        var next = pattern.IndexOf(';') + 1;
-        if (next > 0 && Split(pattern[next..]).Any(part => Rules.ContainsKey(part.Rule))) return null;
         Regex regex;
         try
         {
@@ -120,17 +126,17 @@ internal static class RuleParser
         }
         // The message of this error repeats the pattern.
         catch (ArgumentException) { return null; }
-        var timeouts = 0;
+        var (time, values) = (new Stopwatch(), 0);
         return Text(text =>
         {
             // A slow pattern on a long table would otherwise block the Robot, which cannot stop a running match.
-            if (timeouts == MaxTimeouts) return "The pattern was too slow for earlier values and was not checked again.";
+            // A quick one needs far less than a millisecond for each value and can check any number of them.
+            if (time.Elapsed > PatternBudget + TimeSpan.FromMilliseconds(values)) return "The pattern was too slow for earlier values and was not checked again.";
+            values++;
+            time.Start();
             try { return regex.IsMatch(text) ? null : "The text does not match the required pattern."; }
-            catch (RegexMatchTimeoutException)
-            {
-                timeouts++;
-                return "The pattern could not be checked within 1 second.";
-            }
+            catch (RegexMatchTimeoutException) { return "The pattern could not be checked within 1 second."; }
+            finally { time.Stop(); }
         });
     }
 }
