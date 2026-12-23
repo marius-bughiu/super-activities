@@ -154,7 +154,7 @@ Nothing is stored unless you bind **Outputs**.
   outputs come back exactly. Super does not search them for card numbers or tokens, and accepts other
   names with `key`, such as `InvoiceKey`. It cannot recognize a secret in an ordinary string with another name.
 - A refused value throws `StepOutputException`. The step still counts as done, because its side
-  effect has happened.
+  effect has happened. If the server cannot record that either, the job continues with one error in its log.
 
 **The server stores these values as readable text until the row is deleted.** They can be personal
 data. Store an ID instead of a name or an address, keep **Retention** short and limit who can read the

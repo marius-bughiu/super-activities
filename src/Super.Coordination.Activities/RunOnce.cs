@@ -89,8 +89,14 @@ public sealed class RunOnce : CoordinationScope
 
     private protected override void Report(NativeActivityContext context, LeaseRun run)
     {
-        if (run.Result is null || run.End is not { Held: true, Problem: { } problem }) base.Report(context, run);
-        else CoordinationDiagnostics.Log(context, TraceEventType.Error,
+        if (run.Result is null || run.End is not { Held: true, Problem: { } problem })
+        {
+            base.Report(context, run);
+            return;
+        }
+        // A failure because of the outputs would make another job repeat the step. This time nothing would stop that job.
+        if (run.Failure is StepOutputException refused) (problem, run.Failure) = ($"{problem} {refused.Message}", null);
+        CoordinationDiagnostics.Log(context, TraceEventType.Error,
             $"{DisplayName} finished {run.Target} but could not record that. {problem} The step can run again if this job is repeated.");
     }
 }

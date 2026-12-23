@@ -469,6 +469,21 @@ public sealed class RunOnceTests
     }
 
     [Fact]
+    public async Task RefusedOutputDoesNotFailAJobThatCannotRecordTheStep()
+    {
+        var outputs = new Variable<Dictionary<string, object>>("outputs", _ => Values("Login", Secret("hidden")));
+        var once = Once(Step(() => _clock.Sleep(31)));
+        once.Outputs = new InOutArgument<Dictionary<string, object>>(outputs);
+        _server.Asking = request => request.Operation == RecordOperation.Claim
+            ? Task.CompletedTask : throw new CoordinationStoreException("No answer.");
+        // A failed job would be repeated, and nothing on the server would skip the finished step then.
+        await Run(new Sequence { Variables = { outputs }, Activities = { once } }).Succeeds();
+        var line = Assert.Single(_robot.Texts(TraceEventType.Error));
+        Assert.Contains("could not record that. No answer. The output 'Login' has the type SecureString.", line);
+        Assert.EndsWith("The step can run again if this job is repeated.", line);
+    }
+
+    [Fact]
     public async Task LostClaimCountsMoreThanARefusedOutput()
     {
         // A StepOutputException would say that the step is recorded, but another job has it now.
