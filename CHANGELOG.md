@@ -6,6 +6,8 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Super CLI](docs/sarif.md) maps Workflow Analyzer findings to XAML lines
+  and exports SARIF for GitHub Actions, Azure Pipelines and other importers.
 - [Super CLI](docs/project-sbom.md) generates CycloneDX and SPDX inventories
   for UiPath workflows. Use the same command locally, in GitHub Actions or in Azure Pipelines.
 - [M.Super.Json.Activities](src/Super.Json.Activities) adds Validate JSON Schema.

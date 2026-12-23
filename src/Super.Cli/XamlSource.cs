@@ -92,6 +92,8 @@ internal sealed class XamlSource
 
     private static Tag Range(XElement element) => element.Annotation<Tag>()!;
 
+    internal static int QualifiedNameLength(XElement element) => Range(element).Name.Length;
+
     internal static string Qualified(XElement scope, string local)
     {
         string name = Range(scope).Name;

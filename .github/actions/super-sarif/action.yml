@@ -1,0 +1,47 @@
+name: Super Workflow Analyzer SARIF
+description: Analyze one UiPath project, convert its findings to SARIF and optionally upload to GitHub code scanning.
+inputs:
+  project:
+    description: Project directory containing project.json inside the checkout.
+    required: true
+  category:
+    description: Stable code scanning category unique to this project, for example super/Orders.
+    required: true
+  configFile:
+    description: Trusted NuGet configuration file. Supplying this excludes user and machine sources.
+  governanceFile:
+    description: Requested governance file. A published tenant policy takes precedence.
+  governanceFileType:
+    description: Reader for governanceFile. Choose AutomationOps, Studio or Default.
+    default: AutomationOps
+  policy:
+    description: Nonsecret label for the effective policy, if independently confirmed.
+    default: unknown
+  upload:
+    description: Set to false to convert without uploading to code scanning.
+    default: 'true'
+outputs:
+  sarif:
+    description: Absolute path to the generated SARIF file on the runner.
+    value: ${{ steps.convert.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - name: Analyze and convert workflow findings
+      id: convert
+      shell: bash
+      env:
+        SUPER_PROJECT: ${{ inputs.project }}
+        SUPER_CATEGORY: ${{ inputs.category }}
+        SUPER_NUGET: ${{ inputs.configFile }}
+        SUPER_GOVERNANCE: ${{ inputs.governanceFile }}
+        SUPER_GOVERNANCE_TYPE: ${{ inputs.governanceFileType }}
+        SUPER_POLICY: ${{ inputs.policy }}
+        SUPER_UPLOAD: ${{ inputs.upload }}
+      run: bash "$GITHUB_ACTION_PATH/convert.sh"
+    - name: Upload this project's findings
+      if: inputs.upload == 'true'
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ steps.convert.outputs.sarif }}
+        category: ${{ inputs.category }}
