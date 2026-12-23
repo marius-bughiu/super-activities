@@ -5,7 +5,7 @@ namespace Super.Calendar.Activities;
 
 internal sealed partial class IcsHolidays
 {
-    // Rules without an end repeat until this year.
+    // Rules without an end repeat until this year. An end in the year 9999 means the same.
     private const int LastYear = 2100;
     private static readonly string[] Weekdays = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
@@ -20,8 +20,9 @@ internal sealed partial class IcsHolidays
         }
         bool yearly = Take("FREQ") == "YEARLY";
         Take("WKST"); // Matters only for weekly rules.
-        int interval = Single("INTERVAL") ?? 1, left = Single("COUNT") ?? int.MaxValue;
+        int interval = Single("INTERVAL") ?? 1, count = Single("COUNT") ?? int.MaxValue, left = count;
         var until = Take("UNTIL") is { } limit ? Day(line, "UNTIL", limit) : DateTime.MaxValue;
+        int last = count < int.MaxValue || until.Year < DateTime.MaxValue.Year ? DateTime.MaxValue.Year : LastYear;
         // A value that is written twice must not use up COUNT twice.
         var months = Numbers("BYMONTH", 1, 12)?.Distinct().ToArray();
         var monthDays = Numbers("BYMONTHDAY", -31, 31)?.Distinct().ToArray();
@@ -34,7 +35,7 @@ internal sealed partial class IcsHolidays
         if (start > until || months?.Contains(start.Month) == false || !Matches(start, DateTime.DaysInMonth(start.Year, start.Month)))
             throw Error(line, "DTSTART does not match the RRULE.");
 
-        for (int year = start.Year; year <= LastYear; year += interval)
+        for (int year = start.Year; year <= last; year += interval)
             foreach (int month in (months ?? [start.Month]).OrderBy(month => month))
                 for (int day = 1, size = DateTime.DaysInMonth(year, month); day <= size; day++)
                 {

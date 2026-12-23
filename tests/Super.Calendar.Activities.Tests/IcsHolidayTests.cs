@@ -47,6 +47,13 @@ public sealed class IcsHolidayTests
         Assert.Equal((new DateTime(2100, 12, 27) - new DateTime(2024, 1, 1)).Days / 7 + 1, dates.Length);
     }
 
+    [Theory]
+    [InlineData("COUNT=3", "2099-12-25, 2100-12-25, 2101-12-25")]
+    [InlineData("UNTIL=21021231", "2099-12-25, 2100-12-25, 2101-12-25, 2102-12-25")]
+    [InlineData("UNTIL=99991231", "2099-12-25, 2100-12-25")] // What some programs write for no end.
+    public void ARuleWithAnEndRepeatsUntilThen(string end, string expected) =>
+        AssertDates(expected, Event("DTSTART:20991225|RRULE:FREQ=YEARLY;" + end));
+
     [Fact]
     public void AChangedOrCancelledDayReplacesTheRepeatedOne()
     {
@@ -113,6 +120,17 @@ public sealed class IcsHolidayTests
     [InlineData("DTSTART:20261225|EXRULE:FREQ=YEARLY", "line 5: This use of EXRULE is not supported.")]
     [InlineData("DTSTART:20261225|RECURRENCE-ID;RANGE=THISANDFUTURE:20261225", "This use of RECURRENCE-ID is not supported.")]
     [InlineData("DTSTART:20261225|RDATE;VALUE=PERIOD:20270101T000000Z/P1D", "RDATE must be a whole day")]
+    [InlineData("DTSTART:20261225|DTSTART:20261226", "line 5: The event has more than one DTSTART.")]
+    [InlineData("DTSTART:20261225|DTEND:20261228|DTEND:20261226", "line 6: The event has more than one DTEND.")]
+    [InlineData("DTSTART:20261225|DURATION:P3D|DURATION:P1D", "line 6: The event has more than one DURATION.")]
+    [InlineData("DTSTART:20261225|DTEND:20261228|DURATION:P1D", "line 2: The event has both DTEND and DURATION.")]
+    [InlineData("DTSTART:20261225|STATUS:CONFIRMED|STATUS:CANCELLED", "line 6: The event has more than one STATUS.")]
+    [InlineData("UID:a|UID:b|DTSTART:20261225", "line 5: The event has more than one UID.")]
+    [InlineData("UID:a|DTSTART:20261225|RECURRENCE-ID:20261225|RECURRENCE-ID:20271225", "line 7: The event has more than one RECURRENCE-ID.")]
+    [InlineData("DTSTART:20261225|RECURRENCE-ID:20261225|STATUS:CANCELLED", "line 2: RECURRENCE-ID needs the UID of the repeating event.")]
+    [InlineData("UID:|DTSTART:20261225|RECURRENCE-ID:20261225", "line 2: RECURRENCE-ID needs the UID of the repeating event.")]
+    [InlineData("DTSTART:99991231|DURATION:P2D", "line 2: The event ends after the year 9999.")]
+    [InlineData("DTSTART:99981231|DURATION:P2D|RRULE:FREQ=YEARLY;COUNT=2", "line 2: The event ends after the year 9999.")]
     [InlineData("A line without a name", "line 4: The line is not an iCalendar property.")]
     public void AnythingThatCouldLoseAHolidayIsAnErrorWithItsLine(string properties, string problem)
     {

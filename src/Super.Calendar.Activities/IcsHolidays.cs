@@ -25,6 +25,7 @@ internal sealed partial class IcsHolidays
         internal bool Cancelled;
         internal readonly List<DateTime> Extra = [];
         internal readonly HashSet<DateTime> Except = [];
+        internal readonly HashSet<string> Names = [];
     }
 
     internal static DateTime[] Read(string text) => new IcsHolidays().Expand(ReadEvents(text));
@@ -32,6 +33,9 @@ internal sealed partial class IcsHolidays
     private DateTime[] Expand(List<Event> events)
     {
         // An event with RECURRENCE-ID replaces one day of the repeating event with the same UID.
+        // Without a UID it could remove the day of any other event.
+        if (events.Find(item => item.Replaces != null && item.Uid.Length == 0) is { } unknown)
+            throw Error(unknown.Line, "RECURRENCE-ID needs the UID of the repeating event.");
         var replaced = events.Where(item => item.Replaces != null).GroupBy(item => item.Uid)
             .ToDictionary(group => group.Key, group => group.Select(item => item.Replaces!.Value).ToHashSet());
         var dates = new HashSet<DateTime>();
@@ -39,6 +43,7 @@ internal sealed partial class IcsHolidays
         {
             if (item.Start is not { } first) throw Error(item.Line, "The event has no DTSTART.");
             // DTEND names the first day after the event. Without an end the event lasts one day.
+            if (item.Days != null && item.End != null) throw Error(item.Line, "The event has both DTEND and DURATION.");
             int days = item.Days ?? (item.End is { } end && end != first ? (end - first).Days : 1);
             if (days is < 1 or > MaxEventDays) throw Error(item.Line, $"The event must last 1 to {MaxEventDays} days.");
 
@@ -49,11 +54,14 @@ internal sealed partial class IcsHolidays
                 starts = starts.Where(start => !item.Except.Contains(start) && !moved.Contains(start));
             }
             foreach (var start in starts)
+            {
+                if (start > DateTime.MaxValue.Date.AddDays(1 - days)) throw Error(item.Line, "The event ends after the year 9999.");
                 for (int day = 0; day < days; day++)
                 {
                     CountStep(item.Line);
                     dates.Add(start.AddDays(day));
                 }
+            }
         }
         return [.. dates];
     }
@@ -96,6 +104,9 @@ internal sealed partial class IcsHolidays
 
     private static void ReadProperty(Event item, int line, string name, string parameters, string value)
     {
+        // An event has each of these at most once. The first of two dates would get lost without an error.
+        if (name is "UID" or "STATUS" or "DTSTART" or "DTEND" or "DURATION" or "RECURRENCE-ID" && !item.Names.Add(name))
+            throw Error(line, $"The event has more than one {name}.");
         switch (name)
         {
             case "UID": item.Uid = value; break;
