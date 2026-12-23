@@ -15,11 +15,11 @@ internal sealed record Automation(string Name, string Version, string Framework,
         if (!packed && !Path.GetFileName(input).Equals("project.json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Expected a UiPath project directory, project.json or process package.");
 
-        var (text, hint) = packed ? PackageArchive.ReadProject(input) : (SourceFile.Read(input).Text, null);
-        return Parse(text, runtime, hint, packed ? input : null);
+        return packed ? PackageArchive.ReadProject(input, runtime) : Parse(SourceFile.Read(input).Text, runtime);
     }
 
-    internal static Automation Parse(string text, string? runtime, string? hint = null, string? archive = null)
+    internal static Automation Parse(string text, string? runtime, string? hint = null, string? archive = null,
+        PackageTargets? targets = null)
     {
         using var manifest = JsonDocument.Parse(text, Super.Shared.ManifestEntries.Options with { AllowDuplicateProperties = false });
         var root = manifest.RootElement;
@@ -35,6 +35,7 @@ internal sealed record Automation(string Name, string Version, string Framework,
 
         // UiPath CLI 1.208 omits dotNetVersion in .NET 8 process archives.
         var declared = Property(root, "dotNetVersion");
+        hint ??= targets?.Framework(platform, Text(root, "dotNetVersion"));
         var target = declared.ValueKind == JsonValueKind.Undefined ? hint?.Split('-')[0] ?? "net8.0" : Text(root, "dotNetVersion");
         if (platform == "Legacy") target = "net461";
         else if (target is not ("net6.0" or "net8.0" or "net10.0"))
@@ -54,21 +55,28 @@ internal sealed record Automation(string Name, string Version, string Framework,
             windows && !runtime.StartsWith("win", StringComparison.Ordinal))
             throw new InvalidDataException("Use a portable runtime identifier compatible with the project platform.");
 
+        if (targets?.Dependencies(target) is { } packed)
+            return new(name, version, target, runtime, packed, archive);
+
         var dependencies = Property(root, "dependencies");
         var packages = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (dependencies.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Expected a dependencies object in project.json.");
         foreach (var item in dependencies.EnumerateObject())
         {
-            // NuGet itself interprets strict pins and ranges. Limit the alphabet
-            // before writing MSBuild attributes so no expression is evaluated.
-            if (!PackageId(item.Name) || item.Value.ValueKind != JsonValueKind.String ||
-                item.Value.GetString() is not { Length: > 0 and <= 256 } range ||
-                !Matches(range, @"[a-zA-Z0-9.*+, ()\[\]-]+") || !range.Any(char.IsAsciiDigit) && range != "*" ||
-                !packages.TryAdd(item.Name, range))
-                throw new InvalidDataException("Invalid package ID, version range or duplicate dependency.");
+            AddPackage(packages, item.Name, item.Value.ValueKind == JsonValueKind.String ? item.Value.GetString() : null);
         }
         return new(name, version, target, runtime, packages, archive);
+    }
+
+    internal static void AddPackage(IDictionary<string, string> packages, string? name, string? range)
+    {
+        // NuGet interprets strict pins and ranges. Apply the same checks to both
+        // manifest formats before writing any package reference into MSBuild.
+        if (name == null || !PackageId(name) || range is not { Length: > 0 and <= 256 } ||
+            !Matches(range, @"[a-zA-Z0-9.*+, ()\[\]-]+") || !range.Any(char.IsAsciiDigit) && range != "*" ||
+            !packages.TryAdd(name, range))
+            throw new InvalidDataException("Invalid package ID, version range or duplicate dependency.");
     }
 
     internal static bool PackageId(string name) =>

@@ -73,7 +73,7 @@ internal static class PackageArchive
         return new(Convert.ToHexStringLower(digest), excluded);
     }
 
-    internal static (string ProjectJson, string? Framework) ReadProject(string file) =>
+    internal static Automation ReadProject(string file, string? runtime = null) =>
         Inspect(file, hash: false, (archive, metadata, _) =>
         {
             var entry = archive.Entries.Single(e =>
@@ -81,41 +81,14 @@ internal static class PackageArchive
                 EntryPath(e).Equals("project.json", StringComparison.OrdinalIgnoreCase));
             using var reader = new StreamReader(new MemoryStream(Bytes(entry, MaxManifestBytes)), new UTF8Encoding(false, true));
 
-            // UiPath CLI 1.208 omits dotNetVersion from packed .NET 8 manifests.
-            // Projects without dependencies can also lack a nuspec framework group.
-            XNamespace ns = metadata.Name.Namespace;
-            var groups = metadata.Elements(ns + "dependencies").Elements(ns + "group")
-                .Select(g => ((string?)g.Attribute("targetFramework"))?.Trim())
-                .Where(f => !string.IsNullOrEmpty(f));
             var libraries = archive.Entries.Select(EntryPath)
                 .Where(p => p.StartsWith("lib/", StringComparison.OrdinalIgnoreCase) &&
                             p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 .Select(p => p.Split('/', 3)).Where(p => p.Length == 3 && p[1].Length > 0)
                 .Select(p => p[1]);
-            // A Windows package can use net8.0-windows7.0 in the group and
-            // net8.0 in lib/. Both point to the same project .NET version.
-            var frameworks = groups.Concat(libraries).Select(f => NormalizeFramework(f!)).ToArray();
-            if (frameworks.Select(f => f.Split('-')[0]).Distinct().Skip(1).Any())
-                throw new InvalidDataException();
-            var qualified = frameworks.Where(f => f.Contains('-')).Distinct().SingleOrDefault();
-            return (reader.ReadToEnd(), qualified ?? frameworks.FirstOrDefault());
+            var targets = new PackageTargets(metadata, libraries);
+            return Automation.Parse(reader.ReadToEnd(), runtime, archive: file, targets: targets);
         });
-
-    private static string NormalizeFramework(string hint)
-    {
-        // NuGet can write the long name in the nuspec and the short TFM in lib/.
-        // Preserve any OS qualifier so platform and version conflicts still surface.
-        var parts = hint.ToLowerInvariant().Split('-', 2);
-        var framework = parts[0].Replace(", ", ",", StringComparison.Ordinal) switch
-        {
-            ".netframework4.6.1" or ".netframework,version=v4.6.1" => "net461",
-            ".netcoreapp6.0" or ".netcoreapp,version=v6.0" => "net6.0",
-            ".netcoreapp8.0" or ".netcoreapp,version=v8.0" => "net8.0",
-            ".netcoreapp10.0" or ".netcoreapp,version=v10.0" => "net10.0",
-            _ => parts[0]
-        };
-        return parts.Length == 1 ? framework : framework + "-" + parts[1];
-    }
 
     private static T Inspect<T>(string file, bool hash, Func<ZipArchive, XElement, string?, T> inspect)
     {

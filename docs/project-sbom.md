@@ -97,8 +97,17 @@ or output failure. The command refuses to overwrite an existing report.
 
 ## What can differ from Studio
 
-The CLI reads `project.json` and restores only its direct package references in a
-temporary SDK project. It does not import the scanned project's build files,
+For source projects the CLI reads direct references from `project.json`. For a
+built process, the [nuspec dependency declaration](https://learn.microsoft.com/nuget/reference/nuspec#dependencies-element)
+supersedes the embedded project's references. This includes changed versions,
+new references and explicitly empty lists. The CLI uses a flat list or selects
+the exact framework group, then a group for the same .NET version without
+the Windows qualifier, then the unqualified fallback. It does not guess another
+.NET version for the process. Only archives without a dependency section fall
+back to the embedded project's references. Compare both reports if your
+publication step rewrites dependencies.
+
+The CLI restores these references in a temporary SDK project. It does not import the scanned project's build files,
 evaluate expressions, execute the workflow or load the inventoried DLLs. It uses
 the [NuGet dependency resolver](https://learn.microsoft.com/nuget/concepts/dependency-resolution).
 A [Strict reference](https://docs.uipath.com/studio/standalone/latest/user-guide/managing-dependencies)
@@ -108,8 +117,9 @@ transitive requirements are passed to NuGet. Missing packages or incompatible
 constraints can fail the restore.
 
 The command recognizes Portable and Windows projects targeting .NET 6, 8 and 10
-and maps Legacy to .NET Framework 4.6.1. It checks the NuGet group and `lib`
-frameworks when the process manifest omits `dotNetVersion`. The fallback is
+and maps Legacy to .NET Framework 4.6.1. It recognizes equivalent short and
+long NuGet names such as `net461` and `.NETFramework4.6.1`. It checks `lib`
+frameworks and dependency groups when the process manifest omits `dotNetVersion`. The fallback is
 .NET 8, as observed in the process archives produced by UiPath CLI 1.208.0.
 Ambiguous targets are rejected. The checks cover modern projects. Reconcile
 older projects and custom Robot images with the deployment environment.

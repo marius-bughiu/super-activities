@@ -150,7 +150,14 @@ public sealed class SbomCommandTests : IDisposable
             <group targetFramework="net6.0"><dependency id="Older" version="[1.0.0]"/></group>
             <group targetFramework="net10.0"><dependency id="Current" version="[1.0.0]"/></group>
             """);
-        string input = Package("Dispatcher", "1.0.0", project: Project(new() { ["Parent"] = "1.0.0" }, tfm: "net10.0"));
+        Package("Extra", "1.0.0");
+        string input = Package("Dispatcher", "1.0.0", """
+            <group targetFramework="net6.0"><dependency id="Older" version="[1.0.0]"/></group>
+            <group targetFramework="net10.0">
+              <dependency id="Parent" version="[1.0.0]"/>
+              <dependency id="Extra" version="[1.0.0]"/>
+            </group>
+            """, Project(new() { ["Parent"] = "[2.0.0]", ["Stale"] = "[1.0.0]" }, tfm: "net10.0"));
         string config = Path.Combine(_root.FullName, "trusted.config");
         new XElement("configuration", new XElement("packageSources", new XElement("clear"),
             new XElement("add", new XAttribute("key", "Test"), new XAttribute("value", Feed))),
@@ -164,9 +171,9 @@ public sealed class SbomCommandTests : IDisposable
         Assert.DoesNotContain("private-credential", result.Output + result.Error);
         using var document = JsonDocument.Parse(result.Output);
         var root = document.RootElement;
-        Assert.Equal(["Dispatcher", "Current", "Parent"], root.GetProperty("packages").EnumerateArray()
+        Assert.Equal(["Dispatcher", "Current", "Extra", "Parent"], root.GetProperty("packages").EnumerateArray()
             .Select(p => p.GetProperty("name").GetString()));
-        Assert.Equal(3, root.GetProperty("files").GetArrayLength());
+        Assert.Equal(4, root.GetProperty("files").GetArrayLength());
         Assert.True(File.Exists(Path.Combine(cache, "current", "1.0.0", "current.1.0.0.nupkg")));
     }
 

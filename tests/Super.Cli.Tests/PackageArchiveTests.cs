@@ -106,14 +106,14 @@ public sealed class PackageArchiveTests : IDisposable
     [InlineData("content/project.json", "net8.0-windows7.0", "net8.0", "net8.0-windows7.0")]
     [InlineData("content/project.json", "net8.0", null, "net8.0")]
     [InlineData(@"content\project.json", null, "net10.0", "net10.0")]
-    [InlineData("project.json", null, null, null)]
+    [InlineData("project.json", null, null, "net8.0")]
     public void InfersTheTargetEvenWhenThePackedManifestOmitsDotNetVersion(
-        string path, string? group, string? tfm, string? expected)
+        string path, string? group, string? tfm, string expected)
     {
         using (var zip = ZipFile.Open(FileName, ZipArchiveMode.Create))
         {
             Add(zip, "Example.nuspec", Manifest(group == null ? "" : Group(group)));
-            Add(zip, path, "\uFEFF" + Project);
+            Add(zip, path, "\uFEFF" + (expected.Contains("-windows") ? Project.Replace("Portable", "Windows") : Project));
             if (tfm != null)
             {
                 Add(zip, $"lib/{tfm}/Process.dll", "one");
@@ -121,7 +121,9 @@ public sealed class PackageArchiveTests : IDisposable
             }
             Add(zip, "tools/net6.0/other.dll", "tool");
         }
-        Assert.Equal((Project, expected), PackageArchive.ReadProject(FileName));
+        var project = PackageArchive.ReadProject(FileName);
+        Assert.Equal("Process", project.Name);
+        Assert.Equal(expected, project.Framework);
     }
 
     [Theory]
