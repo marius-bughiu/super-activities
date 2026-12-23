@@ -424,10 +424,9 @@ UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
 run on Windows only.
 
-**State on 2026-12-23:** pending. The rules, this check and the Governance project above have not run with the UiPath
-CLI yet. Our own tests use a model of the analyzer. The first run also shows whether the rules can read the fields
-of **Assign** and the rows of **Multiple Assign**, because UiPath does not document how the analyzer names them.
-Replace this paragraph with a link to the first run that passes on both platforms.
+**State on 2026-12-24:** passed for both languages on Windows and Linux in
+[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
+analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
 
 Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`
 with the local feed enabled. For the last three rows use a test policy.
