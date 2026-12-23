@@ -6,6 +6,10 @@
   messages throughout their activity subtree. Siblings outside the
   container keep their own capture settings.
 
+- Activity rules accept `securityEvent` to choose or suppress the
+  [security event](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
+  of a step. The rule has an effect with M.Super.Siem.Activities.
+
 - With [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
   enabled, the dispatcher collects filtered details at the fault source. It
   skips exception-valued arguments for all listeners to avoid duplicating

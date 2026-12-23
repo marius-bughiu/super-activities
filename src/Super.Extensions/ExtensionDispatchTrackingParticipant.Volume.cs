@@ -38,6 +38,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _tail?.KeepRun();
     }
 
+    // A record that must survive sampling still honors the activity level and type filters.
+    // The minimum duration is a latency threshold, so it never hides one.
+    internal bool AllowsRecord(ExtensionExecutionContext context) => context.Settings.ShouldEmit(context.State) &&
+        Policy.Volume.Allows(context.Activity.TypeName, context.IsRoot, _definitionDepth, TimeSpan.MaxValue,
+            faulted: context.State == ActivityStates.Faulted);
+
     internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item)
     {
         if (_filtered) return true;

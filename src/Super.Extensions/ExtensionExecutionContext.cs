@@ -59,6 +59,8 @@ public sealed class ExtensionExecutionContext
 
     // Read retained design metadata only when a diagnostic client requests it.
     internal string? DesignId => ActivityIdentity.IdRef(_activity);
+    internal Type DefinitionType => _activity.GetType();
+    internal bool IsInput(CapturePolicy policy, string name) => policy.IsInput(_activity, name);
 
     /// <summary>UTC time CoreWF created this state record. Delivery can happen later.</summary>
     public DateTime EventTime { get; }

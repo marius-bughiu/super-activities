@@ -361,10 +361,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 // this record's values were filtered. Never reuse clipped text.
                 if (arguments == null)
                 {
-                    if (CapturingFailures) capturedWith = Configuration?.SensitiveValueCount ?? 0;
+                    if (ProtectingRecords) capturedWith = Configuration?.SensitiveValueCount ?? 0;
                     arguments = ReadArguments(asr, activity, policy);
                 }
-                if (CapturingFailures && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
+                if (ProtectingRecords && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
                 {
                     arguments = EmptyArguments;
                     safeName = null;
@@ -433,7 +433,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             // constructor preserves the live ActivityInfo and computes values on first read.
             // Replayed identities never enter this path. Variables are never requested.
             var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
-            return policy.Filter(activity, live.Arguments, CapturingFailures);
+            return policy.Filter(activity, live.Arguments, ProtectingRecords);
         }
         catch (Exception ex)
         {

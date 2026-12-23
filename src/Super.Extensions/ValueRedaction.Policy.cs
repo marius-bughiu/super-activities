@@ -122,7 +122,7 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         if (Rules == RedactionSettings.Blocked) return null;
         // This is also the common path for decoded JSON values and property
         // names. Check before masking or clipping can split a credential.
-        text = ScrubFailureValue(text);
+        text = ScrubResolvedValue(text);
         if (AlreadyPrepared(text)) return text;
         var matches = Rules.Detectors.Find(text);
         if (matches.Count == 0) return text;

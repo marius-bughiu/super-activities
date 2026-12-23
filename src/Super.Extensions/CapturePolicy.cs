@@ -128,6 +128,8 @@ internal sealed class CapturePolicy
     /// <summary>Whether no argument value of this activity may reach extensions.</summary>
     public bool Excludes(Activity activity) => PlanFor(activity).Excluded;
 
+    internal bool IsInput(Activity activity, string name) => PlanFor(activity).Inputs.Contains(name);
+
     private Plan PlanFor(Activity activity) =>
         _plans.GetOrAdd(activity, static (target, policy) => policy.BuildPlan(target), this);
 

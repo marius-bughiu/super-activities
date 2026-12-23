@@ -56,6 +56,25 @@ public sealed class ActivityRulesTests
     }
 
     [Fact]
+    public void ASecurityEventIsARuleOfItsOwnAndSurvivesTheRunsPolicies()
+    {
+        var rules = ActivityRules.Parse("""
+            [{"displayName":"Upload","securityEvent":"http.request"},{"displayName":"Move","securityEvent":"off","milestone":"Password=hidden"}]
+            """);
+        var upload = rules.For(new WriteLine { DisplayName = "Upload" });
+        Assert.Equal("http.request", upload.SecurityEvent);
+        Assert.Equal("http.request", upload.WithDefault(ActivityTelemetryLevel.Errors).SecurityEvent);
+        var move = rules.For(new WriteLine { DisplayName = "Move" });
+        var policy = ValueRedaction.FromSettings(new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"drop","patterns":["hidden"]}"""
+        }));
+        Assert.Null(move.SafeFor(policy).Milestone);
+        Assert.Equal("off", move.SafeFor(policy).SecurityEvent);
+        Assert.Null(rules.For(new WriteLine()).SecurityEvent);
+    }
+
+    [Fact]
     public void StandardWorkflowRoundTripsWithoutSerializingAnyRuleOrSuperMember()
     {
         var root = new Sequence { Activities = { new WriteLine { DisplayName = "Send order", Text = "running" } } };
@@ -97,6 +116,9 @@ public sealed class ActivityRulesTests
     [InlineData("""[{"type":"A","arguments":[1]}]""")]
     [InlineData("""[{"type":"A","screenshot":"true"}]""")]
     [InlineData("""[{"type":"A","screenshot":true,"screenshot":false}]""")]
+    [InlineData("""[{"type":"A","securityEvent":"unknown"}]""")]
+    [InlineData("""[{"type":"A","securityEvent":"run.started"}]""")]
+    [InlineData("""[{"type":"A","securityEvent":true}]""")]
     [InlineData("""[{"displayName":"*","arguments":["Text"]},{"type":"B","typo":1}]""")]
     public void StudioRejectsInvalidRulesAndRuntimeSuppressesTelemetry(string json)
     {

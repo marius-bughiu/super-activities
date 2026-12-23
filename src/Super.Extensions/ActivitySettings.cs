@@ -29,13 +29,16 @@ public sealed class ActivitySettings
     private readonly HashSet<string>? _arguments;
 
     internal ActivitySettings(ActivityTelemetryLevel level = ActivityTelemetryLevel.Inherit,
-        HashSet<string>? arguments = null, string? milestone = null, bool screenshot = false)
+        HashSet<string>? arguments = null, string? milestone = null, bool screenshot = false, string? securityEvent = null)
     {
         Level = level;
         _arguments = arguments;
         Milestone = milestone;
         ScreenshotRequested = screenshot;
+        SecurityEvent = securityEvent;
     }
+
+    internal string? SecurityEvent { get; }
 
     /// <summary>Telemetry level selected by the first matching activity rule.</summary>
     public ActivityTelemetryLevel Level { get; }
@@ -67,7 +70,7 @@ public sealed class ActivitySettings
 
     internal ActivitySettings WithDefault(ActivityTelemetryLevel level) =>
         Level != ActivityTelemetryLevel.Inherit || level == ActivityTelemetryLevel.Inherit
-            ? this : new(level, _arguments, Milestone, ScreenshotRequested);
+            ? this : new(level, _arguments, Milestone, ScreenshotRequested, SecurityEvent);
 
     internal bool AllowsArgument(string name, bool requireList = false) =>
         Level is ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments &&
@@ -77,6 +80,6 @@ public sealed class ActivitySettings
     {
         if (Milestone == null) return this;
         var text = policy.IsSensitiveName("Milestone") ? null : policy.TryWrite(Milestone);
-        return text == Milestone ? this : new(Level, _arguments, text, ScreenshotRequested);
+        return text == Milestone ? this : new(Level, _arguments, text, ScreenshotRequested, SecurityEvent);
     }
 }

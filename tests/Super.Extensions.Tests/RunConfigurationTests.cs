@@ -159,6 +159,37 @@ public sealed class RunConfigurationTests
         Assert.True(disabled.IsDisabled(typeof(RecordingExtension)));
     }
 
+    [Theory]
+    [InlineData(true, true, "from-process", nameof(ConfigurationSource.Environment))]
+    [InlineData(false, true, "from-machine", nameof(ConfigurationSource.Machine))]
+    [InlineData(false, false, null, null)]
+    public void AnOperatorSettingIgnoresTheWorkflowAndTheProject(bool environment, bool file, string? expected, string? source)
+    {
+        var resolver = new RunConfiguration(new DictionarySettingsReader(new() { [Key] = "from-project" }), _runtime,
+            new() { [Key] = "from-workflow" }, environment: name => environment && name == Variable ? "from-process" : null,
+            machine: () => file ? new Dictionary<string, string> { [Key] = "from-machine" } : new Dictionary<string, string>());
+        Assert.Equal(expected, resolver.ResolveOperator(Key));
+        if (source == null)
+        {
+            Assert.Empty(Host.Entries);
+            return;
+        }
+        var message = Assert.Single(Host.Entries).Message;
+        Assert.Contains(source, message);
+        Assert.DoesNotContain("from-", message);
+    }
+
+    [Fact]
+    public void AnOperatorSettingIsNeverAnAssetReferenceAndThePolicyCanVetoIt()
+    {
+        var provider = new Provider(_ => Secret);
+        var literal = new RunConfiguration(provider: provider, environment: name => name == Variable ? "asset:Folder" : null);
+        Assert.Equal("asset:Folder", literal.ResolveOperator(Key));
+        Assert.Equal(0, provider.Calls);
+        var vetoed = new RunConfiguration(policy: new Reject(), environment: name => name == Variable ? Secret : null);
+        Assert.DoesNotContain(Secret, Assert.Throws<ConfigurationFailure>(() => vetoed.ResolveOperator(Key)).ToString());
+    }
+
     [Fact]
     public void MalformedSwitchAndUnreadableMachineConfigurationFailClosed()
     {

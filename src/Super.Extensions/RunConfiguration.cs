@@ -132,10 +132,24 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return result;
     }
 
-    private ConfigurationValue? Switch(string name)
+    private ConfigurationValue? Switch(string name) => FromOperator(name, name);
+
+    private ConfigurationValue? FromOperator(string variable, string key)
     {
-        if (_environment(name) is { } value) return new(value, ConfigurationSource.Environment);
-        return _machine.Value.TryGetValue(name, out value) ? new(value, ConfigurationSource.Machine) : null;
+        if (_environment(variable) is { } value) return new(value, ConfigurationSource.Environment);
+        return _machine.Value.TryGetValue(key, out value) ? new(value, ConfigurationSource.Machine) : null;
+    }
+
+    // For settings that authorize output. A workflow, asset or project can neither
+    // supply such a value nor hide the operator's by setting the same key.
+    internal string? ResolveOperator(string key)
+    {
+        var result = FromOperator(Variable(key), key);
+        if (result == null) return null;
+        if (_policy?.Allows(key, result) == false)
+            throw new ConfigurationFailure("Configuration policy rejected a setting.");
+        lock (_gate) Report(key, result.Source);
+        return result.GetValue();
     }
 
     internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
