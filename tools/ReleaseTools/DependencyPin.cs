@@ -53,7 +53,7 @@ internal static class DependencyPin
             const string shared = ":(glob)src/Shared/*.cs";
             string[] inputs = id switch
             {
-                "M.Super.Extensions" => [path, shared],
+                "M.Super.Extensions" => [path, shared, ":(glob)src/Shared/Analyzer/*.cs"],
                 "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions"],
                 _ => [path]
             };

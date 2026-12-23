@@ -27,6 +27,8 @@ def source_paths(package):
     paths = ["src/" + package.removeprefix("M.")]
     if package in ("M.Super.Extensions", manifest.CLI):
         paths.append(":(glob)src/Shared/*.cs")
+    if package == "M.Super.Extensions":
+        paths.append(":(glob)src/Shared/Analyzer/*.cs")
     if package == manifest.CLI:
         paths.extend("src/" + sibling.removeprefix("M.") for sibling in manifest.CLI_BUNDLE)
     return paths

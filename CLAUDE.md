@@ -224,8 +224,9 @@ Stable releases and single-package previews select stable versions. A prerelease
 also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
-the check and train preview also include `src/Shared/*.cs`. For the CLI they also include both
-bundled project directories. The error identifies public API file changes
+the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
+`src/Shared/Analyzer/*.cs`. The CLI includes both bundled project directories.
+The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
 `Directory.Packages.props` in review because they sit outside those directories.
 
