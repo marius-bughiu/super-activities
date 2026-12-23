@@ -70,6 +70,22 @@ Your code always runs. When Super is disabled, could not attach or has no open r
 nothing, `SuperCode.Run` is null and `Track` returns `false`. The project setting **Fail the job if Super can't attach** makes
 `Begin` throw a `SuperAttachException`.
 
+## Connect the traces of several systems
+
+A coded run takes part in [trace context](trace-context.md) like a job with Super Initialize. It continues
+the trace in the variable `TRACEPARENT` of the job. Otherwise the job key is its trace ID. Pass the run's own
+context to the services and jobs that your code calls.
+
+```csharp
+if (SuperCode.Run?.TraceParent is { } trace) request.Headers.TryAddWithoutValidation("traceparent", trace);
+```
+
+- `TraceState` holds what the caller's tracing systems added. Send it as `tracestate` unless it is null.
+- To start another job, pass both as its arguments `in_TraceParent` and `in_TraceState`.
+- `Before` cannot read the arguments of the coded workflow, so a run does not continue a trace from them.
+  Another C# host passes a received header to `Begin` as `traceParent` and `traceState`.
+- There is no counterpart to **Link Trace From Item** yet.
+
 ## What extensions receive
 
 The [dispatcher](workflow-attachment.md) handles code like a workflow. It uses the same settings,
@@ -87,7 +103,7 @@ failure limits, sinks and status. Existing extensions need no change.
   but `Track` and step names are still text that you choose. Keep data such as customer names out of them.
 - The default volume policy sends the root and the ten slowest steps of a short successful run.
 - Steps have no captured arguments. Pass values that you want to see to `Track`.
-- `Track` adds the workflow instance, trace and job IDs under their [versioned names](telemetry/1.1.0.md),
+- `Track` adds the workflow instance, trace and job IDs under their [versioned names](telemetry/1.2.0.md),
   whatever the **Use versioned dimensions** setting says.
 - The optional Robot, folder, tenant and organization labels of Super Initialize are not available.
 - [Super Scope interceptors](super-scope.md) do not run for a coded scope.

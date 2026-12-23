@@ -669,6 +669,7 @@ public sealed class SuperCodeTests
             using var run = Start();
             Assert.Equal(5, SuperCode.Step("Still runs", () => 5));
             Assert.Null(run.Context);
+            Assert.Null(run.TraceParent);
             Assert.Equal(SuperAttachState.Failed, run.Status.Attach!.State);
             run.Complete();
         }
@@ -711,6 +712,51 @@ public sealed class SuperCodeTests
         Assert.Equal(typeof(CodeScope).FullName, Value("Batch", Names.ActivityClrType));
         Assert.Matches(@"^1\.1\.\d$", (string)Value("Branch 0", Names.ActivityId)!);
         Assert.Single(byName.Values, span => span.Fault != null);
+    }
+
+    [Theory]
+    [InlineData("parameters")]
+    [InlineData("environment")]
+    public void ARunContinuesTheTraceOfItsCaller(string source)
+    {
+        const string trace = "0af7651916cd43dd8448eb211c80319c", caller = "b7ad6b7169203331";
+        const string parent = $"00-{trace}-{caller}-01";
+        var spans = new SpanTreeTests.SpanRecorder();
+        bool environment = source == "environment";
+        if (environment)
+        {
+            Environment.SetEnvironmentVariable("TRACEPARENT", parent);
+            Environment.SetEnvironmentVariable("TRACESTATE", "a=1");
+        }
+        try
+        {
+            using var run = CodedRun.Begin("Main", trace: environment ? default : new(parent, "a=1"), extensions: [spans]);
+            var sent = SuperCode.Step("Call the service", () => SuperCode.Run!.TraceParent);
+            run.Complete();
+
+            var job = Assert.Single(spans.Spans, span => span.IsJob);
+            Assert.Equal((trace, caller), (job.TraceId, job.ParentSpanId));
+            // The next system refers to a span that this run sends.
+            Assert.Equal(($"00-{trace}-{job.SpanId}-01", "a=1"), (sent, run.TraceState));
+            Assert.All(spans.Spans, span => Assert.Equal(trace, span.TraceId));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TRACEPARENT", null);
+            Environment.SetEnvironmentVariable("TRACESTATE", null);
+        }
+    }
+
+    [Fact]
+    public void AMalformedCallerIsReportedWithoutItsValue()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        using var run = SuperCode.Begin("Main", host, traceParent: "a customer name");
+        var warning = Assert.Single(((RecordingExecutorRuntime)(object)host).Messages, line => line.Contains("SUPER-D022"));
+        Assert.Contains("the parameters of SuperCode.Begin", warning);
+        Assert.DoesNotContain("customer", warning);
+        Assert.Equal((run.Context!.TraceId, null), (run.TraceParent!.Split('-')[1], run.TraceState));
+        run.Complete();
     }
 
     private static CodedRun Begin(IActivityExtension extension, string? rules = null, string name = "Main") =>

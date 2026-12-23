@@ -90,7 +90,7 @@ public sealed class CodedRun : IDisposable
     private CodedRun() { }
 
     private CodedRun(string name, IExecutorRuntime? runtime, Guid id, Dictionary<string, string>? configuration,
-        Dictionary<string, SecureString>? credentials, IEnumerable<IActivityExtension>? extensions,
+        Dictionary<string, SecureString>? credentials, TraceInputs trace, IEnumerable<IActivityExtension>? extensions,
         IActivitiesSettingsReader? projectSettings)
     {
         WorkflowInstanceId = id;
@@ -99,7 +99,7 @@ public sealed class CodedRun : IDisposable
             extensions == null ? null : ExtensionRegistry.ForHost(extensions), projectSettings);
         var result = SuperAttacher.Begin(dispatcher, id, type =>
             type == typeof(IExecutorRuntime) ? runtime : type == typeof(RunConfigurationState) ? _state : null,
-            configuration, credentials);
+            configuration, credentials, trace);
         _root = new Frame(this, null, root, Describe(root.Definition, _instance.ToString(CultureInfo.InvariantCulture)));
         if (result.Status.State != SuperAttachState.Attached)
         {
@@ -124,10 +124,11 @@ public sealed class CodedRun : IDisposable
 
     internal static CodedRun Begin(string name, IExecutorRuntime? runtime = null, Guid? id = null,
         Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
-        IEnumerable<IActivityExtension>? extensions = null, IActivitiesSettingsReader? projectSettings = null)
+        TraceInputs trace = default, IEnumerable<IActivityExtension>? extensions = null,
+        IActivitiesSettingsReader? projectSettings = null)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return new(name, runtime, id ?? Guid.NewGuid(), configuration, credentials, extensions, projectSettings);
+        return new(name, runtime, id ?? Guid.NewGuid(), configuration, credentials, trace, extensions, projectSettings);
     }
 
     /// <summary>The ID that every event of this run carries.</summary>
@@ -135,6 +136,17 @@ public sealed class CodedRun : IDisposable
 
     /// <summary>Job, workflow and trace identity. Null when Super is disabled or could not attach.</summary>
     public RunContext? Context => _dispatcher?.ContextFor(WorkflowInstanceId);
+
+    /// <summary>
+    /// W3C trace context of this run. Send it as the header <c>traceparent</c> or as the job argument
+    /// <c>in_TraceParent</c>. Null when Super is disabled or could not attach.
+    /// </summary>
+    public string? TraceParent => Trace?.TraceParent;
+
+    /// <summary>What the caller's tracing systems added. Send it along as <c>tracestate</c> unless it is null.</summary>
+    public string? TraceState => Trace?.TraceState;
+
+    private TraceContext? Trace => _dispatcher?.TraceContextFor(WorkflowInstanceId);
 
     /// <summary>Current attachment, extensions, sinks and counters, as Get Super Status reports them.</summary>
     public SuperStatus Status => _state.Health.Snapshot(_state.Current);

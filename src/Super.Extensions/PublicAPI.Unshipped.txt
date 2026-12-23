@@ -671,10 +671,12 @@ Super.Extensions.CodedRun.Step(string! name, System.Func<System.Threading.Tasks.
 Super.Extensions.CodedRun.Step<T>(string! name, System.Func<System.Threading.Tasks.Task<T>!>! action) -> System.Threading.Tasks.Task<T>!
 Super.Extensions.CodedRun.Step<T>(string! name, System.Func<T>! action) -> T
 Super.Extensions.CodedRun.Track(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? properties = null) -> bool
+Super.Extensions.CodedRun.TraceParent.get -> string?
+Super.Extensions.CodedRun.TraceState.get -> string?
 Super.Extensions.CodedRun.WorkflowInstanceId.get -> System.Guid
 Super.Extensions.SuperAttachPath.Code = 3 -> Super.Extensions.SuperAttachPath
 Super.Extensions.SuperCode
-static Super.Extensions.SuperCode.Begin(string! name, UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null, System.Guid? workflowInstanceId = null, System.Collections.Generic.Dictionary<string!, string!>? configuration = null, System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>? credentials = null) -> Super.Extensions.CodedRun!
+static Super.Extensions.SuperCode.Begin(string! name, UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null, System.Guid? workflowInstanceId = null, System.Collections.Generic.Dictionary<string!, string!>? configuration = null, System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>? credentials = null, string? traceParent = null, string? traceState = null) -> Super.Extensions.CodedRun!
 static Super.Extensions.SuperCode.Run.get -> Super.Extensions.CodedRun?
 static Super.Extensions.SuperCode.Scope(string! name) -> System.IDisposable!
 static Super.Extensions.SuperCode.Step(string! name, System.Action! action) -> void

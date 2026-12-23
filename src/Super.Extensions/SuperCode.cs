@@ -61,12 +61,18 @@ public static class SuperCode
     /// <param name="workflowInstanceId">ID of the hosting workflow instance. A new one by default.</param>
     /// <param name="configuration">Optional settings, with the keys and precedence of Super Initialize.</param>
     /// <param name="credentials">Optional credentials, keyed by setting or asset name.</param>
+    /// <param name="traceParent">
+    /// W3C trace context of the caller, such as the header of a request. By default the environment variable
+    /// TRACEPARENT of the job applies.
+    /// </param>
+    /// <param name="traceState">The caller's <c>tracestate</c>, if any.</param>
     /// <exception cref="SuperAttachException">
     /// The attach failed and the project setting "Fail the job if Super can't attach" is on.
     /// </exception>
     public static CodedRun Begin(string name, IExecutorRuntime? runtime = null, Guid? workflowInstanceId = null,
-        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null) =>
-        CodedRun.Begin(name, runtime, workflowInstanceId, configuration, credentials);
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
+        string? traceParent = null, string? traceState = null) =>
+        CodedRun.Begin(name, runtime, workflowInstanceId, configuration, credentials, new(traceParent, traceState));
 
     /// <summary>Group the steps up to the disposal of the result, like a Super Scope.</summary>
     public static IDisposable Scope(string name) => Target.Scope(name);

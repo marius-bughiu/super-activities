@@ -487,8 +487,10 @@ A prerelease dependency on a stable package is an error (NU5104).
 security updates. The [benchmark tool and compiler](bench/README.md) have a separate version
 group so a compiler mismatch will not delay other updates. Keep the dependency graph, automatic dependency submission, alerts and
 security updates enabled in repository settings. Handle alerts for the ignored UiPath
-Workflow, Activities API, ViewModels and test metadata packages manually. These must match
+Workflow, Activities API, ViewModels, CodedWorkflows and test metadata packages manually. These must match
 Studio. Follow the [compatibility checks](docs/robot-compatibility.md) when changing them.
+The tests of [coded workflows](docs/coded-workflows.md) reference CodedWorkflows 24.10.0 on .NET 8 and
+26.10.0 on .NET 10. Raise these versions by hand for a new Studio release.
 Keep the anonymous Official feed in both `nuget.config` and the NuGet job's `registries`.
 [Dependabot's proxy](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/resolve-a-blocked-host)
 requires the explicit registry to restore the solution, including ignored dependencies.

@@ -74,7 +74,7 @@ namespace Super.Extensions.Tests
         }
 
         [Theory]
-        [InlineData("coded-workflows.md", 2)]
+        [InlineData("coded-workflows.md", 3)]
         [InlineData("README.md", 1)]
         public void TheDocumentedCodeCompiles(string file, int expected)
         {
@@ -101,6 +101,7 @@ namespace Super.Extensions.Tests
                 {
                     static Invoice Read(string path) => new(1);
                     static Task PostAsync(Invoice invoice) => Task.CompletedTask;
+                    static readonly System.Net.Http.HttpRequestMessage request = new();
                     {{string.Join("\n", statements)}}
                 }
                 """).Dispose();

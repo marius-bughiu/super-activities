@@ -60,8 +60,8 @@ internal static class SuperAttacher
     // Code brings its own dispatcher and no workflow. Otherwise this is an initial attach, not a reload.
     internal static (SuperAttachStatus Status, Exception? Error, bool FailJob) Begin(
         ExtensionDispatchTrackingParticipant dispatcher, Guid id, Func<Type, object?> getExtension,
-        Dictionary<string, string>? configuration, Dictionary<string, SecureString>? credentials) =>
-        Bind(id, default, resumed: dispatcher, reload: getExtension, inputs: configuration, credentials: credentials);
+        Dictionary<string, string>? configuration, Dictionary<string, SecureString>? credentials, TraceInputs trace) =>
+        Bind(id, default, resumed: dispatcher, reload: getExtension, inputs: configuration, credentials: credentials, trace: trace);
 
     private static (SuperAttachStatus Status, Exception? Error, bool FailJob) Bind(
         Guid id, RunLabels labels, CodeActivityContext? context = null,
