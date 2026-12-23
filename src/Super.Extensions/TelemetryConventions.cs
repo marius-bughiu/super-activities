@@ -4,7 +4,7 @@ namespace Super.Extensions;
 public static class TelemetrySchema
 {
     /// <summary>Semantic version of the attribute names, types and units used by versioned events.</summary>
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
     /// <summary>Address of the OpenTelemetry schema file for <see cref="Version"/>.</summary>
     public const string Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/schemas/" + Version;
     /// <summary>Namespace for Super-defined attributes, including the trailing dot.</summary>
@@ -14,7 +14,7 @@ public static class TelemetrySchema
 /// <summary>
 /// Attribute names shared by telemetry integrations. Declaring a name does not authorize collection.
 /// Traces use the resource and span fields. Draft names describe proposed fields that no exporter sends.
-/// See docs/telemetry/1.1.0.md for types, stability, sources, privacy and destination mappings.
+/// See docs/telemetry/1.2.0.md for types, stability, sources, privacy and destination mappings.
 /// </summary>
 public static class TelemetryConventions
 {
@@ -32,6 +32,19 @@ public static class TelemetryConventions
     public const string ExceptionMessage = "exception.message";
     /// <summary>Exception type or bounded failure category of a failed span.</summary>
     public const string ErrorType = "error.type";
+
+    /// <summary>Always <c>uipath_orchestrator</c>, on the span of an activity that processes linked queue items.</summary>
+    public const string MessagingSystemName = "messaging.system.name";
+    /// <summary>Always <c>process</c> on a consumer span.</summary>
+    public const string MessagingOperationName = "messaging.operation.name";
+    /// <summary>Always <c>process</c> on a consumer span.</summary>
+    public const string MessagingOperationType = "messaging.operation.type";
+    /// <summary>Filtered queue name that the workflow supplied to Link Trace From Item.</summary>
+    public const string MessagingDestinationName = "messaging.destination.name";
+    /// <summary>
+    /// Filtered ID of the queue item that the workflow supplied. A span with several links has it on each link.
+    /// </summary>
+    public const string MessagingMessageId = "messaging.message.id";
 
     /// <summary>Dimension carrying <see cref="TelemetrySchema.Version"/> on versioned events.</summary>
     public const string SchemaVersion = TelemetrySchema.Prefix + "schema.version";

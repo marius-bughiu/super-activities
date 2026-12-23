@@ -71,6 +71,14 @@ After the run, check `Super run summary` for dropped, failed or pending events.
 Set `SUPER_DIAGNOSTICS=1` in the job environment for additional Verbose detail.
 See the [diagnostic codes and troubleshooting guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md).
 
+## Connect the traces of several jobs
+
+Super Initialize continues the W3C trace in the job's `TRACEPARENT` variable or in its `in_TraceParent`
+argument. **Inject Trace Context** adds the trace to HTTP headers, job arguments or the content of a
+queue item, and **Get Trace Context** returns it as text. **Link Trace From Item** connects the processing of
+a queue item to the job that added it. Install an exporter such as M.Super.OpenTelemetry.Activities to
+send the spans. See [how to connect traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md).
+
 ## Write an extension
 
 This C# example prints `Closed` when the root finishes. For a self-hosted
@@ -106,7 +114,7 @@ same assembly with `[assembly: SuperExtension(typeof(PrintOutcome))]` after
 For [workflow events](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md),
 implement `IWorkflowEventExtension` and select the categories under **Additional
 events** on Super Initialize. Use `context.Run` for job identity and
-`TelemetryConventions` for [versioned attribute names](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.1.0.md).
+`TelemetryConventions` for [versioned attribute names](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.2.0.md).
 Use [SinkPipeline](https://github.com/marius-bughiu/super-activities/blob/main/docs/sink-delivery.md)
 to deliver redacted events on a worker. Implement `IStaticActivityFilter` only for filters
 whose results stay constant for an activity definition across a run.

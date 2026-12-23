@@ -54,6 +54,13 @@ Each workflow instance that runs Super Initialize waits at its end for unsent sp
 most by default. An unavailable collector never changes the result of the job. Spans that are still
 unsent are lost.
 
+## Connect several jobs
+
+A job continues the trace in its `TRACEPARENT` variable or in its `in_TraceParent` argument. Use
+**Inject Trace Context** to pass the trace to an HTTP service, another job or a queue item, and
+**Link Trace From Item** in the job that processes the item. See
+[how to connect traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md).
+
 See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
 for every setting, delivery rules and notes on common backends. Runs on a Robot, in Studio and
 against hosted backends have not been verified yet. The package includes a settings reference

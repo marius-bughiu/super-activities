@@ -269,7 +269,7 @@ public sealed class DeliveryTests
         var settings = SettingsTests.Read([("OTEL_EXPORTER_OTLP_ENDPOINT", Receiver.Closed())])!;
         using var client = new OtlpClient(new HttpClient(), settings);
         var sink = new SpanSink(settings, client, (message, _) => Assert.Fail(message));
-        var run = new RunContext(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+        var run = new RunContext(Guid.NewGuid(), new(), ValueRedaction.Default);
         var span = new SpanRecord(run, "b7ad6b7169203331", null, "Step", DateTime.UtcNow, DateTime.UtcNow) { Attributes = new Unread() };
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             sink.ExportAsync([sink.Wrap(span)], new CancellationToken(canceled: true)).AsTask());

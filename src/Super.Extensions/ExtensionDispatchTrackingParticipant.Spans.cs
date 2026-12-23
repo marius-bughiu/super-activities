@@ -9,6 +9,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private ISpanSink[] _spanSinks = [];
     private bool _spanArguments;
     private DateTime _lastEvent;
+    // Links that a running activity requested, by its instance. Its record follows later.
+    private Dictionary<string, SpanLink>? _links;
     internal int OpenSpans => _spans?.OpenCount ?? 0;
     internal int UndecidedFaults => Math.Max(_faults?.Count ?? 0, _spans?.UndecidedCount ?? 0);
 
@@ -16,8 +18,32 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         _spanSinks = registry.OfType<ISpanSink>().Where(static sink => sink.AcceptsSpans).ToArray();
         _spanArguments = _spanSinks.Any(static sink => sink.CapturesArguments);
-        _spans = _spanSinks.Length == 0 ? null : _spans ??
+        // The caller decided for the whole trace. Another decision here would leave it with gaps.
+        bool sampled = _metadata?.Trace.Sampled != false;
+        if (_spanSinks.Length > 0 && !sampled)
+            RunHealth.Warn(TraceContextSource.DiagnosticCode,
+                "The caller does not record this trace, so Super sends no spans.", System.Diagnostics.TraceEventType.Information);
+        _spans = _spanSinks.Length == 0 || !sampled ? null : _spans ??
             new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan);
+    }
+
+    /// <summary>The context for a request or message that leaves the job.</summary>
+    internal TraceContext TraceContextFor(Guid instanceId) => ContextFor(instanceId).Trace.Current(recorded: _spans != null);
+
+    /// <summary>Request a link from the running activity. False if this run sends no spans.</summary>
+    internal bool LinkFrom(string instance, TraceContext producer, string? queue, string? item)
+    {
+        if (_spans == null || _suspended || _stopped) return false;
+        (_links ??= new(StringComparer.Ordinal))[instance] = new(producer, Filter(queue), Filter(item));
+        return true;
+
+        string? Filter(string? text) => string.IsNullOrWhiteSpace(text) ? null : Policy.Redaction.Redact(text);
+    }
+
+    private void ApplyLink(string instance, SpanTree.Node? node)
+    {
+        if (_links != null && _links.Remove(instance, out var link))
+            _spans?.Link(node, link, item => Policy.Rules.For(item.Activity).ShouldEmit(ActivityStates.Closed));
     }
 
     // What an open activity could still become. Its duration and state are unknown.
@@ -29,7 +55,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private void EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
         bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
     {
-        if (_spans?.Observe(record.Activity, time) is not { } node) return;
+        var node = _spans!.Observe(record.Activity, time);
+        ApplyLink(record.Activity.InstanceId, node);
+        if (node == null) return;
         var run = ContextFor(record.InstanceId);
         // The runtime reports a default value for an input that it did not evaluate.
         var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan);

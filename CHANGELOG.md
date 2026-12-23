@@ -6,6 +6,11 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Trace context](docs/trace-context.md) connects jobs with their callers. Super Initialize continues the
+  trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
+  to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added
+  it. Try the [dispatcher and performer sample](samples/trace-context/README.md).
+
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
   Try the [sample with a local collector](samples/opentelemetry/README.md).
@@ -89,7 +94,7 @@ for affected and patched versions.
 - The four activity packages include [Studio reference pages](docs/package-docs.md) under
   `content/docs/`. App Insights also includes troubleshooting and queries for both event formats.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** add
-  [telemetry conventions 1.1.0](docs/telemetry/1.1.0.md). **Use versioned dimensions**
+  [telemetry conventions 1.2.0](docs/telemetry/1.2.0.md). **Use versioned dimensions**
   changes custom dimension names and includes the job GUID when available. It defaults
   to off. In both formats, update queries for caller properties beginning with `uipath.`
   or `io.github.marius_bughiu.super.` to include the new `io.github.marius_bughiu.super.property.` prefix.

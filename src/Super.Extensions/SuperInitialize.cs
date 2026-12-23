@@ -29,6 +29,9 @@ public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
         "Use Credentials for secrets.";
     internal const string CredentialsDescription = "Optional SecureString values keyed by setting or asset name. " +
         "Bind a workflow variable and keep secrets out of XAML.";
+    internal const string TraceParentDescription = "Optional W3C traceparent of the caller, such as 00-<trace ID>-<span ID>-01. " +
+        "The job continues that trace. Blank uses the in_TraceParent argument, then the TRACEPARENT variable.";
+    internal const string TraceStateDescription = "Optional W3C tracestate that belongs to Trace parent. It is ignored without one.";
     internal const string AdditionalEventsDescription = "Select the event categories your project extensions need. " +
         "The workflow sets up tracking before the first activity runs.";
 
@@ -61,6 +64,14 @@ public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
     /// <summary>Optional credentials supplied by the workflow, keyed by setting or asset name.</summary>
     [Description(CredentialsDescription)]
     public InArgument<Dictionary<string, SecureString>>? Credentials { get; set; }
+
+    /// <summary>Optional W3C traceparent of the caller, whose trace this job continues.</summary>
+    [Description(TraceParentDescription)]
+    public InArgument<string>? TraceParent { get; set; }
+
+    /// <summary>Optional W3C tracestate that arrived with <see cref="TraceParent"/>.</summary>
+    [Description(TraceStateDescription)]
+    public InArgument<string>? TraceState { get; set; }
 
     /// <summary>
     /// Additional record categories needed by project extensions. CoreWF builds the profile before
@@ -104,13 +115,15 @@ public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
         }
         var labels = new RunLabels(Read(context, RobotName), Read(context, FolderName),
             Read(context, TenantName), Read(context, OrganizationId));
-        Bind(context, labels, Configuration?.Get(context), Credentials?.Get(context));
+        Bind(context, labels, Configuration?.Get(context), Credentials?.Get(context),
+            new(Read(context, TraceParent), Read(context, TraceState)));
     }
 
     internal static void Bind(CodeActivityContext context, RunLabels labels,
-        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null)
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
+        TraceInputs trace = default)
     {
-        var (status, error, failJob) = SuperAttacher.Attach(context, labels, configuration, credentials);
+        var (status, error, failJob) = SuperAttacher.Attach(context, labels, configuration, credentials, trace);
         if (failJob)
         {
             throw new SuperAttachException(

@@ -23,7 +23,7 @@ that need the whole project, including isolated targets.
 | SUPER-005 | Warning | Argument capture for Application Insights or OpenTelemetry is on without a visible allow-list, or the workflow contains private or credential activities while capture is on. |
 | SUPER-006 | Warning | Project Settings contain a literal Super connection or credential. Replace it with an asset reference. |
 | SUPER-007 | Info | A declared C# entry point runs outside XAML activity tracking. Check its instrumentation separately. |
-| SUPER-008 | Info | A queue producer or job launcher lacks a visible trace context argument. Check both ends of the handoff. |
+| SUPER-008 | Info | A queue producer or job launcher lacks a visible trace context. Use **Inject Trace Context** or **Get Trace Context** here and **Link Trace From Item** in the performer. |
 | SUPER-009 | Info | Two activities in one workflow have the same nonblank display name, including case. Choose distinct names for easier log searches. |
 
 ### What the analyzer can see
@@ -69,8 +69,11 @@ password and redaction HMAC key. It accepts a nonempty `asset:Name` reference.
 Review any previously saved literal, including copies in project history.
 
 SUPER-008 recognizes a nonempty incoming `traceparent` or `in_TraceParent`
-binding on known queue and job activities. Dictionary variables can trigger
-a reminder even when populated at runtime. The rule cannot validate the
+binding on known queue and job activities. It also accepts
+[Inject Trace Context](trace-context.md#pass-the-context-on) in the same workflow
+if its **Target** and the dictionary of the queue or job activity are the same
+expression. Other dictionary variables can trigger a reminder even when populated
+at runtime. The rule cannot check the order of the steps, validate the
 trace format or confirm that the child uses it. Member names such as
 `Isolated` and `Workflow file name` were checked in English. A localized
 or third-party designer can expose different names.

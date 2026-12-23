@@ -285,14 +285,14 @@ public sealed class SettingsTests
         Assert.DoesNotContain("/private", warning);
     }
 
-    private static RunContext Context() => new(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+    private static RunContext Context() => new(Guid.NewGuid(), new(), ValueRedaction.Default);
 
     [Fact]
     public void TheResourceIdentifiesTheJob()
     {
         using var job = new TestJob();
         var source = new RunMetadata { Job = JobInformation.Read(job.Executor), Labels = new("Robot 1", "Finance", "Test", "contoso") };
-        var run = new RunContext(Guid.NewGuid(), source, null, ValueRedaction.Default);
+        var run = new RunContext(Guid.NewGuid(), source, ValueRedaction.Default);
         var resource = Valid().Resource.For(run).ToDictionary(pair => pair.Key, pair => pair.Value);
         Assert.Equal(new()
         {

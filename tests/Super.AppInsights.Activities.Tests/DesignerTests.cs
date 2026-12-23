@@ -289,6 +289,28 @@ public sealed class DesignerTests
     }
 
     [Fact]
+    public async Task InjectTraceContextBindsItsDictionaryAndOptions()
+    {
+        var activity = new InjectTraceContext
+        {
+            Target = new InArgument<System.Collections.IDictionary>(_ => new Dictionary<string, object>()),
+            Keys = TraceContextKeys.JobArguments, Overwrite = true,
+        };
+        using var model = Assert.IsType<InjectTraceContextViewModel>(CreateDesigner(typeof(InjectTraceContext)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(activity.Target), Value = activity.Target, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.Keys), Value = activity.Keys, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(activity.Overwrite), Value = activity.Overwrite, IsVisible = true },
+        ]);
+
+        var properties = (await model.GetBrowsablePropertiesAsync()).ToDictionary(property => property.Name);
+        Assert.True(properties[nameof(activity.Target)].IsRequired);
+        Assert.Same(activity.Target, properties[nameof(activity.Target)].Value);
+        Assert.Equal((TraceContextKeys.JobArguments, true), (model.Keys.Value, model.Overwrite.Value));
+        Assert.Equal(["Message", "Job arguments"], model.Keys.DataSource!.Items.Select(item => item.Label));
+    }
+
+    [Fact]
     public async Task CheckSuperConnectionsBindsAnOptionalTypedOutput()
     {
         var activity = new CheckSuperConnections { Status = new OutArgument<SuperStatus>(new Variable<SuperStatus>("status")) };

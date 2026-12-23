@@ -31,6 +31,12 @@ public static class SuperExtensionsSettingKeys
     /// <summary>JSON filters, sampling and limits for automatic activity telemetry.</summary>
     public const string VolumePolicy = "Super.Extensions.VolumePolicy";
 
+    /// <summary>
+    /// When true (the default), a job without a caller's trace uses its job key as the trace ID. When false,
+    /// the ID is random.
+    /// </summary>
+    public const string TraceIdFromJobKey = "Super.Extensions.TraceIdFromJobKey";
+
     /// <summary>Shared JSON proxy, TLS and timeout settings for outgoing HTTP requests.</summary>
     public const string OutboundHttp = "Super.Extensions.OutboundHttp";
 

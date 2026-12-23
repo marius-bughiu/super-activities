@@ -61,6 +61,24 @@ internal static class AnalyzerHandoffs
         return path;
     }
 
+    internal static bool MissingTrace(IWorkflowModel workflow)
+    {
+        var activities = AnalyzerModels.Active(workflow).ToArray();
+        var injected = activities.Where(static item => AnalyzerModels.TypeName(item) == "Super.Extensions.InjectTraceContext")
+            .SelectMany(AnalyzerModels.Members).OfType<IArgumentModel>()
+            .Where(static member => string.Equals(member.DisplayName, "Target", StringComparison.OrdinalIgnoreCase))
+            .Select(Expression).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        // The same variable on both activities is evidence. The order of the steps stays with the reviewer.
+        return activities.Any(item => MissingTrace(item) &&
+            !AnalyzerModels.Members(item).OfType<IArgumentModel>().Any(member =>
+                member.Direction != ArgumentDirection.Out && Expression(member) is { } text && injected.Contains(text)));
+    }
+
+    // The expression text without a value that means nothing was supplied.
+    private static string? Expression(IArgumentModel member) => member.DefinedExpression?.Trim() is { } text &&
+        !string.IsNullOrWhiteSpace(text.Trim('"')) && !text.Equals("Nothing", StringComparison.OrdinalIgnoreCase) &&
+        !text.Equals("null", StringComparison.OrdinalIgnoreCase) ? text : null;
+
     internal static bool MissingTrace(IActivityModel activity)
     {
         string type = AnalyzerModels.TypeName(activity);
@@ -77,10 +95,6 @@ internal static class AnalyzerHandoffs
     {
         if (!string.Equals(member.DisplayName, "traceparent", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(member.DisplayName, "in_TraceParent", StringComparison.OrdinalIgnoreCase)) return false;
-        if (member.Direction == ArgumentDirection.Out) return false;
-        var expression = member.DefinedExpression?.Trim();
-        return expression != null && !string.IsNullOrWhiteSpace(expression.Trim('"')) &&
-            !expression.Equals("Nothing", StringComparison.OrdinalIgnoreCase) &&
-            !expression.Equals("null", StringComparison.OrdinalIgnoreCase);
+        return member.Direction != ArgumentDirection.Out && Expression(member) != null;
     }
 }

@@ -26,13 +26,20 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
 {
     /// <summary>
     /// The run as the first exported span described it. A host can report activities before Super Initialize
-    /// supplies the job, and neither a trace nor the service that it belongs to can change its ID after that.
+    /// supplies the job, and the service that a trace belongs to cannot change its ID after that.
     /// </summary>
     internal RunContext Origin { get; init; } = Run;
 
-    internal string TraceId => Origin.TraceId;
+    /// <summary>The same for all spans of the run. See <see cref="RunTrace"/> for its origin.</summary>
+    internal string TraceId => Run.TraceId;
 
-    /// <summary>The span of the whole job. Every other span is one activity instance.</summary>
+    /// <summary>An activity that processes queue items whose producers are in <see cref="Links"/>.</summary>
+    internal bool IsConsumer { get; init; }
+
+    /// <summary>Related spans of other traces.</summary>
+    internal IReadOnlyList<SpanLink> Links { get; init; } = [];
+
+    /// <summary>The span of the whole job. Its parent, if any, is a span of the caller. Every other span is one activity instance.</summary>
     internal bool IsJob { get; init; }
 
     /// <summary>A faulted activity, or a job that ended by an unhandled fault, an abort or a termination.</summary>
@@ -47,6 +54,11 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
     /// <summary>Filtered argument values by name. Export them only if the destination opted in.</summary>
     internal IReadOnlyDictionary<string, object?>? Arguments { get; init; }
 }
+
+/// <param name="Context">The span at the other end of the link.</param>
+/// <param name="Destination">Filtered name of the queue.</param>
+/// <param name="MessageId">Filtered ID of the queue item. Absent if the consumer span has it.</param>
+internal sealed record SpanLink(TraceContext Context, string? Destination = null, string? MessageId = null);
 
 /// <param name="Type">Fully qualified exception class.</param>
 /// <param name="Kind">Business or System.</param>

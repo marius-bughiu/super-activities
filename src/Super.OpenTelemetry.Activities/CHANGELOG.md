@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Continue the [trace of the job's caller](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
+  and send no spans if the caller does not record it. Export the container of a queue item as
+  a consumer span with a link to the job that added the item.
 - Send one [trace per job](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   over OTLP/HTTP. The job is the root span and the activities that your rules select are
   the spans below it. Failed activities have the status Error. With Activity faults the

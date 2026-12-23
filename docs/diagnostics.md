@@ -136,3 +136,4 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D019` | Sink cleanup failed or timed out | Verify cancellation, shutdown order and the drain deadline. |
 | `SUPER-D020` | Application Insights activation or explicit event configuration issue | Check the connection, authentication mode, enabled setting and event name. |
 | `SUPER-D021` | OpenTelemetry activation or setting issue | Correct the [setting](opentelemetry.md#if-no-trace-arrives) that the message names. |
+| `SUPER-D022` | Trace context missing, malformed or not recorded by the caller | See [If the parts are not connected](trace-context.md#if-the-parts-are-not-connected). |

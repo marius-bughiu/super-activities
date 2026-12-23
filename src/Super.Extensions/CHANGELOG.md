@@ -2,6 +2,14 @@
 
 ## Migration from 1.0.1
 
+- [Trace context](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
+  connects a job with its caller, with HTTP services, other jobs and queue items. Super Initialize
+  reads the inputs **Trace parent** and **Trace state**, the arguments `in_TraceParent` and
+  `in_TraceState` or the variables `TRACEPARENT` and `TRACESTATE`. New activities are **Get Trace
+  Context**, **Inject Trace Context** and **Link Trace From Item**. `RunContext.TraceId` is the
+  caller's trace ID if there is one. SUPER-008 accepts Inject Trace Context as evidence.
+- The setting **Trace ID from job key** is on by default. Turn it off for random trace IDs.
+
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   use a span tree that this package builds once per run. SUPER-005 and SUPER-006 also
   check the capture switch and the headers setting of the OpenTelemetry package.
@@ -82,7 +90,7 @@
   OnAfterExecute, SuperRuntime and the legacy attached-property APIs are obsolete.
 - Select Additional events for workflow observers. Use Activity rules and context.Settings
   for per-activity configuration. Review capture filters for implementation activities.
-- The package adds telemetry conventions 1.1.0 and local Studio reference pages.
+- The package adds telemetry conventions 1.2.0 and local Studio reference pages.
 - SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
   retries, counters and drain deadlines. The default queue holds 4,096 pending events.
   IStaticActivityFilter opts into cached matching.

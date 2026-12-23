@@ -29,6 +29,10 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
     public DesignInArgument<Dictionary<string, string>> Configuration { get; set; } = new();
     /// <inheritdoc cref="SuperInitialize.Credentials"/>
     public DesignInArgument<Dictionary<string, SecureString>> Credentials { get; set; } = new();
+    /// <inheritdoc cref="SuperInitialize.TraceParent"/>
+    public DesignInArgument<string> TraceParent { get; set; } = new();
+    /// <inheritdoc cref="SuperInitialize.TraceState"/>
+    public DesignInArgument<string> TraceState { get; set; } = new();
     /// <inheritdoc cref="SuperInitialize.AdditionalEvents"/>
     public DesignProperty<WorkflowEvents> AdditionalEvents { get; set; } = new();
 
@@ -61,6 +65,11 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
         Configuration.Tooltip = SuperInitialize.ConfigurationDescription;
         Credentials.DisplayName = "Credentials";
         Credentials.Tooltip = SuperInitialize.CredentialsDescription;
+
+        TraceParent.DisplayName = "Trace parent";
+        TraceParent.Tooltip = SuperInitialize.TraceParentDescription;
+        TraceState.DisplayName = "Trace state";
+        TraceState.Tooltip = SuperInitialize.TraceStateDescription;
 
         AdditionalEvents.DisplayName = "Additional events";
         AdditionalEvents.Tooltip = SuperInitialize.AdditionalEventsDescription;

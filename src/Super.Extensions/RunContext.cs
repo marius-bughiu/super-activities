@@ -1,6 +1,5 @@
 using System.Activities;
 using System.Runtime.InteropServices;
-using ActivityTraceId = System.Diagnostics.ActivityTraceId;
 
 namespace Super.Extensions;
 
@@ -18,8 +17,9 @@ public sealed class RunContext : IRunContext
 {
     private readonly JobInformation _job;
     internal bool WorkflowFileUnchanged { get; }
+    internal RunTrace Trace { get; }
 
-    internal RunContext(Guid workflowInstanceId, RunMetadata source, string? existingTrace, ValueRedaction policy)
+    internal RunContext(Guid workflowInstanceId, RunMetadata source, ValueRedaction policy)
     {
         WorkflowInstanceId = workflowInstanceId;
         ProvenanceId = source.ProvenanceId;
@@ -31,8 +31,8 @@ public sealed class RunContext : IRunContext
         FolderName = Safe(source.Labels.FolderName);
         TenantName = Safe(source.Labels.TenantName);
         OrganizationId = Safe(source.Labels.OrganizationId);
-        // GUID text preserves the displayed order. Guid.ToByteArray would reorder several fields.
-        TraceId = _job.JobId?.ToString("N") ?? existingTrace ?? ActivityTraceId.CreateRandom().ToHexString();
+        Trace = source.Trace;
+        TraceId = Trace.TraceId;
         MachineName = Safe(source.MachineName);
         UserName = Safe(source.UserName);
         SuperVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(RunContext).Assembly));
@@ -49,7 +49,10 @@ public sealed class RunContext : IRunContext
     /// A new host on reload reserves a new ID. Only a registered collector emits a record.
     /// </summary>
     public Guid ProvenanceId { get; }
-    /// <summary>32 lowercase hex digits. The executor job GUID when available, otherwise a random trace ID.</summary>
+    /// <summary>
+    /// 32 lowercase hex digits. The caller's trace if the job continues one, otherwise the executor
+    /// job GUID or a random trace ID.
+    /// </summary>
     public string TraceId { get; }
     /// <summary>Nonempty job GUID reported by the executor, or null when unavailable.</summary>
     public Guid? JobId => _job.JobId;
@@ -110,6 +113,7 @@ internal sealed class RunMetadata
 {
     internal Guid ProvenanceId { get; } = Guid.NewGuid();
     internal ActivityVolumeStatistics Volume { get; } = new();
+    internal RunTrace Trace { get; } = new();
     internal JobInformation Job { get; set; } = JobInformation.Empty;
     internal RunLabels Labels { get; set; }
     internal string? MachineName { get; } = RunContext.TryRead(() => Environment.MachineName);

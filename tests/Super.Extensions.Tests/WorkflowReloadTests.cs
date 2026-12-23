@@ -228,6 +228,36 @@ public sealed class WorkflowReloadTests : IDisposable
         Assert.Contains(extension.Events, e => e.Name == "After" && e.State == "Closed");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AResumedPartReadsTheEnvironmentAgainAndOtherwiseUsesTheJobKey(bool variable)
+    {
+        const string first = "0af7651916cd43dd8448eb211c80319c", second = "11111111111111111111111111111111";
+        Probe before = new(), after = new();
+        // An input exists only while Super Initialize runs and is not persisted.
+        var initialize = new SuperInitialize { TraceParent = $"00-{first}-b7ad6b7169203331-01" };
+        var root = new Sequence { Activities = { initialize, before, new WaitForSignal(), after } };
+        var id = await Suspend(root);
+        Assert.Equal(first, before.Snapshot.Run!.TraceId);
+
+        var resumed = Create(root, out var robot);
+        var job = Guid.NewGuid();
+        var identity = JobRuntime.Create(ExecutorFeatureKeys.RunningJobInformation);
+        (identity.JobId, identity.ProjectDirectory) = (job, _project.FullName);
+        robot.JobInformation = identity.JobInformation;
+        var finished = WatchCompletion(resumed);
+        try
+        {
+            if (variable) Environment.SetEnvironmentVariable("TRACEPARENT", $"00-{second}-2222222222222222-01");
+            resumed.Load(id, Timeout);
+            await Resume(resumed, finished);
+        }
+        finally { Environment.SetEnvironmentVariable("TRACEPARENT", null); }
+        Assert.Equal(variable ? second : job.ToString("N"), after.Snapshot.Run!.TraceId);
+        Assert.DoesNotContain(robot.Messages, message => message.Contains("SUPER-D022"));
+    }
+
     private WorkflowApplication Create(Activity root, out RecordingExecutorRuntime robot, Type? extension = null)
     {
         var app = new WorkflowApplication(root) { InstanceStore = _store };

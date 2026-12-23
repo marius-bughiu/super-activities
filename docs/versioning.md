@@ -73,7 +73,7 @@ JSON reports for compatibility when reviewing a change.
 Preserve fully qualified activity names, argument names, types, settings keys and defaults
 across compatible releases. Review persisted workflows, analyzer defaults, argument capture
 and event contracts explicitly. Binary checks cannot establish compatibility for these.
-[Telemetry schema versions](telemetry/1.1.0.md#stability-and-changelog) evolve separately.
+[Telemetry schema versions](telemetry/1.2.0.md#stability-and-changelog) evolve separately.
 
 Mark a deprecated public API with `Obsolete` and name the replacement. Keep it usable for at
 least one stable minor release with migration instructions before removal in a later major.

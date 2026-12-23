@@ -45,8 +45,9 @@ internal static class SuperAttacher
     /// attach when this run's project settings ask for it.
     /// </returns>
     public static (SuperAttachStatus Status, Exception? Error, bool FailJob) Attach(CodeActivityContext context, RunLabels labels,
-        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null)
-        => Bind(context.WorkflowInstanceId, labels, context, inputs: configuration, credentials: credentials);
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
+        TraceInputs trace = default)
+        => Bind(context.WorkflowInstanceId, labels, context, inputs: configuration, credentials: credentials, trace: trace);
 
     // Publishing the persistence values happens before bookmark callbacks. Bind only the new
     // workflow instance's services. A load must not fail because tracking is unavailable.
@@ -59,7 +60,8 @@ internal static class SuperAttacher
     private static (SuperAttachStatus Status, Exception? Error, bool FailJob) Bind(
         Guid id, RunLabels labels, CodeActivityContext? context = null,
         ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null,
-        Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null)
+        Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null,
+        TraceInputs trace = default)
     {
         string step = "read the Robot runtime";
         SuperAttachPath? path = resumed == null ? null : resumed.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
@@ -153,7 +155,8 @@ internal static class SuperAttacher
             resolver.Health.Observe(record.Dispatcher);
             if (pending != null)
             {
-                record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels);
+                var (caller, useJobKey) = TraceContextSource.Read(resolver, context, trace);
+                record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels, caller, useJobKey);
                 pending = null;
             }
             if (outcome == AttachOutcome.RegisteredByHost)

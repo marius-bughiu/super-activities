@@ -54,8 +54,9 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
         });
         Add<IWorkflowModel>("SUPER-008", TraceLevel.Info,
             "A queue or job handoff has no visible trace context.",
-            "Check traceparent on the producer and consumer, including values supplied by dynamic dictionaries.",
-            workflow => AnalyzerModels.Active(workflow).Any(AnalyzerHandoffs.MissingTrace));
+            "Run Inject Trace Context on the dictionary of this queue item or job, or pass the output of Get Trace Context as traceparent " +
+            "or in_TraceParent. In the performer, use Link Trace From Item. Check dictionaries that are built at run time.",
+            AnalyzerHandoffs.MissingTrace);
         Add<IWorkflowModel>("SUPER-009", TraceLevel.Info,
             "Multiple activities in this workflow share a display name.",
             "Use distinct names so a reader can identify each step in telemetry.", RepeatedName);

@@ -1,0 +1,30 @@
+<Activity x:Class="Perform"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <x:Members>
+    <x:Property Name="SpecificContent" Type="InArgument(scg:Dictionary(x:String, x:Object))" />
+  </x:Members>
+  <Sequence DisplayName="Perform invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <WriteLine DisplayName="Replace with Get Transaction Item" Text="Received an item" />
+    <TryCatch DisplayName="Report the result">
+      <TryCatch.Try>
+        <Sequence DisplayName="Process the invoice">
+          <super:LinkTraceFromItem DisplayName="Link to the dispatcher"
+              SpecificContent="[SpecificContent]" QueueName="Invoices" />
+          <WriteLine DisplayName="Post the invoice" Text="Posted" />
+        </Sequence>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <WriteLine DisplayName="Set the transaction status to Failed" Text="Failed" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+  </Sequence>
+</Activity>

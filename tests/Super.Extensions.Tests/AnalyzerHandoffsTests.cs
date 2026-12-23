@@ -161,6 +161,35 @@ public sealed class AnalyzerHandoffsTests
         Assert.False(AnalyzerHandoffs.MissingTrace(Activity(Job, arguments: [unrelated, both])));
     }
 
+    [Theory]
+    [InlineData("itemInformation", "itemInformation", false)]
+    [InlineData(" itemInformation ", "itemInformation", false)]
+    [InlineData("headers", "itemInformation", true)]
+    [InlineData("Nothing", "Nothing", true)]
+    [InlineData(null, null, true)]
+    public void InjectTraceContextOnTheSameDictionaryIsEvidence(string? target, string? dictionary, bool missing)
+    {
+        var inject = Activity(typeof(InjectTraceContext).FullName!, arguments: [Member<IArgumentModel>("Target", target)]);
+        var add = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", dictionary)]);
+        Assert.Equal(missing, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, add))));
+        // One covered handoff says nothing about another, and a disabled step adds nothing.
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, add, Activity(Job)))));
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml",
+            Sequence(Activity("UiPath.Core.Activities.CommentOut", [inject]), add))));
+    }
+
+    [Fact]
+    public void AnOutputOrAnotherPropertyWithTheSameVariableIsNoEvidence()
+    {
+        var type = typeof(InjectTraceContext).FullName!;
+        var add = Activity(Queue, arguments: [Member<IArgumentModel>("Item collection", "item")]);
+        var result = Activity(type, arguments: [Member<IArgumentModel>("Injected", "item", direction: ArgumentDirection.Out)]);
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(result, add))));
+        var inject = Activity(type, arguments: [Member<IArgumentModel>("Target", "item")]);
+        var output = Activity(Queue, arguments: [Member<IArgumentModel>("Result", "item", direction: ArgumentDirection.Out)]);
+        Assert.True(AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, output))));
+    }
+
     private static IProjectModel Project(params IWorkflowModel[] workflows) => For<IProjectModel>((name, _) => name switch
     {
         "get_Workflows" => workflows,
