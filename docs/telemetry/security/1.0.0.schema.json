@@ -69,7 +69,7 @@
     "io.github.marius_bughiu.super.job.key": { "$ref": "#/$defs/uuid" },
     "service.name": { "$ref": "#/$defs/text" },
     "service.version": { "$ref": "#/$defs/text" },
-    "io.github.marius_bughiu.super.host.name": { "$ref": "#/$defs/text" },
+    "host.name": { "$ref": "#/$defs/text" },
     "user.name": { "$ref": "#/$defs/text" },
     "io.github.marius_bughiu.super.robot.name": { "$ref": "#/$defs/text" },
     "io.github.marius_bughiu.super.folder.name": { "$ref": "#/$defs/text" },

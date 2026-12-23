@@ -5,7 +5,7 @@
   "io.github.marius_bughiu.super.security.category_uid": 6,
   "io.github.marius_bughiu.super.security.outcome": "Closed",
   "io.github.marius_bughiu.super.security.version": "1.0.0",
-  "io.github.marius_bughiu.super.schema.version": "1.0.0",
+  "io.github.marius_bughiu.super.schema.version": "1.1.0",
   "io.github.marius_bughiu.super.workflow.instance.id": "4fa84d0e-5ac0-4b6a-92e4-6481ed9a76b1",
   "io.github.marius_bughiu.super.trace.id": "5cdd27556ec044fb96b5c808349bfb16",
   "service.name": "ExampleOrderReview",
