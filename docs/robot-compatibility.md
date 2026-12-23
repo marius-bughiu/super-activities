@@ -505,3 +505,30 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    proxy in the Windows settings of the account that runs the job.
 10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
     exception event and the resource fields.
+## Verify the event log on a licensed test Robot
+
+The Windows jobs of CI register the [event log](event-log.md) with the script on Windows Server 2025, write
+events through the forwarder and read them back. They also check a full log, a missing registration, a user
+without administrator rights and an ETW session. The Robot is a stand-in there. None of the checks in the
+table has been run. Issue [#254](https://github.com/marius-bughiu/super-activities/issues/254) tracks the
+collection with Azure Monitor Agent, Defender, Splunk and Windows Event Forwarding.
+
+| Check | Expected result |
+| --- | --- |
+| Run the script on Windows 11, on Windows Server 2019 and 2022 and on Server Core | It ends with `is ready`. Event 1 has its text in Event Viewer. |
+| Run a job unattended and one attended, each as a user without administrator rights | Events 100 and 101 with the job key, process version, machine and user of the job in Orchestrator. **Delivered** is true. |
+| Compare the executor PID and creation time of an event with `Get-CimInstance Win32_Process` during the job | They belong to the process that runs the workflow. Note its name. |
+| Start a program with Start Process and compare its parent process with the event | The parent is the executor of the event. Note other activities for which it is not. |
+| Run a job on a machine without the log | The job succeeds. The Robot log has one line that names the script. |
+| Run several jobs at once and suspend and resume a long-running process | Each event has the job key of its own job. After the resume the executor has another PID and creation time. |
+| Turn on standard output in the UiPath Docker image and run a job | Note whether `docker logs` shows the lines and whether the Robot still works as before. |
+
+To repeat the CI checks on another version of Windows, use a disposable machine without the log. Finish the
+[build steps](../CONTRIBUTING.md#build-and-test), open Windows PowerShell as an administrator and run these
+commands. The tests remove the log at the end.
+
+```powershell
+$env:SUPER_TEST_EVENT_LOG = '1'
+dotnet test tests/Super.Siem.Activities.Tests -c Release -f net10.0 --no-build --filter FullyQualifiedName~EventLogTests
+Remove-Item Env:SUPER_TEST_EVENT_LOG
+```

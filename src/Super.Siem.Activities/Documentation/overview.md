@@ -16,6 +16,11 @@ Each run writes its own files named `super-security-*.jsonl` with one JSON objec
 per line. A long or busy run and a resumed job start further files. Old files are
 removed when a new one is created.
 
+On Windows the operator can also turn on an event log. It links the alerts of an endpoint
+product to the job that caused them. The
+[event log guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md)
+describes the setup.
+
 ## What the project decides
 
 Under **Project Settings → Super Security Events**, change which activity types

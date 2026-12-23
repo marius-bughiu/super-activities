@@ -4,6 +4,8 @@
 which services it called and which files and programs it touched. Each action
 becomes one JSON line in a private local file. A log collector can send these
 lines to your SIEM. A **Send Security Event** activity adds business events.
+The [Windows event log](event-log.md) is a second destination. It helps to find the job
+behind an alert of your endpoint protection.
 
 Nothing is recorded until the operator of the machine turns it on. Values such
 as asset names and URLs are left out by default. The records describe what the
@@ -32,13 +34,15 @@ administrator, and the [limits](#limits) matter when you design a detection.
    its records with the job in Orchestrator.
 
 The Robot log confirms the setup. The run summary `SUPER-D016` lists the
-destination `SecurityFile` with its counters.
+destination `SecurityFile` with its counters. The [other destinations](#choose-the-destinations) are
+named `SecurityEventLog` and `SecurityOutput`.
 
 ## What is recorded
 
 Every record has a time, an event name and an outcome. It names the job, the process with its
 version, the machine and the user. An action also names its activity and duration.
-The [envelope reference](telemetry/security/1.0.0.md) lists every field.
+It also has the process ID and creation time of the executor. The
+[envelope reference](telemetry/security/1.1.0.md) lists every field.
 
 | Event | Activity classes in the default map |
 | --- | --- |
@@ -200,10 +204,23 @@ Settings → Super Security Events → Business properties**. Other names are dr
 numbers, Booleans, dates, GUIDs and time spans up to 256 characters are recorded.
 
 **Accepted** is true when a destination has queued the event. It does not confirm delivery.
+It is false if every destination takes only runs and tests.
+
+## Choose the destinations
+
+Turn on one or more of these. They all get the same records and work independently, so a full disk or a
+missing event log does not stop the others.
+
+| Destination | Turn it on with | Events |
+| --- | --- | --- |
+| [Files](#read-the-files) | `SUPER_SIEM_FILE_DIRECTORY` | All |
+| [Windows event log and ETW](event-log.md) | `SUPER_SIEM_EVENT_LOG_ENABLED=true` and a script for the administrator | Runs and tests, or all |
+| [Standard output on Linux](event-log.md#write-to-standard-output-on-linux) | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED=true` | Runs and tests, or all |
+| Other Super extensions, such as [App Insights](app-insights-connection.md) | `SUPER_SIEM_REGISTERED_SINKS=true` | All |
 
 ## Settings
 
-Set the first six keys in the environment or in the machine file. Workflows, assets and
+Set the first ten keys in the environment or in the machine file. Workflows, assets and
 projects cannot set or hide them. A project can also set the last two.
 Add `Super.Siem.` to each key. Changes apply to the next job.
 
@@ -213,12 +230,16 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `File.Directory` | `SUPER_SIEM_FILE_DIRECTORY` | None | Absolute local folder for the files |
 | `File.MaxFiles` | `SUPER_SIEM_FILE_MAX_FILES` | `1000` | Files to keep, 1 to 10,000 |
 | `File.RetentionDays` | `SUPER_SIEM_FILE_RETENTION_DAYS` | `7` | Days to keep a file, 1 to 3,650 |
-| `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them, such as [App Insights](app-insights-connection.md) |
+| `EventLog.Enabled` | `SUPER_SIEM_EVENT_LOG_ENABLED` | `false` | Write to the [Windows event log](event-log.md) and ETW |
+| `EventLog.AllEvents` | `SUPER_SIEM_EVENT_LOG_ALL_EVENTS` | `false` | Write actions and business events there too, not only runs and tests |
+| `StandardOutput.Enabled` | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED` | `false` | Write to [standard output](event-log.md#write-to-standard-output-on-linux) on Linux |
+| `StandardOutput.AllEvents` | `SUPER_SIEM_STANDARD_OUTPUT_ALL_EVENTS` | `false` | Write actions and business events there too, not only runs and tests |
+| `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them |
 | `CaptureInputs` | `SUPER_SIEM_CAPTURE_INPUTS` | `false` | [Record selected inputs](#record-selected-inputs) |
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for one of the first six keys turns the forwarder off for the run. A map or
+An invalid value for one of the first ten keys turns the forwarder off for the run. A map or
 property list that is invalid or refers to a missing asset falls back to its default, and recording
 continues. Both cases log `SUPER-D014` without the value.
 
@@ -255,13 +276,14 @@ KV_MODE = json
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
 then written and flushed to disk. The end of the run waits up to two seconds for the last ones.
+**Delivered** of **Test Security Sink** is true only if every destination accepted the test event.
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
-| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. |
+| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
-| `SUPER-D014` | A setting or an event name is invalid, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |
+| `SUPER-D014` | A setting or an event name is invalid, a destination is not available on this machine, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |
 
 If the host aborts a run, the actions that were still running are recorded with the outcome
 `Aborted` before the final record. Their result is unknown. If a process is killed or the
@@ -292,7 +314,9 @@ machine stops, records from the last moment can be lost and there is no `run.com
 - C# entry points run outside activity tracking. Analyzer rule
   [SUPER-007](governance.md) lists them. Coded workflows called from XAML have not been tested.
 - The Robot user and local administrators can change or delete the files. Collect them
-  quickly. Tamper evidence is planned in [#59](https://github.com/marius-bughiu/super-activities/issues/59).
+  quickly. In the [Windows event log](event-log.md#limits) only administrators can remove events,
+  but other users can add false ones. Tamper evidence is planned in
+  [#59](https://github.com/marius-bughiu/super-activities/issues/59).
 
 The automated tests run in a workflow host with stand-ins for the Robot and the UiPath
 activities. The [live checks](robot-compatibility.md#verify-security-events-on-a-licensed-test-robot)

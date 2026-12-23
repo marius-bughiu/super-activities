@@ -4,6 +4,16 @@ using UiPath.Activities.Api.Base;
 
 namespace Super.Siem.Activities;
 
+/// <summary>A place for finished records that the machine's operator turned on.</summary>
+/// <param name="Open">Opens the pipeline of one run. Null if this machine cannot use the destination.</param>
+/// <param name="AllEvents">Whether it also takes actions and business events.</param>
+/// <param name="Traced">Whether ETW gets the same records.</param>
+internal sealed record SecurityDestination(Func<SinkPipeline>? Open, bool AllEvents = true, bool Traced = false)
+{
+    // The start and the end of a run and a delivery test go everywhere.
+    internal bool Takes(string kind) => AllEvents || kind == "test" || kind.StartsWith("run.", StringComparison.Ordinal);
+}
+
 // Anything that authorizes output belongs to the machine's operator. A project can only
 // choose how its own steps are classified and which business properties it may add.
 internal sealed class SecuritySettings
@@ -12,8 +22,7 @@ internal sealed class SecuritySettings
     internal static readonly SecuritySettings Off = new();
 
     internal bool Enabled { get; init; }
-    /// <summary>One factory per destination. Each run opens its own pipelines.</summary>
-    internal IReadOnlyList<Func<SinkPipeline>> Destinations { get; init; } = [];
+    internal IReadOnlyList<SecurityDestination> Destinations { get; init; } = [];
     internal bool RegisteredSinks { get; init; }
     internal bool CaptureInputs { get; init; }
     internal SecurityActivityMap Map { get; init; } = SecurityActivityMap.Default;
@@ -38,10 +47,22 @@ internal sealed class SecuritySettings
             }
 
             if (!Flag(Operator("Enabled"))) return Off;
-            var destinations = new List<Func<SinkPipeline>>();
+            var destinations = new List<SecurityDestination>();
             if (Operator("File.Directory") is { } directory)
-                destinations.Add(SecurityFileSink.Create(directory, Limit(Operator("File.MaxFiles"), 1000, 10000),
-                    Limit(Operator("File.RetentionDays"), 7, 3650)));
+                destinations.Add(new(SecurityFileSink.Create(directory, Limit(Operator("File.MaxFiles"), 1000, 10000),
+                    Limit(Operator("File.RetentionDays"), 7, 3650))));
+            // A machine without one of these keeps its other destinations.
+            void Add(string name, Func<Func<SinkPipeline>?> create, string problem, bool traced = false)
+            {
+                if (!Flag(Operator(name + ".Enabled"))) return;
+                bool all = Flag(Operator(name + ".AllEvents"));
+                var open = create();
+                if (open == null) RunHealth.Warn("SUPER-D014", problem);
+                destinations.Add(new(open, all, traced));
+            }
+            Add("EventLog", SecurityEventLogSink.Create, "The Windows event log SuperActivities is not registered on this machine and " +
+                "gets no security events. Other destinations are not affected. See Register-SuperEventLog.ps1.", traced: true);
+            Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

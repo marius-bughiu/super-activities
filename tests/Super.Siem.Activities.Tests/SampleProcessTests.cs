@@ -16,7 +16,7 @@ namespace Super.Siem.Activities.Tests;
 public sealed class SampleProcessTests : IDisposable
 {
     // Every text that the sample's steps read, send or start.
-    private static readonly string[] Private = ["SuperSecurityTest", "localhost:8080", "whoami", "example.invalid", "Security event test",
+    internal static readonly string[] Private = ["SuperSecurityTest", "localhost:8080", "whoami", "example.invalid", "Security event test",
         "This step", GetRobotCredential.DefaultUser, GetRobotCredential.DefaultSecret];
     private readonly RobotJob _job = new();
     private static Activity? _sample;
@@ -25,7 +25,7 @@ public sealed class SampleProcessTests : IDisposable
 
     // Compile the expressions only once. On Arm64 the Visual Basic compiler that UiPath pins can rarely
     // throw a NullReferenceException, because its threads read a shared field without a barrier.
-    private static Activity Sample() => _sample ??= Load();
+    internal static Activity Sample() => _sample ??= Load();
 
     // The process of samples/security-events with inert stand-ins in place of the four UiPath assemblies.
     private static Activity Load()
@@ -108,7 +108,7 @@ public sealed class SampleProcessTests : IDisposable
         Assert.Equal(others, Inputs(rules.ToJsonString()));
     }
 
-    private static readonly string[] Everything =
+    internal static readonly string[] Everything =
         ["run.started", "credential.read", "http.request", "process.start", "mail.send", "run.completed"];
     private static readonly string[] Steps = ["credential.read", "http.request", "process.start", "mail.send"];
 

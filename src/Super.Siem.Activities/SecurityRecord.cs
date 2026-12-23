@@ -1,4 +1,5 @@
 using System.Activities.Tracking;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -13,26 +14,39 @@ namespace Super.Siem.Activities;
 // added, so the finished JSON can cross the queue without another rewrite.
 internal sealed class SecurityRecord
 {
-    internal const string Version = "1.0.0";
+    internal const string Version = "1.1.0";
     internal const string Prefix = TelemetrySchema.Prefix + "security.";
     internal const string Name = Prefix + "event";
+    internal const string Outcome = Prefix + "outcome";
+    internal const string Label = Prefix + "label";
+    internal const string OmittedFields = Prefix + "omitted_fields";
+    internal const string UserName = "user.name";
+    private const string Executor = TelemetrySchema.Prefix + "executor.";
+    internal const string ExecutorPid = Executor + "pid";
+    internal const string ExecutorCreated = Executor + "creation_time";
+    internal const string ExecutorFileTime = Executor + "creation_filetime";
     private const int MaxValues = 16, MaxValueLength = 256, MaxTextLength = 512, MaxBytes = 64 * 1024;
+
+    // The system reuses process IDs. Together with the creation time an ID stays unique on one machine.
+    private static readonly DateTime? ProcessCreated = ReadProcessCreated();
 
     private readonly ExtensionDispatchTrackingParticipant _owner;
     private readonly RunContext _run;
     private readonly DateTime _time;
     private readonly JsonObject _fields = new();
 
+    internal string Kind { get; }
+
     internal SecurityRecord(ExtensionDispatchTrackingParticipant owner, RunContext run, DateTime time, string kind, string outcome)
     {
-        (_owner, _run, _time) = (owner, run, time);
+        (_owner, _run, _time, Kind) = (owner, run, time, kind);
         // Keep the time and the routing fields first. Some collectors look for them near the start of a line.
         // A fixed number of decimals also lets the text sort by time.
         _fields[Prefix + "time"] = time.ToString("O", CultureInfo.InvariantCulture);
         _fields[Prefix + "id"] = Guid.NewGuid();
         _fields[Name] = kind;
         _fields[Prefix + "category_uid"] = Category(kind);
-        _fields[Prefix + "outcome"] = outcome;
+        _fields[Outcome] = outcome;
         _fields[Prefix + "version"] = Version;
         _fields[SchemaVersion] = TelemetrySchema.Version;
         _fields[WorkflowInstanceId] = run.WorkflowInstanceId;
@@ -41,11 +55,28 @@ internal sealed class SecurityRecord
         Text(ServiceName, run.ProcessName);
         Text(ServiceVersion, run.ProcessVersion);
         Text(HostName, run.MachineName);
-        Text("user.name", run.UserName);
+        Text(UserName, run.UserName);
+        _fields[ExecutorPid] = Environment.ProcessId;
+        if (ProcessCreated is { } created)
+        {
+            _fields[ExecutorCreated] = created.ToString("O", CultureInfo.InvariantCulture);
+            // Text, because many JSON readers round integers above 2^53.
+            _fields[ExecutorFileTime] = created.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture);
+        }
         Text(RobotName, run.RobotName);
         Text(FolderName, run.FolderName);
         Text(TenantName, run.TenantName);
         Text(OrganizationId, run.OrganizationId);
+    }
+
+    private static DateTime? ReadProcessCreated()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            return process.StartTime.ToUniversalTime();
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return null; }
     }
 
     // The closest OCSF category. Zero means that OCSF has no class for this event.
@@ -98,7 +129,7 @@ internal sealed class SecurityRecord
         using var scope = PolicyScope();
         // A partly masked label would no longer name the event.
         if (Discloses(label) || Policy.Redact(label) != label) return false;
-        _fields[Prefix + "label"] = label;
+        _fields[Label] = label;
         if (properties.Count is 0 or > 256 || allowed.Count == 0) return true;
         // Judge the whole set. An entry that is not allowed can still name what Value holds.
         bool hideValue = Policy.PairWithholdsValue(properties);

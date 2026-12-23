@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Super.Extensions;
 using Super.Json.Activities;
 using Xunit;
@@ -31,6 +32,7 @@ public sealed class SecuritySchemaTests
     }
 
     [Theory]
+    [InlineData("run", "run.started")]
     [InlineData("activity", "credential.read")]
     [InlineData("chain", "http.request")]
     [InlineData("ai", "ai.invoke")]
@@ -51,8 +53,7 @@ public sealed class SecuritySchemaTests
     [Fact]
     public void OnlyRunsAndActivitiesNeedAWorkflow()
     {
-        var run = Example("ai");
-        run[SecurityRecord.Name] = "run.faulted";
+        var run = Example("run");
         var step = Example("activity");
         Assert.True(step.Remove(ActivityId));
         foreach (var record in new[] { run, step, Example("activity"), Example("chain") })
@@ -84,7 +85,7 @@ public sealed class SecuritySchemaTests
             .Where(field => field.Value!["description"]?.GetValue<string>() is { } text && text.StartsWith("Reserved for issue "))
             .ToLookup(field => field.Value!["description"]!.GetValue<string>().Split(' ', '.')[3], field => field.Key);
         Assert.Equal(["44", "59"], reserved.Select(issue => issue.Key).Order());
-        string guide = File.ReadAllText(Path.Combine(Root, "1.0.0.md"));
+        string guide = File.ReadAllText(Path.Combine(Root, SecurityRecord.Version + ".md"));
         foreach (var (issue, name) in new[] { ("59", "chain"), ("44", "ai") })
         {
             var example = Example(name);
@@ -113,7 +114,46 @@ public sealed class SecuritySchemaTests
         }
     }
 
-    // Records of a later 1.x version must stay valid for a collector that knows only 1.0.0.
+    [Fact]
+    public void AnExecutorHasBothFormsOfItsCreationTimeOrNeither()
+    {
+        foreach (var name in new[] { "run", "activity", "chain", "ai" })
+        {
+            var example = Example(name);
+            Assert.Equal(DateTime.FromFileTimeUtc(long.Parse(example[SecurityRecord.ExecutorFileTime]!.GetValue<string>())).ToString("O"),
+                example[SecurityRecord.ExecutorCreated]!.GetValue<string>());
+        }
+        var record = Example("run");
+        Rejects(record, SecurityRecord.ExecutorPid, 0);
+        Rejects(record, SecurityRecord.ExecutorPid, "4120");
+        Rejects(record, SecurityRecord.ExecutorCreated, "2026-03-19T10:15:02.3512876+01:00");
+        // Many readers round a JSON number of this size.
+        Rejects(record, SecurityRecord.ExecutorFileTime, 134183889023512876);
+        Rejects(record, SecurityRecord.OmittedFields, 0);
+        foreach (var field in new[] { SecurityRecord.ExecutorPid, SecurityRecord.ExecutorCreated, SecurityRecord.ExecutorFileTime })
+        {
+            var partial = record.DeepClone().AsObject();
+            Assert.True(partial.Remove(field));
+            Assert.False(IsValid(partial), field);
+        }
+        Assert.True(record.Remove(SecurityRecord.ExecutorCreated) & record.Remove(SecurityRecord.ExecutorFileTime));
+        Assert.True(IsValid(record));
+    }
+
+    [Fact]
+    public void ANewVersionOnlyAddsOptionalFields()
+    {
+        var (first, current) = (JsonNode.Parse(FirstSchema)!, JsonNode.Parse(Schema)!);
+        Assert.Equal(first["required"]!.ToJsonString(), current["required"]!.ToJsonString());
+        Assert.All(first["properties"]!.AsObject().Where(field => field.Key != SecurityRecord.Name), field =>
+            Assert.Equal(field.Value!.ToJsonString(), current["properties"]![field.Key]?.ToJsonString()));
+        // The guide of the first version names everything that came later.
+        var added = current["properties"]!.AsObject().Select(field => field.Key).Except(first["properties"]!.AsObject().Select(field => field.Key));
+        string guide = File.ReadAllText(Path.Combine(Root, "1.0.0.md"));
+        Assert.Equal(added.Order(), Regex.Matches(guide, "^- `(.+)`", RegexOptions.Multiline).Select(name => name.Groups[1].Value).Order());
+    }
+
+    // Records of a later 1.x version must stay valid for a collector that knows only an earlier one.
     [Fact]
     public void MinorVersionsCanAddFieldsAndEventsButAMajorVersionCannotPass()
     {
@@ -124,7 +164,7 @@ public sealed class SecuritySchemaTests
         Accepts(record, SchemaVersion, "2.0.0");
         Accepts(record, Security + "event", "secret.leak_prevented");
         Accepts(record, Security + "category_uid", 2);
-        Accepts(record, prefix + "executor.pid", 4120);
+        Accepts(record, prefix + "network.port", 443);
         Accepts(record, prefix + "transaction.key", "0b1de3f0-5c0e-4f2c-9a63-2f6f0b6f7a11");
         Accepts(record, "gen_ai.operation.name", "execute_tool");
         Accepts(record, "mcp.method.name", "tools/call");
@@ -137,11 +177,11 @@ public sealed class SecuritySchemaTests
         Rejects(record, "exception.message", "private");
         Rejects(record, "message", "private");
         // Keep the object flat. Log stores index one column per name.
-        Rejects(record, prefix + "executor.details", new JsonObject());
-        Rejects(record, prefix + "executor.tags", new JsonArray("a"));
-        Rejects(record, prefix + "executor.name", null);
-        Rejects(record, prefix + "executor..pid", 1);
-        Rejects(record, prefix + "executor.text", new string('a', 4097));
+        Rejects(record, prefix + "network.details", new JsonObject());
+        Rejects(record, prefix + "network.tags", new JsonArray("a"));
+        Rejects(record, prefix + "network.name", null);
+        Rejects(record, prefix + "network..port", 1);
+        Rejects(record, prefix + "network.text", new string('a', 4097));
         Rejects(record, prefix + new string('a', 60) + "." + new string('b', 60), 1);
     }
 

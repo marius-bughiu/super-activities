@@ -8,6 +8,10 @@ file change, started program, script, database command and AI call. Each line
 names the job, process version, machine, user, step and outcome. A log collector
 can send the files to your SIEM.
 
+On Windows it can also write the start and end of each job to an event log. The
+events contain the process ID and creation time of the executor. A query in your
+endpoint product can then tell which job started a program.
+
 The forwarder is off until the operator of the machine enables it. A workflow
 cannot turn it on or choose where it writes. Passwords, secrets, outputs and
 exception messages are never recorded. Input values are left out by default.
@@ -27,10 +31,16 @@ exception messages are never recorded. Input values are left out by default.
 Use **Send Security Event** for business decisions that matter to your security
 team. Give each one a short fixed name, such as `AccessApproved`.
 
+For the event log, an administrator runs `tools/Register-SuperEventLog.ps1` from
+this package once on each machine and sets `SUPER_SIEM_EVENT_LOG_ENABLED=true`.
+The [event log guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md)
+lists the event IDs and describes the collection with Azure Monitor Agent, Splunk and
+Windows Event Forwarding. It also covers standard output on Linux.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The
-[record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.0.0.md)
+[record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.1.0.md)
 has a JSON schema and a compatibility policy.
 
 ## Know the limits
@@ -39,7 +49,8 @@ Only runs that start with **Super Initialize** are covered. The outcome `Closed`
 not prove that a step succeeded. A step with **Continue on error** hides its failure,
 and HTTP Request has that option on by default. A project can remove events unless the
 environment of the Robot overrides its settings. A local administrator can change or
-delete the files. Compare the records with the jobs in Orchestrator to find gaps.
+delete the files and the event log. Compare the records with the jobs in Orchestrator
+to find gaps.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

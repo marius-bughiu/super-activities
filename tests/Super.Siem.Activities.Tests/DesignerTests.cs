@@ -58,7 +58,7 @@ public sealed class DesignerTests
 
         var memory = new Memory();
         Assert.Null(SecurityTestData.Run(new Sequence { Variables = { count }, Activities = { activity } }, [new SecurityEventForwarder(
-            new SecuritySettings { Enabled = true, Destinations = [memory.Open], Properties = new HashSet<string> { "EventName", "ItemCount" } })]));
+            new SecuritySettings { Enabled = true, Destinations = [new(memory.Open)], Properties = new HashSet<string> { "EventName", "ItemCount" } })]));
         var record = Assert.Single(memory.Actions);
         Assert.Equal(("OrderExported", "Batch", "7"), (record.Text(SecurityTestData.Security + "label"),
             record.Text(TelemetryConventions.PropertyPrefix + "EventName"), record.Text(TelemetryConventions.PropertyPrefix + "ItemCount")));

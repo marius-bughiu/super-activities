@@ -133,6 +133,9 @@ def verify_archive(path, projects):
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
+        script = "tools/Register-SuperEventLog.ps1"
+        if name == "m.super.siem.activities" and script not in archive.namelist():
+            raise ValueError(f"{path.name} must contain {script}")
         common = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
         approved = {"m.super.guardrails.activities": common | {"markdig", "anglesharp"},
                     "m.super.config.activities": common | {"m.super.json.activities", "yamldotnet"},

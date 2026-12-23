@@ -31,6 +31,7 @@ jobs:
       SuperPackageHistory: 'true'
       # Without their server these coordination tests fail here. Elsewhere they are skipped.
       SUPER_COORDINATION_REQUIRED: ${{ matrix.os == 'windows-latest' && 'SqlServer' || 'Redis,AzureBlob' }}
+      SUPER_TEST_EVENT_LOG: '1' # On Windows, EventLogTests then registers the event log of the Siem package and reads it back.
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

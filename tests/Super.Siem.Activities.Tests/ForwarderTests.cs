@@ -506,7 +506,7 @@ public sealed class ForwarderTests
         var options = new SinkOptions { DiagnosticName = "Stuck", Capacity = 1, BatchSize = 1, DrainTimeout = TimeSpan.FromMilliseconds(50) };
         var forwarder = new SecurityEventForwarder(new SecuritySettings
         {
-            Enabled = true, Destinations = [() => new SinkPipeline(stuck, options), _memory.Open]
+            Enabled = true, Destinations = [new(() => new SinkPipeline(stuck, options)), new(_memory.Open)]
         });
         var root = new Sequence();
         for (int i = 0; i < 20; i++) root.Activities.Add(new GetRobotCredential());

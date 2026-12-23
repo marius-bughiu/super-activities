@@ -41,10 +41,11 @@ DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) 
 
 The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags and start at
 `1.0` without a validation baseline. Release the matching Extensions package first. The
-[record schema](telemetry/security/1.0.0.md#compatibility) has its own version. Treat a type
+[record schema](telemetry/security/1.1.0.md#compatibility) has its own version. Treat a type
 that is removed from the default activity map or gets another event as a breaking change.
-Before a release, check **Test Security Sink** and the record of one classified step, and
-confirm that a disabled forwarder writes nothing.
+The [IDs, levels and field order](event-log.md#events) of the Windows events, the name of the log and
+the ETW provider never change after a release. Before a release, check **Test Security Sink** and
+the record of one classified step, and confirm that a disabled forwarder writes nothing.
 The standalone [coordination activities](coordination.md) use `M.Super.Coordination.Activities-v`
 tags and start at `1.0` without a validation baseline. They need no other Super package. Jobs
 with different versions share locks, so keep the [stored names](coordination-stores.md#what-each-server-stores)
