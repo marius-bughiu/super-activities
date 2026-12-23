@@ -49,7 +49,7 @@ public sealed class SecurityActivityTests
         };
     }
 
-    private static Sequence Job(params Activity[] steps)
+    internal static Sequence Job(params Activity[] steps)
     {
         var root = new Sequence { Activities = { new SuperInitialize { AdditionalEvents = WorkflowEvents.Lifecycle } } };
         foreach (var step in steps) root.Activities.Add(step);
@@ -58,7 +58,7 @@ public sealed class SecurityActivityTests
 
     private SecurityEventForwarder Allowing(params string[] properties) => new(new SecuritySettings
     {
-        Enabled = true, Destinations = [_memory.Open], Properties = properties.ToHashSet()
+        Enabled = true, Destinations = [new(_memory.Open)], Properties = properties.ToHashSet()
     });
 
     private JsonElement Business => Assert.Single(_memory.Records, record => record.Kind() == "business");
@@ -298,8 +298,18 @@ public sealed class SecurityActivityTests
         var forwarder = new SecurityEventForwarder(new SecuritySettings
         {
             Enabled = true,
-            Destinations = [_memory.Open, () => new SinkPipeline(new Refusing(), new SinkOptions { MaxRetries = 0 })]
+            Destinations = [new(_memory.Open), new(() => new SinkPipeline(new Refusing(), new SinkOptions { MaxRetries = 0 }))]
         });
+        Assert.Null(Run(Job(Send("AccessApproved", _results), Test(_results)), [forwarder]));
+        Assert.Equal([true, false], _results);
+        Assert.Contains(_memory.Records, record => record.Kind() == "test");
+    }
+
+    // The destination takes the event without an error, but that proves nothing.
+    [Fact]
+    public void ATestFailsForADestinationThatCanLoseWhatItAccepts()
+    {
+        var forwarder = new SecurityEventForwarder(new SecuritySettings { Enabled = true, Destinations = [new(_memory.Open, Confirms: false)] });
         Assert.Null(Run(Job(Send("AccessApproved", _results), Test(_results)), [forwarder]));
         Assert.Equal([true, false], _results);
         Assert.Contains(_memory.Records, record => record.Kind() == "test");

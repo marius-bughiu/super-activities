@@ -68,7 +68,7 @@ runs. It uses the same path checks and permissions as the flight recorder.
 | Location | Set `Super.Siem.File.Directory` in the [machine file](../machine-configuration.md) or `SUPER_SIEM_FILE_DIRECTORY`. There is no default. Workflows and projects cannot set it. Use a dedicated absolute path on a local disk below the filesystem root. |
 | Identity | The executor account creates, lists, appends to and deletes files. Give the collector read access. Keep all parent directories under trusted control. |
 | Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and files have mode 0600. Existing directory permissions are unchanged. On Unix a collector needs the same account or root. |
-| Contents | One [versioned record](../telemetry/security/1.0.0.md) per line with job, process, machine, user and activity names. Input values and business properties are included only if allowed. Treat the files as sensitive. |
+| Contents | One [versioned record](../telemetry/security/1.1.0.md) per line with job, process, machine, user and activity names. Input values and business properties are included only if allowed. Treat the files as sensitive. |
 | Names | `super-security-<UTC timestamp>-<32 lowercase hexadecimal digits>.jsonl`. A temporary file starting with `.super-security-` exists while a new file is created. |
 | Size | A new file starts after 4 MiB, plus at most one batch of records. A record has up to 64 KiB. The defaults allow about 4 GiB in total, so lower MaxFiles on a small disk. |
 | Retention | Creating a file triggers cleanup. It deletes files older than RetentionDays by the timestamp in the name and then the oldest ones above MaxFiles. Defaults are seven days and 1,000 files. A file that a job has open is kept and can exceed the limit. No background cleanup runs. |
@@ -80,6 +80,24 @@ directory per trust boundary and avoid shares and remote volumes.
 A crash can leave a file without a final record or with an incomplete last line. Later cleanup
 treats it like any other file. To retire a directory, turn the forwarder off, wait for running
 jobs and let the collector finish. Then delete the files, including temporary ones left by a crash.
+
+### Windows event log
+
+An administrator can also [register an event log](../event-log.md) for the same records. The Windows event
+log service writes it, not the executor.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | `%SystemRoot%\System32\winevt\Logs\SuperActivities.evtx`. With `-WhenFull Archive`, full logs become `Archive-SuperActivities-*.evtx` files in the same folder. |
+| Identity | Signed-in users, services and scheduled tasks can add events. Administrators and **Event Log Readers** can read them. Only administrators can clear the log. By default, everybody who can add events can also add so many that older ones are replaced. |
+| Protection | Plaintext in the Windows event log format. The script sets the permissions again on each run. A policy can replace them. |
+| Contents | The summary and the record of each run, and of all other events if the operator allows them. Treat an exported copy as sensitive too. |
+| Size | 64 MB by default. The script changes it. Archives have no limit, so collect and delete them. |
+| Retention | Windows replaces the oldest events when the log is full. There is no limit by age. With `-WhenFull Archive` it keeps all events. |
+
+To retire the log, turn the setting off and wait for running jobs. Then run the script with `-Uninstall`. It
+clears the log and removes the registration. Delete the archives and the empty log file yourself. If
+Windows still uses the file, restart the machine first.
 
 ## OAuth token cache
 

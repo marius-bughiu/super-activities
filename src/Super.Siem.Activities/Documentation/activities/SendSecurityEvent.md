@@ -35,4 +35,5 @@ secrets out of labels and values.
 
 **Accepted** is true when a destination has queued the event. The event can
 still fail to arrive. Look for `SUPER-D009` in the Robot log and check the
-destination.
+destination. The Windows event log and standard output take business events only
+if the operator allows all events there.

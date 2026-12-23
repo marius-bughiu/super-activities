@@ -87,17 +87,38 @@ public sealed class SecuritySettingsTests : IDisposable
         Assert.Empty(sinks.Destinations);
     }
 
+    // Only one of the two can work on any system. The other one stays in the list, so that a test reports it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachFurtherDestinationHasASwitchAndTakesOnlyRunsByDefault(bool environment)
+    {
+        Dictionary<string, string> values = new()
+        {
+            ["Enabled"] = "true", ["EventLog.Enabled"] = "true", ["StandardOutput.Enabled"] = "true", ["StandardOutput.AllEvents"] = "true"
+        };
+        var settings = environment ? Read(environment: values) : Read(machine: values);
+        Assert.True(settings.Enabled);
+        Assert.Equal([(false, true), (true, false)], settings.Destinations.Select(destination => (destination.AllEvents, destination.Traced)));
+        Assert.Equal([true, OperatingSystem.IsWindows()], settings.Destinations.Select(destination => destination.Open == null));
+        Assert.Equal(OperatingSystem.IsWindows() ? 2 : 1, Warnings);
+
+        values["EventLog.Enabled"] = values["StandardOutput.Enabled"] = "false";
+        Assert.Same(SecuritySettings.Off, environment ? Read(environment: values) : Read(machine: values));
+    }
+
     [Fact]
     public void AWorkflowCanNeitherAuthorizeOutputNorHideTheOperatorsChoice()
     {
         var wanted = Operator(("RegisteredSinks", "true"), ("CaptureInputs", "true"),
-            ("File.MaxFiles", "1"), ("File.RetentionDays", "1"));
+            ("File.MaxFiles", "1"), ("File.RetentionDays", "1"), ("EventLog.Enabled", "true"), ("StandardOutput.Enabled", "true"));
         Assert.Same(SecuritySettings.Off, Read(workflow: wanted));
 
         var settings = Read(machine: Operator(), workflow: new()
         {
             ["Enabled"] = "false", ["File.Directory"] = "elsewhere", ["RegisteredSinks"] = "true",
-            ["CaptureInputs"] = "true", ["File.MaxFiles"] = "none", ["File.RetentionDays"] = "none"
+            ["CaptureInputs"] = "true", ["File.MaxFiles"] = "none", ["File.RetentionDays"] = "none",
+            ["EventLog.Enabled"] = "true", ["StandardOutput.Enabled"] = "none"
         });
         Assert.True(settings.Enabled);
         Assert.Single(settings.Destinations);
@@ -134,9 +155,13 @@ public sealed class SecuritySettingsTests : IDisposable
     [InlineData("File.MaxFiles", " 5")]
     [InlineData("File.RetentionDays", "3651")]
     [InlineData("File.RetentionDays", "-1")]
+    [InlineData("EventLog.Enabled", "canary")]
+    [InlineData("EventLog.AllEvents", "canary")]
+    [InlineData("StandardOutput.Enabled", "1")]
+    [InlineData("StandardOutput.AllEvents", "")]
     public void AnInvalidOperatorSettingTurnsTheForwarderOffWithoutDisclosingIt(string name, string value)
     {
-        Assert.Same(SecuritySettings.Off, Read(environment: Operator((name, value))));
+        Assert.Same(SecuritySettings.Off, Read(environment: Operator((name.Replace("AllEvents", "Enabled"), "true"), (name, value))));
         Assert.Equal(1, Warnings);
         Assert.DoesNotContain(_robot.Messages, message => message.Contains("canary") || message.Contains(_folder.Name));
     }

@@ -117,7 +117,7 @@ case-insensitive hosts.
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 
 The settings that turn on [security events](security-events.md#settings) and choose their
-destination accept only the environment and the machine file. Values from a workflow, an
+destinations accept only the environment and the machine file. Values from a workflow, an
 asset or a project have no effect on them.
 
 For [HMAC redaction](redaction-policy.md), supply only an `asset:Name` reference under

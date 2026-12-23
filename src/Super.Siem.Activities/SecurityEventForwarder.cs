@@ -139,10 +139,11 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     private Session For(ExtensionDispatchTrackingParticipant owner, RunContext run) =>
         _sessions.GetValue(run, _ => new Session(owner, _settings));
 
-    // The destinations of one run. A further destination is one more pipeline in the settings.
+    // The destinations of one run. A further destination is one more entry in the settings.
     private sealed class Session(ExtensionDispatchTrackingParticipant owner, SecuritySettings settings) : IDisposable
     {
-        private readonly SinkPipeline[] _destinations = settings.Destinations.Select(open => open()).ToArray();
+        private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations =
+            settings.Destinations.Select(destination => (destination, destination.Open?.Invoke())).ToArray();
         // Actions that have started and not ended, with the number of values known to be secret at that time.
         private readonly Dictionary<string, (ExtensionExecutionContext Start, string Kind, int Secrets)> _running = new(StringComparer.Ordinal);
         private (SecurityRecord Record, string Instance)? _fault;
@@ -204,39 +205,63 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         internal bool Offer(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
-            bool accepted = false;
-            foreach (var destination in _destinations) accepted |= destination.TryEnqueuePrepared(item);
+            bool wanted = settings.RegisteredSinks, accepted = false;
+            foreach (var pipeline in Takers(record))
+            {
+                wanted |= pipeline != null;
+                accepted |= pipeline?.TryEnqueuePrepared(item) == true;
+            }
             if (settings.RegisteredSinks) accepted |= owner.TryPublishRecord(item);
-            if (!accepted) RunHealth.Warn("SUPER-D008", "No destination accepted a security event.");
+            Trace(record, item);
+            // A destination that is missing or takes only runs is the operator's choice, not a failure.
+            if (wanted && !accepted) RunHealth.Warn("SUPER-D008", "No destination accepted a security event.");
             return accepted;
         }
 
-        /// <summary>Wait until every destination has written the record. A registered sink can only confirm admission.</summary>
+        /// <summary>Whether every destination has written the record. A registered sink can only confirm admission.</summary>
         internal bool Deliver(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
-            bool delivered = true;
-            foreach (var destination in _destinations)
-            {
-                long failed = destination.FailedCount;
-                delivered &= destination.FlushPrepared(item) == SinkDrainResult.Drained && destination.FailedCount == failed;
-            }
+            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Failed: pipeline?.FailedCount,
+                Accepted: pipeline?.TryEnqueuePrepared(item) == true)).ToArray();
+            // Ask every destination before waiting for one, so that they all share the same time limit.
+            long start = Environment.TickCount64;
+            foreach (var (pipeline, _, _) in sent) pipeline?.BeginFlush(start);
+            bool delivered = settings.Destinations.All(destination => destination.Confirms);
+            foreach (var (pipeline, failed, accepted) in sent)
+                delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
+            Trace(record, item);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
             return delivered;
         }
 
-        private static SinkEvent? Finish(SecurityRecord record)
+        // The destinations that take this record. One that this machine cannot use has no pipeline.
+        private IEnumerable<SinkPipeline?> Takers(SecurityRecord record) =>
+            _destinations.Where(destination => destination.Settings.Takes(record.Kind)).Select(destination => destination.Pipeline);
+
+        private SinkEvent? Finish(SecurityRecord record)
         {
             var item = record.Build();
             if (item == null) RunHealth.Warn("SUPER-D014", "A security event above 64 KiB was withheld.");
             return item;
         }
 
+        // ETW never says whether anybody listens. It does not count as a destination that accepts or confirms.
+        // A listener inside this process runs on the workflow's thread and can hold it up, so this always comes last.
+        private void Trace(SecurityRecord record, SinkEvent item)
+        {
+            // A failed configuration closes every queue for this record, so it must not reach ETW either.
+            if (RuntimeScope.Settings is not RunConfiguration { Failed: true } &&
+                settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind)))
+                SecurityTrace.Log.Write(item);
+        }
+
         public void Dispose()
         {
             Settle();
-            foreach (var destination in _destinations) destination.Dispose();
+            // Close them together. One after the other, each stuck destination would add its own wait to the run.
+            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()]);
         }
     }
 }

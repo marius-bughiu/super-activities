@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Subscription xmlns="http://schemas.microsoft.com/2006/03/windows/events/subscription">
+  <SubscriptionId>SuperActivities</SubscriptionId>
+  <SubscriptionType>SourceInitiated</SubscriptionType>
+  <Description>Security events of UiPath jobs</Description>
+  <Enabled>true</Enabled>
+  <Uri>http://schemas.microsoft.com/wbem/wsman/1/windows/EventLog</Uri>
+  <ConfigurationMode>MinLatency</ConfigurationMode>
+  <Query><![CDATA[
+    <QueryList>
+      <Query Id="0" Path="SuperActivities">
+        <Select Path="SuperActivities">*[System[Provider[@Name='M.Super.Siem']]]</Select>
+      </Query>
+    </QueryList>
+  ]]></Query>
+  <ReadExistingEvents>true</ReadExistingEvents>
+  <TransportName>http</TransportName>
+  <!-- The robot adds the message, so the collector needs no message file. -->
+  <ContentFormat>RenderedText</ContentFormat>
+  <Locale Language="en-US" />
+  <LogFile>ForwardedEvents</LogFile>
+  <!-- Domain computers can send events. NETWORK SERVICE is the forwarder of the collector itself. -->
+  <AllowedSourceDomainComputers>O:NSG:NSD:(A;;GA;;;DC)(A;;GA;;;NS)</AllowedSourceDomainComputers>
+</Subscription>

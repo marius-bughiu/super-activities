@@ -1,0 +1,30 @@
+{
+  "location": "westeurope",
+  "properties": {
+    "dataSources": {
+      "windowsEventLogs": [
+        {
+          "name": "superActivities",
+          "streams": ["Microsoft-Event"],
+          "xPathQueries": ["SuperActivities!*[System[Provider[@Name='M.Super.Siem']]]"]
+        }
+      ]
+    },
+    "destinations": {
+      "logAnalytics": [
+        {
+          "workspaceResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example/providers/Microsoft.OperationalInsights/workspaces/example",
+          "name": "workspace"
+        }
+      ]
+    },
+    "dataFlows": [
+      {
+        "streams": ["Microsoft-Event"],
+        "destinations": ["workspace"],
+        "transformKql": "source",
+        "outputStream": "Microsoft-Event"
+      }
+    ]
+  }
+}

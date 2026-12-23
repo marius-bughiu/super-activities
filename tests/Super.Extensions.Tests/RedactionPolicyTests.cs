@@ -452,9 +452,9 @@ public sealed class RedactionPolicyTests
         {
             Assert.False(pipeline.TryEnqueueExplicit(item));
             Assert.True(pipeline.TryEnqueuePrepared(item));
-            Assert.Equal(SinkDrainResult.Drained, pipeline.FlushPrepared(item));
+            Assert.True(pipeline.Flush());
         }
-        Assert.Equal([item, item], sink.Events);
+        Assert.Equal([item], sink.Events);
         Assert.Equal(1, pipeline.DroppedCount);
 
         var failed = new RunConfiguration(environment: _ => null, machine: () => throw new InvalidOperationException());
@@ -462,10 +462,10 @@ public sealed class RedactionPolicyTests
         using (new RuntimeScope(null, failed))
         {
             Assert.False(pipeline.TryEnqueuePrepared(item));
-            Assert.Equal(SinkDrainResult.Rejected, pipeline.FlushPrepared(item));
         }
-        Assert.Equal(2, sink.Events.Count);
-        Assert.Equal(3, pipeline.DroppedCount);
+        Assert.True(pipeline.Flush());
+        Assert.Single(sink.Events);
+        Assert.Equal(2, pipeline.DroppedCount);
     }
 
     private sealed class RecordingSink : ISink

@@ -9,9 +9,13 @@ for affected and patched versions.
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
   Try the [sample with a local collector](samples/opentelemetry/README.md).
+- Security events can also go to the [Windows event log and ETW](docs/event-log.md) and on Linux
+  to standard output. Each one has the process ID and creation time of the executor, so a query can
+  find the job behind an alert of an endpoint product. The [samples](samples/event-log) cover Azure
+  Monitor Agent, Splunk, Windows Event Forwarding and Microsoft Defender.
 
 - [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
-  actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.0.0.md)
+  actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.1.0.md)
   for a SIEM. Only the operator of the machine can enable it. **Send Security Event**
   adds business events and **Test Security Sink** checks the destinations.
 

@@ -3,6 +3,7 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
@@ -19,12 +20,16 @@
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
-    <None Include="../../docs/security-events.md" Link="siem/security-events.md" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/telemetry/security/1.0.0.*"
+    <None Include="../../docs/security-events.md;../../docs/event-log.md"
+          Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/security/1.*"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/security/examples/*.json"
           Link="siem/examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/security-events/Main.xaml" Link="siem/Main.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/event-log/*" Link="siem/event-log/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Super.Siem.Activities/tools/*.ps1"
+          Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/siem/packages.json" Link="siem/packages.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

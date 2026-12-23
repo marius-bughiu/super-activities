@@ -121,9 +121,12 @@ an isolated project with `dotnet list package --deprecated`.
   workflow (`.yml` or `.yaml`) or composite action. The check first proves itself on a fixture with known problems.
   `.github/dependabot.yml` keeps those pins (and their version comments) current.
   The `windows-fips` job turns on the [Windows FIPS policy](docs/robot-compatibility.md#windows-fips-policy)
-  after the build and runs every suite. The [cryptography check](tools/release-checks/test_crypto.py) runs
-  with the .NET 10 tool tests. It compares the [inventory](docs/security/cryptography.md) with `src/`
-  and proves that weak algorithms stop the build of every shipped project.
+  after the build and runs every suite. The test matrix sets `SUPER_TEST_EVENT_LOG=1`. On Windows,
+  `EventLogTests` then registers the [event log](docs/event-log.md) with the packaged script, reads the
+  events back and removes the log. Linux and other jobs skip these tests. The
+  [cryptography check](tools/release-checks/test_crypto.py) runs with the .NET 10 tool tests. It compares
+  the [inventory](docs/security/cryptography.md) with `src/` and proves that weak algorithms stop the
+  build of every shipped project.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
@@ -278,7 +281,8 @@ to a test collector and compare the trace.
 
 Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
 Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
-that nothing is written while the forwarder is disabled.
+that nothing is written while the forwarder is disabled. On a Windows machine, run the packed
+`tools/Register-SuperEventLog.ps1`, check one [event](docs/event-log.md) and remove the log again.
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same

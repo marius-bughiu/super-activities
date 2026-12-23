@@ -130,7 +130,7 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             license_row("Missing/1.0.0", [self.cache])
 
-    def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None):
+    def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None, script=True):
         project = f"M.Super.{feature}.Activities"
         path = self.root / f"{feature}.nupkg"
         projects = {project.lower(): ({name.lower() for name in runtime}, b"notices"),
@@ -142,6 +142,8 @@ class NoticeTests(unittest.TestCase):
                              f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
             archive.writestr(NOTICES, "notices")
             archive.writestr(f"lib/net6.0/Super.{feature}.Activities.dll", b"test")
+            if feature == "Siem" and script:
+                archive.writestr("tools/Register-SuperEventLog.ps1", b"test")
             if extra:
                 archive.writestr(f"lib/net6.0/{extra}.dll", b"test")
         verify_archive(path, projects)
@@ -202,6 +204,11 @@ class NoticeTests(unittest.TestCase):
 
     def test_siem_depends_on_extensions_without_bundling_other_exporters(self):
         self.verify_observer("Siem")
+
+    def test_siem_ships_the_script_that_registers_the_event_log(self):
+        runtime = {"System.Activities.ViewModels", "System.Text.Json"}
+        with self.assertRaisesRegex(ValueError, "must contain tools/Register-SuperEventLog.ps1"):
+            self.verify_activity_dependencies("Siem", runtime, runtime | {"M.Super.Extensions"}, script=False)
 
     def verify_observer(self, feature):
         runtime = {"System.Activities.ViewModels", "System.Text.Json"}

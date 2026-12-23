@@ -157,6 +157,9 @@ above does not apply. Name the data that leaves the Robot in the listing.
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)
 with a private test folder and synthetic values. Confirm that nothing is written before the
 operator enables it, that the records match the job and that they contain no input values.
+On Windows, register the [event log](event-log.md) with the packaged script, check the start and
+end of a job in it and remove the log.
+
 For `M.Super.Coordination.Activities`, verify the [five activities](coordination.md) with two
 jobs on two robots and a test server. Check the designer, the messages for a busy resource
 and the SQL Server driver in a new project. Explain that the user provides the server.

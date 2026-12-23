@@ -327,10 +327,10 @@ public sealed class ForwarderTests
     }
 
     [Theory]
-    [InlineData(UnhandledExceptionAction.Abort, "Aborted")]
-    [InlineData(UnhandledExceptionAction.Cancel, "Canceled")]
-    [InlineData(UnhandledExceptionAction.Terminate, "Faulted")]
-    public async Task TheHostsDecisionAboutAFaultIsTheRunsOutcome(UnhandledExceptionAction decision, string outcome)
+    [InlineData(UnhandledExceptionAction.Abort, "Aborted", 103)]
+    [InlineData(UnhandledExceptionAction.Cancel, "Canceled", 101)]
+    [InlineData(UnhandledExceptionAction.Terminate, "Faulted", 102)]
+    public async Task TheHostsDecisionAboutAFaultIsTheRunsOutcome(UnhandledExceptionAction decision, string outcome, int eventId)
     {
         var root = new Scope { Body = new StartProcess { Error = new TimeoutException() } };
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -347,6 +347,20 @@ public sealed class ForwarderTests
         Assert.Equal([typeof(TimeoutException).FullName, null], _memory.Actions.Select(record => record.Text(ExceptionType)));
         Assert.Equal((outcome == "Faulted" ? "run.faulted" : "run.completed", outcome), (End.Kind(), End.Outcome()));
         Assert.Equal(typeof(TimeoutException).FullName, End.Text(ExceptionType));
+        Assert.Equal(eventId, EventId(End));
+    }
+
+    // The ID of the record in the Windows event log and in ETW.
+    private static int EventId(JsonElement record) =>
+        SecurityLogEntry.From(new("Synthetic", new Dictionary<string, string> { ["Record"] = record.GetRawText() })).Id;
+
+    // UiPath offers this activity to end a process that cannot continue. No exception of a step ends such a run.
+    [Fact]
+    public void AWorkflowThatTerminatesItselfIsNoOrdinaryCompletion()
+    {
+        Assert.NotNull(Run(new Sequence { Activities = { new GetRobotCredential(), new TerminateWorkflow { Reason = "private" } } }));
+        Assert.Equal(("run.completed", "Terminated", 103), (End.Kind(), End.Outcome(), EventId(End)));
+        Assert.DoesNotContain("private", _memory.Text);
     }
 
     [Fact]
@@ -506,7 +520,7 @@ public sealed class ForwarderTests
         var options = new SinkOptions { DiagnosticName = "Stuck", Capacity = 1, BatchSize = 1, DrainTimeout = TimeSpan.FromMilliseconds(50) };
         var forwarder = new SecurityEventForwarder(new SecuritySettings
         {
-            Enabled = true, Destinations = [() => new SinkPipeline(stuck, options), _memory.Open]
+            Enabled = true, Destinations = [new(() => new SinkPipeline(stuck, options)), new(_memory.Open)]
         });
         var root = new Sequence();
         for (int i = 0; i < 20; i++) root.Activities.Add(new GetRobotCredential());
@@ -516,6 +530,47 @@ public sealed class ForwarderTests
             Assert.Equal(20, _memory.Actions.Length);
         }
         finally { release.Set(); }
+    }
+
+    // The guide promises one limit for all destinations. Each stuck one must not add its own wait to the run.
+    [Fact]
+    public void StuckDestinationsShareOneWaitInADeliveryTestAndAtTheEnd()
+    {
+        const int stuck = 16;
+        using var release = new ManualResetEventSlim();
+        var options = new SinkOptions { DiagnosticName = "Stuck", DrainTimeout = TimeSpan.FromMilliseconds(500) };
+        SinkPipeline Open() => new(new Stuck(release), options);
+        using var job = new RobotJob();
+        List<bool> delivered = [];
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(job.Run(SecurityActivityTests.Test(delivered), new SecurityEventForwarder(new SecuritySettings
+            {
+                Enabled = true, Destinations = [.. Enumerable.Repeat(new SecurityDestination(Open), stuck), new(_memory.Open)]
+            })));
+            // The two waits need one second. If one of them took each destination in turn, it alone would need eight.
+            Assert.InRange(clock.Elapsed, options.DrainTimeout, 10 * options.DrainTimeout);
+        }
+        finally { release.Set(); }
+        Assert.Equal([false], delivered);
+        Assert.Equal(["run.started", "test", "run.completed"], _memory.Records.Select(record => record.Kind()));
+    }
+
+    // A destination can gather records for a while. It must hear of the test before the job waits for another one.
+    [Fact]
+    public void ADeliveryTestAsksEveryDestinationBeforeItWaitsForOne()
+    {
+        using var both = new Barrier(2);
+        var options = new SinkOptions { DiagnosticName = "Together", BatchDelay = TimeSpan.FromSeconds(30), DrainTimeout = Limit, MaxRetries = 0 };
+        SinkPipeline Open() => new(new Together(both), options);
+        using var job = new RobotJob();
+        List<bool> delivered = [];
+        Assert.Null(job.Run(SecurityActivityTests.Test(delivered), new SecurityEventForwarder(new SecuritySettings
+        {
+            Enabled = true, Destinations = [new(Open), new(Open)]
+        })));
+        Assert.Equal([true], delivered);
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -533,6 +588,13 @@ public sealed class ForwarderTests
             release.Wait(CancellationToken.None);
             return ValueTask.CompletedTask;
         }
+    }
+
+    // Neither of two destinations finishes a batch before the other one has started its own.
+    private sealed class Together(Barrier both) : ISink
+    {
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) =>
+            both.SignalAndWait(Limit / 3, CancellationToken.None) ? ValueTask.CompletedTask : throw new TimeoutException();
     }
 
     private sealed class Fixture : CodeActivity

@@ -88,6 +88,8 @@ lookup also checks current repository ownership. Bundles record ownership at sig
 
 NuGet.org adds a repository signature, which changes the archive digest. For a Gallery
 download, verify that signature, then check **each DLL** against the same workflow and tag.
+This leaves out scripts. Take the [event log script](docs/event-log.md#set-up-a-robot-machine) from the
+original package of the GitHub release, whose attestation covers every file.
 Continue in the same shell with an example for Extensions.
 
 ```bash

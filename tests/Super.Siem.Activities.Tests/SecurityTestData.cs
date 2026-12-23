@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Collections.Concurrent;
+using System.Diagnostics.Tracing;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -16,11 +17,14 @@ internal static class SecurityTestData
     internal const string Security = SecurityRecord.Prefix;
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
     internal static readonly string Root = Path.Combine(AppContext.BaseDirectory, "siem");
-    internal static readonly string Schema = File.ReadAllText(Path.Combine(Root, "1.0.0.schema.json"));
+    internal static readonly string Schema = File.ReadAllText(Path.Combine(Root, SecurityRecord.Version + ".schema.json"));
+    internal static readonly string FirstSchema = File.ReadAllText(Path.Combine(Root, "1.0.0.schema.json"));
     internal static readonly string Guide = File.ReadAllText(Path.Combine(Root, "security-events.md")).ReplaceLineEndings("\n");
     internal static readonly string[] Settings = ["Enabled", "File.Directory", "File.MaxFiles", "File.RetentionDays",
+        "EventLog.Enabled", "EventLog.AllEvents", "StandardOutput.Enabled", "StandardOutput.AllEvents",
         "RegisteredSinks", "CaptureInputs", "ActivityMap", "Properties"];
     private static readonly JsonObject Declared = JsonNode.Parse(Schema)!["properties"]!.AsObject();
+    private static readonly DateTime Created = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
 
     // A test host must never inherit an operator's destination or retention limits.
     [ModuleInitializer]
@@ -37,6 +41,8 @@ internal static class SecurityTestData
     internal static JsonElement Validate(string json)
     {
         Assert.Empty(JsonSchemaValidator.Validate(json, Schema));
+        // A collector that knows only the first version must accept every record.
+        Assert.Empty(JsonSchemaValidator.Validate(json, FirstSchema));
         return JsonSerializer.Deserialize<JsonElement>(json);
     }
 
@@ -44,7 +50,7 @@ internal static class SecurityTestData
     internal static JsonElement Produced(string json)
     {
         var record = Validate(json);
-        // The schema leaves room for later versions. This producer may write only what 1.0.0 defines.
+        // The schema leaves room for later versions. This producer may write only what its version defines.
         Assert.All(record.EnumerateObject(), field => Assert.True(
             Declared[field.Name] is JsonObject known && known["description"]?.GetValue<string>().StartsWith("Reserved") != true ||
             field.Name.StartsWith(ArgumentPrefix) || field.Name.StartsWith(PropertyPrefix), field.Name));
@@ -54,6 +60,9 @@ internal static class SecurityTestData
         // Other producers can lack a workflow. This one always has a run.
         Assert.True(Guid.TryParse(record.Text(WorkflowInstanceId), out _));
         Assert.True(Guid.TryParseExact(record.Text(TraceId), "N", out _));
+        // The executor of a test is this process. Both forms of its creation time keep everything that the system knows.
+        Assert.Equal((Environment.ProcessId, Created.ToString("O"), Created.ToFileTimeUtc().ToString()),
+            (record.GetProperty(SecurityRecord.ExecutorPid).GetInt32(), record.Text(SecurityRecord.ExecutorCreated), record.Text(SecurityRecord.ExecutorFileTime)));
         // Some collectors look for a timestamp near the start of each line. A fixed width keeps lines sortable.
         Assert.Equal(Security + "time", record.EnumerateObject().First().Name);
         Assert.Matches(@"\A\d{4}(-\d\d){2}T\d\d(:\d\d){2}\.\d{7}Z\z", record.Text(Security + "time"));
@@ -92,7 +101,7 @@ internal static class SecurityTestData
         new(new SecuritySettings
         {
             Enabled = true,
-            Destinations = [destination.Open],
+            Destinations = [new(destination.Open)],
             CaptureInputs = captureInputs,
             Map = SecurityActivityMap.Parse(map)
         });
@@ -126,4 +135,19 @@ internal sealed class Memory : ISink
         foreach (var item in batch) _lines.Enqueue(item.Properties["Record"]);
         return ValueTask.CompletedTask;
     }
+}
+
+/// <summary>Receives what an ETW session with this provider would receive.</summary>
+internal sealed class TraceSession : EventListener
+{
+    private readonly ConcurrentQueue<EventWrittenEventArgs> _events = new();
+    internal EventWrittenEventArgs[] Events => [.. _events];
+    internal JsonElement[] Records => [.. _events.Select(item => SecurityTestData.Produced((string)item.Payload![1]!))];
+
+    protected override void OnEventSourceCreated(EventSource source)
+    {
+        if (source.Name == "M.Super.Siem") EnableEvents(source, EventLevel.Verbose);
+    }
+
+    protected override void OnEventWritten(EventWrittenEventArgs item) => _events.Enqueue(item);
 }
