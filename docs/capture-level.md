@@ -14,7 +14,7 @@ The levels are those of the [activity rules](activity-rules.md#settings): `Off`,
 | Cap | Machine limit | `Super.Extensions.CaptureLevelLimit` in the [machine file](machine-configuration.md) | Lowers any higher result. Nothing below can raise it again. |
 | 1 | Capture level override | `Super.Extensions.CaptureLevel` from any [configuration source](configuration.md) | Applies to every activity of the run. |
 | 2 | **Set Capture Level** | Around steps in the workflow | Applies to the body. The innermost scope wins. |
-| 3 | Activity rule | The first matching [rule](activity-rules.md) with a `level` | Applies to the matching activity. |
+| 3 | Activity rule | The `level` of the first matching [rule](activity-rules.md) | Applies to the matching activity. If that rule has no `level`, the default applies. Later rules do not count. |
 | 4 | Default | `defaultLevel` in the [volume policy](volume-control.md) | Permits completions and eligible arguments if nothing else is set. |
 
 The first source in the table that names a level wins. The limit then caps the result. From least
@@ -68,7 +68,8 @@ An unknown level or a missing asset does not stop the job. Super logs one warnin
 [Load Configuration](configuration-activities.md), then in **Project Settings**. Asset references do not
 count. Without a default, the scopes and rules apply as if there were no override. The warning contains
 neither the value nor the name of the asset. **Load Configuration** also accepts such an override and
-leaves it out of **Provenance**.
+leaves it out of **Provenance**. If the level is the only setting that it reads from a folder, a failed
+connection to Orchestrator does not stop it either.
 
 A level that the host's [configuration policy](configuration.md#integrate-an-extension) rejects is
 different. Super then tries no other source. The configuration of the run fails, as it does for any other

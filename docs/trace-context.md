@@ -154,7 +154,8 @@ Every item stays in the trace of the job that processed it. This follows the
 [OpenTelemetry messaging conventions](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/).
 They are still in development, so the names of the `messaging.*` fields can change.
 
-- An item without a `traceparent` entry changes nothing and causes no warning.
+- An item without a `traceparent` entry changes nothing and causes no warning. Do not check for it with an
+  **If** around this step. The If would then be the consumer span and end before the item is processed.
 - If one container handles several items, its span has a link for each, up to 128.
 - If an [activity rule](activity-rules.md) hides the container, the next visible activity around it gets the
   link. Without one it is on the job span. The same applies if Super does not know the workflow that

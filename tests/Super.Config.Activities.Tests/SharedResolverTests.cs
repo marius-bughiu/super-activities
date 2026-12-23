@@ -4,6 +4,8 @@ using System.Net;
 using System.Runtime.Serialization;
 using System.Text;
 using Super.Extensions;
+using Super.Extensions.Tests;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.Config.Activities.Tests;
@@ -212,6 +214,50 @@ public sealed class SharedResolverTests
             Assert.Equal(expected, Assert.IsType<Dictionary<string, string>>(outputs["Provenance"]).Keys);
         }
         finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+    }
+
+    [Theory]
+    [InlineData("""{"Super.Extensions.CaptureLevel":{}}""", null, false, true)]
+    // Something else needs the folder too.
+    [InlineData("""{"Super.Extensions.CaptureLevel":{},"Orders.Url":{}}""", null, false, false)]
+    [InlineData("""{"Super.Extensions.CaptureLevel":{},"Orders.Level":{}}""", null, false, false)]
+    [InlineData("""{"Super.Extensions.CaptureLevel":{}}""", "Orders", false, false)]
+    [InlineData("""{"Super.Extensions.CaptureLevel":{}}""", null, true, false)]
+    public void AFailedConnectionCostsNothingButAnOptionalCaptureLevel(string rules, string? queue, bool required, bool loads)
+    {
+        var robot = OrchestratorRobot.Create(ExecutorFeatureKeys.AccessProvider, ExecutorFeatureKeys.AccessProviderV3);
+        CaptureLevels? levels = null;
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new LoadConfiguration
+                {
+                    Rules = rules, FolderId = 3, RobotId = 5, Scope = "OR.Assets.Read",
+                    Overrides = new InArgument<Dictionary<string, string>>(_ => new Dictionary<string, string>
+                    {
+                        { SuperExtensionsSettingKeys.CaptureLevel, "asset:Level" }, { "Orders.Url", "asset:Url" }, { "Orders.Level", "asset:Level" }
+                    }.Where(item => rules.Contains(item.Key)).ToDictionary(item => item.Key, item => item.Value)),
+                    RequiredQueues = new InArgument<string[]>(_ => queue == null ? Array.Empty<string>() : new[] { queue })
+                },
+                new SuperInitialize(),
+                new Probe((c, _, _, _) => levels = ((RunConfiguration)SuperExtensions.SettingsForRun(c)).CaptureLevels)
+            }
+        };
+        var invoker = new WorkflowInvoker(root);
+        invoker.Extensions.Add<IExecutorRuntime>(() => (IExecutorRuntime)(object)robot);
+        try
+        {
+            MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes(
+                $$"""{"{{SuperExtensionsSettingKeys.CaptureLevel}}":"Errors","{{CaptureLevels.RequiredKey}}":{{(required ? "true" : "false")}}}"""));
+            if (loads) invoker.Invoke();
+            else Assert.Contains("Cannot load configuration", Assert.Throws<InvalidOperationException>(() => invoker.Invoke()).Message);
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+        Assert.Equal("OR.Assets.Read", robot.Provider.ResourceScope);
+        Assert.Equal(loads ? new(ActivityTelemetryLevel.Errors, ActivityTelemetryLevel.Inherit) : null, levels);
+        Assert.Equal(loads ? 1 : 0, robot.Messages.Count(message => message.Contains("SUPER-D013")));
+        Assert.DoesNotContain(robot.Messages, message => message.Contains(OrchestratorRobot.Private));
     }
 
     private static LoadConfiguration WithLevel(string? level) => new()

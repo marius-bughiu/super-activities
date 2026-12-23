@@ -354,7 +354,7 @@ internal sealed class SpanTree
         return new(run, node.SpanId, ParentId(node, run), name, start, Later(start, ending.Time))
         {
             Origin = _origin ??= run,
-            Links = node.Links ?? [],
+            Links = node.Links?.ToArray() ?? [],
             IsConsumer = node.Links != null,
             Failed = failed,
             Fault = node.Fault,
@@ -411,7 +411,7 @@ internal sealed class SpanTree
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {
             Origin = _origin ??= run,
-            Links = _jobLinks,
+            Links = _jobLinks.ToArray(),
             IsJob = true,
             Failed = failed,
             Attributes = attributes,

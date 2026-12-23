@@ -103,7 +103,7 @@ public sealed partial class LoadConfiguration
         {
             try
             {
-                using var client = connection == null ? null : await connection.ConfigureAwait(false);
+                using var client = await ConnectAsync(request, connection).ConfigureAwait(false);
                 if (sources) await request.ReadSourcesAsync(client, token).ConfigureAwait(false);
                 else await request.ReadResourcesAsync(client, token).ConfigureAwait(false);
                 completion.TrySetResult();
@@ -118,6 +118,14 @@ public sealed partial class LoadConfiguration
                     "Cannot load configuration. Check the files, Robot access and folder settings."));
             }
             callback(completion.Task);
+        }
+
+        private async Task<OrchestratorClient?> ConnectAsync(ConfigurationRequest request, Task<OrchestratorClient>? connection)
+        {
+            if (connection == null) return null;
+            try { return await connection.ConfigureAwait(false); }
+            // The run then uses the default level and logs a warning, as for an asset that it cannot read.
+            catch (InvalidOperationException) when (!sources && request.CanSkipFolder) { return null; }
         }
 
         protected override void Cancel(AsyncCodeActivityContext context) => ((CancellationTokenSource)context.UserState).Cancel();
