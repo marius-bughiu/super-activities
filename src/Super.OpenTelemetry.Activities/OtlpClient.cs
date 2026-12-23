@@ -18,7 +18,7 @@ internal sealed class OtlpClient : IDisposable
     private readonly HttpClient _client;
     private readonly OtlpSettings _settings;
 
-    /// <summary>Takes ownership of the client. Its own timeout still bounds each attempt.</summary>
+    /// <summary>Takes ownership of the client. Its own timeout bounds each attempt.</summary>
     internal OtlpClient(HttpClient client, OtlpSettings settings)
     {
         _client = client;
@@ -41,11 +41,14 @@ internal sealed class OtlpClient : IDisposable
             double pause = wait / 2 * (1 + Random.Shared.NextDouble());
             try
             {
+                // The client's own timeout ends with the headers. The answer after them has the same limit.
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+                attempt.CancelAfter(_client.Timeout);
                 using var request = Request(body);
-                using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token)
+                using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token)
                     .ConfigureAwait(false);
                 // Some backends answer 202 or send no body. Any success status means that the server has the data.
-                if (response.IsSuccessStatusCode) return await ReadAsync(response, limit.Token).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode) return await ReadAsync(response, attempt.Token).ConfigureAwait(false);
                 error = $"returned HTTP {(int)response.StatusCode}";
                 if (response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
@@ -85,6 +88,11 @@ internal sealed class OtlpClient : IDisposable
 
     private static async Task<Reply> ReadAsync(HttpResponseMessage response, CancellationToken token)
     {
+        // A wrong address often leads to a sign-in page, which also has the status 200. Some backends confirm
+        // in JSON or plain text, so any other type is a success, as in the official exporters.
+        var type = response.Content.Headers.ContentType?.MediaType;
+        if (Is(type, "text/html")) return new("answered with a web page");
+        const string invalid = "sent an invalid answer";
         using var body = new MemoryStream();
         try
         {
@@ -98,16 +106,14 @@ internal sealed class OtlpClient : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
         {
-            // The status already confirmed the delivery. Only the count of rejected records is lost.
-            return new(null);
+            // The status already confirmed the delivery. The missing part could have named rejected records.
+            return new(Is(type, ProtobufType) ? invalid : null);
         }
-        // A wrong address often leads to a sign-in page, which also has the status 200. Some backends confirm
-        // in JSON or plain text, so any other type is a success, as in the official exporters.
-        var type = response.Content.Headers.ContentType?.MediaType;
-        if (type == "text/html") return new("answered with a web page");
         bool valid = OtlpReply.TryRead(body.GetBuffer().AsSpan(0, (int)body.Length), out long rejected);
-        return valid || type != ProtobufType ? new(null, rejected) : new("sent an invalid answer");
+        return valid || !Is(type, ProtobufType) ? new(null, rejected) : new(invalid);
     }
+
+    private static bool Is(string? type, string expected) => string.Equals(type, expected, StringComparison.OrdinalIgnoreCase);
 
     public void Dispose() => _client.Dispose();
 }

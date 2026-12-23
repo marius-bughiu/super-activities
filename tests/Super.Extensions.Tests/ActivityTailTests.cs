@@ -76,6 +76,22 @@ public sealed class ActivityTailTests
         Assert.Equal(1, _rolls);
     }
 
+    [Theory]
+    [InlineData(true, 10, "first,second,open,root")]
+    [InlineData(true, 3, "first,second,open")]
+    [InlineData(false, 10, "root")]
+    public void WhatARunLeavesOpenFollowsAFullBuffer(bool failed, int perJob, string expected)
+    {
+        // The buffer has no free slot. An entry for an open activity would drop all of it.
+        var tail = Tail($$"""{"bufferEvents":2,"slowest":0,"perJob":{{perJob}}}""");
+        Add(tail, "first");
+        Add(tail, "second");
+        tail.Complete(failed, null, [("open", false), ("root", true)]);
+        Assert.Equal(expected.Split(','), _sent);
+        Assert.False(tail.Fallback);
+        Assert.Equal((4 - _sent.Count, 0), (tail.SampledOut + tail.Limited, tail.OverflowDropped));
+    }
+
     [Fact]
     public void DisablingSlowPromotionRetainsOnlyTheRootAtZeroPercentAndZeroSlowest()
     {

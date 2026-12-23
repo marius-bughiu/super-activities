@@ -195,15 +195,32 @@ public sealed class ClientTests
     [InlineData("Content-Length: 50\r\n", "abc", null)]
     [InlineData("Content-Type: text/plain\r\nContent-Length: 2\r\n", "OK", null)]
     [InlineData("Content-Type: application/json; charset=utf-8\r\nContent-Length: 21\r\n", """{"partialSuccess":{}}""", null)]
-    // Another service or a sign-in page behind a wrong address.
+    // Another service or a sign-in page behind a wrong address. The type decides, however the page ends.
     [InlineData("Content-Type: text/html; charset=utf-8\r\nContent-Length: 6\r\n", "<html>", "answered with a web page")]
+    [InlineData("Content-Type: Text/HTML\r\nContent-Length: 50\r\n", "<html>", "answered with a web page")]
     [InlineData("Content-Type: application/x-protobuf\r\nContent-Length: 6\r\n", "<html>", "sent an invalid answer")]
+    // The missing part could have named rejected spans.
+    [InlineData("Content-Type: Application/X-Protobuf\r\nContent-Length: 50\r\n", "\n\0", "sent an invalid answer")]
     public async Task OnlyAnAnswerFromAnotherServiceIsAnError(string headers, string body, string? error)
     {
         var answer = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n{body}");
         using var receiver = new Receiver { Answer = _ => new(answer) };
         using var client = Client(receiver.Address);
         Assert.Equal(new(error), await client.SendAsync(Body, default));
+        Assert.Single(receiver.Requests);
+    }
+
+    [Fact]
+    public async Task TheRequestTimeoutCoversTheAnswerToo()
+    {
+        var headers = "HTTP/1.1 200 OK\r\nContent-Type: application/x-protobuf\r\nContent-Length: 50\r\n\r\n";
+        using var receiver = new Receiver { Answer = _ => new(System.Text.Encoding.ASCII.GetBytes(headers), Hold: true) };
+        var settings = SettingsTests.Read([("OTEL_EXPORTER_OTLP_ENDPOINT", receiver.Address), ("OTEL_EXPORTER_OTLP_TIMEOUT", "20000")])!;
+        using var client = new OtlpClient(new HttpClient { Timeout = TimeSpan.FromMilliseconds(500) }, settings);
+        var time = Stopwatch.StartNew();
+        Assert.Equal(new("sent an invalid answer"), await client.SendAsync(Body, default));
+        Assert.InRange(time.Elapsed.TotalSeconds, 0.4, 10);
+        // The status confirmed the delivery, so a second request would duplicate the spans.
         Assert.Single(receiver.Requests);
     }
 

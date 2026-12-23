@@ -91,6 +91,37 @@ namespace Super.Extensions.Tests
         }
 
         [Fact]
+        public void EachOfManyOpenHandlersSettlesItsOwnFault()
+        {
+            // Every handler starts before the first one ends. They end in the opposite order.
+            const int count = 50;
+            var ends = Enumerable.Range(0, count + 1).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+            int open = 0;
+            var root = new System.Activities.Statements.Parallel();
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                var handled = Handle<Exception>(new Fail(new Exception($"{index}")), new Sequence
+                {
+                    Activities =
+                    {
+                        new Call(() => { if (++open == count) ends[count].SetResult(); }),
+                        new WaitFor(ends[index + 1].Task)
+                    }
+                });
+                // The branch goes on after its handler, so the order of the ends is certain.
+                root.Branches.Add(new Sequence { Activities = { handled, new Call(() => ends[index].SetResult()) } });
+            }
+            var observer = new Observer();
+
+            Observe(root, observer).Invoke(Timeout);
+
+            Assert.Equal(Enumerable.Range(0, count).Reverse().Select(i => $"{i}"), observer.Faults.Select(fault => fault.Exception.Message));
+            Assert.All(observer.Faults, fault => Assert.True(fault.Handled));
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Fact]
         public void AHandlerThatIsCanceledSettlesItsFault()
         {
             int attempts = 0;
@@ -319,6 +350,11 @@ namespace Super.Extensions.Tests
             Try = child,
             Catches = { new Catch<T> { Action = new ActivityAction<T> { Handler = handler ?? new Sequence() } } }
         };
+
+        private sealed class Call(Action act) : CodeActivity
+        {
+            protected override void Execute(CodeActivityContext context) => act();
+        }
 
         private sealed class WaitFor(Task task) : AsyncCodeActivity
         {

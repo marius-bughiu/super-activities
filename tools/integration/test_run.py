@@ -56,6 +56,18 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("bad configuration", result.stdout)
         self.assertNotIn("command ran", result.stdout)
 
+    def test_an_answer_from_another_program_does_not_hide_a_failed_start(self):
+        result = self.run_with('start() { echo "port in use"; exit 3; }\nready() { sleep 0.5; }', "echo command ran")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("port in use", result.stdout)
+        self.assertNotIn("command ran", result.stdout)
+
+    def test_a_service_gets_ports_of_its_own(self):
+        result = self.run_with(f'export PORTS="$(free_ports 2)"\n{SERVICE}', 'echo "$PORTS"')
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        first, second = map(int, result.stdout.split())
+        self.assertNotEqual(first, second)
+
 
 if __name__ == "__main__":
     unittest.main()

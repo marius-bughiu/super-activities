@@ -181,6 +181,28 @@ public sealed class DeliveryTests
     }
 
     [Fact]
+    public void AHostThatReportsActivitiesBeforeTheJobIsKnownGetsOneTrace()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        var root = new Sequence { DisplayName = "Main", Activities = { Work("Early"), Initialize(), Work("Late") } };
+        using (var supplied = new OpenTelemetryExtension(new ProjectSettings(new() { [Keys.Endpoint] = receiver.Address })))
+        {
+            var settings = new ProjectSettings(new() { [SuperExtensionsSettingKeys.VolumePolicy] = Everything });
+            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [supplied], projectSettings: settings);
+            invoker.Extensions.Add(job.Executor);
+            invoker.Invoke(Limit);
+        }
+
+        var spans = receiver.Spans;
+        // The first span has left before Super Initialize reads the job. A backend joins spans by this ID.
+        Assert.Single(spans.Select(span => span.TraceId).Distinct());
+        var main = Assert.Single(spans, span => span.Name == "Main");
+        Assert.All(["Early", "Late"], name => Assert.Equal(main.Id, Assert.Single(spans, span => span.Name == name).ParentId));
+        Assert.Equal(main.ParentId, Assert.Single(spans, span => span.ParentId == null).Id);
+    }
+
+    [Fact]
     public async Task OneSuppliedInstanceSeparatesItsRuns()
     {
         using var receiver = new Receiver();

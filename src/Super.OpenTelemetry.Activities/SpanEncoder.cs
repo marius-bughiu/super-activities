@@ -14,7 +14,7 @@ internal sealed class SpanEncoder(OtlpSettings settings)
 
     internal void Write(ProtoWriter writer, SpanRecord span)
     {
-        writer.Bytes(1, Convert.FromHexString(span.Run.TraceId));
+        writer.Bytes(1, Convert.FromHexString(span.TraceId));
         writer.Bytes(2, Convert.FromHexString(span.SpanId));
         if (span.ParentSpanId != null) writer.Bytes(4, Convert.FromHexString(span.ParentSpanId));
         writer.Text(5, span.Name);

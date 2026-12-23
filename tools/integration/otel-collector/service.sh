@@ -5,6 +5,8 @@ url="https://github.com/open-telemetry/opentelemetry-collector-releases/releases
 sha256=e8a6ff7207221f7db70772c3eb9fdacee8d90153c8809fb34cfc2bf3037b02b2
 
 export SUPER_COLLECTOR_OUTPUT="$work/traces.json"
+read -r SUPER_COLLECTOR_PORT SUPER_COLLECTOR_HEALTH_PORT <<< "$(free_ports 2)"
+export SUPER_COLLECTOR_PORT SUPER_COLLECTOR_HEALTH_PORT
 
 start() {
   tar -xzf "$download" -C "$work"
@@ -13,5 +15,5 @@ start() {
 
 # The health check answers with an error until every receiver has started.
 ready() {
-  curl -sf -o /dev/null --max-time 2 http://127.0.0.1:13133/
+  curl -sf -o /dev/null --max-time 2 "http://127.0.0.1:$SUPER_COLLECTOR_HEALTH_PORT/"
 }

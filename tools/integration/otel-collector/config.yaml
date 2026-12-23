@@ -3,7 +3,7 @@ receivers:
   otlp:
     protocols:
       http:
-        endpoint: 127.0.0.1:4318
+        endpoint: 127.0.0.1:${env:SUPER_COLLECTOR_PORT}
 
 exporters:
   file:
@@ -12,7 +12,7 @@ exporters:
 
 extensions:
   health_check:
-    endpoint: 127.0.0.1:13133
+    endpoint: 127.0.0.1:${env:SUPER_COLLECTOR_HEALTH_PORT}
 
 service:
   extensions: [health_check]

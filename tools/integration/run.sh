@@ -25,6 +25,13 @@ finish() {
 }
 trap finish EXIT
 
+# Print unused loopback ports. With a fixed one the readiness check could reach another program.
+free_ports() {
+  python3 -c 'import socket, sys
+sockets = [socket.create_server(("127.0.0.1", 0)) for _ in range(int(sys.argv[1]))]
+print(*(item.getsockname()[1] for item in sockets))' "$1"
+}
+
 # Defines start and ready, and exports the variables that the tests read.
 . "$service/service.sh"
 
@@ -36,11 +43,14 @@ fi
 start > "$work/service.log" 2>&1 &
 pid=$!
 deadline=$((SECONDS + 60))
-until ready; do
+while true; do
+  answered=false
+  if ready; then answered=true; fi
   if ! kill -0 "$pid" 2> /dev/null; then
     echo "The service stopped before it was ready." >&2
     exit 1
   fi
+  if [ "$answered" = true ]; then break; fi
   if [ "$SECONDS" -ge "$deadline" ]; then
     echo "The service was not ready within a minute." >&2
     exit 1

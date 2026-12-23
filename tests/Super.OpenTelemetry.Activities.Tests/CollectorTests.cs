@@ -7,12 +7,12 @@ namespace Super.OpenTelemetry.Activities.Tests;
 public sealed class CollectorTests
 {
     // The service writes each batch as one line of JSON.
-    private const string Output = "SUPER_COLLECTOR_OUTPUT";
+    private const string Output = "SUPER_COLLECTOR_OUTPUT", Port = "SUPER_COLLECTOR_PORT";
 
     [IntegrationFact(Output)]
     public void TheOfficialCollectorReceivesTheWholeTrace()
     {
-        using var job = new TestJob("http://127.0.0.1:4318");
+        using var job = new TestJob("http://127.0.0.1:" + Environment.GetEnvironmentVariable(Port));
         TraceTests.AssertSampleJob(job, expected =>
         {
             // The collector flushes its file shortly after it answers.

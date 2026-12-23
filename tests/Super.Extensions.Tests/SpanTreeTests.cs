@@ -500,6 +500,34 @@ public sealed class SpanTreeTests
         Assert.Equal(details ? typeof(InvalidOperationException).FullName : "Faulted", Value(job, Names.ErrorType));
     }
 
+    [Theory]
+    // The first step leaves at once here, so the workflow around it is sent outside the limit.
+    [InlineData("""{"successPercent":100,"exclude":[],"perJob":4}""", 42)]
+    [InlineData("""{"successPercent":0,"exclude":[],"perJob":4}""", 43)]
+    [InlineData("""{"successPercent":0,"exclude":[],"perJob":4,"bufferEvents":1}""", 43)]
+    public async Task UnfinishedActivitiesCountTowardsTheVolumeLimits(string volume, int counted)
+    {
+        var parallel = new Parallel { DisplayName = "Branches" };
+        for (int i = 0; i < 20; i++)
+            parallel.Branches.Add(new Sequence { DisplayName = "Branch", Activities = { new WaitForValue { DisplayName = "Wait" } } });
+        var recorder = new SpanRecorder();
+        var root = Workflow(Work("Before"), parallel);
+        var app = new WorkflowApplication(root).UseSuperExtensions(root, [recorder], projectSettings: Settings(volume));
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Idle = _ => idle.TrySetResult();
+        app.Run(Timeout);
+        await idle.Task.WaitAsync(Timeout);
+        app.Abort("Stop");
+        await recorder.Flushed.WaitAsync(Timeout);
+
+        var job = AssertOneTree(recorder.Spans);
+        // The limit counts every activity. Only the parents of an exported one can follow outside it.
+        Assert.InRange(recorder.Spans.Count, 5, 7);
+        Assert.Equal((4, counted - 4), (job.Run.Volume.Selected, job.Run.Volume.Limited));
+        // The complete ones come first, even if they fill the buffer.
+        Assert.Single(recorder.Spans, span => span.Name == "Before");
+    }
+
     [Fact]
     public async Task AnUnloadedSegmentLeavesACompleteTree()
     {
@@ -776,16 +804,20 @@ public sealed class SpanTreeTests
     }
 
     [Theory]
-    [InlineData(false, 3)]
-    [InlineData(true, 0)]
-    public void CapturedArgumentsCountTowardsTheBufferLimit(bool capture, int expected)
+    [InlineData(false, false, 3)]
+    [InlineData(true, true, 0)]
+    // Another extension reads the arguments. A sink that never sends them does not pay for them.
+    [InlineData(true, false, 3)]
+    public void CapturedArgumentsCountTowardsTheBufferLimit(bool run, bool sink, int expected)
     {
         // The names alone stay far below this limit. Two messages cross it.
         var root = Workflow(Enumerable.Range(1, 3)
             .Select(i => new WriteMessage { DisplayName = $"Write {i}", Message = new string('x', 400) }).ToArray<Activity>());
-        var recorder = new SpanRecorder { CapturesArguments = capture };
-        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: capture,
+        var recorder = new SpanRecorder { CapturesArguments = sink };
+        var reader = new ArgumentReader();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [reader, recorder], captureArguments: run,
             projectSettings: Settings("""{"slowest":4096,"exclude":[],"bufferBytes":2500}""")).Invoke(Timeout);
+        Assert.Equal(run ? 3 : 0, reader.Seen);
 
         AssertOneTree(recorder.Spans);
         Assert.Contains(recorder.Spans, span => span.Name == "Main");
@@ -1088,7 +1120,7 @@ public sealed class SpanTreeTests
     {
         var byId = spans.ToDictionary(span => span.SpanId);
         Assert.All(byId.Keys, id => Assert.Matches("^(?!0{16})[0-9a-f]{16}$", id));
-        Assert.Single(spans.Select(span => span.Run.TraceId).Distinct());
+        Assert.Single(spans.Select(span => span.TraceId).Distinct());
         var job = Assert.Single(spans, span => span.ParentSpanId == null);
         Assert.True(job.IsJob);
         Assert.Same(job, spans[^1]);
@@ -1129,6 +1161,15 @@ public sealed class SpanTreeTests
     }
 
     private sealed class SecretException : Exception;
+
+    private sealed class ArgumentReader : IActivityExtension
+    {
+        public string Name => "Reader";
+        public int Seen { get; private set; }
+        public bool AppliesTo(Activity activity) => activity is WriteMessage;
+        public void OnActivityStarted(ExtensionExecutionContext context) { }
+        public void OnActivityClosed(ExtensionExecutionContext context) => Seen += context.Arguments.Count;
+    }
 
     private sealed class Both : CodeActivity
     {

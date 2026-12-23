@@ -85,7 +85,8 @@ A failed asset lookup follows the [configuration failure policy](configuration.m
    it suppresses an event. Only detached, redacted snapshots enter the buffer.
 3. At completion, a fault anywhere in the observed run, including a handled business
    exception, promotes the eligible stream. Canceled, aborted and terminated runs also
-   keep the remaining buffer. Super measures elapsed time from the first observed
+   keep the remaining buffer. In a trace, the activities that a run leaves open follow the
+   buffer within the same limits. Super measures elapsed time from the first observed
    tracking record to the terminal workflow record. For other successes, one random
    draw per dispatcher determines whether to keep the full buffer or the root and
    slowest activities. Selected records preserve delivery order and original timestamps.

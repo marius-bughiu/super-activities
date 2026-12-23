@@ -149,7 +149,8 @@ The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes o
   leaves the status OK to developers and operators, so a job that handled its faults has no status
   either.
 - **Unfinished work.** If the job is aborted or unloaded, open activities get a span with the state
-  `Executing` that ends with the last record.
+  `Executing` that ends with the last record. They count towards the [volume limits](volume-control.md)
+  after the finished ones.
 - **Work that never started.** An activity that the runtime planned and never ran has no span, such as
   the rest of a **Parallel** after a failure. If one of its inputs failed, it has a span with the status
   Error and `activity.started` set to `false`. An activity whose inputs ran before the job stopped has
@@ -243,7 +244,7 @@ Each one appears once for every workflow instance that runs Super Initialize.
 | `returned HTTP 401` or `403` | Check the header's name and value in the asset. |
 | `returned HTTP 404` | Check the path. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` needs the complete URL, usually with `/v1/traces`. |
 | `answered with a web page` | The address leads to another service or to a sign-in page. Check host, port and path. |
-| `sent an invalid answer` | The server did not answer in the protobuf format that it declared. Check that the address belongs to an OTLP/HTTP endpoint. |
+| `sent an invalid answer` | The server declared a protobuf answer, but the content was something else or incomplete. Check that the address belongs to an OTLP/HTTP endpoint. |
 | `rejected some of its spans` | Look in the collector's own log. Super does not repeat the server's text. |
 | `flush timed out` | The collector is down or slow. Compare **Flush timeout** with its response time. |
 

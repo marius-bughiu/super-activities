@@ -306,7 +306,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             _positions?.Remove(key);
             // A Try Catch whose Catch throws another exception ends Canceled or Faulted.
-            SettleFaults(key, asr.RecordNumber, time);
+            SettleFault(key, asr.RecordNumber, time);
         }
         var map = EnsureMap();
         bool started = asr.State == ActivityStates.Executing;
@@ -415,7 +415,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 else
                 {
                     Prepare(capture: _spanArguments);
-                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, arguments);
+                    // Another extension can have captured them. They would only count towards the volume limits.
+                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null);
                 }
             }
             catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }

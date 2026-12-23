@@ -21,10 +21,15 @@ internal interface ISpanSink : IWorkflowEventExtension
 
 /// <summary>
 /// A finished span with its final parent. Text is already filtered by the run's redaction policy.
-/// The trace ID comes from <see cref="RunContext.TraceId"/>.
 /// </summary>
 internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentSpanId, string Name, DateTime Start, DateTime End)
 {
+    /// <summary>
+    /// The <see cref="RunContext.TraceId"/> of the first span. A host can report activities before
+    /// Super Initialize supplies the job, and a trace cannot change its ID.
+    /// </summary>
+    internal string TraceId { get; init; } = Run.TraceId;
+
     /// <summary>The span of the whole job. Every other span is one activity instance.</summary>
     internal bool IsJob { get; init; }
 

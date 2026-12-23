@@ -86,16 +86,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             return;
         }
 
+        _group = new() { Span = span };
+        Tail(activity.Run).Add(_group, bytes, activity.Root, activity.State == ActivityStates.Faulted, activity.Duration);
+    }
+
+    private ActivityTail<ActivityGroup> Tail(RunContext run)
+    {
         var volume = Policy.Volume;
-        _tail ??= new(volume, Release, statistics: activity.Run.Volume);
+        _tail ??= new(volume, Release, statistics: run.Volume);
         if (_rebindVolume)
         {
             _tail.Rebind(volume);
             _rebindVolume = false;
         }
         if (_keepVolume) _tail.KeepRun();
-        _group = new() { Span = span };
-        _tail.Add(_group, bytes, activity.Root, activity.State == ActivityStates.Faulted, activity.Duration);
+        return _tail;
     }
 
     private void Release(ActivityGroup group)
@@ -138,7 +143,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             DiscardVolume();
             _spans = null;
         }
-        _tail?.Complete(failed: outcome != RunOutcome.Closed, elapsed: time - _firstEvent);
+        List<(ActivityGroup Group, bool Root)>? unfinished = null;
+        try { unfinished = Unfinished(); }
+        catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
+        _tail?.Complete(failed: outcome != RunOutcome.Closed, elapsed: time - _firstEvent, unfinished);
         _tail = null;
         // Every selection is known now, so the remaining spans can name their final parents.
         try { FinishSpans(outcome, time ?? _lastEvent); }

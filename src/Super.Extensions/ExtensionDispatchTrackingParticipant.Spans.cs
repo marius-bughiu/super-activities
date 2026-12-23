@@ -69,27 +69,40 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         if (_spans != null && _run is { } run) _spans.Commit(run, force: true);
     }
 
+    // An abort, an unload or a disposal leaves activities without a terminal record. They count towards
+    // the volume limits like the others. A parent that an exported child names follows outside them.
+    private List<(ActivityGroup Group, bool Root)>? Unfinished()
+    {
+        if (_spans is not { } tree || SpanRun() is not { } run) return null;
+        List<(ActivityGroup, bool)>? result = null;
+        foreach (var node in tree.Open())
+            if (node is { Kept: false, Start: not null, Definition: { } item } && !Timings.NotStarted(node.Instance) && MayExport(item))
+                (result ??= new()).Add((new() { Span = node }, ReferenceEquals(item.Activity, _root)));
+        if (result != null) Tail(run);
+        return result;
+    }
+
+    private RunContext? SpanRun() => _run ?? (Instance is { } instance ? ContextFor(instance.Id) : null);
+
     private void FinishSpans(RunOutcome? outcome, DateTime end)
     {
         if (_spans is not { } tree) return;
         _spans = null;
-        if (_firstEvent is not { } start) return;
-        var run = _run ?? (Instance is { } instance ? ContextFor(instance.Id) : null);
-        if (run == null) return;
+        if (_firstEvent is not { } start || SpanRun() is not { } run) return;
 
-        // An abort, an unload or a disposal leaves activities without a terminal record.
-        // Export how long they were observed, without guessing how they ended.
-        foreach (var node in tree.Open())
-        {
-            if (node.Definition is not { } definition ||
-                !node.Kept && (node.Start == null || !MayExport(definition))) continue;
-            // Without a start only the inputs of this activity were running.
-            bool neverRan = Timings.NotStarted(node.Instance);
-            node.Skipped = neverRan && !node.Kept;
-            tree.Keep(node);
-            tree.Close(node, new(end, neverRan ? "Scheduled" : ActivityStates.Executing, NeverRan: neverRan), awaitFault: false);
-        }
         tree.Commit(run, force: true);
+        // Export how long the unfinished ones were observed, without guessing how they ended.
+        // A parent follows its child. Naming it here can keep another one, which the next pass closes.
+        while (tree.Open().Where(static node => node.Kept).ToArray() is { Length: > 0 } unfinished)
+        {
+            foreach (var node in unfinished)
+            {
+                // Without a start only the inputs of this activity were running.
+                bool neverRan = Timings.NotStarted(node.Instance);
+                tree.Close(node, new(end, neverRan ? "Scheduled" : ActivityStates.Executing, NeverRan: neverRan), awaitFault: false);
+            }
+            tree.Commit(run);
+        }
         var root = _root != null && EnsureMap().TryGetValue(_root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
         SendSpan(tree.Job(run, name, start, end, outcome, _unhandled));

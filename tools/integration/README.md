@@ -21,8 +21,8 @@ bash tools/integration/run.sh otel-collector \
 It starts the service, waits up to a minute until it is ready and runs the command. It then stops
 the service and deletes the folder. After a failure it prints the service's log.
 
-Services listen on the loopback interface only. The collector needs ports 4318 and 13133.
-Its [configuration](otel-collector/config.yaml) writes the traces that it received to a file as JSON.
+Services listen on the loopback interface only and get unused ports for each run. The
+[configuration](otel-collector/config.yaml) of the collector writes the traces that it received to a file as JSON.
 The [test](../../tests/Super.OpenTelemetry.Activities.Tests/CollectorTests.cs) compares that file with
 the activities that the workflow runtime recorded.
 
@@ -30,6 +30,7 @@ the activities that the workflow runtime recorded.
 
 1. Create a folder for the service with a `service.sh`. Follow the [collector](otel-collector/service.sh).
    The runner gives it `$work`, an empty temporary folder, and `$service`, the folder of the script.
+   Take the ports from `free_ports`, so the readiness check cannot reach another program.
 2. For a binary, set `url` and `sha256` to an exact release. The verified file is `$download`.
    For a container, leave both out and pin the image by digest in `start`.
 3. Define `start` and `ready`. Finish `start` with `exec`, so the runner can stop the process.
