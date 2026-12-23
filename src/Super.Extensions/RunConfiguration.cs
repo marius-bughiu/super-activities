@@ -11,7 +11,13 @@ namespace Super.Extensions;
 
 #pragma warning disable SUPEREXP001
 // Never wrap a provider exception. Its message, inner exceptions and Data may include credentials.
-internal sealed class ConfigurationFailure(string message) : InvalidOperationException(message);
+internal sealed class ConfigurationFailure(string message) : InvalidOperationException(message)
+{
+    /// <summary>The host's policy rejected the value. Nothing may then choose another source.</summary>
+    internal bool Vetoed { get; init; }
+    /// <summary>The machine file requires a capture level, and the run has none that is valid.</summary>
+    internal bool LacksLevel { get; init; }
+}
 
 /// <summary>One settings view per workflow binding. Providers are consulted only for requested keys.</summary>
 internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurationResolver, IHttpProfileProvider
@@ -58,6 +64,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal bool Disabled { get; }
     internal ConfigurationSource? DisabledBy { get; }
     internal bool Failed => _failure != null;
+    /// <summary>Failed only for lack of a required capture level. Load Configuration can still connect and supply it.</summary>
+    internal bool AwaitsLevel => _failure is { LacksLevel: true };
 
     internal RunConfiguration(IActivitiesSettingsReader? project = null, IExecutorRuntime? runtime = null,
         Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null,
@@ -126,7 +134,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal RunConfiguration WithLayers(ConfigurationLayers layers, RunConfigurationState state,
         IConfigurationAssetProvider? provider, IConfigurationPolicy? policy)
     {
-        if (Bound || Disabled || Failed || Layers != null || !ReferenceEquals(state.Current, this))
+        if (Bound || Disabled || Failed && !AwaitsLevel || Layers != null || !ReferenceEquals(state.Current, this))
             throw new ConfigurationFailure("Load settings once before initializing Super.");
         var result = new RunConfiguration(Project, Runtime, _inputs, _credentials, provider ?? _provider, policy ?? _policy,
             _environment, () => _machine.Value, state, () => Project) { Layers = layers };
@@ -149,10 +157,45 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         var result = FromOperator(Variable(key), key);
         if (result == null) return null;
-        if (_policy?.Allows(key, result) == false)
-            throw new ConfigurationFailure("Configuration policy rejected a setting.");
+        CheckPolicy(key, result);
         lock (_gate) Report(key, result.Source);
         return result.GetValue();
+    }
+
+    // An administrator's limit. The environment outranks the machine file elsewhere, so a limit never reads it.
+    // An unreadable file throws here, because it must not pass for a file without a limit.
+    internal string? ResolveMachine(string key)
+    {
+        if (!_machine.Value.TryGetValue(key, out var value)) return null;
+        lock (_gate) Report(key, ConfigurationSource.Machine);
+        return value;
+    }
+
+    private CaptureLevels? _captureLevels;
+    /// <summary>Read once per binding, so an unreadable override logs one warning.</summary>
+    internal CaptureLevels CaptureLevels => _captureLevels ??= CaptureLevels.Read(this);
+
+    // The literal defaults in the order of Select, for a setting whose selected value cannot be read.
+    // The caller must pass the one it uses to CheckPolicy.
+    internal IEnumerable<ConfigurationValue> LiteralDefaults(string key)
+    {
+        if (_machine.Value.TryGetValue(key, out var machine) && !IsReference(machine))
+            yield return new(machine, ConfigurationSource.Machine);
+        if (Layers?.Defaults.TryGetValue(key, out var file) == true && !IsReference(file.GetValue())) yield return file;
+        string? text = null;
+        try { if ((Project ?? _hostPrivacy)?.TryGetValue(key, out string setting) == true) text = setting; }
+        // The project settings can be the reason for the fallback.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        if (text != null && !IsReference(text)) yield return new(text, ConfigurationSource.Project);
+    }
+
+    internal void CheckPolicy(string key, ConfigurationValue value)
+    {
+        bool allowed;
+        try { allowed = _policy?.Allows(key, value) != false; }
+        // A policy that cannot decide has not allowed the value.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { allowed = false; }
+        if (!allowed) throw new ConfigurationFailure("Configuration policy rejected a setting.") { Vetoed = true };
     }
 
     // The OpenTelemetry specification treats an empty OTEL_* variable as unset.
@@ -166,10 +209,19 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (_failure != null) throw _failure;
     }
 
-    internal void RejectRedaction()
+    internal void RejectRedaction() =>
+        Reject("Invalid redaction policy or credential asset. Check the Super Extensions settings.");
+
+    internal void Reject(string reason, bool lacksLevel = false) => Fail(new(reason) { LacksLevel = lacksLevel });
+
+    // Any other failure is final, so it replaces a missing level.
+    private ConfigurationFailure Fail(ConfigurationFailure failure)
     {
-        lock (_gate) _failure ??= new ConfigurationFailure(
-            "Invalid redaction policy or credential asset. Check the Super Extensions settings.");
+        lock (_gate)
+        {
+            if (!Failed || AwaitsLevel) _failure = failure;
+            return _failure!;
+        }
     }
 
     internal static string Variable(string key)
@@ -233,7 +285,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                 {
                     bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
                         choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
-                    if ((credential || result.Source == ConfigurationSource.Asset) && result.GetValue().Length > 0)
+                    // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
+                    if ((credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel) &&
+                        result.GetValue().Length > 0)
                     {
                         lock (_sensitive)
                         {
@@ -241,17 +295,16 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                             if (credential) _secrets.Add(result.GetValue());
                         }
                     }
-                    if (_policy?.Allows(key, result) == false)
-                        throw new ConfigurationFailure("Configuration policy rejected a setting.");
+                    CheckPolicy(key, result);
                     Report(key, result.Source);
                 }
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 var failure = ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
-                if (optional) throw failure;
-                _failure ??= failure;
-                throw _failure;
+                // The capture level has a fallback, and CaptureLevels rejects a run that requires one. A veto is final.
+                if (key == SuperExtensionsSettingKeys.CaptureLevel ? !failure.Vetoed : optional) throw failure;
+                throw Fail(failure);
             }
             _values.Add(request, result);
             return result;
@@ -280,6 +333,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
+            // Without a selection the next read meets the same failure and can use the fallback.
+            if (key == SuperExtensionsSettingKeys.CaptureLevel) return null;
             Layers!.Selections[key] = null;
             throw new ConfigurationFailure("Could not select a configuration source.");
         }
@@ -307,7 +362,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         string? text = null;
         var reader = Project ?? (key is SuperExtensionsSettingKeys.RedactionPolicy or
             SuperExtensionsSettingKeys.RedactionHmacKey or SuperExtensionsSettingKeys.ActivityRules or
-            SuperExtensionsSettingKeys.VolumePolicy or
+            SuperExtensionsSettingKeys.VolumePolicy or SuperExtensionsSettingKeys.CaptureLevel or
             SuperExtensionsSettingKeys.SensitiveNames or SuperExtensionsSettingKeys.SensitiveTypes or
             SuperExtensionsSettingKeys.MaxValueLength ? _hostPrivacy : null);
         if (reader != null && reader.TryGetValue(key, out string setting)) text = setting;

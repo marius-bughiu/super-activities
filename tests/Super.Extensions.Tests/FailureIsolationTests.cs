@@ -504,6 +504,6 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.OutboundHttp].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.ProxyPassword].DefaultValue);
         Assert.True(bools[SuperExtensionsSettingKeys.TraceIdFromJobKey].DefaultValue);
-        Assert.Equal(14, settings.Settings.Count);
+        Assert.Equal(15, settings.Settings.Count);
     }
 }

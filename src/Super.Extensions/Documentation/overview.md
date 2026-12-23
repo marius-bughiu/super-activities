@@ -59,5 +59,9 @@ slowest other activities, skipping nested `Sequence` completions. To submit all
 eligible events immediately, enter `{"successPercent":100,"exclude":[]}`.
 Activity rules and rate limits still apply.
 
+**Capture level override** selects one level for every activity of a run. Leave it
+blank for routine runs. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL` for a process, or use an
+asset reference, to change the level without publishing.
+
 The intended hosts are Studio Desktop and Robot. Verification covers UiPath CLI
 project checks and in-process CoreWF tests. Live host validation is pending.

@@ -151,7 +151,8 @@ The licensed Robot job runs a separate set of workflows.
 **Diagnostics** references only `M.Super.Diagnostics.Activities`. It requests
 the lifecycle and fault events on Super Initialize, then reads and flushes
 the [flight recorder](flight-recorder.md). It also includes
-[Save Failure Snapshot](failure-snapshot.md). The fixture itself enables no target.
+[Save Failure Snapshot](failure-snapshot.md) and a [Set Capture Level](capture-level.md) scope.
+The fixture itself enables no target.
 
 **Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
 The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](oauth.md)
@@ -619,3 +620,28 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
 10. **Analyzer.** Add **Add Queue Item** and **Run Job** with and without **Inject Trace Context** on the same dictionary
     variable, with **Keys** set to **Message** for the item and **Job arguments** for the job. SUPER-008 must report only
     the ones without it. Then swap the two values of **Keys**. The rule must report all of them.
+
+## Check capture levels
+
+**Every check below is unverified.** The automated tests of [capture levels](capture-level.md) use a workflow
+host with a Robot API double. Use a workflow with **Super Initialize**, one step before a **Set Capture Level**
+scope with level `Off`, one step in it and one after it. Turn on the [flight recorder](flight-recorder.md) and end
+with a failure. Use Robot 24.10 and 2026.10. Record the Robot and Studio build with each result.
+
+1. **Scope.** Expect the first and the last step in the recording and not the step in the scope. Repeat with a
+   handled failure in the scope and with a scope in each branch of a Parallel.
+2. **Child files.** Put **Invoke Workflow File** in the scope, isolated and not isolated. Record whether the steps
+   of the child use the level of the scope. An isolated child is expected to start without it.
+3. **Process override.** With Robot 2025.10 or later set `SUPER_EXTENSIONS_CAPTURE_LEVEL=Span` in the
+   **Environment Configuration** of the process and run the same package version. Expect all three steps. Then set
+   `Off` for one job and record which value wins. Remove both and expect the first result again. Repeat
+   with an attended job, which can use an executor that started before the change.
+4. **Asset.** Use `asset:CaptureLevel` in the project settings with a changed asset value between two jobs. Then remove
+   the asset. Expect one warning with `SUPER-D013` and an unchanged job result.
+5. **Machine limit.** Set `Super.Extensions.CaptureLevelLimit` to `Errors` in the [machine file](machine-configuration.md).
+   Expect only the failed step, even with an override of `Span`. Then use an unknown level and expect no recording and
+   the behavior of the configured attach failure policy.
+6. **Robot log.** At Verbose level compare the entries of a job with and without the scope. Except for times, IDs and the
+   entries of the scope activity itself, they must be equal.
+7. **Studio.** In 2024.10, 2025.10 and 2026.10 drop the scope, add steps to its body, choose each **Level**, save and
+   reopen. Check the icon, both tooltips and **Capture level override** in Project Settings.

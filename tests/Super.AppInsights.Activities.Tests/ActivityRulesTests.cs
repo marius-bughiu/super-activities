@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -50,6 +51,33 @@ public sealed class ActivityRulesTests
             item => Assert.Equal("Order...[truncated, 14 chars]", item.Properties["Milestone"]),
             item => Assert.False(item.Properties.ContainsKey("Milestone")));
         Assert.All(host.Sink.Sent, item => Assert.False(item.Properties.ContainsKey("Arg.Message")));
+    }
+
+    [Fact]
+    public void ASetCaptureLevelScopeSelectsEventsAndArgumentsForItsBody()
+    {
+        using var host = new TelemetryHost(new AppInsightsSettings { CaptureArguments = true });
+        static SetCaptureLevel Scope(ActivityTelemetryLevel level, string name) => new()
+        {
+            Level = level,
+            Body = new ActivityAction { Handler = new WriteMessage { DisplayName = name, Message = "ok" } }
+        };
+        host.Run(new Sequence
+        {
+            Activities =
+            {
+                new WriteMessage { DisplayName = "Before", Message = "ok" }, Scope(ActivityTelemetryLevel.Off, "Hidden"),
+                Scope(ActivityTelemetryLevel.Span, "Plain"), Scope(ActivityTelemetryLevel.SpanWithArguments, "Detailed"),
+                new WriteMessage { DisplayName = "After", Message = "ok" }
+            }
+        }, projectSettings: new Settings(new Dictionary<string, object>
+        {
+            [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100}"""
+        }));
+
+        var writes = host.Sink.Sent.Where(item => item.Properties["ActivityType"].EndsWith("WriteMessage")).ToArray();
+        Assert.Equal(["Before", "Plain", "Detailed", "After"], writes.Select(item => item.Properties["ActivityName"]));
+        Assert.Equal([true, false, true, true], writes.Select(item => item.Properties.ContainsKey("Arg.Message")));
     }
 
     [Fact]

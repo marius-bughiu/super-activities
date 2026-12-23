@@ -24,6 +24,10 @@ internal sealed class ConfigurationRequest
     private readonly Dictionary<string, string> _keys = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _literals = new(StringComparer.Ordinal);
     internal string? Scope { get; init; }
+    private string? _levelAsset;
+
+    /// <summary>True if only the capture level needs the folder, and the run can do without it.</summary>
+    internal bool CanSkipFolder => RequiredQueues.Length == 0 && Catalog.FolderAssets.All(name => name == _levelAsset);
 
     internal void Supply(Dictionary<string, string>? overrides, Dictionary<string, string>? assets,
         Dictionary<string, SecureString>? credentials)
@@ -122,6 +126,8 @@ internal sealed class ConfigurationRequest
             }
             catch (ConfigurationFailure) { Errors.Add($"{key} could not be resolved. Check the setting source."); }
         }
+        if (selected.TryGetValue(SuperExtensionsSettingKeys.CaptureLevel, out var level) &&
+            selected.Values.Count(name => name == level) == 1 && !LevelIsRequired()) _levelAsset = level;
 
         foreach (var key in _keys.Values)
         {
@@ -139,6 +145,13 @@ internal sealed class ConfigurationRequest
             }
             else Catalog.Rules.TryAdd(key, new());
         }
+    }
+
+    private bool LevelIsRequired()
+    {
+        try { return CaptureLevels.IsRequired(Reader); }
+        // The validation reports an invalid entry in the machine file.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return true; }
     }
 
     internal bool NeedsFolder(bool sources) => FolderId > 0 && (sources ? !string.IsNullOrEmpty(Prefix) :

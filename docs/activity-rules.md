@@ -52,6 +52,9 @@ to protect data, since a later, more general rule could match instead.
 | `Span` | Emit completion events without arguments |
 | `Span+Arguments` | Emit completion events with eligible listed arguments. Requires a nonempty `arguments` array. |
 
+A [capture level override](capture-level.md) or an enclosing **Set Capture Level** replaces the `level` of
+a rule. The other settings of the rule still apply. A machine limit can lower the result.
+
 Levels determine which events and arguments are eligible. The [volume policy](volume-control.md)
 then selects automatic events for export. A milestone label alone does not guarantee delivery.
 **Track Event** sends explicit events independently of both settings.

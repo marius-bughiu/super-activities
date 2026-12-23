@@ -14,6 +14,8 @@
 - Add **Save Failure Snapshot** for Catch blocks. It returns the local path,
   JSON and save status. The [REFramework example](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-failure)
   includes an optional storage bucket upload.
+- Add **Set Capture Level** to change how much Super records about the steps in its body.
+  See [capture levels](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md) for the order of precedence.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

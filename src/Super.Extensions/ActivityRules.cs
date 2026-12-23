@@ -18,26 +18,34 @@ internal sealed class ActivityRules
     private readonly Rule[] _rules;
     private readonly ActivitySettings _fallback;
     private readonly ConcurrentDictionary<Activity, ActivitySettings>? _matches;
+    private readonly CaptureLevels _levels;
 
-    private ActivityRules(Rule[] rules, ActivitySettings fallback)
+    private ActivityRules(Rule[] rules, ActivitySettings fallback, CaptureLevels? levels = null)
     {
+        _levels = levels ?? CaptureLevels.None;
         _rules = rules;
         _fallback = fallback;
         if (rules.Length > 0) _matches = new(ReferenceEqualityComparer.Instance);
     }
 
-    internal ActivityRules WithVolume(VolumePolicy volume)
+    internal ActivityRules With(VolumePolicy volume, CaptureLevels levels)
     {
-        if (volume.Invalid) return Invalid;
-        if (volume.DefaultLevel == ActivityTelemetryLevel.Inherit) return this;
+        // Unreadable rules hide everything. No override or scope may show it again.
+        if (volume.Invalid || ReferenceEquals(this, Invalid)) return Invalid;
+        if (volume.DefaultLevel == ActivityTelemetryLevel.Inherit && levels == CaptureLevels.None) return this;
         return new(_rules.Select(rule => rule with
         {
             Settings = rule.Settings.WithDefault(volume.DefaultLevel)
-        }).ToArray(), _fallback.WithDefault(volume.DefaultLevel));
+        }).ToArray(), _fallback.WithDefault(volume.DefaultLevel), levels);
     }
 
-    internal ActivitySettings For(Activity activity) =>
-        _matches?.GetOrAdd(activity, static (item, rules) => rules.Match(item), this) ?? _fallback;
+    /// <param name="activity">Definition that the rules select.</param>
+    /// <param name="scope">Level of the nearest enclosing Set Capture Level.</param>
+    internal ActivitySettings For(Activity activity, ActivityTelemetryLevel scope = ActivityTelemetryLevel.Inherit)
+    {
+        var settings = _matches?.GetOrAdd(activity, static (item, rules) => rules.Match(item), this) ?? _fallback;
+        return ReferenceEquals(this, Invalid) ? settings : settings.At(_levels.Select(settings.Level, scope));
+    }
 
     private ActivitySettings Match(Activity activity)
     {

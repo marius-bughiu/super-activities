@@ -144,6 +144,7 @@ For `M.Super.Diagnostics.Activities`, verify **Get Flight Recorder**, **Flush Fl
 and [**Save Failure Snapshot**](failure-snapshot.md)
 in Windows and cross-platform projects. Compare the [recording](flight-recorder.md) after
 an explicit flush and after a failure. Check the destination and the data it contains.
+Check [**Set Capture Level**](capture-level.md) with a step inside and a step after the scope.
 
 For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md) with the
 network disabled. Check the project settings and confirm that the package restores without

@@ -177,8 +177,8 @@ to UiPath. Super neither reads nor changes them.
 
 ## Choose activities
 
-[Activity rules](activity-rules.md) can hide an activity. Its children then appear below the next
-activity around it. The [volume policy](volume-control.md) makes one decision for all destinations.
+[Activity rules](activity-rules.md) and [capture levels](capture-level.md) can hide an activity. Its
+children then appear below the next activity around it. The [volume policy](volume-control.md) makes one decision for all destinations.
 By default a short successful job sends its root activity and the ten slowest others, without nested
 sequences. A job with a fault or a duration of 30 seconds or more sends every eligible activity.
 A failed activity is eligible even if it is a nested sequence. Spans that left before it failed

@@ -32,6 +32,10 @@ for this machine, set `"SUPER_DISABLED": true`. Test with a fresh job after
 changing the file. A permissions, read or parse failure follows the configured
 attach failure policy. Diagnostics omit file contents and paths.
 
+Two settings work only in this file. `Super.Extensions.CaptureLevelLimit` caps how much Super
+records and `Super.Extensions.CaptureLevelRequired` demands a level for every run.
+See [capture levels](capture-level.md#set-a-limit-for-a-machine).
+
 ## Permission checks
 
 An administrator should create the directory and file with their final

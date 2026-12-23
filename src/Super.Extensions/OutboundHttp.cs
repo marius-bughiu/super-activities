@@ -25,8 +25,9 @@ public sealed partial class OutboundHttp
     public static OutboundHttp Resolve(IActivitiesSettingsReader? settings)
     {
         if (settings is not RunConfiguration run) return FromSettings(OutboundSettings.Read(settings));
-        // A late asset lookup can invalidate a previously successful binding.
-        run.EnsureValid();
+        // A late asset lookup can invalidate a previously successful binding. A missing capture level stops
+        // telemetry only. Load Configuration connects to read it.
+        if (!run.AwaitsLevel) run.EnsureValid();
         return Bindings.GetValue(run, static r => FromSettings(OutboundSettings.Read(r)));
     }
 

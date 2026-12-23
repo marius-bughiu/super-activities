@@ -390,6 +390,20 @@ public sealed class ForwarderTests
         Assert.Equal(2, _memory.Records.Length - _memory.Actions.Length);
     }
 
+    [Theory]
+    [InlineData("Off", 0)]
+    [InlineData("Errors", 1)]
+    [InlineData("Span", 2)]
+    public void TheCaptureLevelOverrideSelectsAutomaticRecords(string level, int records)
+    {
+        SecurityTestData.Run(new Sequence
+        {
+            Activities = { new GetRobotCredential(), new StartProcess { Error = new TimeoutException() } }
+        }, [Forwarder(_memory)], new() { [SuperExtensionsSettingKeys.CaptureLevel] = level });
+        Assert.Equal(records, _memory.Actions.Length);
+        Assert.Equal(2, _memory.Records.Length - _memory.Actions.Length);
+    }
+
     [Fact]
     public void FiltersOnTypeAndDepthKeepAFailedActionButItsLevelCanTurnItOff()
     {

@@ -82,7 +82,7 @@ public static partial class SuperExtensions
     internal static void InstallConfiguration(ActivityContext context, RunConfiguration original, RunConfiguration prepared)
     {
         var state = StateFor(context);
-        if (!ReferenceEquals(state.Current, original) || original.Bound || original.Failed)
+        if (!ReferenceEquals(state.Current, original) || original.Bound || original.Failed && !original.AwaitsLevel)
             throw new ConfigurationFailure("Load settings once before initializing Super.");
         prepared.EnsureValid();
         if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { HostConfiguration: not null } dispatcher)
@@ -115,7 +115,8 @@ public static partial class SuperExtensions
     {
         ArgumentNullException.ThrowIfNull(context);
         var state = StateFor(context);
-        if (state.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed))
+        // A Robot can supply the capture level that the host lacks, so read its settings too.
+        if (state.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed && !current.AwaitsLevel))
             return current;
         var runtime = context.GetExtension<IExecutorRuntime>();
         var host = state.HostOnly;

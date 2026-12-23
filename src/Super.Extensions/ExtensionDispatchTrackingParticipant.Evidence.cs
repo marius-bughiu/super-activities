@@ -100,7 +100,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         {
             if (path.Count == 64) { truncated = true; break; }
             var activity = frame.Activity;
-            if (Policy.Rules.For(activity).ShouldEmit(ActivityStates.Faulted))
+            if (SettingsFor(frame).ShouldEmit(ActivityStates.Faulted))
             {
                 var design = ActivityIdentity.IdRef(activity);
                 // A shortened or filtered ID cannot name the original breakpoint.

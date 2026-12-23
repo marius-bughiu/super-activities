@@ -10,6 +10,9 @@ for affected and patched versions.
   trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
   to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added
   it. Try the [dispatcher and performer sample](samples/trace-context/README.md).
+- [Capture levels](docs/capture-level.md) can change per process without publishing. Set
+  `SUPER_EXTENSIONS_CAPTURE_LEVEL` or an asset. **Set Capture Level** in M.Super.Diagnostics.Activities
+  changes the level for a part of a workflow. An administrator can set a limit in the machine file.
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

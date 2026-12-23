@@ -52,6 +52,16 @@ reports how many the recorder discarded. Use **Flush Flight Recorder** to
 send a snapshot to the selected targets. Both activities leave the history
 available for later inspection.
 
+## Change the capture level
+
+Put steps in **Set Capture Level** to record more or less about them than about
+the rest of the workflow. To change the level of a whole process without
+publishing, set `SUPER_EXTENSIONS_CAPTURE_LEVEL` for the process or job, for
+example to `Errors`. The robot's own log level and entries stay the same. See
+[capture levels](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md) for the order of precedence.
+
+## Protect diagnostic data
+
 Argument capture is off by default. Display names, workflow names and job
 identifiers can still reveal private information. Review access and retention
 before enabling the local JSONL file or registered Super sinks.

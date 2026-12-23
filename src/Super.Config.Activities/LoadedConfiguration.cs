@@ -66,7 +66,15 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
             {
                 // Additional validation can require unloaded settings, but cannot
                 // introduce a new provider read or change the workflow's snapshot.
-                var item = Rules.ContainsKey(key) ? reader.Resolve(key) : null;
+                bool loaded = Rules.ContainsKey(key);
+                bool level = loaded && key == SuperExtensionsSettingKeys.CaptureLevel;
+                bool required = level && CaptureLevels.IsRequired(reader);
+                var item = !loaded ? null : level && !required ? ReadLevel(reader) : reader.Resolve(key);
+                if (required && !CaptureLevels.Accepts(item?.GetValue(), required))
+                {
+                    errors.Add($"{key} must name a capture level, because the machine configuration requires one.");
+                    continue;
+                }
                 if (rule.Required && !rule.SatisfiesRequired(item?.GetValue())) errors.Add($"{key} is required.");
                 if (item == null) continue;
                 if (loading) Provenance[key] = item.Source.ToString();
@@ -86,6 +94,17 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
             if (violations > 0) errors.Add($"JSON Schema validation found {violations} violation(s).");
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { errors.Add("Cannot apply the JSON Schema."); }
+    }
+
+    // Null if the run cannot use the override. It then logs a warning and uses the default.
+    private static ConfigurationValue? ReadLevel(RunConfiguration reader)
+    {
+        try
+        {
+            return reader.Resolve(SuperExtensionsSettingKeys.CaptureLevel) is { } item &&
+                CaptureLevels.Accepts(item.GetValue(), required: false) ? item : null;
+        }
+        catch (ConfigurationFailure ex) when (!ex.Vetoed) { return null; }
     }
 }
 #pragma warning restore SUPEREXP001
