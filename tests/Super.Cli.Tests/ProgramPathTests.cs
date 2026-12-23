@@ -21,13 +21,17 @@ public sealed class ProgramPathTests : IDisposable
         string Find(params string[] folders) => ProgramPath.Find("tool", string.Join(Path.PathSeparator, folders));
     }
 
-    [Fact]
-    public void AFileWithoutPermissionToRunIsSkipped()
+    [Theory]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
+    [InlineData(UnixFileMode.UserRead | UnixFileMode.OtherRead | UnixFileMode.OtherExecute)] // Everybody but the owner can run it.
+    public void AFileThatThisUserCannotRunIsSkipped(UnixFileMode mode)
     {
-        if (OperatingSystem.IsWindows()) return;
-        string first = Program(_root.CreateSubdirectory("first"), "tool"), second = Program(_root.CreateSubdirectory("second"), "tool");
-        File.SetUnixFileMode(first, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        Assert.Equal(second, ProgramPath.Find("tool", $"{Path.GetDirectoryName(first)}:{Path.GetDirectoryName(second)}"));
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess && (mode & UnixFileMode.OtherExecute) != 0) return;
+        string first = Program(_root.CreateSubdirectory("first ü"), "tool"), second = Program(_root.CreateSubdirectory("second ü"), "tool");
+        string path = $"{Path.GetDirectoryName(first)}:{Path.GetDirectoryName(second)}";
+        Assert.Equal(first, ProgramPath.Find("tool", path));
+        File.SetUnixFileMode(first, mode);
+        Assert.Equal(second, ProgramPath.Find("tool", path));
     }
 
     [Fact]

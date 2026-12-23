@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 
 namespace Super.Cli;
 
@@ -19,12 +20,15 @@ internal static class ProgramPath
             // An empty or relative entry would mean the current folder again.
             if (!Path.IsPathFullyQualified(folder)) continue;
             string program = Path.Combine(folder, file);
-            if (File.Exists(program) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(program) & Executable) != 0))
-                return program;
+            if (File.Exists(program) && (OperatingSystem.IsWindows() || Access(program, Execute) == 0)) return program;
         }
         // What a start by name throws. The commands explain it.
         throw new Win32Exception(2, $"Cannot find {name} in a folder of the PATH environment variable.");
     }
 
-    private const UnixFileMode Executable = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+    // Asks whether this user can run the file. The mode alone does not say that, because it depends on the owner.
+    [DllImport("libc", EntryPoint = "access")]
+    private static extern int Access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
+
+    private const int Execute = 1;
 }
