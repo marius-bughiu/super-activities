@@ -221,7 +221,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
                 long failed = destination.FailedCount;
                 delivered &= destination.FlushPrepared(item) == SinkDrainResult.Drained && destination.FailedCount == failed;
             }
-            if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item);
+            if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
             return delivered;
         }

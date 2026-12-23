@@ -10,12 +10,12 @@ namespace Super.Siem.Activities;
 public sealed class TestSecuritySink : CodeActivity, ISuppressArgumentCapture
 {
     private const string DefaultDisplayName = "Test Security Sink";
-    internal const string DeliveredDescription = "True when every destination in the Super.Siem settings wrote the test event. Registered sinks only confirm that they queued it.";
+    internal const string DeliveredDescription = "True when every destination in the Super.Siem settings wrote the test event and every registered sink queued it.";
 
     /// <summary>Creates a Test Security Sink activity.</summary>
     public TestSecuritySink() => DisplayName = DefaultDisplayName;
 
-    /// <summary>True when every configured destination wrote the event and registered sinks queued it.</summary>
+    /// <summary>True when every configured destination wrote the event and every registered sink queued it.</summary>
     [Description(DeliveredDescription)]
     public OutArgument<bool>? Delivered { get; set; } = new();
 

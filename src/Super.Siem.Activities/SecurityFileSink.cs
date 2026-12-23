@@ -10,6 +10,7 @@ internal sealed class SecurityFileSink(string directory, int maxFiles, int days,
 {
     private static readonly SinkOptions Options = new() { DiagnosticName = "SecurityFile", BatchSize = 256 };
     private FileStream? _file;
+    private string? _path;
     private DateTime _opened;
     private long _complete;
 
@@ -28,11 +29,11 @@ internal sealed class SecurityFileSink(string directory, int maxFiles, int days,
 
         // A collector may move or delete a file while the run is still going. Start another one.
         if (_file != null && (_complete >= rollBytes || DateTime.UtcNow - _opened > TimeSpan.FromDays(1) ||
-            !File.Exists(_file.Name))) Dispose();
+            !File.Exists(_path))) Dispose();
         if (_file == null)
         {
             _opened = DateTime.UtcNow;
-            _file = PrivateFiles.Security.Open(directory, maxFiles, days, _opened);
+            (_file, _path) = PrivateFiles.Security.Open(directory, maxFiles, days, _opened);
             _complete = 0;
         }
         Trim(_file);

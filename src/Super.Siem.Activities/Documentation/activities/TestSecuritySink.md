@@ -16,8 +16,10 @@ rules receive it like any other record.
 ## Check the result
 
 **Delivered** is true when every destination in the `Super.Siem` settings has
-written the event within its time limit. Registered sinks, such as App Insights,
-only confirm that they have queued it. Check those at the receiving system.
+written the event within its time limit. If the operator also turned on
+`RegisteredSinks`, every registered sink, such as App Insights, must have queued
+it. Check at the receiving system whether it arrived. A sink that is installed
+but has no connection settings makes the result false.
 
 If **Delivered** is false, check the following points:
 

@@ -28,56 +28,86 @@ internal sealed class PrivateFiles
     internal string Publish(string directory, ReadOnlyMemory<byte> json, int maxFiles, int days, DateTime utcNow,
         Action<FileInfo>? delete = null)
     {
-        if (maxFiles is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxFiles));
-        if (days is < 1 or > 3650) throw new ArgumentOutOfRangeException(nameof(days));
-        if (utcNow.Kind != DateTimeKind.Utc) throw new ArgumentException("Supply a UTC timestamp.");
         _ = Utf8.GetCharCount(json.Span);
-        var folder = Local(directory);
-
-        // Serialize publication and retention across concurrent runs in this process.
-        string path;
-        bool pruned;
-        lock (Gate)
+        return Add(directory, maxFiles, days, utcNow, delete ?? (file => file.Delete()), path =>
         {
-            Prepare(folder);
-            string name = Name(utcNow, Guid.NewGuid());
-            path = Path.Combine(folder.FullName, name);
             string? temporary = null;
             try
             {
-                using (var stream = CreateTemporary(folder.FullName, _prefix, out temporary))
+                using (var stream = CreateTemporary(Path.GetDirectoryName(path)!, _prefix, out temporary))
                 {
                     stream.Write(json.Span);
-                    if (json.Length > 0 && _suffix == ".jsonl") stream.WriteByte((byte)'\n');
+                    if (_suffix == ".jsonl") stream.WriteByte((byte)'\n');
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, path, overwrite: false);
                 temporary = null;
+                return path;
             }
             finally
             {
                 if (temporary != null) File.Delete(temporary);
             }
+        });
+    }
+
+    // Create an empty file for appending. Its writer has it open before the name exists,
+    // so retention in another run or executor never finds it unused.
+    internal (FileStream Stream, string Path) Open(string directory, int maxFiles, int days, DateTime utcNow) =>
+        Add(directory, maxFiles, days, utcNow, DeleteUnlessOpen, path =>
+        {
+            if (OperatingSystem.IsWindows())
+                return (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 0), path);
+            CreateTemporary(Path.GetDirectoryName(path)!, _prefix, out string temporary).Dispose();
+            FileStream? writer = null;
+            try
+            {
+                // Opening by name also takes the advisory lock that DeleteUnlessOpen checks.
+                writer = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.Read, bufferSize: 0);
+                File.Move(temporary, path, overwrite: false);
+                return (writer, path);
+            }
+            catch
+            {
+                writer?.Dispose();
+                File.Delete(temporary);
+                throw;
+            }
+        });
+
+    private T Add<T>(string directory, int maxFiles, int days, DateTime utcNow, Action<FileInfo> delete, Func<string, T> create)
+    {
+        if (maxFiles is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxFiles));
+        if (days is < 1 or > 3650) throw new ArgumentOutOfRangeException(nameof(days));
+        if (utcNow.Kind != DateTimeKind.Utc) throw new ArgumentException("Supply a UTC timestamp.");
+        var folder = Local(directory);
+
+        // Serialize publication and retention across concurrent runs in this process.
+        T created;
+        bool pruned;
+        lock (Gate)
+        {
+            Prepare(folder);
+            string name = Name(utcNow, Guid.NewGuid());
+            created = create(Path.Combine(folder.FullName, name));
             // Publication succeeded even if a reader holds an old report open.
-            try { pruned = Prune(folder, name, maxFiles, TimeSpan.FromDays(days), utcNow, delete ?? (file => file.Delete())); }
+            try { pruned = Prune(folder, name, maxFiles, TimeSpan.FromDays(days), utcNow, delete); }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { pruned = false; }
         }
         if (!pruned) RunHealth.Warn("SUPER-D014", $"{_label} cleanup was incomplete. Check directory access and retention.");
-        return path;
+        return created;
     }
 
-    // Publish an empty file and reopen it for appending. Append mode would recreate
-    // a file that another process had just pruned, without the private permissions.
-    internal FileStream Open(string directory, int maxFiles, int days, DateTime utcNow) =>
-        new(Publish(directory, default, maxFiles, days, utcNow, DeleteUnlessOpen),
-            FileMode.Open, FileAccess.Write, FileShare.Read, bufferSize: 0);
-
-    // Another run or executor can still be appending. Unix would unlink its file without an error.
+    // Another run or executor can still be appending. Windows refuses to delete its file. Unix would
+    // unlink it without an error, so take the file's lock and hold it until the name is gone.
     private static void DeleteUnlessOpen(FileInfo file)
     {
-        try { using (file.Open(FileMode.Open, FileAccess.Read, FileShare.None)) { } }
-        catch (IOException) { return; }
-        file.Delete();
+        try
+        {
+            using var claim = OperatingSystem.IsWindows() ? null : file.Open(FileMode.Open, FileAccess.Read, FileShare.None);
+            file.Delete();
+        }
+        catch (IOException) { }
     }
 
     // Reject a relative, network or root path before touching the file system.

@@ -256,7 +256,7 @@ public sealed class SecurityActivityTests
     {
         var sink = new Receiver();
         var forwarder = new SecurityEventForwarder(new SecuritySettings { Enabled = true, RegisteredSinks = true });
-        Assert.Null(Run(Job(new GetRobotCredential(), Send("AccessApproved", _results), Test(_results)), [forwarder, new Broken(), sink],
+        Assert.Null(Run(Job(new GetRobotCredential(), Send("AccessApproved", _results), Test(_results)), [forwarder, sink],
             new() { [SuperExtensionsSettingKeys.VolumePolicy] = """{"slowest":0,"slowRunMs":0,"successPercent":0}""" }));
 
         Assert.Equal([true, true], _results);
@@ -277,6 +277,19 @@ public sealed class SecurityActivityTests
         IActivityExtension[] extensions = failing ? [forwarder, new Broken()] : [forwarder];
         Assert.Null(Run(Job(Send("AccessApproved", _results), Test(_results)), extensions));
         Assert.Equal([false, false], _results);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATestNeedsEveryRegisteredSinkButAnEventNeedsOnlyOne(bool declines)
+    {
+        var sink = new Receiver();
+        var forwarder = new SecurityEventForwarder(new SecuritySettings { Enabled = true, RegisteredSinks = true });
+        Assert.Null(Run(Job(Send("AccessApproved", _results), Test(_results)),
+            [forwarder, declines ? new Declining() : new Broken(), sink]));
+        Assert.Equal([true, false], _results);
+        Assert.Equal(["business", "test"], sink.Records.Select(record => record.Kind()).Where(kind => !kind.StartsWith("run.")));
     }
 
     [Fact]
@@ -323,6 +336,15 @@ public sealed class SecurityActivityTests
         public string Name => "Failure snapshots";
         public bool AppliesTo(Activity activity) => false;
         FaultDetailOptions? IFaultEvidenceConsumer.FaultDetails => new(Messages: true, Stack: false);
+    }
+
+    // A sink that is installed but has no connection settings answers like this.
+    private sealed class Declining : IActivityExtension, IRunRecordSink
+    {
+        public string Name => "Declining receiver";
+        public bool AppliesTo(Activity activity) => false;
+        public void EnqueueRecord(SinkEvent record) { }
+        public bool TryEnqueueRecord(SinkEvent record) => false;
     }
 
     private sealed class Broken : IActivityExtension, IRunRecordSink

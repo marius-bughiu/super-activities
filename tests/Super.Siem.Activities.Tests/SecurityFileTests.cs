@@ -123,6 +123,38 @@ public sealed class SecurityFileTests : IDisposable
         Assert.Equal([First + "\n"], Files.Select(Read));
     }
 
+    // Another executor cleans the same folder without sharing this process's lock. A new file must
+    // look used from the moment it has a name.
+    [Fact]
+    public async Task RetentionInAnotherExecutorNeverFindsANewFileUnused()
+    {
+        using var done = new CancellationTokenSource();
+        var cleaner = Task.Run(() =>
+        {
+            int removed = 0;
+            while (!done.IsCancellationRequested) removed += Files.Count(RemoveIfUnused);
+            return removed;
+        });
+        var runs = Enumerable.Range(0, 200).Select(_ => new SecurityFileSink(_root.FullName, 1000, 7)).ToArray();
+        try { Assert.All(runs, run => Write(run, First)); }
+        finally { done.Cancel(); }
+        Assert.Equal(0, await cleaner);
+        Assert.Equal(runs.Length, Files.Length);
+        foreach (var run in runs) run.Dispose();
+        Assert.Equal(runs.Length, Files.Count(RemoveIfUnused));
+    }
+
+    private static bool RemoveIfUnused(FileInfo file)
+    {
+        try
+        {
+            using var claim = OperatingSystem.IsWindows() ? null : file.Open(FileMode.Open, FileAccess.Read, FileShare.None);
+            file.Delete();
+            return true;
+        }
+        catch (IOException) { return false; }
+    }
+
     [Fact]
     public void ACollectorCanTakeOrEmptyTheFileDuringTheRun()
     {
