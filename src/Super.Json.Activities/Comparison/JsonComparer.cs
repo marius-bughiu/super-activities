@@ -56,10 +56,17 @@ public static class JsonComparer
 
         private bool Done => firstOnly && Differences.Count != 0;
 
-        internal void Run(JToken expected, JToken actual)
+        // An ignored value counts as missing in its own document. A filter can match only one of two values, and
+        // the other one is still a difference then.
+        internal void Run(JToken? expected, JToken? actual)
         {
-            if (ignored.Contains(expected) || ignored.Contains(actual)) return;
-            if (expected is JObject left && actual is JObject right) Members(left, right);
+            if (expected != null && ignored.Contains(expected)) expected = null;
+            if (actual != null && ignored.Contains(actual)) actual = null;
+            if (expected is null || actual is null)
+            {
+                if (expected != actual) Report(expected is null ? JsonDifferenceKind.Added : JsonDifferenceKind.Removed, expected, actual);
+            }
+            else if (expected is JObject left && actual is JObject right) Members(left, right);
             else if (expected is JArray first && actual is JArray second)
             {
                 if (ignoreOrder) Collection(first, second);
@@ -83,10 +90,21 @@ public static class JsonComparer
             }
         }
 
+        // An ignored item takes no position, so the items behind it are still compared with their counterparts.
         private void Items(JArray expected, JArray actual)
         {
-            for (var i = 0; i < Math.Max(expected.Count, actual.Count) && !Done; i++)
-                At(Name(i), i < expected.Count ? expected[i] : null, i < actual.Count ? actual[i] : null);
+            var (i, j) = (Next(expected, -1), Next(actual, -1));
+            while ((i < expected.Count || j < actual.Count) && !Done)
+            {
+                At(Name(j < actual.Count ? j : i), i < expected.Count ? expected[i] : null, j < actual.Count ? actual[j] : null);
+                (i, j) = (Next(expected, i), Next(actual, j));
+            }
+        }
+
+        private int Next(JArray items, int index)
+        {
+            do index++; while (index < items.Count && ignored.Contains(items[index]));
+            return index;
         }
 
         // Pairs items with the same canonical text. That stays linear in the document size, unlike
@@ -113,15 +131,7 @@ public static class JsonComparer
         private void At(string name, JToken? expected, JToken? actual)
         {
             _path.Add(name);
-            if (expected is null)
-            {
-                if (!ignored.Contains(actual!)) Report(JsonDifferenceKind.Added, null, actual);
-            }
-            else if (actual is null)
-            {
-                if (!ignored.Contains(expected)) Report(JsonDifferenceKind.Removed, expected, null);
-            }
-            else Run(expected, actual);
+            Run(expected, actual);
             _path.RemoveAt(_path.Count - 1);
         }
 

@@ -7,6 +7,10 @@
 3. List values that always change in **Ignored paths**, for example `{"/id", "$..updatedAt"}`
    in Visual Basic. Start a JSON Pointer with `/` and a JSONPath with `$`.
 
+An ignored value counts as missing in its own document. This matters for a filter such as
+`$.lines[?(@.draft)]`, which can match a line in one document only. In an array, the other items move up.
+A pointer then names the position in **Actual**, or in **Expected** for a removed item.
+
 Each difference has a **Pointer**, a **Kind** (`Added`, `Removed` or `Changed`) and the **Expected** and
 **Actual** values. A new object or array is one difference. The values can be
 sensitive. `ToString` returns only the kind and the pointer.

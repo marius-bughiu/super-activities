@@ -130,7 +130,8 @@ notation of a number do not matter: `100`, `100.0` and `1e2` are equal. Text is 
 characters. `null` differs from a missing member.
 
 **Ignored paths** takes JSON Pointers and JSONPath, for example `{"/id", "$..updatedAt"}` in Visual
-Basic. A path that matches nothing is not an error.
+Basic. A path that matches nothing is not an error. An ignored value counts as missing in its own document,
+so a filter that matches a value in one document only never hides the value in the other one.
 
 Arrays are compared by position. One inserted item changes every later position. Turn on **Ignore array
 order** if the order has no meaning. It applies to all arrays. Repeated items count. An

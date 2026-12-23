@@ -54,6 +54,21 @@ public sealed class CompareTests
     }
 
     [Theory]
+    // The ignored item takes no position.
+    [InlineData("""[{"n":1},{"temp":1},{"n":2}]""", """[{"n":1},{"n":2}]""")]
+    [InlineData("""[{"n":1},{"temp":1},{"n":2}]""", """[{"n":1},{"n":2},{"temp":2}]""")]
+    [InlineData("""[{"n":1},{"temp":1},{"n":2}]""", """[{"n":1},{"n":3},{"temp":2}]""", "Changed /1/n")]
+    [InlineData("""[{"temp":1},{"n":1},{"n":2}]""", """[{"n":1}]""", "Removed /2")]
+    [InlineData("""[{"n":1}]""", """[{"temp":1},{"n":1},{"n":2}]""", "Added /2")]
+    [InlineData("""[{"temp":1},[1,2]]""", """[[1,3]]""", "Changed /0/1")]
+    // Only one of the two values is ignored.
+    [InlineData("""{"x":{"temp":1}}""", """{"x":{"n":1}}""", "Added /x")]
+    [InlineData("""{"x":{"n":1}}""", """{"x":{"temp":1}}""", "Removed /x")]
+    [InlineData("""{"temp":1}""", """{"n":1}""", "Added (document)")]
+    public void AnIgnoredValueNeverHidesAnother(string expected, string actual, params string[] differences) =>
+        Assert.Equal(differences, Compare(expected, actual, ignoredPaths: "$..[?(@.temp)]").Differences);
+
+    [Theory]
     [InlineData("updatedAt")]
     [InlineData("")]
     [InlineData("/a~2")]
