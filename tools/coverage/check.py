@@ -43,6 +43,7 @@ def main(directory):
     reports = []
     for suite in ("Super.Activities.Tests", "Super.Json.Activities.Tests", "Super.Extensions.Core.Tests",
                   "Super.Extensions.Tests", "Super.AppInsights.Activities.Tests", "Super.Audit.Activities.Tests",
+                  "Super.Calendar.Activities.Tests",
                   "Super.Guardrails.Activities.Tests", "Super.Config.Activities.Tests",
                   "Super.Coordination.Activities.Tests", "Super.Diagnostics.Activities.Tests",
                   "Super.Http.Activities.Tests", "Super.OpenTelemetry.Activities.Tests", "Super.Siem.Activities.Tests"):

@@ -6,6 +6,7 @@
     <Project Path="src/Super.Activities/Super.Activities.csproj" />
     <Project Path="src/Super.AppInsights.Activities/Super.AppInsights.Activities.csproj" />
     <Project Path="src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
+    <Project Path="src/Super.Calendar.Activities/Super.Calendar.Activities.csproj" />
     <Project Path="src/Super.Cli/Super.Cli.csproj" />
     <Project Path="src/Super.Config.Activities/Super.Config.Activities.csproj" />
     <Project Path="src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
@@ -25,6 +26,7 @@
     <Project Path="tests/Super.Activities.Tests/Super.Activities.Tests.csproj" />
     <Project Path="tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj" />
     <Project Path="tests/Super.Audit.Activities.Tests/Super.Audit.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Calendar.Activities.Tests/Super.Calendar.Activities.Tests.csproj" />
     <Project Path="tests/Super.Cli.Tests/Super.Cli.Tests.csproj" />
     <Project Path="tests/Super.Config.Activities.Tests/Super.Config.Activities.Tests.csproj" />
     <Project Path="tests/Super.Coordination.Activities.Tests/Super.Coordination.Activities.Tests.csproj" />

@@ -1,0 +1,194 @@
+#nullable enable
+Super.Calendar.Activities.AddBusinessDays
+Super.Calendar.Activities.AddBusinessDays.AddBusinessDays() -> void
+Super.Calendar.Activities.AddBusinessDays.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.AddBusinessDays.Calendar.set -> void
+Super.Calendar.Activities.AddBusinessDays.Date.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.AddBusinessDays.Date.set -> void
+Super.Calendar.Activities.AddBusinessDays.Days.get -> System.Activities.InArgument<int>!
+Super.Calendar.Activities.AddBusinessDays.Days.set -> void
+Super.Calendar.Activities.AddBusinessDays.Result.get -> System.Activities.OutArgument<System.DateTime>?
+Super.Calendar.Activities.AddBusinessDays.Result.set -> void
+Super.Calendar.Activities.BusinessCalendar
+Super.Calendar.Activities.BusinessCalendar.AddBusinessDays(System.DateTime date, int days) -> System.DateTime
+Super.Calendar.Activities.BusinessCalendar.BusinessCalendar(string! timeZone, string! businessHours, System.Collections.Generic.IEnumerable<System.DateTime>? holidays = null) -> void
+Super.Calendar.Activities.BusinessCalendar.BusinessHours.get -> string!
+Super.Calendar.Activities.BusinessCalendar.CalculateDeadline(System.DateTime start, System.TimeSpan duration) -> System.DateTimeOffset
+Super.Calendar.Activities.BusinessCalendar.CountBusinessDays(System.DateTime start, System.DateTime end) -> int
+Super.Calendar.Activities.BusinessCalendar.GetNextBusinessDay(System.DateTime date, bool includeDate = false) -> System.DateTime
+Super.Calendar.Activities.BusinessCalendar.GetNextOccurrence(string! cronExpression, System.DateTime after, bool businessDaysOnly = false) -> System.DateTimeOffset
+Super.Calendar.Activities.BusinessCalendar.Holidays.get -> System.Collections.Generic.IReadOnlyList<System.DateTime>!
+Super.Calendar.Activities.BusinessCalendar.IsBusinessDay(System.DateTime date) -> bool
+Super.Calendar.Activities.BusinessCalendar.IsWithinBusinessHours(System.DateTime time) -> bool
+Super.Calendar.Activities.BusinessCalendar.TimeZone.get -> string!
+Super.Calendar.Activities.CalculateSlaDeadline
+Super.Calendar.Activities.CalculateSlaDeadline.CalculateSlaDeadline() -> void
+Super.Calendar.Activities.CalculateSlaDeadline.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.CalculateSlaDeadline.Calendar.set -> void
+Super.Calendar.Activities.CalculateSlaDeadline.Duration.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Calendar.Activities.CalculateSlaDeadline.Duration.set -> void
+Super.Calendar.Activities.CalculateSlaDeadline.Result.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Calendar.Activities.CalculateSlaDeadline.Result.set -> void
+Super.Calendar.Activities.CalculateSlaDeadline.Start.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.CalculateSlaDeadline.Start.set -> void
+Super.Calendar.Activities.CountBusinessDays
+Super.Calendar.Activities.CountBusinessDays.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.CountBusinessDays.Calendar.set -> void
+Super.Calendar.Activities.CountBusinessDays.CountBusinessDays() -> void
+Super.Calendar.Activities.CountBusinessDays.EndDate.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.CountBusinessDays.EndDate.set -> void
+Super.Calendar.Activities.CountBusinessDays.Result.get -> System.Activities.OutArgument<int>?
+Super.Calendar.Activities.CountBusinessDays.Result.set -> void
+Super.Calendar.Activities.CountBusinessDays.StartDate.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.CountBusinessDays.StartDate.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar
+Super.Calendar.Activities.CreateBusinessCalendar.BusinessHours.get -> System.Activities.InArgument<string!>!
+Super.Calendar.Activities.CreateBusinessCalendar.BusinessHours.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.Calendar.get -> System.Activities.OutArgument<Super.Calendar.Activities.BusinessCalendar!>?
+Super.Calendar.Activities.CreateBusinessCalendar.Calendar.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.CreateBusinessCalendar() -> void
+Super.Calendar.Activities.CreateBusinessCalendar.DateFormat.get -> System.Activities.InArgument<string!>?
+Super.Calendar.Activities.CreateBusinessCalendar.DateFormat.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayColumn.get -> System.Activities.InArgument<string!>?
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayColumn.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayDates.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<System.DateTime>!>?
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayDates.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayFile.get -> System.Activities.InArgument<string!>?
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayFile.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayTable.get -> System.Activities.InArgument<System.Data.DataTable!>?
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayTable.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayText.get -> System.Activities.InArgument<string!>?
+Super.Calendar.Activities.CreateBusinessCalendar.HolidayText.set -> void
+Super.Calendar.Activities.CreateBusinessCalendar.TimeZone.get -> System.Activities.InArgument<string!>!
+Super.Calendar.Activities.CreateBusinessCalendar.TimeZone.set -> void
+Super.Calendar.Activities.GetNextBusinessDay
+Super.Calendar.Activities.GetNextBusinessDay.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.GetNextBusinessDay.Calendar.set -> void
+Super.Calendar.Activities.GetNextBusinessDay.Date.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.GetNextBusinessDay.Date.set -> void
+Super.Calendar.Activities.GetNextBusinessDay.GetNextBusinessDay() -> void
+Super.Calendar.Activities.GetNextBusinessDay.IncludeDate.get -> System.Activities.InArgument<bool>?
+Super.Calendar.Activities.GetNextBusinessDay.IncludeDate.set -> void
+Super.Calendar.Activities.GetNextBusinessDay.Result.get -> System.Activities.OutArgument<System.DateTime>?
+Super.Calendar.Activities.GetNextBusinessDay.Result.set -> void
+Super.Calendar.Activities.GetNextCronOccurrence
+Super.Calendar.Activities.GetNextCronOccurrence.After.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.GetNextCronOccurrence.After.set -> void
+Super.Calendar.Activities.GetNextCronOccurrence.BusinessDaysOnly.get -> System.Activities.InArgument<bool>?
+Super.Calendar.Activities.GetNextCronOccurrence.BusinessDaysOnly.set -> void
+Super.Calendar.Activities.GetNextCronOccurrence.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.GetNextCronOccurrence.Calendar.set -> void
+Super.Calendar.Activities.GetNextCronOccurrence.Expression.get -> System.Activities.InArgument<string!>!
+Super.Calendar.Activities.GetNextCronOccurrence.Expression.set -> void
+Super.Calendar.Activities.GetNextCronOccurrence.GetNextCronOccurrence() -> void
+Super.Calendar.Activities.GetNextCronOccurrence.Result.get -> System.Activities.OutArgument<System.DateTimeOffset>?
+Super.Calendar.Activities.GetNextCronOccurrence.Result.set -> void
+Super.Calendar.Activities.HolidayReader
+Super.Calendar.Activities.IsBusinessDay
+Super.Calendar.Activities.IsBusinessDay.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.IsBusinessDay.Calendar.set -> void
+Super.Calendar.Activities.IsBusinessDay.Date.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.IsBusinessDay.Date.set -> void
+Super.Calendar.Activities.IsBusinessDay.IsBusinessDay() -> void
+Super.Calendar.Activities.IsBusinessDay.Result.get -> System.Activities.OutArgument<bool>?
+Super.Calendar.Activities.IsBusinessDay.Result.set -> void
+Super.Calendar.Activities.IsWithinBusinessHours
+Super.Calendar.Activities.IsWithinBusinessHours.Calendar.get -> System.Activities.InArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.IsWithinBusinessHours.Calendar.set -> void
+Super.Calendar.Activities.IsWithinBusinessHours.IsWithinBusinessHours() -> void
+Super.Calendar.Activities.IsWithinBusinessHours.Result.get -> System.Activities.OutArgument<bool>?
+Super.Calendar.Activities.IsWithinBusinessHours.Result.set -> void
+Super.Calendar.Activities.IsWithinBusinessHours.Time.get -> System.Activities.InArgument<System.DateTime>!
+Super.Calendar.Activities.IsWithinBusinessHours.Time.set -> void
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.AddBusinessDaysViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Date.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Date.set -> void
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Days.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Days.set -> void
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.CalculateSlaDeadlineViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Duration.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Duration.set -> void
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Start.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel.Start.set -> void
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.CountBusinessDaysViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.EndDate.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.EndDate.set -> void
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.StartDate.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel.StartDate.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.BusinessHours.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.BusinessHours.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.CreateBusinessCalendarViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.DateFormat.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.DateFormat.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayColumn.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayColumn.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayDates.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<System.DateTime>!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayDates.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayFile.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayFile.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayTable.get -> System.Activities.DesignViewModels.DesignInArgument<System.Data.DataTable!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayTable.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayText.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.HolidayText.set -> void
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.TimeZone.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel.TimeZone.set -> void
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Date.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Date.set -> void
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.GetNextBusinessDayViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.IncludeDate.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.IncludeDate.set -> void
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.After.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.After.set -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.BusinessDaysOnly.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.BusinessDaysOnly.set -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Expression.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Expression.set -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.GetNextCronOccurrenceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<System.DateTimeOffset>!
+Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Date.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Date.set -> void
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.IsBusinessDayViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Calendar.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Calendar.Activities.BusinessCalendar!>!
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Calendar.set -> void
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.IsWithinBusinessHoursViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Result.set -> void
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Time.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel.Time.set -> void
+override Super.Calendar.Activities.BusinessCalendar.ToString() -> string!
+static Super.Calendar.Activities.HolidayReader.ReadFile(string! path, string? column = null, string? dateFormat = null) -> System.DateTime[]!
+static Super.Calendar.Activities.HolidayReader.ReadTable(System.Data.DataTable! table, string? column = null, string? dateFormat = null) -> System.DateTime[]!
+static Super.Calendar.Activities.HolidayReader.ReadText(string! text, string? column = null, string? dateFormat = null) -> System.DateTime[]!

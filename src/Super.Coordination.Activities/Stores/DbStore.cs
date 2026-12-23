@@ -64,7 +64,7 @@ internal abstract class DbStore : ICoordinationStore
     /// </summary>
     private protected abstract string GetStatement(RecordOperation operation);
 
-    public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation)
+    public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null)
     {
         // A record belongs to no session, so a new connection can continue after a broken one.
         await ConnectAsync(cancellation).ConfigureAwait(false);
@@ -74,11 +74,15 @@ internal abstract class DbStore : ICoordinationStore
             ("@key", request.Key), ("@owner", request.Owner), ("@time", (long)request.Time.TotalMilliseconds), ("@outputs", request.Outputs)
         ];
         values = [.. values.Where(value => sql.Contains(value.Name))];
+        sending?.Invoke();
         var answer = await AskAsync(sql, cancellation, values).ConfigureAwait(false);
         // PostgreSQL decides on the newest row but reads older ones. A row that another job wrote in this
         // moment is then missing in the answer, and a second statement finds it.
         if (answer is null && request.Operation is RecordOperation.Claim or RecordOperation.Mark)
+        {
+            sending?.Invoke();
             answer = await AskAsync(sql, cancellation, values).ConfigureAwait(false);
+        }
         return RecordAnswer.Parse(answer);
     }
 

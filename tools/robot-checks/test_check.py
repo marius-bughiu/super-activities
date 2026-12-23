@@ -47,6 +47,8 @@ def restore_assets(folder, feed, version):
         packages = {"M.Super.Activities": {}}
     elif check.JSON_ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Json.Activities": {}}
+    elif check.CALENDAR in project["dependencies"]:
+        packages = {check.CALENDAR: {}}
     elif check.COORDINATION in project["dependencies"]:
         packages = {check.COORDINATION: {}}
     libraries, resolved = {}, {}
@@ -57,6 +59,7 @@ def restore_assets(folder, feed, version):
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
     for owner, lock, dependencies in (
             (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
+            (check.CALENDAR, check.CALENDAR_LOCK, ("Cronos", "TimeZoneConverter")),
             (check.CONFIG, check.CONFIG_LOCK, ("YamlDotNet",)),
             (check.HTTP, check.HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",)),
             (check.COORDINATION, check.COORDINATION_LOCK, ("StackExchange.Redis",)),
@@ -414,6 +417,37 @@ class RobotCheckTests(unittest.TestCase):
         path.write_text(patched)
         check.check_restore(folder, "Json", hashes)
 
+    def test_calendar_includes_the_sample_and_restores_only_reviewed_binaries(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Calendar", "net8.0", "Windows", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {"M.Super.Calendar.Activities": f"[{version}]"})
+        self.assertIsNone(ET.parse(folder / "Main.xaml").find("{*}Members"))
+        self.assertEqual((folder / "SlaDeadline.xaml").read_bytes(), check.SLA_DEADLINE.read_bytes())
+        # The CLI resolves the type of the calendar variable through the list of assemblies.
+        sample = ET.parse(folder / "SlaDeadline.xaml").getroot()
+        self.assertEqual(sample.get("{http://schemas.microsoft.com/winfx/2006/xaml}Class"), "SlaDeadline")
+        self.assertIn("Super.Calendar.Activities", [item.text for item in sample.findall(".//{*}AssemblyReference")])
+        (self.root / f"{check.CALENDAR}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (check.CALENDAR,))
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Calendar", hashes)
+        for package in ("Cronos", "TimeZoneConverter"):
+            for failure in ("missing", "runtime", "hash"):
+                with self.subTest(package=package, failure=failure), self.assertRaisesRegex(ValueError, package):
+                    assets = json.loads(original)
+                    target = assets["targets"]["net8.0/win-x64"]
+                    key, = [name for name in target if name.startswith(package + "/")]
+                    if failure == "missing":
+                        del target[key]
+                    elif failure == "runtime":
+                        del target[key]["runtime"]
+                    else:
+                        assets["libraries"][key]["sha512"] = "stale"
+                    path.write_text(json.dumps(assets))
+                    check.check_restore(folder, "Calendar", hashes)
+
     def test_coordination_is_an_independent_package_that_compiles_every_activity_without_a_server(self):
         coordination = "{clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities}"
         types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
@@ -556,8 +590,9 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-                        check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM, check.COORDINATION):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.CALENDAR, check.GUARDRAILS,
+                        check.CONFIG, check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM,
+                        check.COORDINATION):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -573,6 +608,7 @@ class RobotCheckTests(unittest.TestCase):
         siem = {}
         coordination = {}
         audit = {}
+        calendar = {}
         guardrails = {}
         config_calls = {}
         for target in check.TARGETS:
@@ -587,6 +623,7 @@ class RobotCheckTests(unittest.TestCase):
             siem[target] = []
             coordination[target] = []
             audit[target] = []
+            calendar[target] = []
             guardrails[target] = []
             config_calls[target] = []
 
@@ -603,6 +640,8 @@ class RobotCheckTests(unittest.TestCase):
                     scope[target].append((verb, options))
                 if folder.name.startswith("SuperJson"):
                     schema[target].append((verb, options))
+                if folder.name.startswith("SuperCalendar"):
+                    calendar[target].append((verb, options))
                 if folder.name.startswith("SuperGuardrails"):
                     guardrails[target].append((verb, options))
                 if folder.name.startswith("SuperConfig"):
@@ -665,6 +704,7 @@ class RobotCheckTests(unittest.TestCase):
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
                 self.assertEqual(audit[target], scope[target])
+                self.assertEqual(calendar[target], scope[target])
                 self.assertEqual(diagnostics[target], scope[target])
                 self.assertEqual(http[target], scope[target])
                 self.assertEqual(opentelemetry[target], scope[target])
@@ -690,8 +730,8 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Poll", "Validate", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
-                     "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination"):
+        for kind in ("Control", "Retry", "Poll", "Validate", "Inject", "Scope", "Json", "Audit", "Calendar",
+                     "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

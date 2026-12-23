@@ -86,8 +86,7 @@ internal sealed class PostgresStore : DbStore
                 slot = free;
             }
             var claim = new Claim(this, $"{request.Key}:{slot}", request.Duration);
-            sending?.Invoke();
-            if ((await claim.TryAsync(cancellation).ConfigureAwait(false)).State == RecordState.Changed) return claim;
+            if ((await claim.TryAsync(cancellation, sending).ConfigureAwait(false)).State == RecordState.Changed) return claim;
         }
         return null;
     }

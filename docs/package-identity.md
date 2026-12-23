@@ -95,7 +95,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 ## Studio and Marketplace
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
-Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
+Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
 **Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **OpenTelemetry** and **Security**
 as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
@@ -131,6 +131,10 @@ and record Windows and cross-platform results before proposing a listing.
 For `M.Super.Audit.Activities`, verify the [Get Job Provenance](../src/Super.Audit.Activities)
 designer and output with and without a registered sink. Document which package and job
 identifiers the sink receives.
+
+For `M.Super.Calendar.Activities`, run the [sample](../samples/sla-deadline/README.md) without
+Super Initialize in Windows and cross-platform projects. Compare the results of both holiday
+files. Check the eight designers and the variable that holds the calendar.
 
 For `M.Super.Config.Activities`, verify the [configuration activities](configuration-activities.md)
 with JSON, YAML and `Config.xlsx`. Check the designer, typed outputs, validation failures

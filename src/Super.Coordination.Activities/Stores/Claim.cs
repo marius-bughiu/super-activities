@@ -12,9 +12,9 @@ internal sealed class Claim(ICoordinationStore store, string key, TimeSpan durat
     public TimeSpan Validity => duration;
     public TimeSpan Interval => duration / 3;
 
-    internal async Task<RecordAnswer> TryAsync(CancellationToken cancellation)
+    internal async Task<RecordAnswer> TryAsync(CancellationToken cancellation, Action? sending = null)
     {
-        try { return await store.AskAsync(new(RecordOperation.Claim, key, _owner, duration), cancellation).ConfigureAwait(false); }
+        try { return await store.AskAsync(new(RecordOperation.Claim, key, _owner, duration), cancellation, sending).ConfigureAwait(false); }
         catch
         {
             // The server may have made the claim without telling us. Do not leave it to its expiry.

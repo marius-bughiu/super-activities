@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- MachineSettingsTests supplies the entry point for a child process with other settings. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <ProjectReference Include="../../src/Super.Calendar.Activities/Super.Calendar.Activities.csproj" />
+    <Compile Include="../Super.Activities.Tests/WorkflowFile.cs" Link="WorkflowFile.cs" />
+    <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
+    <None Include="../../samples/sla-deadline/*" Exclude="../../samples/sla-deadline/README.md"
+          Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/business-calendar.md" Link="Guide/business-calendar.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -157,7 +157,8 @@ internal sealed class RedisStore : ICoordinationStore
         }
     }
 
-    public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation) =>
+    // Sends one request only, so the time before the call is exact enough.
+    public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null) =>
         RecordAnswer.Parse((string?)await RunAsync(Records[request.Operation], request.Key,
             [request.Owner, Milliseconds(request.Time), request.Outputs ?? ""], cancellation).ConfigureAwait(false));
 

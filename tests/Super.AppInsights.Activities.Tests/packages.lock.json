@@ -485,6 +485,14 @@
           "System.Security.Cryptography.Pkcs": "[10.0.16, )"
         }
       },
+      "M.Super.Calendar.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Cronos": "[0.13.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "TimeZoneConverter": "[8.0.1, )"
+        }
+      },
       "M.Super.Config.Activities": {
         "type": "Project",
         "dependencies": {
@@ -595,6 +603,12 @@
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
         }
       },
+      "Cronos": {
+        "type": "CentralTransitive",
+        "requested": "[0.13.0, )",
+        "resolved": "0.13.0",
+        "contentHash": "Nkve+Yi0+ol3ntSBRHeW0ka9cJQ8vndSUvvkXqF9LVqwpoqWueyxu/HS275r98RDOmF7/mzRnZW5XXUBXob+TA=="
+      },
       "Markdig": {
         "type": "CentralTransitive",
         "requested": "[1.8.0, )",
@@ -645,6 +659,12 @@
         "requested": "[10.0.16, )",
         "resolved": "10.0.16",
         "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag=="
+      },
+      "TimeZoneConverter": {
+        "type": "CentralTransitive",
+        "requested": "[8.0.1, )",
+        "resolved": "8.0.1",
+        "contentHash": "d+svH8alqTWfqci5L/bWW9Tqx4JbkNUBPQotw+Z5SL8kXYiifYW0323KgFAct3BgHRHZCCPudeNYSLXQ9pfVew=="
       },
       "UiPath.Workflow.Runtime": {
         "type": "CentralTransitive",
@@ -1203,6 +1223,14 @@
           "System.Text.Json": "[10.0.16, )"
         }
       },
+      "M.Super.Calendar.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Cronos": "[0.13.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )",
+          "TimeZoneConverter": "[8.0.1, )"
+        }
+      },
       "M.Super.Config.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1319,6 +1347,12 @@
           "OpenTelemetry.PersistentStorage.FileSystem": "1.1.1"
         }
       },
+      "Cronos": {
+        "type": "CentralTransitive",
+        "requested": "[0.13.0, )",
+        "resolved": "0.13.0",
+        "contentHash": "Nkve+Yi0+ol3ntSBRHeW0ka9cJQ8vndSUvvkXqF9LVqwpoqWueyxu/HS275r98RDOmF7/mzRnZW5XXUBXob+TA=="
+      },
       "Markdig": {
         "type": "CentralTransitive",
         "requested": "[1.8.0, )",
@@ -1383,6 +1417,12 @@
           "System.IO.Pipelines": "10.0.16",
           "System.Text.Encodings.Web": "10.0.16"
         }
+      },
+      "TimeZoneConverter": {
+        "type": "CentralTransitive",
+        "requested": "[8.0.1, )",
+        "resolved": "8.0.1",
+        "contentHash": "d+svH8alqTWfqci5L/bWW9Tqx4JbkNUBPQotw+Z5SL8kXYiifYW0323KgFAct3BgHRHZCCPudeNYSLXQ9pfVew=="
       },
       "UiPath.Workflow.Runtime": {
         "type": "CentralTransitive",

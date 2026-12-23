@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 15 existing and 20 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 16 existing and 19 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -358,7 +358,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Llm.Activities` | Proposed | Provider-native LLM features (structured output, tool use, caching, batches); exploratory. | — | [`pkg/llm`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/llm) |
 | `M.Super.Coordination.Activities` | Existing | [Locks, semaphores and single-instance guards](docs/coordination.md) between robots and [idempotency keys](docs/run-once.md) for side effects. Shared rate limits and circuit breakers remain proposed. | — | [`pkg/coordination`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/coordination) |
 | `M.Super.Config.Activities` | Existing | [Load, read and validate typed configuration](docs/configuration-activities.md). Feature flags remain proposed. | `M.Super.Extensions`, `M.Super.Json.Activities` | [`pkg/config`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/config) |
-| `M.Super.Calendar.Activities` | Proposed | Business-day arithmetic, holidays, business hours and SLA deadlines. | — | [`pkg/calendar`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/calendar) |
+| `M.Super.Calendar.Activities` | Existing | [Business-day arithmetic, holidays, business hours, SLA deadlines and cron times](docs/business-calendar.md). | — | [`pkg/calendar`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/calendar) |
 | `M.Super.Testing.Activities` | Proposed | Test helpers: comparisons, golden files, fault injection and an execution recorder. | `M.Super.Extensions`, `M.Super.Diagnostics.Activities` | [`pkg/testing`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/testing) |
 | `M.Super.Data.Activities` | Proposed | Parquet, Avro and YAML; SQL over local files; ADO.NET provider plug-ins for UiPath Database activities. | — | [`pkg/data`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/data) |
 | `M.Super.Messaging.Activities` | Proposed | Broker-neutral publish/receive activities, per-broker provider packages and a broker-to-Orchestrator bridge. | — | [`pkg/messaging`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/messaging) |
@@ -651,7 +651,7 @@ Tracking issue: [#181](https://github.com/marius-bughiu/super-activities/issues/
 ### Data utilities and testing
 
 <!-- GEN:EPIC:UTL -->
-Provide focused, separately versioned packages for data and test work that UiPath covers thinly: a JSON toolkit, business calendars, test helpers, Parquet/Avro/YAML formats and ADO.NET providers for UiPath's own Database activities, plus a spike on SQL over local files. Each keeps a narrow scope, permissive dependencies and an explicit minimum Robot version, and stays out of crowded areas (Excel, PDF, DataTable and string utilities).
+Provide focused, separately versioned packages for data and test work that UiPath covers thinly: a JSON toolkit, [business calendars](docs/business-calendar.md), test helpers, Parquet/Avro/YAML formats and ADO.NET providers for UiPath's own Database activities, plus a spike on SQL over local files. Each keeps a narrow scope, permissive dependencies and an explicit minimum Robot version, and stays out of crowded areas (Excel, PDF, DataTable and string utilities).
 
 Tracking issue: [#182](https://github.com/marius-bughiu/super-activities/issues/182)
 
