@@ -102,8 +102,11 @@ internal sealed record Change(SourceFile Source, string Updated)
         string path = Path.GetRelativePath(root, Source.Path).Replace('\\', '/');
         output.WriteLine($"--- a/{path}");
         output.WriteLine($"+++ b/{path}");
-        var before = Source.Text.Split('\n');
-        var after = Updated.Split('\n');
+        // Match XML line boundaries, including a lone carriage return. Never
+        // pass the source's carriage returns to the preview terminal.
+        static string[] Lines(string text) => text.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+        var before = Lines(Source.Text);
+        var after = Lines(Updated);
         // Every supported edit is additive. Align unchanged source lines so a
         // new namespace and a distant initializer produce two small hunks.
         int a = 0, b = 0;
@@ -127,8 +130,8 @@ internal sealed record Change(SourceFile Source, string Updated)
                 if (a == before.Length) b = after.Length;
             }
             output.WriteLine($"@@ -{(a == startA ? startA : startA + 1)},{a - startA} +{startB + 1},{b - startB} @@");
-            for (int i = startA; i < a; i++) output.WriteLine("-" + before[i].TrimEnd('\r'));
-            for (int i = startB; i < b; i++) output.WriteLine("+" + after[i].TrimEnd('\r'));
+            for (int i = startA; i < a; i++) output.WriteLine("-" + before[i]);
+            for (int i = startB; i < b; i++) output.WriteLine("+" + after[i]);
         }
     }
 }

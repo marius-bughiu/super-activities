@@ -86,6 +86,25 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Theory]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void PreviewShowsOnlyEditedLinesAcrossLineEndings(string newline)
+    {
+        var source = Workflow.ReplaceLineEndings(newline);
+        File.WriteAllText(Main, source);
+        var preview = Run(0, "inject", Folder, "--version", "2.0.0", "--dry-run").Output;
+        Assert.DoesNotContain('\r', preview.Replace(Environment.NewLine, ""));
+        Assert.DoesNotContain("Keep π private", preview);
+        Assert.Contains("SuperInitialize_", preview);
+        Assert.Equal(source, File.ReadAllText(Main));
+
+        Run(0, "inject", Folder, "--version", "2.0.0");
+        var inserted = Assert.Single(File.ReadAllText(Main).Split(newline), line => line.Contains("SuperInitialize_"));
+        Assert.Contains("+" + inserted, preview.Split(Environment.NewLine));
+    }
+
+    [Theory]
     [InlineData("utf-8")]
     [InlineData("utf-8-bom")]
     [InlineData("utf-16")]
