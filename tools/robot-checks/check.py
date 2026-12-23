@@ -26,6 +26,8 @@ SIEM = "M.Super.Siem.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
 COORDINATION_LOCK = ROOT / "src/Super.Coordination.Activities/packages.lock.json"
 AUDIT = "M.Super.Audit.Activities"
+CALENDAR = "M.Super.Calendar.Activities"
+CALENDAR_LOCK = ROOT / "src/Super.Calendar.Activities/packages.lock.json"
 CONFIG = "M.Super.Config.Activities"
 CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
 GUARDRAILS = "M.Super.Guardrails.Activities"
@@ -40,6 +42,7 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
+SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
@@ -82,9 +85,9 @@ def project(output, kind, target, platform, version):
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
     package = ACTIVITIES if kind in BUILDING_BLOCKS else {
-        "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS,
-        "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG,
-        "Coordination": COORDINATION}.get(kind, SINK)
+        "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Calendar": CALENDAR,
+        "Diagnostics": DIAGNOSTICS, "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Guardrails":
+        GUARDRAILS, "Config": CONFIG, "Coordination": COORDINATION}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -116,6 +119,9 @@ def project(output, kind, target, platform, version):
         child = STANDALONE.read_text(encoding="utf-8")
         (folder / "Main.xaml").write_text(child.replace('x:Class="Child"', 'x:Class="Main"'), encoding="utf-8")
         return folder
+    if kind == "Calendar":
+        # A second workflow, as in a real project. The entry point has no arguments, but the sample does.
+        shutil.copyfile(SLA_DEADLINE, folder / SLA_DEADLINE.name)
     main = ET.Element("Activity", {
         "xmlns": "http://schemas.microsoft.com/netfx/2009/xaml/activities",
         "xmlns:x": "http://schemas.microsoft.com/winfx/2006/xaml",
@@ -326,6 +332,9 @@ def check_restore(folder, kind, hashes):
         graph[SIEM] = {EXTENSIONS}
     elif kind == "Audit":
         graph[AUDIT] = {EXTENSIONS}
+    elif kind == "Calendar":
+        graph = {CALENDAR: set()}
+        check_runtime_dependencies(assets, CALENDAR_LOCK, ("Cronos", "TimeZoneConverter"))
     elif kind == "Config":
         graph[CONFIG] = {EXTENSIONS, JSON_ACTIVITIES}
         graph[JSON_ACTIVITIES] = set()
@@ -426,8 +435,9 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS,
-                                                         CONFIG, DIAGNOSTICS, HTTP, OPENTELEMETRY, SIEM, COORDINATION))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, CALENDAR,
+                                                         GUARDRAILS, CONFIG, DIAGNOSTICS, HTTP, OPENTELEMETRY, SIEM,
+                                                             COORDINATION))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -438,7 +448,7 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Json", "Audit",
-                     "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination",
+                     "Calendar", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination",
                      "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")

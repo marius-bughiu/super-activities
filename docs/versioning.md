@@ -17,6 +17,12 @@ The [Audit activities](../src/Super.Audit.Activities) use `M.Super.Audit.Activit
 and start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Check the provenance record schema and activity outputs for compatibility.
 
+The [business calendar](business-calendar.md) uses `M.Super.Calendar.Activities-v` tags and
+starts at `1.0` without a validation baseline. It needs no other Super package. Treat a
+different result for the same calendar and input as a breaking change. This includes the
+rules for start dates, closing times and clock changes. The archive check allows only the
+two reviewed libraries.
+
 The [configuration activities](configuration-activities.md) use `M.Super.Config.Activities-v`
 tags and start at `1.0` without a validation baseline. Release the matching Extensions and JSON
 packages first. Check file formats, layer precedence and typed conversions for compatibility.

@@ -202,6 +202,14 @@ The restore check compares the `Corvus.Text.Json` version and SHA-512 hash with 
 the evaluator and a compatible Newtonsoft.Json 13.x runtime assembly. No analyzer rules
 are suppressed. The [workflow tests](../tests/Super.Json.Activities.Tests) cover execution in process.
 
+**Calendar** references only `M.Super.Calendar.Activities`. The project contains the
+[SLA deadline sample](../samples/sla-deadline/README.md) as a second workflow, so the CLI
+analyzes and packs it as well. The restore check compares Cronos and TimeZoneConverter with the
+[package lock](../src/Super.Calendar.Activities/packages.lock.json) and checks that no other
+Super package entered the graph. The [workflow tests](../tests/Super.Calendar.Activities.Tests)
+run the sample in process. The [live checks](#verify-the-business-calendar-on-a-licensed-test-robot)
+have not been run.
+
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 
 **Evidence** uses Probe's XAML and adds a [test observer](../tools/robot-checks/observer/Observer.cs)
@@ -543,3 +551,20 @@ $env:SUPER_TEST_EVENT_LOG = '1'
 dotnet test tests/Super.Siem.Activities.Tests -c Release -f net10.0 --no-build --filter FullyQualifiedName~EventLogTests
 Remove-Item Env:SUPER_TEST_EVENT_LOG
 ```
+## Verify the business calendar on a licensed test Robot
+
+None of these checks has been run. The automated tests run in process on Windows and Linux and
+expect the same fixed results on both. Use the [sample](../samples/sla-deadline/README.md) and
+record the Robot build, the project target and the operating system with each result.
+
+| Check | Expected result |
+| --- | --- |
+| Run the sample on a Windows Robot and on a Linux Robot, with each of its holiday files | The three deadlines in the sample's table, equal on both systems |
+| Replace `Europe/Berlin` with `W. Europe Standard Time` and repeat | The same deadlines |
+| Run the sample with `DateTime.Now` on a Robot outside the German time zone | The deadline for the current time in Berlin |
+| Pass the calendar to another workflow with **Invoke Workflow File**, once with **Isolated** | The same deadline without **Isolated**. Note whether an isolated workflow accepts the calendar. |
+| Suspend a long-running process between **Create Business Calendar** and **Calculate SLA Deadline** and resume it | The same deadline after the resume |
+| Request [one Orchestrator calendar](business-calendar.md#an-orchestrator-calendar) with the account of the Robot | Status 200 and the non-working days of that calendar. Note the role and the permission it needs. |
+| Download an official list with **HTTP Request** and pass its text to **Holiday text** | The same holidays as with the saved file |
+| Compare **Get Next Cron Occurrence** with the next runs that Orchestrator shows for a trigger in the same time zone | The same times, also in a week with a clock change |
+| Open the eight designers in Studio 2024.10, 2025.10 and 2026.10. Create a variable from the **Calendar** output and bind it to the other activities. | Icons, labels and tooltips are visible. The variable has the type `BusinessCalendar`. All values survive saving and reopening. |

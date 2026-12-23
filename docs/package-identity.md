@@ -98,6 +98,8 @@ Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Featu
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
 **Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **OpenTelemetry** and **Security**
 as feature labels.
+Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
+**Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON** and **Security** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -131,6 +133,10 @@ and record Windows and cross-platform results before proposing a listing.
 For `M.Super.Audit.Activities`, verify the [Get Job Provenance](../src/Super.Audit.Activities)
 designer and output with and without a registered sink. Document which package and job
 identifiers the sink receives.
+
+For `M.Super.Calendar.Activities`, run the [sample](../samples/sla-deadline/README.md) without
+Super Initialize in Windows and cross-platform projects. Compare the results of both holiday
+files. Check the eight designers and the variable that holds the calendar.
 
 For `M.Super.Config.Activities`, verify the [configuration activities](configuration-activities.md)
 with JSON, YAML and `Config.xlsx`. Check the designer, typed outputs, validation failures

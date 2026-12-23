@@ -121,6 +121,7 @@ def verify_archive(path, projects):
         exported = [dep for dep in metadata.findall(".//{*}dependency") if runtime_reference(dep.attrib)]
         direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
         assembly = {"m.super.json.activities": "Super.Json.Activities",
+                    "m.super.calendar.activities": "Super.Calendar.Activities",
                     "m.super.config.activities": "Super.Config.Activities",
                     "m.super.coordination.activities": "Super.Coordination.Activities",
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
@@ -142,6 +143,7 @@ def verify_archive(path, projects):
                     "m.super.http.activities": common | {"system.security.cryptography.protecteddata"},
                     "m.super.siem.activities": common,
                     "m.super.diagnostics.activities": common,
+                    "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.

@@ -53,6 +53,7 @@ fresh Windows and Linux checkouts.
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [retries, polling and input validation](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
+| [Super.Calendar.Activities](src/Super.Calendar.Activities) | Standalone [business calendar](docs/business-calendar.md) with holiday sources, deadlines, cron times and [workflow tests](tests/Super.Calendar.Activities.Tests) |
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |

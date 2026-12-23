@@ -18,6 +18,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance and per-job provenance records. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
@@ -41,6 +42,7 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
   - `M.Super.Audit.Activities-v`
+  - `M.Super.Calendar.Activities-v`
   - `M.Super.Config.Activities-v`
   - `M.Super.Coordination.Activities-v`
   - `M.Super.Diagnostics.Activities-v`
@@ -50,7 +52,7 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP, OpenTelemetry, Siem
+  JSON, Abstractions, Core, Audit, Calendar, Config, Coordination, Diagnostics, Guardrails, HTTP, OpenTelemetry, Siem
   and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
@@ -78,6 +80,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 | `M.Super.Audit.Activities-v1.0.0` | `M.Super.Audit.Activities` 1.0.0 |
+| `M.Super.Calendar.Activities-v1.0.0` | `M.Super.Calendar.Activities` 1.0.0 |
 | `M.Super.Config.Activities-v1.0.0` | `M.Super.Config.Activities` 1.0.0 |
 | `M.Super.Coordination.Activities-v1.0.0` | `M.Super.Coordination.Activities` 1.0.0 |
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
@@ -205,9 +208,10 @@ dotnet build -c Release
 for tfm in net8.0 net10.0; do
   results="$(mktemp -d)"
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
-    Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
-    Super.Config.Activities.Tests Super.Coordination.Activities.Tests Super.Diagnostics.Activities.Tests \
-    Super.Http.Activities.Tests Super.OpenTelemetry.Activities.Tests Super.Siem.Activities.Tests; do
+    Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Calendar.Activities.Tests \
+    Super.Guardrails.Activities.Tests Super.Config.Activities.Tests Super.Coordination.Activities.Tests \
+    Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.OpenTelemetry.Activities.Tests \
+    Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -254,6 +258,10 @@ DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings 
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports
 provenance records. Check Get Job Provenance with and without a registered sink.
+
+Release **M.Super.Calendar.Activities** at any time. It depends on no other Super package. Run the
+[sample](samples/sla-deadline/README.md) with both holiday files and record the
+[live checks](docs/robot-compatibility.md#verify-the-business-calendar-on-a-licensed-test-robot).
 
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)

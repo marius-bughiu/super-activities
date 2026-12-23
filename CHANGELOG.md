@@ -13,6 +13,10 @@ for affected and patched versions.
   to standard output. Each one has the process ID and creation time of the executor, so a query can
   find the job behind an alert of an endpoint product. The [samples](samples/event-log) cover Azure
   Monitor Agent, Splunk, Windows Event Forwarding and Microsoft Defender.
+- [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
+  business days, business hours, SLA deadlines and cron times. They share one calendar with
+  a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.
+  They handle clock changes and do not depend on the Robot's time zone.
 
 - [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
   actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.1.0.md)

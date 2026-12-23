@@ -161,6 +161,23 @@ class NoticeTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(runtime, extra)
 
+    def test_calendar_has_two_libraries_and_no_other_super_package(self):
+        runtime = {"System.Activities.ViewModels", "Cronos", "TimeZoneConverter"}
+
+        def verify(dependencies, extra=None):
+            self.verify_activity_dependencies("Calendar", runtime, dependencies, extra)
+
+        verify(runtime)
+        for missing in runtime:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Calendar dependency"):
+                verify(runtime - {missing})
+        for extra in ("M.Super.Extensions", "Nager.Date", "UiPath.Workflow.Runtime"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Calendar dependency"):
+                verify(runtime | {extra})
+        for dll in ("Cronos", "TimeZoneConverter"):
+            with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
+                verify(runtime, dll)
+
     def test_guardrails_references_extensions_and_parsers_without_a_schema_library(self):
         runtime = {"System.Activities.ViewModels", "System.Text.Json", "Markdig", "AngleSharp"}
         approved = runtime | {"M.Super.Extensions"}
