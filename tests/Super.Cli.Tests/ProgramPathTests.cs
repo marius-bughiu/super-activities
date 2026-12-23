@@ -12,11 +12,16 @@ public sealed class ProgramPathTests : IDisposable
     public void OnlyFoldersOfThePathAreSearched()
     {
         string first = Program(_root.CreateSubdirectory("first"), "tool"), second = Program(_root.CreateSubdirectory("second"), "tool");
-        string relative = Path.GetRelativePath(Environment.CurrentDirectory, Path.GetDirectoryName(first)!);
         string empty = _root.CreateSubdirectory("empty").FullName;
-        Assert.Equal(second, Find("", ".", relative, Path.Combine(empty, "missing"), empty, Path.GetDirectoryName(second)!, Path.GetDirectoryName(first)!));
-        foreach (string? path in new[] { null, "", ".", relative, empty })
-            Assert.Throws<Win32Exception>(() => ProgramPath.Find("tool", path));
+        string relative = $"programs-{Guid.NewGuid():N}";
+        Program(Directory.CreateDirectory(relative), "tool");
+        try
+        {
+            Assert.Equal(first, Find("", ".", relative, Path.Combine(empty, "missing"), empty, Path.GetDirectoryName(first)!, Path.GetDirectoryName(second)!));
+            foreach (string? path in new[] { null, "", ".", relative, empty })
+                Assert.Throws<Win32Exception>(() => ProgramPath.Find("tool", path));
+        }
+        finally { Directory.Delete(relative, recursive: true); }
 
         string Find(params string[] folders) => ProgramPath.Find("tool", string.Join(Path.PathSeparator, folders));
     }
