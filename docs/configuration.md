@@ -23,6 +23,11 @@ never binds it or replays buffered records. A host that installs its own dispatc
 gets the same switches before the first callback. Super's standalone activities,
 such as Retry With Backoff, continue to execute their workflow logic.
 
+[Check Output Policy](guardrails.md) returns `Allowed = False` and
+`output.invalid-policy` when the global switch disables its settings reader.
+This keeps a stricter policy from silently falling back to defaults. The other
+three Guardrails activities continue locally. Decision records are suppressed.
+
 These switches also remove [Super Scope](super-scope.md) interceptors. A scope with no
 registered interceptor runs every child normally. Check the inventory before relying on a policy.
 

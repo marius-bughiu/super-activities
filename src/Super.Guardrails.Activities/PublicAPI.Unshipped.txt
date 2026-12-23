@@ -1,0 +1,73 @@
+#nullable enable
+Super.Guardrails.Activities.CheckOutputPolicy
+Super.Guardrails.Activities.CheckOutputPolicy.Allowed.get -> System.Activities.OutArgument<bool>?
+Super.Guardrails.Activities.CheckOutputPolicy.Allowed.set -> void
+Super.Guardrails.Activities.CheckOutputPolicy.CheckOutputPolicy() -> void
+Super.Guardrails.Activities.CheckOutputPolicy.Text.get -> System.Activities.InArgument<string!>!
+Super.Guardrails.Activities.CheckOutputPolicy.Text.set -> void
+Super.Guardrails.Activities.CheckOutputPolicy.Violations.get -> System.Activities.OutArgument<string![]!>?
+Super.Guardrails.Activities.CheckOutputPolicy.Violations.set -> void
+Super.Guardrails.Activities.GuardrailsDesignRegistration
+Super.Guardrails.Activities.GuardrailsDesignRegistration.GuardrailsDesignRegistration() -> void
+Super.Guardrails.Activities.GuardrailsDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.Guardrails.Activities.GuardrailsSettingKeys
+Super.Guardrails.Activities.IPromptClassifier
+Super.Guardrails.Activities.IPromptClassifier.Score(string! text) -> double
+Super.Guardrails.Activities.SanitizeMarkup
+Super.Guardrails.Activities.SanitizeMarkup.PlainText.get -> System.Activities.OutArgument<string!>?
+Super.Guardrails.Activities.SanitizeMarkup.PlainText.set -> void
+Super.Guardrails.Activities.SanitizeMarkup.SanitizeMarkup() -> void
+Super.Guardrails.Activities.SanitizeMarkup.Text.get -> System.Activities.InArgument<string!>!
+Super.Guardrails.Activities.SanitizeMarkup.Text.set -> void
+Super.Guardrails.Activities.ScreenPromptInjection
+Super.Guardrails.Activities.ScreenPromptInjection.Classifier.get -> System.Activities.InArgument<Super.Guardrails.Activities.IPromptClassifier!>?
+Super.Guardrails.Activities.ScreenPromptInjection.Classifier.set -> void
+Super.Guardrails.Activities.ScreenPromptInjection.Flagged.get -> System.Activities.OutArgument<bool>?
+Super.Guardrails.Activities.ScreenPromptInjection.Flagged.set -> void
+Super.Guardrails.Activities.ScreenPromptInjection.MatchedRules.get -> System.Activities.OutArgument<string![]!>?
+Super.Guardrails.Activities.ScreenPromptInjection.MatchedRules.set -> void
+Super.Guardrails.Activities.ScreenPromptInjection.Score.get -> System.Activities.OutArgument<double>?
+Super.Guardrails.Activities.ScreenPromptInjection.Score.set -> void
+Super.Guardrails.Activities.ScreenPromptInjection.ScreenPromptInjection() -> void
+Super.Guardrails.Activities.ScreenPromptInjection.Text.get -> System.Activities.InArgument<string!>!
+Super.Guardrails.Activities.ScreenPromptInjection.Text.set -> void
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Allowed.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Allowed.set -> void
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.CheckOutputPolicyViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Text.set -> void
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Violations.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel.Violations.set -> void
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel.PlainText.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel.PlainText.set -> void
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel.SanitizeMarkupViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel.Text.set -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Classifier.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Guardrails.Activities.IPromptClassifier!>!
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Classifier.set -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Flagged.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Flagged.set -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.MatchedRules.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.MatchedRules.set -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Score.get -> System.Activities.DesignViewModels.DesignOutArgument<double>!
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Score.set -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.ScreenPromptInjectionViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel.Text.set -> void
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel.Text.set -> void
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel.WrapUntrustedTextViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel.WrappedText.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel.WrappedText.set -> void
+Super.Guardrails.Activities.WrapUntrustedText
+Super.Guardrails.Activities.WrapUntrustedText.Text.get -> System.Activities.InArgument<string!>!
+Super.Guardrails.Activities.WrapUntrustedText.Text.set -> void
+Super.Guardrails.Activities.WrapUntrustedText.WrapUntrustedText() -> void
+Super.Guardrails.Activities.WrapUntrustedText.WrappedText.get -> System.Activities.OutArgument<string!>?
+Super.Guardrails.Activities.WrapUntrustedText.WrappedText.set -> void
+const Super.Guardrails.Activities.GuardrailsSettingKeys.Category = "Super.Guardrails" -> string!
+const Super.Guardrails.Activities.GuardrailsSettingKeys.OutputPolicy = "Super.Guardrails.OutputPolicy" -> string!

@@ -48,6 +48,7 @@ fresh Windows and Linux checkouts.
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
+| [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON Schema validation and its [workflow tests](tests/Super.Json.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |

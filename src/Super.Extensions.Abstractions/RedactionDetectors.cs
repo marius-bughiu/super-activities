@@ -32,12 +32,20 @@ public readonly record struct RedactionMatch(string Detector, int Index, int Len
     }
 }
 
+/// <summary>Finds sensitive ranges without retaining the supplied text.</summary>
+[Experimental("SUPEREXP001")]
+public interface IRedactionDetector
+{
+    /// <summary>Returns matched ranges or an empty list when no sensitive data was identified.</summary>
+    IReadOnlyList<RedactionMatch> Find(string text);
+}
+
 /// <summary>
 /// Reusable, offline detection of common sensitive values. These heuristics cannot identify
 /// arbitrary credentials or personal data. Prefer an explicit allow-list for regulated values.
 /// </summary>
 [Experimental("SUPEREXP001")]
-public sealed class RedactionDetectors
+public sealed class RedactionDetectors : IRedactionDetector
 {
     internal const int MaxTextLength = 1_000_000;
     private const int MaxMatches = 256;

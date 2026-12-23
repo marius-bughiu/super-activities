@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 8 existing and 27 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 9 existing and 26 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -354,7 +354,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Templates` | Proposed | `dotnet new` templates for activity packages and Super extensions, and Studio process templates with Super preconfigured. | — | [`pkg/templates`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/templates) |
 | `M.Super.CodingAgents.Activities` | Proposed | Run coding-agent CLIs (Claude Code and Codex first) headless as governed workflow steps. | — | [`pkg/coding-agents`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/coding-agents) |
 | `M.Super.Mcp.Activities` | Proposed | Model Context Protocol client activities (A2A under evaluation). | — | [`pkg/mcp`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/mcp) |
-| `M.Super.Guardrails.Activities` | Proposed | Offline-first checks for untrusted text entering and leaving LLM and agent steps. | — | [`pkg/guardrails`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/guardrails) |
+| `M.Super.Guardrails.Activities` | Existing | [Offline guardrails](docs/guardrails.md) for prompt injection, untrusted text, output policy and markup. | `M.Super.Extensions` | [`pkg/guardrails`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/guardrails) |
 | `M.Super.Llm.Activities` | Proposed | Provider-native LLM features (structured output, tool use, caching, batches); exploratory. | — | [`pkg/llm`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/llm) |
 | `M.Super.Coordination.Activities` | Proposed | Cross-robot locks, semaphores, idempotency keys, shared rate limits and circuit breakers. | — | [`pkg/coordination`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/coordination) |
 | `M.Super.Config.Activities` | Proposed | Layered, typed configuration and feature flags. | `M.Super.Extensions` | [`pkg/config`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/config) |

@@ -113,7 +113,7 @@ internal sealed class ProvenanceSession : IProvenanceSession
 
     private void Publish(string type, object data, DateTime time)
     {
-        string record = _owner.Policy.Redaction.PrepareProvenance(Serialize(type, data, time));
+        string record = _owner.Policy.Redaction.PrepareRecord(Serialize(type, data, time));
         var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [IdField] = _run.ProvenanceId.ToString("D"),

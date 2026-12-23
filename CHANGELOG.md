@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Guardrails.Activities](docs/guardrails.md) screens prompts, marks
+  untrusted text, checks reply policies and produces plain text previews offline.
+  The checks can miss harmful content. Keep independent authorization controls.
 - [Get Job Provenance](docs/job-provenance.md) reports package hashes, signer
   certificates and assemblies observed during a job. Installing M.Super.Audit.Activities
   as a direct dependency enables collection at Super Initialize, including host and

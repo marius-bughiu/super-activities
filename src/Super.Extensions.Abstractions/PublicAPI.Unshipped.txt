@@ -134,6 +134,8 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.IRedactionPolicy.Id.get -> string!
 [SUPEREXP001]Super.Extensions.IRedactionPolicy.Redact(string! text) -> string?
 [SUPEREXP001]Super.Extensions.RedactionDetectors
+[SUPEREXP001]Super.Extensions.IRedactionDetector
+[SUPEREXP001]Super.Extensions.IRedactionDetector.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns = null) -> void
 [SUPEREXP001]Super.Extensions.RedactionMatch

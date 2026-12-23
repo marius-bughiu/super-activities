@@ -54,6 +54,7 @@ internal static class DependencyPin
             string[] inputs = id switch
             {
                 "M.Super.Extensions" => [path, shared, ":(glob)src/Shared/Analyzer/*.cs"],
+                "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
                 "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions"],
                 _ => [path]
             };

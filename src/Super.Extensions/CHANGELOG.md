@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- [Guardrails](https://github.com/marius-bughiu/super-activities/blob/main/docs/guardrails.md)
+  uses the shared settings reader and registered record sinks. Its activities
+  suppress automatic capture of their arguments and child expressions.
 - Use `RunContext.ProvenanceId` to correlate lifecycle callbacks with the optional
   [Audit package](https://github.com/marius-bughiu/super-activities/blob/main/docs/job-provenance.md).
   Implement `IRunRecordSink` on a sink extension to receive the filtered records.

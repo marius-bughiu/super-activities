@@ -1,0 +1,41 @@
+{
+  "AssemblyRelativePath": "Super.Guardrails.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Guardrails.Activities.ScreenPromptInjection",
+      "ShortName": "ScreenPromptInjection",
+      "DisplayNameKey": "Screen Prompt Injection",
+      "DescriptionKey": "Screens text for common prompt injection signals and returns a risk score and matching rule IDs.",
+      "CategoryKey": "Guardrails",
+      "IconKey": "ScreenPromptInjection.svg",
+      "ViewModelType": "Super.Guardrails.Activities.ViewModels.ScreenPromptInjectionViewModel"
+    },
+    {
+      "FullName": "Super.Guardrails.Activities.WrapUntrustedText",
+      "ShortName": "WrapUntrustedText",
+      "DisplayNameKey": "Wrap Untrusted Text",
+      "DescriptionKey": "Marks untrusted content as data and encloses it in random delimiters for a prompt.",
+      "CategoryKey": "Guardrails",
+      "IconKey": "WrapUntrustedText.svg",
+      "ViewModelType": "Super.Guardrails.Activities.ViewModels.WrapUntrustedTextViewModel"
+    },
+    {
+      "FullName": "Super.Guardrails.Activities.CheckOutputPolicy",
+      "ShortName": "CheckOutputPolicy",
+      "DisplayNameKey": "Check Output Policy",
+      "DescriptionKey": "Checks text against the configured length, link and sensitive data policy.",
+      "CategoryKey": "Guardrails",
+      "IconKey": "CheckOutputPolicy.svg",
+      "ViewModelType": "Super.Guardrails.Activities.ViewModels.CheckOutputPolicyViewModel"
+    },
+    {
+      "FullName": "Super.Guardrails.Activities.SanitizeMarkup",
+      "ShortName": "SanitizeMarkup",
+      "DisplayNameKey": "Sanitize Markup",
+      "DescriptionKey": "Extracts plain text from HTML or Markdown and removes active content, links and images.",
+      "CategoryKey": "Guardrails",
+      "IconKey": "SanitizeMarkup.svg",
+      "ViewModelType": "Super.Guardrails.Activities.ViewModels.SanitizeMarkupViewModel"
+    }
+  ]
+}
