@@ -24,7 +24,9 @@ exists. If the lock is gone or cannot be confirmed in time, the scope cancels th
 throws `LeaseLostException`.
 
 Cancellation reaches activities that wait. A step that blocks runs to its end, and synchronous
-steps after it can still run. Finished steps are not undone.
+steps after it can still run. Finished steps are not undone. After a restart or failover of the
+server another job can enter before this scope notices the loss. Let the target system reject
+a second write that would do harm.
 
 ## Ending and suspending
 
@@ -32,9 +34,12 @@ The scope releases the lock when the body succeeds, fails or is canceled. The bo
 exception reaches **Try Catch** unchanged. A failed release is a warning in the job log.
 
 A job cannot be suspended while it holds a lock. Activities such as **Wait for Form Task and
-Resume** in the body are a validation error. In the Main workflow of an Orchestration Process,
-place this scope inside a **No Persist Scope**. A scope inside another one with the same
-**Resource** and **Provider** fails, because it would wait for its own job.
+Resume** in the body are a validation error. This was checked against the metadata of UiPath's
+packages, but not yet in Studio. In the Main workflow of an Orchestration Process, place this
+scope inside a **No Persist Scope**.
+
+A scope inside another one with the same **Resource** and **Provider** fails, because it would
+wait for its own job.
 
 ## Minimal XAML
 

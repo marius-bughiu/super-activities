@@ -3,8 +3,8 @@
 Place this activity in the **Finally** block of the **Try Catch** that contains
 [Acquire Lock](AcquireLock.md). Bind **Handle** to the variable of that activity.
 
-**Finally** runs only when no error occurs or a **Catch** handles it. After any other error the end
-of the workflow releases the lock.
+**Finally** runs only when no error occurs or a **Catch** handles it. After any other error the
+lock is released when the workflow ends or is aborted.
 
 An empty handle is ignored. If Acquire Lock fails, the workflow therefore receives its error and
 not a second one from here.

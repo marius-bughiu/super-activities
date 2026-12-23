@@ -1,7 +1,8 @@
 ## Placement
 
 Prefer [Lock Scope](LockScope.md). Use this activity only when the protected steps start and end
-in different places. It takes the same lock as a Lock Scope with that **Resource**.
+in different places of a workflow file, for example in two states of a State Machine. It takes
+the same lock as a Lock Scope with that **Resource**.
 
 1. Create a variable of type `Super.Coordination.Activities.LockHandle` and bind it to **Handle**.
 2. Place this activity in the **Try** block of a **Try Catch**.
@@ -15,8 +16,14 @@ Nothing stops the workflow when the lock is lost. Check `IsHeld` on the handle b
 important step. It becomes false when the server gives the lock away or cannot be reached.
 
 The activity cannot block the suspension of the job after it has finished. A job that is
-suspended while it holds the lock fails with an error. Run Release Lock first. A lock that is
-still held at the end of the workflow is released then.
+suspended while it holds the lock fails with an error. Run Release Lock first.
+
+## Keep the lock in one workflow
+
+A lock that is still held when the workflow ends or is aborted is released then. If the
+workflow is an invoked file, the lock can end with that file. A file invoked with **Isolated**
+runs in another process, where the handle does not work. To protect several files, invoke them
+in the body of a [Lock Scope](LockScope.md).
 
 ## Minimal XAML
 

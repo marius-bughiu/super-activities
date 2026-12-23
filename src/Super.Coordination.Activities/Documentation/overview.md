@@ -16,9 +16,10 @@ without Super Initialize. Verification on a live Robot and in Studio is pending.
 
 Read **Connection string** from an Orchestrator Credential asset with **Get Credential** and
 bind the `SecureString` password. Keep it out of the project. All jobs that compete need the
-same server, and the same database on SQL Server.
+same server.
 
-SQL Server needs the package `Microsoft.Data.SqlClient` in your project.
+For SQL Server the string must name a database, the same one for all jobs. Your project needs
+the package `Microsoft.Data.SqlClient`.
 `UiPath.Database.Activities` brings it along. Otherwise add version 6.1, or 5.2 if the project
 targets .NET 6. For Azure Blob supply the URL of a container with a SAS token that has
 **Write** permission.

@@ -63,7 +63,10 @@ session has all timing rules, and the store only talks to its server.
 - **Wait.** The first attempt is immediate. Pauses grow from 200 milliseconds to two seconds and
   are partly random. There is no queue on the server.
 - **Renew.** The server's clock decides when a lease ends. The job counts on its own clock from
-  the time before it sent the last confirmed request, so it always ends its count first.
+  the time before it sent the last confirmed request, so it always ends its count first. The
+  next request is due by the same count. After a slow answer it follows at once.
+- **Search.** Azure Blob may need one request per holder to find a free place. The count starts
+  with the request that found it, because a long search would use up the lease.
 - **Lose.** A lock is lost when the server says so, or at 90 percent of the lease without an
   answer. The rest is time for the body to stop. An error or a timeout alone is no loss.
 - **Release.** The activity waits up to two seconds for the server and then continues in the
@@ -90,13 +93,39 @@ has the expected values.
 
 - **SQL Server** takes an application lock with session ownership on a connection without
   pooling and automatic reconnects. A semaphore tries one lock name per holder. `APPLOCK_MODE`
-  confirms the lock. The time of the lock is the time of the connection.
+  confirms the lock. The time of the lock is the time of the connection. Replicas and databases
+  do not share locks. The store therefore always asks for the primary replica and refuses a
+  connection string without a database name.
 - **Redis** has a sorted set per name with a random ID per holder and the end of its lease as
   score. The scripts read `TIME` on the server, which [Redis 5 and later allow before a
   write](https://redis.io/docs/latest/develop/programmability/eval-intro/#script-replication).
-  Requests go to the primary only.
+  Each script must run as one step. Requests go to the primary only.
 - **Azure Blob** leases an empty blob per name and holder. The first job creates it. The client
   records no trace and follows no redirect, because the URL contains the token.
+
+## Reject activities that suspend the job
+
+A scope blocks persistence. A UiPath activity that waits for a suspension could then hang in the
+body and keep the lock. [SuspendGuard](../src/Super.Coordination.Activities/SuspendGuard.cs)
+finds these activities by the full names of two attributes, so the package needs no reference
+to UiPath's activities.
+
+We read the attributes from the metadata of the published packages on 2026-12-23. Those of
+`UiPath.System.Activities` are in its two runtime packages.
+
+| Package | Activities | `PersistentActivityAttribute` | `ValidatePersistenceDependsOnAttribute` |
+| --- | --- | --- | --- |
+| `UiPath.Persistence.Activities` 1.13.0 | **Resume After Delay** and the five **Wait for … and Resume** activities | Yes | No |
+| `UiPath.System.Activities` 26.12.0 | **Wait for Job and Resume** | Yes | No |
+| `UiPath.System.Activities` 26.12.0 | **Run Job** | Yes | `ExecutionMode`, `Suspend` |
+
+The guard rejects the real types of these activities and accepts **Create Form Task** and the
+other two modes of **Run Job**. For this check the types were loaded without running them. A run
+on a Robot is [still open](robot-compatibility.md#check-the-coordination-activities).
+
+UiPath does not document these names. Before a release, read them again from the current version
+of both packages, for example with `MetadataLoadContext`, and compare them with the copies in
+[PersistenceTests](../tests/Super.Coordination.Activities.Tests/PersistenceTests.cs).
 
 ## Add the next activities
 
@@ -141,15 +170,26 @@ docker rm --force super-redis super-azurite
 ```
 
 The script starts Valkey and Azurite in Docker with random credentials. Add `redis` to use
-Redis 7.2. For SQL Server set `SUPER_COORDINATION_SQLSERVER` to the connection string of a test
-server. One test ends the session of another job, so the login needs `ALTER ANY CONNECTION` and
-`VIEW SERVER STATE`.
+Redis 7.2. For SQL Server set `SUPER_COORDINATION_SQLSERVER` to the connection string of a
+database on a test server. One test ends the session of another job, so the login needs
+`ALTER ANY CONNECTION` and `VIEW SERVER STATE`.
 
-CI runs all of them. Windows uses the LocalDB that comes with Visual Studio on the runner image.
+Without Docker, the Redis tests also run on Garnet. Start it with `--lua --lua-transaction-mode`.
+Without the second option the scripts of several clients overlap. When 8 connections to
+Garnet 2.2.14 asked at the same moment, more than one got the lock in 177 of 2,000 rounds.
+With the option it never happened in 6,000 rounds.
+
+CI runs all backend tests. Windows uses the LocalDB that comes with Visual Studio on the runner image.
 Linux uses Azurite with Redis 7.2 on .NET 8 and Valkey on .NET 10. A missing server fails the
 job through `SUPER_COORDINATION_REQUIRED`. None of these needs the acceptance of a license.
-Dependabot does not read the image digests in [servers.py](../tools/coordination/servers.py), so
-update them by hand.
+
+Update these versions by hand. Dependabot does not read the digests, and
+[its settings](../.github/dependabot.yml) leave both packages alone except for security updates.
+
+- The image digests are in [servers.py](../tools/coordination/servers.py).
+- StackExchange.Redis stays at the lowest version that has what we use. A newer one can add
+  packages to every project.
+- The tests use `Microsoft.Data.SqlClient` 5.2 as the last driver for .NET 6, and 6.1.
 
 These tests do not cover two physical machines, a failover or a cloud service. The
 [open checks](robot-compatibility.md#check-the-coordination-activities) list what is left.

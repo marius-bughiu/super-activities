@@ -28,7 +28,8 @@ create something in Orchestrator only if it does not exist yet.
 
 - **An end after a crash.** Nobody deletes the item of a job that was killed. New items stay
   until the [retention policy](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/queue-item-retention-policy)
-  removes them, by default after 180 days, and their references stay reserved after that.
+  removes them. That is after 30 days by default in a new queue. A custom policy starts at 180
+  days for uncompleted items. The references stay reserved after that.
   An item in progress becomes [Abandoned after about 24 hours](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/queue-item-statuses).
   That is neither a deletion nor a retry, so the reference stays reserved.
 - **A sign that the lock is lost.** A job has to read its item again and again to notice that
@@ -63,8 +64,9 @@ without contact, although its job may still run.
 
 ## Decision
 
-Ship no activity for it. After one crash the resource could stay blocked for months, and
-nobody would be told. [Choose a server](coordination.md#choose-a-server) instead.
+Ship no activity for it. After one crash the resource would stay blocked until somebody finds
+and deletes the item, and nobody would be told. [Choose a server](coordination.md#choose-a-server)
+instead.
 
 Look at this again when UiPath documents an expiry for queue items, a conditional update for
 assets or queue items, or a lock of its own. Test on Automation Cloud and on a standalone

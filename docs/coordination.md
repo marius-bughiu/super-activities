@@ -20,11 +20,13 @@ Robot are [still open](robot-compatibility.md#check-the-coordination-activities)
 ## Choose a server
 
 All jobs that compete must use the same server. Choose one that every robot can reach reliably.
-While it is down no job can enter, and running scopes lose their lock.
+While it is down no job can enter, and running scopes lose their lock. No provider rules out that
+two jobs are inside for a short time after the server fails. Therefore also
+[protect writes that must not happen twice](#a-job-can-lose-its-lock) in the target system.
 
 | Provider | Connection string | Requirements |
 | --- | --- | --- |
-| **SQL Server** | [Microsoft.Data.SqlClient format](https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlconnection.connectionstring) | A login that can open the database. All jobs name the same database. |
+| **SQL Server** | [Microsoft.Data.SqlClient format](https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlconnection.connectionstring) | The string names a database, the same one for all jobs. The login can open it. |
 | **Redis** | [StackExchange.Redis format](https://github.com/StackExchange/StackExchange.Redis/blob/2.7.33/docs/Configuration.md) | Redis 5 or later, or Valkey. The tests use Redis 7.2 and Valkey 8.1. |
 | **Azure Blob** | SAS URL of a blob container | Write permission on that container and HTTPS access from the robots. |
 
@@ -32,6 +34,13 @@ While it is down no job can enter, and running scopes lose their lock.
 
 The activities use [application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql).
 They create no table and need no further permission. Each scope keeps one connection open.
+
+A restart or a failover [frees every lock](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql#remarks).
+Another job can then enter before the first one notices. The first one notices within 3 seconds
+if the server closed the connection, and within 13.5 seconds if it only stopped answering.
+
+Replicas do not share their locks. The activities therefore ask for the primary replica, even
+if the connection string says `ApplicationIntent=ReadOnly`.
 
 Your project supplies the driver. `UiPath.Database.Activities` brings it along. Without that
 package add `Microsoft.Data.SqlClient` 6.1, or 5.2 if the project targets .NET 6. Microsoft
@@ -48,7 +57,11 @@ Use a server with the [eviction policy](https://redis.io/docs/latest/develop/ref
 Redis copies changes to replicas with a delay. A replica that takes over after a failure may
 not know the newest lock, and two jobs can enter. The same can happen after a restart that
 lost data. [Redis describes both cases](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/).
-Choose SQL Server if that is not acceptable.
+SQL Server deletes no lock to save memory, but a restart or failover frees its locks as well.
+
+Another server with the Redis protocol must run each script as one step, as Redis and Valkey do.
+Garnet needs the option `--lua-transaction-mode` for that. Without it our test let several jobs
+in at once.
 
 ### Azure Blob
 
@@ -118,16 +131,21 @@ triggers or the API also start the process.
 ## Keep a lock across steps
 
 Prefer Lock Scope. Use **Acquire Lock** and **Release Lock** only when the work starts and ends
-in different places. Put Release Lock in the **Finally** block of a **Try Catch**. The pair takes
-the same lock as a Lock Scope with that name, but gives less protection.
+in different places of a workflow file, for example in two states of a State Machine. Put
+Release Lock in the **Finally** block of a **Try Catch**. The pair takes the same lock as a Lock
+Scope with that name, but gives less protection.
 
 - Nothing stops the workflow when the lock is lost. Check `IsHeld` on the handle before each
   important step.
 - An activity cannot block the suspension of a job after it has finished. A job that is
   suspended while it holds the lock fails with an error that asks for Release Lock.
-- A lock that is still held at the end of the workflow is released then. This also covers an
-  error that no **Catch** handles, because UiPath [skips Finally](https://docs.uipath.com/activities/other/latest/workflow/try-catch)
-  in that case.
+- A lock that is still held when the workflow ends or is aborted is released then. This also
+  covers an error that no **Catch** handles, because UiPath
+  [skips Finally](https://docs.uipath.com/activities/other/latest/workflow/try-catch) in that case.
+- The lock belongs to the workflow that took it. If that is an invoked file, the lock can end
+  with the file. An [isolated file](https://docs.uipath.com/activities/other/latest/workflow/invoke-workflow-file)
+  runs in another process, where the handle does not work. To protect several files, invoke
+  them in the body of a Lock Scope.
 - A Lock Scope with the same name in the same job waits for its own lock until it times out.
 
 ## Know the limits
@@ -135,17 +153,18 @@ the same lock as a Lock Scope with that name, but gives less protection.
 ### A job can lose its lock
 
 The scope confirms its lock while the body runs. If the server no longer knows the lock or does
-not answer in time, the scope cancels the body and throws `LeaseLostException`. When the server
-is only unreachable, this happens before it admits another job.
+not answer in time, the scope cancels the body and throws `LeaseLostException`. If the server
+runs and only this job cannot reach it, that happens before another job can enter. After a
+restart or failover of the server, or when somebody frees the lock, another job can enter first.
 
 - Only waiting activities can be canceled. A step that blocks, such as a long **Invoke Code**,
   runs to its end. Synchronous steps that follow it in the same sequence can run as well. The
   scope throws after them.
 - Finished steps are not undone. Check them before you repeat the work.
 - The target system does not know about the lock. A job on a machine that was suspended can
-  write once more after another job entered. Let the target reject such a write when it would do
-  harm, for example with a unique key or a version column. The activities provide no fencing
-  token.
+  write once more after another job entered. With every provider, let the target reject a write
+  that would do harm, for example with a unique key or a version column. The activities provide
+  no fencing token.
 - An activity that throws while it is being canceled ends the whole job. The workflow engine
   runs no Catch or Finally block in that case. The lock is still released.
 
@@ -178,6 +197,12 @@ names both activities. The check covers the workflow file with the scope. UiPath
 [its own error](https://github.com/UiPath/skills/blob/main/skills/uipath-review/references/rpa/long-running-workflow-issues.md)
 for such an activity in an invoked file. In the Main workflow of an Orchestration Process,
 place the scope inside a [No Persist Scope](https://docs.uipath.com/activities/other/latest/workflow/persistence-activities).
+
+The check looks for the mark that UiPath puts on these activities. It recognizes those in the
+[two packages that we examined](coordination-stores.md#reject-activities-that-suspend-the-job)
+but has [not been tried on a Robot](robot-compatibility.md#check-the-coordination-activities).
+An activity from another vendor may wait for its own signal without this mark. The job then
+keeps running and holds the lock until the signal arrives.
 
 ### Stop does not interrupt a scope
 
@@ -216,7 +241,7 @@ short hash instead of the resource name.
 | `coordination.primitive` | All | `lock`, `semaphore` or `instance` |
 | `coordination.provider` | All | `sql_server`, `redis` or `azure_blob` |
 | `coordination.outcome` | Histogram and span | `acquired`, `busy`, `failed` or `canceled` |
-| `coordination.contended` | Histogram and span | `true` when one attempt was not enough |
+| `coordination.contended` | Histogram and span | `true` when other jobs held the resource at one attempt or more |
 | `coordination.resource` | Span | The short hash from the job log |
 | `coordination.attempts` | Span | Number of attempts |
 
@@ -258,7 +283,10 @@ of the connection string.
 | --- | --- |
 | `did not get lock … because other jobs kept it` | [Find the holder](#find-the-holder), shorten its body or raise **Wait timeout**. |
 | `would wait for its own job` | A scope around this one uses the same resource name and provider. Remove the inner scope or rename its resource. |
+| `cannot be suspended or pass its handle to an isolated workflow` | Run **Release Lock** before that step, or [use a Lock Scope](#keep-a-lock-across-steps). |
+| `The server took longer to answer than the lease lasts` | Raise **Lease duration** or use a server that answers faster. |
 | `needs the Microsoft.Data.SqlClient package` or `does not support the .NET version` | Add or change [the driver](#sql-server). |
+| `The SQL Server connection string needs a database name` | Add `Database=` and the same name in all jobs. A lock is only valid in one database. |
 | `The SQL Server request failed (error 18456)` or `(error 4060)` | The login was refused, or it cannot open the database. |
 | `(error -2146893019)` | The robot does not trust the [certificate of the server](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/error-message-when-you-connect). |
 | Other SQL Server errors such as 0, 2, 53, 10060, 10061 and 11001 | The server is [not reachable](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/network-related-or-instance-specific-error-occurred-while-establishing-connection). Check its name, port and firewall. |

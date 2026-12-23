@@ -380,10 +380,13 @@ and driver versions with a sanitized result to
 4. **Stop and Kill.** Use both in Orchestrator on a job that waits and on one that holds a lock.
    After Kill the lock must be free. Note whether the scope released it before the process ended.
 5. **Suspension.** Put **Wait for Form Task and Resume** into a Lock Scope. Check the error in
-   Studio, in the CLI and at the start of the job. Repeat with the activity in an invoked file
-   and between Acquire Lock and Release Lock. No job may stay in the Running state.
+   Studio, in the CLI and at the start of the job. Only the [metadata of this activity](coordination-stores.md#reject-activities-that-suspend-the-job)
+   has been checked so far. Repeat with **Run Job** in each execution mode, with the activity in
+   an invoked file and between Acquire Lock and Release Lock. No job may stay in the Running state.
 6. **Forgotten lock.** Remove Release Lock from `CloseMonth.xaml`. The lock must be free after the
-   job ends. Repeat with the original file and an error that nothing catches.
+   job ends. Repeat with the original file and an error that nothing catches. Then take the lock
+   in a file that you call with **Invoke Workflow File** and return the handle, with and without
+   **Isolated**. Note when the lock ends and which error appears.
 7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
    and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
    driver stays.
