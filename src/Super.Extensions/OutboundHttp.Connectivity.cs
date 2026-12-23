@@ -41,8 +41,8 @@ public sealed partial class OutboundHttp
         internal (string Name, OutboundHttp Transport, Uri Endpoint)? Destination;
     }
 
-    private sealed record Probe(OutboundHttp Transport, Uri Endpoint, SinkDiagnostics.CheckSlot Check);
-    private static readonly ConditionalWeakTable<RunConfiguration, Dictionary<string, Probe>> Standalone = new();
+    private sealed record Destination(OutboundHttp Transport, Uri Endpoint);
+    private static readonly ConditionalWeakTable<RunConfiguration, Dictionary<string, Destination>> Standalone = new();
 
     /// <summary>
     /// Register the actual delivery address for a later explicit check. Use the same public name
@@ -63,9 +63,8 @@ public sealed partial class OutboundHttp
         {
             if (probes.TryGetValue(name, out var current) && current.Transport == this && current.Endpoint == endpoint)
                 return;
-            var check = new SinkDiagnostics.CheckSlot();
-            run.Health.Sinks.Register(name).Check = check;
-            probes[name] = new Probe(this, endpoint, check);
+            run.Health.Sinks.Register(name).Check = null;
+            probes[name] = new(this, endpoint);
         }
     }
 
@@ -82,23 +81,31 @@ public sealed partial class OutboundHttp
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (run.Disabled || run.Failed) return Task.CompletedTask;
-        var snapshot = new Dictionary<string, Probe>();
+        var routes = new Dictionary<string, Destination>();
         dispatcher?.RegisterConnectivity(run, (name, transport, endpoint) =>
-            snapshot[name] = new(transport, endpoint, new()));
+            routes[name] = new(transport, endpoint));
         if (run.Failed) return Task.CompletedTask;
 
         var probes = Standalone.GetOrCreateValue(run);
+        var snapshot = new List<(Destination Route, SinkDiagnostics.CheckSlot Check)>();
         lock (probes)
         {
-            foreach (var pair in probes) snapshot.TryAdd(pair.Key, pair.Value);
+            foreach (var pair in probes) routes.TryAdd(pair.Key, pair.Value);
+            // Parallel workflow branches can check even an unchanged route twice.
+            // Assign slots before starting any I/O so only the newest check is visible.
             run.Health.Sinks.ResetChecks();
-            foreach (var pair in snapshot) run.Health.Sinks.Register(pair.Key).Check = pair.Value.Check;
+            foreach (var (name, route) in routes)
+            {
+                var check = new SinkDiagnostics.CheckSlot();
+                run.Health.Sinks.Register(name).Check = check;
+                snapshot.Add((route, check));
+            }
         }
-        return Parallel.ForEachAsync(snapshot.Values,
+        return Parallel.ForEachAsync(snapshot,
             new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 4 },
             async (probe, token) =>
             {
-                var result = await probe.Transport.CheckAsync(probe.Endpoint, token).ConfigureAwait(false);
+                var result = await probe.Route.Transport.CheckAsync(probe.Route.Endpoint, token).ConfigureAwait(false);
                 if (!run.Failed) probe.Check.Result = result;
             });
     }

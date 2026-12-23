@@ -108,9 +108,12 @@ absolute path to a PEM file. Example for a service that also requires mutual TLS
   `1.3` for TLS 1.3 only. The operating system must support the requested protocol.
 - `connectTimeoutMs` defaults to 10,000 and `requestTimeoutMs` to 100,000.
   Each accepts an integer from 1 to 600,000. The request budget includes connection
-  establishment. SDK retries and the separate queue drain deadline can change
-  how long a delivery takes. The JSON limit is 16,384 characters. Unknown or
-  duplicate fields and invalid values stop profile creation.
+  establishment. Azure Monitor and Azure Identity use the request timeout for
+  [individual network operations](https://learn.microsoft.com/en-us/dotnet/api/azure.core.retryoptions.networktimeout?view=azure-dotnet),
+  including reads after the response headers arrive. Multiple reads or SDK
+  retries can take longer in total. The queue drain deadline limits how long
+  the workflow waits. The JSON limit is 16,384 characters. Unknown or duplicate
+  fields and invalid values stop profile creation.
 
 ## Check the connection on demand
 
@@ -125,7 +128,9 @@ absolute path to a PEM file. Example for a service that also requires mutual TLS
    `CheckedAt` UTC timestamp, `Stage`, optional `StatusCode` and `Reachable`.
    [Get Super Status](diagnostics.md) reads the same result without repeating
    the request. An unchecked or unsupported destination has a null result.
-   A changed registration or new binding clears the previous result.
+   A changed registration, new binding or new check clears the previous result.
+   If parallel branches check the same route, only the most recently started
+   check can update the result, even if an earlier request finishes later.
 
 | Stage | What to check |
 | --- | --- |

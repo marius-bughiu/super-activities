@@ -46,10 +46,60 @@ public sealed class IdentityTests
             uri.AbsolutePath == $"/{Tenant}/oauth2/v2.0/token");
     }
 
+    [Fact]
+    public async Task TokenResponseReadTimesOutBeforeTheCallerCancels()
+    {
+        var settings = new AppInsightsSettings { Authentication = "ServicePrincipal", TenantId = Tenant, ClientId = Client };
+        using var body = new StalledTokenBody();
+        using var transport = new AzureProfileTransport(new HttpClient(new TokenEndpoint { FirstBody = body })
+        {
+            Timeout = TimeSpan.FromMilliseconds(500)
+        });
+        var credential = AppInsightsIdentity.Create(settings, Pair, _ => "synthetic-secret", transport)!;
+        using var caller = new CancellationTokenSource(WorkflowTestHost.Timeout);
+        var request = credential.GetTokenAsync(new TokenRequestContext(["https://monitor.azure.com/.default"]),
+            caller.Token).AsTask();
+        try
+        {
+            await body.ReadCanceled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(caller.IsCancellationRequested);
+        }
+        finally
+        {
+            // Stop the SDK's independent retry loop once the first read has timed out.
+            await caller.CancelAsync();
+            await Record.ExceptionAsync(() => request);
+        }
+    }
+
+    private sealed class StalledTokenBody : MemoryStream
+    {
+        internal TaskCompletionSource ReadCanceled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override bool CanSeek => false;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            new(WaitForCancellation(cancellationToken));
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            WaitForCancellation(cancellationToken);
+
+        private async Task<int> WaitForCancellation(CancellationToken token)
+        {
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException)
+            {
+                ReadCanceled.TrySetResult();
+                throw;
+            }
+            return 0;
+        }
+    }
+
     // Intercept the Azure.Identity pipeline itself, separately from ingestion.
     private sealed class TokenEndpoint : HttpMessageHandler
     {
         internal List<Uri> Requests { get; } = [];
+        internal Stream? FirstBody { get; init; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -57,7 +107,7 @@ public sealed class IdentityTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 RequestMessage = request,
-                Content = new StringContent(
+                Content = Requests.Count == 1 && FirstBody != null ? new StreamContent(FirstBody) : new StringContent(
                     """{"access_token":"synthetic-token","token_type":"Bearer","expires_in":3600}""",
                     Encoding.UTF8, "application/json"),
             });

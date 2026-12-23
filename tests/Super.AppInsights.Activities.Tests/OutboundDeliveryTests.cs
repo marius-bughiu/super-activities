@@ -27,6 +27,38 @@ public sealed class OutboundDeliveryTests
         Binding($$"""{"proxyMode":"explicit","proxyUrl":"http://{{proxy.LocalEndpoint}}"}""");
 
     [Fact]
+    public async Task ProfileTimeoutCoversStalledIngestionResponseBodyAndNextBatchCanRecover()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var connection = $"InstrumentationKey={Guid.NewGuid()};IngestionEndpoint=http://{listener.LocalEndpoint}";
+        var run = Binding("""{"proxyMode":"none","requestTimeoutMs":1000}""");
+        using var sink = AzureMonitorEventSink.Create(new AppInsightsSettings(), connection, OutboundHttp.Resolve(run), run);
+        using var deadline = new CancellationTokenSource(WorkflowTestHost.Timeout);
+
+        sink.TrackEvent("Stalled", new Dictionary<string, string>());
+        var flushing = Task.Run(sink.Flush);
+        using (var client = await listener.AcceptTcpClientAsync(deadline.Token))
+        {
+            using var stream = client.GetStream();
+            await DeliveryTests.ReadPostAsync(stream, deadline.Token);
+            // Hold the socket open after a successful status and only the first byte of the body.
+            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{"u8.ToArray(),
+                deadline.Token);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => flushing.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        sink.TrackEvent("Recovered", new Dictionary<string, string>());
+        var recovered = Task.Run(sink.Flush);
+        using var next = await listener.AcceptTcpClientAsync(deadline.Token);
+        using var response = next.GetStream();
+        await DeliveryTests.ReadPostAsync(response, deadline.Token);
+        await response.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(),
+            deadline.Token);
+        await recovered.WaitAsync(deadline.Token);
+    }
+
+    [Fact]
     public async Task CachedSenderRegistersEachRunAndUsesItsProxyForIngestionAndChecks()
     {
         using var proxy = new TcpListener(IPAddress.Loopback, 0);

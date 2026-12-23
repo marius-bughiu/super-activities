@@ -55,14 +55,14 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     {
         var normalized = AppInsightsIdentity.NormalizeAudience(settings, connection);
         var storage = settings.OfflineStorage ? StorageDirectory(settings, normalized, http.StoragePartition) : null;
-        var ingestion = new HttpClientTransport(http.CreateClient());
+        var ingestion = new AzureProfileTransport(http.CreateClient());
         HttpClientTransport? identity = null;
         try
         {
             // Authentication is a separate pipeline. Never present the collector's
             // client certificate to a token service or proxy the IMDS endpoint.
             if (AppInsightsIdentity.RequiresCredential(settings))
-                identity = new HttpClientTransport(http.CreateIdentityClient());
+                identity = new AzureProfileTransport(http.CreateIdentityClient());
             var credential = AppInsightsIdentity.Create(settings, normalized, configuration, identity);
             return new AzureMonitorEventSink(normalized, credential, storage, ingestion)
             {
@@ -116,7 +116,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
                 DisableOfflineStorage = storage == null,
                 StorageDirectory = storage,
             };
-            if (transport != null) options.Transport = transport;
+            AzureProfileTransport.Apply(options, transport);
             options.AddPolicy(_diagnostics, HttpPipelinePosition.PerCall);
             _exporter = new SendingExporter(new AzureMonitorLogExporter(options));
             _processor = new BatchLogRecordExportProcessor(_exporter);

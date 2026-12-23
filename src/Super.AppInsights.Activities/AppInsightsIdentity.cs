@@ -62,7 +62,7 @@ internal static class AppInsightsIdentity
                 ? ManagedIdentityId.SystemAssigned
                 : ManagedIdentityId.FromUserAssignedClientId(ClientId(settings.ClientId));
             var options = new ManagedIdentityCredentialOptions(identity);
-            if (transport != null) options.Transport = transport;
+            AzureProfileTransport.Apply(options, transport);
             return new ManagedIdentityCredential(options);
         }
 
@@ -74,7 +74,7 @@ internal static class AppInsightsIdentity
             throw new AppInsightsIdentityException($"Supply {SecretVariable} or a client secret through Super Initialize for ServicePrincipal.");
 
         var principal = new ClientSecretCredentialOptions { AuthorityHost = cloud.Authority };
-        if (transport != null) principal.Transport = transport;
+        AzureProfileTransport.Apply(principal, transport);
         return new ClientSecretCredential(tenant.ToString(), clientId, secret, principal);
     }
 

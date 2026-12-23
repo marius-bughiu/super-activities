@@ -310,6 +310,25 @@ public sealed class OutboundConnectivityTests
     }
 
     [Fact]
+    public async Task EarlierStandaloneRequestCannotOverwriteANewerCheckOnTheSameRoute()
+    {
+        using var listener = Listen();
+        var run = Run("""{"proxyMode":"none"}""");
+        var transport = OutboundHttp.Resolve(run);
+        transport.RegisterSink(run, "Fixture", Endpoint(listener));
+        var earlier = OutboundHttp.CheckRegisteredAsync(run);
+        using var first = await listener.AcceptTcpClientAsync().WaitAsync(Limit);
+        var later = OutboundHttp.CheckRegisteredAsync(run);
+        await Respond(listener, 204);
+        await later.WaitAsync(Limit);
+        var newer = Assert.Single(run.Health.Sinks.Snapshot()).Connectivity;
+        Assert.Equal(204, newer?.StatusCode);
+        await Reply(first, 503);
+        await earlier.WaitAsync(Limit);
+        Assert.Same(newer, Assert.Single(run.Health.Sinks.Snapshot()).Connectivity);
+    }
+
+    [Fact]
     public async Task AddressOrRunChangesInvalidateOldResultsAndInFlightReports()
     {
         using var listener = Listen();
