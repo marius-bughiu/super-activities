@@ -524,6 +524,33 @@ class RobotCheckTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, expected):
                         check.check_restore(folder, "Coordination", hashes)
 
+    def test_data_protection_compiles_every_activity_and_needs_only_abstractions(self):
+        data = "{clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities}"
+        package, version = check.FEATURES["DataProtection"], "2.0.0-probe.5"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "DataProtection", "net8.0", platform, version)
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+                gate, = ET.parse(folder / manifest["main"]).find("{*}Sequence")
+                self.assertEqual(gate.get("Condition"), "False")
+                _, *steps = gate.find("{*}If.Then/{*}Sequence")
+                self.assertEqual([step.tag.removeprefix(data) for step in steps],
+                                 ["RedactText", "MaskValue", "TokenizeValue", "DetokenizeValue", "HashForJoin"])
+        folder = self.root / "SuperDataProtectionWindows8"
+        packages = (package, check.ABSTRACTIONS, check.EXTENSIONS)
+        for name in packages:
+            (self.root / f"{name}.{version}.nupkg").write_bytes(name.encode())
+        hashes = check.package_hashes(self.root, version, packages)
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "DataProtection", hashes)
+        # The package works without Super Extensions and must not start to require it.
+        assets = json.loads(path.read_text())
+        assets["targets"]["net8.0/win-x64"][f"{package}/{version}"]["dependencies"][check.EXTENSIONS] = version
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+            check.check_restore(folder, "DataProtection", hashes)
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")
@@ -598,36 +625,10 @@ class RobotCheckTests(unittest.TestCase):
         observer.touch()
         args = ["check.py", "--feed", str(self.root), "--version", "2.0.0", "--output", str(output),
                 "--observer", str(observer)]
-        standalone = {}
-        blocks = {}
-        scope = {}
-        schema = {}
-        diagnostics = {}
-        http = {}
-        opentelemetry = {}
-        siem = {}
-        coordination = {}
-        audit = {}
-        calendar = {}
-        governance = {}
-        guardrails = {}
-        config_calls = {}
+        standalone = {target: [] for target in check.TARGETS}
+        others = {target: {kind: [] for kind in (*check.BUILDING_BLOCKS, "Scope", *check.FEATURES)} for target in check.TARGETS}
         for target in check.TARGETS:
             args.extend(["--target", target])
-            standalone[target] = []
-            blocks[target] = {f"Super{kind}": [] for kind in ("Retry", "Poll", "Validate")}
-            scope[target] = []
-            schema[target] = []
-            diagnostics[target] = []
-            http[target] = []
-            opentelemetry[target] = []
-            siem[target] = []
-            coordination[target] = []
-            audit[target] = []
-            calendar[target] = []
-            governance[target] = []
-            guardrails[target] = []
-            config_calls[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -635,24 +636,11 @@ class RobotCheckTests(unittest.TestCase):
                 standalone[target].append((verb, options))
             else:
                 self.assertNotIn("--ignored-rules", options)
-                for prefix, verbs in blocks[target].items():
-                    if folder.name.startswith(prefix):
-                        verbs.append(verb)
-                if folder.name.startswith("SuperScope"):
-                    scope[target].append((verb, options))
-                if folder.name.startswith("SuperJson"):
-                    schema[target].append((verb, options))
-                if folder.name.startswith("SuperCalendar"):
-                    calendar[target].append((verb, options))
-                if folder.name.startswith("SuperGovernance"):
-                    governance[target].append((verb, options))
-                if folder.name.startswith("SuperGuardrails"):
-                    guardrails[target].append((verb, options))
-                if folder.name.startswith("SuperConfig"):
-                    config_calls[target].append((verb, options))
+                for kind, calls in others[target].items():
+                    if folder.name.startswith(f"Super{kind}"):
+                        calls.append((verb, options))
+                main = ET.parse(folder / "Main.xaml") if (folder / "Main.xaml").exists() else None
                 if folder.name.startswith("SuperDiagnostics"):
-                    diagnostics[target].append((verb, options))
-                    main = ET.parse(folder / "Main.xaml")
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
@@ -661,28 +649,18 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(level.get("Level"), "Errors")
                     self.assertIsNotNone(level.find(".//{*}ActivityAction/{*}WriteLine"))
                 if folder.name.startswith("SuperHttp"):
-                    http[target].append((verb, options))
-                    main = ET.parse(folder / "Main.xaml")
                     self.assertEqual(main.find(".//{*}If").get("Condition"), "False")
                     token = main.find(".//{*}GetOAuthToken")
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
                 if folder.name.startswith("SuperOpenTelemetry"):
-                    opentelemetry[target].append((verb, options))
-                    main = ET.parse(folder / "Main.xaml")
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                 if folder.name.startswith("SuperSiem"):
-                    siem[target].append((verb, options))
-                    main = ET.parse(folder / "Main.xaml")
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")
                     self.assertIsNotNone(main.find(".//{*}TestSecuritySink"))
-                if folder.name.startswith("SuperCoordination"):
-                    coordination[target].append((verb, options))
                 if folder.name.startswith("SuperAudit"):
-                    audit[target].append((verb, options))
-                    main = ET.parse(folder / "Main.xaml")
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))
             if verb == "restore":
@@ -705,21 +683,8 @@ class RobotCheckTests(unittest.TestCase):
                 check.main()
         for target, calls in standalone.items():
             with self.subTest(target=target):
-                for prefix, verbs in blocks[target].items():
-                    self.assertEqual(verbs, ["restore", "analyze", "pack"], prefix)
-                self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
-                                                ("pack", (output.resolve() / "packages",))])
-                self.assertEqual(schema[target], scope[target])
-                self.assertEqual(audit[target], scope[target])
-                self.assertEqual(calendar[target], scope[target])
-                self.assertEqual(diagnostics[target], scope[target])
-                self.assertEqual(http[target], scope[target])
-                self.assertEqual(opentelemetry[target], scope[target])
-                self.assertEqual(siem[target], scope[target])
-                self.assertEqual(coordination[target], scope[target])
-                self.assertEqual(governance[target], scope[target])
-                self.assertEqual(guardrails[target], scope[target])
-                self.assertEqual(config_calls[target], scope[target])
+                for kind, normal in others[target].items():
+                    self.assertEqual(normal, [("restore", ()), ("analyze", ()), ("pack", (output.resolve() / "packages",))], kind)
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 

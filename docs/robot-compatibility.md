@@ -179,6 +179,10 @@ restore check compares the version and SHA-512 hash of `StackExchange.Redis` wit
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
 Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
 
+**DataProtection** references only `M.Super.DataProtection.Activities`. It compiles all five
+[data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
+restore check fails if the package starts to need anything from Super except Abstractions.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the
@@ -503,6 +507,31 @@ and driver versions with a sanitized result to
     both items and compare it with `Key` and `UniqueKey` in the API.
 12. **Job ID.** Use **Key scope** Job. Note whether the ID stays the same after a suspension and resume and
     whether it changes after a restart. Check that a debug run in Studio reports an ID.
+
+## Check the data protection activities
+
+The [tests](../tests/Super.DataProtection.Activities.Tests) run in a normal .NET process on Windows
+and Linux. None of the following checks has been done. Use the
+[sample](../samples/data-protection/README.md) with new test keys and synthetic values. Attach the
+Robot and Studio versions with a sanitized result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Sample on a Robot.** Run both files on a Windows Robot and on a Linux Robot with the same
+   assets. All four outputs must be equal, and each Robot must restore the token of the other.
+2. **Credential asset.** Read both keys with **Get Credential**. Swap them. The error must not show a
+   key, a token or an address in the job log or in the job details.
+3. **Verbose log.** Set the log level to Verbose and run the sample. Search the job log for
+   `example.org`, `4111` and both keys. Repeat without the `Private:` prefix, with **Private** selected
+   in a Windows project and with the activity in an invoked file. Record which setups show
+   arguments, including the caller's.
+4. **Join with telemetry.** Turn on the `hmac` mode with the asset of the sample. Capture a test address
+   and compare the exported text with the output of Hash for Join.
+5. **UiPath's own hash.** Hash the same value with the coded cryptography service and with **Hash Text**, as
+   described in [the comparison](data-protection.md#why-there-is-a-separate-hash-activity). For Hash Text, use the
+   encoding ISO-8859-1 and a value with an accent. Record the version of the UiPath package, whether Studio
+   shows **Encoding** and the format of both results.
+6. **Studio.** Check icons, tooltips, required fields and the list of **Format** in all five activities.
+   Bind an array to **Detectors** and **Findings** to a variable. Save, close and reopen the workflow.
 
 ## Verify the unattended proxy route
 

@@ -52,14 +52,22 @@ public sealed class RedactionDetectors : IRedactionDetector
     private const int MaxMatches = 256;
     private const string EmptyGuid = "00000000-0000-0000-0000-000000000000";
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(50);
+    private static readonly (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] BuiltIns = Build(Timeout);
+
     // Super.Governance.Activities reports the same formats at design time. Every name and value of
     // an event passes through here. Grouping by Mark leaves only a few searches for ordinary text.
-    private static readonly (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] BuiltIns = SecretFormats.All
+    private static (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] Build(TimeSpan timeout) => SecretFormats.All
         .Prepend(new("email", "email address", '@', ["@"], @"(?<![\p{L}\p{N}._%+'-])[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+"))
-        .GroupBy(static format => format.Mark, static format => (format, Create(format.Broad ?? format.Strict)))
+        .GroupBy(static format => format.Mark, format => (format, Create(format.Broad ?? format.Strict, timeout)))
         .Select(static group => (group.Key, group.ToArray())).ToArray();
 
     private readonly (string Name, Regex Pattern)[] _custom;
+    private readonly HashSet<string>? _selected;
+    private readonly (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] _builtIns = BuiltIns;
+
+    /// <summary>Names of the built-in detectors, as they appear in <see cref="RedactionMatch.Detector"/>.</summary>
+    public static IReadOnlyList<string> Names { get; } = Array.AsReadOnly(BuiltIns.SelectMany(static group => group.Formats)
+        .Select(static one => one.Format.Detector).Prepend("iban").Prepend("card").Distinct().ToArray());
 
     /// <summary>Built-in detectors without additional patterns.</summary>
     public static RedactionDetectors Default { get; } = new();
@@ -69,7 +77,9 @@ public sealed class RedactionDetectors : IRedactionDetector
     /// from a trusted source that consume the entire value to withhold. IDs start at regex-1.
     /// </summary>
     /// <exception cref="ArgumentException">A pattern is invalid or exceeds these limits.</exception>
-    public RedactionDetectors(IEnumerable<string>? patterns = null)
+    public RedactionDetectors(IEnumerable<string>? patterns = null) : this(patterns, Timeout) { }
+
+    private RedactionDetectors(IEnumerable<string>? patterns, TimeSpan timeout)
     {
         if (patterns is null)
         {
@@ -85,7 +95,7 @@ public sealed class RedactionDetectors : IRedactionDetector
             Regex regex;
             try
             {
-                regex = Create(pattern);
+                regex = Create(pattern, timeout);
             }
             catch (ArgumentException)
             {
@@ -97,7 +107,34 @@ public sealed class RedactionDetectors : IRedactionDetector
         _custom = custom.ToArray();
     }
 
-    private static Regex Create(string pattern) => new(pattern, RegexOptions.CultureInvariant, Timeout);
+    /// <summary>
+    /// Uses only the built-in detectors in <paramref name="names"/>, together with every additional pattern.
+    /// </summary>
+    /// <exception cref="ArgumentException">A name is not in <see cref="Names"/>, or a pattern is not accepted.</exception>
+    public RedactionDetectors(IEnumerable<string>? patterns, IEnumerable<string> names)
+        : this(patterns, names ?? throw new ArgumentNullException(nameof(names)), Timeout) { }
+
+    /// <summary>
+    /// Uses the built-in detectors in <paramref name="names"/>, or all of them for null, with a different time limit.
+    /// The other constructors allow 50 ms for each regular expression operation, which suits telemetry. A long
+    /// document on a busy computer needs more time. Create an instance once and reuse it.
+    /// </summary>
+    /// <exception cref="ArgumentException">A name is not in <see cref="Names"/>, or a pattern is not accepted.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The time limit is not positive.</exception>
+    public RedactionDetectors(IEnumerable<string>? patterns, IEnumerable<string>? names, TimeSpan timeout)
+        : this(patterns, timeout > TimeSpan.Zero ? timeout : throw new ArgumentOutOfRangeException(nameof(timeout)))
+    {
+        if (timeout != Timeout) _builtIns = Build(timeout);
+        if (names == null) return;
+        _selected = new(names, StringComparer.Ordinal);
+        // A misspelled name would leave data unprotected without any sign of it.
+        if (!_selected.IsSubsetOf(Names))
+            throw new ArgumentException($"Use only these detector names: {string.Join(", ", Names)}.", nameof(names));
+    }
+
+    private bool Uses(string name) => _selected?.Contains(name) != false;
+
+    private static Regex Create(string pattern, TimeSpan timeout) => new(pattern, RegexOptions.CultureInvariant, timeout);
 
     /// <summary>
     /// Returns ordered, non-overlapping matches. Intersecting matches become one fully masked
@@ -137,7 +174,7 @@ public sealed class RedactionDetectors : IRedactionDetector
             else if (!card && Digit(tail[2]) && Digit(tail[3]) && Letter(tail[0]) && Letter(tail[1])
                 && (i == 0 || !char.IsLetterOrDigit(text[i - 1])))
                 length = IbanLength(tail);
-            if (length == 0)
+            if (length == 0 || !Uses(card ? "card" : "iban"))
                 continue;
             (hits ??= []).Add(new(card ? "card" : "iban", i, length));
             if (hits.Count > MaxMatches)
@@ -146,12 +183,13 @@ public sealed class RedactionDetectors : IRedactionDetector
 
         try
         {
-            foreach (var (mark, formats) in BuiltIns)
+            foreach (var (mark, formats) in _builtIns)
             {
                 if (!text.Contains(mark))
                     continue;
                 foreach (var (format, pattern) in formats)
-                    if (format.MayMatch(text) && !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits))
+                    if (Uses(format.Detector) && format.MayMatch(text) &&
+                        !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits))
                         return Limit(text);
             }
             foreach (var (name, pattern) in _custom)

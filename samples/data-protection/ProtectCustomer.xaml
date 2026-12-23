@@ -1,0 +1,40 @@
+<Activity x:Class="ProtectCustomer"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities">
+  <x:Members>
+    <x:Property Name="in_Email" Type="InArgument(x:String)" />
+    <x:Property Name="in_Note" Type="InArgument(x:String)" />
+    <x:Property Name="in_TokenKey" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="in_JoinKey" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="out_EmailToken" Type="OutArgument(x:String)" />
+    <x:Property Name="out_JoinKey" Type="OutArgument(x:String)" />
+    <x:Property Name="out_EmailForDisplay" Type="OutArgument(x:String)" />
+    <x:Property Name="out_Note" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.DataProtection.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Protect a customer record">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="email" />
+    </Sequence.Variables>
+    <Assign x:TypeArguments="x:String" DisplayName="Private: Write each address the same way"
+        To="[email]" Value="[in_Email.Trim().ToLowerInvariant()]" />
+    <super:TokenizeValue DisplayName="Private: Replace the address with a token" Value="[email]"
+        Key="[in_TokenKey]" KeyId="customers-2026" Context="customer.email" Token="[out_EmailToken]" />
+    <super:HashForJoin DisplayName="Private: Create a join key" Value="[email]"
+        Key="[in_JoinKey]" Hash="[out_JoinKey]" />
+    <super:MaskValue DisplayName="Private: Mask the address for display" Value="[email]"
+        Format="Email" MaskedValue="[out_EmailForDisplay]" />
+    <super:RedactText DisplayName="Private: Redact the note" Text="[in_Note]"
+        Patterns="[{&quot;CUSTOMER-[0-9]{6}&quot;}]" RedactedText="[out_Note]" />
+  </Sequence>
+</Activity>

@@ -197,6 +197,18 @@ def project(output, kind, target, platform, version):
                       Provider="PostgreSql", ConnectionString="[server]")
         for activity in ("WasStepDone", "ClearIdempotencyKey"):
             ET.SubElement(steps, f"coord:{activity}", Key="probe", Provider="Redis", ConnectionString="[server]")
+    elif kind == "DataProtection":
+        main.set("xmlns:data", "clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities")
+        steps = compile_only(main, root, key="sec:SecureString", text="x:String", findings="data:SensitiveFinding[]")
+        reference_assemblies(main, "Super.DataProtection.Activities")
+        ET.SubElement(steps, "data:RedactText", Text="[text]", Detectors='[{"card", "email"}]',
+                      RedactedText="[text]", Findings="[findings]")
+        ET.SubElement(steps, "data:MaskValue", Value="[text]", Format="Phone", MaskedValue="[text]")
+        ET.SubElement(steps, "data:TokenizeValue", Value="[text]", Key="[key]", KeyId="probe",
+                      Context="probe.value", Token="[text]")
+        ET.SubElement(steps, "data:DetokenizeValue", Token="[text]", Key="[key]", Context="probe.value",
+                      Value="[text]")
+        ET.SubElement(steps, "data:HashForJoin", Value="[text]", Key="[key]", Hash="[text]")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")

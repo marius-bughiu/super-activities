@@ -135,6 +135,7 @@ def verify_archive(path, projects):
                     "m.super.siem.activities": common,
                     "m.super.diagnostics.activities": common,
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
+                    "m.super.dataprotection.activities": {"m.super.extensions.abstractions", "system.activities.viewmodels"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
                     # Governance rules also load from a folder or a policy, where nothing restores a dependency.

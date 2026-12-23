@@ -246,6 +246,34 @@ public sealed class RedactionDetectorTests
     }
 
     [Fact]
+    public void SelectionRunsOnlyTheNamedDetectors()
+    {
+        const string text = "4111 1111 1111 1111 ana@example.org CUSTOMER-123456";
+        Assert.Equal(["email"], new RedactionDetectors(null, ["email"]).Find(text).Select(match => match.Detector));
+        Assert.Equal(["regex-1"], new RedactionDetectors(["CUSTOMER-[0-9]{6}"], []).Find(text).Select(match => match.Detector));
+        Assert.Empty(new RedactionDetectors(null, []).Find(text));
+        Assert.Equal(new RedactionDetectors().Find(text), new RedactionDetectors(null, RedactionDetectors.Names).Find(text));
+        Assert.Contains("card", RedactionDetectors.Names);
+        Assert.Equal(RedactionDetectors.Names.Count, RedactionDetectors.Names.Distinct().Count());
+        var error = Assert.Throws<ArgumentException>(() => new RedactionDetectors(null, ["emails"]));
+        Assert.Contains(string.Join(", ", RedactionDetectors.Names), error.Message);
+        Assert.Throws<ArgumentNullException>(() => new RedactionDetectors(null, null!));
+    }
+
+    [Fact]
+    public void ALongerTimeLimitChangesNothingElse()
+    {
+        const string text = "4111 1111 1111 1111 ana@example.org CUSTOMER-123456";
+        string[] patterns = ["CUSTOMER-[0-9]{6}"];
+        var limit = TimeSpan.FromSeconds(5);
+        Assert.Equal(new RedactionDetectors(patterns).Find(text), new RedactionDetectors(patterns, null, limit).Find(text));
+        Assert.Equal(["email"], new RedactionDetectors(null, ["email"], limit).Find(text).Select(match => match.Detector));
+        var slow = new RedactionDetectors(["^(a+)+$"], [], TimeSpan.FromMilliseconds(20));
+        Assert.Equal("limit", Assert.Single(slow.Find(new string('a', 500) + "!")).Detector);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedactionDetectors(null, null, TimeSpan.Zero));
+    }
+
+    [Fact]
     public void LimitsWithholdTheWholeInput()
     {
         static void Check(RedactionDetectors detectors, string input)

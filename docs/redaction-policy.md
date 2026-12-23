@@ -69,6 +69,9 @@ can replace a failed binding. See [configuration sources and precedence](configu
    `RedactionPolicyId` with **Get Super Status**. Rotate the key and ID together.
    Old tokens cannot be joined to the new series using token equality alone.
 
+To find the records of a known value, create the same token in a workflow with
+[Hash for Join](data-protection.md#create-a-join-key).
+
 The resolver requires an asset reference even in an environment variable. Keep literal
 keys out of packages, XAML, settings, logs and the plain Configuration dictionary.
 The runtime uses [.NET HMACSHA256](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.hmacsha256.hashdata?view=net-6.0)
@@ -115,9 +118,15 @@ separately. Super only controls data passed through its own APIs.
 
 ## Build an extension
 
+**Redact Text** and **Hash for Join** use the same detectors and the same hash in a workflow, without
+Super Initialize. Both sides compile the [same source](../src/Shared/Redaction). Redact Text does not
+hide a value because of its [property name](data-protection.md#clean-a-json-text) and allows more time for a long text.
+
 The experimental `IRedactionPolicy` and `RedactionDetectors` live in
 [M.Super.Extensions.Abstractions](extension-contracts.md). Use `RedactionDetectors.Default.Find(text)`
-to inspect ranges. Ranges refer to the original UTF-16 input. Never log matched text.
+to inspect ranges. Pass names from `RedactionDetectors.Names` to the constructor to run only those
+detectors. Pass a time limit as well to search documents outside a telemetry callback.
+Ranges refer to the original UTF-16 input. Never log matched text.
 
 Add a new credential format to [SecretFormats.cs](../src/Shared/Secrets/SecretFormats.cs). The
 [Workflow Analyzer rules](security-rules.md) use the same list. Every exported name and value is checked against it.

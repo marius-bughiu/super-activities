@@ -1,0 +1,250 @@
+using System.Diagnostics;
+using System.Security;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Super.Extensions;
+using UiPath.Activities.Api.Base;
+using Xunit;
+
+namespace Super.DataProtection.Activities.Tests;
+
+#pragma warning disable SUPEREXP001
+public sealed class RedactTests
+{
+    private const string Card = "4111 1111 1111 1111";
+    private static readonly string GitHub = "ghp" + "_" + new string('x', 36);
+
+    // Telemetry redaction and the activities see the same texts.
+    public static TheoryData<string> Corpus => new()
+    {
+        "", "Nothing to hide in order 17.", $"Paid with {Card} today.", "Ask ana@example.org or résumé+x@example.org.",
+        "IBAN GB82 WEST 1234 5698 7654 32, reference 4111 1111 1111 1112", $"token={GitHub};",
+        "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl", "https://example.org/?sig=abc%2Bdef%3D&sv=1",
+        "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----\nana@example.org", "AccountKey=example+/=;next",
+        $"{Card}@example.org", "\ud83d\ude00 ana@example.org \ud83d", new string('x', 1_000_001),
+        string.Join(",", Enumerable.Repeat("4111111111111111", 257))
+    };
+
+    private static (string Text, SensitiveFinding[] Findings) Redact(string text, string[]? detectors = null, string[]? patterns = null)
+    {
+        var outputs = Make.Run(new RedactText { Text = text, Detectors = new(_ => detectors!), Patterns = new(_ => patterns!) });
+        return ((string)outputs["RedactedText"], (SensitiveFinding[])outputs["Findings"]);
+    }
+
+    private sealed class Settings(string policy) : IActivitiesSettingsReader
+    {
+        public bool TryGetValue<T>(string key, out T value)
+        {
+            object? found = key switch
+            {
+                SuperExtensionsSettingKeys.RedactionPolicy => policy,
+                SuperExtensionsSettingKeys.RedactionHmacKey => "asset:Billing",
+                _ => null
+            };
+            value = found is T typed ? typed : default!;
+            return found is T;
+        }
+    }
+
+    private static ValueRedaction Telemetry(string policy) => ValueRedaction.FromSettings(new RunConfiguration(new Settings(policy),
+        credentials: new Dictionary<string, SecureString> { ["Billing"] = Make.Secret(Make.Key) }));
+
+    [Theory]
+    [MemberData(nameof(Corpus))]
+    public void FindsAndReplacesTheSameAsTelemetry(string text)
+    {
+        var telemetry = Telemetry("""{"mode":"mask"}""");
+        var (redacted, findings) = Redact(text);
+        Assert.Equal(telemetry.Redact(text), redacted);
+        Assert.Equal(telemetry.Counts.OrderBy(pair => pair.Key),
+            findings.GroupBy(one => one.Type).Select(group => KeyValuePair.Create(group.Key, (long)group.Count())).OrderBy(pair => pair.Key));
+        Assert.Equal(RedactionDetectors.Default.Find(text).Select(match => (match.Detector, match.Index, match.Length)),
+            findings.Select(one => (one.Type, one.Offset, one.Length)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Corpus))]
+    public void HashForJoinMatchesTheTelemetryPseudonymOfEachFinding(string text)
+    {
+        var findings = Redact(text).Findings;
+        var expected = text;
+        foreach (var one in Enumerable.Reverse(findings))
+            expected = expected.Remove(one.Offset, one.Length).Insert(one.Offset,
+                one.Type == "limit" ? "[redacted]" : Make.Hash(text.Substring(one.Offset, one.Length)));
+        Assert.Equal(Telemetry("""{"mode":"hmac"}""").Redact(text), expected);
+    }
+
+    // Telemetry writes JSON again after a finding, so only the content can be compared.
+    public static TheoryData<string> JsonCorpus => new()
+    {
+        """{"order":17,"note":"nothing to hide"}""", """{"mail":"ana@example.org"}""", """{"mail":"ana\u0040example.org"}""",
+        """{"mail":"r\u00e9sum\u00e9@example.org","city":"K\u00f6ln"}""", """{"note":"4111\u00201111\u00201111\u00201111"}""",
+        $$"""{"value1":"{{GitHub.Replace("_", "\\u005f")}}"}""", """{"note":"Reply to:\nana@example.org\nThanks"}""",
+        """{"card":4111111111111111,"other":[-4111111111111111,1.5e3]}""", """["AccountKey=example+/=","-----BEGIN PRIVATE KEY-----\nexample"]""",
+        """{"first":"\u0061na@example.org","iban":"GB82 WEST 1234 5698 7654 32"}""", " \uFEFF[\"ana@example.org\",]".TrimStart(),
+        """{"body":"{\"mail\":\"r\\u00e9sum\\u00e9@example.org\",\"card\":4111111111111111}"}""",
+        "[" + string.Join(",", Enumerable.Repeat("\"ana@example.org\"", 300)) + "]",
+        $$"""["{{string.Join(",", Enumerable.Repeat("4111111111111111", 257))}}","ana@example.org"]"""
+    };
+
+    [Theory]
+    [MemberData(nameof(JsonCorpus))]
+    public void ReadsJsonLikeTelemetryAndKeepsItValid(string text)
+    {
+        var telemetry = Telemetry("""{"mode":"mask"}""");
+        var (redacted, findings) = Redact(text);
+        Assert.Equal(Content(telemetry.Redact(text)!), Content(redacted));
+        Assert.Equal(telemetry.Counts.OrderBy(pair => pair.Key),
+            findings.GroupBy(one => one.Type).Select(group => KeyValuePair.Create(group.Key, (long)group.Count())).OrderBy(pair => pair.Key));
+        if (findings.Length == 0) Assert.Equal(text, redacted);
+
+        static string Content(string json) => JsonNode.Parse(json.TrimStart('\uFEFF'),
+            documentOptions: new() { AllowTrailingCommas = true })!.ToJsonString();
+    }
+
+    [Fact]
+    public void JsonOutsideTheFindingsStaysAsItWas()
+    {
+        const string text = """
+            { // from ana@example.org
+              "note": "K\u00f6ln\nr\u00e9sum\u00e9@example.org\n",
+              "card": 4111111111111111, /* 4111 1111 1111 1111 */ "tag": "a\/b" }
+            """;
+        var (redacted, findings) = Redact(text);
+        Assert.Equal("""
+            { // from [redacted]
+              "note": "K\u00f6ln\n[redacted]\n",
+              "card": "411111******1111", /* [redacted] */ "tag": "a\/b" }
+            """, redacted);
+        Assert.Equal(["ana@example.org", """r\u00e9sum\u00e9@example.org""", "4111111111111111", "4111 1111 1111 1111"],
+            findings.Select(one => text.Substring(one.Offset, one.Length)));
+    }
+
+    // Super's telemetry also hides a value because of its name. In business data "orderKey" is not a secret.
+    [Fact]
+    public void ANameIsSearchedButDoesNotHideItsValue()
+    {
+        const string text = """{"password":"hunter2","orderKey":"17","ana@example.org":3}""";
+        Assert.Equal("""{"password":"hunter2","orderKey":"17","[redacted]":3}""", Redact(text).Text);
+        Assert.Equal("""{"password":"[redacted]","orderKey":"[redacted]","[redacted]":"[redacted]"}""",
+            Telemetry("""{"mode":"mask"}""").Redact(text));
+    }
+
+    [Theory]
+    [InlineData("""{"mail":"ana\u0040example.org","note":"cut o""")]
+    [InlineData("{\"mail\":\"ana\\u0040example.org\"}\n{\"mail\":\"ana\\u0040example.org\"}")]
+    [InlineData("""["\ud83d","\u0040"] and more""")]
+    public void UnreadableJsonWithEscapesIsWithheld(string text)
+    {
+        var (redacted, findings) = Redact(text);
+        Assert.Equal("[redacted]", redacted);
+        Assert.Equal($"limit at 0, length {text.Length}", Assert.Single(findings).ToString());
+        Assert.DoesNotContain("example", Telemetry("""{"mode":"mask"}""").Redact(text));
+    }
+
+    [Fact]
+    public void OtherUnreadableJsonIsSearchedAsText()
+    {
+        Assert.Equal("""{"mail":"[redacted]","note":"cut o""", Redact("""{"mail":"ana@example.org","note":"cut o""").Text);
+        Assert.Equal("[INFO] [redacted] in C:\\temp", Redact("[INFO] ana@example.org in C:\\temp").Text);
+        Assert.Equal("[\"\uD83D\",\"[redacted]\"]", Redact("[\"\uD83D\",\"ana@example.org\"]").Text);
+    }
+
+    [Fact]
+    public void PatternsMayCoverSeveralPartsOfAJsonText()
+    {
+        const string text = """{"customer":"C-17","mail":"ana@example.org","card":"4111111111111111"}""";
+        const string start = "{\"customer\":\"";
+        // The email address must not keep the pattern from running.
+        Assert.Equal("""{[redacted],"mail":"[redacted]","card":"411111******1111"}""", Redact(text, patterns: ["\"customer\":\"[^\"]+\""]).Text);
+        Assert.Equal($$"""{{start}}[redacted]"}""", Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Text);
+        Assert.Equal(["overlap"], Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Findings.Select(one => one.Type));
+        Assert.Equal(["regex-1", "email", "card"], Redact(text, patterns: ["C-[0-9]+"]).Findings.Select(one => one.Type));
+        Assert.Equal("[redacted]", Redact(text, patterns: ["[a-z]?"]).Text);
+    }
+
+    // Under the limit of telemetry, these texts came back as [redacted] whenever the computer was busy.
+    [Fact]
+    public void ALongTextDoesNotDependOnTheSpeedOfTheComputer()
+    {
+        const string head = "Contact ana@example.org\n";
+        foreach (var line in new[] { "10017;Bergmann;Teile;14.50;2026-11-03;offen\n", "The supplier confirmed the delivery for the next week. " })
+        {
+            var text = head + string.Concat(Enumerable.Repeat(line, (999_000 - head.Length) / line.Length));
+            using var stop = new CancellationTokenSource();
+            var load = Enumerable.Range(0, Environment.ProcessorCount).Select(_ =>
+                new Thread(() => { while (!stop.IsCancellationRequested) { } }) { IsBackground = true }).ToList();
+            load.ForEach(thread => thread.Start());
+            try
+            {
+                var (redacted, findings) = Redact(text);
+                Assert.Equal("email at 8, length 15", Assert.Single(findings).ToString());
+                Assert.Equal(text.Length - 15 + "[redacted]".Length, redacted.Length);
+            }
+            finally { stop.Cancel(); }
+        }
+    }
+
+    [Fact]
+    public void APatternThatNeverEndsWithholdsTheText()
+    {
+        var watch = Stopwatch.StartNew();
+        Assert.Equal("[redacted]", Redact(new string('a', 500) + "!", [], ["^(a+)+$"]).Text);
+        Assert.InRange(watch.Elapsed, RedactText.TimeLimit / 2, RedactText.TimeLimit * 3);
+    }
+
+    // A fixed result, computed with Python's hmac, shows that every operating system gives the same.
+    [Fact]
+    public void HashForJoinHasAStableFormat()
+    {
+        Assert.Equal(Expected, Make.Hash("résumé@example.org"));
+        Assert.NotEqual(Expected, Make.Hash("Résumé@example.org"));
+        Assert.NotEqual(Expected, Make.Hash("résumé@example.org", Make.OtherKey));
+    }
+
+    private const string Expected = "[hmac:42e5bd2f56d4037fa176508938fc9b4ec450f1302789f7bc169119ea075e0c89]";
+
+    [Fact]
+    public void FindingsPointToTheValueWithoutHoldingIt()
+    {
+        var (text, findings) = Redact($"Card {Card}, mail ana@example.org");
+        Assert.Equal("Card 411111******1111, mail [redacted]", text);
+        Assert.Equal(["card at 5, length 19", "email at 31, length 15"], findings.Select(one => one.ToString()));
+    }
+
+    [Fact]
+    public void SelectedDetectorsIgnoreEverythingElse()
+    {
+        var text = $"{Card} ana@example.org {GitHub}";
+        Assert.Equal($"{Card} [redacted] {GitHub}", Redact(text, ["email"]).Text);
+        Assert.Equal($"411111******1111 ana@example.org [redacted]", Redact(text, ["github", "card"]).Text);
+        // Other detectors neither count toward the limit nor merge with the selected ones.
+        Assert.Equal("[redacted]", Redact(string.Join(",", Enumerable.Repeat(Card, 257)) + " ana@example.org").Text);
+        Assert.EndsWith("1111 [redacted]", Redact(string.Join(",", Enumerable.Repeat(Card, 257)) + " ana@example.org", ["email"]).Text);
+        foreach (var name in RedactionDetectors.Names) Redact(text, [name]);
+    }
+
+    [Fact]
+    public void PatternsAddToTheBuiltInDetectorsOrReplaceThem()
+    {
+        const string text = "CUSTOMER-123456 ana@example.org";
+        string[] patterns = ["CUSTOMER-[0-9]{6}"];
+        Assert.Equal("[redacted] [redacted]", Redact(text, patterns: patterns).Text);
+        var (replaced, findings) = Redact(text, [], patterns);
+        Assert.Equal("[redacted] ana@example.org", replaced);
+        Assert.Equal("regex-1", Assert.Single(findings).Type);
+        Assert.Equal("CUSTOMER-123456 [redacted]", Redact(text, patterns: []).Text);
+    }
+
+    [Fact]
+    public void InputsThatWouldProtectNothingAreErrors()
+    {
+        Assert.Equal("Text", Assert.Throws<ArgumentNullException>(() => Redact(null!)).ParamName);
+        Assert.Throws<ArgumentException>(() => Redact("text", []));
+        var error = Assert.Throws<ArgumentException>(() => Redact("private text", ["emails"]));
+        Assert.Contains("card, iban, email", error.Message);
+        Assert.DoesNotContain("private", error.ToString());
+        Assert.DoesNotContain("confidential", Assert.Throws<ArgumentException>(() => Redact("text", patterns: ["confidential("])).ToString());
+    }
+}
+#pragma warning restore SUPEREXP001

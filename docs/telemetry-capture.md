@@ -28,7 +28,7 @@ and reads no arguments during [replay](workflow-attachment.md). Review nested im
 activities, which can also produce records.
 
 Super excludes inputs and child expressions of activities implementing `ISuppressArgumentCapture`,
-including Super Initialize and Track Event. It also excludes activities with **Private** set to
+including Super Initialize, Track Event and the [data protection activities](data-protection.md). It also excludes activities with **Private** set to
 true and activities whose display names match a project exclusion. It reads
 `runtimeOptions.excludedLoggedData` from the process's `project.json`, with `Private:*` and
 `*password*` as fallbacks. An excluded container also withholds values and

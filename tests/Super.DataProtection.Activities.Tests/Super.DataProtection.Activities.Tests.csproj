@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <None Include="Vectors/tokens.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/data-protection/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Super.DataProtection.Activities/Super.DataProtection.Activities.csproj" />
+    <!-- Only to compare the results with telemetry. The package itself works without Extensions. -->
+    <ProjectReference Include="../../src/Super.Extensions/Super.Extensions.csproj" />
+  </ItemGroup>
+</Project>
