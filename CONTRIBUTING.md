@@ -57,8 +57,6 @@ fresh Windows and Linux checkouts.
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling, [Set Capture Level](docs/capture-level.md) and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
-| [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
-| [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
 | [Super.Governance.Activities](src/Super.Governance.Activities) | [Security rules](docs/security-rules.md) for Workflow Analyzer without activities or dependencies, with [rule tests](tests/Super.Governance.Activities.Tests) |
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |
@@ -71,8 +69,7 @@ fresh Windows and Linux checkouts.
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, [Super Scope](docs/super-scope.md), Get Super Status, [trace context](docs/trace-context.md), [coded runs](docs/coded-workflows.md), discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings and [package inventories](docs/project-sbom.md) |
-| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business). |
-| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI, analyzer helpers, and the [credential formats](docs/redaction-policy.md) for redaction and analysis |
+| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business). Redaction and analysis share the [credential formats](docs/redaction-policy.md). |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
 

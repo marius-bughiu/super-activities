@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds sixteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds seventeen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -21,7 +21,8 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
-| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** | | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
+| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP. **Depends on `M.Super.Extensions`.** |
@@ -53,8 +54,8 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Calendar, Config, Coordination, Diagnostics, Governance, Guardrails, HTTP, OpenTelemetry, Siem
-  and the CLI each start at `1.0` with no validation baseline until their first stable releases.
+  JSON, Abstractions, Core, Audit, Calendar, Config, Coordination, Diagnostics, Governance, Guardrails,
+  HTTP, OpenTelemetry, Siem and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -320,7 +321,8 @@ also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
-`src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. Abstractions and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+`src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. Abstractions
+and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes
@@ -392,7 +394,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all sixteen packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all seventeen packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 
