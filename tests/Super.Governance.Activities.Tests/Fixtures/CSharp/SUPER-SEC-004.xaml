@@ -32,6 +32,11 @@
           <mca:CSharpValue x:TypeArguments="x:String">$@"DELETE FROM Orders WHERE Customer = '{customer}'"</mca:CSharpValue>
         </InArgument>
       </ui:ExecuteNonQuery.Sql>
+      <ui:ExecuteNonQuery.AffectedRecords>
+        <OutArgument x:TypeArguments="x:Int32">
+          <mca:CSharpReference x:TypeArguments="x:Int32">limit</mca:CSharpReference>
+        </OutArgument>
+      </ui:ExecuteNonQuery.AffectedRecords>
     </ui:ExecuteNonQuery>
     <ui:ExecuteQuery DisplayName="Review: text from a row">
       <ui:ExecuteQuery.Sql>

@@ -15,7 +15,7 @@
         Sql="[&quot;SELECT * FROM Orders WHERE Customer = '&quot; &amp; customer &amp; &quot;'&quot;]" />
     <ui:ExecuteQuery DisplayName="Review: format" ExistingDbConnection="[connection]"
         Sql="[String.Format(&quot;SELECT * FROM Orders WHERE Customer = '{0}'&quot;, customer)]" />
-    <ui:ExecuteNonQuery DisplayName="Review: interpolated text" ExistingDbConnection="[connection]"
+    <ui:ExecuteNonQuery DisplayName="Review: interpolated text" ExistingDbConnection="[connection]" AffectedRecords="[limit]"
         Sql="[$&quot;DELETE FROM Orders WHERE Customer = '{customer}'&quot;]" />
     <ui:ExecuteQuery DisplayName="Review: format from an argument" ExistingDbConnection="[connection]"
         Sql="[&quot;SELECT * FROM Orders WHERE Day = '&quot; &amp; DateTime.Parse(in_Day).ToString(in_Format) &amp; &quot;'&quot;]" />

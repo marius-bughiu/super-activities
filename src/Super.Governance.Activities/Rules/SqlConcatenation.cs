@@ -13,7 +13,7 @@ internal static class SqlConcatenation
     [
         "Sql", "SQL query", "SQL command", "Command type", "Provider name", "Connection string", "Connection secure string",
         "Secure connection string", "Existing connection", "ExistingDbConnection", "Timeout", "TimeoutMS", "Timeout (milliseconds)",
-        "Continue on error", "Data table", "Data set", "Affected records", "Display name", "Private",
+        "Continue on error", "Data table", "Data set", "Affected records", "Affected rows count", "Display name", "Private",
     ];
 
     private static readonly Regex Keyword = new(
@@ -41,9 +41,9 @@ internal static class SqlConcatenation
         }
     }
 
+    // The model also lists arguments without a value. They are not an entry of Parameters.
     private static bool HasParameters(IActivityModel activity) => WorkflowScan.Members(activity).Any(member =>
         member.Path != member.Name && member.Path.StartsWith("Parameters.", StringComparison.OrdinalIgnoreCase)
-        || member.Model is IArgumentModel { DefinedExpression: var value } && (WorkflowScan.SameName(member.Name, "Parameters")
-            ? !string.IsNullOrWhiteSpace(value) // One dictionary for the whole property.
-            : !Known.Any(known => WorkflowScan.SameName(member.Name, known))));
+        || member.Model is IArgumentModel { DefinedExpression: var value } && !string.IsNullOrWhiteSpace(value)
+            && !Known.Any(known => WorkflowScan.SameName(member.Name, known)));
 }

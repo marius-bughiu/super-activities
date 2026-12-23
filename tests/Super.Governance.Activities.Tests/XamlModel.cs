@@ -52,6 +52,8 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         ["ExecuteQuery.TimeoutMS"] = new("Timeout", "System.Int32"),
         ["ExecuteQuery.ContinueOnError"] = new("Continue on error", Flag),
         ["ExecuteQuery.DataTable"] = new("Data table", "System.Data.DataTable", ArgumentDirection.Out),
+        ["ExecuteQuery.DataSet"] = new("Data set", "System.Data.DataSet", ArgumentDirection.Out),
+        ["ExecuteQuery.SecureConnectionString"] = new("Secure connection string", Secure),
         ["ExecuteNonQuery.Sql"] = new("SQL command"),
         ["ExecuteNonQuery.CommandType"] = new("Command type", "System.Data.CommandType", ArgumentDirection.Property),
         ["ExecuteNonQuery.ConnectionString"] = new("Connection string"),
@@ -59,7 +61,8 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
         ["ExecuteNonQuery.ProviderName"] = new("Provider name"),
         ["ExecuteNonQuery.TimeoutMS"] = new("Timeout", "System.Int32"),
         ["ExecuteNonQuery.ContinueOnError"] = new("Continue on error", Flag),
-        ["ExecuteNonQuery.AffectedRecords"] = new("Affected records", "System.Int32", ArgumentDirection.Out),
+        ["ExecuteNonQuery.AffectedRecords"] = new("Affected rows count", "System.Int32", ArgumentDirection.Out),
+        ["ExecuteNonQuery.SecureConnectionString"] = new("Secure connection string", Secure),
         ["InvokePowerShell.CommandText"] = new("Command text"),
         ["InvokePowerShell.IsScript"] = new("Is script", Flag, ArgumentDirection.Property),
         ["StartProcess.FileName"] = new(),
@@ -140,6 +143,14 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
                 Slot(element, slot, child, parts);
             else
                 Child(child, parts);
+        // The CLI also lists members that the workflow does not set.
+        foreach (var (key, member) in Members.Where(pair => pair.Key.StartsWith(element.Name.LocalName + ".", StringComparison.Ordinal)))
+        {
+            string label = member.Label ?? key[(element.Name.LocalName.Length + 1)..];
+            if (parts.Arguments.Concat<IMemberModel>(parts.Properties).Any(set => set.DisplayName == label)) continue;
+            if (member.Direction == ArgumentDirection.Property) parts.Properties.Add(Property(label, null));
+            else parts.Arguments.Add(Argument(label, member.Type, member.Direction, null, null));
+        }
 
         string type = Clr(element.Name.LocalName, element.Name.NamespaceName, element);
         string name = (string?)element.Attribute("DisplayName") ?? element.Name.LocalName;
