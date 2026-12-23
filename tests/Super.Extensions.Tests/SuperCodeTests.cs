@@ -909,6 +909,79 @@ public sealed class SuperCodeTests
         Assert.Equal("Real Closed", events.Log[^3]);
     }
 
+    // The extension belongs to the nested run, which starts and ends inside a step of the other one.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOwnedExtensionNeverReportsToTheRunAroundIt(bool attaches)
+    {
+        var project = Directory.CreateTempSubdirectory();
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var robot = (RecordingExecutorRuntime)(object)host;
+        robot.JobInformation = FakeJobInformation.Create(project.FullName);
+        robot.Settings = new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.AllowedExtensionTypes] = typeof(CollidingDisposableExtension).FullName!,
+            [SuperExtensionsSettingKeys.RedactionPolicy] = attaches ? "" : "not json"
+        });
+        var outer = new Recorder();
+        var calls = new List<string>();
+        var tracked = new List<bool>();
+        using var run = Begin(outer);
+        CollidingDisposableExtension.Callback = name =>
+        {
+            calls.Add(name);
+            SuperCode.Step("Static step of an extension", () => { });
+            run.Step("Explicit step of an extension", () => { });
+            tracked.Add(run.Track("Event of an extension"));
+        };
+        try
+        {
+            File.WriteAllText(Path.Combine(project.FullName, "project.json"), """{"dependencies":{"Super.Extensions.Tests":"1"}}""");
+            var inner = run.Step("Start", () => SuperCode.Begin("Inner", host));
+            Assert.Equal(attaches ? SuperAttachState.Attached : SuperAttachState.Failed, inner.Status.Attach!.State);
+            run.Step("Finish", () => inner.Complete());
+        }
+        finally
+        {
+            CollidingDisposableExtension.Callback = null;
+            project.Delete(recursive: true);
+        }
+        run.Complete();
+
+        Assert.Equal(["constructor", "disposal"], calls);
+        Assert.Equal([false, false], tracked);
+        Assert.Equal(["run started", "Main Executing", "Start Executing", "Start Closed", "Finish Executing", "Finish Closed",
+            "Main Closed", "run Closed"], outer.Log);
+    }
+
+    [Fact]
+    public void AHostSuppliesItsOwnExtensions()
+    {
+        var events = new Disposable();
+        for (int i = 0; i < 2; i++)
+        {
+            using var run = SuperCode.Begin("Import", extensions: [events]);
+            SuperCode.Step("Read", () => { });
+            run.Complete();
+        }
+        Assert.Equal(["Read", "Import", "Read", "Import"], events.Closed);
+        Assert.False(events.Disposed);
+        Assert.Empty(SuperExtensions.All);
+        Assert.Throws<ArgumentNullException>(() => SuperCode.Begin("Import", extensions: [null!]));
+        Assert.Null(SuperCode.Run);
+    }
+
+    private sealed class Disposable : IActivityExtension, IDisposable
+    {
+        public List<string> Closed { get; } = [];
+        public bool Disposed { get; private set; }
+        public string Name => "Host";
+        public bool AppliesTo(Activity activity) => true;
+        public void OnActivityClosed(ExtensionExecutionContext context) => Closed.Add(context.Activity.Name);
+        public void Dispose() => Disposed = true;
+    }
+
     [Fact]
     public async Task WorkThatOutlivesItsStepReportsToTheNearestOpenOne()
     {

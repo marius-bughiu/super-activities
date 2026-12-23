@@ -74,7 +74,7 @@ namespace Super.Extensions.Tests
         }
 
         [Theory]
-        [InlineData("coded-workflows.md", 3)]
+        [InlineData("coded-workflows.md", 4)]
         [InlineData("README.md", 1)]
         public void TheDocumentedCodeCompiles(string file, int expected)
         {

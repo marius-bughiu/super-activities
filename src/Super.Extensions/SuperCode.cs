@@ -66,13 +66,18 @@ public static class SuperCode
     /// TRACEPARENT of the job applies.
     /// </param>
     /// <param name="traceState">The caller's <c>tracestate</c>, if any.</param>
+    /// <param name="extensions">
+    /// Extensions that this run uses in addition to those of the project. Without a Robot there is no project to
+    /// search, so only these receive events. The caller owns them, can pass them to several runs and disposes of
+    /// them after the last one.
+    /// </param>
     /// <exception cref="SuperAttachException">
     /// The attach failed and the project setting "Fail the job if Super can't attach" is on.
     /// </exception>
     public static CodedRun Begin(string name, IExecutorRuntime? runtime = null, Guid? workflowInstanceId = null,
         Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
-        string? traceParent = null, string? traceState = null) =>
-        CodedRun.Begin(name, runtime, workflowInstanceId, configuration, credentials, new(traceParent, traceState));
+        string? traceParent = null, string? traceState = null, IEnumerable<IActivityExtension>? extensions = null) =>
+        CodedRun.Begin(name, runtime, workflowInstanceId, configuration, credentials, new(traceParent, traceState), extensions);
 
     /// <summary>Group the steps up to the disposal of the result, like a Super Scope.</summary>
     public static IDisposable Scope(string name) => Target.Scope(name);

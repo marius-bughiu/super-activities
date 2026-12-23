@@ -182,8 +182,9 @@ public sealed class CodedRun : IDisposable
     internal int DefinitionCount => _definitions.Count;
     internal int NextSweep => _nextSweep;
 
-    // An extension callback that runs steps itself must not start another event inside the current one.
-    private bool Observed => Attached && !_ended && RuntimeScope.Dispatcher == null;
+    // An extension that runs steps itself must not start another event inside the current one. Its steps are not the
+    // work of the run around it either, for example while that run's code starts or completes a nested run.
+    private bool Observed => Attached && !_ended && !RuntimeScope.Active;
 
     /// <summary>
     /// Group the steps up to the disposal of the result, like a Super Scope. The scope always closes normally,

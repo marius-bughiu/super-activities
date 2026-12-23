@@ -746,6 +746,12 @@ public class CollidingDisposableExtension : IActivityExtension, IDisposable
     [ThreadStatic]
     public static Func<Exception>? DisposeException;
 
+    /// <summary>When set, the constructor and Dispose run this (on this thread only).</summary>
+    [ThreadStatic]
+    public static Action<string>? Callback;
+
+    public CollidingDisposableExtension() => Callback?.Invoke("constructor");
+
     public static int Disposed => Volatile.Read(ref _disposed);
 
     public string Name => "Colliding";
@@ -765,6 +771,7 @@ public class CollidingDisposableExtension : IActivityExtension, IDisposable
     public void Dispose()
     {
         Interlocked.Increment(ref _disposed);
+        Callback?.Invoke("disposal");
         if (DisposeException is { } create)
         {
             throw create();

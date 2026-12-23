@@ -38,9 +38,30 @@ add the two calls to it. Begin the run first in `Before` and complete it last in
 The adapter is source code on purpose. A project with XAML files only then needs no coded workflow
 package, and you can change the adapter to fit your own `Before` and `After`.
 
-Any other C# host can call `Begin` and `Complete` itself. Without a Robot, register the extensions
-with `SuperExtensions.Register` first. Pass settings as `configuration:` and secrets as `credentials:`.
-They work like the [inputs of Super Initialize](configuration.md).
+## Use another C# host
+
+Any other program can call `Begin` and `Complete` itself. Without a Robot there is no project to search, so
+pass the [extensions](workflow-events.md) that should receive the events. You create them and dispose of them.
+
+```csharp
+void Import(string file, params IActivityExtension[] extensions)
+{
+    using var run = SuperCode.Begin("Import invoices", extensions: extensions);
+    try
+    {
+        SuperCode.Step("Read the invoice", () => Read(file));
+        run.Complete();
+    }
+    catch (Exception error)
+    {
+        run.Complete(error);
+        throw;
+    }
+}
+```
+
+Pass settings as `configuration:` and secrets as `credentials:`. They work like the
+[inputs of Super Initialize](configuration.md).
 
 ## Report steps, scopes and events
 
@@ -150,6 +171,7 @@ the first failure that no other step reported.
 - In both cases use `SuperRun` of the adapter, such as `SuperRun.Step("Read the invoice", () => Read(path))`.
   Static calls inside that step find the run again.
 - Work that goes on after its run completed is reported to the run that called it, if that one is still open.
+- Super does not report steps that an extension runs in its constructor, in a callback or while it is disposed.
 - Call `Complete` or dispose the run on every path. A run that is only disposed ends as **Aborted**.
 
 ## What the UiPath packages show
