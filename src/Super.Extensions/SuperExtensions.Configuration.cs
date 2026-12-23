@@ -115,7 +115,8 @@ public static partial class SuperExtensions
     {
         ArgumentNullException.ThrowIfNull(context);
         var state = StateFor(context);
-        if (state.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed))
+        // A Robot can supply the capture level that the host lacks, so read its settings too.
+        if (state.Current is { } current && (!state.HostOnly || current.Disabled || current.Failed && !current.AwaitsLevel))
             return current;
         var runtime = context.GetExtension<IExecutorRuntime>();
         var host = state.HostOnly;

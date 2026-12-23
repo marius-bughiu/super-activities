@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <None Include="../../samples/reframework-config/*" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

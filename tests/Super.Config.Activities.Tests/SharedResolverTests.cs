@@ -4,6 +4,7 @@ using System.Activities.Tracking;
 using System.Net;
 using System.Runtime.Serialization;
 using System.Text;
+using System.Text.Json;
 using Super.Extensions;
 using Super.Extensions.Tests;
 using UiPath.Robot.Activities.Api;
@@ -184,7 +185,7 @@ public sealed class SharedResolverTests
     public void ARequiredOrRejectedCaptureLevelStillFailsTheLoad(string? level, bool required)
     {
         var invoker = new WorkflowInvoker(WithLevel(level));
-        if (!required) invoker.Extensions.Add(new NoLevel());
+        if (!required) invoker.Extensions.Add(new Without(SuperExtensionsSettingKeys.CaptureLevel));
         try
         {
             if (required)
@@ -249,6 +250,53 @@ public sealed class SharedResolverTests
         Assert.Equal(loads ? new(ActivityTelemetryLevel.Errors, ActivityTelemetryLevel.Inherit) : null, levels);
         // The first failure came before the level.
         Assert.Equal(loads ? [ActivityStates.Closed, ActivityStates.Faulted] : [], observer.States);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASelfHostedRunCanReadTheRequiredCaptureLevelFromAFolder(bool vetoed)
+    {
+        var replies = new OutboundTestServer.Replies((200, """{"Name":"Level","ValueType":"Text","StringValue":"Errors"}"""));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var robot = OrchestratorRobot.Create(ExecutorFeatureKeys.AccessProvider, ExecutorFeatureKeys.AccessProviderV3);
+        robot.Provider.Resource = () => Task.FromResult(server.Endpoint.AbsoluteUri);
+        var observer = new Observer();
+        CaptureLevels? levels = null;
+        var load = WithLevel("asset:Level");
+        (load.FolderId, load.RobotId, load.Scope) = (3, 5, "OR.Assets.Read");
+        static TryCatch Failure() => new()
+        {
+            Try = new Probe((_, _, _, _) => throw new InvalidOperationException()), Catches = { new Catch<InvalidOperationException>() }
+        };
+        var root = new Sequence
+        {
+            Activities =
+            {
+                Failure(), load,
+                new Probe((c, _, _, _) => levels = ((RunConfiguration)SuperExtensions.SettingsForRun(c)).CaptureLevels),
+                Failure()
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        invoker.Extensions.Add<IExecutorRuntime>(() => (IExecutorRuntime)(object)robot);
+        if (vetoed) invoker.Extensions.Add(new Without(SuperExtensionsSettingKeys.OutboundHttp));
+        try
+        {
+            MachineConfiguration.Source = () => new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
+            {
+                [CaptureLevels.RequiredKey] = true,
+                [SuperExtensionsSettingKeys.OutboundHttp] = JsonSerializer.Serialize(new { caBundle = server.Bundle, proxyMode = "none" })
+            }));
+            if (vetoed) Assert.Throws<InvalidOperationException>(() => invoker.Invoke());
+            else invoker.Invoke();
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+        // A missing level does not lift the rules for connections.
+        Assert.Equal(vetoed ? null : "OR.Assets.Read", robot.Provider.ResourceScope);
+        Assert.Equal(vetoed ? 0 : 1, replies.Requests.Count);
+        Assert.Equal(vetoed ? null : new(ActivityTelemetryLevel.Errors, ActivityTelemetryLevel.Inherit), levels);
+        Assert.Equal(vetoed ? [] : [ActivityStates.Closed, ActivityStates.Faulted], observer.States);
     }
 
     [Theory]
@@ -385,9 +433,9 @@ public sealed class SharedResolverTests
     }
 
 #pragma warning disable SUPEREXP001
-    private sealed class NoLevel : IConfigurationPolicy
+    private sealed class Without(string setting) : IConfigurationPolicy
     {
-        public bool Allows(string key, ConfigurationValue value) => key != SuperExtensionsSettingKeys.CaptureLevel;
+        public bool Allows(string key, ConfigurationValue value) => key != setting;
     }
 
     private sealed class Provider : UiPath.Activities.Api.Base.IActivitiesSettingsReader, IConfigurationAssetProvider, IConfigurationPolicy
