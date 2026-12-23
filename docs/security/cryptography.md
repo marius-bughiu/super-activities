@@ -40,7 +40,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
-| TLS | Every HTTP connection that Super opens, with an optional client certificate | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91, #54 |
+| TLS | HTTP connections that use Super's [network settings](../outbound-http.md), with an optional client certificate | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91, #54 |
 | TLS | Allowed versions: system default, 1.2 and later, or 1.3 | Negotiated | TLS handshake | Platform | Robot and CLI | [HttpProfileSettings.cs](../../src/Super.Extensions.Core/Networking/HttpProfileSettings.cs) | #91 |
 | SHA-1 thumbprint | Finds the client certificate in its store | None | None | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
 | SHA-256 | Fingerprints of the client and CA certificates | None | None | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
@@ -86,15 +86,25 @@ The check only reads names in source text. Review these yourself:
 
 - **Dependencies.** A scan of the restored assemblies on 2026-12-23 found references to platform
   cryptography in these packages. A reference shows what a package can call, not what runs.
-  - App Insights: `Microsoft.Identity.Client` 4.90.0 (RSA, SHA-256, random numbers) and its
-    `Extensions.Msal` package (DPAPI), `Azure.Core` 1.63.0 (RSA, certificates),
-    `Azure.Monitor.OpenTelemetry.Exporter` 1.10.0 and `System.ClientModel` 1.16.0 (SHA-256).
+  - App Insights: `Microsoft.Identity.Client` 4.90.0 (RSA, SHA-256, CNG keys, random numbers), its
+    `Extensions.Msal` package with `System.Security.Cryptography.ProtectedData` 4.5.0 (DPAPI),
+    `Azure.Core` 1.63.0 (RSA, certificates), `Azure.Monitor.OpenTelemetry.Exporter` 1.10.0 and
+    `System.ClientModel` 1.16.0 (SHA-256).
   - Audit: `System.Security.Cryptography.Pkcs` 10.0.16 and its dependency
-    `Microsoft.Bcl.Cryptography` 10.0.16. Both also refer to DES and RC2. Super only decodes a
-    signature with them.
+    `Microsoft.Bcl.Cryptography` 10.0.16. Super only decodes a signature with them.
+  - App Insights and Audit: `System.Security.Cryptography.Cng` 5.0.0 (AES, DSA, ECDH, ECDSA, RSA). The
+    identity client and `Pkcs` bring it in. Super does not call it.
   - HTTP: `System.Security.Cryptography.ProtectedData` 10.0.16 (DPAPI).
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
+
+  `Pkcs`, `Microsoft.Bcl.Cryptography` and `Cng` also refer to MD5, SHA-1, DES, TripleDES and RC2.
+
+  The list leaves out assemblies that the Robot supplies. Super builds against `UiPath.Workflow` and
+  the `Microsoft.CodeAnalysis` packages that it needs. They refer to MD5 and SHA-1.
+- **Azure Monitor's own connections.** The exporter sends statistics about itself, called Statsbeat,
+  through its own HTTP clients. They use system defaults and ignore Super's proxy, `caBundle` and
+  `minimumTls`. You can [turn them off](../app-insights-exporter.md#http-transport) before the Robot starts.
 - **Proxy sign-in.** The proxy chooses the method. .NET answers a Digest challenge
   [with MD5](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/AuthenticationHelper.Digest.cs)
   unless the proxy asks for SHA-256. NTLM uses
@@ -105,18 +115,33 @@ The check only reads names in source text. Review these yourself:
 
 ## Planned
 
-These issues are expected to add rows. The check ignores this list.
+These open issues are expected to add cryptography. The check ignores this list. **Not decided** means
+that the issue leaves it open. Key sizes are open too, except where the algorithm's name gives one.
+**KMS** is a key management service such as Azure Key Vault or AWS KMS.
 
-| Issue | Cryptography |
-| --- | --- |
-| [#18](https://github.com/marius-bughiu/super-activities/issues/18) | Keyed hashes of secret values, in memory only |
-| [#49](https://github.com/marius-bughiu/super-activities/issues/49) | ES256 or X.509 signature checks on policies |
-| [#50](https://github.com/marius-bughiu/super-activities/issues/50) | JWT, webhook HMAC and AWS request signing |
-| [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM, with data keys wrapped by a key management service |
-| [#57](https://github.com/marius-bughiu/super-activities/issues/57) | Deterministic tokens. .NET has no AES-SIV or FF1, so this needs a decision record |
-| [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps |
-| [#90](https://github.com/marius-bughiu/super-activities/issues/90), [#92](https://github.com/marius-bughiu/super-activities/issues/92) | TLS for new sinks |
-| [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox |
+| Issue | Cryptography | Key source | Implementation | Runs in |
+| --- | --- | --- | --- | --- |
+| [#18](https://github.com/marius-bughiu/super-activities/issues/18) | Keyed hashes of secret values, in memory only | Not decided | Platform | Robot |
+| [#35](https://github.com/marius-bughiu/super-activities/issues/35) | Signed statements about a package, named by its SHA-256 | Key in a KMS, or `actions/attest` on GitHub | The KMS or GitHub signs | CLI, KMS and GitHub |
+| [#36](https://github.com/marius-bughiu/super-activities/issues/36) | SHA-256 list of collected files, with an optional signature | Not decided | Platform for SHA-256. The signature is not decided | CLI |
+| [#49](https://github.com/marius-bughiu/super-activities/issues/49) | ES256 or X.509 signatures on policies | Pinned public keys or thumbprints. How a Robot gets them is not decided | Platform | Robot checks, CLI signs |
+| [#50](https://github.com/marius-bughiu/super-activities/issues/50) | JWT with RSA, ECDSA or HMAC, webhook HMAC and AWS request signing | SecureString, PFX file or Windows certificate store. Published keys to check a JWT | Platform, with the JWT code of #54 | Robot |
+| [#51](https://github.com/marius-bughiu/super-activities/issues/51) | Negotiate sign-in, which is Kerberos or NTLM | Not decided | Operating system | Robot |
+| [#52](https://github.com/marius-bughiu/super-activities/issues/52) | TLS for HL7 messages, which do not use HTTP. FHIR sign-in reuses the OAuth code of #54 | Not decided | Not decided | Robot |
+| [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM for fields, with data keys wrapped by the customer's key | Data key made on the Robot. Wrapping key in the customer's KMS | `AesGcm`. The KMS wraps the data key | Robot and KMS |
+| [#57](https://github.com/marius-bughiu/super-activities/issues/57) | Reversible tokens with deterministic encryption | Orchestrator credential asset | Not decided. .NET has no AES-SIV or FF1, so this needs a decision record | Robot |
+| [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps | Checkpoints: a KMS, so that the key never reaches the Robot, or a local certificate store as a weaker mode. HMAC: not decided | Platform. The KMS signs checkpoints | Robot and KMS, CLI checks |
+| [#90](https://github.com/marius-bughiu/super-activities/issues/90), [#92](https://github.com/marius-bughiu/super-activities/issues/92) | TLS for the syslog and OpenTelemetry sinks | Super's [network settings](../outbound-http.md) | Platform | Robot |
+| [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |
+| [#114](https://github.com/marius-bughiu/super-activities/issues/114) | Signature checks of NuGet packages | Trusted signers in the NuGet settings | Not decided | CLI |
+| [#128](https://github.com/marius-bughiu/super-activities/issues/128), [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker. Kafka's [bundles OpenSSL](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md), so it needs a decision record | Robot |
+| [#144](https://github.com/marius-bughiu/super-activities/issues/144) | SHA-256 of evidence files, HMAC of sealed values and a signed package | Not decided | Platform for the hashes. The signature is not decided | Robot, CLI checks |
+| [#148](https://github.com/marius-bughiu/super-activities/issues/148) | CMS signatures in PDF files, with optional RFC 3161 timestamps | PFX file, Windows certificate store or asset | Not decided. It depends on the PDF library | Robot |
+| [#156](https://github.com/marius-bughiu/super-activities/issues/156) | XML signatures, Negotiate sign-in and the digest form of UsernameToken. That digest [is SHA-1](https://docs.oasis-open.org/wss-m/wss/v1.1.1/os/wss-UsernameTokenProfile-v1.1.1-os.html), which the rules forbid, so it needs a decision first | PFX file or Windows certificate store | `System.Security.Cryptography.Xml` | Robot |
+| [#166](https://github.com/marius-bughiu/super-activities/issues/166) | TLS handshakes, certificate chain and revocation checks, and PFX files | Public certificates. A password for PFX files | Platform | Robot |
+
+The list leaves out feasibility studies (#58, #135 and #159) and issues that only reuse the hashes,
+TLS settings or OAuth code above.
 
 ## SHA-1 in SPDX reports
 
