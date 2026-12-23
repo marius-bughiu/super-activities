@@ -76,6 +76,8 @@ public sealed class ActivityTimingExportTests
         using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
         using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), sender);
         var target = TimeSpan.FromMilliseconds(500);
+        // Timers count whole milliseconds, so the clock of the records can show a little less.
+        var least = target - TimeSpan.FromMilliseconds(5);
         var previous = CultureInfo.CurrentCulture;
         try
         {
@@ -103,8 +105,8 @@ public sealed class ActivityTimingExportTests
                 var ms = double.Parse(dimensions.GetProperty("DurationMs").GetString()!,
                     NumberStyles.Float, CultureInfo.InvariantCulture);
                 Assert.Equal(elapsed.TotalMilliseconds, ms);
-                if (attempt < 3 && (elapsed < target || elapsed >= TimeSpan.FromSeconds(1))) continue;
-                Assert.True(ms is >= 500 and < 1000, $"Expected a 500 ms Delay, received {ms} ms.");
+                if (attempt < 3 && (elapsed < least || elapsed >= TimeSpan.FromSeconds(1))) continue;
+                Assert.True(ms >= least.TotalMilliseconds && ms < 1000, $"Expected a 500 ms Delay, received {ms} ms.");
                 return;
             }
         }
