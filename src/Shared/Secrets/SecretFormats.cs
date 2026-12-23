@@ -93,10 +93,11 @@ internal static class SecretFormats
         // covers a slash that should have been escaped.
         new("password", "URL password", '@', ["://"], @"://[^\s/:@?#""'<>]*:(?<value>[^\s/?#""'<>]+)(?=@)",
             @"://[^\s/:@?#""'<>]*:(?![0-9]*(?:[/?#\s]|\z))(?<value>[^\s/""<>]+|[^\s""<>]{1,256})(?=@)"),
-        // "Password=" alone also occurs in prose. A rule needs a second connection keyword.
+        // "Password=" alone also occurs in prose. A rule needs a second connection keyword anywhere in the text. A
+        // placeholder can come first, so each further match starts where the last one ended.
         new("password", "connection string password", '=', ["password", "pwd"],
-            @"\A(?=[\s\S]*?(?i:\b(?:data source|server|host|address|user id|uid|user|username|database|" +
-            @"initial catalog|driver|dsn)\s*=))[\s\S]*?" + Password, WholePassword),
+            @"(?:\A(?=[\s\S]*?(?i:\b(?:data source|server|host|address|user id|uid|user|username|database|" +
+            @"initial catalog|driver|dsn)\s*=))|\G(?!\A))[\s\S]*?" + Password, WholePassword),
     ];
 
     // Every label has its own pattern. In a shared one, a value that runs into the next label hides it.

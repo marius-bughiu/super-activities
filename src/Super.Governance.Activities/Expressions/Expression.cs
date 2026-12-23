@@ -40,10 +40,15 @@ internal sealed class Expression
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
         (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
         _locals = new(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        bool constant = false; // One declaration can list several constants, and their type can have a namespace.
         for (int i = 0; i < Tokens.Count; i++)
-            if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
+            if (csharp ? Tokens[i].Is(";") : Tokens[i].Is("\n") || Tokens[i].Is(":"))
+                constant = false;
+            else if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
                 continue;
-            else if (IsWord(csharp ? i - 2 : i - 1, "Const", "const"))
+            else if (IsWord(i, csharp ? "const" : "Const"))
+                constant = true;
+            else if (constant && (At(i + 1).Is("=") || !csharp && IsWord(i + 1, "As")))
                 _locals[name.Value] = false;
             else if (!csharp && (IsWord(i - 1, "Dim", "Each", "From", "Using") || IsWord(i + 1, "As")))
                 _locals.TryAdd(name.Value, true);

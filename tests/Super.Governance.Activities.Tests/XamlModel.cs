@@ -338,9 +338,11 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
 
     private static string Clr(string name, XElement scope)
     {
-        string[] parts = name.Split('(')[0].Split(':', 2);
+        // s:Nullable(x:Int32) is Nullable`1[[System.Int32, ...]].
+        string[] names = name.TrimEnd(')').Split('(', 2), parts = names[0].Split(':', 2);
+        string suffix = names is [_, var argument] && !argument.Contains(',') ? $"`1[[{Clr(argument, scope)}, System.Private.CoreLib]]" : "";
         return parts is [var prefix, var local] && scope.GetNamespaceOfPrefix(prefix) is { } space
-            ? Clr(local, space.NamespaceName, null) : "System.Object";
+            ? Clr(local, space.NamespaceName, null) + suffix : "System.Object";
     }
 
     private static string Clr(string name, string space, XElement? generic)

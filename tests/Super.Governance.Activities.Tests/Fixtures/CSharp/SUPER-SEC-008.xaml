@@ -54,7 +54,7 @@
     </Assign>
     <ui:CommentOut DisplayName="Disabled">
       <ui:CommentOut.Body>
-        <ui:InvokeCode DisplayName="Disabled conversion" Language="CSharp" Code="text = Marshal.PtrToStringUni(pointer);" />
+        <ui:InvokeCode DisplayName="Disabled conversion" Language="CSharp" Code="text = Marshal.PtrToStringUni(Marshal.SecureStringToBSTR(protectedValue));" />
       </ui:CommentOut.Body>
     </ui:CommentOut>
     <WriteLine DisplayName="User name">

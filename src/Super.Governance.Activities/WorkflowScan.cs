@@ -90,8 +90,9 @@ internal sealed class WorkflowScan
         // Assign declares its value as a plain InArgument, which can hold anything.
         if (name is "System.Activities.InArgument" or "System.Activities.OutArgument" or "System.Activities.InOutArgument")
             return "";
-        // InArgument`1[[System.String, ...]] holds a String.
-        return name.EndsWith("Argument`1", StringComparison.Ordinal) && type!.IndexOf("[[", StringComparison.Ordinal) is > 0 and var start
+        // InArgument`1[[System.String, ...]] holds a String, and Nullable`1[[System.Int32, ...]] an Int32 or nothing.
+        return (name.EndsWith("Argument`1", StringComparison.Ordinal) || name == "System.Nullable`1")
+            && type!.IndexOf("[[", StringComparison.Ordinal) is > 0 and var start
             ? TypeName(type[(start + 2)..].TrimEnd(']')) : name;
     }
 
@@ -119,9 +120,8 @@ internal sealed class WorkflowScan
     }
 
     // A number or a date cannot carry a second command into SQL or a script.
-    private static bool CanHoldText(string type) => type is not ("System.Int16" or "System.Int32" or "System.Int64" or "System.Byte"
-        or "System.Single" or "System.Double" or "System.Decimal" or "System.Boolean" or "System.Guid"
-        or "System.DateTime" or "System.DateTimeOffset" or "System.TimeSpan");
+    private static bool CanHoldText(string type) =>
+        !(type.StartsWith("System.", StringComparison.Ordinal) && Vocabulary.Numbers.Contains(type["System.".Length..], csharp: true));
 
     // Reads code as code, an argument as an expression and any other property as plain text.
     internal Expression ReadMember(IActivityModel activity, IMemberModel member)

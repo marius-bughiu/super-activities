@@ -29,6 +29,11 @@ internal static class PrivateCredentials
         member.Model is IArgumentModel argument
         && WorkflowScan.TypeName(argument.Type) == "System.String" && names.IsCredentialName(member.Name) && !IsEmpty(scan.Read(argument));
 
-    private static bool IsEmpty(Expression value) => value.Tokens.Count == 0
-        || value.Tokens.Count == 1 && (value.IsNothing(0) || value.At(0) is { Kind: TokenKind.Text, Value: "" });
+    private static bool IsEmpty(Expression value)
+    {
+        int last = value.Tokens.Count - 1;
+        return last < 0
+            || last == 0 && (value.IsNothing(0) || value.At(0) is { Kind: TokenKind.Text, Value: "" } || !value.CSharp && value.IsWord(0, "vbNullString"))
+            || value.IsWord(last, "Empty") && value.IsWord(last - 2, "String", "string") && value.Start(last + 1) == 0;
+    }
 }

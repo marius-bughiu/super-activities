@@ -8,9 +8,16 @@ namespace Super.Governance.Activities;
 internal sealed class CredentialText
 {
     private const string Secure = "System.Security.SecureString";
+    // These copy a SecureString to plain text in unmanaged memory and return a pointer to it.
+    private static readonly string[] Marshaling =
+    [
+        "SecureStringToBSTR", "SecureStringToGlobalAllocUnicode", "SecureStringToGlobalAllocAnsi",
+        "SecureStringToCoTaskMemUnicode", "SecureStringToCoTaskMemAnsi",
+    ];
     private readonly WorkflowScan _scan;
     private readonly SecretScanner _names;
     private readonly HashSet<string> _plain;
+    private HashSet<string>? _pointers;
 
     internal CredentialText(WorkflowScan scan, SecretScanner names)
     {
@@ -65,6 +72,7 @@ internal sealed class CredentialText
     // and arguments, so skipDeclared leaves them out.
     internal IEnumerable<Range> Conversions(Expression value, bool skipDeclared = false)
     {
+        bool? marshals = null;
         for (int i = 0; i < value.Tokens.Count; i++)
         {
             var token = value.Tokens[i];
@@ -89,10 +97,19 @@ internal sealed class CredentialText
             // The user name says nothing about the password, and an empty password protects nothing.
             var (from, to) = constructor ? PasswordArgument(value, i + 1) : (i + 1, close);
             var sources = Enumerable.Range(from, to - from).Where(value.IsReference).Select(index => value.Tokens[index].Value).ToArray();
+            // A pointer can lead to any text. This code or an assignment must have made it from a SecureString.
+            if (pointer && !(marshals ??= Marshals(value)) && !sources.Any(Pointers().Contains))
+                continue;
             if (variable || sources.Length > 0 && !(skipDeclared && sources.Any(source => _scan.TypeOf(source) == Secure)))
                 yield return start..end;
         }
     }
+
+    private static bool Marshals(Expression value) => Enumerable.Range(0, value.Tokens.Count).Any(index => value.IsWord(index, Marshaling));
+
+    // Variables that receive such a pointer.
+    private HashSet<string> Pointers() => _pointers ??= _scan.Values.Where(entry => Marshals(entry.Value))
+        .Select(entry => entry.Name).ToHashSet(_plain.Comparer);
 
     // New NetworkCredential(userName, password), in any order with names.
     private static (int Start, int End) PasswordArgument(Expression value, int open)

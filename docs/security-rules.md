@@ -184,7 +184,8 @@ Cross-platform projects do not have the option at all, so the rule skips them. I
 UiPath's [ST-SEC-009](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-sec-009) reports a SecureString
 variable or argument that an activity converts to String. This rule adds the cases next to it:
 
-- a conversion inside **Invoke Code**, such as `Marshal.PtrToStringUni` or `New NetworkCredential("", value).Password`,
+- a conversion inside **Invoke Code**, such as `Marshal.PtrToStringUni` or `New NetworkCredential("", value).Password`. A pointer
+  counts if the same code or an assignment of the workflow got it from a SecureString, such as with `Marshal.SecureStringToBSTR`,
 - `.Password` of a `NetworkCredential` variable or of the output of **Get Username/Password**,
 - a conversion of a value whose type the workflow does not declare, such as an entry of a dictionary.
 

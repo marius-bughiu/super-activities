@@ -428,14 +428,71 @@ public sealed class WorkflowRuleTests : IDisposable
         Assert.Equal(count, Count("SUPER-SEC-008", $"""<ui:InvokeCode Language="VBNet" Code="text = {value}" />"""));
     }
 
+    // Native code returns other text through a pointer too.
+    [Theory]
+    [InlineData("CSharp", "var ptr = Marshal.StringToHGlobalUni(&quot;order&quot;); text = Marshal.PtrToStringUni(ptr);", 0)]
+    [InlineData("CSharp", "text = Marshal.PtrToStringUni(GetCommandLineW());", 0)]
+    [InlineData("CSharp", "IntPtr ptr = IntPtr.Zero; try { ptr = Marshal.SecureStringToCoTaskMemUnicode(value); text = Marshal.PtrToStringUni(ptr); } finally { Marshal.ZeroFreeCoTaskMemUnicode(ptr); }", 1)]
+    [InlineData("VBNet", "Dim ptr As IntPtr = marshal.securestringtobstr(value)&#xA;text = marshal.ptrtostringbstr(ptr)", 1)]
+    public void OnlyThePointerOfASecureStringIsACredential(string language, string code, int count) =>
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""<ui:InvokeCode Language="{language}" Code="{code}" />"""));
+
+    [Theory]
+    [InlineData("Marshal.SecureStringToBSTR(value)", 1)]
+    [InlineData("Marshal.StringToBSTR(value)", 0)]
+    public void FollowsAPointerThroughAVariable(string source, int count) => Assert.Equal(count, Count("SUPER-SEC-008", $"""
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="s:IntPtr" Name="ptr" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" /></Sequence.Variables>
+        <Assign To="[PTR]" Value="[{source}]" /><Assign To="[text]" Value="[Marshal.PtrToStringBSTR(ptr)]" /></Sequence>
+        """));
+
     [Theory]
     [InlineData("in_Password", 1)]
     [InlineData("nothing", 0)]
     [InlineData("&quot;&quot;", 0)]
+    [InlineData("vbNullString", 0)]
+    [InlineData("String.Empty", 0)]
+    [InlineData("system.string.empty", 0)]
+    [InlineData("in_Password &amp; String.Empty", 1)]
+    [InlineData("settings.Empty", 1)]
     public void AnEmptyArgumentNeedsNoPrivateMark(string value, int count)
     {
         File.WriteAllText(Path.Combine(_folder, "project.json"), """{ "targetFramework": "Windows" }""");
         Assert.Equal(count, Count("SUPER-SEC-007", $"""<ui:HttpClient Password="[{value}]" />""", _folder));
+    }
+
+    [Theory]
+    [InlineData("in_Password", 1)]
+    [InlineData("null", 0)]
+    [InlineData("string.Empty", 0)]
+    [InlineData("String.Empty", 0)]
+    public void AnEmptyArgumentNeedsNoPrivateMarkInCSharp(string value, int count)
+    {
+        File.WriteAllText(Path.Combine(_folder, "project.json"), """{ "targetFramework": "Windows" }""");
+        Assert.Equal(count, RuleRunner.Run("SUPER-SEC-007", Workflow($"""
+            <ui:HttpClient><ui:HttpClient.Password><InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">{value}</CSharpValue></InArgument></ui:HttpClient.Password></ui:HttpClient>
+            """, _folder, csharp: true)).InspectionMessages.Count);
+    }
+
+    // A number or a date cannot carry a second command.
+    [Theory]
+    [InlineData("s:SByte", 0)]
+    [InlineData("s:UInt16", 0)]
+    [InlineData("s:UInt32", 0)]
+    [InlineData("s:UInt64", 0)]
+    [InlineData("s:DateOnly", 0)]
+    [InlineData("s:TimeOnly", 0)]
+    [InlineData("s:Nullable(x:Int32)", 0)]
+    [InlineData("x:Int32", 0)]
+    [InlineData("x:Char", 1)]
+    [InlineData("x:String", 1)]
+    public void OnlyTextInAQueryOrCommandCounts(string type, int count)
+    {
+        string Run(string activity) => $"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="{type}" Name="count" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" /></Sequence.Variables>
+            {activity}</Sequence>
+            """;
+        Assert.Equal(count, Count("SUPER-SEC-004", Run("""<ui:ExecuteQuery Sql="[&quot;SELECT TOP &quot; &amp; count.ToString &amp; &quot; * FROM Orders&quot;]" />""")));
+        Assert.Equal(count, Count("SUPER-SEC-005", Run("""<ui:StartProcess FileName="convert.exe" Arguments="[&quot;/copies &quot; &amp; count.ToString]" />""")));
     }
 
     // Studio can use a label of the activity instead of the property name.
@@ -462,6 +519,7 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("System.Activities.InArgument`1[[System.String, System.Private.CoreLib, Version=6.0.0.0]], System.Activities", "System.String")]
     [InlineData("System.Activities.InArgument, System.Activities", "")]
     [InlineData("System.Collections.Generic.List`1[[System.String, mscorlib]], mscorlib", "System.Collections.Generic.List`1")]
+    [InlineData("System.Nullable`1[[System.UInt32, mscorlib]], mscorlib", "System.UInt32")]
     [InlineData(null, "")]
     public void ReadsTheTypeInsideAnArgument(string? type, string name) => Assert.Equal(name, WorkflowScan.TypeName(type));
 

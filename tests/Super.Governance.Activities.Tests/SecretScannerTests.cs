@@ -140,6 +140,25 @@ public sealed class SecretScannerTests
         Assert.Single(Scanner.Find(string.Concat(Enumerable.Repeat("driver=;pwd={", 20_000))));
     }
 
+    // A template or an empty value can stand in front of the real password.
+    [Theory]
+    [InlineData("Server=db;Password={0};Pwd=@;Encrypt=true", 1)]
+    [InlineData("Password=***;Server=db;Password=;Password=@", 1)]
+    [InlineData("Server=a;Password={0}\nServer=b;Password=@", 1)]
+    [InlineData("Server=db;Password={0};Pwd={1};Encrypt=true", 0)]
+    [InlineData("Password={0};Pwd=@", 0)] // No second keyword.
+    public void ChecksEveryPasswordOfAConnectionString(string text, int count) =>
+        Assert.Equal(count, Scanner.Find(text.Replace("@", Password)).Count(kind => kind == "connection string password"));
+
+    [Fact]
+    public void ManyPlaceholdersTakeLittleTime()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (string part in new[] { "server=a;pwd={0}", "server=a;pwd={{0", "server=a;pwd=\"***", "server=a;pwd= " })
+            Scanner.Find(string.Concat(Enumerable.Repeat(part, SecretScanner.MaxText / part.Length)));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public void ReadsPairsAndHeadersInsideText()
     {
