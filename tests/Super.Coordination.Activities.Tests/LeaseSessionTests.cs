@@ -355,8 +355,14 @@ public sealed class LeaseSessionTests
     public async Task HangingResultIsAbandonedWhenTheLeaseEnds()
     {
         var session = await Acquire();
-        var answer = new TaskCompletionSource<bool>();
-        var end = session.EndAsync(() => answer.Task);
+        var (asked, answer) = (new TaskCompletionSource(), new TaskCompletionSource<bool>());
+        var end = session.EndAsync(() =>
+        {
+            asked.SetResult();
+            return answer.Task;
+        });
+        // The renewals have ended by then. Their timers would move the clock before the limit has started.
+        await asked.Task.WaitAsync(Limit);
         await _clock.Advance(26.9);
         Assert.False(end.IsCompleted);
         await _clock.Advance(0.1);
