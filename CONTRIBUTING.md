@@ -51,7 +51,7 @@ fresh Windows and Linux checkouts.
 
 | Directory | What to change here |
 | --- | --- |
-| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff and Poll Until](tests/Super.Activities.Tests) |
+| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [retries, polling and input validation](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
@@ -67,7 +67,7 @@ fresh Windows and Linux checkouts.
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, [Super Scope](docs/super-scope.md), Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings and [package inventories](docs/project-sbom.md) |
-| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |
+| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business). |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
 

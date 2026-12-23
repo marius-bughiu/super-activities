@@ -9,7 +9,14 @@
   It returns the typed value, the attempts and the elapsed time, and shares the delay
   strategies and diagnostics of Retry With Backoff. The timeout error names the last
   value only if you turn on Include last value.
-- Run the Windows and cross-platform Robot checks before adopting either activity.
+- Validate Arguments and Validate Data Table collect every problem and raise one UiPath
+  business exception or return the list. Rules cover required values, types, ranges,
+  lengths, regular expressions, email addresses, Luhn check digits and IBANs. Validate Data
+  Table also checks missing, extra and unique columns and separates valid rows from error
+  rows. Messages contain rejected values only if you turn on Include rejected values.
+- Retry With Backoff and Poll Until also stop at the exception that the validation
+  activities raise in a project without UiPath.System.Activities.
+- Run the Windows and cross-platform Robot checks before adopting any of these activities.
 
 ## Migration from 1.0.1
 

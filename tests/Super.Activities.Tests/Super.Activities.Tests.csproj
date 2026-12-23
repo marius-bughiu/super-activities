@@ -3,6 +3,7 @@
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <DefineConstants Condition="'$(SUPER_ACTIVITIES_UIPATH)' != ''">$(DefineConstants);SUPER_ACTIVITIES_UIPATH</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -13,9 +14,13 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Activities/Super.Activities.csproj" />
+    <ProjectReference Include="../Super.UiPathStandIn/Super.UiPathStandIn.csproj" />
     <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
+    <Compile Include="../Super.TestFixtures/WaitForSignal.cs" Link="WaitForSignal.cs" />
     <None Include="../../tools/robot-checks/retry/*.xaml" Link="Retry/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/robot-checks/poll/*.xaml" Link="Poll/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/robot-checks/validate/*" Link="Validate/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/poll-*/*.xaml" Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/reframework-validation/*" Link="Samples/reframework-validation/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

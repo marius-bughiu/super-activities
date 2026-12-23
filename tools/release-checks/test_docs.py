@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GeneratorTests(unittest.TestCase):
-    def test_scope_pages_use_literal_argument_defaults(self):
+    def test_activity_pages_use_literal_argument_defaults(self):
         project = ROOT / "src/Super.Activities"
         tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
         assembly = project / "bin/Release/net6.0/Super.Activities.dll"
@@ -43,6 +43,20 @@ class GeneratorTests(unittest.TestCase):
                     "`ThrowOnTimeout` | `InArgument<Boolean>` | No | `True` |",
                     "`IncludeLastValue` | `InArgument<Boolean>` | No | `False` |",
                     "`Result` | `OutArgument<T>` | No | `unset` |",
+                ],
+                "ValidateArguments": [
+                    "`Rules` | `Dictionary<string, InArgument<string>>` | Yes | `empty` |",
+                    "`Culture` | `InArgument<string>` | No | `unset` |",
+                    "`ThrowOnInvalid` | `InArgument<Boolean>` | No | `True` |",
+                    "`IncludeRejectedValues` | `InArgument<Boolean>` | No | `False` |",
+                    "`Errors` | `OutArgument<DataValidationError[]>` | No | `unset` |",
+                ],
+                "ValidateDataTable": [
+                    "`DataTable` | `InArgument<DataTable>` | Yes | `unset` |",
+                    "`AllowExtraColumns` | `InArgument<Boolean>` | No | `False` |",
+                    "`ThrowOnInvalid` | `InArgument<Boolean>` | No | `True` |",
+                    "`IncludeRejectedValues` | `InArgument<Boolean>` | No | `False` |",
+                    "`ErrorRows` | `OutArgument<DataTable>` | No | `unset` |",
                 ],
             }.items():
                 page = (Path(temp) / f"activities/{name}.md").read_text(encoding="utf-8")

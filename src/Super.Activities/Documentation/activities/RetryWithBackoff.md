@@ -37,7 +37,8 @@ eligible failure. Cancellation exceptions, fatal errors such as running out of
 memory and the exact type `Super.Coordination.Activities.CircuitOpenException`
 never trigger retries.
 **Stop on business exception** defaults to true for
-`UiPath.Core.BusinessRuleException` and its subclasses.
+`UiPath.Core.BusinessRuleException` and its subclasses, and for the
+`Super.Activities.DataValidationException` of the validation activities.
 
 Set **Deadline** to a positive duration to bound work, conditions, cleanup
 and waits together. Zero disables it. A wait must fit in the remaining

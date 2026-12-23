@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- The validation activities find UiPath's exception by this assembly name. -->
+    <AssemblyName>UiPath.System.Activities</AssemblyName>
+    <PackageId>Super.UiPathStandIn</PackageId>
+  </PropertyGroup>
+</Project>

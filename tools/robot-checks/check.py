@@ -38,8 +38,8 @@ OBSERVER_DLL = Path(__file__).parent / "observer/bin/Release/net6.0" / f"{OBSERV
 TARGETS = {"net6.0": "22.4", "net8.0": "24.10", "net10.0": "26.10"}
 FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
-RETRY = ROOT / "tools/robot-checks/retry/Main.xaml"
-POLL = ROOT / "tools/robot-checks/poll/Main.xaml"
+# Each of these workflows needs only the standalone package.
+BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
@@ -81,10 +81,10 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = {"Retry": ACTIVITIES, "Poll": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
-               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS, "Http": HTTP,
-               "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Coordination": COORDINATION,
-               "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
+    package = ACTIVITIES if kind in BUILDING_BLOCKS else {
+        "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS,
+        "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG,
+        "Coordination": COORDINATION}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -109,8 +109,8 @@ def project(output, kind, target, platform, version):
     (folder / "project.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if kind == "Placement":
         return folder
-    if kind in ("Retry", "Poll"):
-        shutil.copyfile(RETRY if kind == "Retry" else POLL, folder / "Main.xaml")
+    if kind in BUILDING_BLOCKS:
+        shutil.copyfile(BUILDING_BLOCKS[kind], folder / "Main.xaml")
         return folder
     if kind == "Standalone":
         child = STANDALONE.read_text(encoding="utf-8")
@@ -303,7 +303,7 @@ def check_restore(folder, kind, hashes):
     graph = {EXTENSIONS: {CORE, ABSTRACTIONS}, CORE: {ABSTRACTIONS}, ABSTRACTIONS: set()}
     if kind == "Control":
         graph = {}
-    elif kind in ("Retry", "Poll"):
+    elif kind in BUILDING_BLOCKS:
         graph = {ACTIVITIES: set()}
     elif kind == "Diagnostics":
         graph[DIAGNOSTICS] = {EXTENSIONS}
@@ -419,7 +419,7 @@ def main():
     config = sources(output, args.feed.resolve(), observer_feed(output, args.version, args.observer))
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
-        for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Poll", "Scope", "Json", "Audit",
+        for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Json", "Audit",
                      "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination",
                      "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)

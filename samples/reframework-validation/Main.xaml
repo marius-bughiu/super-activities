@@ -1,0 +1,155 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities"
+    xmlns:ui="clr-namespace:UiPath.Core;assembly=UiPath.System.Activities">
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.ComponentModel</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Private.Xml</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Process a file of orders">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Int32" Name="maxRetries" Default="1" />
+      <Variable x:TypeArguments="sd:DataTable" Name="orders" />
+      <Variable x:TypeArguments="sd:DataTable" Name="validOrders" />
+      <Variable x:TypeArguments="sd:DataTable" Name="rejectedOrders" />
+    </Sequence.Variables>
+    <Sequence DisplayName="Read synthetic orders">
+      <Assign x:TypeArguments="sd:DataTable" DisplayName="Create the table" To="[orders]" Value="[New System.Data.DataTable()]" />
+      <ForEach x:TypeArguments="x:String" DisplayName="Add each column"
+          Values="[&quot;OrderId;CustomerId;Amount;DueDate&quot;.Split(&quot;;&quot;c)]">
+        <ActivityAction x:TypeArguments="x:String">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="x:String" Name="name" />
+          </ActivityAction.Argument>
+          <InvokeMethod DisplayName="Add the column" MethodName="Add">
+            <InvokeMethod.TargetObject>
+              <InArgument x:TypeArguments="sd:DataColumnCollection">[orders.Columns]</InArgument>
+            </InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="x:String">[name]</InArgument>
+          </InvokeMethod>
+        </ActivityAction>
+      </ForEach>
+      <ForEach x:TypeArguments="x:String" DisplayName="Add each order"
+          Values="[{&quot;1001;C-1;120.50;2027-01-15&quot;, &quot;1002;C-2;80;2027-01-31&quot;, &quot;1003;C-3;42.10;2027-02-10&quot;, &quot;1004;;-5;31.02.2027&quot;}]">
+        <ActivityAction x:TypeArguments="x:String">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="x:String" Name="line" />
+          </ActivityAction.Argument>
+          <InvokeMethod DisplayName="Add the row" MethodName="Add">
+            <InvokeMethod.TargetObject>
+              <InArgument x:TypeArguments="sd:DataRowCollection">[orders.Rows]</InArgument>
+            </InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="s:Object[]">[DirectCast(line.Split(";"c), Object())]</InArgument>
+          </InvokeMethod>
+        </ActivityAction>
+      </ForEach>
+    </Sequence>
+    <super:ValidateDataTable DisplayName="Separate valid and rejected orders" DataTable="[orders]" ThrowOnInvalid="False"
+        ValidRows="[validOrders]" ErrorRows="[rejectedOrders]">
+      <super:ValidateDataTable.Rules>
+        <InArgument x:TypeArguments="x:String" x:Key="OrderId">required; unique; regex [0-9]{4}</InArgument>
+        <InArgument x:TypeArguments="x:String" x:Key="CustomerId">required</InArgument>
+        <InArgument x:TypeArguments="x:String" x:Key="Amount">required; number 0.01..</InArgument>
+        <InArgument x:TypeArguments="x:String" x:Key="DueDate">required; date 2026-01-01..</InArgument>
+      </super:ValidateDataTable.Rules>
+    </super:ValidateDataTable>
+    <ForEach x:TypeArguments="sd:DataRow" DisplayName="Report each rejected order" Values="[rejectedOrders.Select()]">
+      <ActivityAction x:TypeArguments="sd:DataRow">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="sd:DataRow" Name="rejected" />
+        </ActivityAction.Argument>
+        <WriteLine DisplayName="Report the reasons"
+            Text="[rejected(&quot;OrderId&quot;).ToString() &amp; &quot; rejected: &quot; &amp; rejected(&quot;ValidationErrors&quot;).ToString()]" />
+      </ActivityAction>
+    </ForEach>
+    <ForEach x:TypeArguments="sd:DataRow" DisplayName="Process each valid order" Values="[validOrders.Select()]">
+      <ActivityAction x:TypeArguments="sd:DataRow">
+        <ActivityAction.Argument>
+          <DelegateInArgument x:TypeArguments="sd:DataRow" Name="order" />
+        </ActivityAction.Argument>
+        <Sequence DisplayName="Process Transaction">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="x:Int32" Name="attempt" />
+            <Variable x:TypeArguments="x:String" Name="status" />
+          </Sequence.Variables>
+          <While DisplayName="Repeat only after an application error"
+              Condition="[status Is Nothing OrElse (status = &quot;Application&quot; AndAlso attempt &lt;= maxRetries)]">
+            <Sequence DisplayName="Attempt">
+              <Assign x:TypeArguments="x:Int32" DisplayName="Count the attempt" To="[attempt]" Value="[attempt + 1]" />
+              <TryCatch DisplayName="Classify the result like REFramework">
+                <TryCatch.Try>
+                  <Sequence DisplayName="Process">
+                    <Sequence.Variables>
+                      <Variable x:TypeArguments="x:String" Name="customerIban" />
+                      <Variable x:TypeArguments="x:String" Name="customerEmail" />
+                    </Sequence.Variables>
+                    <If DisplayName="Simulate a system that is down for one attempt"
+                        Condition="[order(&quot;OrderId&quot;).ToString() = &quot;1003&quot; AndAlso attempt = 1]">
+                      <If.Then>
+                        <Throw DisplayName="Raise an application error"
+                            Exception="[New System.TimeoutException(&quot;The customer system did not answer.&quot;)]" />
+                      </If.Then>
+                    </If>
+                    <Assign x:TypeArguments="x:String" DisplayName="Simulate reading the account" To="[customerIban]"
+                        Value="[If(order(&quot;CustomerId&quot;).ToString() = &quot;C-2&quot;, &quot;GB30NWBK60161331926819&quot;, &quot;GB29NWBK60161331926819&quot;)]" />
+                    <Assign x:TypeArguments="x:String" DisplayName="Simulate reading the address" To="[customerEmail]"
+                        Value="customer@example.com" />
+                    <super:ValidateArguments DisplayName="Check the customer before paying">
+                      <super:ValidateArguments.Rules>
+                        <InArgument x:TypeArguments="x:String" x:Key="customerIban">required; iban</InArgument>
+                        <InArgument x:TypeArguments="x:String" x:Key="customerEmail">required; email</InArgument>
+                      </super:ValidateArguments.Rules>
+                    </super:ValidateArguments>
+                    <Assign x:TypeArguments="x:String" DisplayName="Pay the order" To="[status]" Value="Successful" />
+                    <WriteLine DisplayName="Report the success"
+                        Text="[order(&quot;OrderId&quot;).ToString() &amp; &quot; attempt &quot; &amp; attempt.ToString() &amp; &quot;: Successful&quot;]" />
+                  </Sequence>
+                </TryCatch.Try>
+                <TryCatch.Catches>
+                  <Catch x:TypeArguments="ui:BusinessRuleException">
+                    <ActivityAction x:TypeArguments="ui:BusinessRuleException">
+                      <ActivityAction.Argument>
+                        <DelegateInArgument x:TypeArguments="ui:BusinessRuleException" Name="businessException" />
+                      </ActivityAction.Argument>
+                      <Sequence DisplayName="Business exception">
+                        <Assign x:TypeArguments="x:String" DisplayName="Go on with the next order" To="[status]" Value="Business" />
+                        <WriteLine DisplayName="Report the problems"
+                            Text="[order(&quot;OrderId&quot;).ToString() &amp; &quot; attempt &quot; &amp; attempt.ToString() &amp; &quot;: Business. &quot; &amp; businessException.Message.Replace(System.Environment.NewLine, &quot; &quot;)]" />
+                      </Sequence>
+                    </ActivityAction>
+                  </Catch>
+                  <Catch x:TypeArguments="s:Exception">
+                    <ActivityAction x:TypeArguments="s:Exception">
+                      <ActivityAction.Argument>
+                        <DelegateInArgument x:TypeArguments="s:Exception" Name="systemException" />
+                      </ActivityAction.Argument>
+                      <Sequence DisplayName="System exception">
+                        <Assign x:TypeArguments="x:String" DisplayName="Allow another attempt" To="[status]" Value="Application" />
+                        <WriteLine DisplayName="Report the error"
+                            Text="[order(&quot;OrderId&quot;).ToString() &amp; &quot; attempt &quot; &amp; attempt.ToString() &amp; &quot;: Application. &quot; &amp; systemException.Message]" />
+                      </Sequence>
+                    </ActivityAction>
+                  </Catch>
+                </TryCatch.Catches>
+              </TryCatch>
+            </Sequence>
+          </While>
+        </Sequence>
+      </ActivityAction>
+    </ForEach>
+  </Sequence>
+</Activity>

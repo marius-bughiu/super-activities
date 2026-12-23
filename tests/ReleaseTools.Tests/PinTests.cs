@@ -109,6 +109,12 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Guardrails.Activities-v", "Shared/Analyzer", false)]
     [InlineData("M.Super.Extensions-v", "Shared/Guardrails", false)]
     [InlineData("M.Super.Cli-v", "Shared/Guardrails", false)]
+    [InlineData("M.Super.Activities-v", "Shared/Business", true)]
+    [InlineData("M.Super.Json.Activities-v", "Shared/Business", true)]
+    [InlineData("M.Super.Activities-v", "Shared", false)]
+    [InlineData("M.Super.Json.Activities-v", "Shared", false)]
+    [InlineData("M.Super.Extensions-v", "Shared/Business", false)]
+    [InlineData("M.Super.Cli-v", "Shared/Business", false)]
     public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource)
     {
         CommitFirstVersion();

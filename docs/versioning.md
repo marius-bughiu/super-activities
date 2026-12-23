@@ -113,8 +113,9 @@ The current development line introduces this policy while preparing existing bre
 changes for 2.0. The compatibility exceptions below predate the deprecation window.
 The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions,
 Core, Extensions and App Insights in that order. Test the four together. Verify the
-standalone [Retry With Backoff](../tools/robot-checks/retry/README.md) and
-[Poll Until](../tools/robot-checks/poll/README.md) activities separately before release.
+standalone [Retry With Backoff](../tools/robot-checks/retry/README.md),
+[Poll Until](../tools/robot-checks/poll/README.md) and
+[validation](../tools/robot-checks/validate/README.md) activities separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |
@@ -146,7 +147,8 @@ standalone [Retry With Backoff](../tools/robot-checks/retry/README.md) and
 
 Edit `src/<Assembly>/CHANGELOG.md` for user-facing changes and migration steps. Include any
 shared changes relevant to that package. For changes to [shared source](../src/Shared),
-review the changelogs for both Extensions and the CLI. When either bundled library changes,
+review the changelogs for both Extensions and the CLI. For a subfolder, review those of the
+[packages that compile it](../tools/release-checks/release.py). When either bundled library changes,
 review the CLI changelog too. CI and release jobs fetch full history and run
 [package_history.py](../tools/release-checks/package_history.py) **before restore**. For each
 project it finds the highest reachable stable version for its tag prefix, excluding tags

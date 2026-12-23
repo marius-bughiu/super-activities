@@ -31,6 +31,8 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/Analyzer/*.cs")
     if package == "M.Super.Guardrails.Activities":
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
+    if package in ("M.Super.Activities", "M.Super.Json.Activities"):
+        paths.append(":(glob)src/Shared/Business/*.cs")
     if package == manifest.CLI:
         paths.extend("src/" + sibling.removeprefix("M.") for sibling in manifest.CLI_BUNDLE)
     return paths

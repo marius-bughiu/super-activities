@@ -6,7 +6,6 @@ using Xunit;
 // These are names shared by convention. The package has no binary dependency on either library.
 namespace UiPath.Core
 {
-    internal class BusinessRuleException : Exception;
     internal sealed class SpecialCase : BusinessRuleException;
 }
 

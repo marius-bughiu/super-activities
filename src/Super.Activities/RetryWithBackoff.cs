@@ -24,7 +24,7 @@ public sealed class RetryWithBackoff : NativeActivity
     internal const string DeadlineDescription = "Overall time budget including work, conditions, cleanup and waits. Zero disables the deadline.";
     internal const string RetryOnDescription = "Retry only these exception types. Enter full names separated by commas, semicolons or new lines. Empty allows all eligible errors.";
     internal const string NeverRetryOnDescription = "Exception types to propagate without retrying. Full names include derived types and take priority over Retry On.";
-    internal const string StopOnBusinessExceptionDescription = "End retries when a UiPath business rule exception is thrown, including inside another exception.";
+    internal const string StopOnBusinessExceptionDescription = "End retries when a UiPath business rule exception or a DataValidationException is thrown, including inside another exception.";
     internal const string ContinueOnErrorDescription = "Suppress the final body, condition or timeout error. Cleanup errors still propagate.";
     internal const string AttemptsDescription = "Number of times the body started, including the first attempt.";
     internal const string LastExceptionDescription = "Most recent failure, even after a later success. Nothing if there was no exception. May contain sensitive details.";
@@ -69,7 +69,7 @@ public sealed class RetryWithBackoff : NativeActivity
     [Description(NeverRetryOnDescription)]
     public InArgument<string> NeverRetryOn { get; set; } = new();
 
-    /// <summary>Stop immediately on a UiPath business exception. Defaults to true.</summary>
+    /// <summary>Stop immediately on a UiPath business exception or a <see cref="DataValidationException"/>. Defaults to true.</summary>
     [Description(StopOnBusinessExceptionDescription)]
     public InArgument<bool> StopOnBusinessException { get; set; } = true;
 

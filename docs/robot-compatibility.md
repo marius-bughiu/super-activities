@@ -134,7 +134,7 @@ dependencies. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
 target. The check requires the selected .NET framework and a matching target for each
 runtime identifier in the restored project. A Windows project must resolve Windows assets.
-Control restores no Super packages. Retry and Poll restore only `M.Super.Activities`.
+Control restores no Super packages. Retry, Poll and Validate restore only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 
@@ -236,6 +236,33 @@ activity from UiPath.WebAPI.Activities.Runtime 2.5.3, a local endpoint and place
 three other UiPath assemblies. The wait continued after refused, interrupted and slow
 requests. Studio's handling of the generic activity and live execution remain unverified.
 The nightly Robot check leaves Poll out.
+
+**Validate** depends only on M.Super.Activities. The [Robot procedure](../tools/robot-checks/validate/README.md)
+checks both validation activities and shows which exception type a project raises. The
+[workflow tests](../tests/Super.Activities.Tests/ValidationWorkflowTests.cs) run the same XAML
+file and the [REFramework sample](../samples/reframework-validation/README.md) in process.
+They use a [stand-in](../tests/Super.UiPathStandIn) for UiPath's exception. The
+[exception tests](../tests/Super.Activities.Tests/ValidationFailureTests.cs) also run without
+it. On 2026-12-23 they passed outside CI with the real `UiPath.System.Activities.dll`. The
+Portable and Windows files of the runtime packages 24.10.11 and 26.12.0 each raised
+`UiPath.Core.BusinessRuleException` in a macOS CoreWF host on .NET 8 and 10. The Portable
+files and the other validation tests also passed on .NET 6. To repeat the exception tests
+with an installed version, run
+
+```sh
+SUPER_ACTIVITIES_UIPATH=/path/to/UiPath.System.Activities.dll \
+  dotnet test tests/Super.Activities.Tests -c Release --filter FullyQualifiedName~ValidationFailureTests
+```
+
+The following results are still missing. They are tracked in
+[#101](https://github.com/marius-bughiu/super-activities/issues/101). The nightly Robot check
+leaves Validate out.
+
+| Needs a live check | Result |
+| --- | --- |
+| Rules table in Studio 2024.10, 2025.10 and 2026.10 | Unverified |
+| Validation workflow on a Robot, with and without `UiPath.System.Activities` | Unverified |
+| Invalid queue item in a REFramework process is a business exception and is not retried | Unverified |
 
 ## Nightly Robot check
 

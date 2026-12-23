@@ -6,9 +6,9 @@ using Xunit;
 
 namespace Super.Activities.Tests;
 
-/// <summary>A scope holds a live exception and a running clock, which another process cannot restore.</summary>
 public sealed class PersistenceTests
 {
+    // A scope holds a live exception and a running clock, which another process cannot restore.
     public static TheoryData<Activity> Scopes => new()
     {
         new RetryWithBackoff { Body = FailOnce() },
@@ -38,6 +38,43 @@ public sealed class PersistenceTests
         Assert.Equal(ActivityInstanceState.Closed, (await job.RunToEnd(timers)).CompletionState);
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromHours(1)], timers.Waits);
         Assert.Equal([TimeSpan.FromHours(1)], persistable);
+    }
+
+    // A Catch can wait for a person or another job. The host then saves the exception together with the workflow.
+    [Fact]
+    public async Task InvalidDataKeepsItsProblemsWhileACatchWaits()
+    {
+        DataValidationError[] errors = [new("in_Amount", null, "number", "The value must be a number."), new("Amount", 2, "required", "The value is missing.")];
+        var original = new DataValidationException("Two problems", errors);
+        var caught = new DelegateInArgument<DataValidationException>();
+        var seen = new List<DataValidationException>();
+        Capture<DataValidationException> Read() => new() { Value = caught, Keep = seen.Add };
+        var workflow = new TryCatch
+        {
+            Try = new Step(() => throw original),
+            Catches =
+            {
+                new Catch<DataValidationException>
+                {
+                    Action = new() { Argument = caught, Handler = new Sequence { Activities = { Read(), new WaitForSignal(), Read() } } }
+                }
+            }
+        };
+        var store = new MemoryInstanceStore();
+        var first = new Job(workflow);
+        first.App.InstanceStore = store;
+        await first.RunToIdle();
+        first.App.Unload(Job.Limit);
+
+        var second = new Job(workflow);
+        second.App.InstanceStore = store;
+        second.App.Load(first.App.Id, Job.Limit);
+        second.Resume(new Bookmark(WaitForSignal.BookmarkName));
+        Assert.Equal(ActivityInstanceState.Closed, (await second.Completed).CompletionState);
+        Assert.Same(original, seen[0]);
+        Assert.NotSame(original, seen[1]);
+        Assert.Equal("Two problems", seen[1].Message);
+        Assert.Equal(errors, seen[1].Errors);
     }
 
     private static ActivityAction FailOnce()
