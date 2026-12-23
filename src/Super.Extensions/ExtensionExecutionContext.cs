@@ -32,7 +32,7 @@ public sealed class ExtensionExecutionContext
         ActivityPosition? position = null,
         DateTime eventTime = default,
         long recordNumber = 0,
-        TimeSpan? duration = null, string? safeName = null)
+        TimeSpan? duration = null, string? safeName = null, bool neverRan = false)
     {
         // A live CoreWF ActivityInfo can recover raw arguments through a new
         // ActivityStateRecord. Retain only strings and materialize metadata on demand.
@@ -45,6 +45,7 @@ public sealed class ExtensionExecutionContext
         EventTime = eventTime;
         RecordNumber = recordNumber;
         Duration = duration;
+        NeverRan = neverRan;
         IsRoot = isRoot;
         Run = run;
         _activity = activityDefinition;
@@ -73,6 +74,9 @@ public sealed class ExtensionExecutionContext
     /// without a matching start time, or if the workflow clock went backwards.
     /// </summary>
     public TimeSpan? Duration { get; }
+
+    // Known only when the dispatcher saw every start. Without that, a missing Duration can have other causes.
+    internal bool NeverRan { get; }
 
     /// <summary>"Executing", "Closed", "Faulted", or "Canceled".</summary>
     public string State { get; }

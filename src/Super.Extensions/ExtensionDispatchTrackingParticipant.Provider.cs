@@ -96,6 +96,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
             foreach (var (record, time) in _early) TrackSafely(record, time);
             _early = null;
         }
+        if (_dropped > 0) Timings.LoseStarts();
         _captureArguments = captureArguments;
     }
 

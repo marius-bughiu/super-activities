@@ -53,8 +53,11 @@ internal sealed class VolumePolicy
 
     private static bool Matches(string[] patterns, string typeName)
     {
+        // The full name of a generic activity ends with its type arguments in brackets. Match without them too.
+        int end = typeName.IndexOf('[');
         foreach (var pattern in patterns)
-            if (FileSystemName.MatchesSimpleExpression(pattern, typeName, ignoreCase: false)) return true;
+            if (FileSystemName.MatchesSimpleExpression(pattern, typeName, ignoreCase: false) || end > 0 &&
+                FileSystemName.MatchesSimpleExpression(pattern, typeName.AsSpan(0, end), ignoreCase: false)) return true;
         return false;
     }
 

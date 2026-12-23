@@ -97,6 +97,11 @@ public sealed class SinkPipeline : IDisposable
         return Prepare(item, context) is { } safe && AdmitPrepared(safe);
     }
 
+    // For a producer that filters each value itself and owns the names of the event and its fields.
+    internal bool TryEnqueuePrepared(SinkEvent item) => Prepare(item, filtered: true) is { } safe && AdmitPrepared(safe);
+
+    internal SinkDrainResult FlushPrepared(SinkEvent item) => AdmitAndDrain(Prepare(item, filtered: true));
+
     internal void AdmitDeferred(SinkEvent item)
     {
         var counters = CurrentCounters();
@@ -118,14 +123,14 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate) return Admit(submission);
     }
 
-    private Submission? Prepare(SinkEvent item, ActivityContext? context = null)
+    private Submission? Prepare(SinkEvent item, ActivityContext? context = null, bool filtered = false)
     {
         // A shared sender can serve different bindings. Never cache the first
         // producer's policy on the worker or delay redaction until export.
         var settings = context == null ? RuntimeScope.Settings : SuperExtensions.SettingsForRun(context);
         var counters = (settings as RunConfiguration)?.Health.Sinks.Register(_name);
         var policy = context == null ? ValueRedaction.FromSettings(settings) : ValueRedaction.ForRun(context);
-        if (settings is not RunConfiguration { Failed: true } && policy.Prepare(item) is { } safe)
+        if (settings is not RunConfiguration { Failed: true } && (filtered ? item : policy.Prepare(item)) is { } safe)
             return new Submission(safe, counters);
         counters?.Drop();
         Interlocked.Increment(ref _dropped);
@@ -170,7 +175,12 @@ public sealed class SinkPipeline : IDisposable
     public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared, ActivityContext? context)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (Prepare(item, context) is not { } safe) return SinkDrainResult.Rejected;
+        return AdmitAndDrain(Prepare(item, context), onPrepared);
+    }
+
+    private SinkDrainResult AdmitAndDrain(Submission? prepared, Action<SinkEvent>? onPrepared = null)
+    {
+        if (prepared is not { } safe) return SinkDrainResult.Rejected;
         onPrepared?.Invoke(safe.Item);
         long start = Environment.TickCount64;
         lock (_gate)

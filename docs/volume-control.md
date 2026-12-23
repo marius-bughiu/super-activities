@@ -42,7 +42,8 @@ plus a full sample of 5% of otherwise ordinary runs **after filtering**.
 The example assumes a `Sequence` root. To keep another root type, include its full
 CLR name too. Type patterns are case-sensitive and match the whole name. Use `*` for any
 number of characters and `?` for one. A backslash escapes a wildcard, so double it in
-a JSON string. An exclusion takes precedence over an inclusion.
+a JSON string. A generic activity also matches by its name without type arguments, such as
+`` Company.Activities.Lookup`1 ``. An exclusion takes precedence over an inclusion.
 
 ## Defaults and limits
 

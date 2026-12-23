@@ -141,6 +141,25 @@ public sealed class ActivityTimingTests
         Assert.Equal(2, observer.Calls.Count(c => c.Duration.HasValue));
     }
 
+    // CoreWF cancels the second branch without running it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABranchThatNeverRanIsKnownOnlyWhenTheWholeWorkflowIsTracked(bool subtree)
+    {
+        var branches = new Parallel { CompletionCondition = true, Branches = { new WriteLine(), new WriteLine() } };
+        var root = new Sequence { Activities = { branches } };
+        var observer = new Observer();
+        new WorkflowInvoker(root).UseSuperExtensions(subtree ? branches : root, [observer]).Invoke(Timeout);
+
+        var ended = observer.Calls.Where(call => call.ActivityState != ActivityState.Executing).ToDictionary(call => call.Activity.Id);
+        var (ran, unstarted) = (ended[branches.Branches[0].Id], ended[branches.Branches[1].Id]);
+        Assert.Equal((ActivityState.Closed, ActivityState.Canceled), (ran.ActivityState, unstarted.ActivityState));
+        Assert.False(ran.NeverRan);
+        Assert.Null(unstarted.Duration);
+        Assert.Equal(!subtree, unstarted.NeverRan);
+    }
+
     private sealed class WaitForIteration : NativeActivity
     {
         protected override bool CanInduceIdle => true;

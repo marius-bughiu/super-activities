@@ -441,6 +441,33 @@ public sealed class RedactionPolicyTests
         Assert.Equal(3, ValueRedaction.FromSettings(settings).Counts["email"]);
     }
 
+    // The security forwarder filters each value itself. A project's rules for whole events must not drop its records.
+    [Fact]
+    public void APreparedEventSkipsTheRulesForWholeEventsButNotAFailedConfiguration()
+    {
+        var sink = new RecordingSink();
+        using var pipeline = new SinkPipeline(sink);
+        var item = new SinkEvent("Record for " + Address, new Dictionary<string, string> { ["Password"] = "checked before" });
+        using (new RuntimeScope(null, new RunConfiguration(inputs: new() { [Policy] = """{"mode":"drop"}""" })))
+        {
+            Assert.False(pipeline.TryEnqueueExplicit(item));
+            Assert.True(pipeline.TryEnqueuePrepared(item));
+            Assert.Equal(SinkDrainResult.Drained, pipeline.FlushPrepared(item));
+        }
+        Assert.Equal([item, item], sink.Events);
+        Assert.Equal(1, pipeline.DroppedCount);
+
+        var failed = new RunConfiguration(environment: _ => null, machine: () => throw new InvalidOperationException());
+        Assert.ThrowsAny<Exception>(() => failed.Resolve(Policy));
+        using (new RuntimeScope(null, failed))
+        {
+            Assert.False(pipeline.TryEnqueuePrepared(item));
+            Assert.Equal(SinkDrainResult.Rejected, pipeline.FlushPrepared(item));
+        }
+        Assert.Equal(2, sink.Events.Count);
+        Assert.Equal(3, pipeline.DroppedCount);
+    }
+
     private sealed class RecordingSink : ISink
     {
         public readonly List<SinkEvent> Events = [];

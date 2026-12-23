@@ -58,6 +58,20 @@ public sealed class VolumePolicyTests
         Assert.True(policy.Allows("Outside.Type", true, null, null, true));
     }
 
+    [Theory]
+    [InlineData("System.Activities.Statements.ForEach`1", true)]
+    [InlineData("System.Activities.Statements.For*`1", true)]
+    [InlineData("System.Activities.Statements.ForEach`1[[System.Int32*", true)]
+    [InlineData("System.Activities.Statements.ForEach`1[[System.String*", false)]
+    [InlineData("System.Activities.Statements.ForEach", false)]
+    [InlineData("System.Activities.Statements.ForEach`2", false)]
+    public void APatternMatchesAGenericActivityWithOrWithoutItsTypeArguments(string pattern, bool matches)
+    {
+        string type = typeof(System.Activities.Statements.ForEach<int>).FullName!;
+        Assert.Equal(!matches, VolumePolicy.Parse($$"""{"exclude":["{{pattern}}"]}""").Allows(type, false, null, null, false));
+        Assert.Equal(matches, VolumePolicy.Parse($$"""{"include":["{{pattern}}"]}""").Allows(type, false, null, null, false));
+    }
+
     [Fact]
     public void ExplicitExclusionsReplaceTheImplicitNestedSequenceRule()
     {

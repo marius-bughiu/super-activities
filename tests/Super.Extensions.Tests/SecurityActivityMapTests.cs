@@ -66,6 +66,10 @@ public sealed class SecurityActivityMapTests
     }
 
     [Fact]
+    public void AnUnreadableNameIsReportedAndNotThrownInTheEditor() =>
+        Assert.StartsWith("Enter a JSON object", SecurityActivityMap.Validate("""{"Company.\ud800":"off"}"""));
+
+    [Fact]
     public void TheMapHasFixedLimits()
     {
         static string Map(int count) => JsonSerializer.Serialize(

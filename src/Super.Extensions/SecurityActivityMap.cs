@@ -68,6 +68,7 @@ internal sealed class SecurityActivityMap
 
     internal static IReadOnlyDictionary<string, string> Defaults => Known;
 
+    /// <summary>The full name, without the type arguments of a generic activity.</summary>
     internal static string TypeName(Type type) =>
         (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? string.Empty;
 
@@ -93,7 +94,10 @@ internal sealed class SecurityActivityMap
         if (json != null && RedactionSettings.IsAsset(json)) return string.Empty;
         try { Parse(json); return string.Empty; }
         catch (FormatException ex) { return ex.Message; }
-        catch (JsonException) { return "Enter a JSON object of type names and security events, or asset:Name."; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            return "Enter a JSON object of type names and security events, or asset:Name.";
+        }
     }
 
     internal static SecurityActivityMap Parse(string? json)

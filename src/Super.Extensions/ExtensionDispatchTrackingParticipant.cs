@@ -268,6 +268,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             if (_stopped || _suspended || Configuration?.Failed == true)
             {
                 DiscardVolume();
+                Timings.LoseStarts();
                 // Disposal runs extension code and needs the same containment as callbacks.
                 if (record is WorkflowInstanceRecord { State: WorkflowInstanceStates.Aborted or
                     WorkflowInstanceStates.Completed or WorkflowInstanceStates.Canceled or WorkflowInstanceStates.Terminated })
@@ -316,6 +317,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         var (activity, depth, _) = definition;
         _definitionDepth = depth;
         bool started = asr.State == ActivityStates.Executing;
+        // A late attachment, a reload or a tracked subtree never sees the workflow's own root start.
+        if (started && ReferenceEquals(activity, Instance?.WorkflowDefinition)) Timings.Begin();
+        bool neverRan = Timings.NeverRan(key, asr.State);
         var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
         int capturedWith = 0;
@@ -373,7 +377,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     position: position,
-                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName);
+                    eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName,
+                    neverRan: neverRan);
                 if (started)
                 {
                     callback = nameof(IActivityExtension.OnActivityStarted);

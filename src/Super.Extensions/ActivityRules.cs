@@ -44,7 +44,8 @@ internal sealed class ActivityRules
         string? idRef = null;
         foreach (var rule in _rules)
         {
-            if (rule.Type != null && rule.Type != activity.GetType().FullName) continue;
+            if (rule.Type != null && rule.Type != activity.GetType().FullName &&
+                rule.Type != SecurityActivityMap.TypeName(activity.GetType())) continue;
             if (rule.DisplayName != null &&
                 !FileSystemName.MatchesSimpleExpression(rule.DisplayName, activity.DisplayName, ignoreCase: false)) continue;
             if (rule.IdRef != null)

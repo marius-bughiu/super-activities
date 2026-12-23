@@ -54,6 +54,37 @@ public sealed class StartTimeCapacityTests
     }
 
     [Fact]
+    public void OnlyACompleteListOfStartsShowsThatAnActivityNeverRan()
+    {
+        var starts = new ActivityTimings();
+        var now = DateTime.UtcNow;
+        bool Unstarted(string state = ActivityStates.Canceled) => starts.NeverRan("unstarted", state);
+        // The dispatcher has not seen the workflow start, so it can have missed any other start as well.
+        Assert.False(Unstarted());
+
+        starts.Begin();
+        starts.Observe("running", ActivityStates.Executing, now);
+        Assert.False(starts.NeverRan("running", ActivityStates.Canceled));
+        Assert.True(Unstarted());
+        Assert.True(Unstarted(ActivityStates.Faulted));
+        Assert.False(Unstarted(ActivityStates.Closed));
+        starts.LoseStarts();
+        Assert.False(Unstarted());
+
+        starts.Begin();
+        Assert.True(Unstarted());
+        starts.Clear();
+        Assert.False(Unstarted());
+
+        starts.Begin();
+        for (int i = 0; i < ActivityTimings.Capacity; i++) starts.Observe(i.ToString(), ActivityStates.Executing, now);
+        Assert.True(Unstarted());
+        starts.Observe("overflow", ActivityStates.Executing, now);
+        Assert.False(Unstarted());
+        Assert.False(starts.NeverRan("overflow", ActivityStates.Faulted));
+    }
+
+    [Fact]
     public void MissingOrReversedTimesNeverInventADuration()
     {
         var starts = new ActivityTimings();

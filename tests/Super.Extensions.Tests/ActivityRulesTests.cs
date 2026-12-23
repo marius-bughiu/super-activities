@@ -55,6 +55,21 @@ public sealed class ActivityRulesTests
         Assert.False(unmatched.ScreenshotRequested);
     }
 
+    // Telemetry shows a generic activity by the name of its definition or with its type arguments.
+    [Fact]
+    public void ATypeSelectorMatchesAGenericActivityWithOrWithoutItsTypeArguments()
+    {
+        static bool Matches(string type, Activity activity) =>
+            ActivityRules.Parse($$"""[{"type":"{{type}}","level":"Off"}]""").For(activity).Level == ActivityTelemetryLevel.Off;
+        const string name = "System.Activities.Statements.ForEach`1";
+        Assert.True(Matches(name, new ForEach<int>()));
+        Assert.True(Matches(name, new ForEach<string>()));
+        Assert.True(Matches(typeof(ForEach<int>).FullName!, new ForEach<int>()));
+        Assert.False(Matches(typeof(ForEach<int>).FullName!, new ForEach<string>()));
+        Assert.False(Matches("System.Activities.Statements.ForEach", new ForEach<int>()));
+        Assert.False(Matches(name, new ParallelForEach<int>()));
+    }
+
     [Fact]
     public void ASecurityEventIsARuleOfItsOwnAndSurvivesTheRunsPolicies()
     {

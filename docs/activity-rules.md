@@ -32,7 +32,7 @@ least one selector and one setting. All selectors on a rule must match. Matching
 
 | Selector | Match |
 | --- | --- |
-| `type` | Exact CLR full name of the activity definition, including its namespace |
+| `type` | Exact CLR full name of the activity definition, including its namespace. For a generic activity, a name without type arguments, such as `` Company.Activities.Lookup`1 ``, matches every use. |
 | `displayName` | Whole display name. [Simple patterns](https://learn.microsoft.com/en-us/dotnet/api/system.io.enumeration.filesystemname.matchessimpleexpression) use `*` for any number of characters, `?` for one and a backslash to escape a literal wildcard. Double the backslash in JSON. |
 | `idRef` | Exact retained designer ID, for example `WriteLine_23`. A missing ID never matches. |
 
