@@ -24,7 +24,7 @@ Your SQL Server, PostgreSQL, Redis or Azure Blob container decides who enters. T
 The scope waits up to five minutes for other jobs and then throws `LockNotAcquiredException`.
 It releases the lock when the body succeeds, fails or is canceled.
 The [sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/coordination)
-uses all activities of this package.
+uses the lock activities and **Run Once**.
 
 ## Run a side effect once
 

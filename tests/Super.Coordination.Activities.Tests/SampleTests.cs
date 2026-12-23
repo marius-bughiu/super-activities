@@ -77,27 +77,31 @@ public sealed class SampleTests
     [Fact]
     public async Task RetriedQueueItemRepeatsOnlyTheStepThatFailed()
     {
-        Job Process(string item) => Run("PostQueueItem", new() { ["in_QueueItem"] = item });
+        Job Process(string item) => Run("PostQueueItem", new() { ["in_Reference"] = item });
         // The mail server is away. Orchestrator retries the item, usually in another job.
         _output.Written = line =>
         {
             if (line.StartsWith("Confirmation", StringComparison.Ordinal)) throw new InvalidOperationException("No mail server.");
         };
-        await Process("Invoices/INV-4711").Fails<InvalidOperationException>();
+        await Process("INV-4711").Fails<InvalidOperationException>();
         Assert.Equal("Invoice posted", _output.Lines[0]);
         _output.Lines.Clear();
         _output.Written = _ => { };
 
-        var document = (string)(await Process("Invoices/INV-4711").Succeeds())["out_Document"];
+        var document = (string)(await Process("INV-4711").Succeeds())["out_Document"];
         Assert.Matches("^DOC-[0-9a-f]{8}$", document);
         // The invoice was posted by the first job, and its number is still known.
         Assert.Equal([$"Confirmation sent for {document}"], _output.Lines);
         Assert.Contains("Post the invoice once skipped its body", Assert.Single(_robot.Lines).Message);
 
         // A third run does nothing, and another item starts from the beginning.
-        Assert.Equal(document, (await Process("Invoices/INV-4711").Succeeds())["out_Document"]);
+        Assert.Equal(document, (await Process("INV-4711").Succeeds())["out_Document"]);
         Assert.Single(_output.Lines);
-        Assert.NotEqual(document, (await Process("Invoices/INV-4712").Succeeds())["out_Document"]);
+        Assert.NotEqual(document, (await Process("INV-4712").Succeeds())["out_Document"]);
+        Assert.Equal(3, _output.Lines.Count);
+
+        // Items without a reference would share their steps. The guide promises an error instead.
+        Assert.Contains("needs a queue item", (await Process("").Fails<ArgumentException>()).Message);
         Assert.Equal(3, _output.Lines.Count);
     }
 

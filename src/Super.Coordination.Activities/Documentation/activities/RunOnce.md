@@ -16,8 +16,9 @@ side effect the last step of the body.
 ## Key scope
 
 - **Global** shares the key between all jobs on this server and database.
-- **Queue item** limits it to one item. Set **Queue item** to a text that a retry keeps, such as queue
-  name and reference. The ID of the item is different for each retry.
+- **Queue item** limits it to one item. Bind **Queue item** to its reference, which a retry
+  keeps, and put the queue name into **Key**, such as `Invoices/post`. The scope then refuses an item without a
+  reference. The ID of the item is different for each retry.
 - **Job** limits it to one job. A job with another ID runs the step again.
 
 ## Other jobs
@@ -39,8 +40,10 @@ returns the stored values in it, or an empty dictionary if there are none. **Ski
 which case it was.
 
 The server stores the values as readable text. They can be personal data, so store IDs instead. Only
-strings, numbers, Booleans and dates are accepted, up to 16 KB in total. Secret types and names such
-as `Password` throw `StepOutputException`, but the step still counts as done.
+strings, numbers, Booleans and dates are accepted, up to 16 KB in total. Quotes and backslashes count
+twice and letters such as `ü` six times. Secret types and names such as `Password` or `ApiKey` throw
+`StepOutputException`, but the step still counts as done. The names in the project setting **More sensitive
+names** of `M.Super.Extensions` are refused too. The rest of its redaction policy does not apply to outputs.
 
 ## Minimal XAML
 

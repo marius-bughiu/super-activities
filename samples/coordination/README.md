@@ -36,11 +36,11 @@ They only write text, so you can run them before you add your own steps.
 
 1. In the process that works on the queue, call `PostQueueItem.xaml` with **Invoke Workflow File**
    after **Get Transaction Item**. Pass the connection as `in_Connection`.
-2. Pass the queue name, a slash and the reference of the item as `in_QueueItem`, for example
-   `"Invoices/" + transactionItem.Reference`. Add only items that have a reference to the queue.
-   [Choose the key](../../docs/run-once.md#choose-the-key) explains why.
+2. Pass `transactionItem.Reference` as `in_Reference`. An item without a reference fails before the posting.
+   [Choose the key](../../docs/run-once.md#choose-the-key) explains why. Replace `Invoices` in the two
+   **Key** properties with the name of your queue.
 3. Replace the first **Write Line** and **Assign** with your posting. If the target system accepts an
-   idempotency key, send it `in_QueueItem` plus `/post` as well.
+   idempotency key, send it `"Invoices/" + in_Reference + "/post"` as well.
 4. Let the confirmation fail once, for example with a **Throw**. Set the item to **Failed** with an
    application exception, so that Orchestrator retries it.
 5. Remove the **Throw**. The retry writes `Confirmation sent for DOC-…` and no second `Invoice posted`.

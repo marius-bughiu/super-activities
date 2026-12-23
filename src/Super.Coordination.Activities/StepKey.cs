@@ -12,7 +12,7 @@ internal static class StepKey
 
     internal const string KeyDescription = "Business key and name of the step, for example the invoice number plus \"/post\". It is case-sensitive, and only its hash reaches the server and the log.";
     internal const string ScopeDescription = "Global shares the key between all jobs on this server. Queue item limits it to one item and its retries, Job to this job.";
-    internal const string QueueItemDescription = "Only for the scope Queue item. Text that stays the same when the item is retried, for example queue name and reference.";
+    internal const string QueueItemDescription = "Only for the scope Queue item. Reference of the item, which stays the same when it is retried. Put the queue name into Key, so that an item without a reference is refused.";
     internal const string RetentionDescription = "How long a finished step is remembered, from one minute to 3650 days. After that it can run again.";
 
     /// <summary>A mistake that is visible without running the workflow.</summary>
@@ -35,7 +35,8 @@ internal static class StepKey
             KeyScope.Job => ("job", GetJobId(context)),
             _ => throw new ArgumentOutOfRangeException(nameof(scope), "Unknown key scope.")
         };
-        // Without this check all items without a reference would share their keys.
+        // Without this check all items without a reference would share their keys. It needs the reference alone, so
+        // the documentation puts the queue name into the key.
         if (scope == KeyScope.QueueItem && string.IsNullOrWhiteSpace(owner))
             throw new ArgumentException($"'{activity}' needs a queue item. An item without a reference has an empty one.");
         return $"{name}:{owner!.Length}:{owner}:{key}";

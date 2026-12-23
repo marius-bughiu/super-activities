@@ -27,6 +27,7 @@ Robot are [still open](robot-compatibility.md#check-the-coordination-activities)
 | The job is killed or its machine fails | Free after **Lease duration**, 30 seconds by default. A waiting job then takes over. |
 | The body takes longer than **Lease duration** | Nothing changes. The scope renews its claim while the body runs. |
 | The job loses its claim, for example without a network | The scope cancels the body and throws `LeaseLostException`, as [Lock Scope does](coordination.md#a-job-can-lose-its-lock). Another job may run the body. |
+| A blocking step ends after its claim has expired, before the scope could cancel it | Done if no other job has the step by then. Otherwise the scope throws `LeaseLostException`. |
 
 ### A step can still run twice
 
@@ -50,12 +51,14 @@ be retried, and that would repeat the step for sure.
 ## Choose the key
 
 The key consists of the business object and the name of the step, such as `INV-4711/post`. A
-good key has three properties.
+good key has four properties.
 
 - **It is the same in every attempt.** Do not use the time, a row number, a new GUID or the job ID.
 - **It is different for every wanted side effect.** Two scopes with the same key are the same
   step, also in different workflows. Add the name of the step, and the version of the document
   if a changed one must be posted again. Run Once does not compare the data behind the key.
+- **None of its parts is empty.** Without a number `INV-4711/post` becomes `/post`. All invoices without a
+  number would then share one step, and only the first one would be posted.
 - **It contains no secret and little personal data.** Only a hash leaves the job. But somebody who
   knows how your keys look can calculate the hash of a guess and compare it.
 
@@ -64,18 +67,19 @@ good key has three properties.
 | Key scope | The key is shared by | Use it when |
 | --- | --- | --- |
 | **Global** (default) | All jobs that use this server and database | The key names a business object by itself. |
-| **Queue item** | All jobs with the same **Queue item** text | The key is only a step name, such as `post`. |
+| **Queue item** | All jobs with the same **Queue item** text | The key is only a queue name and a step, such as `Invoices/post`. |
 | **Job** | One job | A loop or a **Retry Scope** in the job must not repeat a step. |
 
-**Queue item** needs a text that a retry does not change. Use the queue name and the reference,
-for example `"Invoices/" + transactionItem.Reference`.
+**Queue item** needs a text that a retry does not change. Bind it to `transactionItem.Reference` and put the
+queue name into **Key**, for example `"Invoices/post"`. Two queues can contain the same reference.
 
 - Orchestrator [creates a new item for every retry](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-queues-in-orchestrator).
   The ID of the item is therefore no key. The API also has `UniqueKey`, which changes with each
   retry, and `Key`, which stays that of the first item. We have not checked which of them
   the activities show as `ItemKey`.
-- Items without a reference would all share one key, because their text ends after the queue name.
-  Add only items that have one. An empty **Queue item** is an error.
+- Items without a reference would all share one step. An empty **Queue item** is therefore an error, and the
+  body does not run. Keep the queue name out of it, because `"Invoices/"` plus an empty reference
+  is not empty.
 - [Enforce unique references](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-queues-in-orchestrator)
   on the queue stops a second item for the same object. It does not count retried and deleted
   items, so it does not replace Run Once.
@@ -138,10 +142,16 @@ Nothing is stored unless you bind **Outputs**.
 
 - The types are String, Boolean, Int32, Int64, Double, Decimal, DateTime and DateTimeOffset, and
   they come back exactly. Convert other data to JSON text.
-- All values together may take 16 KB, counted as ASCII text in which other characters need six bytes.
+- All values together may take 16 KB with their names and types. A quote or backslash counts as two
+  characters and a letter such as `ü` as six. JSON text with many quotes fits up to about 12 KB.
 - `SecureString`, credentials and other types are refused, and so are names that contain `password`,
-  `pwd`, `secret`, `token`, `credential`, `authorization` or `cookie`. Super cannot recognize a secret
-  in an ordinary string with another name.
+  `pwd`, `secret`, `token`, `credential`, `authorization`, `cookie`, or `key` after `api`, `private`,
+  `access`, `shared`, `signing` or `encryption`. Spaces and punctuation in a name do not matter.
+- If the project uses `M.Super.Extensions`, the names from **Project Settings → Super Extensions → More
+  sensitive names** are refused too. Values for this setting from an asset or the machine file do not count.
+- **The rest of the [redaction policy](redaction-policy.md) does not apply.** Its rules would change values, but
+  outputs come back exactly. Super does not search them for card numbers or tokens, and accepts other
+  names with `key`, such as `InvoiceKey`. It cannot recognize a secret in an ordinary string with another name.
 - A refused value throws `StepOutputException`. The step still counts as done, because its side
   effect has happened.
 
@@ -182,7 +192,7 @@ lower case without hyphens. This PowerShell command calculates the hash. The log
 12 characters.
 
 ```powershell
-$name = 'global:0::INV-4711/post'   # or 'queue_item:17:Invoices/INV-4711:post'
+$name = 'global:0::INV-4711/post'   # or 'queue_item:8:INV-4711:Invoices/post'
 (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($name)))).Hash.ToLower()
 ```
 
@@ -196,9 +206,10 @@ In a database look for the text in the column `resource_key` of `super.coordinat
 | `because another job is working on it` | Raise **Wait timeout** if the body takes long. After a crash the key is busy for up to **Lease duration**. |
 | `The table super.coordination is missing` | [Run the script](#prepare-the-server) in the database that the connection string names. |
 | `(error 229)` with SQL Server or `(error 42501)` with PostgreSQL | The login is not in the role `super_coordination`. |
-| `needs a queue item` | The item has no reference. Bind a text that a retry keeps. |
+| `needs a queue item` | The item has no reference. Add items with one, or bind another text that a retry keeps. |
 | `The Robot did not report a job ID` | Use another **Key scope**, for example in a debug run. |
 | `The output … has the type …` | Convert the value to text. The step is done, so read the value from the target system. |
+| `has the name of a secret` | Rename the output if it is none. Read real secrets again from their asset. The step is done. |
 | `The stored outputs cannot be read` | Another program or a newer package version wrote them. Update the package. |
 
 See [coordination between robots](coordination.md#solve-problems) for connection errors and

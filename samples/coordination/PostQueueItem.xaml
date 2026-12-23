@@ -7,7 +7,7 @@
     xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
   <x:Members>
     <x:Property Name="in_Connection" Type="InArgument(sec:SecureString)" />
-    <x:Property Name="in_QueueItem" Type="InArgument(x:String)" />
+    <x:Property Name="in_Reference" Type="InArgument(x:String)" />
     <x:Property Name="out_Document" Type="OutArgument(x:String)" />
   </x:Members>
   <TextExpression.ReferencesForImplementation>
@@ -25,7 +25,7 @@
           Default="[New System.Collections.Generic.Dictionary(Of String, Object)]" />
     </Sequence.Variables>
     <super:RunOnce DisplayName="Post the invoice once" Provider="Redis" ConnectionString="[in_Connection]"
-        Key="post" KeyScope="QueueItem" QueueItem="[in_QueueItem]" Outputs="[posting]">
+        Key="Invoices/post" KeyScope="QueueItem" QueueItem="[in_Reference]" Outputs="[posting]">
       <super:RunOnce.Body>
         <ActivityAction>
           <Sequence DisplayName="Post the invoice">
@@ -51,7 +51,7 @@
       </Assign.Value>
     </Assign>
     <super:RunOnce DisplayName="Send the confirmation once" Provider="Redis" ConnectionString="[in_Connection]"
-        Key="confirm" KeyScope="QueueItem" QueueItem="[in_QueueItem]">
+        Key="Invoices/confirm" KeyScope="QueueItem" QueueItem="[in_Reference]">
       <super:RunOnce.Body>
         <ActivityAction>
           <Sequence DisplayName="Send the confirmation">
