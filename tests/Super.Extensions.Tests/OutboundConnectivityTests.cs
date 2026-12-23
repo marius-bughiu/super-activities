@@ -1,0 +1,291 @@
+using System.Activities;
+using System.Activities.Statements;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.Serialization;
+using System.Security.Authentication;
+using System.Text;
+using System.Text.Json;
+using UiPath.Studio.Activities.Api.Settings;
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+public sealed class OutboundConnectivityTests
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
+
+    [Fact]
+    public void StudioUsesTheSharedParserAndAcceptsOnlyAssetReferencesForCredentials()
+    {
+        var service = new StubSettingsService();
+        SuperExtensionsDesignRegistration.Register(service);
+        SingleValueEditorDescription<string> Editor(string key) =>
+            Assert.Single(service.Settings.OfType<SingleValueEditorDescription<string>>(), item => item.Key == key);
+        var http = Editor(SuperExtensionsSettingKeys.OutboundHttp);
+        Assert.Equal("Outbound HTTP", http.Label);
+        Assert.Empty(http.Validate("""{"proxyMode":"none"}"""));
+        Assert.NotEmpty(http.Validate("""{"proxyMode":"explicit"}"""));
+        var password = Editor(SuperExtensionsSettingKeys.ProxyPassword);
+        Assert.Empty(password.Validate(""));
+        Assert.Empty(password.Validate("asset:Proxy"));
+        Assert.NotEmpty(password.Validate("example"));
+    }
+
+    [Fact]
+    public void EqualSettingsShareAProfileAndDisconnectedClientsCannotDisposeTheSharedHandler()
+    {
+        var first = OutboundHttp.Resolve(null);
+        Assert.Null(first.StoragePartition);
+        Assert.Same(first, OutboundHttp.Resolve(Run("{}")));
+        var run = Run("""{"requestTimeoutMs":2500,"proxyMode":"none","minimumTls":"1.3"}""");
+        var specific = OutboundHttp.Resolve(run);
+        Assert.Same(specific, OutboundHttp.Resolve(run));
+        Assert.False(first.SharesTransportWith(specific));
+        Assert.NotNull(specific.StoragePartition);
+        specific.CreateClient().Dispose();
+        using var client = specific.CreateClient();
+        Assert.Equal(TimeSpan.FromMilliseconds(2500), client.Timeout);
+        var options = specific.CreateTlsOptions("example.test");
+        Assert.Equal(SslProtocols.Tls13, options.EnabledSslProtocols);
+        Assert.Equal("example.test", options.TargetHost);
+        options.TargetHost = "changed";
+        Assert.Equal("example.test", specific.CreateTlsOptions("example.test").TargetHost);
+        Assert.Throws<ArgumentException>(() => specific.CreateTlsOptions("https://example.test/"));
+    }
+
+    [Fact]
+    public void PasswordRotationReplacesTheHandlerWithoutPuttingThePasswordInTheStorageKey()
+    {
+        OutboundHttp Read(string value)
+        {
+            using var secret = SafeCaptureTests.SecureText(value);
+            return OutboundHttp.Resolve(new RunConfiguration(inputs: new()
+            {
+                [SuperExtensionsSettingKeys.OutboundHttp] =
+                    """{"proxyMode":"explicit","proxyUrl":"http://127.0.0.1:8080","proxyUsername":"fixture"}"""
+            }, credentials: new() { [SuperExtensionsSettingKeys.ProxyPassword] = secret }));
+        }
+
+        var first = Read("first");
+        var next = Read("replacement");
+        Assert.Same(first, Read("first"));
+        Assert.NotSame(first, next);
+        Assert.Equal(first.StoragePartition, next.StoragePartition);
+        Assert.DoesNotContain("first", first.ToString());
+    }
+
+    [Fact]
+    public async Task PrivateCaRotationReplacesTrustEvenWhenTheBundlePathDoesNotChange()
+    {
+        await using var a = new OutboundTestServer();
+        await using var b = new OutboundTestServer();
+        var json = JsonSerializer.Serialize(new { proxyMode = "none", caBundle = a.Bundle });
+        var first = OutboundHttp.Resolve(Run(json));
+        File.Copy(b.Bundle, a.Bundle, overwrite: true);
+        var next = OutboundHttp.Resolve(Run(json));
+        Assert.NotEqual(first.StoragePartition, next.StoragePartition);
+        Assert.True((await first.CheckAsync(a.Endpoint)).Reachable);
+        Assert.False((await next.CheckAsync(a.Endpoint)).Reachable);
+        Assert.True((await next.CheckAsync(b.Endpoint)).Reachable);
+        File.WriteAllText(a.Bundle, "not a certificate");
+        var error = Assert.Throws<ArgumentException>(() => OutboundHttp.Resolve(Run(json)));
+        Assert.DoesNotContain(a.Bundle, error.ToString());
+    }
+
+    [Fact]
+    public void MissingStoreIdentityStopsCreationWithoutRevealingTheIdentifier()
+    {
+        var thumbprint = new string('A', 40);
+        var error = Assert.Throws<ArgumentException>(() => OutboundHttp.Resolve(Run(
+            JsonSerializer.Serialize(new { clientCertificate = thumbprint }))));
+        Assert.DoesNotContain(thumbprint, error.ToString());
+    }
+
+    [Fact]
+    public void UninitializedActivityDoesNotStartTrackingOrContactAServer()
+    {
+        var activity = new CheckSuperConnections();
+        var status = Assert.IsType<SuperStatus>(new WorkflowInvoker(activity).Invoke(Limit)["Status"]);
+        Assert.Null(status.Attach);
+        Assert.Empty(status.Sinks);
+    }
+
+    [Fact]
+    public async Task WorkflowStartsChecksOnlyOnRequestAndALaterReadPreservesTheResult()
+    {
+        await using var server = new OutboundTestServer();
+        var observed = new List<SuperStatus>();
+        var status = new Variable<SuperStatus>("status");
+        var root = new Sequence
+        {
+            Variables = { status },
+            Activities =
+            {
+                new SuperInitialize
+                {
+                    Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                        Configuration(server.Bundle))
+                },
+                new Register(server.Endpoint),
+                new GetSuperStatus { Status = new OutArgument<SuperStatus>(status) },
+                Save(), new CheckSuperConnections { Status = new OutArgument<SuperStatus>(status) },
+                Save(), new GetSuperStatus { Status = new OutArgument<SuperStatus>(status) }, Save()
+            }
+        };
+        new WorkflowInvoker(root).Invoke(Limit);
+        Assert.Equal(3, observed.Count);
+        Assert.Null(Assert.Single(observed[0].Sinks).Connectivity);
+        var result = Assert.Single(observed[1].Sinks);
+        Assert.Equal(0, result.Accepted);
+        Assert.Equal(0, result.Dropped);
+        Assert.Equal(0, result.Failed);
+        Assert.Equal(result, Assert.Single(observed[2].Sinks));
+        Assert.Equal("HEAD", server.Method);
+        Assert.True(result.Connectivity?.Reachable);
+        Assert.Equal(204, result.Connectivity?.StatusCode);
+        var serializer = new DataContractSerializer(typeof(SuperStatus));
+        using var data = new MemoryStream();
+        serializer.WriteObject(data, observed[1]);
+        Assert.DoesNotContain(server.Endpoint.AbsoluteUri, Encoding.UTF8.GetString(data.ToArray()));
+        data.Position = 0;
+        var copy = Assert.IsType<SuperStatus>(serializer.ReadObject(data));
+        Assert.Equal(result, Assert.Single(copy.Sinks));
+
+        Activity Save() => new AddToCollection<SuperStatus>
+        {
+            Collection = new InArgument<ICollection<SuperStatus>>(_ => observed),
+            Item = new InArgument<SuperStatus>(status)
+        };
+    }
+
+    private static Dictionary<string, string> Configuration(string path) => new()
+    {
+        [SuperExtensionsSettingKeys.OutboundHttp] = JsonSerializer.Serialize(new { proxyMode = "none", caBundle = path })
+    };
+
+    private sealed class Register(Uri endpoint) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+            var run = SuperExtensions.SettingsForRun(context);
+            OutboundHttp.Resolve(run).RegisterSink(run, "Fixture", endpoint);
+        }
+    }
+
+    [Theory]
+    [InlineData(204)]
+    [InlineData(302)]
+    [InlineData(405)]
+    [InlineData(407)]
+    [InlineData(503)]
+    public async Task HttpResponseDoesNotFollowRedirectsAndIsSeparateFromDelivery(int status)
+    {
+        using var listener = Listen();
+        var run = Run("""{"proxyMode":"none"}""");
+        var transport = OutboundHttp.Resolve(run);
+        var check = transport.CheckAsync(Endpoint(listener));
+        await Respond(listener, status);
+        var result = await check.WaitAsync(Limit);
+        Assert.Equal(status, result.StatusCode);
+        Assert.Equal(status != 407, result.Reachable);
+        Assert.Equal(status == 407 ? ConnectivityStage.Proxy : ConnectivityStage.Http, result.Stage);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task AddressOrRunChangesInvalidateOldResultsAndInFlightReports()
+    {
+        using var listener = Listen();
+        var state = new RunConfigurationState();
+        var run = state.Current = new RunConfiguration(state: state, inputs: new()
+            { [SuperExtensionsSettingKeys.OutboundHttp] = """{"proxyMode":"none"}""" });
+        var transport = OutboundHttp.Resolve(run);
+        var address = Endpoint(listener);
+        transport.RegisterSink(run, "Fixture", address);
+        var pending = OutboundHttp.CheckRegisteredAsync(run);
+        var request = await listener.AcceptTcpClientAsync().WaitAsync(Limit);
+        transport.RegisterSink(run, "Fixture", new Uri(address, "/different"));
+        await Reply(request, 200);
+        await pending.WaitAsync(Limit);
+        Assert.Null(Assert.Single(state.Health.Sinks.Snapshot()).Connectivity);
+        pending = OutboundHttp.CheckRegisteredAsync(run);
+        await Respond(listener, 204);
+        await pending.WaitAsync(Limit);
+        Assert.Equal(204, Assert.Single(state.Health.Sinks.Snapshot()).Connectivity?.StatusCode);
+        transport.RegisterSink(run, "Fixture", new Uri(address, "/different"));
+        Assert.NotNull(Assert.Single(state.Health.Sinks.Snapshot()).Connectivity);
+        state.Current = new RunConfiguration(state: state);
+        Assert.Null(Assert.Single(state.Health.Sinks.Snapshot()).Connectivity);
+    }
+
+    [Fact]
+    public async Task CancelingAWorkflowStopsAConnectionCheckWithoutWaitingForHeaders()
+    {
+        using var listener = Listen();
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize
+                {
+                    Configuration = new InArgument<Dictionary<string, string>>(_ =>
+                        new Dictionary<string, string> { { SuperExtensionsSettingKeys.OutboundHttp, "{\"proxyMode\":\"none\"}" } })
+                },
+                new Register(Endpoint(listener)),
+                new CheckSuperConnections()
+            }
+        };
+        var app = new WorkflowApplication(root);
+        var done = new TaskCompletionSource<ActivityInstanceState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Aborted = e => done.TrySetException(e.Reason);
+        app.Completed = e => done.TrySetResult(e.CompletionState);
+        app.Run(Limit);
+        using var client = await listener.AcceptTcpClientAsync().WaitAsync(Limit);
+        app.Cancel(Limit);
+        Assert.Equal(ActivityInstanceState.Canceled, await done.Task.WaitAsync(Limit));
+    }
+
+    [Fact]
+    public async Task CancellationIsDistinctFromRequestTimeoutAndProxyNameResolution()
+    {
+        using var listener = Listen();
+        var shortTimeout = OutboundHttp.Resolve(Run("""{"proxyMode":"none","requestTimeoutMs":100}"""));
+        var timeout = await shortTimeout.CheckAsync(Endpoint(listener)).WaitAsync(Limit);
+        Assert.False(timeout.Reachable);
+        Assert.Equal(ConnectivityStage.Http, timeout.Stage);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            shortTimeout.CheckAsync(Endpoint(listener), cancellation.Token));
+        var error = new HttpRequestException("message intentionally ignored", new SocketException((int)SocketError.HostNotFound));
+        Assert.Equal(ConnectivityStage.Dns, OutboundHttp.FailureStage(error, false, true));
+        Assert.Equal(ConnectivityStage.Proxy, OutboundHttp.FailureStage(error, true, true));
+        await Assert.ThrowsAsync<ArgumentException>(() => shortTimeout.CheckAsync(new Uri("http://user:example@localhost/")));
+        Assert.Throws<ArgumentException>(() => shortTimeout.RegisterSink(null, "bad name", Endpoint(listener)));
+    }
+
+    private static TcpListener Listen()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return listener;
+    }
+
+    private static Uri Endpoint(TcpListener listener) => new($"http://{listener.LocalEndpoint}/test");
+    private static RunConfiguration Run(string json) => new(inputs: new() { [SuperExtensionsSettingKeys.OutboundHttp] = json });
+    private static async Task Respond(TcpListener listener, int code) =>
+        await Reply(await listener.AcceptTcpClientAsync().WaitAsync(Limit), code);
+    private static async Task Reply(TcpClient client, int code)
+    {
+        using (client)
+        {
+            var stream = client.GetStream();
+            using var input = new StreamReader(stream, leaveOpen: true);
+            Assert.StartsWith("HEAD ", await input.ReadLineAsync().WaitAsync(Limit));
+            while (await input.ReadLineAsync().WaitAsync(Limit) is { Length: > 0 }) { }
+            var headers = $"HTTP/1.1 {code} Response\r\nConnection: close\r\nContent-Length: 0\r\nLocation: /redirect\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
+        }
+    }
+}

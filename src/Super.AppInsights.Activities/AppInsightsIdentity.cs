@@ -1,4 +1,5 @@
 using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Identity;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
@@ -35,19 +36,22 @@ internal static class AppInsightsIdentity
     }
 
     internal static TokenCredential? Create(AppInsightsSettings settings, string connection,
-        IActivitiesSettingsReader? configuration = null)
+        IActivitiesSettingsReader? configuration = null, HttpPipelineTransport? transport = null)
     {
         // Ask only the run resolver for secrets. Raw Studio readers can supply non-secret
         // defaults but cannot opt themselves into credential reads. Explicit hosts without
         // a resolver retain the process environment convention.
 #pragma warning disable SUPEREXP001
         if (configuration is IConfigurationResolver resolver)
-            return Create(settings, connection, _ => resolver.Resolve(SecretKey, secret: true)?.GetValue());
+            return Create(settings, connection, _ => resolver.Resolve(SecretKey, secret: true)?.GetValue(), transport);
 #pragma warning restore SUPEREXP001
-        return Create(settings, connection, Environment.GetEnvironmentVariable);
+        return Create(settings, connection, Environment.GetEnvironmentVariable, transport);
     }
 
-    internal static TokenCredential? Create(AppInsightsSettings settings, string connection, Func<string, string?> readVariable)
+    internal static bool RequiresCredential(AppInsightsSettings settings) => Mode(settings) != Authentication.ConnectionString;
+
+    internal static TokenCredential? Create(AppInsightsSettings settings, string connection,
+        Func<string, string?> readVariable, HttpPipelineTransport? transport = null)
     {
         var mode = Mode(settings);
         if (mode == Authentication.ConnectionString) return null;
@@ -57,7 +61,9 @@ internal static class AppInsightsIdentity
             var identity = string.IsNullOrWhiteSpace(settings.ClientId)
                 ? ManagedIdentityId.SystemAssigned
                 : ManagedIdentityId.FromUserAssignedClientId(ClientId(settings.ClientId));
-            return new ManagedIdentityCredential(identity);
+            var options = new ManagedIdentityCredentialOptions(identity);
+            if (transport != null) options.Transport = transport;
+            return new ManagedIdentityCredential(options);
         }
 
         if (!Guid.TryParseExact(settings.TenantId, "D", out var tenant) || tenant == Guid.Empty)
@@ -67,8 +73,9 @@ internal static class AppInsightsIdentity
         if (string.IsNullOrWhiteSpace(secret) || secret.TrimStart().StartsWith("asset:", StringComparison.OrdinalIgnoreCase))
             throw new AppInsightsIdentityException($"Supply {SecretVariable} or a client secret through Super Initialize for ServicePrincipal.");
 
-        return new ClientSecretCredential(tenant.ToString(), clientId, secret,
-            new ClientSecretCredentialOptions { AuthorityHost = cloud.Authority });
+        var principal = new ClientSecretCredentialOptions { AuthorityHost = cloud.Authority };
+        if (transport != null) principal.Transport = transport;
+        return new ClientSecretCredential(tenant.ToString(), clientId, secret, principal);
     }
 
     private static Authentication Mode(AppInsightsSettings settings) => settings.Authentication?.Trim().ToUpperInvariant() switch

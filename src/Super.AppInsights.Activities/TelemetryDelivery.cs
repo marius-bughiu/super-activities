@@ -2,6 +2,7 @@ using ActivityContext = System.Activities.ActivityContext;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Super.Extensions;
+using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
@@ -9,6 +10,16 @@ namespace Super.AppInsights.Activities;
 internal sealed class TelemetryDelivery : IDisposable
 {
     internal const string SinkName = "AppInsights";
+
+    // A cached sender may be used by several runs. Keep only the detached HTTP
+    // profile and destination. The sending workflow owns its probe registration.
+    internal sealed record Destination(OutboundHttp Http, Uri Endpoint)
+    {
+        internal void Register(IActivitiesSettingsReader? settings) => Http.RegisterSink(settings, SinkName, Endpoint);
+    }
+
+    internal Destination? Ingestion { get; init; }
+
     private const string QueueRejection =
         "could not queue an event. Check for a full queue, shutdown or rejection by the redaction policy.";
 

@@ -18,7 +18,11 @@ internal sealed class RunConfigurationState : IDisposable
         set
         {
             // Explicit initialization can supersede an earlier standalone binding.
-            if (!ReferenceEquals(value, _current)) ValueRedaction.Report(_current);
+            if (!ReferenceEquals(value, _current))
+            {
+                ValueRedaction.Report(_current);
+                Health.Sinks.ResetChecks();
+            }
             _current = value;
         }
     }

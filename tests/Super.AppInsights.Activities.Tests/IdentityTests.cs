@@ -1,3 +1,7 @@
+using System.Net;
+using System.Text;
+using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Identity;
 using Xunit;
 
@@ -25,6 +29,39 @@ public sealed class IdentityTests
     {
         var settings = new AppInsightsSettings { Authentication = " ManagedIdentity ", ClientId = client };
         Assert.IsType<ManagedIdentityCredential>(AppInsightsIdentity.Create(settings, Pair));
+    }
+
+    [Fact]
+    public async Task ServicePrincipalUsesTheSuppliedTransportForTokenRequests()
+    {
+        var settings = new AppInsightsSettings { Authentication = "ServicePrincipal", TenantId = Tenant, ClientId = Client };
+        var handler = new TokenEndpoint();
+        using var transport = new HttpClientTransport(handler);
+        var credential = AppInsightsIdentity.Create(settings, Pair, _ => "synthetic-secret", transport)!;
+        using var timeout = new CancellationTokenSource(WorkflowTestHost.Timeout);
+        var token = await credential.GetTokenAsync(new TokenRequestContext(["https://monitor.azure.com/.default"]), timeout.Token);
+
+        Assert.Equal("synthetic-token", token.Token);
+        Assert.Contains(handler.Requests, uri => uri.Host == "login.microsoftonline.com" &&
+            uri.AbsolutePath == $"/{Tenant}/oauth2/v2.0/token");
+    }
+
+    // Intercept the Azure.Identity pipeline itself, separately from ingestion.
+    private sealed class TokenEndpoint : HttpMessageHandler
+    {
+        internal List<Uri> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent(
+                    """{"access_token":"synthetic-token","token_type":"Bearer","expires_in":3600}""",
+                    Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     [Theory]

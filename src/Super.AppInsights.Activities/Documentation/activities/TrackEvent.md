@@ -12,7 +12,9 @@ explicit event.
 Without a registered App Insights extension, Track Event reads the effective
 settings for this run and requests a flush on each call. Both paths honor
 `SUPER_DISABLED` and `SUPER_DISABLED_EXTENSIONS`. Run Super Initialize first if
-the destination or credentials come from workflow inputs. **SUPER-001** still defaults
+the destination, credentials or **Outbound HTTP** settings come from workflow
+inputs. For standalone delivery, run **Check Super Connections** after the
+first Track Event creates its sender. **SUPER-001** still defaults
 to Error if initialization is missing or late. For standalone events only,
 the project can lower this rule to Warning where policy permits.
 

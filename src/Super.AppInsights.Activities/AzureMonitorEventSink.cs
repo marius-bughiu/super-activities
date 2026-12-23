@@ -8,6 +8,7 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
+using Super.Extensions;
 using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
@@ -24,6 +25,8 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     private readonly string _slot;
     private readonly string _cacheKey;
     private readonly bool _replacePipeline;
+    private HttpClientTransport? _ownedIngestion;
+    private HttpClientTransport? _ownedIdentity;
     private int _disposed;
 
     // Azure Monitor 1.10.0 caches transmitters by the literal connection string alone. An overlapping
@@ -48,19 +51,41 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     }
 
     internal static AzureMonitorEventSink Create(AppInsightsSettings settings, string connection,
-        IActivitiesSettingsReader? configuration = null)
+        OutboundHttp http, IActivitiesSettingsReader? configuration)
     {
         var normalized = AppInsightsIdentity.NormalizeAudience(settings, connection);
-        var credential = AppInsightsIdentity.Create(settings, normalized, configuration);
-        var storage = settings.OfflineStorage ? StorageDirectory(settings, normalized) : null;
-        return new AzureMonitorEventSink(normalized, credential, storage);
+        var storage = settings.OfflineStorage ? StorageDirectory(settings, normalized, http.StoragePartition) : null;
+        var ingestion = new HttpClientTransport(http.CreateClient());
+        HttpClientTransport? identity = null;
+        try
+        {
+            // Authentication is a separate pipeline. Never present the collector's
+            // client certificate to a token service or proxy the IMDS endpoint.
+            if (AppInsightsIdentity.RequiresCredential(settings))
+                identity = new HttpClientTransport(http.CreateIdentityClient());
+            var credential = AppInsightsIdentity.Create(settings, normalized, configuration, identity);
+            return new AzureMonitorEventSink(normalized, credential, storage, ingestion)
+            {
+                _ownedIngestion = ingestion,
+                _ownedIdentity = identity,
+            };
+        }
+        catch
+        {
+            identity?.Dispose();
+            ingestion.Dispose();
+            throw;
+        }
     }
 
-    internal static string StorageDirectory(AppInsightsSettings settings, string connection)
+    internal static string StorageDirectory(AppInsightsSettings settings, string connection, string? profile = null)
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrEmpty(root)) throw new IOException("Local storage is unavailable.");
         var partition = string.Join("\n", connection, settings.Authentication, settings.TenantId, settings.ClientId);
+        // Keep the existing default partition. A different outbound policy must
+        // never replay a previous sender's files through its own proxy or identity.
+        if (profile != null) partition += "\n" + profile;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(partition)));
         return Path.Combine(root, "Super.Activities", "AppInsights", hash);
     }
@@ -213,10 +238,19 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _factory.Dispose();
-        using var flow = SuppressFlow();
-        ReleasePipeline();
-        FreeSlots.Push(_slot);
+        try
+        {
+            _factory.Dispose();
+            using var flow = SuppressFlow();
+            ReleasePipeline();
+            FreeSlots.Push(_slot);
+        }
+        finally
+        {
+            // The clients belong to this exporter. Their pooled handlers remain shared.
+            _ownedIdentity?.Dispose();
+            _ownedIngestion?.Dispose();
+        }
     }
 
     // The SDK keeps even a disposed transmitter until its next use. Replace the cached

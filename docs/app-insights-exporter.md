@@ -22,6 +22,37 @@ Revisit the third route for [the generic OpenTelemetry sink](https://github.com/
 The current implementation uses upstream libraries directly, with no dependency on another unpublished Super sink.
 Do not install a second Application Insights SDK or the Azure Monitor distro for these events.
 
+## HTTP transport
+
+[AzureMonitorEventSink](../src/Super.AppInsights.Activities/AzureMonitorEventSink.cs)
+passes a client from the [shared HTTP factory](outbound-http.md) to
+`AzureMonitorExporterOptions.Transport` through
+[`HttpClientTransport`](https://learn.microsoft.com/en-us/dotnet/api/azure.core.pipeline.httpclienttransport.-ctor).
+Exporter 1.10.0 uses the [same REST client for offline replay](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs#L89-L99).
+The HTTP handler leaves redirects to the [exporter's destination checks](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/IngestionRedirectPolicy.cs#L70-L91).
+
+**Check Super Connections** uses the initial [ingestion path](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Customizations/ApplicationInsightsRestClient.cs#L231-L239)
+for a HEAD request. The SDK preserves a trailing slash on a non-root base path before
+appending `/v2.1/track`. On upgrades, compare the probe URI with the actual POST in
+[delivery tests](../tests/Super.AppInsights.Activities.Tests/DeliveryTests.cs). The
+[probe result](app-insights-connection.md#configure-and-check-the-route) leaves token
+acquisition and redirected destinations untested.
+
+[Azure.Identity 1.21.0](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Identity_1.21.0/sdk/identity/Azure.Identity/CHANGELOG.md)
+forwards credential types to Azure.Core, pinned here at 1.63.0.
+The [service principal](https://github.com/Azure/azure-sdk-for-net/blob/117f784c4102d93b65978d3b3d72de36c8824105/sdk/core/Azure.Core/src/Identity/MsalConfidentialClient.cs#L90-L96)
+and [managed identity](https://github.com/Azure/azure-sdk-for-net/blob/117f784c4102d93b65978d3b3d72de36c8824105/sdk/core/Azure.Core/src/Identity/MsalManagedIdentityClient.cs#L135-L142)
+bearer flows accept a separate transport. Super keeps the ingestion certificate off
+that client. MSAL can use its own client for token binding, a distinct feature from
+mutual TLS at the collector.
+
+The exporter's internal Statsbeat metrics use [separate exporter options](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/Statsbeat/AzureMonitorStatsbeat.cs#L268-L280)
+and can query [VM metadata independently](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/Statsbeat/AzureMonitorStatsbeat.cs#L422-L432).
+For deployments requiring all traffic to follow Super's settings, disable Statsbeat
+before executor startup. The [pinned SDK](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs#L225-L247)
+accepts either `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` or
+`APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true`. These switches affect the process.
+
 ## Completion timestamps
 
 The logging API normally timestamps the send call. A synchronous processor copies CoreWF's
@@ -68,7 +99,8 @@ results are independent of Studio, production Robot executors and Azure.
   resolve the credential only after validating the destination, tenant and client.
   Keep standalone service principal senders within one workflow binding so equal client IDs
   cannot cause separate jobs to share a secret. Other standalone calls can reuse a matching
-  sender in the same loaded package.
+  sender in the same loaded package. Compare the resolved HTTP profiles before reuse,
+  even on a standalone cache hit. Register the destination with the new workflow.
 - Set the exporter sampling ratio to 1.0, clear its rate limit and disable trace-based log
   filtering. Keep the legacy event format. An unsampled parent trace must still allow the
   events selected by Super's [volume policy](volume-control.md).
@@ -79,13 +111,15 @@ results are independent of Studio, production Robot executors and Azure.
 - The [transmitter cache](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/TransmitterFactory.cs)
   keys on the literal connection alone. Reserve an ignored `SuperSender` field per active sender
   and reuse its value after disposal. Share only opaque slot IDs across plugin load contexts
-  so reloading the same plugin can reuse the existing cache keys. Replace cached credential and collectible-plugin pipelines
+  so reloading the same plugin can reuse the existing cache keys. Replace cached transport and credential pipelines
   with an empty, disposed sender. The SDK retains the cache key. Recheck isolation, memory
   release and field parsing on exporter upgrades.
 - The [SDK store](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs)
   can persist readable event data, including after a rejection. Require explicit permission
   through the storage setting. A simulated 503 left a file. A fresh sender with the same
-  storage and a successful receiver replayed the event and removed the file.
+  storage and a successful receiver replayed the event and removed the file. The default
+  HTTP profile keeps the original location. Non-default profiles use separate partitions
+  so a different proxy or client certificate cannot replay the backlog.
 
 ## Release checks
 

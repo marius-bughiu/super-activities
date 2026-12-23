@@ -103,6 +103,11 @@ batches can proceed. These counts describe the sink's response. Check downstream
 
 ## Identify a sink in diagnostics
 
+For HTTP destinations, resolve [OutboundHttp](outbound-http.md) when creating
+the sender. Use its client factory and call `RegisterSink` for every workflow
+binding with the same public name as the pipeline. This lets Check Super
+Connections test the actual address separately from delivery.
+
 Set `SinkOptions.DiagnosticName` to a stable public label such as `Orders.Audit`.
 Start with an ASCII letter and use up to 64 ASCII letters, digits, dots, underscores
 or hyphens. The default uses the simple type name without generic arity, falling back

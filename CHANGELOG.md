@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Outbound HTTP settings](docs/outbound-http.md) configure proxy, private CA,
+  mTLS and timeouts for Application Insights and other HTTP sinks using the
+  shared factory. Check Super Connections reports network results per destination.
 - **M.Super.Extensions** adds [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md).
   Check initialization, loaded extensions and delivery counts in the workflow. The
   [diagnostic codes](docs/diagnostics.md) identify startup, failures and the run summary.

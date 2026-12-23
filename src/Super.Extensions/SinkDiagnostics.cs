@@ -18,6 +18,10 @@ public sealed record SuperSinkStatus(
 {
     /// <summary>Admitted events still queued or in flight at the time of this snapshot.</summary>
     public long Pending => Accepted - Exported - Failed;
+
+    /// <summary>Most recent explicit connectivity check for this binding, or null until checked.</summary>
+    [DataMember]
+    public ConnectivityResult? Connectivity { get; internal init; }
 }
 
 internal sealed class SinkDiagnostics
@@ -41,12 +45,26 @@ internal sealed class SinkDiagnostics
                 .Select(pair => pair.Value.Snapshot(pair.Key)).ToArray());
     }
 
+    internal void ResetChecks()
+    {
+        lock (_sinks)
+            foreach (var sink in _sinks.Values) sink.Check = null;
+    }
+
+    // Install a new result slot when the address or binding changes. Late
+    // replies can update only their old slot, never the active destination.
+    internal sealed class CheckSlot
+    {
+        internal volatile ConnectivityResult? Result;
+    }
+
     // A worker can outlive a workflow. Each submission carries just these numbers,
     // with no reference back to the registry, settings, logger or Robot.
     internal sealed class Counters
     {
         private long _accepted, _exported, _dropped, _failed;
         private int _reportedDeferredDrop;
+        internal volatile CheckSlot? Check;
 
         internal void Accept() => Interlocked.Increment(ref _accepted);
         internal void Drop() => Interlocked.Increment(ref _dropped);
@@ -63,7 +81,8 @@ internal sealed class SinkDiagnostics
             // Read admissions last so a concurrent export cannot make Pending negative.
             long exported = Interlocked.Read(ref _exported);
             long failed = Interlocked.Read(ref _failed);
-            return new(name, Interlocked.Read(ref _accepted), exported, Interlocked.Read(ref _dropped), failed);
+            return new(name, Interlocked.Read(ref _accepted), exported, Interlocked.Read(ref _dropped), failed)
+                { Connectivity = Check?.Result };
         }
     }
 }

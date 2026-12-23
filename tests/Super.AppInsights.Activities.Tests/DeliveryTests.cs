@@ -31,8 +31,12 @@ public sealed class DeliveryTests
     [InlineData("  \" {0} \" ", "dc.services.visualstudio.com", true)]
     [InlineData("InstrumentationKey={0};ApplicationId=123", "dc.services.visualstudio.com", true)]
     [InlineData("InstrumentationKey={0};EndpointSuffix=applicationinsights.us;", "dc.applicationinsights.us", false)]
+    [InlineData("InstrumentationKey={0};Location=central;EndpointSuffix=applicationinsights.us", "central.dc.applicationinsights.us", false)]
     [InlineData("  ' InstrumentationKey = {0} ; endpointSUFFIX = applicationinsights.azure.cn ; ' ", "dc.applicationinsights.azure.cn", false)]
     [InlineData("InstrumentationKey={0};IngestionEndpoint=https://ingest.example/;EndpointSuffix=example.org", "ingest.example", false)]
+    [InlineData("InstrumentationKey={0};IngestionEndpoint=https://ingest.example", "ingest.example", false)]
+    [InlineData("InstrumentationKey={0};IngestionEndpoint=https://ingest.example:8443/base/path", "ingest.example", false)]
+    [InlineData("InstrumentationKey={0};IngestionEndpoint=https://ingest.example:8443/base/path/", "ingest.example", false)]
     public void ConnectionChoosesTheSdkDestinationAndWarnsOnceForLegacyIngestion(string format, string host, bool warn)
     {
         var key = Guid.NewGuid().ToString();
@@ -46,7 +50,11 @@ public sealed class DeliveryTests
         sender.Flush();
         Assert.Equal(2, receiver.Events.Count);
         Assert.All(receiver.Events, item => Assert.Equal(key, item.GetProperty("iKey").GetString()));
-        Assert.All(receiver.Destinations, uri => Assert.Equal(host, uri.Host));
+        Assert.All(receiver.Destinations, uri =>
+        {
+            Assert.Equal(host, uri.Host);
+            Assert.Equal(connection.Endpoint, uri);
+        });
         if (warn)
         {
             var message = Assert.Single(_log.Warnings);

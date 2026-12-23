@@ -111,6 +111,24 @@ public sealed class DesignerTests
     }
 
     [Fact]
+    public async Task CheckSuperConnectionsBindsAnOptionalTypedOutput()
+    {
+        var activity = new CheckSuperConnections { Status = new OutArgument<SuperStatus>(new Variable<SuperStatus>("status")) };
+        using var model = Assert.IsType<CheckSuperConnectionsViewModel>(CreateDesigner(typeof(CheckSuperConnections)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(activity.Status), Value = activity.Status, IsVisible = true }
+        ]);
+
+        var output = Assert.Single(await model.GetBrowsablePropertiesAsync(), p => p.Name == nameof(activity.Status));
+        Assert.False(output.IsRequired);
+        Assert.True(output.IsPrincipal);
+        Assert.Equal(typeof(OutArgument<SuperStatus>), model.Status.PropertyType);
+        Assert.Equal("Status", output.DisplayName);
+        Assert.Contains("SuperStatus", output.Tooltip);
+        Assert.Same(activity.Status, output.Value);
+    }
+
+    [Fact]
     public async Task SuperInitializeExposesItsInformationNote()
     {
         using var model = CreateDesigner(typeof(SuperInitialize));

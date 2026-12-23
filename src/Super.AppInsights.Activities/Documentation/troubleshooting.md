@@ -33,6 +33,20 @@ Verbose `redaction policy=` summary for detector counts. In `drop` mode, a
 match in an automatic or explicit event name skips that event before queueing.
 Choose a fixed business name without sensitive data.
 
+## Check the ingestion route
+
+After **Super Initialize** or the first standalone **Track Event**, run
+**Check Super Connections**. Find `AppInsights` in the output `Status.Sinks`.
+Its `Connectivity` is null until a check completes. **Get Super Status** reads
+the last result without repeating the request.
+
+Check `CheckedAt` for the UTC time and `Stage` for the last network step.
+For `Dns`, `Proxy` or `Tls`, review the destination and **Outbound HTTP** in
+Super Extensions. For `Http`, check `StatusCode` when available. A 405 with
+`Reachable` true means the server replied but refused HEAD. The check uses
+the ingestion proxy and TLS settings. It sends no event body or Entra token.
+Verify event delivery in Application Insights Logs.
+
 ## Delivery counters and warnings
 
 After **Super Initialize**, use **Get Super Status** from **M.Super.Extensions**
@@ -57,6 +71,7 @@ For timeouts, check outbound HTTPS access from the Robot to the ingestion
 endpoint. **Flush timeout (seconds)** bounds the workflow's wait. A send can
 finish later, and stopping the process can lose events. **Allow offline storage**
 defaults to off. Enabling it can leave readable event data on disk.
+Changing the HTTP profile can leave pending files in the prior directory.
 
 ## Host checks
 

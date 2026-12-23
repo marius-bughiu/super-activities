@@ -47,6 +47,11 @@ is null until the first attempt. Inspect `Extensions`, `DisabledExtensions` and
 `Sinks` to check what loaded and how many events reached each queue. The activity
 reads a snapshot without starting tracking or waiting for exports.
 
+To send a HEAD request to each registered HTTP destination, use **Check Super
+Connections**. Inspect `Connectivity` on each sink for the latest UTC check time,
+network stage and HTTP status. See [outbound HTTP settings](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
+for proxy configuration, private CA bundles, client certificates and timeouts.
+
 The startup line reports the attachment path, settings sources and redaction policy ID.
 After the run, check `Super run summary` for dropped, failed or pending events.
 Set `SUPER_DIAGNOSTICS=1` in the job environment for additional Verbose detail.

@@ -16,7 +16,16 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension
 {
-    string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
+    string? ISinkExtension.SinkName
+    {
+        get
+        {
+            if (_delivery == null || !_settings.Enabled) return null;
+            // A host can supply an exporter before the run's settings exist.
+            _delivery.Ingestion?.Register(SuperExtensions.CurrentSettings);
+            return TelemetryDelivery.SinkName;
+        }
+    }
 
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
@@ -62,8 +71,18 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
     internal AppInsightsDimensions Dimensions => new(_settings.UseVersionedDimensions);
 
+    internal static OutboundHttp? ResolveHttp(IActivitiesSettingsReader? configuration, Action<string, TraceEventType> log)
+    {
+        try { return OutboundHttp.Resolve(configuration); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            log("App Insights is dormant. Check the outbound HTTP settings and credentials.", TraceEventType.Error);
+            return null;
+        }
+    }
+
     internal static TelemetryDelivery? CreateDelivery(AppInsightsSettings settings, Action<string, TraceEventType> log,
-        bool shared = false, IActivitiesSettingsReader? configuration = null)
+        bool shared = false, IActivitiesSettingsReader? configuration = null, OutboundHttp? http = null)
     {
         TelemetryDelivery delivery;
         var connection = AppInsightsConnection.Parse(settings.InstrumentationKey!);
@@ -73,10 +92,15 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             return null;
         }
 
+        http ??= ResolveHttp(configuration, log);
+        if (http == null) return null;
         try
         {
-            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!, configuration),
-                ownsSink: true, shared: shared);
+            delivery = new TelemetryDelivery(settings, AzureMonitorEventSink.Create(settings, connection.Value!, http, configuration),
+                ownsSink: true, shared: shared)
+            {
+                Ingestion = new(http, connection.Endpoint!),
+            };
         }
         catch (AppInsightsIdentityException ex)
         {
@@ -97,6 +121,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             return null;
         }
 
+        if (!shared) delivery.Ingestion.Register(configuration);
         if (connection.UsesGlobalEndpoint)
             log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
                 "from the Application Insights resource Overview in the Azure portal.", TraceEventType.Warning);

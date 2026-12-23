@@ -88,6 +88,10 @@ public sealed class AzureMonitorEventSinkTests
         var first = AzureMonitorEventSink.StorageDirectory(settings, connection);
         Assert.DoesNotContain(settings.ClientId, first);
         Assert.Equal(first, AzureMonitorEventSink.StorageDirectory(settings, connection));
+        var restricted = AzureMonitorEventSink.StorageDirectory(settings, connection, "private-egress-profile");
+        Assert.NotEqual(first, restricted);
+        Assert.DoesNotContain("private-egress-profile", restricted);
+        Assert.NotEqual(restricted, AzureMonitorEventSink.StorageDirectory(settings, connection, "other-profile"));
         Assert.NotEqual(first, AzureMonitorEventSink.StorageDirectory(settings, Connection));
         settings.ClientId = null;
         Assert.NotEqual(first, AzureMonitorEventSink.StorageDirectory(settings, connection));
