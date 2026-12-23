@@ -81,6 +81,20 @@ public sealed class OutboundSettingsTests
     }
 
     [Fact]
+    public void ExplicitBypassMatchesWholeHostsAndWildcardSubdomainsOnly()
+    {
+        var profile = OutboundHttp.Resolve(Reader(WithBypass(["*.internal.example", "exact.example", "2001:db8::1"])));
+        Assert.False(profile.UsesProxy(new Uri("https://deep.Service.Internal.Example./")));
+        Assert.False(profile.UsesProxy(new Uri("https://exact.example:8443/")));
+        Assert.False(profile.UsesProxy(new Uri("https://[2001:db8::1]/")));
+        Assert.True(profile.UsesProxy(new Uri("https://internal.example/")));
+        Assert.True(profile.UsesProxy(new Uri("https://notinternal.example/")));
+        Assert.True(profile.UsesProxy(new Uri("https://a.internal.example.com/")));
+        Assert.True(profile.UsesProxy(new Uri("https://child.exact.example/")));
+        Assert.True(profile.UsesProxy(new Uri("https://localhost/")));
+    }
+
+    [Fact]
     public void PrecedenceAndAssetExpansionUseTheExistingResolver()
     {
         var machine = new Dictionary<string, string> { [Http] = """{"proxyMode":"none"}""" };

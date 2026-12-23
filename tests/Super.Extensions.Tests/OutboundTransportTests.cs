@@ -47,6 +47,19 @@ public sealed class OutboundTransportTests
     }
 
     [Fact]
+    public async Task Tls13MinimumCannotNegotiateWithATls12OnlyCollector()
+    {
+        await using var server = new OutboundTestServer();
+        var transport = OutboundHttp.Resolve(Settings(new
+        {
+            proxyMode = "none", caBundle = server.Bundle, minimumTls = "1.3", requestTimeoutMs = 10000
+        }));
+
+        AssertTlsFailure(await transport.CheckAsync(server.Endpoint));
+        Assert.Null(server.Method);
+    }
+
+    [Fact]
     public async Task MutualTlsNeedsTheConfiguredClientAndKeepsItOffIdentityRequests()
     {
         await using var server = new OutboundTestServer(requireClient: true);
