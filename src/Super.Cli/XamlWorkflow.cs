@@ -20,6 +20,7 @@ internal sealed partial class XamlWorkflow
     private readonly XElement _root;
     private readonly XElement? _initial;
     private readonly Dictionary<string, XElement?> _nodes = new(StringComparer.Ordinal);
+    private Dictionary<string, XElement?>? _namedActivities;
 
     internal IReadOnlyList<ActivityLocation> Activities { get; }
     internal bool IsInitialized { get; }
@@ -70,10 +71,11 @@ internal sealed partial class XamlWorkflow
             else
             {
                 _initial = Resolve(_root, "InitialState");
-                start = _initial?.Name == Wf + "State" ? Entry(_initial) : null;
+                start = _initial?.Name == Wf + "State" ? Action(_initial, "Entry", Entry(_initial)) : null;
             }
         }
-        var first = Placement.First(start, TypeOf, sequence => Content(Container(sequence, "Activities")));
+        var first = Placement.First(start, TypeOf,
+            sequence => Content(Container(sequence, "Activities")).Select(ActivityReference));
         IsInitialized = first != null && Placement.IsSuperInitialize(TypeOf(first));
         var position = first ?? start;
         First = Location(position != null && IsActivity(position) ? position : _root);
@@ -141,10 +143,39 @@ internal sealed partial class XamlWorkflow
         !e.Name.LocalName.Contains('.') && e.Name.Namespace != Presentation && e.Name.Namespace != Design &&
         (e.Name.Namespace != X || e.Name.LocalName is "Reference" or "Null"));
 
-    private static XElement? FlowAction(XElement node)
+    private XElement? FlowAction(XElement node) => Action(node, "Action", One(Content(Container(node, "Action"))));
+
+    private XElement? Action(XElement owner, string property, XElement? action)
     {
-        var action = One(Content(Container(node, "Action")));
-        return action?.Name == X + "Null" ? null : action;
+        if (owner.Attribute(property) is { } attribute)
+        {
+            if (action != null || Property(owner, property) != null) throw Unsupported();
+            if (Markup(owner, attribute, "Null") == "") return null;
+            return NamedActivity(ReferenceName(Markup(owner, attribute, "Reference")));
+        }
+        return action == null || action.Name == X + "Null" ? null : ActivityReference(action);
+    }
+
+    private XElement ActivityReference(XElement value) => value.Name == X + "Reference"
+        ? NamedActivity(((string?)value.Attribute("Name") ?? value.Value).Trim())
+        : value;
+
+    // An action can refer to an activity declared on a different step. A
+    // missing or ambiguous target must never turn that step into a no-op.
+    private XElement NamedActivity(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) throw Unsupported();
+        if (_namedActivities == null)
+        {
+            _namedActivities = new(StringComparer.Ordinal);
+            foreach (var attribute in _root.Descendants().Attributes(X + "Name"))
+            {
+                if (!_namedActivities.TryAdd(attribute.Value, attribute.Parent))
+                    _namedActivities[attribute.Value] = null;
+            }
+        }
+        var target = _namedActivities.GetValueOrDefault(name);
+        return target != null && !IsNode(target) && IsActivity(target) ? target : throw Unsupported();
     }
 
     private static XElement? Entry(XElement state) =>

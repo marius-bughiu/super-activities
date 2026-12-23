@@ -61,6 +61,9 @@ Child workflows are outside the edit unless listed separately.
 | State Machine | First in the initial state's Entry. A single existing action gets a Sequence wrapper. Other states are unchanged. |
 
 The analyzer and CLI share the [first-activity rule](../src/Shared/Placement.cs).
+The CLI follows named activity references, including a FlowStep's Action
+attribute. A null action lets the next step run first. A missing or ambiguous
+action target stops the check so the tool cannot skip executable work.
 A disabled initializer, one in a later branch or a similarly named activity
 from another assembly cannot satisfy the rule. A correctly initialized workflow
 stays byte-for-byte unchanged. An existing later initializer with settings

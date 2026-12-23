@@ -102,6 +102,69 @@ public sealed partial class XamlWorkflowTests
         CheckResult(text);
     }
 
+    [Theory]
+    [InlineData("Action='{x:Reference work}'", "")]
+    [InlineData("Action=\"{x:Reference Name = 'work'}\"", "")]
+    [InlineData("", "<FlowStep.Action><x:Reference>work</x:Reference></FlowStep.Action>")]
+    [InlineData("", "<x:Reference Name='work' />")]
+    public void ReferencedActionsCountBeforeTheNextStep(string attribute, string content)
+    {
+        var text = Project($$"""
+            <Flowchart StartNode="{x:Reference start}">
+              <FlowStep x:Name="start" Next="{x:Reference next}" {{attribute}}>{{content}}</FlowStep>
+              <FlowStep x:Name="next"><s:SuperInitialize /></FlowStep>
+              <FlowStep><WriteLine x:Name="work" /></FlowStep>
+            </Flowchart>
+            """);
+        var workflow = Read(text);
+        Assert.False(workflow.IsInitialized);
+        Assert.Equal("System.Activities.Statements.WriteLine", workflow.First.Type);
+        Assert.Equal(4, workflow.First.Line);
+        var result = workflow.Inject();
+        Assert.Contains("<WriteLine x:Name=\"work\" />", result);
+        CheckResult(result);
+        CheckResult(text.Replace("WriteLine", "s:SuperInitialize"));
+        CheckResult(text.Replace("WriteLine", "ui:CommentOut"));
+    }
+
+    [Theory]
+    [InlineData("Action='{x:Reference missing}'")]
+    [InlineData("Action='{x:Reference work}'")]
+    [InlineData("Action='{other}'")]
+    [InlineData("Action='{x:Null}'", "<WriteLine />")]
+    public void UnresolvedOrConflictingActionsCannotBeTreatedAsEmpty(string action, string content = "")
+    {
+        var text = Project($$"""
+            <Flowchart StartNode="{x:Reference start}">
+              <FlowStep x:Name="start" Next="{x:Reference next}" {{action}}>{{content}}</FlowStep>
+              <FlowStep x:Name="next"><s:SuperInitialize /></FlowStep>
+              <FlowStep><WriteLine x:Name="work" /></FlowStep>
+              <FlowStep><s:SuperInitialize x:Name="work" /></FlowStep>
+            </Flowchart>
+            """);
+        Assert.Throws<InvalidDataException>(() => Read(text));
+    }
+
+    [Fact]
+    public void NullActionAttributeAndReferencedStateEntryAndSequenceRespectPlacement()
+    {
+        CheckResult(Project("""
+            <Flowchart StartNode="{x:Reference a}">
+              <FlowStep x:Name="a" Action="{x:Null}" Next="{x:Reference b}" />
+              <FlowStep x:Name="b"><s:SuperInitialize /></FlowStep>
+            </Flowchart>
+            """));
+        var state = Project("""
+            <StateMachine InitialState="{x:Reference first}">
+              <State x:Name="first" Entry="{x:Reference work}" />
+              <State><State.Entry><s:SuperInitialize x:Name="work" /></State.Entry></State>
+            </StateMachine>
+            """);
+        CheckResult(state);
+        Assert.Throws<InvalidDataException>(() => Read(state.Replace("s:SuperInitialize", "WriteLine")).Inject());
+        CheckResult(Project("<Sequence><x:Reference>work</x:Reference><s:SuperInitialize x:Name='work' /></Sequence>"));
+    }
+
     [Fact]
     public void EmptyAndDisabledStepsFollowOnlyTheDeclaredPath()
     {
