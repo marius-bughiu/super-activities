@@ -67,6 +67,26 @@ jobs:
         run: |
           python -B tools/robot-checks/inject.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/inject
+      - name: Check GitHub and Azure Pipelines task inputs
+        run: node --test tools/sbom/test-action.js
+      - name: Test NuGet authentication on a loopback feed
+        if: runner.os == 'Linux'
+        run: python -B tools/sbom/auth.py artifacts/inject/tools/super
+      - name: Inventory the UiPath project with the local action
+        uses: ./.github/actions/super-sbom
+        with:
+          toolDirectory: ${{ github.workspace }}/artifacts/inject/tools
+          target: artifacts/robot/SuperProbe${{ matrix.platform }}8
+          configFile: artifacts/robot/nuget.config
+          output: artifacts/action-sbom.json
+          timestamp: '2026-03-04T05:06:07Z'
+      - name: Verify package closure, assembly hashes and SBOM schemas
+        env:
+          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python -B tools/sbom/check.py --tools artifacts/inject/tools --robot artifacts/robot \
+            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/sbom
+          cmp artifacts/action-sbom.json "artifacts/sbom/reports/cyclonedx-1.6-SuperProbe${UIP_PROJECT_PLATFORM}8-project.json"
       - name: Save CLI responses
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

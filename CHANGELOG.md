@@ -6,6 +6,8 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Super CLI](docs/project-sbom.md) generates CycloneDX and SPDX inventories
+  for UiPath workflows. Use the same command locally, in GitHub Actions or in Azure Pipelines.
 - [M.Super.Json.Activities](src/Super.Json.Activities) adds Validate JSON Schema.
   Check JSON text, a JSON token or a dictionary before adding a queue item. Collect
   violations with JSON Pointers or raise one business exception.

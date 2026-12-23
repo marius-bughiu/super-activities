@@ -17,6 +17,11 @@ UiPath's analyzer and build tools to check the edited project.
 Read the [CLI guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md)
 for batch operations, exit codes, settings and supported entry points.
 
+Use the .NET 10 SDK and `super sbom ./Orders --configfile ./nuget.config` to
+inventory the project's dependencies and embedded DLLs. The default output is
+CycloneDX 1.6 JSON. See the [inventory guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/project-sbom.md)
+for offline feeds, fixed timestamps, SPDX 2.3 and signature checks.
+
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

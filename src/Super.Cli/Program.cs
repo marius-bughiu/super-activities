@@ -14,15 +14,16 @@ internal static class Program
         super verify --repos <list> [--json]
         super inject --repos <list> [--branch <name>] [--version <version>] [--dry-run]
         super jobs --help    List jobs in one Orchestrator folder as JSON.
+        super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
-        No command pushes commits or installs workflow dependencies.
+        No command pushes commits. Only sbom restores workflow dependencies.
         """;
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is not ["jobs", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -30,7 +31,12 @@ internal static class Program
             cancellation.Cancel();
         }
         Console.CancelKeyPress += Cancel;
-        try { return await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token); }
+        try
+        {
+            return args[0] == "sbom"
+                ? await Sbom.SbomCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
+                : await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token);
+        }
         finally { Console.CancelKeyPress -= Cancel; }
     }
 
