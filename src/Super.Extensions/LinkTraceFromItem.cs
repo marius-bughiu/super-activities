@@ -15,7 +15,7 @@ public sealed class LinkTraceFromItem : CodeActivity, ISuppressArgumentCapture
     internal const string SpecificContentDescription = "SpecificContent of the queue item. An item without a traceparent entry is ignored.";
     internal const string QueueNameDescription = "Optional queue name for the span of the container.";
     internal const string ItemIdDescription = "Optional ID of the queue item, such as its key. Do not use a reference with personal data.";
-    internal const string LinkedDescription = "True if the trace of this job will have the link.";
+    internal const string LinkedDescription = "True if the item names a trace and this job sends its own. A span has room for 128 links.";
 
     /// <summary>Creates an activity with optional identification of the queue item.</summary>
     public LinkTraceFromItem() => DisplayName = DefaultDisplayName;
@@ -33,7 +33,7 @@ public sealed class LinkTraceFromItem : CodeActivity, ISuppressArgumentCapture
     [Description(ItemIdDescription)]
     public InArgument<string>? ItemId { get; set; }
 
-    /// <summary>True if the trace of this job will have the link.</summary>
+    /// <summary>True if the item names a trace and this job sends its own. A span has room for 128 links.</summary>
     [Description(LinkedDescription)]
     public OutArgument<bool>? Linked { get; set; } = new();
 

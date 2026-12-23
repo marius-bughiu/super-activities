@@ -16,8 +16,9 @@ it. This needs no selection under **Additional events** on Super Initialize.
 - **Queue name** is part of the name of the span.
 - **Item ID** identifies the item, such as its key. Do not use a reference that
   contains personal data. Both texts pass through the redaction policy.
-- **Linked** is true if the trace of this job will have the link. It is false for an
-  item without a context and in a job that sends no spans.
+- **Linked** is true if the item has a valid context and this job sends spans. It is false for an
+  item without a context and in a job that sends no spans. A span has room for 128 links.
+  Super leaves out the ones after that and logs a warning, but **Linked** is still true for them.
 
 A malformed context logs a `SUPER-D022` warning without its value. A missing one
 logs nothing. The activity never fails the job.

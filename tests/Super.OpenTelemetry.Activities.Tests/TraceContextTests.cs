@@ -497,14 +497,7 @@ public sealed class TraceContextTests
     {
         using var receiver = new Receiver();
         using var job = new TestJob(receiver.Address);
-        var fail = new Fail(new FormatException("Bad item")) { DisplayName = "Fail" };
-        Activity Handle(Activity step, bool rethrow = false) => new TryCatch
-        {
-            DisplayName = "Try", Try = step,
-            Catches = { new Catch<FormatException> { Action = new() { Handler = rethrow ? new Rethrow() : Work("Handled") } } },
-        };
-        Activity body = Item(Message("1"), null, handler == "inside" ? Handle(fail) : handler == "rethrown" ? Handle(fail, rethrow: true) : fail);
-        var workflow = Workflow(handler is "outside" or "rethrown" ? Handle(body) : body, Work("Next"));
+        var workflow = FailingItem(handler);
         // The link needs no selection of its own under Additional events.
         if (!selected) workflow.Activities[0] = new SuperInitialize();
         var error = Record.Exception(() => job.Run(workflow));
@@ -514,6 +507,38 @@ public sealed class TraceContextTests
         Assert.Equal(failed ? 2 : 0, consumer.Status);
         Assert.Equal(failed ? "System.FormatException" : null, consumer.Attributes.GetValueOrDefault(Names.ErrorType));
         Assert.Equal(handler == "nowhere" ? 2 : 0, JobOf(receiver.Spans).Status);
+        Assert.Empty(job.Warnings);
+    }
+
+    private static Sequence FailingItem(string handler)
+    {
+        var fail = new Fail(new FormatException("Bad item")) { DisplayName = "Fail" };
+        Activity Handle(Activity step, bool rethrow = false) => new TryCatch
+        {
+            DisplayName = "Try", Try = step,
+            Catches = { new Catch<FormatException> { Action = new() { Handler = rethrow ? new Rethrow() : Work("Handled") } } },
+        };
+        Activity body = Item(Message("1"), null, handler == "inside" ? Handle(fail) : handler == "rethrown" ? Handle(fail, rethrow: true) : fail);
+        return Workflow(handler is "outside" or "rethrown" ? Handle(body) : body, Work("Next"));
+    }
+
+    [Theory]
+    [InlineData("outside", "Fail", SpanTree.OtherError)]
+    [InlineData("inside", "Fail", null)]
+    [InlineData("nowhere", "Fail", SpanTree.OtherError)]
+    [InlineData("rethrown", "Fail", SpanTree.OtherError)]
+    [InlineData("rethrown", "Rethrow", "System.FormatException")]
+    public void AHiddenStepStillFailsTheConsumerAroundIt(string handler, string hidden, string? error)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = $$"""[{"displayName":"{{hidden}}","level":"Off"}]""";
+        Record.Exception(() => job.Run(FailingItem(handler)));
+
+        Assert.DoesNotContain(receiver.Spans, span => span.Name == hidden);
+        var consumer = Assert.Single(receiver.Spans, span => span.Kind == 5);
+        Assert.Equal(error == null ? 0 : 2, consumer.Status);
+        Assert.Equal(error, consumer.Attributes.GetValueOrDefault(Names.ErrorType));
         Assert.Empty(job.Warnings);
     }
 

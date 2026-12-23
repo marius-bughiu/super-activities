@@ -151,9 +151,10 @@ internal sealed class SpanTree
 
     /// <summary>
     /// End an activity. A null ending hides it, and its children move to the next exported ancestor.
-    /// Set <paramref name="awaitFault"/> if a faulted activity's own fault record is still to come.
+    /// Set <paramref name="awaitFault"/> if a faulted activity's own fault record is still to come, and
+    /// <paramref name="faulted"/> if a hidden one failed.
     /// </summary>
-    internal void Close(Node node, Ending? ending, bool awaitFault)
+    internal void Close(Node node, Ending? ending, bool awaitFault, bool faulted = false)
     {
         _open.Remove(node.Instance ?? Placeholder(node.Definition!.Value.Activity.Id));
         node.Closed = true;
@@ -169,7 +170,16 @@ internal sealed class SpanTree
             if (_unhandled != null) node.ErrorType = _unhandled;
             else if (awaitFault && node.Stage != FaultStage.Decided && Wait(node)) return;
         }
+        // The fault record leads from a hidden activity to the consumer that failed because of it.
+        else if (faulted && awaitFault && node.Stage == FaultStage.None && InConsumer(node) && Wait(node)) return;
         Finish(node);
+    }
+
+    private bool InConsumer(Node node)
+    {
+        for (var item = _consumers ? node.Parent : null; item != null; item = item.Parent)
+            if (item is { Links: not null, Closed: false }) return true;
+        return false;
     }
 
     private bool Wait(Node node)

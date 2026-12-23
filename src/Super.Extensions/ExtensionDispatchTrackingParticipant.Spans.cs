@@ -72,7 +72,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // The step above can release earlier children. They may still name this activity as an open parent.
         _spans.Commit(run);
         _spans.Close(node, eligible || neverRan || node.Kept ? ending : null,
-            awaitFault: failed || Has(WorkflowEvents.Faults));
+            awaitFault: failed || Has(WorkflowEvents.Faults), faulted: record.State == ActivityStates.Faulted);
         _spans.Commit(run);
     }
 

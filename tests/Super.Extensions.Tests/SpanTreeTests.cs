@@ -1073,6 +1073,33 @@ public sealed class SpanTreeTests
         Assert.Equal(handledInside ? null : SpanTree.OtherError, sent[^1].Attributes.FirstOrDefault(pair => pair.Key == Names.ErrorType).Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHiddenFaultWaitsOnlyInsideAConsumer(bool linked)
+    {
+        List<SpanRecord> sent = [];
+        var tree = Tree(sent, out var leaf, out var run);
+        var now = DateTime.UtcNow;
+        Assert.True(TraceContext.TryParse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", null, out var producer, out _));
+        foreach (var item in new[] { "First", "Second" })
+        {
+            tree.Schedule(leaf(item), leaf(item + " step"));
+            if (linked) tree.Link(tree.Observe(leaf(item + " step"), now), new(producer), _ => true);
+            tree.Close(tree.Observe(leaf(item + " step"), now)!, null, awaitFault: true, faulted: true);
+        }
+        Assert.Equal(linked ? 2 : 0, tree.UndecidedCount);
+        tree.FaultRaised("First step", null);
+        tree.FaultDecided("First step", handled: true, null);
+        // Without a fault record of its own, the host stopped the second one.
+        foreach (var item in new[] { "First", "Second" })
+            tree.Close(tree.Observe(leaf(item), now)!, linked ? new(now, ActivityStates.Closed) : null, awaitFault: false);
+        tree.Commit(run);
+        Assert.Equal((0, 0), (tree.UndecidedCount, tree.OpenCount));
+        Assert.Equal(linked ? 2 : 0, sent.Count);
+        Assert.DoesNotContain(sent, span => span.Failed);
+    }
+
     /// <summary>A tree without a dispatcher. Each instance of the leaf runs directly below the job.</summary>
     private static SpanTree Tree(List<SpanRecord> sent, out Func<string, ActivityInfo> leaf, out RunContext run)
     {

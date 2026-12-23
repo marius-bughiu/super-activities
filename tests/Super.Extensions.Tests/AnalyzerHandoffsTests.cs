@@ -178,6 +178,24 @@ public sealed class AnalyzerHandoffsTests
             Sequence(Activity("UiPath.Core.Activities.CommentOut", [inject]), add))));
     }
 
+    [Theory]
+    [InlineData(Queue, "Item Collection", false)]
+    [InlineData(Queue, "ItemInformationCollection", false)]
+    [InlineData("UiPath.Persistence.Activities.Queue.AddQueueItemAndGetReference", "Item information collection", false)]
+    [InlineData("UiPath.Core.Activities.InvokeProcess", "Arguments variable", false)]
+    [InlineData("UiPath.Core.Activities.StartJob", "Arguments Variable", false)]
+    [InlineData("UiPath.Activities.System.Jobs.RunJob", "Input", false)]
+    // The started process gets the context inside its business data, where nothing looks for it.
+    [InlineData("UiPath.Core.Activities.StartJob", "in_Payload", true)]
+    [InlineData("UiPath.Core.Activities.StartJob", "Input", true)]
+    [InlineData(Queue, "Customer", true)]
+    public void OnlyTheInputForTheWholeDictionaryPassesTheContextOn(string type, string name, bool missing)
+    {
+        var inject = Activity(typeof(InjectTraceContext).FullName!, arguments: [Member<IArgumentModel>("Target", "data")]);
+        var handoff = Activity(type, arguments: [Member<IArgumentModel>(name, "data")]);
+        Assert.Equal(missing, AnalyzerHandoffs.MissingTrace(Workflow("Main.xaml", Sequence(inject, handoff))));
+    }
+
     [Fact]
     public void AnOutputOrAnotherPropertyWithTheSameVariableIsNoEvidence()
     {

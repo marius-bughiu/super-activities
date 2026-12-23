@@ -70,9 +70,19 @@ internal static class AnalyzerHandoffs
             .Select(Expression).OfType<string>().ToHashSet(StringComparer.Ordinal);
         // The same variable on both activities is evidence. The order of the steps stays with the reviewer.
         return activities.Any(item => MissingTrace(item) &&
-            !AnalyzerModels.Members(item).OfType<IArgumentModel>().Any(member =>
+            !AnalyzerModels.Members(item).OfType<IArgumentModel>().Any(member => TakesDictionary(item, member) &&
                 member.Direction != ArgumentDirection.Out && Expression(member) is { } text && injected.Contains(text)));
     }
+
+    // The input for a whole dictionary, by its property name or its English label. One entry of a static
+    // dictionary has the name of a process argument or queue item value. The receiver does not look inside that.
+    private static bool TakesDictionary(IActivityModel activity, IArgumentModel member) =>
+        member.DisplayName?.Replace(" ", "").ToUpperInvariant() switch
+        {
+            "ARGUMENTSVARIABLE" or "ITEMCOLLECTION" or "ITEMINFORMATIONCOLLECTION" => true,
+            "INPUT" => AnalyzerModels.TypeName(activity) == "UiPath.Activities.System.Jobs.RunJob",
+            _ => false
+        };
 
     // The expression text without a value that means nothing was supplied.
     private static string? Expression(IArgumentModel member) => member.DefinedExpression?.Trim() is { } text &&
