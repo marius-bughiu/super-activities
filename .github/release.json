@@ -2,7 +2,8 @@
   "packages": {
     "M.Super.Activities": [],
     "M.Super.Extensions.Abstractions": [],
-    "M.Super.Extensions": ["M.Super.Extensions.Abstractions"],
+    "M.Super.Extensions.Core": ["M.Super.Extensions.Abstractions"],
+    "M.Super.Extensions": ["M.Super.Extensions.Abstractions", "M.Super.Extensions.Core"],
     "M.Super.AppInsights.Activities": ["M.Super.Extensions"],
     "M.Super.Cli": []
   },

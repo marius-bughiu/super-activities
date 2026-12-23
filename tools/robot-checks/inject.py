@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import uuid
 from xml.parsers import expat
+from zipfile import ZipFile
 
 import check
 
@@ -41,6 +42,18 @@ def project(output, platform, language, library=False):
             main.write_text(source, encoding="utf-8")
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return folder
+
+
+def check_tool_bundle(feed, version):
+    """Verify that the offline tool and UiPath consume the same portable binaries."""
+    with ZipFile(feed / f"M.Super.Cli.{version}.nupkg") as tool:
+        for package in (check.CORE, check.ABSTRACTIONS):
+            dll = package.removeprefix("M.") + ".dll"
+            bundled = f"tools/net10.0/any/{dll}"
+            with ZipFile(feed / f"{package}.{version}.nupkg") as library:
+                if (tool.namelist().count(bundled) != 1 or
+                        tool.read(bundled) != library.read(f"lib/net6.0/{dll}")):
+                    raise ValueError(f"CLI must bundle the local {package} assembly")
 
 
 def install(output, config, version):
@@ -137,10 +150,7 @@ def round_trip(tool, folder, version, library=False):
 def compile_project(cli, config, folder, before, hashes):
     injected = {path: (folder / path).read_bytes() for path in TARGETS}
     check.invoke(cli, config, folder, "restore")
-    assets = json.loads((folder / ".local/AllDependencies.json").read_text(encoding="utf-8-sig"))
-    restored = {key: value["sha512"] for key, value in assets["libraries"].items() if key.startswith("M.Super.")}
-    if restored != hashes:
-        raise ValueError(f"Unexpected local packages in {folder.name}: {sorted(restored)}")
+    check.check_restore(folder, "Inject", hashes)
     # Keep the new dependency so the same analyzer sees the original and the injected workflows.
     try:
         for path in TARGETS:
@@ -169,10 +179,10 @@ def main():
     feed = args.feed.resolve()
     output = args.output.resolve()
     output.mkdir(parents=True)
+    hashes = check.package_hashes(feed, args.version)
+    check_tool_bundle(feed, args.version)
     config = check.sources(output, feed)
     tool = install(output, config, args.version)
-    hashes = {key: digest for key, digest in check.package_hashes(feed, args.version).items()
-              if key.split("/")[0] in (check.EXTENSIONS, check.ABSTRACTIONS)}
     for language in LANGUAGES:
         library = project(output, args.platform, language, library=True)
         round_trip(tool, library, args.version, library=True)

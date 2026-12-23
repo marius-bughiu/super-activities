@@ -6,16 +6,17 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds five NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds six NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
 | --- | --- | --- |
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff and future [standalone activities](docs/activities-charter.md). |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
-| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions`.** |
+| `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
+| `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. No sibling package dependencies. |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
 
 ## Versioning (MinVer)
 
@@ -26,11 +27,12 @@ records the intended tags in [release.json](.github/release.json).
   **independently**:
   - `M.Super.Activities-v`
   - `M.Super.Extensions.Abstractions-v`
+  - `M.Super.Extensions.Core-v`
   - `M.Super.Extensions-v`
   - `M.Super.AppInsights.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  Abstractions and the CLI each start at `1.0` with no validation baseline until their first stable releases.
+  Abstractions, Core and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -52,6 +54,7 @@ git push origin M.Super.Activities-v2.0.0
 | --- | --- |
 | `M.Super.Activities-v2.0.0` | `M.Super.Activities` 2.0.0 |
 | `M.Super.Extensions.Abstractions-v1.0.0` | `M.Super.Extensions.Abstractions` 1.0.0 |
+| `M.Super.Extensions.Core-v1.0.0` | `M.Super.Extensions.Core` 1.0.0 |
 | `M.Super.Extensions-v2.0.0` | `M.Super.Extensions` 2.0.0 |
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 | `M.Super.Cli-v1.0.0` | `M.Super.Cli` 1.0.0 |
@@ -79,7 +82,8 @@ an isolated project with `dotnet list package --deprecated`.
 
 - **`.github/workflows/ci.yml`** runs on pushes and pull requests to `main` and as a reusable
   release check. The four combinations of Windows/Linux and .NET 8/10 run the activity tests
-  against the locked UiPath runtime. Both .NET 10 jobs also test the tools. Each job caches NuGet
+  against the locked UiPath runtime and the [Core tests](tests/Super.Extensions.Core.Tests)
+  without a workflow host. Both .NET 10 jobs also test the tools. Each job caches NuGet
   packages by lock files and source configuration and uploads its own test results and coverage.
   The `lint-workflows` job (Ubuntu) runs [actionlint] and fails if a `run:` block expands a `${{ }}`
   expression (pass values through `env:`, quoted) or if a `uses:` isn't pinned to a full commit SHA, in any
@@ -143,21 +147,23 @@ Both run read-only on separate runners. On scheduled failure, a separate job wit
 `issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
 and commit before updating any package or hook.
 
-Each CI leg reports activity line coverage in its job summary. The check excludes test fixtures
-and merges hits from all activity suites by assembly, source root plus file path and line.
+Each CI leg reports line coverage in its job summary. The check excludes test fixtures
+and merges hits from Core and the activity suites by assembly, source root plus file path and line.
 Raise `tests/coverage-floor.txt` as all four
 legs improve. A PR cannot lower the floor from its base commit. Use a fresh results directory
 for each local measurement.
 
 ```bash
 dotnet build -c Release
-results="$(mktemp -d)"
-for suite in Super.Activities.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
-  dotnet test "tests/$suite" -f net10.0 -c Release --no-build \
-    --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
-    --results-directory "$results/$suite"
+for tfm in net8.0 net10.0; do
+  results="$(mktemp -d)"
+  for suite in Super.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
+    dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
+      --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
+      --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  python3 tools/coverage/check.py "$results"
 done
-python3 tools/coverage/check.py "$results"
 ```
 
 ## Per-run configuration
@@ -176,10 +182,13 @@ request immediate submission to check event order. Test defaults separately.
 ## Cross-package dependency (important)
 
 The extension registration change is breaking. Publish **M.Super.Extensions.Abstractions**
-first for the [observer and sink contracts](docs/extension-contracts.md). Then publish a new major
-**M.Super.Extensions** with `SuperExtensionAttribute`, `ForRun`, `IsRoot`, [run context](docs/run-context.md),
+first for the [observer and sink contracts](docs/extension-contracts.md), then
+**M.Super.Extensions.Core** for the [portable client](docs/orchestrator-client.md).
+Extensions depends directly on both. Use the same Abstractions version for both dependency paths.
+Publish the new major **M.Super.Extensions** release with `SuperExtensionAttribute`,
+`ForRun`, `IsRoot`, [run context](docs/run-context.md),
 activity rules and `SuperExtensions.CaptureLogger` before the corresponding
-**M.Super.AppInsights.Activities** release. Test upgrades with all three packages. Old App Insights
+**M.Super.AppInsights.Activities** release. Test upgrades with all four packages. Old App Insights
 assemblies have no registration attribute. The package README describes host and plugin migration.
 For each live Robot target in [#101](https://github.com/marius-bughiu/super-activities/issues/101),
 install App Insights directly, check its entry in the published process's `project.json`
@@ -195,9 +204,12 @@ DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings 
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
-source check. Preview Abstractions, Extensions and App Insights together for this migration.
+source check. Preview Abstractions, Core, Extensions and App Insights together for this migration.
 
-[release.json](.github/release.json) lists each package and its direct sibling dependencies.
+[release.json](.github/release.json) lists each package and its direct NuGet dependencies on siblings.
+The CLI references Core at build time. Its tool archive includes Core and Abstractions under
+`tools/net10.0/any/`, so the CLI has no NuGet dependency pins. Check both bundled libraries
+when reviewing a CLI release. Each DLL has its own symbols, XML documentation and SBOM hash.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
 filters and options before checkout, so the generator keeps literal tag filters, manual choices
 and the first-step allow-list in sync. CI checks the graph against project references and tag
@@ -209,7 +221,8 @@ Stable releases and single-package previews select stable versions. A prerelease
 also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
-the check and train preview also include `src/Shared/*.cs`. The error identifies public API file changes
+the check and train preview also include `src/Shared/*.cs`. For the CLI they also include both
+bundled project directories. The error identifies public API file changes
 separately. This conservative check includes documentation. Check shared build inputs such as
 `Directory.Packages.props` in review because they sit outside those directories.
 
@@ -239,19 +252,22 @@ even when [more than three tags are pushed together](https://docs.github.com/en/
    new projects. This discovery mode cannot publish.
 2. In a release PR, set `train` in [release.json](.github/release.json) to the reviewed
    versions of the changed packages to ship. Include changes from shared files as needed.
-   For example, use `{"M.Super.Extensions.Abstractions":"1.0.0","M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
+   For example, use `{"M.Super.Extensions.Abstractions":"1.0.0","M.Super.Extensions.Core":"1.0.0","M.Super.Extensions":"2.0.0","M.Super.AppInsights.Activities":"2.0.0"}`
    for the matched migration **after** the [exporter checks](docs/app-insights-exporter.md#release-checks).
    Plan the standalone package and CLI independently. Preview again on the intended commit. A planned preview
-   uses the requested versions before their tags exist. Inspect the artifact and each pin.
-3. For an approved release, tag the exact reviewed commit with all planned versions. Each matching
-   push defers publication. Dispatch once on a member tag. For the example above, from a clean
+   uses the requested versions before their tags exist, including planned Core and Abstractions
+   versions in the CLI bundle. Inspect the artifact and each pin.
+3. For an approved release, tag the exact reviewed commit with all planned versions.
+   Push the tags together and dispatch once on a member tag. For the example above, from a clean
    checkout of the reviewed commit, the following commands **start a real release**.
 
 ```sh
 git tag M.Super.Extensions.Abstractions-v1.0.0
+git tag M.Super.Extensions.Core-v1.0.0
 git tag M.Super.Extensions-v2.0.0
 git tag M.Super.AppInsights.Activities-v2.0.0
 git push --atomic origin refs/tags/M.Super.Extensions.Abstractions-v1.0.0 \
+  refs/tags/M.Super.Extensions.Core-v1.0.0 \
   refs/tags/M.Super.Extensions-v2.0.0 refs/tags/M.Super.AppInsights.Activities-v2.0.0
 gh workflow run release.yml --ref M.Super.Extensions-v2.0.0 -f package=train -f publish=true
 ```
@@ -275,9 +291,9 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all five packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all six packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
-in sync for a local feed, including Abstractions. Releases derive each version from its own tags.
+in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 
 ```powershell
 .\pack.ps1

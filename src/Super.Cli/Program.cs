@@ -13,13 +13,26 @@ internal static class Program
         super inject --tree <folder> [--version <version>] [--dry-run]
         super verify --repos <list> [--json]
         super inject --repos <list> [--branch <name>] [--version <version>] [--dry-run]
+        super jobs --help    List jobs in one Orchestrator folder as JSON.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
         No command pushes commits or installs workflow dependencies.
         """;
 
-    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+    public static async Task<int> Main(string[] args)
+    {
+        if (args is not ["jobs", ..]) return Run(args, Console.Out, Console.Error);
+        using var cancellation = new CancellationTokenSource();
+        void Cancel(object? sender, ConsoleCancelEventArgs e)
+        {
+            e.Cancel = true;
+            cancellation.Cancel();
+        }
+        Console.CancelKeyPress += Cancel;
+        try { return await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token); }
+        finally { Console.CancelKeyPress -= Cancel; }
+    }
 
     internal static int Run(string[] args, TextWriter output, TextWriter error)
     {

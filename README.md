@@ -29,8 +29,9 @@ Matching portable symbols are built separately for Source Link debugging.
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
 | **M.Super.Extensions** | **Super Initialize**, [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
+| **M.Super.Extensions.Core** (unreleased) | [Orchestrator API client](docs/orchestrator.md) and shared HTTP transport for .NET applications without a workflow engine | [Core tests](tests/Super.Extensions.Core.Tests) and [design decision](docs/orchestrator-client.md) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
-| **M.Super.Cli** (unreleased) | [`super verify` and `super inject`](docs/cli.md) check and add Super Initialize in UiPath projects from the command line | [CLI tests](tests/Super.Cli.Tests) and [UiPath build checks](tools/robot-checks/inject.py) |
+| **M.Super.Cli** (unreleased) | [`super verify` and `super inject`](docs/cli.md) check and add Super Initialize. [`super jobs`](docs/orchestrator.md) lists jobs in one Orchestrator folder. | [CLI tests](tests/Super.Cli.Tests) and [UiPath build checks](tools/robot-checks/inject.py) |
 
 ## Quick start
 
@@ -39,7 +40,8 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 
 1. Enable the **Official** source in Studio and install **M.Super.AppInsights.Activities**
    from your NuGet feed. NuGet restores **M.Super.Extensions** automatically. For builds
-   from this revision, include **M.Super.Extensions.Abstractions** in the feed as well.
+   from this revision, include **M.Super.Extensions.Core** and **M.Super.Extensions.Abstractions**
+   in the feed for automatic restore.
    Published 1.0.1 builds require *Include Prerelease* for their designer dependency.
 2. For automatic monitoring, place **Super Initialize** first in every XAML entry point, including test cases.
    In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
@@ -392,9 +394,9 @@ and [FailureIsolationTests](https://github.com/marius-bughiu/super-activities/bl
 
 ## Building from source
 
-Install the .NET 10 SDK. The activity assemblies target `net6.0` for the UiPath host.
-The [Super CLI](docs/cli.md) runs separately as a .NET 10 tool. The SDK resolves package
-versions from `Directory.Packages.props` and uses a repository-local package cache.
+Install the .NET 10 SDK. The activity assemblies, Core and Abstractions target `net6.0`.
+The [Super CLI](docs/cli.md) bundles both portable libraries and runs separately as a .NET 10 tool.
+The SDK resolves package versions from `Directory.Packages.props` and uses a repository-local cache.
 
 ```powershell
 dotnet restore --locked-mode

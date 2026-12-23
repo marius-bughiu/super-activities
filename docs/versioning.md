@@ -4,8 +4,13 @@ Each package follows [Semantic Versioning 2.0](https://semver.org/) independentl
 MinVer reads `<PackageId>-v<major>.<minor>.<patch>` tags. For example, a release candidate
 can use `M.Super.Extensions-v2.0.0-rc.1`. A local feed build is for testing only.
 
-The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It ships as a
-.NET 10 tool with the command `super`. Check command names, arguments, exit codes and
+The [Orchestrator API client](orchestrator.md) and HTTP transport ship in
+`M.Super.Extensions.Core`, a `net6.0` library with its own `M.Super.Extensions.Core-v` tags.
+Its only package dependency is Abstractions. The [design decision](orchestrator-client.md)
+describes the boundary between Core and the workflow host.
+
+The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
+Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and
 JSON reports for compatibility when reviewing a change.
 
 ## What changes a version
@@ -34,7 +39,7 @@ Follow [SECURITY.md](../SECURITY.md) for private reports and supported releases.
 runtime libraries. The Extensions 2.x migration starts with Abstractions 1.x. Keep the existing
 `IActivityExtension` slots and the observer adapter available through at least the first stable
 minor after 2.0. Any future removal of a stable interface follows the major-release rule above.
-The runtime forwards the five moved types. Deploy the contract DLL alongside the runtime.
+The runtime forwards the five moved types. Deploy both portable DLLs alongside the runtime.
 
 The observer APIs carry [Experimental](https://learn.microsoft.com/en-us/dotnet/fundamentals/runtime-libraries/system-diagnostics-codeanalysis-experimentalattribute)
 with diagnostic `SUPEREXP001`. Changes to this marked surface can ship in a minor release while
@@ -51,8 +56,8 @@ establish support for a particular licensed executor.
 
 The current development line introduces this policy while preparing existing breaking
 changes for 2.0. The compatibility exceptions below predate the deprecation window.
-The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions
-first, then Extensions and finally App Insights. Test the three together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
+The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions,
+Core, Extensions and App Insights in that order. Test the four together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
 separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
@@ -85,7 +90,8 @@ separately before release.
 
 Edit `src/<Assembly>/CHANGELOG.md` for user-facing changes and migration steps. Include any
 shared changes relevant to that package. For changes to [shared source](../src/Shared),
-review the changelogs for both Extensions and the CLI. CI and release jobs fetch full history and run
+review the changelogs for both Extensions and the CLI. When either bundled library changes,
+review the CLI changelog too. CI and release jobs fetch full history and run
 [package_history.py](../tools/release-checks/package_history.py) **before restore**. For each
 project it finds the highest reachable stable version for its tag prefix, excluding tags
 on the commit being built. Several packages can share that commit before any of them
@@ -118,8 +124,10 @@ done
 ```
 
 For `M.Super.Cli`, [check-docs.py](../tools/release-checks/check-docs.py) checks the
-`super` command and the tool files under `tools/net10.0/any/`. Activity libraries
-keep their assemblies under `lib/net6.0/` and Studio pages under `content/docs/`.
+`super` command and all three DLLs under `tools/net10.0/any/`. The release checks verify
+each assembly's XML documentation and match each installed PDB to the copy in the
+`.snupkg`. The inventory records all three DLLs by hash. All libraries keep their
+assemblies under `lib/net6.0/`. Only activity packages have Studio pages under `content/docs/`.
 
 The [notice generator](../tools/release-checks/notices.py) uses the standard restore's
 runtime dependency graph. Regenerate with `--write` after dependency changes and review

@@ -49,8 +49,14 @@ internal static class DependencyPin
         {
             var tag = tagPrefix + version;
             var path = "src/" + id["M.".Length..];
-            // Both projects compile ../Shared/*.cs directly, without a package reference.
-            string[] inputs = id is "M.Super.Extensions" or "M.Super.Cli" ? [path, ":(glob)src/Shared/*.cs"] : [path];
+            // Keep in sync with release.py. PackAsTool ships its referenced project outputs too.
+            const string shared = ":(glob)src/Shared/*.cs";
+            string[] inputs = id switch
+            {
+                "M.Super.Extensions" => [path, shared],
+                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions"],
+                _ => [path]
+            };
             if (Changed(repository, tag, inputs))
             {
                 var api = Changed(repository, tag, $"{path}/PublicAPI.Shipped.txt", $"{path}/PublicAPI.Unshipped.txt");

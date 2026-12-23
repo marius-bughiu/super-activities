@@ -117,7 +117,27 @@ class PackageDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "catalog"):
             verify([dll])
 
-    def test_cli_is_a_standalone_framework_dependent_tool_without_studio_pages(self):
+    def test_core_ships_one_portable_library_and_only_depends_on_abstractions(self):
+        def verify(dependencies, extra=None):
+            with ZipFile(self.package, "w") as archive:
+                deps = "".join(f'<dependency id="{name}" version="1.0.0"/>' for name in dependencies)
+                archive.writestr("test.nuspec", '<package xmlns="urn:test"><metadata><id>M.Super.Extensions.Core</id>'
+                                 f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
+                archive.writestr("lib/net6.0/Super.Extensions.Core.dll", "test")
+                if extra:
+                    archive.writestr(extra, "test")
+            check(self.package, self.src)
+
+        contracts = "M.Super.Extensions.Abstractions"
+        verify([contracts])
+        for deps in [[], ["UiPath.Workflow"], [contracts, "UiPath.Workflow"], [contracts, contracts]]:
+            with self.subTest(deps=deps), self.assertRaisesRegex(ValueError, "must depend"):
+                verify(deps)
+        for extra in ["lib/net6.0/UiPath.dll", "content/docs/overview.md", "Resources/ActivitiesMetadata.json"]:
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                verify([contracts], extra)
+
+    def test_cli_bundles_the_portable_libraries_without_studio_pages_or_nuget_dependencies(self):
         folder = "tools/net10.0/any/"
 
         def verify(*, kind="DotnetTool", command="super", entry="Super.Cli.dll", runner="dotnet",
@@ -126,7 +146,8 @@ class PackageDocsTests(unittest.TestCase):
                 archive.writestr("test.nuspec", '<package xmlns="urn:test"><metadata><id>M.Super.Cli</id>'
                                  f'<packageTypes><packageType name="{kind}"/></packageTypes>'
                                  f'<dependencies>{dependency}</dependencies></metadata></package>')
-                for name in ("Super.Cli.dll", "Super.Cli.deps.json", "Super.Cli.runtimeconfig.json"):
+                for name in ("Super.Cli.dll", "Super.Cli.deps.json", "Super.Cli.runtimeconfig.json",
+                             "Super.Extensions.Core.dll", "Super.Extensions.Abstractions.dll"):
                     if name != missing:
                         archive.writestr(folder + name, "test")
                 archive.writestr(folder + "DotnetToolSettings.xml",
@@ -140,6 +161,7 @@ class PackageDocsTests(unittest.TestCase):
         for invalid in [{"kind": "Dependency"}, {"command": "other"}, {"entry": "Other.dll"},
                         {"runner": "other"}, {"extra": "content/docs/overview.md"},
                         {"extra": folder + "Host.dll"}, {"dependency": '<dependency id="SomeRuntime"/>'},
+                        {"missing": "Super.Extensions.Core.dll"}, {"missing": "Super.Extensions.Abstractions.dll"},
                         {"missing": "Super.Cli.dll"}, {"missing": "Super.Cli.deps.json"},
                         {"missing": "Super.Cli.runtimeconfig.json"}]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):

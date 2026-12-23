@@ -25,8 +25,10 @@ def tags(versions):
 
 def source_paths(package):
     paths = ["src/" + package.removeprefix("M.")]
-    if package in ("M.Super.Extensions", "M.Super.Cli"):
+    if package in ("M.Super.Extensions", manifest.CLI):
         paths.append(":(glob)src/Shared/*.cs")
+    if package == manifest.CLI:
+        paths.extend("src/" + sibling.removeprefix("M.") for sibling in manifest.CLI_BUNDLE)
     return paths
 
 
@@ -194,6 +196,9 @@ def build(packages, selected, publish, output, commit):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             overrides = stage_siblings(packages, pins, output, folder)
+            if package == manifest.CLI and not publish:
+                # Preview planned versions inside the tool without creating NuGet edges.
+                overrides.update({name: selected[name] for name in manifest.CLI_BUNDLE if selected.get(name)})
             if version and not publish:  # Rehearse planned versions before their tags exist.
                 overrides[package] = version
             for name, value in overrides.items():

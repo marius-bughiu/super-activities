@@ -20,7 +20,7 @@ class ApiGateTests(unittest.TestCase):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / path, root / path)
             for folder in ("assets", "tools/PackageDocs", "src/Shared", "src/Super.Extensions",
-                           "src/Super.Extensions.Abstractions"):
+                           "src/Super.Extensions.Abstractions", "src/Super.Extensions.Core"):
                 shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns("bin", "obj"))
             project = root / "src/Super.Extensions"
             env = dict(os.environ, NUGET_PACKAGES=str(ROOT / ".nuget/packages"),

@@ -22,8 +22,9 @@ dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 ```
 
-The activity libraries target `net6.0` for the UiPath host. The [Super CLI](docs/cli.md)
-and its tests target `net10.0`. After building, try
+The activity libraries, Core and Abstractions target `net6.0`. CI tests them on .NET 8
+and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests target
+`net10.0`. After building, try
 `dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
 The tests run without Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
 and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
@@ -48,9 +49,10 @@ fresh Windows and Linux checkouts.
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
+| [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |
 | [Super.Extensions](src/Super.Extensions) | Super Initialize, Get Super Status, discovery, tracking, redaction and Workflow Analyzer rules |
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
-| [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for verification and injection |
+| [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection and Orchestrator job listings |
 | [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |
@@ -139,12 +141,13 @@ Only the [release workflow](.github/workflows/release.yml) publishes these packa
 Use local feeds for development. Keep the CI archives, dependency inventory and verified
 [release attestations](SECURITY.md#verify-a-release) together.
 
-List each package and its direct sibling dependencies in [release.json](.github/release.json).
+List each package and its direct NuGet dependencies on sibling packages in [release.json](.github/release.json).
+The CLI has an empty list because it bundles the Core and Abstractions assemblies.
 After adding a package or project reference, run `python3 -B tools/release-checks/manifest.py --write`
 and commit the generated workflow changes. Choose a descriptive pull request title for the release notes.
 
-Release a changed dependency before its consumers. Publish Abstractions first, then Extensions,
-then App Insights. Confirm each dependency is listed on NuGet before separately tagging its
+Release a changed dependency before its consumers. Publish Abstractions, Core, Extensions
+and App Insights in that order. Confirm each dependency is listed on NuGet before separately tagging its
 consumer. A change anywhere in the pinned project directory blocks a separate consumer release.
 For coordinated updates, use a
 [release train](CLAUDE.md#release-trains). It builds the reviewed versions from one commit,

@@ -14,6 +14,7 @@ masked if its random digits match a card number pattern.
 | --- | --- |
 | Ordered batches of formatted string events | Abstractions, using `ISink` and `SinkEvent` |
 | Activity observations, run lifecycle, enrichment or redaction | Abstractions, with `SUPEREXP001` opt-in |
+| [Orchestrator API requests](orchestrator.md) without a workflow host | Core, which restores Abstractions |
 | Access to definitions, filtered argument snapshots, bookmarks, fault details or the queue implementation | Extensions, with the corresponding host APIs |
 
 ## Observe completions
@@ -95,8 +96,8 @@ Both observer APIs now receive string snapshots. The legacy `Arguments` dictiona
 retains its object signature. Remove any casts to live input types before upgrading.
 Use the [shared detector library](redaction-policy.md) for additional properties.
 
-Restore the transitive dependency or deploy `Super.Extensions.Abstractions.dll`
-alongside `Super.Extensions.dll`. The runtime uses
+Restore the transitive dependencies or deploy `Super.Extensions.Abstractions.dll` and
+`Super.Extensions.Core.dll` alongside `Super.Extensions.dll`. The runtime uses
 [type forwarding](https://learn.microsoft.com/en-us/dotnet/standard/assembly/type-forwarding)
 for `ISink`, `SinkEvent`, `SuperExtensionAttribute`, `ActivityState` and `RunOutcome`.
 Existing activity callbacks and custom host registration remain available. Plugins

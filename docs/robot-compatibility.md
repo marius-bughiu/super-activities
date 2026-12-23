@@ -2,7 +2,7 @@
 
 ## Choosing a project target
 
-Keep the single `lib/net6.0` asset in the Super packages. It compiled into process packages for all three project targets below. The automated tests run CoreWF on .NET 8 and 10. Add another library target when a dependency or API requires it. Package compatibility alone cannot establish that the private workflow runtime members Super uses are available in a particular Robot build.
+Keep the single `lib/net6.0` target in the libraries used by workflows. It compiled into process packages for all three project targets below. The automated tests run CoreWF on .NET 8 and 10. Add another library target when a dependency or API requires it. Package compatibility alone cannot establish that the private workflow runtime members Super uses are available in a particular Robot build.
 
 [Studio's Minimum Robot version](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-automation-projects) determines the **project** target for Windows and cross-platform processes. The deployed [Robot runtime](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/net-troubleshooting) can differ. The first successful Super Initialize logs a line beginning `Super attached on` with the loaded workflow assembly and informational version, .NET runtime, OS and Super build. Record the Robot product build separately.
 
@@ -66,18 +66,25 @@ export UIPATH_CLI_DISABLE_VERSION_SYNC=1
 python3 -B -m unittest discover tools/robot-checks
 python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
   --platform Portable --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
+python3 -B tools/robot-checks/inject.py --feed artifacts/feed --version 2.0.101 \
+  --platform Portable --output artifacts/inject
 ```
 
 Both the hosted and licensed checks inspect the CLI's `.local/AllDependencies.json`
 after restore. Probe references only `M.Super.AppInsights.Activities`. It must pull in
-`M.Super.Extensions`, which in turn supplies the dependency-free
-`M.Super.Extensions.Abstractions`. Each resolved Super package must match its local
+`M.Super.Extensions`, which depends directly on `M.Super.Extensions.Core` and
+`M.Super.Extensions.Abstractions`. Core depends only on Abstractions, which has no package
+dependencies. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
 target. The check requires the selected .NET framework and a matching target for each
 runtime identifier in the restored project. A Windows project must resolve Windows assets.
 Control restores no Super packages and Retry restores only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
+
+The [injection check](../tools/robot-checks/inject.py) compares the Core and Abstractions DLLs
+bundled in the local Super CLI with the corresponding library packages byte for byte.
+Injected projects reference Extensions directly and must restore both portable libraries.
 
 The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 

@@ -148,28 +148,38 @@ public sealed class SymbolsTests : IDisposable
         Assert.Contains("symbol package", absent.Message);
     }
 
-    [Fact]
-    public void ToolVerifiesInstalledSymbolsAndCompanionAgainstTheCommittedSource()
+    [Theory]
+    [InlineData("Super.Cli")]
+    [InlineData("Super.Extensions.Core")]
+    [InlineData("Super.Extensions.Abstractions")]
+    public void ToolVerifiesInstalledSymbolsAndCompanionAgainstTheCommittedSource(string assembly)
     {
-        var path = Create(tool: true, original: "// cli"u8.ToArray());
-        Symbols.Verify(path, Commit, _ => "// cli"u8.ToArray());
+        byte[] source = "// source"u8.ToArray();
+        var path = Create(toolAssembly: "Super.Cli", original: source);
+        foreach (var name in new[] { "Super.Extensions.Core", "Super.Extensions.Abstractions" })
+            Create(toolAssembly: name, original: source, appendTo: path);
+        int verified = 0;
+        Symbols.Verify(path, Commit, _ => { verified++; return source; });
+        Assert.Equal(3, verified);
         Assert.Throws<InvalidDataException>(() => Symbols.Verify(path, Commit, _ => "// changed"u8.ToArray()));
 
-        const string pdb = "tools/net10.0/any/Super.Cli.pdb";
+        string pdb = $"tools/net10.0/any/{assembly}.pdb";
+        void Verify() => Symbols.Verify(path, Commit, _ => source);
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             zip.GetEntry(pdb)!.Delete();
-        Assert.Contains("Missing " + pdb, Assert.Throws<InvalidDataException>(() => Symbols.Verify(path, Commit)).Message);
+        Assert.Contains("Missing " + pdb, Assert.Throws<InvalidDataException>(Verify).Message);
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             zip.CreateEntry(pdb);
-        Assert.Contains("differs", Assert.Throws<InvalidDataException>(() => Symbols.Verify(path, Commit)).Message);
+        Assert.Contains("differs", Assert.Throws<InvalidDataException>(Verify).Message);
     }
 
     // Generate a matched portable PDB and PE entirely in memory. Cases differ by one input.
     private string Create(string root = "/_/", string? url = Url, string document = "/_/src/Probe/Probe.cs",
         byte[]? embedded = null, string? mismatch = null, string? pdbPath = null,
-        byte[]? original = null, bool useSha1 = false, bool tool = false)
+        byte[]? original = null, bool useSha1 = false, string? toolAssembly = null, string? appendTo = null)
     {
-        string assembly = tool ? "Super.Cli" : "Probe";
+        bool tool = toolAssembly != null;
+        string assembly = toolAssembly ?? "Probe";
         string idName = tool ? "M.Super.Cli" : "Probe";
         string prefix = tool ? "tools/net10.0/any/" : "lib/net6.0/";
         pdbPath ??= prefix + assembly + ".pdb";
@@ -207,7 +217,7 @@ public sealed class SymbolsTests : IDisposable
         var dll = new BlobBuilder();
         new ManagedPEBuilder(new PEHeaderBuilder(), new MetadataRootBuilder(metadata), new BlobBuilder(),
             debugDirectoryBuilder: debug).Serialize(dll);
-        var path = Path.Combine(_directory.FullName, Guid.NewGuid() + ".nupkg");
+        var path = appendTo ?? Path.Combine(_directory.FullName, Guid.NewGuid() + ".nupkg");
         Write(path, idName, prefix + assembly + ".dll", dll);
         Write(Path.ChangeExtension(path, ".snupkg"), idName, pdbPath, pdb, mismatch == "version" ? "2.0.0" : "1.0.0");
         if (tool)
@@ -221,9 +231,13 @@ public sealed class SymbolsTests : IDisposable
 
     private static void Write(string path, string id, string entry, BlobBuilder content, string version = "1.0.0")
     {
-        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        using (var spec = new StreamWriter(archive.CreateEntry(id + ".nuspec").Open()))
+        bool create = !File.Exists(path);
+        using var archive = ZipFile.Open(path, create ? ZipArchiveMode.Create : ZipArchiveMode.Update);
+        if (create)
+        {
+            using var spec = new StreamWriter(archive.CreateEntry(id + ".nuspec").Open());
             spec.Write($"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>");
+        }
         using var stream = archive.CreateEntry(entry).Open();
         content.WriteContentTo(stream);
     }

@@ -1,0 +1,28 @@
+#nullable enable
+Super.Orchestrator.JobList
+Super.Orchestrator.JobList.Count.get -> long
+Super.Orchestrator.JobList.Jobs.get -> System.Collections.Generic.IReadOnlyList<Super.Orchestrator.OrchestratorJob!>!
+Super.Orchestrator.OrchestratorClient
+Super.Orchestrator.OrchestratorClient.Dispose() -> void
+Super.Orchestrator.OrchestratorClient.GetRobotAssetAsync(Super.Orchestrator.OrchestratorFolder! folder, long robotId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.RobotAsset!>!
+Super.Orchestrator.OrchestratorClient.ListJobsAsync(Super.Orchestrator.OrchestratorFolder! folder, int pageSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.JobList!>!
+Super.Orchestrator.OrchestratorDeployment
+Super.Orchestrator.OrchestratorDeployment.BaseUrl.get -> System.Uri!
+Super.Orchestrator.OrchestratorDeployment.TokenEndpoint.get -> System.Uri!
+Super.Orchestrator.OrchestratorException
+Super.Orchestrator.OrchestratorException.StatusCode.get -> System.Net.HttpStatusCode?
+Super.Orchestrator.OrchestratorFolder
+Super.Orchestrator.OrchestratorJob
+Super.Orchestrator.OrchestratorJob.Id.get -> long
+Super.Orchestrator.OrchestratorJob.Key.get -> System.Guid
+Super.Orchestrator.OrchestratorJob.State.get -> string!
+Super.Orchestrator.RobotAsset
+Super.Orchestrator.RobotAsset.Value.get -> string!
+static Super.Orchestrator.OrchestratorClient.WithExternalApplication(Super.Orchestrator.OrchestratorDeployment! deployment, Super.Extensions.IConfigurationResolver! settings, string! scope, int maxRetries = 3) -> Super.Orchestrator.OrchestratorClient!
+static Super.Orchestrator.OrchestratorClient.WithPersonalAccessToken(Super.Orchestrator.OrchestratorDeployment! deployment, Super.Extensions.IConfigurationResolver! settings, int maxRetries = 3) -> Super.Orchestrator.OrchestratorClient!
+static Super.Orchestrator.OrchestratorDeployment.Cloud(string! organization, string! tenant, System.Uri? authority = null) -> Super.Orchestrator.OrchestratorDeployment!
+static Super.Orchestrator.OrchestratorDeployment.Standalone(System.Uri! baseUrl) -> Super.Orchestrator.OrchestratorDeployment!
+static Super.Orchestrator.OrchestratorDeployment.Suite(System.Uri! authority, string! organization, string! tenant) -> Super.Orchestrator.OrchestratorDeployment!
+static Super.Orchestrator.OrchestratorFolder.ById(long id) -> Super.Orchestrator.OrchestratorFolder!
+static Super.Orchestrator.OrchestratorFolder.ByKey(System.Guid key) -> Super.Orchestrator.OrchestratorFolder!
+static Super.Orchestrator.OrchestratorFolder.ByPath(string! path, bool encoded = false) -> Super.Orchestrator.OrchestratorFolder!

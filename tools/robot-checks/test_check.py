@@ -17,10 +17,14 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if check.SINK in project["dependencies"]:
-        packages = {"M.Super.AppInsights.Activities": {"M.Super.Extensions": version},
-                    "M.Super.Extensions": {"M.Super.Extensions.Abstractions": version},
+    if check.SINK in project["dependencies"] or check.EXTENSIONS in project["dependencies"]:
+        packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
+                                          "M.Super.Extensions.Abstractions": version,
+                                          "System.Activities.ViewModels": "1.20251103.2"},
+                    "M.Super.Extensions.Core": {"M.Super.Extensions.Abstractions": version},
                     "M.Super.Extensions.Abstractions": {}}
+        if check.SINK in project["dependencies"]:
+            packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
     elif check.ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Activities": {}}
     libraries, resolved = {}, {}
@@ -109,7 +113,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (check.SINK, check.EXTENSIONS, check.ABSTRACTIONS, check.ACTIVITIES):
+        for package in (check.SINK, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.ACTIVITIES):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -154,14 +158,16 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
-    def test_restore_requires_local_transitive_contracts_on_each_target(self):
+    def test_restore_requires_local_portable_libraries_on_each_target(self):
         version = "2.0.0-probe.5"
         folder = check.project(self.root, "Probe", "net8.0", "Windows", version)
         for package in (check.SINK, check.EXTENSIONS, check.ACTIVITIES):
             (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
-        with self.assertRaises(FileNotFoundError):
-            check.package_hashes(self.root, version)
-        (self.root / f"{check.ABSTRACTIONS}.{version}.nupkg").write_bytes(b"contracts")
+        for package in (check.CORE, check.ABSTRACTIONS):
+            with self.assertRaises(FileNotFoundError) as missing:
+                check.package_hashes(self.root, version)
+            self.assertIn(package, missing.exception.filename)
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
         hashes = check.package_hashes(self.root, version)
         with self.assertRaises(ValueError):
             check.check_restore(folder, "Probe", hashes)
@@ -183,23 +189,31 @@ class RobotCheckTests(unittest.TestCase):
                 path.write_text(json.dumps(assets))
                 with self.assertRaisesRegex(ValueError, "target"):
                     check.check_restore(folder, "Probe", hashes)
-        for failure in ("missing", "stale", "runtime", "edge", "host"):
-            with self.subTest(failure=failure):
+        for package in (check.ABSTRACTIONS, check.CORE):
+            for failure in ("missing", "stale", "runtime", "edge", "host"):
+                with self.subTest(package=package, failure=failure):
+                    assets = json.loads(original)
+                    key = f"{package}/{version}"
+                    target = assets["targets"]["net8.0/win-x64"]
+                    if failure == "missing":
+                        del assets["libraries"][key]
+                    elif failure == "stale":
+                        assets["libraries"][key]["sha512"] = "different"
+                    elif failure == "runtime":
+                        del target[key]["runtime"]
+                    elif failure == "edge":
+                        del target[f"{check.EXTENSIONS}/{version}"]["dependencies"][package]
+                    else:
+                        target[key]["dependencies"]["UiPath.Workflow"] = "1.0.0"
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaises(ValueError):
+                        check.check_restore(folder, "Probe", hashes)
+        for dependencies in ({}, {check.ABSTRACTIONS: "1.0.0"}, {check.EXTENSIONS: version}):
+            with self.subTest(dependencies=dependencies):
                 assets = json.loads(original)
-                contracts = f"{check.ABSTRACTIONS}/{version}"
-                target = assets["targets"]["net8.0/win-x64"]
-                if failure == "missing":
-                    del assets["libraries"][contracts]
-                elif failure == "stale":
-                    assets["libraries"][contracts]["sha512"] = "different"
-                elif failure == "runtime":
-                    del target[contracts]["runtime"]
-                elif failure == "edge":
-                    del target[f"{check.EXTENSIONS}/{version}"]["dependencies"]
-                else:
-                    target[contracts]["dependencies"] = {"UiPath.Workflow": "1.0.0"}
+                assets["targets"]["net8.0"][f"{check.CORE}/{version}"]["dependencies"] = dependencies
                 path.write_text(json.dumps(assets))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "dependencies"):
                     check.check_restore(folder, "Probe", hashes)
 
     def test_placement_project_declares_fixtures_and_excludes_same_named_child(self):

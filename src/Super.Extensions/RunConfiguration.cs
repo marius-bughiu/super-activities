@@ -14,8 +14,10 @@ namespace Super.Extensions;
 internal sealed class ConfigurationFailure(string message) : InvalidOperationException(message);
 
 /// <summary>One settings view per workflow binding. Providers are consulted only for requested keys.</summary>
-internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurationResolver
+internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurationResolver, IHttpProfileProvider
 {
+    HttpProfile IHttpProfileProvider.Profile => OutboundHttp.Resolve(this).Profile;
+
     internal const string DisableKey = "SUPER_DISABLED";
     internal const string DisableList = "SUPER_DISABLED_EXTENSIONS";
     private const string Connection = "Super.AppInsights.InstrumentationKey";
@@ -168,6 +170,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             throw new ArgumentException("Supply a logical setting key and an optional environment variable name.");
         if (key == Connection) environmentVariable = "APPLICATIONINSIGHTS_CONNECTION_STRING";
         if (key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.RedactionHmacKey, StringComparison.OrdinalIgnoreCase)) secret = true;
         lock (_gate)

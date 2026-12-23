@@ -27,7 +27,7 @@ class NightlyTests(unittest.TestCase):
         self.observer.write_bytes(b"observer")
         with ZipFile(self.folder / f"{check.SINK}.{VERSION}.nupkg", "x") as package:
             package.writestr("lib/net6.0/Super.AppInsights.Activities.dll", b"sink")
-        for package in (check.EXTENSIONS, check.ABSTRACTIONS, check.ACTIVITIES):
+        for package in (check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.ACTIVITIES):
             (self.folder / f"{package}.{VERSION}.nupkg").write_bytes(b"fixture")
         self.inventory = (logs.INVENTORY.replace("A" * 64, hashlib.sha256(b"observer").hexdigest())
                           .replace("B" * 64, hashlib.sha256(b"sink").hexdigest()))
@@ -42,9 +42,9 @@ class NightlyTests(unittest.TestCase):
             self.assertIn("--exclude-configured-sources", args)
             self.assertTrue(Path(args[args.index("--nuget-sources-config-path") + 1]).is_file())
             path = restore_assets(folder, self.folder, VERSION)
-            if self.failure == "stale-contracts" and "Evidence" in folder.name:
+            if self.failure in (check.ABSTRACTIONS, check.CORE) and "Evidence" in folder.name:
                 assets = json.loads(path.read_text())
-                assets["libraries"][f"{check.ABSTRACTIONS}/{VERSION}"]["sha512"] = logs.PRIVATE
+                assets["libraries"][f"{self.failure}/{VERSION}"]["sha512"] = logs.PRIVATE
                 path.write_text(json.dumps(assets))
             result = json.dumps({"Result": "Success", "Data": {"Success": self.failure != "restore"}})
         else:
@@ -105,7 +105,14 @@ class NightlyTests(unittest.TestCase):
         self.assertEqual(self.start, ["SuperControlWindows8"])
 
     def test_stale_contracts_prevent_execution_after_successful_restore(self):
-        self.failure = "stale-contracts"
+        self.failure = check.ABSTRACTIONS
+        self.assert_no_evidence_runs()
+
+    def test_stale_core_prevents_execution_after_successful_restore(self):
+        self.failure = check.CORE
+        self.assert_no_evidence_runs()
+
+    def assert_no_evidence_runs(self):
         cases = self.generate(False)
         self.assertEqual([case["fixture"] for case in cases if case["status"] == "invalid-evidence"],
                          ["Evidence", "Evidence"])

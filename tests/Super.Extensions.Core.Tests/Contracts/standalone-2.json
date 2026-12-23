@@ -1,0 +1,14 @@
+{
+  "@odata.context": "https://orch.example/robot/odata/$metadata#Jobs",
+  "@odata.count": 3,
+  "value": [
+    {
+      "Key": "6bc22550-4ec9-489b-a7be-f3dd4b26a4f2",
+      "State": "Pending",
+      "Source": "Manual",
+      "StartTime": null,
+      "Info": null,
+      "Id": 24683
+    }
+  ]
+}

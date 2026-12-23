@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in Super.Activities.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
+          for suite in Super.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests Super.AppInsights.Activities.Tests; do
             dotnet test "tests/$suite" -f "$TFM" -c Release --no-build \
               --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
               --logger "trx;LogFileName=results.trx" --results-directory "TestResults/$suite" \
@@ -130,7 +130,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet "$BASE_SHA" HEAD -- src/Shared/ src/Super.Extensions/ src/Super.Extensions.Abstractions/ bench/ Directory.Build.props \
+          if git diff --quiet "$BASE_SHA" HEAD -- src/Shared/ src/Super.Extensions/ src/Super.Extensions.Abstractions/ \
+            src/Super.Extensions.Core/ bench/ Directory.Build.props \
             Directory.Build.targets Directory.Packages.props nuget.config .github/workflows/ci.yml; then
             exit 0
           fi

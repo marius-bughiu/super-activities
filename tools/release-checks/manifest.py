@@ -9,6 +9,11 @@ from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# PackAsTool embeds the project outputs. Only published NuGet edges belong in release.json.
+CLI = "M.Super.Cli"
+CORE = "M.Super.Extensions.Core"
+ABSTRACTIONS = "M.Super.Extensions.Abstractions"
+CLI_BUNDLE = (CORE, ABSTRACTIONS)
 PACKAGE = re.compile(r"M\.Super(?:\.[A-Z][A-Za-z0-9]*)+")
 NUMBER = r"(?:0|[1-9][0-9]*)"
 IDENTIFIER = rf"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
@@ -65,7 +70,13 @@ def load(root):
         path, project = projects[package]
         references = [(path.parent / ref.get("Include").replace("\\", "/")).resolve()
                       for ref in project.findall(".//ProjectReference[@Include]")]
-        expected = [projects[dep][0].resolve() for dep in packages[package]]
+        dependencies = packages[package]
+        if package == CLI:
+            if (dependencies or project.findtext(".//PackAsTool") != "true" or
+                    packages.get(CORE) != [ABSTRACTIONS] or packages.get(ABSTRACTIONS) != []):
+                raise ValueError(f"{CLI} must bundle Core and Abstractions without NuGet dependencies")
+            dependencies = [CORE]
+        expected = [projects[dep][0].resolve() for dep in dependencies]
         if sorted(references) != sorted(expected):
             raise ValueError(f"{package} dependencies differ from its ProjectReferences")
         if package in train:

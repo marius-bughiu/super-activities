@@ -4,9 +4,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 import check
 import inject
+from test_check import restore_assets
 
 
 class InjectionTests(unittest.TestCase):
@@ -14,6 +16,23 @@ class InjectionTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+
+    def test_tool_bundles_the_same_portable_assemblies_as_the_workflows(self):
+        packages = ("M.Super.Extensions.Core", "M.Super.Extensions.Abstractions")
+        for package in packages:
+            with ZipFile(self.root / f"{package}.2.0.0.nupkg", "w") as archive:
+                archive.writestr(f"lib/net6.0/{package[2:]}.dll", package)
+        for bad in (None, *packages):
+            with self.subTest(stale=bad):
+                with ZipFile(self.root / "M.Super.Cli.2.0.0.nupkg", "w") as archive:
+                    for package in packages:
+                        archive.writestr(f"tools/net10.0/any/{package[2:]}.dll",
+                                         "stale" if package == bad else package)
+                if bad:
+                    with self.assertRaisesRegex(ValueError, bad):
+                        inject.check_tool_bundle(self.root, "2.0.0")
+                else:
+                    inject.check_tool_bundle(self.root, "2.0.0")
 
     def test_complies_with_project_and_language_settings(self):
         for platform in ("Portable", "Windows"):
@@ -79,9 +98,13 @@ class InjectionTests(unittest.TestCase):
         before = inject.snapshot(folder)
         main = folder / "Main.xaml"
         main.write_bytes(b"Injected bytes")
-        assets = folder / ".local/AllDependencies.json"
-        assets.parent.mkdir()
-        assets.write_text('{"libraries": {"M.Super.Extensions/2.0.0": {"sha512": "digest"}}}')
+        manifest = json.loads(before["project.json"])
+        manifest["dependencies"] = {check.EXTENSIONS: "[2.0.0]"}
+        (folder / "project.json").write_text(json.dumps(manifest))
+        for package in (check.SINK, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS, check.ACTIVITIES):
+            (self.root / f"{package}.2.0.0.nupkg").write_bytes(package.encode())
+        assets = restore_assets(folder, self.root, "2.0.0")
+        args = ("uip", "config", folder, before, check.package_hashes(self.root, "2.0.0"))
         errors = [{"Level": "Error", "ErrorCode": "SUPER-001", "FilePath": path} for path in inject.TARGETS]
         for original, injected in ((errors, []), ([], []), (errors, errors)):
             calls = []
@@ -99,7 +122,6 @@ class InjectionTests(unittest.TestCase):
                     self.assertEqual(main.read_bytes(), b"Injected bytes")
 
             with patch.object(check, "invoke", side_effect=invoke):
-                args = ("uip", "config", folder, before, {"M.Super.Extensions/2.0.0": "digest"})
                 if original and not injected:
                     inject.compile_project(*args)
                     self.assertEqual(calls, ["restore", "analyze", "build", "analyze"])
@@ -107,3 +129,10 @@ class InjectionTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         inject.compile_project(*args)
                 self.assertEqual(main.read_bytes(), b"Injected bytes")
+        data = json.loads(assets.read_bytes())
+        del data["targets"]["net8.0/win-x64"]["M.Super.Extensions.Core/2.0.0"]["runtime"]
+        assets.write_text(json.dumps(data))
+        with patch.object(check, "invoke") as invoke:
+            with self.assertRaisesRegex(ValueError, "Missing runtime assembly"):
+                inject.compile_project(*args)
+            invoke.assert_called_once_with("uip", "config", folder, "restore")

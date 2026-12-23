@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 5 existing and 29 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 6 existing and 29 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -330,18 +330,18 @@ flowchart LR
 The remaining proposals use the same [`M.Super.*` family](docs/package-identity.md).
 Provider packages use `M.Super.<Feature>.<Provider>.Activities`. The table groups them by feature,
 including brokers in MSG-01 to MSG-03 and database drivers in UTL-06.
-Where an item reuses a piece that another package owns, such as the shared
-Orchestrator client (PLT-15) or the token core (API-01), its issue says so, and the package reference is settled when
-the item is built.
+The dependency column lists direct NuGet references within this family.
+The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 
 <!-- GEN:PACKAGES -->
 | Package | Status | Purpose | Depends on | Open issues |
 | --- | --- | --- | --- | --- |
 | `M.Super.Extensions.Abstractions` | Existing | [Versioned contracts](docs/extension-contracts.md) for observers and sinks, independent of UiPath. | — | [`pkg/extensions-abstractions`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/extensions-abstractions) |
-| `M.Super.Extensions` | Existing | Super Initialize, extension discovery and dispatch, SUPER-001, run context and sink pipeline. Planned additions include a configuration resolver, redaction engine, outbound HTTP settings and the shared Orchestrator client. | `M.Super.Extensions.Abstractions` | [`pkg/extensions`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/extensions) |
+| `M.Super.Extensions.Core` | Existing | [Orchestrator client](docs/orchestrator.md) and outbound HTTP transport for .NET without a workflow engine. | `M.Super.Extensions.Abstractions` | [`pkg/extensions`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/extensions) |
+| `M.Super.Extensions` | Existing | Super Initialize, extension discovery and dispatch, SUPER-001, run context, configuration, redaction and sink delivery. | `M.Super.Extensions.Abstractions`, `M.Super.Extensions.Core` | [`pkg/extensions`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/extensions) |
 | `M.Super.AppInsights.Activities` | Existing | Azure Application Insights telemetry for every activity, plus Track Event. | `M.Super.Extensions` | [`pkg/appinsights`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/appinsights) |
 | `M.Super.Activities` | Existing | Dependency-light building blocks missing from UiPath's catalog (resilience, validation, templating). | — | [`pkg/activities`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/activities) |
-| `M.Super.Cli` | Existing | Unreleased [.NET 10 tool](docs/cli.md) for `super verify` and `super inject`. Planned features include diff and digest, SBOM and dependency audit, secret scanning, SARIF, trace retrieval, audit verification, evidence and attestations, policy tools, an agent guard hook and MCP server mode. | — | [`pkg/cli`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/cli) |
+| `M.Super.Cli` | Existing | Unreleased [.NET 10 tool](docs/cli.md) for `super verify`, `super inject` and [`super jobs`](docs/orchestrator.md). Planned features include diff and digest, SBOM and dependency audit, secret scanning, SARIF, trace retrieval, audit verification, evidence and attestations, policy tools, an agent guard hook and MCP server mode. | — | [`pkg/cli`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/cli) |
 | `M.Super.OpenTelemetry.Activities` | Proposed | OTLP traces, metrics and logs for RPA jobs, trace-context propagation and vendor presets. | `M.Super.Extensions` | [`pkg/opentelemetry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/opentelemetry) |
 | `M.Super.Diagnostics.Activities` | Proposed | Flight recorder, failure snapshots, run summaries, capture-level overrides and structured logging. | `M.Super.Extensions` | [`pkg/diagnostics`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/diagnostics) |
 | `M.Super.Sentry.Activities` | Proposed | Sentry error tracking for robot failures. | `M.Super.Extensions` | [`pkg/sentry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sentry) |

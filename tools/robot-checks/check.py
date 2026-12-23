@@ -15,6 +15,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 SINK = "M.Super.AppInsights.Activities"
 EXTENSIONS = "M.Super.Extensions"
+CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 OBSERVER = "Super.RobotProbe"
@@ -130,7 +131,7 @@ def sources(output, feed, test_feed=None):
 def package_hashes(feed, version):
     """Use NuGet's SHA-512 format to detect reused versions from the local cache."""
     hashes = {}
-    for package in (SINK, EXTENSIONS, ABSTRACTIONS, ACTIVITIES):
+    for package in (SINK, EXTENSIONS, CORE, ABSTRACTIONS, ACTIVITIES):
         archive = feed / f"{package}.{version}.nupkg"
         hashes[f"{package}/{version}"] = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
     return hashes
@@ -159,22 +160,28 @@ def check_restore(folder, kind, hashes):
     targets = {frameworks[0]} | {f"{frameworks[0]}/{rid}" for rid in runtimes}
     if set(assets["targets"]) != targets:
         raise ValueError(f"Expected restore targets {sorted(targets)} for {folder.name}, found {list(assets['targets'])}")
-    graph = {SINK: {EXTENSIONS}, EXTENSIONS: {ABSTRACTIONS}, ABSTRACTIONS: set()}
+    # Injected workflows reference Extensions directly. The App Insights probes
+    # exercise the same portable libraries through the sink's transitive graph.
+    graph = {EXTENSIONS: {CORE, ABSTRACTIONS}, CORE: {ABSTRACTIONS}, ABSTRACTIONS: set()}
     if kind == "Control":
         graph = {}
     elif kind == "Retry":
         graph = {ACTIVITIES: set()}
+    elif kind != "Inject":
+        graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
     if len(expected) != len(graph) or actual != expected:
         raise ValueError(f"{folder.name} did not restore the expected local packages")
     for target in assets["targets"].values():
         for key in expected:
-            package = key.split("/")[0]
+            package, version = key.split("/")
             entry = target.get(key, {})
             dependencies = entry.get("dependencies", {})
-            siblings = {name for name in dependencies if name.startswith("M.Super.")}
-            if siblings != graph[package] or (package == ABSTRACTIONS and dependencies):
+            # Only the portable libraries prohibit third-party dependencies.
+            if package not in (CORE, ABSTRACTIONS):
+                dependencies = {name: pin for name, pin in dependencies.items() if name.startswith("M.Super.")}
+            if dependencies != {name: version for name in graph[package]}:
                 raise ValueError(f"Unexpected dependencies for {package} in {folder.name}")
             if f"lib/net6.0/{package.removeprefix('M.')}.dll" not in entry.get("runtime", {}):
                 raise ValueError(f"Missing runtime assembly for {package} in {folder.name}")

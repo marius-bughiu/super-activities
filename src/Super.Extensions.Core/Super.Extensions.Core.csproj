@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Extensions.Core</PackageId>
+    <MinVerTagPrefix>M.Super.Extensions.Core-v</MinVerTagPrefix>
+    <GenerateStudioDocs>false</GenerateStudioDocs>
+    <Description>Shared Orchestrator API client and outbound HTTP transport for Super tools and Robot integrations. No workflow engine or designer dependency.</Description>
+    <PackageTags>Super UiPath Orchestrator HTTP RPA</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
+    <InternalsVisibleTo Include="Super.Extensions" />
+    <InternalsVisibleTo Include="Super.Cli" />
+    <InternalsVisibleTo Include="Super.Extensions.Core.Tests" />
+    <InternalsVisibleTo Include="Super.Extensions.Tests" />
+    <InternalsVisibleTo Include="Super.AppInsights.Activities.Tests" />
+    <InternalsVisibleTo Include="Super.Cli.Tests" />
+  </ItemGroup>
+</Project>

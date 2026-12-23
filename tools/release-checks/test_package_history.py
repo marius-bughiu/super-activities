@@ -19,20 +19,23 @@ class PackedHistoryTests(unittest.TestCase):
             (history / "CHANGELOG.md").write_text(notes)
             archive = root / "M.Super.Cli.1.0.0.nupkg"
 
-            def verify(assembly):
+            def verify(wrong=None):
                 with ZipFile(archive, "w") as package:
                     package.writestr("M.Super.Cli.nuspec", f"""<package xmlns="urn:test"><metadata>
                         <id>M.Super.Cli</id><authors>Marius Bughiu</authors><copyright>Example</copyright>
                         <projectUrl>{REPO}</projectUrl><repository type="git" url="{REPO}" commit="abc" />
                         <releaseNotes>{notes}</releaseNotes></metadata></package>""")
-                    package.writestr("tools/net10.0/any/Super.Cli.xml",
-                                     f"<doc><assembly><name>{assembly}</name></assembly></doc>")
+                    for assembly in ["Super.Cli", "Super.Extensions.Abstractions", "Super.Extensions.Core"]:
+                        name = "Wrong.Assembly" if assembly == wrong else assembly
+                        package.writestr(f"tools/net10.0/any/{assembly}.xml",
+                                         f"<doc><assembly><name>{name}</name></assembly></doc>")
                     package.writestr("CHANGELOG.md", notes)
                 return check(archive, root, "abc")
 
-            self.assertEqual(notes, verify("Super.Cli"))
-            with self.assertRaisesRegex(ValueError, "Wrong XML"):
-                verify("Wrong.Assembly")
+            self.assertEqual(notes, verify())
+            for wrong in ["Super.Cli", "Super.Extensions.Abstractions", "Super.Extensions.Core"]:
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "Wrong XML"):
+                    verify(wrong)
 
 
 class PackageHistoryTests(unittest.TestCase):

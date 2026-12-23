@@ -29,10 +29,9 @@ internal static class Symbols
         if (identity != Identity(archive))
             throw new InvalidDataException($"Symbol package ID or version differs from {package}.");
         bool tool = identity.Id == "M.Super.Cli";
-        var assemblies = binaries.Entries.Where(e => tool
-            ? e.FullName == "tools/net10.0/any/Super.Cli.dll"
-            : e.FullName.StartsWith("lib/", StringComparison.Ordinal) &&
-              e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        string prefix = tool ? "tools/net10.0/any/" : "lib/";
+        var assemblies = binaries.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) &&
+            e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
         if (assemblies.Length == 0) throw new InvalidDataException($"Missing library in {package}.");
         foreach (var assembly in assemblies)
         {
@@ -46,7 +45,8 @@ internal static class Symbols
                 // PackAsTool also ships a PDB beside the installed command.
                 var packed = binaries.GetEntry(path) ?? throw new InvalidDataException($"Missing {path} in {package}.");
                 using var copy = Read(packed);
-                if (!image.ToArray().AsSpan().SequenceEqual(copy.ToArray()))
+                if (image.Length != copy.Length || !image.GetBuffer().AsSpan(0, checked((int)image.Length))
+                        .SequenceEqual(copy.GetBuffer().AsSpan(0, checked((int)copy.Length))))
                     throw new InvalidDataException($"Tool PDB {path} differs from {symbols}.");
             }
             using var provider = MetadataReaderProvider.FromPortablePdbStream(image);

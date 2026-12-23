@@ -56,6 +56,24 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(deps=deps), self.assertRaises(ValueError):
                 self.load()
 
+    def test_tool_bundles_only_the_expected_direct_project_without_a_package_pin(self):
+        self.packages.update({manifest.CLI: [], manifest.CORE: [manifest.ABSTRACTIONS], manifest.ABSTRACTIONS: []})
+        self.project(manifest.ABSTRACTIONS)
+        self.project(manifest.CORE, "../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj")
+        path = self.project(manifest.CLI, "../Super.Extensions.Core/Super.Extensions.Core.csproj")
+        with self.assertRaisesRegex(ValueError, "must bundle"):
+            self.load()
+        text = path.read_text().replace("<PropertyGroup>", "<PropertyGroup><PackAsTool>true</PackAsTool>")
+        path.write_text(text)
+        self.assertEqual([], self.load()["packages"][manifest.CLI])
+        self.packages[manifest.CLI] = [manifest.CORE]
+        with self.assertRaisesRegex(ValueError, "must bundle"):
+            self.load()
+        self.packages[manifest.CLI] = []
+        path.write_text(text.replace("Super.Extensions.Core", "Super.Extensions.Abstractions"))
+        with self.assertRaisesRegex(ValueError, "ProjectReferences"):
+            self.load()
+
     def test_new_projects_and_prefix_changes_need_review(self):
         path = self.project(CORE)
         path.write_text(path.read_text().replace(CORE + "-v", CORE + "-other"))
