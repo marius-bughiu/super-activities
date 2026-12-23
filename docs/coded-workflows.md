@@ -126,6 +126,7 @@ the first failure that no other step reported.
   step failed too, the step around the wait reports a fault of its own. Without such a step the run reports it.
 - A step that uses `await` on the task of an earlier step raises the same exception again. Super then reports both
   steps, and only the last one has `Handled = false`. If the first step withholds the message, the other does too.
+  This covers every exception of `Task.WhenAll` and all inner exceptions.
 - An `AggregateException` that comes from no step is reported without its message, because that text repeats the
   messages of its inner exceptions. Use `await` to get the original one.
 - `OperationCanceledException` ends a step or the run as **Canceled** without a fault event. The same applies to

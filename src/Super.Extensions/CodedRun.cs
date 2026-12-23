@@ -397,6 +397,7 @@ public sealed class CodedRun : IDisposable
             var source = known.LastOrDefault();
             if (own.Length > 0)
             {
+                _dispatcher!.Restrict(frame.Item.Definition.Id, own);
                 if (_faults.Count == MaxFaults) Settle(_faults[0]);
                 _faults.Add(source = new(own, frame, Living(frame.Parent!)));
                 frame.Item.Uses++;

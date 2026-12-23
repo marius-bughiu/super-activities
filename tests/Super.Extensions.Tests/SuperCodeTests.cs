@@ -313,6 +313,25 @@ public sealed class SuperCodeTests
             events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderByDescending(item => item.Handled));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryExceptionOfAPrivateStepWithholdsItsMessage(bool inner)
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var second = new InvalidOperationException("Secret second", new FormatException("Secret detail"));
+        // An await throws the first one only.
+        await Assert.ThrowsAsync<ArgumentException>(() => SuperCode.Step("Private: sign in", () =>
+            Task.WhenAll(Task.FromException(new ArgumentException("Secret first")), Task.FromException(second))));
+        var again = inner ? second.InnerException! : second;
+        Assert.Throws(again.GetType(), () => SuperCode.Step("Load orders", () => Fail(again)));
+        Assert.Throws<TimeoutException>(() => SuperCode.Step("Send", () => Fail(new TimeoutException("Visible"))));
+        run.Complete(again);
+        Assert.Equal([("Load orders", null), ("Private: sign in", null), ("Send", "Visible")],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Exception.Message)).OrderBy(item => item.Name));
+    }
+
     [Fact]
     public void AnAggregateExceptionFromNoStepHasNoMessage()
     {
