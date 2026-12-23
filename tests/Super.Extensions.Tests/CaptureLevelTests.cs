@@ -185,6 +185,23 @@ public sealed class CaptureLevelTests
     }
 
     [Theory]
+    [InlineData(null, "private-text", Inherit)]
+    [InlineData("Errors", "private-text", Errors)]
+    [InlineData("Errors", null, Errors)]
+    [InlineData(null, null, Inherit)]
+    public void ProjectSettingsThatCannotBeReadCostOnlyTheLevel(string? machine, string? environment, ActivityTelemetryLevel expected)
+    {
+        var settings = new RunConfiguration(new Unreadable(), _runtime, environment: name => name == Variable ? environment : null,
+            machine: () => new Dictionary<string, string>(machine == null ? [] : [new(Key, machine)]));
+        Assert.Equal(new(expected, Inherit), settings.CaptureLevels);
+        // A workflow that asks for the level gets an error, but its telemetry continues.
+        if (environment == null) Assert.Throws<ConfigurationFailure>(() => settings.Resolve(Key));
+        settings.EnsureValid();
+        Assert.Contains("Cannot read the capture level override", Assert.Single(Warnings));
+        Assert.All(Host.Messages, message => Assert.DoesNotContain("private-", message));
+    }
+
+    [Theory]
     [InlineData(CaptureLevels.LimitKey, "verbose", "Span")]
     [InlineData(CaptureLevels.LimitKey, "", null)]
     [InlineData(CaptureLevels.RequiredKey, "yes", "Span")]
@@ -370,6 +387,15 @@ public sealed class CaptureLevelTests
         }
         await unloaded.Task.WaitAsync(Timeout);
         return app.Id;
+    }
+
+    private sealed class Unreadable : IActivitiesSettingsReader
+    {
+        public bool TryGetValue<T>(string key, out T value)
+        {
+            value = default!;
+            return key == Key ? throw new InvalidOperationException("private-path") : false;
+        }
     }
 
     // Stands in for Set Capture Level, which lives in the Diagnostics package.

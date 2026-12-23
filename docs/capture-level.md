@@ -67,7 +67,8 @@ An unknown level or a missing asset does not stop the job. Super logs one warnin
 `SUPER-D013` and uses the first readable default. It looks in the machine file, then in the files of
 [Load Configuration](configuration-activities.md), then in **Project Settings**. Asset references do not
 count. Without a default, the scopes and rules apply as if there were no override. The warning contains
-neither the value nor the name of the asset.
+neither the value nor the name of the asset. **Load Configuration** also accepts such an override and
+leaves it out of **Provenance**.
 
 A level that the host's [configuration policy](configuration.md#integrate-an-extension) rejects is
 different. Super then tries no other source. The configuration of the run fails, as it does for any other

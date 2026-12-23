@@ -32,8 +32,7 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
         try
         {
             var limit = run.ResolveMachine(LimitKey) is { } text ? ActivitySettings.ParseLevel(text.Trim()) : Inherit;
-            bool required = run.ResolveMachine(RequiredKey) is { } flag && bool.Parse(flag);
-            return new(required ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
+            return new(IsRequired(run) ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
                 : ReadOptional(run), limit);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
@@ -43,6 +42,9 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
             return Blocked;
         }
     }
+
+    /// <summary>True if the machine file wants each process to have a readable override.</summary>
+    internal static bool IsRequired(RunConfiguration run) => run.ResolveMachine(RequiredKey) is { } flag && bool.Parse(flag);
 
     private static ActivityTelemetryLevel ReadOptional(RunConfiguration run)
     {

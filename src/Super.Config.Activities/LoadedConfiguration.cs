@@ -66,7 +66,7 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
             {
                 // Additional validation can require unloaded settings, but cannot
                 // introduce a new provider read or change the workflow's snapshot.
-                var item = Rules.ContainsKey(key) ? reader.Resolve(key) : null;
+                var item = Rules.ContainsKey(key) ? Read(reader, key) : null;
                 if (rule.Required && !rule.SatisfiesRequired(item?.GetValue())) errors.Add($"{key} is required.");
                 if (item == null) continue;
                 if (loading) Provenance[key] = item.Source.ToString();
@@ -86,6 +86,14 @@ internal sealed class ConfigurationCatalog : ConfigurationLayers
             if (violations > 0) errors.Add($"JSON Schema validation found {violations} violation(s).");
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { errors.Add("Cannot apply the JSON Schema."); }
+    }
+
+    private static ConfigurationValue? Read(RunConfiguration reader, string key)
+    {
+        try { return reader.Resolve(key); }
+        // The run then uses the default and logs a warning.
+        catch (ConfigurationFailure ex) when (key == SuperExtensionsSettingKeys.CaptureLevel && !ex.Vetoed &&
+            !CaptureLevels.IsRequired(reader)) { return null; }
     }
 }
 #pragma warning restore SUPEREXP001

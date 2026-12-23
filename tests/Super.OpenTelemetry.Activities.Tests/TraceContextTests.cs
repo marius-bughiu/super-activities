@@ -23,6 +23,14 @@ public sealed class TraceContextTests
 
     private static ReceivedSpan JobOf(IEnumerable<ReceivedSpan> spans) => Assert.Single(spans, static span => span.Kind == 2);
 
+    // Stands in for Set Capture Level, which lives in the Diagnostics package.
+    private sealed class Quiet : NativeActivity, ICaptureLevelScope
+    {
+        public ActivityTelemetryLevel Level => ActivityTelemetryLevel.Off;
+        public required Activity Body { get; init; }
+        protected override void Execute(NativeActivityContext context) => context.ScheduleActivity(Body);
+    }
+
     /// <summary>Keeps the outputs of Get Trace Context.</summary>
     private sealed class Holder
     {
@@ -670,6 +678,19 @@ public sealed class TraceContextTests
         // Main is the next visible activity.
         else Assert.Equal((JobOf(receiver.Spans).Id, "process Orders"), (owner.ParentId, owner.Name));
         Assert.DoesNotContain(receiver.Spans, span => span.Name == "Process item");
+    }
+
+    [Fact]
+    public void AScopeThatHidesTheContainerPassesTheLinkOutwards()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Run(Workflow(new Quiet { DisplayName = "Quiet", Body = Item(Message("item-1", "Orders"), null, Work("Post")) }));
+
+        // The scope itself stays visible. It has the level of the activities around it.
+        var owner = Assert.Single(receiver.Spans, span => span.Links.Length > 0);
+        Assert.Equal((Assert.Single(receiver.Spans, span => span.Name == "Main").Id, "process Orders"), (owner.ParentId, owner.Name));
+        Assert.DoesNotContain(receiver.Spans, span => span.ParentId == owner.Id);
     }
 
     [Fact]

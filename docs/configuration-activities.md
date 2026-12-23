@@ -80,6 +80,8 @@ remain independent of workflow settings.
 The resolver checks every selected key and reports missing required values,
 unavailable assets, conversion errors, range failures and unverified queues
 together. A failed load installs nothing. Fix the inputs before retrying.
+Only an unavailable [capture level](capture-level.md#when-the-override-cannot-be-read)
+does not fail the load, unless the machine configuration requires one.
 A successful load lasts for one live workflow instance. It cannot replace an
 existing load or an initialized binding. Getters can omit **Configuration** in
 the same workflow. The handle serializes only an identifier. A separate job,

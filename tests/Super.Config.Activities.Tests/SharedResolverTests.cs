@@ -138,6 +138,65 @@ public sealed class SharedResolverTests
         Assert.DoesNotContain("private-canary", error.ToString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUnreadableCaptureLevelDoesNotFailTheLoad(bool asset)
+    {
+        CaptureLevels? levels = null;
+        var sources = new Variable<Dictionary<string, string>>();
+        // Either the asset or the project setting cannot be read.
+        var load = WithLevel(asset ? "asset:private-canary" : null);
+        load.Provenance = sources;
+        var root = new Sequence
+        {
+            Variables = { sources },
+            Activities =
+            {
+                load,
+                new SuperInitialize(),
+                new Probe((c, _, provenance, _) =>
+                {
+                    levels = ((RunConfiguration)SuperExtensions.SettingsForRun(c)).CaptureLevels;
+                    Assert.Empty(provenance);
+                }) { Sources = sources }
+            }
+        };
+        try
+        {
+            MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes(
+                $$"""{"{{SuperExtensionsSettingKeys.CaptureLevel}}":"Errors"}"""));
+            new WorkflowInvoker(root).UseSuperExtensions(root, [], projectSettings: new UnreadableLevel()).Invoke();
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+        Assert.Equal(new(ActivityTelemetryLevel.Errors, ActivityTelemetryLevel.Inherit), levels);
+    }
+
+    [Theory]
+    [InlineData("asset:private-canary", true)]
+    [InlineData("Span", false)]
+    public void ARequiredOrRejectedCaptureLevelStillFailsTheLoad(string level, bool required)
+    {
+        var invoker = new WorkflowInvoker(WithLevel(level));
+        if (!required) invoker.Extensions.Add(new NoLevel());
+        try
+        {
+            if (required)
+                MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes($$"""{"{{CaptureLevels.RequiredKey}}":true}"""));
+            var error = Assert.ThrowsAny<InvalidOperationException>(() => invoker.Invoke());
+            Assert.Contains(SuperExtensionsSettingKeys.CaptureLevel, error.Message);
+            Assert.DoesNotContain("private-canary", error.ToString());
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+    }
+
+    private static LoadConfiguration WithLevel(string? level) => new()
+    {
+        Rules = $$"""{ "{{SuperExtensionsSettingKeys.CaptureLevel}}": {} }""",
+        Overrides = new InArgument<Dictionary<string, string>>(_ => level == null ? new Dictionary<string, string>()
+            : new Dictionary<string, string> { { SuperExtensionsSettingKeys.CaptureLevel, level } })
+    };
+
     [Fact]
     public void SerializedHandlesContainOnlyAnIdentifier()
     {
@@ -209,7 +268,21 @@ public sealed class SharedResolverTests
         }
     }
 
+    private sealed class UnreadableLevel : UiPath.Activities.Api.Base.IActivitiesSettingsReader
+    {
+        public bool TryGetValue<T>(string key, out T value)
+        {
+            value = default!;
+            return key == SuperExtensionsSettingKeys.CaptureLevel ? throw new IOException("private-path") : false;
+        }
+    }
+
 #pragma warning disable SUPEREXP001
+    private sealed class NoLevel : IConfigurationPolicy
+    {
+        public bool Allows(string key, ConfigurationValue value) => key != SuperExtensionsSettingKeys.CaptureLevel;
+    }
+
     private sealed class Provider : UiPath.Activities.Api.Base.IActivitiesSettingsReader, IConfigurationAssetProvider, IConfigurationPolicy
     {
         internal int Reads;

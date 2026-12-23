@@ -40,7 +40,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     [InlineData(ActivityTelemetryLevel.Inherit, true)]
     public void OnlyTheBodyRunsAtTheLevelOfTheScope(ActivityTelemetryLevel level, bool inside)
     {
-        var root = Main(Step("Before"), Scope(level, Step("Inside"), Step("Inside too")), Step("After"));
+        var root = Workflow(Step("Before"), Scope(level, Step("Inside"), Step("Inside too")), Step("After"));
         Assert.Equal(inside ? ["Before", "Inside", "Inside too", "After"] : ["Before", "After"], Record(root));
         // The same definition can run again.
         Assert.Contains("After", Record(root));
@@ -49,18 +49,18 @@ public sealed class SetCaptureLevelTests : IDisposable
     [Fact]
     public void AFaultInTheBodyLeavesTheNextStepsAtTheirOwnLevel()
     {
-        var root = Main(Step("Before"),
+        var root = Workflow(Step("Before"),
             Catch(Scope(ActivityTelemetryLevel.Off, Step("Inside"), Fail("Broken")), Step("Handler")), Step("After"));
         Assert.Equal(["Before", "Handler", "After"], Record(root));
 
-        root = Main(Catch(Scope(ActivityTelemetryLevel.Errors, Step("Inside"), Fail("Broken")), Step("Handler")), Step("After"));
+        root = Workflow(Catch(Scope(ActivityTelemetryLevel.Errors, Step("Inside"), Fail("Broken")), Step("Handler")), Step("After"));
         Assert.Equal(["Broken", "Handler", "After"], Record(root));
     }
 
     [Fact]
     public void AScopeCanAlsoRaiseALowerLevel()
     {
-        var root = Main(Step("Before"), Scope(ActivityTelemetryLevel.Span, Step("Inside")), Step("After"));
+        var root = Workflow(Step("Before"), Scope(ActivityTelemetryLevel.Span, Step("Inside")), Step("After"));
         Assert.Equal(["Inside"], Record(root, Rules("""[{"displayName":"*","level":"Errors"}]""")));
     }
 
@@ -71,7 +71,7 @@ public sealed class SetCaptureLevelTests : IDisposable
         Activity Branch(string name, ActivityTelemetryLevel level) => Scope(level,
             Step(name + "1"), Wait(), Step(name + "2"), Wait(), Step(name + "3"));
         var plain = new Sequence { Activities = { Step("P1"), Wait(), Step("P2"), Wait(), Step("P3") } };
-        var root = Main(new Parallel
+        var root = Workflow(new Parallel
         {
             Branches = { Branch("O", ActivityTelemetryLevel.Off), Branch("S", ActivityTelemetryLevel.Span), plain }
         }, Step("After"));
@@ -81,7 +81,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     [Fact]
     public void ACanceledScopeDoesNotChangeTheRestOfTheRun()
     {
-        var root = Main(new Parallel
+        var root = Workflow(new Parallel
         {
             CompletionCondition = true,
             Branches =
@@ -96,7 +96,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     [Fact]
     public void ANestedScopeReplacesTheLevelOnlyForItsOwnBody()
     {
-        var root = Main(Scope(ActivityTelemetryLevel.Off,
+        var root = Workflow(Scope(ActivityTelemetryLevel.Off,
             Step("Outer"),
             Scope(ActivityTelemetryLevel.Span, Step("Inner"), Scope(ActivityTelemetryLevel.Inherit, Step("Same"))),
             Step("Outer again")), Step("After"));
@@ -106,7 +106,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     [Fact]
     public void SuperScopeAndSetCaptureLevelNestInEitherOrder()
     {
-        var root = Main(
+        var root = Workflow(
             new SuperScope { Activities = { Step("A"), Scope(ActivityTelemetryLevel.Off, Step("B")), Step("C") } },
             Scope(ActivityTelemetryLevel.Off, new SuperScope { Activities = { Step("D") } }), Step("E"));
         Assert.Equal(["A", "C", "E"], Record(root));
@@ -123,14 +123,14 @@ public sealed class SetCaptureLevelTests : IDisposable
               <Sequence DisplayName="Child step" />
             </Activity>
             """));
-        var root = Main(Scope(ActivityTelemetryLevel.Off, new Invoke(Child())), Step("Between"), new Invoke(Child()));
+        var root = Workflow(Scope(ActivityTelemetryLevel.Off, new Invoke(Child())), Step("Between"), new Invoke(Child()));
         Assert.Equal(["Between", "Child step"], Record(root).Where(name => name is "Between" or "Child step"));
     }
 
     [Fact]
     public void TheProcessOverrideReplacesEveryScope()
     {
-        var root = Main(Step("Before"), Scope(ActivityTelemetryLevel.Off, Step("Inside")), Step("After"));
+        var root = Workflow(Step("Before"), Scope(ActivityTelemetryLevel.Off, Step("Inside")), Step("After"));
         Environment.SetEnvironmentVariable(Override, "Span");
         Assert.Equal(["Before", "Inside", "After"], Record(root, new RunConfiguration()));
         Environment.SetEnvironmentVariable(Override, "Off");
@@ -144,7 +144,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     {
         Environment.SetEnvironmentVariable("SUPER_FAILURE_SNAPSHOT", "true");
         Environment.SetEnvironmentVariable("SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_DIRECTORY", _folder.FullName);
-        var root = Main(Step("Before"), Scope(level, Fail("Broken step")));
+        var root = Workflow(Step("Before"), Scope(level, Fail("Broken step")));
         var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [new FlightRecorderExtension()]);
         Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Limit));
         var file = Assert.Single(_folder.GetFiles());
@@ -162,7 +162,7 @@ public sealed class SetCaptureLevelTests : IDisposable
         {
             DisplayName = "Hidden container", Activities = { Scope(ActivityTelemetryLevel.Errors, Fail("Broken step")) }
         };
-        var root = Main(Scope(ActivityTelemetryLevel.Off, quiet));
+        var root = Workflow(Scope(ActivityTelemetryLevel.Off, quiet));
         var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [new FlightRecorderExtension()]);
         Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Limit));
         using var json = JsonDocument.Parse(File.ReadAllText(Assert.Single(_folder.GetFiles()).FullName));
@@ -273,7 +273,7 @@ public sealed class SetCaptureLevelTests : IDisposable
     private static RunConfiguration Rules(string json) =>
         new(inputs: new() { [SuperExtensionsSettingKeys.ActivityRules] = json });
 
-    private static Sequence Main(params Activity[] steps)
+    private static Sequence Workflow(params Activity[] steps)
     {
         var root = new Sequence { DisplayName = "Main" };
         foreach (var step in steps) root.Activities.Add(step);

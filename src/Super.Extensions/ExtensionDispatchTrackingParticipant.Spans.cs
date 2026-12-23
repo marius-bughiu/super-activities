@@ -43,7 +43,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private void ApplyLink(string instance, SpanTree.Node? node)
     {
         if (_links != null && _links.Remove(instance, out var link))
-            _spans?.Link(node, link, item => Policy.Rules.For(item.Activity).ShouldEmit(ActivityStates.Closed));
+            _spans?.Link(node, link, item => SettingsFor(item).ShouldEmit(ActivityStates.Closed));
     }
 
     // What an open activity could still become. Its duration and state are unknown.

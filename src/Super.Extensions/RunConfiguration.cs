@@ -178,8 +178,11 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (_machine.Value.TryGetValue(key, out var machine) && !IsReference(machine))
             yield return new(machine, ConfigurationSource.Machine);
         if (Layers?.Defaults.TryGetValue(key, out var file) == true && !IsReference(file.GetValue())) yield return file;
-        if ((Project ?? _hostPrivacy)?.TryGetValue(key, out string text) == true && !IsReference(text))
-            yield return new(text, ConfigurationSource.Project);
+        string? text = null;
+        try { if ((Project ?? _hostPrivacy)?.TryGetValue(key, out string setting) == true) text = setting; }
+        // The project settings can be the reason for the fallback.
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
+        if (text != null && !IsReference(text)) yield return new(text, ConfigurationSource.Project);
     }
 
     internal void CheckPolicy(string key, ConfigurationValue value)
@@ -288,7 +291,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 var failure = ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
-                if (optional) throw failure;
+                // The capture level has a fallback, and CaptureLevels rejects a run that requires one.
+                if (optional || key == SuperExtensionsSettingKeys.CaptureLevel) throw failure;
                 _failure ??= failure;
                 throw _failure;
             }
@@ -319,6 +323,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
+            // Without a selection the next read meets the same failure and can use the fallback.
+            if (key == SuperExtensionsSettingKeys.CaptureLevel) return null;
             Layers!.Selections[key] = null;
             throw new ConfigurationFailure("Could not select a configuration source.");
         }
