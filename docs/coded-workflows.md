@@ -22,12 +22,13 @@ Do this once per project. It applies to every coded workflow and coded test case
 ```csharp
 public partial class CodedWorkflow : IBeforeAfterRun
 {
-    private CodedRun? _superRun;
+    // Null only when Begin stopped the job.
+    protected CodedRun SuperRun { get; private set; } = null!;
 
-    public void Before(BeforeRunContext context) => _superRun = SuperCode.Begin(
+    public void Before(BeforeRunContext context) => SuperRun = SuperCode.Begin(
         context.RelativeFilePath, services.Container.Resolve<IExecutorRuntime>(), workflowInstanceId);
 
-    public void After(AfterRunContext context) => _superRun?.Complete(context.Exception);
+    public void After(AfterRunContext context) => SuperRun?.Complete(context.Exception);
 }
 ```
 
@@ -50,8 +51,8 @@ using (SuperCode.Scope("Post invoices"))
 {
     var invoice = SuperCode.Step("Read the invoice", () => Read(path));
     await SuperCode.Step("Post the invoice", () => PostAsync(invoice));
+    SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
 }
-SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
 ```
 
 | Call | Result |
@@ -66,7 +67,7 @@ the step that started it as its parent. Return the task of asynchronous code fro
 `ValueTask` with `AsTask()`, otherwise the step ends before the work does.
 
 Your code always runs. When Super is disabled, could not attach or has no open run, the calls add
-nothing and `Track` returns `false`. The project setting **Fail the job if Super can't attach** makes
+nothing, `SuperCode.Run` is null and `Track` returns `false`. The project setting **Fail the job if Super can't attach** makes
 `Begin` throw a `SuperAttachException`.
 
 ## What extensions receive
@@ -93,13 +94,19 @@ failure limits, sinks and status. Existing extensions need no change.
 
 ### Exceptions
 
-`Step` rethrows the original exception with its stack trace.
+`Step` rethrows the original exception with its stack trace. Asynchronous code puts it in the returned
+task, so await that task.
 
 - An exception that ends the run has `Handled = false` and names the step where it started. An exception
   from code outside any step belongs to the run itself.
 - An exception is handled when a surrounding step ends without it. When no step surrounds the `catch`,
   only the end of the run shows this, so that a `finally` block is not mistaken for a handler. Put
   a step around the `try` to get the decision earlier. Super keeps 64 open decisions and treats older ones as handled.
+- `Parallel`, `Task.Wait` and `Task.Result` wrap the exceptions of their steps in an `AggregateException`.
+  Super reports each step that failed, not the wrapper. If the wrapper ends the run, all of them have
+  `Handled = false`.
+- An `AggregateException` that comes from no step is reported without its message, because that text repeats the
+  messages of its inner exceptions. Use `await` to get the original one.
 - `OperationCanceledException` ends a step as **Canceled**. A timeout of `HttpClient`, which carries a
   `TimeoutException`, is a failure.
 - A scope always closes normally, because a `using` statement does not see the exception.
@@ -113,8 +120,13 @@ failure limits, sinks and status. Existing extensions need no change.
   when the Robot reports a job ID. There is no parent link between the runs.
 - Activities that a UiPath service starts, such as `system.CopyFile`, do not appear. Put a step around the call.
 - The current run follows the calling code through `AsyncLocal`. If a host does not pass it from `Before`
-  to `Execute`, Super uses the only open run of the process. With several open runs, the static calls
-  then report nothing. In that case keep the `CodedRun` and call its methods.
+  to `Execute`, Super uses the only open run of the process. With several open runs the static calls
+  then report nothing.
+- The static calls also report nothing beside a call to another coded workflow, for example in the other branch of a
+  `Task.WhenAll`, until that workflow completes. A host that loses the value makes the called workflow look the same.
+- In both cases use `SuperRun` of the adapter, such as `SuperRun.Step("Read the invoice", () => Read(path))`.
+  Static calls inside that step find the run again.
+- Work that goes on after its run completed is reported to the run that called it, if that one is still open.
 - Call `Complete` or dispose the run on every path. A run that is only disposed ends as **Aborted**.
 
 ## What the UiPath packages show
@@ -142,5 +154,5 @@ Unverified until the [live checks](robot-compatibility.md#verify-coded-workflows
 
 - Studio compiles the adapter, including the reference to `IExecutorRuntime`.
 - The Robot resolves `IExecutorRuntime` for a coded workflow and reports the job and the project folder.
-- The current run reaches `Execute`, also in an asynchronous coded workflow.
+- The current run reaches `Execute`, also in an asynchronous coded workflow and in one that another coded workflow calls.
 - `After` runs when a job is stopped, and what its exception is.

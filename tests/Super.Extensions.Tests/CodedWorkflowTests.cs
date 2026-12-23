@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Tracking;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 using InvoiceProcess;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -72,6 +73,83 @@ namespace Super.Extensions.Tests
             Assert.StartsWith(Environment.Version.Major == 8 ? "24.10." : "26.10.", version);
         }
 
+        [Theory]
+        [InlineData("coded-workflows.md", 2)]
+        [InlineData("README.md", 1)]
+        public void TheDocumentedCodeCompiles(string file, int expected)
+        {
+            var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", file)).ReplaceLineEndings("\n");
+            var blocks = Regex.Matches(text, "```csharp\n(.*?)```", RegexOptions.Singleline)
+                .Select(match => match.Groups[1].Value).Where(code => code.Contains("SuperCode")).ToList();
+            Assert.Equal(expected, blocks.Count);
+            var types = string.Join("\n", blocks.Where(code => code.Contains(" class ")));
+            var statements = blocks.Where(code => !code.Contains(" class ")).Select((code, i) => $"async Task Use{i}(string path) {{\n{code}}}");
+            Compile("DocumentedCode",
+                $$"""
+                #nullable enable
+                using System;
+                using System.Collections.Generic;
+                using System.Threading.Tasks;
+                using Super.Extensions;
+                using UiPath.CodedWorkflows;
+                using UiPath.Robot.Activities.Api;
+                namespace DocumentedCode;
+                public partial class CodedWorkflow : CodedWorkflowBase { }
+                {{types}}
+                record Invoice(decimal Amount);
+                class Usage
+                {
+                    static Invoice Read(string path) => new(1);
+                    static Task PostAsync(Invoice invoice) => Task.CompletedTask;
+                    {{string.Join("\n", statements)}}
+                }
+                """).Dispose();
+        }
+
+        // UiPath's asynchronous helper calls Before inside an async method if Studio generates it like this.
+        // The current run is then lost before Execute starts.
+        [Fact]
+        public async Task AHostThatLosesTheRunNeverMovesStepsToTheCaller()
+        {
+            SuperCodeTests.Recorder outer = new(), inner = new();
+            static async Task Call(string name, SuperCodeTests.Recorder events, Func<CodedRun, Task> execute)
+            {
+                CodedRun run = null!;
+                await CodedWorkflowHelper.RunWithExceptionHandlingAsync(
+                    async () =>
+                    {
+                        await Task.Yield();
+                        run = CodedRun.Begin(name, extensions: [events]);
+                    },
+                    async () =>
+                    {
+                        await execute(run);
+                        return new Dictionary<string, object>();
+                    },
+                    (exception, _) =>
+                    {
+                        run.Complete(exception);
+                        return Task.CompletedTask;
+                    });
+            }
+
+            await Call("Outer.cs", outer, _ => SuperCode.Step("Call Inner.cs", async () =>
+            {
+                await Call("Inner.cs", inner, run =>
+                {
+                    SuperCode.Step("Uncertain", () => { });
+                    run.Step("Explicit", () => SuperCode.Step("Follows", () => { }));
+                    return Task.CompletedTask;
+                });
+                SuperCode.Step("Afterwards", () => { });
+            }));
+
+            Assert.Equal(["Outer.cs", "Call Inner.cs", "Afterwards"], Names(outer));
+            Assert.Equal(["Inner.cs", "Explicit", "Follows"], Names(inner));
+            static IEnumerable<string> Names(SuperCodeTests.Recorder events) =>
+                events.Contexts.Where(item => item.State == ActivityStates.Executing).Select(item => item.Activity.Name);
+        }
+
         private static (SuperCodeTests.Recorder Events, SuperCodeTests.Sink Sink, RecordingExecutorRuntime Robot) Run(
             string[] amounts, out Guid id, out Exception? error)
         {
@@ -100,7 +178,7 @@ namespace Super.Extensions.Tests
         private static readonly Lazy<Type> WorkflowRuntime = new(() =>
         {
             const string name = "UiPath.Activities.Contracts";
-            var source = CSharpSyntaxTree.ParseText(
+            using var image = Compile(name,
                 $$"""
                 namespace {{name}}
                 {
@@ -115,16 +193,22 @@ namespace Super.Extensions.Tests
                     }
                 }
                 """);
-            var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-                .Select(path => MetadataReference.CreateFromFile(path));
-            using var image = new MemoryStream();
-            Assert.True(CSharpCompilation.Create(name, [source], references,
-                new(OutputKind.DynamicallyLinkedLibrary)).Emit(image).Success);
-            image.Position = 0;
             var assembly = AssemblyLoadContext.Default.LoadFromStream(image);
             AssemblyLoadContext.Default.Resolving += (_, wanted) => wanted.Name == name ? assembly : null;
             return assembly.GetType(name + ".IWorkflowRuntime")!;
         });
+
+        private static MemoryStream Compile(string name, string source)
+        {
+            var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+                .Select(path => MetadataReference.CreateFromFile(path));
+            var image = new MemoryStream();
+            var result = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], references,
+                new(OutputKind.DynamicallyLinkedLibrary)).Emit(image);
+            Assert.Empty(result.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error));
+            image.Position = 0;
+            return image;
+        }
 
         // The shape of the activity that Studio generates around a coded workflow.
         private sealed class Host(string[] amounts) : CodeActivity

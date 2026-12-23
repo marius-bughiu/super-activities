@@ -33,7 +33,8 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
         {
             if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                report.Manual.Add($"SUPER-007 Review coded entry point {file} separately.");
+                report.Manual.Add($"SUPER-007 Add the SuperCode adapter for the coded entry point {file}. " +
+                    "See https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md");
                 continue;
             }
 

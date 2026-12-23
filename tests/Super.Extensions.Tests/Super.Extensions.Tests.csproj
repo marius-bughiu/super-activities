@@ -33,7 +33,7 @@
 
   <ItemGroup>
     <None Update="AnalyzerFixtures/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/RuleConfig.json;../../docs/governance.md"
+    <None Include="../../docs/RuleConfig.json;../../docs/governance.md;../../docs/coded-workflows.md;../../src/Super.Extensions/README.md"
           Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -97,6 +97,118 @@ public sealed class SuperCodeTests
         Assert.False(Assert.Single(other.Faults).Handled);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStepThatAlwaysThrowsStopsTheCallerWithoutAnAwait(bool observed)
+    {
+        var events = new Recorder();
+        using var run = observed ? Begin(events) : null;
+        var target = run ?? CodedRun.None;
+        bool reached = false;
+        void Execute()
+        {
+            // C# prefers Func<Task> to Action for a lambda that never returns. Nothing warns about the ignored task.
+            target.Step("Reject", () => { throw new InvalidOperationException("Rejected"); });
+            reached = true;
+        }
+
+        var error = Assert.Throws<InvalidOperationException>(Execute);
+        Assert.False(reached);
+        Assert.Contains(nameof(Execute), error.StackTrace);
+        if (!observed) return;
+        void Again() => SuperCode.Step("Static", () => throw error);
+        Assert.Throws<InvalidOperationException>(Again);
+        SuperCode.Step("Next", () => { });
+        run!.Complete(error);
+        Assert.Equal(["Reject Faulted", "Static Faulted"], events.Log.Where(line => line is "Reject Faulted" or "Static Faulted"));
+        Assert.Equal(events.Started("Main").Activity.InstanceId, events.Started("Next").ParentInstanceId);
+        // The same exception came back twice. The last step ended the run.
+        Assert.Equal([("Static", false), ("Reject", true)], events.Faults.Select(item => (item.FaultSource.Name, item.Handled)));
+    }
+
+    [Fact]
+    public async Task ASynchronousMethodThatReturnsATaskLeavesItsCallerOutsideTheStep()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var pending = new TaskCompletionSource<int>();
+        var step = SuperCode.Step("Open", () =>
+        {
+            SuperCode.Step("Inside", () => { });
+            return pending.Task;
+        });
+        SuperCode.Step("Beside", () => { });
+        pending.SetResult(3);
+        Assert.Equal(3, await step);
+        run.Complete();
+
+        Assert.Equal(events.Started("Open").Activity.InstanceId, events.Started("Inside").ParentInstanceId);
+        Assert.Equal(events.Started("Main").Activity.InstanceId, events.Started("Beside").ParentInstanceId);
+        Assert.Equal("Closed", events.Closed("Open").State);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAggregateExceptionKeepsTheOutcomeAndPrivacyOfItsSteps(bool caught)
+    {
+        // Parallel.ForEach and Wait each add one level.
+        var events = new Recorder();
+        using var run = Begin(events);
+        void Execute() => SuperCode.Step("Outer", () => Parallel.ForEach([1], _ =>
+            SuperCode.Step("Private: account", async () =>
+            {
+                await Task.Yield();
+                Fail(new FormatException("Secret detail"));
+            }).Wait()));
+
+        var error = Assert.Throws<AggregateException>(() =>
+        {
+            if (caught) SuperCode.Step("Handler", () => { Assert.Throws<AggregateException>(Execute); });
+            Execute();
+        });
+        run.Complete(error);
+
+        Assert.Equal(caught ? [true, false] : [false], events.Faults.Select(item => item.Handled));
+        Assert.All(events.Faults, item => Assert.Equal(("Private: account", typeof(FormatException).FullName, null),
+            (item.FaultSource.Name, item.Exception.TypeName, item.Exception.Message)));
+        Assert.Equal("run Faulted", events.Log[^1]);
+    }
+
+    [Fact]
+    public void EveryParallelStepThatEndedTheRunIsUnhandled()
+    {
+        var events = new Recorder();
+        var spans = new SpanTreeTests.SpanRecorder();
+        using var run = CodedRun.Begin("Main", extensions: [events, spans]);
+        using var gate = new Barrier(2);
+        var error = Assert.Throws<AggregateException>(() => Parallel.Invoke(
+            () => SuperCode.Step("First", () => { gate.SignalAndWait(TimeSpan.FromSeconds(10)); throw new ArgumentException("One"); }),
+            () => SuperCode.Step("Second", () => { gate.SignalAndWait(TimeSpan.FromSeconds(10)); throw new FormatException("Two"); })));
+        run.Complete(error);
+
+        Assert.Equal([("First", false, "One"), ("Second", false, "Two")],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled, item.Exception.Message)).OrderBy(item => item.Name));
+        Assert.Equal([false, false], spans.Spans.Where(span => span.Fault != null).Select(span => span.Fault!.Handled));
+        Assert.All(spans.Spans, span => Assert.True(span.Failed));
+    }
+
+    [Fact]
+    public void AnAggregateExceptionFromNoStepHasNoMessage()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var error = Assert.Throws<AggregateException>(() => SuperCode.Step("Read", () =>
+        {
+            Task.FromException(new FormatException("Secret detail")).Wait();
+        }));
+        run.Complete(error);
+        var fault = Assert.Single(events.Faults);
+        Assert.Equal(("Read", false, typeof(AggregateException).FullName, null),
+            (fault.FaultSource.Name, fault.Handled, fault.Exception.TypeName, fault.Exception.Message));
+    }
+
     [Fact]
     public void TheStepThatCatchesAnExceptionDecidesThatItWasHandled()
     {
@@ -319,6 +431,72 @@ public sealed class SuperCodeTests
         Assert.Equal(first.Started("Found").Activity.InstanceId, first.Started("Inside").ParentInstanceId);
         Assert.DoesNotContain("Ambiguous Closed", first.Log.Concat(second.Log));
         Assert.Equal(second.Started("Explicit").Activity.InstanceId, second.Started("Follows").ParentInstanceId);
+    }
+
+    [Fact]
+    public async Task LateWorkOfACompletedRunNeverMovesToAnUnrelatedRun()
+    {
+        Recorder first = new(), second = new();
+        var release = new TaskCompletionSource();
+        Task late = null!;
+        async Task Work()
+        {
+            var run = Begin(first);
+            SuperCode.Step("Start", () =>
+            {
+                late = Task.Run(async () =>
+                {
+                    await release.Task;
+                    Assert.Null(SuperCode.Run);
+                    SuperCode.Step("Late", () => { });
+                });
+            });
+            run.Complete();
+            await Task.Yield();
+        }
+
+        await Work();
+        using var other = Begin(second, name: "Other");
+        release.SetResult();
+        await late;
+        other.Complete();
+        Assert.Equal("run Closed", first.Log[^1]);
+        Assert.DoesNotContain("Late Closed", first.Log.Concat(second.Log));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARunThatCouldNotAttachKeepsItsCodeOutOfOtherRuns(bool hostLosesTheRun)
+    {
+        Recorder outer = new(), inner = new();
+        CodedRun Failed() => CodedRun.Begin("Failed", extensions: [inner],
+            configuration: new() { [SuperExtensionsSettingKeys.RedactionPolicy] = "not json" });
+        async Task<CodedRun> FailedElsewhere()
+        {
+            await Task.Yield();
+            return Failed();
+        }
+
+        using var run = Begin(outer);
+        await SuperCode.Step("Call", async () =>
+        {
+            var failed = hostLosesTheRun ? await FailedElsewhere() : Failed();
+            Assert.Equal(SuperAttachState.Failed, failed.Status.Attach!.State);
+            Assert.Null(SuperCode.Run);
+            SuperCode.Step("Step of the failed run", () => { });
+            Assert.False(SuperCode.Track("Event"));
+            failed.Step("Explicit", () => SuperCode.Step("Nested", () => { }));
+            failed.Complete();
+            failed.Dispose();
+            Assert.Same(run, SuperCode.Run);
+            SuperCode.Step("Afterwards", () => { });
+        });
+        run.Complete();
+
+        Assert.Equal(["run started", "Main Executing", "Call Executing", "Afterwards Executing", "Afterwards Closed",
+            "Call Closed", "Main Closed", "run Closed"], outer.Log);
+        Assert.Empty(inner.Log);
     }
 
     [Fact]

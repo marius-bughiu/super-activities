@@ -8,8 +8,9 @@ namespace Super.Extensions;
 /// Every method uses the current run and does nothing but run your code when there is none.
 /// </summary>
 /// <remarks>
-/// The current run follows the calling code, including awaited and parallel work. If a host does not carry it
-/// over, the only open run of the process is used. With several open runs call the <see cref="CodedRun"/> itself.
+/// The current run follows the calling code, including awaited and parallel work. Code that no run reached uses
+/// the only open run of the process. When the run is not certain, nothing is reported. This is so with several
+/// open runs, and in a step while a run that it started is still open. Call the <see cref="CodedRun"/> itself then.
 /// </remarks>
 public static class SuperCode
 {
@@ -22,14 +23,31 @@ public static class SuperCode
         set => Ambient.Value = value;
     }
 
-    /// <summary>The run that this code belongs to, or null.</summary>
+    /// <summary>The run that this code belongs to, or null. Also null for a run that is disabled or could not attach.</summary>
     public static CodedRun? Run
     {
         get
         {
-            if (Ambient.Value?.Run is { Ended: false } run) return run;
-            lock (Open) return Open.Count == 1 ? Open.First() : null;
+            CodedRun? run;
+            if (Ambient.Value is { } current)
+            {
+                // Late work of a finished run belongs to its caller at most, never to an unrelated run. A frame
+                // with an open nested run can be the caller, or the nested run in a host that lost its value.
+                run = Alive(current) is { Nested: 0 } frame ? frame.Run : null;
+            }
+            else
+            {
+                lock (Open) run = Open.Count == 1 ? Open.First() : null;
+            }
+            return run is { Attached: true } ? run : null;
         }
+    }
+
+    /// <summary>The frame itself, or the closest one around it whose run is still open.</summary>
+    internal static CodedRun.Frame? Alive(CodedRun.Frame? frame)
+    {
+        while (frame is { Run.Ended: true }) frame = frame.Outer;
+        return frame;
     }
 
     private static CodedRun Target => Run ?? CodedRun.None;
@@ -69,13 +87,19 @@ public static class SuperCode
     public static bool Track(string name, IReadOnlyDictionary<string, object?>? properties = null) =>
         Target.Track(name, properties);
 
-    internal static void Enter(CodedRun run)
+    // Runs that could not attach count too. Otherwise their code would report to another run.
+    internal static void Enter(CodedRun run, CodedRun.Frame? caller)
     {
-        lock (Open) Open.Add(run);
+        lock (Open)
+        {
+            Open.Add(run);
+            if (caller != null) caller.Nested++;
+        }
     }
 
-    internal static void Leave(CodedRun run)
+    internal static void Leave(CodedRun run, CodedRun.Frame? caller)
     {
-        lock (Open) Open.Remove(run);
+        lock (Open)
+            if (Open.Remove(run) && caller != null) caller.Nested--;
     }
 }

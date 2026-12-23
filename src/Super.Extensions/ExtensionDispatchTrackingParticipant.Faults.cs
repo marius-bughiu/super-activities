@@ -65,7 +65,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         string? message = null;
         if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
             !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
-            !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
+            !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage") &&
+            // Its message repeats those of the inner exceptions, which a step in the code can withhold.
+            !(IsCode && error is AggregateException))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.
             try { message = Policy.Redaction.TryWrite(error.Message); }

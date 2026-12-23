@@ -40,14 +40,19 @@ public sealed class CodedRun : IDisposable
         internal ActivityInfo Info { get; } = info;
         internal Frame? Outer { get; private set; }
         internal bool Ended { get; set; }
+        /// <summary>Open runs that began here. <see cref="SuperCode"/> writes it under its lock.</summary>
+        internal volatile int Nested;
 
         /// <summary>Make this the parent of what the calling code reports next.</summary>
         internal Frame Enter()
         {
-            Outer = SuperCode.Current;
+            Outer = SuperCode.Alive(SuperCode.Current);
             SuperCode.Current = this;
             return this;
         }
+
+        /// <summary>Let the calling code go on beside this frame, which stays open.</summary>
+        internal void Leave() => SuperCode.Current = Outer;
 
         internal void End(Exception? error)
         {
@@ -95,26 +100,26 @@ public sealed class CodedRun : IDisposable
         var result = SuperAttacher.Begin(dispatcher, id, type =>
             type == typeof(IExecutorRuntime) ? runtime : type == typeof(RunConfigurationState) ? _state : null,
             configuration, credentials);
+        _root = new Frame(this, null, root, Describe(root.Definition, _instance.ToString(CultureInfo.InvariantCulture)));
         if (result.Status.State != SuperAttachState.Attached)
         {
-            _ended = true;
             dispatcher.Stop();
             dispatcher.Dispose();
             _state.Dispose();
             SuperInitialize.ThrowIfRequested(result);
-            return;
         }
-
-        _dispatcher = dispatcher;
-        _root = new Frame(this, null, root, Describe(root.Definition, _instance.ToString(CultureInfo.InvariantCulture)));
-        lock (_gate)
+        else
         {
-            Emit(new WorkflowInstanceRecord(id, ++_number, Root, WorkflowInstanceStates.Started));
-            Emit(new ActivityScheduledRecord(id, ++_number, null, _root.Info));
-            Emit(new ActivityStateRecord(id, ++_number, _root.Info, ActivityStates.Executing));
+            _dispatcher = dispatcher;
+            lock (_gate)
+            {
+                Emit(new WorkflowInstanceRecord(id, ++_number, Root, WorkflowInstanceStates.Started));
+                Emit(new ActivityScheduledRecord(id, ++_number, null, _root.Info));
+                Emit(new ActivityStateRecord(id, ++_number, _root.Info, ActivityStates.Executing));
+            }
         }
         _root.Enter();
-        SuperCode.Enter(this);
+        SuperCode.Enter(this, _root.Outer);
     }
 
     internal static CodedRun Begin(string name, IExecutorRuntime? runtime = null, Guid? id = null,
@@ -135,10 +140,11 @@ public sealed class CodedRun : IDisposable
     public SuperStatus Status => _state.Health.Snapshot(_state.Current);
 
     internal bool Ended => _ended;
+    internal bool Attached => _dispatcher != null;
     internal int DefinitionCount => _definitions.Count;
 
     // An extension callback that runs steps itself must not start another event inside the current one.
-    private bool Observed => _dispatcher != null && !_ended && RuntimeScope.Dispatcher == null;
+    private bool Observed => Attached && !_ended && RuntimeScope.Dispatcher == null;
 
     /// <summary>
     /// Group the steps up to the disposal of the result, like a Super Scope. The scope always closes normally,
@@ -181,11 +187,13 @@ public sealed class CodedRun : IDisposable
     public Task Step(string name, Func<Task> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return StepAsync(name, async () =>
+        return StepAsync(name, () => Finished(action()));
+
+        static async Task<bool> Finished(Task task)
         {
-            await action().ConfigureAwait(false);
+            await task.ConfigureAwait(false);
             return true;
-        });
+        }
     }
 
     /// <inheritdoc cref="Step(string, Action)"/>
@@ -195,19 +203,34 @@ public sealed class CodedRun : IDisposable
         return StepAsync(name, action);
     }
 
-    // The current step changes inside this method only, so parallel siblings keep their common parent.
-    private async Task<T> StepAsync<T>(string name, Func<Task<T>> action)
+    // Not async itself. C# also picks Func<Task> for () => { throw ...; }, and the caller of such a step has no
+    // reason to await it. An exception from the synchronous part must reach the caller at once.
+    private Task<T> StepAsync<T>(string name, Func<Task<T>> action)
     {
         var frame = Open(name, scope: false)?.Enter();
-        T result;
-        try { result = await action().ConfigureAwait(false); }
+        Task<T> task;
+        try { task = action(); }
         catch (Exception ex)
         {
             frame?.End(ex);
             throw;
         }
-        frame?.End(null);
-        return result;
+        // Parallel siblings keep their common parent.
+        frame?.Leave();
+        return Observe(frame, task);
+
+        static async Task<T> Observe(Frame? frame, Task<T> task)
+        {
+            T result;
+            try { result = await task.ConfigureAwait(false); }
+            catch (Exception ex)
+            {
+                frame?.End(ex);
+                throw;
+            }
+            frame?.End(null);
+            return result;
+        }
     }
 
     /// <summary>
@@ -251,13 +274,19 @@ public sealed class CodedRun : IDisposable
             Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Completed));
             return;
         }
-        // Same order as CoreWF. The fault belongs to the step that raised it, or to the run itself.
-        var known = _faults.Find(fault => ReferenceEquals(fault.Error, exception));
-        var source = (known?.Source ?? _root!).Info;
-        if (known == null) Emit(State(_root!, ActivityStates.Faulted));
-        Emit(Propagation(source, null, exception));
-        Emit(new WorkflowInstanceUnhandledExceptionRecord(WorkflowInstanceId, ++_number, Root, source, exception));
-        if (known != null) Emit(State(_root!, ActivityStates.Faulted));
+        // Same order as CoreWF. The fault belongs to the step that raised it, or to the run itself. Several
+        // parallel steps can end a run together. A step that was repeated can raise one exception again,
+        // for example by awaiting the same task. Then only the last attempt ended the run.
+        var known = _faults.Where(fault => Carries(exception, fault.Error))
+            .GroupBy(fault => (object)fault.Error, ReferenceEqualityComparer.Instance)
+            .Select(same => same.Last().Source).ToArray();
+        if (known.Length == 0) Emit(State(_root!, ActivityStates.Faulted));
+        foreach (var frame in known.DefaultIfEmpty(_root!))
+        {
+            Emit(Propagation(frame.Info, null, exception));
+            Emit(new WorkflowInstanceUnhandledExceptionRecord(WorkflowInstanceId, ++_number, Root, frame.Info, exception));
+        }
+        if (known.Length > 0) Emit(State(_root!, ActivityStates.Faulted));
         Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Terminated));
     });
 
@@ -275,7 +304,7 @@ public sealed class CodedRun : IDisposable
             _faults.Clear();
             _definitions.Clear();
         }
-        SuperCode.Leave(this);
+        SuperCode.Leave(this, _root?.Outer);
         if (SuperCode.Current?.Run == this) SuperCode.Current = _root!.Outer;
     }
 
@@ -312,7 +341,7 @@ public sealed class CodedRun : IDisposable
             Fault? passed = null;
             foreach (var fault in _faults.Where(fault => fault.At == frame).ToArray())
             {
-                if (frame.Item.Definition.Activity is not CodeScope && !ReferenceEquals(fault.Error, error))
+                if (frame.Item.Definition.Activity is not CodeScope && !Carries(error, fault.Error))
                 {
                     Settle(fault);
                     continue;
@@ -333,6 +362,10 @@ public sealed class CodedRun : IDisposable
             Emit(Propagation(passed.Source.Info, passed.Source.Info, error!));
         }
     }
+
+    // Parallel, Task.Wait and Task.Result wrap the exceptions of their steps.
+    private static bool Carries(Exception? error, Exception fault) => ReferenceEquals(error, fault) ||
+        error is AggregateException group && group.InnerExceptions.Any(inner => Carries(inner, fault));
 
     private void Settle(Fault fault)
     {

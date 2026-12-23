@@ -71,7 +71,7 @@ public sealed class ProjectTests : IDisposable
         var text = Run(1, "verify", Manifest);
         Assert.Contains("Main.xaml(4) SUPER-001 IdRef=Log_7", text.Output);
         Assert.Contains("Test.xaml(4) SUPER-001 IdRef=Log_7", text.Output);
-        Assert.Contains("SUPER-007", text.Error);
+        Assert.Contains("SUPER-007 Add the SuperCode adapter for the coded entry point Coded.cs.", text.Error);
         var json = Run(1, "verify", Folder, "--json");
         Assert.Empty(json.Error);
         Assert.DoesNotContain("private", json.Output);

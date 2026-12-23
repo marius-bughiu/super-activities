@@ -55,8 +55,8 @@ using (SuperCode.Scope("Post invoices"))
 {
     var invoice = SuperCode.Step("Read the invoice", () => Read(path));
     await SuperCode.Step("Post the invoice", () => PostAsync(invoice));
+    SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
 }
-SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
 ```
 
 Extensions, sinks, settings and redaction work as in a XAML workflow. A step rethrows the original

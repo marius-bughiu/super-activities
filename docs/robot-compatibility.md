@@ -661,8 +661,9 @@ Robot 24.10 and 2026.10 with synthetic data. Record the Studio and Robot build, 
 3. **Result.** Compare the events with the sample's README. Repeat with the failing input. The job must fail
    with the original exception, and the run must be Faulted.
 4. **Asynchronous code.** Change `Execute` to `async Task<decimal>` with an awaited step. Confirm that all steps
-   appear below the right parent. Run two coded workflows in parallel in one job and check that
-   their steps do not mix.
+   appear below the right parent. Call a second asynchronous coded workflow from a step of the first and
+   confirm that each run has its own steps. Run two coded workflows in parallel in one job and check that
+   their steps do not mix. If steps are missing, repeat with the `SuperRun` property of the adapter.
 5. **Services.** Call `system.CopyFile` and one UI Automation service, inside and outside a step. Record whether
    Super receives anything for the activity itself, with Super Initialize in a calling XAML workflow and without it.
 6. **Calls.** Call a coded workflow from XAML with **Invoke Workflow File** and a XAML workflow with Super Initialize from
