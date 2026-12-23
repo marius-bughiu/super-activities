@@ -277,29 +277,50 @@ public sealed class SuperCodeTests
     private static Task Plain(bool fails) => fails ? Task.FromException(new FormatException("Secret detail"))
         : Task.FromCanceled(new CancellationToken(canceled: true));
 
-    [Fact]
-    public void AnExceptionThatLeavesTwoBranchesEndsTheRunOnce()
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    public void AnExceptionThatLeavesTwoBranchesEndsTheRunOnce(bool consumerFirst, bool producerCatches, bool consumerCatches)
     {
         var events = new Recorder();
         using var run = Begin(events);
         Task? failing = null;
-        using var started = new ManualResetEventSlim();
-        var error = Assert.Throws<AggregateException>(() => Task.WaitAll(
-            SuperCode.Step("Producer", async () =>
+        var limit = TimeSpan.FromSeconds(10);
+        TaskCompletionSource started = new(), consumed = new(), produced = new();
+        void Catch(bool catches, Action wait)
+        {
+            try { wait(); }
+            catch (Exception) when (catches) { }
+        }
+        void End(TaskCompletionSource ended, string name, Action action)
+        {
+            try { SuperCode.Step(name, action); }
+            finally { ended.SetResult(); }
+        }
+        var branches = new[]
+        {
+            Task.Run(() => End(produced, "Producer", () =>
             {
-                await Task.Yield();
                 failing = SuperCode.Step("Read", async () => { await Task.Yield(); Fail(new FormatException("Bad")); });
-                started.Set();
-                await failing;
-            }),
-            Task.Run(() => SuperCode.Step("Consumer", () =>
+                started.SetResult();
+                if (consumerFirst) Assert.True(consumed.Task.Wait(limit));
+                Catch(producerCatches, () => failing.GetAwaiter().GetResult());
+            })),
+            Task.Run(() => End(consumed, "Consumer", () =>
             {
-                Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
-                failing!.Wait();
-            }))));
+                Assert.True((consumerFirst ? started : produced).Task.Wait(limit));
+                Catch(consumerCatches, failing!.Wait);
+            }))
+        };
+        Exception? error = Record.Exception(() => Task.WaitAll(branches));
+        Assert.Equal(producerCatches && consumerCatches, error == null);
         run.Complete(error);
-        var fault = Assert.Single(events.Faults, item => !item.Handled);
-        Assert.Equal(("Read", "Bad"), (fault.FaultSource.Name, fault.Exception.Message));
+        var fault = Assert.Single(events.Faults);
+        Assert.Equal(("Read", "Bad", error == null), (fault.FaultSource.Name, fault.Exception.Message, fault.Handled));
     }
 
     [Fact]

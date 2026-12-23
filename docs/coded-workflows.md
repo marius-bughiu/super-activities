@@ -39,7 +39,7 @@ The adapter is source code on purpose. A project with XAML files only then needs
 package, and you can change the adapter to fit your own `Before` and `After`.
 
 Any other C# host can call `Begin` and `Complete` itself. Without a Robot, register the extensions
-with `SuperExtensions.Register` first. Pass settings and credentials with the last two parameters.
+with `SuperExtensions.Register` first. Pass settings as `configuration:` and secrets as `credentials:`.
 They work like the [inputs of Super Initialize](configuration.md).
 
 ## Report steps, scopes and events
@@ -122,7 +122,7 @@ the first failure that no other step reported.
   a step around the `try` to get the decision earlier. Super keeps 64 open decisions and treats older ones as handled.
 - `Parallel`, `Task.Wait` and `Task.Result` wrap the exceptions of their steps in an `AggregateException`.
   Super reports each step that failed, not the wrapper. If the wrapper ends the run, all of them have
-  `Handled = false`. This includes a step that only waits for the tasks of earlier steps. If a task without a
+  `Handled = false`. This includes a step that only waits for the tasks of other steps. If a task without a
   step failed too, the step around the wait reports a fault of its own. Without such a step the run reports it.
 - A step that uses `await` on the task of an earlier step raises the same exception again. Super then reports both
   steps, and only the last one has `Handled = false`. If the first step withholds the message, the other does too.

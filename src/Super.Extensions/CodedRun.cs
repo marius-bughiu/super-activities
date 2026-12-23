@@ -84,13 +84,13 @@ public sealed class CodedRun : IDisposable
         public void Dispose() => End(null);
     }
 
-    private sealed class Fault(Exception[] causes, Frame source, Frame at)
+    private sealed class Fault(Exception[] causes, Frame source)
     {
         /// <summary>What the step raised, without the exceptions of steps that it waited for.</summary>
         internal Exception[] Causes { get; } = causes;
         internal Frame Source { get; } = source;
-        /// <summary>The frame whose code has the exceptions now.</summary>
-        internal Frame At { get; set; } = at;
+        /// <summary>The frames whose code has the exceptions now. Several can wait for the same task.</summary>
+        internal HashSet<Frame> At { get; } = new();
 
         internal bool Raised(Exception cause) => Causes.Any(item => ReferenceEquals(item, cause));
     }
@@ -377,29 +377,27 @@ public sealed class CodedRun : IDisposable
                 : IsCancellation(error) ? ActivityStates.Canceled : ActivityStates.Faulted;
             // A step decides about the exceptions of its own steps when it ends. A scope cannot see them.
             var failures = Failures(error).ToArray();
+            var next = Living(frame.Parent!);
             var passed = new HashSet<Fault>();
-            foreach (var fault in _faults.Where(fault => fault.At == frame).ToArray())
+            foreach (var fault in _faults.Where(fault => fault.At.Remove(frame)).ToArray())
             {
-                if (frame.Item.Definition.Activity is not CodeScope && !failures.Any(fault.Raised))
-                {
-                    Settle(fault);
-                    continue;
-                }
-                fault.At = Living(frame.Parent!);
-                passed.Add(fault);
+                if (frame.Item.Definition.Activity is CodeScope || failures.Any(fault.Raised)) passed.Add(fault);
+                else if (fault.At.Count == 0) Settle(fault);
             }
+            foreach (var fault in passed) fault.At.Add(next);
             Emit(State(frame, state));
             if (state != ActivityStates.Faulted) return;
-            // A step can also wait for the tasks of steps beside it or beside the steps around it.
+            // A step can also wait for the task of any other step, which may still be inside a third one.
             var known = _faults.Where(fault => failures.Any(fault.Raised) &&
-                (passed.Contains(fault) || error is AggregateException && Around(fault.At, frame))).ToArray();
+                (passed.Contains(fault) || error is AggregateException)).ToArray();
+            foreach (var fault in known) fault.At.Add(next);
             var own = failures.Where(cause => !known.Any(fault => fault.Raised(cause))).ToArray();
             var source = known.LastOrDefault();
             if (own.Length > 0)
             {
                 _dispatcher!.Restrict(frame.Item.Definition.Id, own);
                 if (_faults.Count == MaxFaults) Settle(_faults[0]);
-                _faults.Add(source = new(own, frame, Living(frame.Parent!)));
+                _faults.Add(source = new(own, frame) { At = { next } });
                 frame.Item.Uses++;
             }
             // Parallel steps can fail before their common parent does, and a handler can hold one fault only.
@@ -417,12 +415,6 @@ public sealed class CodedRun : IDisposable
     private static IEnumerable<Exception> Failures(Exception? error) =>
         error is AggregateException { InnerExceptions.Count: > 0 } group ? group.InnerExceptions.SelectMany(Failures)
         : error == null || IsCancellation(error) ? [] : [error];
-
-    private static bool Around(Frame outer, Frame? frame)
-    {
-        while (frame != null && frame != outer) frame = frame.Parent;
-        return frame != null;
-    }
 
     private void Settle(Fault fault)
     {
