@@ -22,9 +22,11 @@ for the API call. This workflow needs no Integration Service connection.
    `SecureString` variables from a [Credential asset](https://docs.uipath.com/activities/other/latest/workflow/get-robot-credential)
    or equivalent store. Do not write credentials in XAML or project settings.
 4. Bind **Access token** to a `SecureString` variable. **Expires at** is a
-   UTC `DateTimeOffset`. **Granted scopes** contains the returned scopes,
-   or the request's space-separated scopes if the response omits `scope`.
-   Check the returned permissions before assuming access.
+   UTC `DateTimeOffset`, or `DateTimeOffset.MinValue` if the provider sends
+   no lifetime. **Granted scopes** contains the returned scopes, or the
+   request's space-separated scopes if the response omits `scope`. An empty
+   value means that the provider reported none. Check the returned
+   permissions before assuming access.
 5. Call **Get OAuth Token** again when the next API call needs a token.
    It reuses a matching, sufficiently fresh entry. It does not keep a timer
    running or replay a failed business operation.
@@ -58,7 +60,7 @@ handoff still use ordinary process memory.
 | Grant | Bind | Notes |
 | --- | --- | --- |
 | `ClientCredentials` | Client ID, scopes and a registered authentication method | Default. Requires client authentication. Use `None` here only with mutual TLS. |
-| `RefreshToken` | Current **Refresh token** and the client's registered authentication | If **New refresh token** is present, replace the stored credential securely and coordinate rotation among jobs. If absent, keep the current value. |
+| `RefreshToken` | Current **Refresh token** and the client's registered authentication | If **New refresh token** is present, replace the stored credential securely and coordinate rotation among jobs. The next call can use the replacement and still get the cached access token. If absent, keep the current value. |
 | `JwtBearer` | A signed **JWT bearer assertion** in a secure variable | A trusted issuer supplies the grant assertion. It is separate from the optional client assertion. Respect replay limits and supply a fresh grant where required. |
 | `DeviceCode` | Public client ID and **Device authorization endpoint** | Set authentication to `None`. Use only in an eligible attended session. |
 
@@ -88,19 +90,31 @@ LocalMachine. Grant the Robot account access to the private key and restrict
 file and store permissions. The certificate must be valid and permit digital
 signatures if key usage is present. Use RSA of at least 2048 bits for signing.
 
-[Entra client assertions](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)
-use PS256 and the SHA-256 certificate thumbprint header. Enable **Use RS256**
-only when required by the registration. If a provider needs `kid`, supply
-the registered **Signing key ID** using 1–128 ASCII letters, digits or
-`-._~`.
+**Signing algorithm** defaults to `PS256`. [Entra client assertions](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)
+use it with the SHA-256 certificate thumbprint header. Select `RS256` for a
+provider that does not accept `PS256`, such as [Okta](#okta). If a provider
+needs `kid`, supply the registered **Signing key ID** using 1–128 ASCII
+letters, digits or `-._~`.
 
 **Mutual TLS** explicitly sends this certificate to the token endpoint.
 Select the provider's [mTLS endpoint](https://www.rfc-editor.org/rfc/rfc8705)
 where applicable. This option also supports ECDSA keys of at least 256 bits
-for TLS alone. The shared [outbound policy](outbound-http.md) supplies proxy,
-trust, TLS and timeout settings. Its collector certificate is never implicitly
-used for token requests. A certificate-bound access token can require the
-same certificate on the separate HTTP Request to the resource server.
+for TLS alone. A certificate-bound access token can require the same
+certificate on the separate HTTP Request to the resource server. On Windows
+a PFX for mutual TLS needs a [temporary key file](security/local-artifacts.md#oauth-token-cache).
+
+### Network settings
+
+Token and device requests use the shared [outbound HTTP profile](outbound-http.md)
+for the proxy, trusted certificates, minimum TLS version and timeouts. Its
+collector certificate is never implicitly used for these requests.
+
+The activity stops if the profile is invalid. It also stops when
+`SUPER_DISABLED=true`, because that switch turns off the settings reader.
+It never sends credentials through another proxy or trust store instead.
+To pause monitoring only, exclude the sinks with
+[`SUPER_DISABLED_EXTENSIONS`](configuration.md#start-with-the-two-operations-switches).
+**Clear Token Cache** works in both cases.
 
 ### Attended device authorization
 
@@ -114,11 +128,15 @@ Disk reuse and mutual TLS are disabled for this grant.
 The [Windows dialog](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtssendmessagew)
 displays the verification URL and user code. Approve only a request you
 initiated on a site you recognize. Sign in, then select **OK**. The dialog
-does not open a browser. It waits up to the remaining code lifetime or five
-minutes, whichever is shorter. Workflow cancellation cannot close an open
-system dialog. After dismissal the client checks cancellation before polling.
-Time spent signing in counts toward the first polling interval. The client
-honors the [provider interval](https://www.rfc-editor.org/rfc/rfc8628#section-3.5),
+does not open a browser. It closes by itself after five minutes or when the
+code expires, whichever comes first. After five minutes the activity keeps
+checking until the code expires, so you can still finish signing in. Only
+**Cancel** declines the request.
+
+Workflow cancellation ends the activity but cannot close an open system
+dialog. The client sends no further requests for that code. Time spent
+signing in counts toward the first polling interval. The client honors the
+[provider interval](https://www.rfc-editor.org/rfc/rfc8628#section-3.5),
 increases it after `slow_down` and stops at expiry. Reuse is limited to this
 workflow instance.
 
@@ -146,8 +164,15 @@ choose `ClientCredentials` and `Basic`. Use an endpoint such as
 scope such as `orders.read`. Supply the application's ID and secure secret.
 For an [Okta API service app](https://developer.okta.com/docs/guides/implement-oauth-for-okta-serviceapp/main/)
 with private key JWT authentication, use the org server's `/oauth2/v1/token`,
-the registered RSA key, the corresponding key ID and the algorithm in the
-registration. Request only granted Okta scopes.
+the registered RSA key and the corresponding key ID. Set **Signing algorithm**
+to `RS256`. Okta does not accept the `PS256` default. Request only granted
+Okta scopes.
+
+Okta [enables DPoP by default](https://support.okta.com/help/s/article/receiving-use-dpop-nonce-error-when-requesting-access-token)
+for new service applications. This activity supports bearer tokens only.
+For the test application, clear **Require Demonstrating Proof of Possession
+(DPoP) header in token requests**. If your policy requires DPoP, use another
+client.
 
 ### Keycloak
 
@@ -158,17 +183,26 @@ Replace the host and realm using [provider metadata](https://www.keycloak.org/se
 Choose `ClientCredentials` and `Basic` for a client registered for Basic.
 Supply the credential asset. Grant only the [service account roles](https://www.keycloak.org/docs/latest/server_admin/index.html)
 required by the API. Leave scopes empty to request the configured defaults.
+**Granted scopes** is empty if no client scope is included in the token.
 
 ## Cache lifetime and clearing
 
 The in-memory cache holds up to 128 entries per loaded executor library.
-Concurrent matching requests share one acquisition. Matching includes the
-exact endpoint, client, scopes, grant and credential material, authentication
-options, certificate and outbound profile partition. A change of credential
-or scope causes a separate request. A cached token must have more than
-**Refresh early by seconds** remaining. The default is 60 and the range is
-0–3600. The activity measures `expires_in` from the start of the token request.
-Use the default unless the issuer has a shorter lifetime.
+Matching includes the exact endpoint, client, scopes, grant and credential
+material, authentication options, certificate and outbound profile partition.
+A change of credential or scope causes a separate request. The exception is
+a rotated refresh token. Its entry matches both the token that was sent and
+the replacement.
+
+Concurrent matching requests share one acquisition. Cancelling one workflow
+does not stop it for the others, because the provider may already have
+consumed the refresh token. The request stops when the last caller cancels.
+
+A cached token must have more than **Refresh early by seconds** remaining.
+The default is 60 and the range is 0–3600. The activity measures `expires_in`
+from the start of the token request. Use the default unless the issuer has a
+shorter lifetime. A token without `expires_in` is never cached, so each call
+sends another request.
 
 On Windows, **Use Windows disk cache** enables a separate cache partition
 and the [current-user encrypted file](security/local-artifacts.md#oauth-token-cache).
@@ -190,11 +224,20 @@ cache neither revokes provider credentials nor clears workflow variables.
 
 ## Errors
 
-The client requires a successful JSON bearer response with `access_token`,
-`token_type` and a positive `expires_in`. It rejects redirects, oversized
-responses above 128 KiB and duplicate response fields. Check `invalid_client`
-against the client ID, authentication method, credential and certificate.
-For `invalid_grant`, check the grant, clock, audience and refresh rotation.
+The client requires a successful JSON bearer response with `access_token`
+and `token_type`. The token can contain any visible ASCII character except
+a space. If present, `expires_in` must be positive. The client rejects
+redirects, oversized responses above 128 KiB and duplicate response fields.
+
+- For `invalid_client`, check the client ID, authentication method,
+  credential, certificate and **Signing algorithm**.
+- For `invalid_grant`, check the grant, clock, audience and refresh rotation.
+- `access_denied` means that the user or a provider policy refused the request.
+- `invalid_dpop_proof` and `use_dpop_nonce` mean that the registration
+  requires DPoP. This activity supports bearer tokens only.
+- If the activity cannot read the outbound HTTP settings, check their value
+  and `SUPER_DISABLED`. See [network settings](#network-settings).
+
 Do not retry blindly. Error messages omit provider descriptions and request
 bodies. The activity never starts an authorization server or handles passwords
 for resource owners.

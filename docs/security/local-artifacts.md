@@ -78,6 +78,11 @@ disk cache** explicitly allows storage under the Robot's Windows account.
   file and any stale temporary file. The directory and lock can remain.
   Stop other writers first if the cache must stay empty. Disk errors fail
   the operation and never trigger a plaintext fallback.
-- A supplied PFX is read from the operator's path. The platform may use
-  temporary key storage for the import. The activity does not install the
-  certificate in a permanent store.
+- A supplied PFX is read from the operator's path. The activity does not
+  install the certificate in a permanent store. On Windows a key that only
+  signs client assertions stays in memory. **Mutual TLS** writes a temporary
+  [key file](https://learn.microsoft.com/en-us/windows/win32/seccng/key-storage-and-retrieval)
+  under `%APPDATA%\Microsoft\Crypto` on each call, including cache hits.
+  The activity removes it when it releases the certificate. An executor that
+  is stopped before then can leave the file behind. To avoid it, install the
+  certificate in the Windows store and select it by thumbprint.

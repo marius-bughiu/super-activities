@@ -14,6 +14,9 @@ needed for a consumer that requires a String.
 2. Follow the [provider guide](../../docs/oauth.md#provider-examples) to
    register a confidential client for one example. Confirm the provider
    accepts Basic. Restrict its roles and scopes to a test resource.
+   For Okta, clear **Require Demonstrating Proof of Possession (DPoP) header
+   in token requests** on the test application. Okta enables it by default
+   for service applications. The activity supports bearer tokens only.
 3. In the corresponding **Get OAuth Token** activity, replace the example
    URL with the exact HTTPS token endpoint from the provider. Keep the
    endpoint fixed in the reviewed workflow. For Okta, replace `orders.read`

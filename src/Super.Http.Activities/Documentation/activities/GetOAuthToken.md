@@ -28,3 +28,11 @@ securely before discarding the old value.
 
 See the [OAuth guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/oauth.md)
 for the remaining grants, attended sign-in, caching, storage and error handling.
+
+## Network settings
+
+Token requests use the proxy, trusted certificates and timeouts from the
+Super Extensions **Outbound HTTP** setting. See the
+[outbound HTTP guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md).
+The activity stops if it cannot read that setting, for example because
+`SUPER_DISABLED=true` turns off the settings reader.

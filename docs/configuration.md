@@ -34,6 +34,11 @@ registered interceptor runs every child normally. Check the inventory before rel
 The global switch also prevents **Load Configuration** from installing an
 unchecked snapshot. It fails before reading files or calling Orchestrator.
 
+[Get OAuth Token](oauth.md#network-settings) fails under the global switch
+because it cannot read the approved proxy and trust settings. If workflows
+depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
+**Clear Token Cache** continues to work.
+
 ## Choose a source
 
 For each requested logical key the resolver uses the first applicable source.
