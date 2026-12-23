@@ -31,7 +31,7 @@ public sealed class MarkStepDone : StepActivity
         var retention = StepKey.CheckRetention(Retention.Get(context));
         string? outputs = null;
         Exception? failure = null;
-        try { outputs = Outputs.Get(context) is { } values ? StepOutputs.Write(values) : null; }
+        try { outputs = Outputs.Get(context) is { } values ? StepOutputs.Write(values, SecretNames.Of(context)) : null; }
         // The step itself is done. Record that first, as Run Once does.
         catch (StepOutputException ex) { failure = ex; }
         return (new(RecordOperation.Mark, key, Guid.NewGuid().ToString("N"), retention, outputs), failure);

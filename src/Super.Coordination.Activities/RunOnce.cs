@@ -80,7 +80,7 @@ public sealed class RunOnce : CoordinationScope
     private protected override void OnCompleted(NativeActivityContext context, LeaseRun run)
     {
         string? outputs = null;
-        try { outputs = KeepsOutputs && Outputs.Get(context) is { } values ? StepOutputs.Write(values) : null; }
+        try { outputs = KeepsOutputs && Outputs.Get(context) is { } values ? StepOutputs.Write(values, SecretNames.Of(context)) : null; }
         // The side effect has happened. Record that first, because a repeated step would do more harm.
         catch (StepOutputException ex) { run.Failure = ex; }
         var (claims, retention) = ((StepClaims)run.Session.Store!, Retention.Get(context));

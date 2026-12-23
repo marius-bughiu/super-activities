@@ -11,23 +11,23 @@ namespace Super.Coordination.Activities;
 /// </summary>
 internal static class StepOutputs
 {
-    internal const string Description = "Plain values to return when the step is skipped. The server stores them as readable text, so leave out secrets and avoid personal data.";
+    internal const string Description = "Plain values to return when the step is skipped. The server stores them as readable text without the redaction policy, so leave out secrets and avoid personal data.";
     internal const int MaxLength = 16 * 1024;
 
-    // The rule of Super Extensions for secret names, without "key" because business keys belong here.
-    private static readonly string[] Secrets = ["password", "pwd", "secret", "token", "credential", "authorization", "cookie"];
     private static readonly Encoding Strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
     private const string Time = "yyyy-MM-ddTHH:mm:ss.fffffff";
 
-    internal static string Write(IEnumerable<KeyValuePair<string, object>> values)
+    internal static string Write(IEnumerable<KeyValuePair<string, object>> values, SecretNames? secrets = null)
     {
+        secrets ??= new();
         using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream, new() { Encoder = JavaScriptEncoder.Default }))
+        // The default encoder needs six characters for each quote, which would halve the room for JSON text.
+        using (var json = new Utf8JsonWriter(stream, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             json.WriteStartObject();
             foreach (var (name, value) in values)
             {
-                if (Secrets.Any(secret => name.Contains(secret, StringComparison.OrdinalIgnoreCase)))
+                if (secrets.Match(name))
                     throw new StepOutputException($"The output '{name}' has the name of a secret. Read secrets again instead of storing them.");
                 var (type, text) = Encode(name, value);
                 try { Strict.GetByteCount(name + text); }
@@ -40,7 +40,11 @@ internal static class StepOutputs
             }
             json.WriteEndObject();
         }
-        return stream.Length <= MaxLength ? Encoding.ASCII.GetString(stream.ToArray())
+        var stored = new StringBuilder();
+        foreach (var letter in Strict.GetString(stream.ToArray()))
+            if (letter <= '~') stored.Append(letter);
+            else stored.Append(CultureInfo.InvariantCulture, $"\\u{(int)letter:X4}");
+        return stored.Length <= MaxLength ? stored.ToString()
             : throw new StepOutputException($"The outputs need more than {MaxLength / 1024} KB. Store an ID or a path instead of the content.");
     }
 

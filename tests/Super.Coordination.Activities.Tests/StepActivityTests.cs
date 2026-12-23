@@ -85,6 +85,22 @@ public sealed class StepActivityTests
     }
 
     [Fact]
+    public async Task SensitiveNamesOfTheProjectApplyToBothActivities()
+    {
+        _robot.SensitiveNames = "iban";
+        var mark = new MarkStepDone { Outputs = new(_ => Values("CustomerIban", "hidden")) };
+        Assert.Contains("'CustomerIban' has the name of a secret", (await Start(Ready(mark)).Fails<StepOutputException>()).Message);
+        var outputs = new Variable<Dictionary<string, object>>("outputs", _ => Values("CustomerIban", "hidden"));
+        var once = Make.Ready(new RunOnce { Key = "INV-2/post", Body = Body(), Outputs = new InOutArgument<Dictionary<string, object>>(outputs) });
+        await Start(new System.Activities.Statements.Sequence { Variables = { outputs }, Activities = { once } }).Fails<StepOutputException>();
+
+        // Without the setting the same name is accepted.
+        _robot.SensitiveNames = null;
+        await Start(Ready(new ClearIdempotencyKey())).Succeeds();
+        await Start(Ready(new MarkStepDone { Outputs = new(_ => Values("CustomerIban", "x")) })).Succeeds();
+    }
+
+    [Fact]
     public async Task RetentionIsCheckedBeforeTheRequest()
     {
         await Start(Ready(new MarkStepDone { Retention = TimeSpan.Zero })).Fails<ArgumentOutOfRangeException>();

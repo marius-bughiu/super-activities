@@ -32,7 +32,7 @@ public sealed class StepOutputsTests
     public void FormatNeverChanges()
     {
         // Jobs with a newer version of this package read what an older one stored.
-        const string stored = """{"a":["string","x"],"b":["bool","true"],"c":["int","1"],"d":["long","2"],"e":["double","0.5"],"f":["decimal","1.50"],"g":["date1","2026-12-23T00:00:00.0000000"],"h":["offset","2026-12-23T00:00:00.0000000\u002B01:00"],"i":["null",""]}""";
+        const string stored = """{"a":["string","x"],"b":["bool","true"],"c":["int","1"],"d":["long","2"],"e":["double","0.5"],"f":["decimal","1.50"],"g":["date1","2026-12-23T00:00:00.0000000"],"h":["offset","2026-12-23T00:00:00.0000000+01:00"],"i":["null",""]}""";
         Assert.Equal(stored, StepOutputs.Write(StepOutputs.Read(stored)));
         Assert.Equal(DateTimeKind.Utc, ((DateTime)StepOutputs.Read(stored)["g"]).Kind);
     }
@@ -54,11 +54,40 @@ public sealed class StepOutputsTests
     [InlineData("db_PWD")]
     [InlineData("ClientSecret")]
     [InlineData("SessionCookie")]
+    [InlineData("ApiKey")]
+    [InlineData("x-api-key")]
+    [InlineData("Private Key")]
+    [InlineData("storage_access_key")]
     public void RefusesNamesOfSecrets(string name)
     {
         var error = Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values(name, "hidden")));
         Assert.Contains("name of a secret", error.Message);
         Assert.DoesNotContain("hidden", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("Account no., iban", "Customer IBAN")]
+    [InlineData("[\"iban\"; 'account no.']", "ACCOUNT NO. 1")]
+    public void RefusesNamesThatTheProjectAdds(string setting, string name)
+    {
+        var secrets = new SecretNames(setting);
+        Assert.Contains("name of a secret", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values(name, "hidden"), secrets)).Message);
+        Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values("ApiKey", "hidden"), secrets));
+        StepOutputs.Write(Make.Values(name, "x"));
+        StepOutputs.Write(Make.Values("InvoiceKey", "x"), secrets);
+    }
+
+    [Fact]
+    public void JsonTextUsesMostOfTheRoom()
+    {
+        // The guide promises that a quote takes two characters and "ü" six.
+        var text = "[" + string.Join(',', Enumerable.Repeat("""{"id":4711,"name":"A & B's <item> + 1"}""", 300)) + "]";
+        Assert.InRange(text.Length, 12_000, StepOutputs.MaxLength);
+        var stored = StepOutputs.Write(Make.Values("Text", text));
+        Assert.Equal("""{"Text":["string",""]}""".Length + text.Length + text.Count(letter => letter == '"'), stored.Length);
+        Assert.Equal(text, StepOutputs.Read(stored)["Text"]);
+        Assert.Equal("""{"Text":["string","\u00FC"]}""", StepOutputs.Write(Make.Values("Text", "ü")));
+        Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values("Text", new string('ü', StepOutputs.MaxLength / 6))));
     }
 
     [Fact]
