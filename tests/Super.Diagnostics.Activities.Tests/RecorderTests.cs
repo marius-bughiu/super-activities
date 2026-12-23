@@ -17,6 +17,50 @@ public sealed class RecorderTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
+    [Fact]
+    public async Task RebindingClearsEarlierRecordingsEvenWhenAListenerKeepsEveryContext()
+    {
+        var reports = new ConcurrentQueue<string>();
+        var recorder = FlightRecorderExtension.CreateTestProfile(reports.Enqueue, captureArguments: true);
+        var bindings = new ConcurrentBag<RunContext>();
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() =>
+        {
+            var listener = new RetainBindings(recorder);
+            var root = new Sequence
+            {
+                Activities =
+                {
+                    new Step { DisplayName = "Earlier", Input = "earlier-canary-" + i },
+                    new SuperInitialize { AdditionalEvents = WorkflowEvents.Faults | WorkflowEvents.Lifecycle },
+                    new Step { DisplayName = "Bound " + i }
+                }
+            };
+            new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, listener], captureArguments: true).Invoke(Limit);
+            Assert.True(listener.Seen.Count >= 2);
+            Assert.True(listener.ObservedRecording);
+            Assert.Single(listener.Seen.Select(context => context.WorkflowInstanceId).Distinct());
+            foreach (var binding in listener.Seen) bindings.Add(binding);
+        })));
+        Assert.All(bindings, run => Assert.False(recorder.HasRecording(run)));
+        Assert.Equal(8, reports.Count);
+        Assert.All(reports, report => Assert.DoesNotContain("earlier-canary-", report));
+        for (int i = 0; i < 8; i++) Assert.Single(reports, report => report.Contains("Bound " + i));
+    }
+
+    private sealed class RetainBindings(FlightRecorderExtension recorder) : IActivityExtension
+    {
+        public string Name => "Retained context probe";
+        public bool AppliesTo(Activity activity) => true;
+        public bool CapturesArguments => false;
+        internal HashSet<RunContext> Seen { get; } = new();
+        internal bool ObservedRecording { get; private set; }
+        public void OnActivityStarted(ExtensionExecutionContext context)
+        {
+            Seen.Add(context.Run);
+            if (context.Activity.Name == "Earlier") ObservedRecording = recorder.HasRecording(context.Run);
+        }
+    }
+
     [Theory]
     [InlineData("Summary")]
     [InlineData("Off")]

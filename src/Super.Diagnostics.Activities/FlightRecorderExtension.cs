@@ -10,7 +10,7 @@ using Super.Extensions;
 namespace Super.Diagnostics.Activities;
 
 /// <summary>Retains bounded, run-local history for fault reporting and explicit workflow reads.</summary>
-public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticActivityFilter
+public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticActivityFilter, IBindingCleanup
 {
     // One host-supplied extension may serve concurrent jobs. A retry or reload
     // with a new run context must never expose an earlier policy's snapshots.
@@ -57,6 +57,15 @@ public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticAc
     public void OnActivityClosed(ExtensionExecutionContext context) => Observe(context);
 
     private Recording For(RunContext run) => _runs.GetValue(run, _ => new Recording(_settings));
+
+    internal bool HasRecording(RunContext run) => _runs.TryGetValue(run, out _);
+
+    void IBindingCleanup.Release(RunContext binding)
+    {
+        if (!_runs.TryGetValue(binding, out var recording)) return;
+        recording.Release();
+        _runs.Remove(binding);
+    }
 
     private void Observe(ExtensionExecutionContext context)
     {

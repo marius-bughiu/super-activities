@@ -34,6 +34,7 @@ internal sealed class Recording(RecorderSettings settings)
     private TransitionRing _ring = new(settings.Count, settings.Bytes - Envelope);
     private string? _lastFault;
     private bool _failed;
+    private bool _released;
 
     // Another extension can keep the public RunContext after completion.
     // Keep only an empty, closed recording to reject duplicate fault signals.
@@ -41,6 +42,8 @@ internal sealed class Recording(RecorderSettings settings)
     {
         lock (_gate)
         {
+            if (_released) return;
+            _released = true;
             _failed = true;
             _lastFault = null;
             _ring.Clear();

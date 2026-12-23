@@ -82,6 +82,28 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal string? ActivePolicyId => _policy?.Redaction.Id;
     internal ActivityVolumeStatistics VolumeSnapshot() => _run?.Volume.Snapshot() ?? new();
 
+    // A listener can retain the public context past a policy change or
+    // workflow completion. End the old binding before replacing its registry.
+    private void RetireBinding()
+    {
+        if (_run is not { } previous) return;
+        foreach (var extension in Extensions)
+        {
+            if (extension is not IBindingCleanup cleanup) continue;
+            try { cleanup.Release(previous); }
+            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+            {
+                RunHealth.Warn("SUPER-D014", "Could not release a workflow binding.");
+            }
+        }
+    }
+
+    private void ReplaceContext(RunContext replacement)
+    {
+        RetireBinding();
+        Volatile.Write(ref _run, replacement);
+    }
+
     internal void ApplyConfiguration(RunConfiguration settings, CapturePolicy policy, int threshold)
     {
         settings.EnsureValid();
@@ -93,7 +115,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 // its cached header while the failed binding still blocks delivery.
                 EndProvenance();
                 if (_run is { } current && _metadata is { } source)
-                    Volatile.Write(ref _run, new RunContext(current.WorkflowInstanceId, source,
+                    ReplaceContext(new RunContext(current.WorkflowInstanceId, source,
                         current.TraceId, policy.Redaction));
                 ForgetPendingMessages();
                 DiscardVolume();
@@ -149,7 +171,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 ForgetPendingMessages();
                 DiscardVolume();
             }
-            Volatile.Write(ref _run, new RunContext(instanceId, _metadata, _run?.TraceId,
+            ReplaceContext(new RunContext(instanceId, _metadata, _run?.TraceId,
                 ValueRedaction.FromSettings(settings)));
         }
         _runtime = runtime;
