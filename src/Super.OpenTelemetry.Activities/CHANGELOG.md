@@ -10,7 +10,8 @@
 - Wait for unsent spans at the end of a job, 5 seconds at most by default. An unavailable
   collector never changes the result of the job.
 - Leave out argument values and exception messages unless you enable them. Refuse plain
-  HTTP to another computer unless an operator allows it.
+  HTTP to another computer unless an operator allows it. Never send a request for a loopback
+  address through a proxy.
 - Encode OTLP in the package. No OpenTelemetry, protobuf or gRPC library is loaded into the
   Robot. See the [decision](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry-exporter.md).
 

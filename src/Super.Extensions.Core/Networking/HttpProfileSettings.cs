@@ -24,6 +24,15 @@ internal sealed class HttpProfileSettings
     internal TimeSpan ConnectTimeout { get; private set; } = TimeSpan.FromSeconds(10);
     internal TimeSpan RequestTimeout { get; private set; } = TimeSpan.FromSeconds(100);
 
+    /// <summary>The same trust, identity and timeouts for a destination that needs no proxy.</summary>
+    internal HttpProfileSettings WithoutProxy()
+    {
+        var direct = (HttpProfileSettings)MemberwiseClone();
+        (direct.ProxyMode, direct.ProxyUrl, direct.Bypass) = ("none", null, []);
+        (direct.ProxyUsername, direct.ProxyPassword) = (null, null);
+        return direct;
+    }
+
     internal static ArgumentException Invalid() =>
         new("Check the Super outbound HTTP settings and the proxy credential binding.");
 

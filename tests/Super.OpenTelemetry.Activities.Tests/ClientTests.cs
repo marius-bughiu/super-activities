@@ -14,7 +14,7 @@ public sealed class ClientTests
     private static OtlpClient Client(string address, params (string Name, string Value)[] variables)
     {
         var settings = SettingsTests.Read([("OTEL_EXPORTER_OTLP_ENDPOINT", address), .. variables])!;
-        return new(OutboundHttp.Resolve(null).CreateClient(), settings);
+        return new(OutboundHttp.Resolve(null).For(settings.Endpoint).CreateClient(), settings);
     }
 
     [Theory]

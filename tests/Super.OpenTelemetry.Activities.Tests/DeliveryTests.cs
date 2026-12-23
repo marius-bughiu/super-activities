@@ -224,6 +224,59 @@ public sealed class DeliveryTests
     }
 
     [Theory]
+    [InlineData("explicit")]
+    [InlineData("system")]
+    public void ALoopbackCollectorNeverSharesItsHeadersWithAProxy(string mode)
+    {
+        using var collector = new Receiver();
+        using var proxy = new Receiver();
+        using var job = new TestJob(collector.Address);
+        job.Settings[SuperExtensionsSettingKeys.OutboundHttp] = mode == "explicit"
+            ? $$"""{"proxyMode":"explicit","proxyUrl":"{{proxy.Address}}"}"""
+            // A timeout of its own gives this test a new connection pool, which reads the proxy set below.
+            : """{"connectTimeoutMs":9876}""";
+        var seen = new List<SuperStatus>();
+        var previous = HttpClient.DefaultProxy;
+        HttpClient.DefaultProxy = new EveryHost(proxy.Address);
+        try
+        {
+            using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "x-key=synthetic-header")))
+                job.Run(Workflow(Work("Step"), ReadStatus(seen, status => new CheckSuperConnections { Status = status })));
+        }
+        finally { HttpClient.DefaultProxy = previous; }
+
+        Assert.Empty(proxy.Requests);
+        Assert.Contains(collector.Spans, span => span.Name == "Step");
+        Assert.All(collector.Requests.Where(request => request.Method == "POST"),
+            request => Assert.Equal("synthetic-header", request.Headers["x-key"]));
+        // The connection check takes the same route as the spans.
+        Assert.Single(collector.Requests, request => request.Method == "HEAD");
+        Assert.True(Assert.Single(Assert.Single(seen).Sinks).Connectivity!.Reachable);
+        Assert.Empty(job.Warnings);
+    }
+
+    [Fact]
+    public void AnotherHostIsReachedThroughTheProxy()
+    {
+        using var proxy = new Receiver();
+        using var job = new TestJob("http://collector.example.org:4318");
+        job.Settings[SuperExtensionsSettingKeys.OutboundHttp] = $$"""{"proxyMode":"explicit","proxyUrl":"{{proxy.Address}}"}""";
+        using (new Variables(("SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP", "true"))) job.Run(Workflow(Work("Step")));
+
+        Assert.Contains(proxy.Spans, span => span.Name == "Step");
+        Assert.All(proxy.Requests, request => Assert.Equal("http://collector.example.org:4318/v1/traces", request.Path));
+        Assert.Empty(job.Warnings);
+    }
+
+    /// <summary>Like HTTP_PROXY without NO_PROXY, this proxy has no exception for loopback addresses.</summary>
+    private sealed class EveryHost(string address) : IWebProxy
+    {
+        public ICredentials? Credentials { get; set; }
+        public Uri GetProxy(Uri destination) => new(address);
+        public bool IsBypassed(Uri host) => false;
+    }
+
+    [Theory]
     [InlineData("unload")]
     [InlineData("abort")]
     public async Task AnInterruptedJobSendsItsOpenActivities(string how)

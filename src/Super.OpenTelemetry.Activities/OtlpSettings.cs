@@ -94,6 +94,7 @@ internal sealed class OtlpSettings
                 "and must not contain a user name or a fragment.");
             return null;
         }
+        // The transport never sends a loopback request through a proxy, so it stays on this computer.
         if (address is { Scheme: "http", IsLoopback: false } && !AllowsPlainHttp(run))
         {
             warn("OpenTelemetry is dormant. The collector address sends traces and headers to another host " +

@@ -36,15 +36,19 @@ the exporter stays dormant. It warns once and opens no connection.
 - **Protocol.** The exporter supports HTTP with protobuf only. Use the collector's HTTP port,
   usually 4318. It does not support gRPC. If `OTEL_EXPORTER_OTLP_PROTOCOL` is `grpc`, it warns
   once and sends nothing.
-- **Encryption.** Use `https`. Plain `http` works for a collector on the same computer. Anything
-  sent to another host would be readable on the network, so the exporter stays dormant until an
-  operator allows it. Set `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` in the Robot's environment
-  or `"Super.OpenTelemetry.AllowPlainHttp": true` in the [machine file](machine-configuration.md).
+- **Encryption.** Use `https`. Plain `http` works for a collector on the same computer if its address
+  is `localhost` or a loopback IP such as `127.0.0.1`. Anything sent to another host would be readable
+  on the network, so the exporter stays dormant until an operator allows it. Set
+  `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` in the Robot's environment or
+  `"Super.OpenTelemetry.AllowPlainHttp": true` in the [machine file](machine-configuration.md).
   Project settings and workflow inputs cannot allow it.
-- **Proxy and certificates.** Requests use the [Outbound HTTP](outbound-http.md) profile. With an
-  explicit proxy, add a bypass entry for a local collector. The exporter does not read
-  `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` or
-  `OTEL_EXPORTER_OTLP_CLIENT_KEY` and warns if one is set.
+- **Proxy.** Requests follow the [Outbound HTTP](outbound-http.md) profile, which uses the system proxy
+  or `HTTP_PROXY` and `HTTPS_PROXY` by default. A request to a loopback address never goes through a
+  proxy. For a collector elsewhere in your network that the proxy cannot reach, add its name to
+  `NO_PROXY`, or to `bypass` if the profile names a proxy.
+- **Certificates.** The Outbound HTTP profile also holds the trusted roots and a client certificate.
+  The exporter does not read `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
+  or `OTEL_EXPORTER_OTLP_CLIENT_KEY` and warns if one is set.
 
 ## Supply an API key
 

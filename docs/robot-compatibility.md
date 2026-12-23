@@ -468,5 +468,8 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
 8. **Studio.** In 2024.10, 2025.10 and 2026.10 check the **OpenTelemetry** page in Project Settings.
    Values must survive save and reopen for Debug and Run, and **Headers asset** must refuse a literal.
    Select **Activity hierarchy** and **Activity faults** on Super Initialize and reopen the workflow.
-9. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
-   exception event and the resource fields.
+9. **Proxy.** Set `HTTP_PROXY` to a test proxy, leave `NO_PROXY` unset and send the sample to a collector
+   on `127.0.0.1`. The trace must arrive, and the proxy's log must show no request for it. Repeat with a
+   proxy in the Windows settings of the account that runs the job.
+10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
+    exception event and the resource fields.

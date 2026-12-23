@@ -14,8 +14,9 @@ requirements below apply even when a portable client uses a workflow resolver.
 
 Application Insights uses this profile for automatic events and standalone
 Track Event. Install both updated packages before enabling a custom profile.
-The [OpenTelemetry exporter](opentelemetry.md) uses it for traces and also refuses
-plain HTTP to another computer unless an operator allows it.
+The [OpenTelemetry exporter](opentelemetry.md#choose-the-address) uses it for traces with
+two rules of its own. It connects to a loopback address without any proxy, whatever the mode.
+It refuses plain HTTP to another computer unless an operator allows it.
 [Azure Monitor has separate internal clients](app-insights-connection.md).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before starting the process.

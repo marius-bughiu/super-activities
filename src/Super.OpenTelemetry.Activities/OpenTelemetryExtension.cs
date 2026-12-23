@@ -33,7 +33,7 @@ public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, I
         var run = settings as RunConfiguration ?? new RunConfiguration(settings);
         var read = OtlpSettings.Read(run, message => log(message, TraceEventType.Warning));
         if (read == null) return;
-        try { _http = OutboundHttp.Resolve(run); }
+        try { _http = OutboundHttp.Resolve(run).For(read.Endpoint); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             log("OpenTelemetry is dormant. Check the outbound HTTP settings and credentials.", TraceEventType.Error);
