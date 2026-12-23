@@ -160,9 +160,6 @@ operator enables it, that the records match the job and that they contain no inp
 On Windows, register the [event log](event-log.md) with the packaged script, check the start and
 end of a job in it and remove the log.
 
-For `M.Super.Coordination.Activities`, verify the [five activities](coordination.md) with two
-jobs on two robots and a test server. Check the designer, the messages for a busy resource
-and the SQL Server driver in a new project. Explain that the user provides the server.
 For `M.Super.Coordination.Activities`, verify the [lock](coordination.md) and
 [step activities](run-once.md) with two jobs on two robots and a test server. Check the designer, the messages for a busy resource
 and the database drivers in a new project. Explain that the user provides the server.
