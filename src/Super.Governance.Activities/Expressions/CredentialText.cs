@@ -4,7 +4,7 @@ using UiPath.Studio.Analyzer.Models;
 namespace Super.Governance.Activities;
 
 // Finds credentials that a workflow holds as plain text. It follows String variables through
-// the Assign activities of one workflow. Invoked workflows and code are out of reach.
+// the assignments of one workflow. Invoked workflows and code are out of reach.
 internal sealed class CredentialText
 {
     private const string Secure = "System.Security.SecureString";
@@ -35,17 +35,30 @@ internal sealed class CredentialText
     {
         for (int i = 0; i < value.Tokens.Count; i++)
         {
-            if (!value.IsReference(i))
-                continue;
-            string name = value.Tokens[i].Value;
-            if (_plain.Contains(name) && !OnlyChecks(value, i, i + 1))
-                return name;
-            // Config("ApiToken") reads a credential from a dictionary or a row.
-            if (value.At(i + 1).IsOpen && value.At(i + 2) is { Kind: TokenKind.Text } key && value.At(i + 3).IsClose
-                && _names.IsCredentialName(key.Value) && !OnlyChecks(value, i, i + 4))
-                return $"{name}(\"{key.Value}\")";
+            var token = value.Tokens[i];
+            if (value.IsReference(i) && _plain.Contains(token.Value) && !OnlyChecks(value, i, i + 1))
+                return token.Value;
+            if (token.IsOpen && value.At(i + 1) is { Kind: TokenKind.Text } key && value.At(i + 2).IsClose
+                && _names.IsCredentialName(key.Value) && IsLookup(value, i - 1) && !OnlyChecks(value, value.Start(i + 3), i + 3))
+                // The argument of a function can be the credential itself. A digit is rare in a name.
+                return Source(value, i - 1) + (key.Value.Any(char.IsDigit) ? "(...)" : $"(\"{key.Value}\")");
         }
         return Conversions(value).Any(range => !OnlyChecks(value, range.Start.Value, range.End.Value)) ? "a converted SecureString" : null;
+    }
+
+    // Config("ApiToken"), row.Item("Password") and dt.Rows(0)("Password") read a credential from a
+    // dictionary or a row. Any other method may only ask about the name.
+    private static bool IsLookup(Expression value, int last) => value.At(last).IsClose
+        || (value.At(last).Member ? value.IsWord(last, "Item", "Field", "SpecificContent") : value.IsReference(last));
+
+    // Name of what the lookup reads, without any arguments.
+    private static string Source(Expression value, int last)
+    {
+        string arguments = "";
+        if (value.At(last).IsClose)
+            (last, arguments) = (value.Open(last) - 1, "(...)");
+        string name = value.At(last) is { Kind: TokenKind.Word } word ? word.Value : "";
+        return (value.At(last).Member && value.At(last - 2) is { Kind: TokenKind.Word } owner ? owner.Value + "." : "") + name + arguments;
     }
 
     // Tokens that turn a protected credential into text. ST-SEC-009 covers SecureString variables
@@ -57,17 +70,25 @@ internal sealed class CredentialText
             var token = value.Tokens[i];
             if (token.Kind != TokenKind.Word)
                 continue;
-            int end = value.At(i + 1).Is("(") ? value.After(i + 1) : i + 1;
-            bool password = value.At(end).Is(".") && value.At(end + 1).Value is "Password";
+            bool pointer = token.Value.StartsWith("PtrToString", StringComparison.Ordinal), constructor = value.IsWord(i, "NetworkCredential");
             // The output of Get Username/Password, or a .NET credential.
-            if (password && !token.Member && _scan.TypeOf(token.Value) is "UiPath.Core.Activities.PasswordCredentials" or "System.Net.NetworkCredential")
-                yield return i..(end + 2);
-            else if (password && token.Value == "NetworkCredential" || token.Value.StartsWith("PtrToString", StringComparison.Ordinal))
+            bool variable = !token.Member && _scan.TypeOf(token.Value) is "UiPath.Core.Activities.PasswordCredentials" or "System.Net.NetworkCredential";
+            if (!pointer && !constructor && !variable)
+                continue;
+            int close = value.At(i + 1).Is("(") ? value.After(i + 1) : i + 1;
+            var (start, end) = (value.Start(close), close);
+            // The constructor often stands in brackets of its own.
+            while (value.At(end).Is(")") && value.At(start - 1).Is("(") && (value.IsGroup(start - 1) || value.IsWord(start - 2, "If")))
+                (start, end) = (start - 1, end + 1);
+            if (!pointer)
             {
-                var sources = Enumerable.Range(i + 1, end - i - 1).Where(value.IsReference).Select(index => value.Tokens[index].Value).ToArray();
-                if (sources.Length > 0 && !(skipDeclared && sources.Any(source => _scan.TypeOf(source) == Secure)))
-                    yield return i..(password ? end + 2 : end);
+                if (!value.At(end).Is(".") || !value.IsWord(end + 1, "Password"))
+                    continue;
+                end += 2;
             }
+            var sources = Enumerable.Range(i + 1, close - i - 1).Where(value.IsReference).Select(index => value.Tokens[index].Value).ToArray();
+            if (variable || sources.Length > 0 && !(skipDeclared && sources.Any(source => _scan.TypeOf(source) == Secure)))
+                yield return start..end;
         }
     }
 
@@ -76,10 +97,31 @@ internal sealed class CredentialText
     // A length, a null check or a comparison reveals nothing worth reporting.
     private static bool OnlyChecks(Expression value, int start, int end)
     {
+        (start, end) = Unwrap(value, start, end);
         Token before = value.At(start - 1), next = value.At(end);
-        return next.Is(".") && value.At(end + 1).Value is "Length" or "Equals" or "Contains" or "StartsWith" or "EndsWith"
+        return next.Is(".") && value.IsWord(end + 1, "Length", "Count", "Equals", "Contains", "StartsWith", "EndsWith")
             || IsComparison(next) || IsComparison(before)
-            || before.Is("(") && value.At(start - 2).Value is "IsNullOrEmpty" or "IsNullOrWhiteSpace" or "IsNothing" or "Len";
+            || before.Is("(") && value.IsWord(start - 2, "IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull", "Len", "NameOf", "nameof");
+    }
+
+    private static readonly string[] SameText =
+    [
+        "ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant",
+        "CStr", "CObj", "LTrim", "RTrim", "LCase", "UCase",
+    ];
+
+    // Includes brackets, casts, functions and members that pass the same text on, as in CStr(x).Trim.
+    private static (int Start, int End) Unwrap(Expression value, int start, int end)
+    {
+        while (true)
+            if (value.At(end).Is(".") && value.IsWord(end + 1, SameText))
+                end = value.At(end + 2).Is("(") ? value.After(end + 2) : end + 2;
+            else if (value.IsCast(start - 1))
+                start -= 3;
+            else if (value.At(end).Is(")") && value.At(start - 1).Is("(") && (value.IsGroup(start - 1) || value.IsWord(start - 2, SameText)))
+                (start, end) = (value.IsGroup(start - 1) ? start - 1 : value.Start(start - 1), end + 1);
+            else
+                return (start, end);
     }
 
     private static bool IsComparison(Token token) => token is { Kind: TokenKind.Symbol, Value: "=" or "==" or "!=" or "<>" }

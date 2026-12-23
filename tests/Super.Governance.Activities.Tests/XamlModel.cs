@@ -92,6 +92,7 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
     [
         "Body", "Then", "Else", "Try", "Catches", "Finally", "Default", "Action", "Trigger", "Entry", "Exit", "To", "StartNode",
         "InitialState", "Transitions", "True", "False", "Next", "Branches", "Handler", "Triggers", "Activities", "Nodes", "States",
+        "AssignOperations",
     ];
 
     internal static XElement Load(string file)
@@ -191,11 +192,15 @@ internal sealed class XamlModel(IProjectModel project, bool nested = false)
     {
         string label = Members.GetValueOrDefault($"{owner.Name.LocalName}.{slot}")?.Label ?? slot;
         var items = content.Elements().ToArray();
-        // <Dictionary> can surround the entries.
-        if (items is [{ Name.LocalName: "Dictionary" } dictionary])
-            items = dictionary.Elements().ToArray();
+        // <Dictionary> can surround the entries, and <List> the rows of Multiple Assign.
+        if (items is [{ } only] && (only.Name.LocalName == "Dictionary" || slot == "AssignOperations" && only.Name.LocalName == "List"))
+            items = only.Elements().ToArray();
         if (slot == "Variables")
             parts.Variables.AddRange(items.Select(Variable));
+        // We do not know which form Studio uses for a row. An activity is the other one.
+        else if (slot == "AssignOperations" && nested)
+            parts.Properties.Add(Property(label, null, items.Select(row => Property(row.Name.LocalName, null, arguments: row.Elements()
+                .Select(member => Argument(member.Elements().Single(), member.Name.LocalName.Split('.')[1])).ToArray())).ToArray()));
         else if (items.Length > 0 && items.All(item => item.Attribute(X + "Key") is not null && item.Name.LocalName.EndsWith("Argument", StringComparison.Ordinal)))
         {
             var entries = items.Select(item => Argument(item, item.Attribute(X + "Key")!.Value)).ToArray();

@@ -1,5 +1,6 @@
 <Activity x:Class="Queries"
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
     xmlns:ui="http://schemas.uipath.com/workflow/activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Sequence DisplayName="Main">
@@ -7,6 +8,7 @@
       <Variable x:TypeArguments="x:String" Name="customer" />
       <Variable x:TypeArguments="x:Int32" Name="limit" />
       <Variable x:TypeArguments="x:String" Name="deleteOrders" />
+      <Variable x:TypeArguments="x:String" Name="updateOrders" />
       <Variable x:TypeArguments="x:String" Name="listOrders" Default="SELECT Id FROM Orders" />
     </Sequence.Variables>
     <ui:ExecuteQuery DisplayName="Review: joined value" ExistingDbConnection="[connection]"
@@ -15,6 +17,8 @@
         Sql="[String.Format(&quot;SELECT * FROM Orders WHERE Customer = '{0}'&quot;, customer)]" />
     <ui:ExecuteNonQuery DisplayName="Review: interpolated text" ExistingDbConnection="[connection]"
         Sql="[$&quot;DELETE FROM Orders WHERE Customer = '{customer}'&quot;]" />
+    <ui:ExecuteQuery DisplayName="Review: format from an argument" ExistingDbConnection="[connection]"
+        Sql="[&quot;SELECT * FROM Orders WHERE Day = '&quot; &amp; DateTime.Parse(in_Day).ToString(in_Format) &amp; &quot;'&quot;]" />
     <Assign DisplayName="Build the query">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">[deleteOrders]</OutArgument>
@@ -24,6 +28,29 @@
       </Assign.Value>
     </Assign>
     <ui:ExecuteNonQuery DisplayName="Review: query from a variable" ExistingDbConnection="[connection]" Sql="[deleteOrders]" />
+    <ui:MultipleAssign DisplayName="Build another query">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[user]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">orders</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[updateOrders]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">["UPDATE Orders SET Open = 0 WHERE Customer = '" &amp; customer &amp; "'"]</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:ExecuteNonQuery DisplayName="Review: query from Multiple Assign" ExistingDbConnection="[connection]" Sql="[updateOrders]" />
     <ui:CommentOut DisplayName="Disabled">
       <ui:CommentOut.Body>
         <ui:ExecuteNonQuery DisplayName="Disabled query" Sql="[&quot;DELETE FROM Orders WHERE Id = &quot; &amp; customer]" />
@@ -40,6 +67,12 @@
     <ui:ExecuteQuery DisplayName="Literal" ExistingDbConnection="[connection]" Sql="SELECT * FROM Orders" />
     <ui:ExecuteQuery DisplayName="Number" ExistingDbConnection="[connection]"
         Sql="[&quot;SELECT TOP &quot; &amp; limit.ToString &amp; &quot; * FROM Orders&quot;]" />
+    <ui:ExecuteQuery DisplayName="Parsed number" ExistingDbConnection="[connection]"
+        Sql="[&quot;SELECT * FROM Orders WHERE Id = &quot; &amp; Integer.Parse(in_Id).ToString]" />
+    <ui:ExecuteQuery DisplayName="Parsed date" ExistingDbConnection="[connection]"
+        Sql="[&quot;SELECT * FROM Orders WHERE Day = '&quot; &amp; DateTime.Parse(in_Day).ToString(&quot;yyyy-MM-dd&quot;) &amp; &quot;'&quot;]" />
+    <ui:ExecuteQuery DisplayName="Row count" ExistingDbConnection="[connection]"
+        Sql="[&quot;SELECT TOP &quot; &amp; dt_Orders.Rows.Count.ToString &amp; &quot; * FROM Orders&quot;]" />
     <ui:ExecuteQuery DisplayName="Constant variable" ExistingDbConnection="[connection]" Sql="[listOrders]" />
     <ui:ExecuteQuery DisplayName="Unknown variable" ExistingDbConnection="[connection]" Sql="[in_Query]" />
     <ui:ExecuteNonQuery DisplayName="Stored procedure" CommandType="StoredProcedure" ExistingDbConnection="[connection]"

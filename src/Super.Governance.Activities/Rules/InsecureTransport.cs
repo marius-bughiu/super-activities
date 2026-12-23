@@ -23,7 +23,9 @@ internal static class InsecureTransport
         "example.com", "*.example.com", "example.org", "*.example.org", "example.net", "*.example.net", "*.example", "*.test", "*.invalid",
     ];
 
-    private static readonly Regex Url = Create(@"\A\s*http://(?:[^\s/@]*@)?(?<host>\[[0-9a-f:.]+\]|[^\s/:?#""'<>]+)");
+    // Text before the last @ can hold a password. Only a complete host after it is safe to show.
+    private static readonly Regex Url = Create(
+        @"\A\s*http://(?=[^\s/?#])(?:(?:[^\s/?#]*@)?(?<host>\[[0-9a-f:.]+\]|[\w.-]+)(?::[0-9]*)?(?![^\s/?#]))?");
     private static readonly Regex TrustsServer = Create(@"\btrust\s*server\s*certificate\s*=\s*[""']?\s*(?:true|yes)\b");
     private static readonly Regex Callback = Create(
         @"\b(?:ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback" +
@@ -53,8 +55,9 @@ internal static class InsecureTransport
         {
             if (Url.Match(literal.Text) is { Success: true } url)
             {
+                // Without a host the address is damaged or partly unknown before run time.
                 string host = url.Groups["host"].Value;
-                if (host.Contains(SecretScanner.Hole))
+                if (host.Length == 0)
                     yield return "uses http:// without encryption.";
                 else if (!Ignored.Concat(allowed).Any(pattern => RuleSettings.Matches(pattern, host)))
                     yield return $"uses http:// without encryption for {host}.";

@@ -39,7 +39,7 @@ def project(output, platform, language, version):
     shutil.copytree(FIXTURES / language, folder, dirs_exist_ok=True)
     shutil.copytree(FIXTURES / "Data", folder / "Data")
     if platform == "Portable":
-        (folder / "Desktop.xaml").unlink()  # Invoke PowerShell and the Private option need Windows.
+        (folder / "Desktop.xaml").unlink()  # Invoke PowerShell, Multiple Assign and Private need Windows.
     for path in (*folder.glob("*.xaml"), folder / SETTINGS):
         content = path.read_text(encoding="utf-8")
         for name, secret in SECRETS.items():

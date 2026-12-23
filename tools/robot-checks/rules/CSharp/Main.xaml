@@ -17,6 +17,7 @@
     <Sequence.Variables>
       <Variable x:TypeArguments="ss:SecureString" Name="orderLogin" />
       <Variable x:TypeArguments="x:String" Name="plainText" />
+      <Variable x:TypeArguments="x:String" Name="databasePassword" />
     </Sequence.Variables>
     <ui:GetRobotCredential DisplayName="Private: read the login" AssetName="OrderSystem" sap2010:WorkflowViewState.IdRef="GetRobotCredential_1">
       <ui:GetRobotCredential.Password>
@@ -30,6 +31,16 @@
         <Variable x:TypeArguments="x:String" Default="@@github@@" Name="session" />
       </Sequence.Variables>
     </Sequence>
+    <Assign DisplayName="SUPER-SEC-001 password in Assign" sap2010:WorkflowViewState.IdRef="Assign_2">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <CSharpReference x:TypeArguments="x:String">databasePassword</CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">@@password@@</InArgument>
+      </Assign.Value>
+    </Assign>
     <web:HttpClient DisplayName="SUPER-SEC-001 password" EndPoint="https://orders.contoso.com/api" Username="orders" sap2010:WorkflowViewState.IdRef="HttpClient_1">
       <web:HttpClient.Password>
         <InArgument x:TypeArguments="x:String">

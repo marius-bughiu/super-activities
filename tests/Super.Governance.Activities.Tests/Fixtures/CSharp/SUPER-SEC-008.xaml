@@ -14,6 +14,8 @@
     </Sequence.Variables>
     <ui:InvokeCode DisplayName="Review: conversion in code" Language="CSharp"
         Code="IntPtr pointer = Marshal.SecureStringToGlobalAllocUnicode(protectedValue);&#xA;text = Marshal.PtrToStringUni(pointer);" />
+    <ui:InvokeCode DisplayName="Review: conversion in brackets" Language="CSharp"
+        Code="text = (new System.Net.NetworkCredential(&quot;&quot;, protectedValue)).Password;" />
     <Assign DisplayName="Review: password of a login">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">

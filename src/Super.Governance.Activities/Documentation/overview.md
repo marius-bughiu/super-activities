@@ -22,8 +22,11 @@ hosts for SUPER-SEC-003. `SensitiveNames` and `EntropyThreshold` tune how the ru
 
 A clean result does not prove that a project holds no credentials. The rules read one workflow at a
 time, know the English property names and do not read coded workflows. Studio can report this package
-as an unused dependency (ST-USG-010), because no workflow contains an activity from it. Results from
-Studio itself are not verified yet.
+as an unused dependency (ST-USG-010), because no workflow contains an activity from it.
+
+The rules are not verified in Studio yet. See
+[what was checked](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#security-rules-in-studio)
+in Studio and with the UiPath CLI.
 
 See the [rule guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-rules.md)
 for examples, limits and the policy for a whole team.

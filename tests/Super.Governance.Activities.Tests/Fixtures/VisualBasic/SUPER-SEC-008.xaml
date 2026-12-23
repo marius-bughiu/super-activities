@@ -13,6 +13,8 @@
     </Sequence.Variables>
     <ui:InvokeCode DisplayName="Review: conversion in code" Language="VBNet"
         Code="text = New System.Net.NetworkCredential(String.Empty, protectedValue).Password" />
+    <ui:InvokeCode DisplayName="Review: conversion in brackets" Language="VBNet"
+        Code="Return (New System.Net.NetworkCredential(&quot;&quot;, protectedValue)).Password" />
     <Assign DisplayName="Review: password of a login">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">[text]</OutArgument>

@@ -18,8 +18,8 @@ for affected and patched versions.
   project. Try the [sample](samples/coded-workflow/README.md).
 - [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
   rules for hardcoded credentials, insecure transport, SQL and commands built from values,
-  and credentials that reach a log. They run in Studio and in the UiPath CLI. The
-  [sample policy](docs/governance.md) lists them with their parameters.
+  and credentials that reach a log. The [sample policy](docs/governance.md) lists them with
+  their parameters. They are [not verified in Studio](docs/robot-compatibility.md#security-rules-in-studio) yet.
 
 - [Redaction](docs/redaction-policy.md) recognizes passwords in connection strings and URLs,
   and tokens of more providers, such as GitLab, Slack, Stripe, OpenAI, Anthropic and UiPath.

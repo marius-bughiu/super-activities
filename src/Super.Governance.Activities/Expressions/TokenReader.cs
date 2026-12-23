@@ -19,6 +19,7 @@ internal readonly record struct Token(TokenKind Kind, string Value, bool Member 
 internal sealed class TokenReader
 {
     private const int MaxInterpolation = 16;
+    private const int MaxTypeArguments = 256;
     private static readonly string[] Pairs = [":=", "=>", "==", "!=", "<>", "<=", ">=", "&&", "||", "??", "+=", "&="];
     private readonly string _source;
     private readonly bool _csharp;
@@ -194,24 +195,64 @@ internal sealed class TokenReader
             || number && _source[end] == '.' && end + 1 < _source.Length && char.IsDigit(_source[end + 1])))
             end++;
         _index = escaped && !_csharp && end < _source.Length ? end + 1 : end;
-        // A single underscore continues a VB line.
         if (end - start > 1 || _source[start] != '_')
+        {
             Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end]);
+            SkipTypeArguments();
+        }
+        // A single underscore continues a VB line.
+        else if (!_csharp)
+            while (char.IsWhiteSpace(Peek(0)))
+                _index++;
         return true;
+    }
+
+    // row.Field(Of String)("Id") and row.Field<string>("Id") read like row.Field("Id").
+    private void SkipTypeArguments()
+    {
+        if (_csharp ? Peek(0) != '<' : Peek(0) != '(' || Peek(1) is not ('O' or 'o') || Peek(2) != 'f' || Peek(3) != ' ')
+            return;
+        int depth = 0, limit = Math.Min(_source.Length, _index + MaxTypeArguments);
+        for (int i = _index; i < limit; i++)
+            if (_source[i] is '<' or '(')
+                depth++;
+            else if (_source[i] is '>' or ')' && --depth == 0)
+            {
+                if (i + 1 < _source.Length && _source[i + 1] == '(')
+                    _index = i + 1;
+                return;
+            }
+            else if (!IsWord(_source[i]) && _source[i] is not ('>' or ')' or ' ' or '.' or ',' or '?' or '[' or ']'))
+                return;
     }
 
     private void Symbol(ref int depth)
     {
         char c = _source[_index], next = Peek(1);
-        // Null-conditional access, VB dictionary access and namespace aliases all lead to a member.
+        // Null-conditional access and namespace aliases both lead to a member.
         if (c == '?' && next == '.' || c == ':' && next == ':')
         {
             Add(TokenKind.Symbol, ".");
             _index += 2;
             return;
         }
-        if (c == '!' && !_csharp && IsWord(next))
-            c = '.';
+        // row?["Id"] reads like row["Id"], and row!Id is short for row("Id") in VB.
+        if (c == '?' && next == (_csharp ? '[' : '('))
+        {
+            _index++;
+            return;
+        }
+        if (!_csharp && c == '!' && IsWord(next))
+        {
+            int end = ++_index;
+            while (end < _source.Length && IsWord(_source[end]))
+                end++;
+            Add(TokenKind.Symbol, "(");
+            Add(TokenKind.Text, _source[_index..end]);
+            Add(TokenKind.Symbol, ")");
+            _index = end;
+            return;
+        }
         string? pair = Array.Find(Pairs, candidate => candidate[0] == c && candidate[1] == next);
         depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
         Add(TokenKind.Symbol, pair ?? c.ToString());

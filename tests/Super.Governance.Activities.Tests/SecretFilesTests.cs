@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Super.Governance.Activities.Tests;
@@ -58,6 +59,59 @@ public sealed class SecretFilesTests : IDisposable
             "project.json: hardcoded GitHub token in description.",
             "template.json: hardcoded password in Password.",
         ], Messages());
+    }
+
+    // A property called value gets its name from the property next to it or from the object around it.
+    [Theory]
+    [InlineData("""{ "parameters": { "adminPassword": { "value": "@@password@@" } } }""", "parameters.adminPassword.value")]
+    [InlineData("""{ "adminPassword": [{ "Value": "@@password@@" }] }""", "adminPassword[0].Value")]
+    [InlineData("""{ "settings": { "name": "adminPassword", "value": "@@password@@" } }""", "settings.value")]
+    [InlineData("""{ "adminPassword": { "name": "Region", "value": "@@password@@" } }""", null)]
+    [InlineData("""{ "adminPassword": { "reference": "@@password@@" }, "value": "@@password@@" }""", null)]
+    public void NamesNestedJsonValues(string json, string? location)
+    {
+        Write("parameters.json", Synthetic.Fill(json));
+        Assert.Equal(location is null ? [] : [$"parameters.json: hardcoded password in {location}."], Messages());
+    }
+
+    // Excel uses the default namespace. Other programs write a prefix or the strict variant of the format.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("x:", "")]
+    [InlineData("x:", "strict")]
+    [InlineData("", "untyped")]
+    public void ReadsWorkbooksOfOtherPrograms(string prefix, string variant)
+    {
+        Write("Config.xlsx", Workbook($"""
+            <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+            <row r="2"><c r="A2" t="inlineStr"><is><t>DbPassword</t></is></c><c r="B2" t="str"><v>{Password}</v></c></row>
+            """, edit: (_, text) =>
+        {
+            if (variant == "strict")
+                text = text.Replace("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main")
+                    .Replace("http://schemas.openxmlformats.org/officeDocument/2006/", "http://purl.oclc.org/ooxml/officeDocument/");
+            else if (variant == "untyped")
+                text = Regex.Replace(text, " Type=\"[^\"]*\"", "");
+            return prefix.Length == 0 ? text : Regex.Replace(text.Replace("xmlns=", "xmlns:x="), "<(/?)(?=[a-z])", "<$1" + prefix);
+        }));
+        Assert.Equal(["Config.xlsx: hardcoded password in Settings!B2."], Messages());
+    }
+
+    // A silent gap would look like a clean file.
+    [Theory]
+    [InlineData("xl/workbook.xml", "<sheet ", "<other ")]
+    [InlineData("xl/workbook.xml", "r:id", "id")]
+    [InlineData("xl/_rels/workbook.xml.rels", "sheet1.xml", "sheet2.xml")]
+    [InlineData("xl/_rels/workbook.xml.rels", "sharedStrings.xml", "strings.xml")]
+    [InlineData("xl/worksheets/sheet1.xml", "<v>1</v>", "<v>17</v>")]
+    [InlineData("xl/worksheets/sheet1.xml", "<v>1</v>", "<v>x</v>")]
+    public void NamesAWorkbookWithMissingParts(string part, string text, string replacement)
+    {
+        const string Rows = """<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="s"/></row>""";
+        Write("Config.xlsx", Workbook(Rows));
+        Assert.Empty(Messages());
+        Write("Config.xlsx", Workbook(Rows, edit: (name, content) => name == part ? content.Replace(text, replacement) : content));
+        Assert.Equal(["Config.xlsx: could not be read and was not checked."], Messages());
     }
 
     [Fact]
@@ -134,8 +188,23 @@ public sealed class SecretFilesTests : IDisposable
     [Fact]
     public void LongRunsOfSpacesDoNotStallTheLineReader()
     {
-        Write("padded.ini", $"note = a{new string(' ', 1_000_000)}b\npassword = {Password}   \r\n");
+        string gap = new(' ', 250_000);
+        Write("padded.ini", $"note = a{gap}b\n{gap}\r\n-{gap}#\n{gap}password{gap}={gap}{Password}   \r\n");
         Assert.Equal(["padded.ini: hardcoded password in password."], Messages());
+    }
+
+    // One pattern needs hours for this value. The file keeps its findings and later files are read.
+    [Fact]
+    public void AFileThatTakesTooLongGetsItsOwnFinding()
+    {
+        Write("a.ini", $"password = {Password}\nclient_secret = {string.Concat(Enumerable.Repeat("% ", 100_000))}a\n");
+        Write("b.ini", $"password = {Password}\n");
+        Assert.Equal(
+        [
+            "a.ini: hardcoded password in password.",
+            "a.ini: took too long and was not checked completely.",
+            "b.ini: hardcoded password in password.",
+        ], Messages());
     }
 
     [Fact]
@@ -200,7 +269,7 @@ public sealed class SecretFilesTests : IDisposable
         return file;
     }
 
-    private static byte[] Workbook(string rows, int extraParts = 0)
+    private static byte[] Workbook(string rows, int extraParts = 0, Func<string, string, string>? edit = null)
     {
         const string Sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string Office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -209,13 +278,17 @@ public sealed class SecretFilesTests : IDisposable
             foreach (var (name, text) in new (string, string)[]
             {
                 ("xl/workbook.xml", $"""<workbook xmlns="{Sheet}" xmlns:r="{Office}"><sheets><sheet name="Settings" r:id="r1"/></sheets></workbook>"""),
-                ("xl/_rels/workbook.xml.rels", """<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>"""),
+                ("xl/_rels/workbook.xml.rels", $"""
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                    <Relationship Id="r1" Type="{Office}/worksheet" Target="worksheets/sheet1.xml"/>
+                    <Relationship Id="r2" Type="{Office}/sharedStrings" Target="/xl/sharedStrings.xml"/></Relationships>
+                    """),
                 ("xl/sharedStrings.xml", $"""<sst xmlns="{Sheet}"><si><t>Name</t></si><si><t>Value</t></si><si><t>Description</t></si></sst>"""),
                 ("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{Sheet}"><sheetData>{rows}</sheetData></worksheet>"""),
             }.Concat(Enumerable.Range(0, extraParts).Select(i => ($"extra{i}", ""))))
             {
                 using var writer = new StreamWriter(zip.CreateEntry(name).Open());
-                writer.Write(text);
+                writer.Write(edit?.Invoke(name, text) ?? text);
             }
         return memory.ToArray();
     }

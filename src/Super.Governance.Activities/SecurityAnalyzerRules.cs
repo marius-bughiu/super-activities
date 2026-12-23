@@ -30,7 +30,8 @@ public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
             "Log the name of the asset or the result of the sign-in, not the credential. Private does not hide this value.",
             CredentialLogging.Inspect, RuleSettings.SensitiveNames);
         service.AddWorkflowRule("SUPER-SEC-007", "Credential activity is not Private", TraceLevel.Info,
-            "Select Private in the properties of the activity, so that Verbose logs omit its values.",
+            "Select Private in the properties of the activity, so that Verbose logs omit its values. If the activity has no such option, " +
+            "put a word from excludedLoggedData in its display name, such as password.",
             PrivateCredentials.Inspect, RuleSettings.SensitiveNames);
         service.AddWorkflowRule("SUPER-SEC-008", "Protected credential converted to text", TraceLevel.Info,
             "Pass the SecureString or credential to an activity that accepts it. If an API needs text, convert it at the call and store no copy.",

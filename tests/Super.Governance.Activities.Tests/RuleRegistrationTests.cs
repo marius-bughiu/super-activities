@@ -61,6 +61,33 @@ public sealed class RuleRegistrationTests
     public void AllowedHostsExtendTheLocalAddresses(string hosts, int count) => Assert.Equal(count, Messages("SUPER-SEC-003",
         Workflow("""<WriteLine Text="http://orders.contoso.com:8080/api" /><WriteLine Text="http://localhost/api" />"""), ("AllowedHosts", hosts)).Length);
 
+    // Only the last @ ends the password. An address that is not valid names no host.
+    [Theory]
+    [InlineData("http://orders:Tulip@River4821@files.contoso.com/x", "files.contoso.com")]
+    [InlineData("http://:Tulip@River4821@files.contoso.com:8080/x", "files.contoso.com")]
+    [InlineData("http://files.contoso.com?sender=orders@contoso.com", "files.contoso.com")]
+    [InlineData("http://orders@[2001:db8::1]:8080", "[2001:db8::1]")]
+    [InlineData("http://orders:Tulip/River4821@files.contoso.com/x", null)]
+    [InlineData("http://orders:Tulip-River-4821/x", null)]
+    [InlineData("http://orders:Tulip'River4821@files.contoso.com/x", "files.contoso.com")]
+    [InlineData("http://orders:Tulip@River4821@files.contoso.com'/x", null)]
+    public void AnAddressNamesItsHostAndNeverItsPassword(string address, string? host)
+    {
+        var workflow = Workflow($"""<ui:HttpClient DisplayName="Export" EndPoint="{address}" />""");
+        Assert.Equal([$"\"Export\": Request URL uses http:// without encryption{(host is null ? "" : " for " + host)}."],
+            Messages("SUPER-SEC-003", workflow));
+        Assert.Equal(host is null ? 1 : 0, Messages("SUPER-SEC-003", workflow, ("AllowedHosts", host ?? "*")).Length);
+    }
+
+    // A key of a dictionary helps to find the entry. The argument of a function can be the credential itself.
+    [Theory]
+    [InlineData("Config(&quot;ApiToken&quot;)", "Config(\"ApiToken\")")]
+    [InlineData("row.Item(&quot;User password&quot;)", "row.Item(\"User password\")")]
+    [InlineData("Decrypt(&quot;Tulip-River-4821-password&quot;)", "Decrypt(...)")]
+    public void ALogNamesTheKeyOfALookupAndNeverACredential(string text, string source) => Assert.Equal(
+        [$"\"Record\": Message logs {source} as plain text."],
+        Messages("SUPER-SEC-006", Workflow($"""<ui:LogMessage DisplayName="Record" Message="[{text}]" />""")));
+
     [Fact]
     public void SensitiveNamesReplaceTheDefaults()
     {
@@ -74,8 +101,23 @@ public sealed class RuleRegistrationTests
         Assert.Equal(["\"Sequence\": hardcoded password in the default value of kennwort."],
             Messages("SUPER-SEC-001", workflow, ("SensitiveNames", "Kennwort")));
         Assert.Equal(2, Messages("SUPER-SEC-001", workflow, ("SensitiveNames", "kennwort; password")).Length);
-        Assert.Single(Messages("SUPER-SEC-001", workflow, ("SensitiveNames", " , ")));
     }
+
+    // One and two letters would match too many names. Without a usable entry the default applies.
+    [Theory]
+    [InlineData(" , ", "password")]
+    [InlineData("pw", "password")]
+    [InlineData("pin, id", "cardPin")]
+    [InlineData("密码", "数据库密码")]
+    public void ShortSensitiveNamesDoNotTurnTheCheckOff(string names, string reported) =>
+        Assert.Equal([$"\"Sequence\": hardcoded password in the default value of {reported}."], Messages("SUPER-SEC-001", Workflow($"""
+            <Sequence><Sequence.Variables>
+              <Variable x:TypeArguments="x:String" Name="cardPin" Default="{Password}" />
+              <Variable x:TypeArguments="x:String" Name="orderId" Default="{Password}" />
+              <Variable x:TypeArguments="x:String" Name="password" Default="{Password}" />
+              <Variable x:TypeArguments="x:String" Name="数据库密码" Default="{Password}" />
+            </Sequence.Variables></Sequence>
+            """), ("SensitiveNames", names)));
 
     // Automation Ops stores any text. A value that is not a threshold keeps the default.
     [Theory]

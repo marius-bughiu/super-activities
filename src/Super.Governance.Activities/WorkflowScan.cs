@@ -4,15 +4,18 @@ using UiPath.Studio.Analyzer.Models;
 namespace Super.Governance.Activities;
 
 // A property or argument of an activity. Path includes the property that holds a nested entry,
-// such as Fields.ItemCount.
-internal readonly record struct ActivityMember(IMemberModel Model, string Name, string Path);
+// such as Fields.ItemCount. Target receives the value of an assignment.
+internal readonly record struct ActivityMember(IMemberModel Model, string Name, string Path, IMemberModel? Target = null);
 
 // One workflow as the rules see it: active activities, declared names and the values that
-// Assign activities and defaults give them. Names match within the whole workflow, not per scope.
+// assignments and defaults give them. Names match within the whole workflow, not per scope.
 internal sealed class WorkflowScan
 {
     private const int MaxDepth = 4;
     private const string InvokeCode = "UiPath.Core.Activities.InvokeCode";
+    private const string MultipleAssign = "UiPath.Core.Activities.MultipleAssign", AssignRow = "UiPath.Core.Activities.AssignOperation";
+    // Property names, and the labels in UiPath's guide for Assign.
+    private static readonly string[] TargetNames = ["To", "Save to", "To variable"], ValueNames = ["Value", "Value to save", "Set value"];
     private readonly Dictionary<string, string> _types;
     private readonly ILookup<string, (string? Text, bool? Literal)> _stored;
     private readonly Lazy<HashSet<string>> _constants;
@@ -24,15 +27,15 @@ internal sealed class WorkflowScan
     internal IReadOnlyList<IActivityModel> AllActivities { get; }
     // Variables and workflow arguments, each with an activity that can locate it.
     internal IReadOnlyList<(IVariableModel Model, IActivityModel? Activity)> Variables { get; }
-    // Defaults of variables and what Assign activities store in them.
+    // Defaults of variables and what assignments store in them.
     internal IReadOnlyList<(string Name, Expression Value)> Values { get; }
 
     internal WorkflowScan(IWorkflowModel workflow)
     {
         Workflow = workflow;
         CSharp = IsCSharp(workflow.Project?.ExpressionLanguage);
-        Activities = AnalyzerModels.Active(workflow).ToArray();
-        AllActivities = AnalyzerModels.Walk(workflow, disabled: true).Select(step => step.Activity).ToArray();
+        Activities = AnalyzerModels.Active(workflow).Where(activity => !IsRow(activity)).ToArray();
+        AllActivities = AnalyzerModels.Walk(workflow, disabled: true).Select(step => step.Activity).Where(activity => !IsRow(activity)).ToArray();
         _types = new(CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
 
         var arguments = (workflow.Arguments ?? []).Select(argument => (Model: (IVariableModel)argument, Activity: (IActivityModel?)workflow.Root));
@@ -46,8 +49,10 @@ internal sealed class WorkflowScan
             .Select(entry => (Name: entry.Model.DisplayName, Text: (string?)entry.Model.DefaultValue, Literal: entry.Model.HasLiteralExpression))
             .Concat(Assignments()).ToLookup(entry => entry.Name, entry => (entry.Text, entry.Literal), _types.Comparer);
         Values = _stored.SelectMany(entry => entry, (entry, value) => (entry.Key, Read(value.Text, value.Literal))).ToArray();
+        // If the model hides the rows of a Multiple Assign, any variable can have a new value.
+        bool hidden = Activities.Any(activity => AnalyzerModels.TypeName(activity) == MultipleAssign && Members(activity).All(member => member.Target is null));
         _constants = new(() => Values.GroupBy(entry => entry.Name, _types.Comparer)
-            .Where(entry => TypeOf(entry.Key) == "System.String" && !entry.Any(value => value.Value.IsDynamic))
+            .Where(entry => !hidden && TypeOf(entry.Key) == "System.String" && !entry.Any(value => value.Value.IsDynamic))
             .Select(entry => entry.Key).Except(External(), _types.Comparer).ToHashSet(_types.Comparer));
     }
 
@@ -72,6 +77,9 @@ internal sealed class WorkflowScan
     internal static string TypeName(string? type)
     {
         string name = (Placement.TypeName(type) ?? "").Split('[', 2)[0];
+        // Assign declares its value as a plain InArgument, which can hold anything.
+        if (name is "System.Activities.InArgument" or "System.Activities.OutArgument" or "System.Activities.InOutArgument")
+            return "";
         // InArgument`1[[System.String, ...]] holds a String.
         return name.EndsWith("Argument`1", StringComparison.Ordinal) && type!.IndexOf("[[", StringComparison.Ordinal) is > 0 and var start
             ? TypeName(type[(start + 2)..].TrimEnd(']')) : name;
@@ -111,7 +119,10 @@ internal sealed class WorkflowScan
         if (AnalyzerModels.TypeName(activity) != InvokeCode || Member(activity, "Code") is not { } code)
             return null;
         string? language = Member(activity, "Language")?.Model.DefinedExpression;
-        return new(Unquote(code.Model.DefinedExpression ?? ""), language is null ? CSharp : IsCSharp(language));
+        bool csharp = language is null ? CSharp : IsCSharp(language);
+        // The code reads the arguments of the activity by name. One of them can be called path, like the type.
+        var arguments = Members(activity).Select(member => member.Name).ToHashSet(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        return new(Unquote(code.Model.DefinedExpression ?? ""), csharp, name => arguments.Contains(name) ? true : null);
     }
 
     // Studio shows a Literal<string> between quotes and does not escape its content.
@@ -124,42 +135,51 @@ internal sealed class WorkflowScan
 
     private IEnumerable<(string Name, string? Text, bool? Literal)> Assignments()
     {
-        foreach (var activity in Activities.Where(IsAssign))
-            if (Member(activity, "To") is { } to && Member(activity, "Value") is { Model: { } value } && Read(to.Model).Variable is { } name)
-                yield return (name, value.DefinedExpression, value.HasLiteralExpression);
+        foreach (var member in Activities.Where(IsAssign).SelectMany(Members))
+            if (member.Target is { } target && Read(target).Variable is { } name)
+                yield return (name, member.Model.DefinedExpression, member.Model.HasLiteralExpression);
     }
 
-    // Variable, property or dictionary key that an Assign activity writes, or null.
-    internal string? AssignmentTarget(IActivityModel activity) => IsAssign(activity) && Member(activity, "To") is { } to
-        ? Read(to.Model.DefinedExpression + "=\"\"").Literals.LastOrDefault().Name : null;
+    // An assignment stores its value under the name of a variable, a property or a dictionary key.
+    internal string NameOf(ActivityMember member) => member.Target is { } target
+        ? Read(target.DefinedExpression + "=\"\"").Literals.LastOrDefault().Name ?? member.Name : member.Name;
 
-    private static bool IsAssign(IActivityModel activity) =>
-        AnalyzerModels.TypeName(activity) is "System.Activities.Statements.Assign" or "System.Activities.Statements.Assign`1";
+    private static bool IsAssign(IActivityModel activity) => AnalyzerModels.TypeName(activity) is
+        "System.Activities.Statements.Assign" or "System.Activities.Statements.Assign`1" or MultipleAssign;
+
+    // Studio can show a row of Multiple Assign as an activity. People see only the activity around it.
+    private static bool IsRow(IActivityModel? activity) => activity is not null && AnalyzerModels.TypeName(activity) == AssignRow;
 
     // First member with one of these names. Studio shows labels, so callers list both.
     internal static ActivityMember? Member(IActivityModel activity, params string[] names)
     {
         foreach (var member in AnalyzerModels.Members(activity))
-            if (names.Any(name => SameName(member.DisplayName, name)))
+            if (HasName(member, names))
                 return new(member, member.DisplayName, member.DisplayName);
         return null;
     }
 
+    private static bool HasName(IMemberModel member, string[] names) => names.Any(name => SameName(member.DisplayName, name));
+
     // All properties and arguments, including entries of dictionaries and nested objects.
     internal static IEnumerable<ActivityMember> Members(IActivityModel activity) =>
-        AnalyzerModels.Members(activity).SelectMany(member => Expand(member, "", 1));
+        (activity.Children ?? []).Where(IsRow).Prepend(activity)
+            .SelectMany(part => Expand(AnalyzerModels.Members(part), "", 1, IsAssign(activity)));
 
-    private static IEnumerable<ActivityMember> Expand(IMemberModel member, string parent, int depth)
+    private static IEnumerable<ActivityMember> Expand(IEnumerable<IMemberModel> members, string parent, int depth, bool assigns)
     {
-        string name = member.DisplayName ?? "";
-        string path = parent.Length == 0 || name.StartsWith(parent + ".", StringComparison.Ordinal) ? name : $"{parent}.{name}";
-        yield return new(member, name, path);
-        if (member is not IPropertyModel property || depth == MaxDepth)
-            yield break;
-        foreach (var child in (property.Properties ?? []).Concat<IMemberModel>(property.Arguments ?? [])
-            .Concat(property.InternalArguments ?? []))
-            foreach (var nested in Expand(child, path, depth + 1))
-                yield return nested;
+        var siblings = members.ToArray();
+        var target = assigns ? siblings.FirstOrDefault(member => HasName(member, TargetNames)) : null;
+        foreach (var member in siblings)
+        {
+            string name = member.DisplayName ?? "";
+            string path = parent.Length == 0 || name.StartsWith(parent + ".", StringComparison.Ordinal) ? name : $"{parent}.{name}";
+            yield return new(member, name, path, HasName(member, ValueNames) ? target : null);
+            if (member is IPropertyModel property && depth < MaxDepth)
+                foreach (var nested in Expand((property.Properties ?? []).Concat<IMemberModel>(property.Arguments ?? [])
+                    .Concat(property.InternalArguments ?? []), path, depth + 1, assigns))
+                    yield return nested;
+        }
     }
 
     // "Request URL" is RequestUrl in the XAML and in some package versions.

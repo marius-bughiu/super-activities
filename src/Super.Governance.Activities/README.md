@@ -34,9 +34,13 @@ has a sample ruleset and the command for CI.
 ## Know the limits
 
 A clean result does not prove that a project holds no credentials. The rules read one workflow
-at a time, know the English property names and do not read coded workflows. Results from Studio
-are not verified yet. The [rule guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-rules.md)
+at a time, know the English property names and do not read coded workflows. The
+[rule guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-rules.md)
 explains every rule, its parameters, the recognized formats and the results on public UiPath samples.
+
+The rules are not verified in Studio yet. See
+[what was checked](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#security-rules-in-studio)
+in Studio and with the UiPath CLI.
 
 Studio can report this package as an unused dependency (ST-USG-010). Do not remove it,
 because the rules leave with it.

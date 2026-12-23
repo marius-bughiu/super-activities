@@ -27,19 +27,8 @@ internal static class DynamicCommands
                     yield return new($"{input.Path} is not a literal value.", activity, input.Model);
 
             // Invoke Code always stores literal source. Look for commands that the code assembles.
-            if (scan.ReadCode(activity) is { } code)
-                for (int i = 0; i < code.Tokens.Count; i++)
-                    if (IsCommand(code, i) && Enumerable.Range(i + 2, code.After(i + 1) - i - 2).Any(code.IsReference))
-                    {
-                        yield return new($"the code passes values that are not literal to {code.Tokens[i].Value}.", activity,
-                            WorkflowScan.Member(activity, "Code")?.Model);
-                        break;
-                    }
+            if (scan.ReadCode(activity) is { } code && ProcessCode.Find(code) is { } call)
+                yield return new($"the code passes values that are not literal to {call}.", activity, WorkflowScan.Member(activity, "Code")?.Model);
         }
     }
-
-    private static bool IsCommand(Expression code, int index) => code.At(index + 1).Is("(")
-        && code.Tokens[index] is { Kind: TokenKind.Word } word
-        && (word.Value is "ProcessStartInfo" or "Shell" or "AddScript"
-            || word is { Value: "Start", Member: true } && code.At(index - 2).Value == "Process");
 }

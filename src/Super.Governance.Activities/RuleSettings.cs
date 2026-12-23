@@ -21,8 +21,7 @@ internal sealed class RuleSettings
 
     internal RuleSettings(Rule rule)
     {
-        string[] names = Items(Value(rule, SensitiveNames));
-        Scanner = new(names.Length > 0 ? names : null, Threshold(Value(rule, EntropyThreshold)));
+        Scanner = new(Items(Value(rule, SensitiveNames)), Threshold(Value(rule, EntropyThreshold)));
         Hosts = Items(Value(rule, AllowedHosts));
         _suppressions = Items(Value(rule, Suppressions)).Select(entry =>
         {

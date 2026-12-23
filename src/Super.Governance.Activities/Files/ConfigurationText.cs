@@ -12,8 +12,9 @@ internal readonly record struct FileEntry(string Location, string? Name, string 
 // password, so it is read line by line like the simple formats.
 internal static class ConfigurationText
 {
+    // A line can be as long as the file, so no part of it is tried twice.
     private static readonly Regex Assignment = new(
-        @"\A\s*(?:-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?\s*[:=]\s*(?<value>\S.*)",
+        @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)[:=](?>\s*)(?<value>\S.*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     internal static List<FileEntry> Read(string fileName, string text)
@@ -52,13 +53,14 @@ internal static class ConfigurationText
         }
         else if (element.ValueKind == JsonValueKind.Object)
         {
-            // { "name": "ApiToken", "value": "..." } names the value in the property next to it.
+            // { "name": "ApiToken", "value": "..." } names the value in the property next to it,
+            // and { "apiToken": { "value": "..." } } in the property around it.
             var properties = element.EnumerateObject().ToArray();
             string? label = properties.FirstOrDefault(property => property.Value.ValueKind == JsonValueKind.String
                 && property.Name.ToLowerInvariant() is "name" or "key").Value is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
             foreach (var property in properties)
                 ReadJson(property.Value, path.Length == 0 ? property.Name : $"{path}.{property.Name}",
-                    property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ? label ?? property.Name : property.Name, entries);
+                    property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ? label ?? name ?? property.Name : property.Name, entries);
         }
     }
 
@@ -90,12 +92,17 @@ internal static class ConfigurationText
     {
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            if (line.Length == 0)
+                continue;
             // A private key spans lines.
-            if (lines[i].Contains("-----BEGIN ", StringComparison.Ordinal))
+            if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
                 entries.Add(new($"line {i + 1}", null, string.Join('\n', lines, i, Math.Min(100, lines.Length - i))));
-            else if (Assignment.Match(lines[i]) is { Success: true } match)
-                entries.Add(new(match.Groups["name"].Value, match.Groups["name"].Value, match.Groups["value"].Value.TrimEnd().TrimEnd(',').Trim('"', '\'')));
+            else if (Assignment.Match(line) is { Success: true } match)
+                entries.Add(new(match.Groups["name"].Value, match.Groups["name"].Value, match.Groups["value"].Value.TrimEnd(',').Trim('"', '\'')));
             else
-                entries.Add(new($"line {i + 1}", null, lines[i]));
+                entries.Add(new($"line {i + 1}", null, line));
+        }
     }
 }

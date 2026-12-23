@@ -1,8 +1,8 @@
 # Find credentials and unsafe calls before publishing
 
-**M.Super.Governance.Activities** adds eight rules to Workflow Analyzer. They read
-Visual Basic and C# workflows in Studio and in the UiPath CLI. The package has no
-activities and no dependencies, and it changes nothing at run time.
+**M.Super.Governance.Activities** adds eight rules to Workflow Analyzer in Studio and in the
+UiPath CLI. They read Visual Basic and C# workflows. The package has no activities and no
+dependencies, and it changes nothing at run time. We have [not verified](#limits) the rules in Studio yet.
 
 | Rule | Default | What it reports |
 | --- | --- | --- |
@@ -44,6 +44,7 @@ still contains them. It reports
 - a literal value under a name that ends like a credential, such as `in_DbPassword` or **Client secret**,
 - a credential in an `Authorization` header, a form body, or JSON, XML and script text.
 
+In **Assign** and **Multiple Assign** the name is that of the variable, property or key that receives the value.
 Any word of four or more characters can be a password or secret. A token or key needs at least 20
 characters, letters and digits, and enough [entropy](#parameters). The rule stays quiet for blanks, GUIDs,
 placeholders such as `<password>`, `{0}`, `%PASSWORD%` or `changeme`, references such as
@@ -57,15 +58,17 @@ password variable in the modern **Type Into**. This rule leaves that case to it.
 This rule needs the whole project. It reads `project.json` and files with these extensions:
 `.json`, `.config`, `.settings`, `.xml`, `.yaml`, `.yml`, `.ini`, `.env`, `.properties`, `.toml`,
 `.pem` and `.key`. It also reads `.xlsx` and `.xlsm` workbooks with `config` or `settings` in their name.
-A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001.
+A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
+a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
 
 Store the name of an asset in the file, as [Load Configuration](configuration-activities.md) expects.
 
 - The rule skips `.local`, `.git`, `.objects`, `.screenshots`, `.tmh`, `.nuget`, `.vs`, `node_modules`,
   `bin` and `obj`. It does not follow links and never writes.
 - It does not read C# files, scripts or other workbooks.
-- It reads up to 2 MiB of each text file. A larger or damaged workbook gives a finding that says
-  it was not checked.
+- It reads up to 2 MiB of each text file. It reads damaged JSON or XML line by line.
+- A locked file and a workbook that is damaged, incomplete or over 2 MiB give a finding that says "was not checked".
+  A file that takes too long gives a similar finding. The rule then goes on with the next file.
 - It stops after 500 files, 32 MiB or 2,000 folders and names the place where it stopped.
 
 ## SUPER-SEC-003
@@ -80,7 +83,8 @@ The rule reports
 - code that replaces certificate validation, for example `ServerCertificateValidationCallback`.
   Setting it back to `Nothing` or `null` is fine.
 
-It ignores local addresses, XML namespaces and documentation hosts such as `example.com`. Add an
+The message names the host only, never a user name or password in the address.
+The rule ignores local addresses, XML namespaces and documentation hosts such as `example.com`. Add an
 approved internal host to [AllowedHosts](#parameters). A missing switch keeps the default of the activity
 and gives no finding. Addresses in configuration files are outside of this rule.
 
@@ -102,10 +106,15 @@ Write a placeholder in the query and add the value to **Parameters**.
 SELECT * FROM Orders WHERE Customer = @customer
 ```
 
-The rule follows a query variable through **Assign** and default values in the same workflow. Numbers,
-dates, Booleans and GUIDs cannot change a query and are fine. So is a table name from a String variable that
-only ever holds constants. A stored procedure or a query with at least one parameter gives no finding,
-so review those yourself.
+The rule follows a query variable through **Assign**, **Multiple Assign** and default values in the same workflow.
+
+- Numbers, dates, Booleans and GUIDs cannot change a query and are fine. This includes text that the expression
+  converts, as in `Integer.Parse(in_Id)` or `CDate(in_Day).ToString("yyyy-MM-dd")`. A date format from a variable
+  can hold any text, so the rule reports that.
+- A table name from a String variable that only ever holds constants is fine too.
+- Text that only selects one of two constants, as in `If(in_Country = "DE", "OrdersDe", "Orders")`, still
+  gives a finding.
+- A stored procedure or a query with at least one parameter gives no finding, so review those yourself.
 
 ## SUPER-SEC-005
 
@@ -115,9 +124,15 @@ The rule reports a value that is not literal in
 - **File name** and **Arguments** of Start Process and Open Application,
 - **Code** of the Python script activities.
 
-The code of **Invoke Code** is always literal in a workflow. There the rule looks for
-`Process.Start`, `ProcessStartInfo`, `Shell` and PowerShell's `AddScript` with a value that is not. The arguments of
-Invoke Code and of a script are the right place for values, so the rule does not report them.
+The code of **Invoke Code** is always literal in a workflow. There the rule reports a value that reaches
+
+- `Process.Start`, `Shell` or PowerShell's `AddScript`,
+- **FileName** or **Arguments** of a `ProcessStartInfo`, through its constructor, its initializer or an assignment.
+
+A local variable of the code counts as a value even if it holds a constant. Declare it with `Const` instead.
+The rule does not report `ArgumentList`, which passes each value as one argument. It does not know other ways to
+start a program, such as `CreateObject("WScript.Shell")`. The arguments of Invoke Code and of a script are the
+right place for values and give no finding.
 
 Many processes have a good reason to build a command, so the default is **Info**. Check that no mail, form or
 queue item can reach the value. Compare it with a fixed list where you can.
@@ -126,13 +141,18 @@ queue item can reach the value. Compare it with a fixed list where you can.
 
 The rule reports **Log Message**, **Add Log Fields** and **Write Line** when they receive
 
-- a String variable or argument with a credential name, or a copy of it made with **Assign**,
+- a String variable or argument with a credential name, or a copy of it made with **Assign** or **Multiple Assign**,
 - a String output with a credential name, such as the password from **Request Credential**, whatever variable receives it,
 - a SecureString converted to text,
-- a lookup such as `Config("ApiToken")`.
+- a lookup by a credential name in a dictionary or a row, such as `Config("ApiToken")`, `Config!ApiToken` or
+  `row.Item("Password")`.
 
-A length, a comparison or an empty check reveals no value and gives no finding. **Private** does not hide
-what these activities log, so marking them has no effect here.
+A length, a comparison or an empty check reveals no value and gives no finding, also after `ToString` or `Trim`.
+The message shows the name of the entry. For a name with a digit it shows `Config(...)`, because that text could be
+the credential itself.
+
+The rule does not cover a property such as `settings.ApiToken`. **Private** does not hide what these activities log,
+so marking them has no effect here.
 
 ## SUPER-SEC-007
 
@@ -140,16 +160,18 @@ Verbose logs include the arguments of an activity unless it is [Private](https:/
 The rule reports an activity without that mark if it reads, writes or deletes a credential,
 or if it receives or returns a plain-text argument with a credential name.
 
-It accepts a display name that matches `excludedLoggedData` in `project.json`, for example the default
-`*password*`. Studio offers no Private option in cross-platform projects, so the rule skips them. It also needs a
-readable `project.json`.
+The rule also accepts a display name that matches `excludedLoggedData` in `project.json`, for example the default
+`*password*`. UiPath has no Private option for some activities in Windows projects. Give such an activity a matching
+name, for example **Read the password of the order system**, or [suppress the finding](#suppress-a-finding).
+
+Cross-platform projects do not have the option at all, so the rule skips them. It also needs a readable `project.json`.
 
 ## SUPER-SEC-008
 
 UiPath's [ST-SEC-009](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-sec-009) reports a SecureString
 variable or argument that an activity converts to String. This rule adds the cases next to it:
 
-- a conversion inside **Invoke Code**, such as `Marshal.PtrToStringUni`,
+- a conversion inside **Invoke Code**, such as `Marshal.PtrToStringUni` or `New NetworkCredential("", value).Password`,
 - `.Password` of a `NetworkCredential` variable or of the output of **Get Username/Password**,
 - a conversion of a value whose type the workflow does not declare, such as an entry of a dictionary.
 
@@ -159,10 +181,11 @@ Some APIs accept only text. Convert the value in the call itself and keep no cop
 
 Set these in **Workflow Analyzer Settings** in Studio, in Automation Ops or in
 [RuleConfig.json](RuleConfig.json). Enter text without quotes. A blank or invalid value uses the default.
+So does a list without a usable name.
 
 | Parameter | Rules | Default | Value |
 | --- | --- | --- | --- |
-| `SensitiveNames` | 001, 002, 006, 007 | `password, passwd, pwd, passphrase, secret, token, apikey, accesskey, accountkey, privatekey, secretkey, subscriptionkey` | Endings of names, separated by commas. Your list replaces the default. Case, spaces and punctuation do not count, so `apikey` also matches **X-Api-Key**. Use at least three characters. |
+| `SensitiveNames` | 001, 002, 006, 007 | `password, passwd, pwd, passphrase, secret, token, apikey, accesskey, accountkey, privatekey, secretkey, subscriptionkey` | Endings of names, separated by commas. Your list replaces the default. Case, spaces and punctuation do not count, so `apikey` also matches **X-Api-Key**. A name needs three characters, or two in a script without capital letters such as Chinese. Shorter names are ignored. |
 | `EntropyThreshold` | 001, 002 | `3.5` | Bits per character for a token or key without a known format, above 0 and up to 8. Hexadecimal text uses half a bit less. |
 | `AllowedHosts` | 003 | blank | Hosts that may use `http://`, such as `intranet, *.corp.contoso.com`. |
 | `Suppressions` | all | blank | See below. |
@@ -184,13 +207,18 @@ count or list what you suppress, so record the reason with the change. To turn a
 
 ## Limits
 
+- We have [not verified these rules in Studio](robot-compatibility.md#security-rules-in-studio). The linked section
+  also has the state of the check with the UiPath CLI.
 - The package targets .NET 6. Windows - Legacy projects cannot load the rules.
 - The analyzer model names a property by its label in Studio. The rules know the English labels.
-  In another language, SUPER-SEC-003, 004, 005 and 007 can miss a finding.
+  In another language, SUPER-SEC-003, 004, 005 and 007 can miss a finding, and the other rules may not
+  follow a value through **Assign**.
 - Labels and types were read from the metadata of these packages: WebAPI 1.21.1 to 2.6.0-preview, System 24.10.11 and 26.12.0,
   Database 1.10.2 and 3.1.0, Credentials 2.1.0 and 4.0.0, Python 1.10.0 and 3.1.0, FTP 2.4.0 and 4.1.0,
   UI Automation 24.10.20 and 26.10.11. Other versions can differ.
 - The model does not show the conditions of flow decisions, switches and transitions.
+- UiPath does not document how the model shows the rows of **Multiple Assign**. If the rules cannot read them,
+  they treat no variable as constant, and they can miss a credential or a query in a row.
 - The rules follow values within one workflow. They do not follow them through invoked workflows or
   the arguments of Invoke Code.
 - Coded workflows and coded test cases are not read. The planned [project scan](https://github.com/marius-bughiu/super-activities/issues/67)

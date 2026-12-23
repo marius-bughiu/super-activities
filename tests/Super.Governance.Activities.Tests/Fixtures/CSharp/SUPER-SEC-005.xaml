@@ -2,6 +2,7 @@
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
     xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
     xmlns:p="http://schemas.uipath.com/workflow/activities/python"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
     xmlns:ui="http://schemas.uipath.com/workflow/activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <x:Members>
@@ -11,6 +12,7 @@
     <Sequence.Variables>
       <Variable x:TypeArguments="x:String" Name="tool" Default="C:\Tools\convert.exe" />
       <Variable x:TypeArguments="x:String" Name="script" Default="Get-Date" />
+      <Variable x:TypeArguments="x:String" Name="viewer" Default="C:\Tools\view.exe" />
       <Variable x:TypeArguments="x:Int32" Name="page" />
     </Sequence.Variables>
     <ui:InvokePowerShell DisplayName="Review: PowerShell text" x:TypeArguments="x:Object" IsScript="True">
@@ -50,6 +52,49 @@
     </p:RunScript>
     <ui:InvokeCode DisplayName="Review: process in code" Language="CSharp" Code="System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, $&quot;/c {command}&quot;);" />
     <ui:InvokeCode DisplayName="Review: shell in code" Language="CSharp" Code="var start = new ProcessStartInfo(command) { UseShellExecute = true };" />
+    <ui:MultipleAssign DisplayName="Choose the programs">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">tool</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">@"C:\Tools\convert64.exe"</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">viewer</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">in_Folder</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:StartProcess DisplayName="Review: program from Multiple Assign">
+      <ui:StartProcess.FileName>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">viewer</mca:CSharpValue>
+        </InArgument>
+      </ui:StartProcess.FileName>
+    </ui:StartProcess>
+    <ui:InvokeCode DisplayName="Review: initializer in code" Language="CSharp"
+        Code="Process.Start(new ProcessStartInfo { FileName = command });" />
+    <ui:InvokeCode DisplayName="Review: new process in code" Language="CSharp"
+        Code="var process = new Process { StartInfo = new ProcessStartInfo { FileName = &quot;cmd.exe&quot;, Arguments = command } };&#xA;process.Start();" />
+    <ui:InvokeCode DisplayName="Review: start info of a process in code" Language="CSharp"
+        Code="process.StartInfo.FileName = command; process.Start();" />
     <ui:CommentOut DisplayName="Disabled">
       <ui:CommentOut.Body>
         <ui:InvokeCode DisplayName="Disabled process" Language="CSharp" Code="Process.Start(command);" />
@@ -84,6 +129,10 @@
       </ui:StartProcess.Arguments>
     </ui:StartProcess>
     <ui:InvokeCode DisplayName="Constant process in code" Language="CSharp" Code="Process.Start(&quot;notepad.exe&quot;);" />
+    <ui:InvokeCode DisplayName="Constant start info in code" Language="CSharp"
+        Code="var info = new ProcessStartInfo(&quot;notepad.exe&quot;) { WorkingDirectory = folder };&#xA;Process.Start(info);" />
+    <ui:InvokeCode DisplayName="Constant properties in code" Language="CSharp"
+        Code="process.StartInfo.FileName = &quot;notepad.exe&quot;; process.StartInfo.WorkingDirectory = folder; process.Start();" />
     <ui:InvokeCode DisplayName="Other code" Language="CSharp" Code="var watch = new Stopwatch(); watch.Start(); total = quantity * price;" />
   </Sequence>
 </Activity>

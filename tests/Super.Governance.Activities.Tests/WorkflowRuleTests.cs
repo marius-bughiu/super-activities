@@ -1,3 +1,5 @@
+using System.Security;
+using UiPath.Studio.Activities.Api.Analyzer.Rules;
 using UiPath.Studio.Analyzer.Models;
 using Xunit;
 using static Super.Extensions.Tests.AnalyzerProxy;
@@ -112,10 +114,96 @@ public sealed class WorkflowRuleTests : IDisposable
     public void CommandsInCodeNeedAKnownCall(string code, int count) =>
         Assert.Equal(count, Count("SUPER-SEC-005", $"""<ui:InvokeCode Language="VBNet" Code="{code}" />"""));
 
+    // VB ignores case, so this argument of the code looks like the type Path.
+    [Fact]
+    public void AnArgumentOfTheCodeCanHaveTheNameOfAType() =>
+        Assert.Equal(1, Count("SUPER-SEC-005", """
+            <ui:InvokeCode Language="VBNet" Code="Process.Start(path)"><ui:InvokeCode.Arguments>
+              <InArgument x:TypeArguments="x:String" x:Key="path">[in_Folder]</InArgument>
+            </ui:InvokeCode.Arguments></ui:InvokeCode>
+            """));
+
+    // A check of the credential reveals nothing, whatever members and conversions stand between them.
+    [Theory]
+    [InlineData("password.Trim", 1)]
+    [InlineData("password.Substring(0, 2)", 1)]
+    [InlineData("CStr(Config(&quot;ApiToken&quot;)).Trim", 1)]
+    [InlineData("dt.Rows(0)?(&quot;Password&quot;)", 1)]
+    [InlineData("JObject.Parse(body).Item(&quot;access_token&quot;).ToString", 1)]
+    [InlineData("If(password.Length &gt; 3, password, &quot;short&quot;)", 1)]
+    [InlineData("((New NetworkCredential(&quot;&quot;, login))).Password", 1)]
+    [InlineData("password.Trim.Length", 0)]
+    [InlineData("If(&quot;&quot; = password.Trim(), &quot;a&quot;, &quot;b&quot;)", 0)]
+    [InlineData("If(Trim(password) = &quot;&quot;, &quot;a&quot;, &quot;b&quot;)", 0)]
+    [InlineData("If(Convert.ToString(Config(&quot;ApiToken&quot;)) = &quot;&quot;, &quot;a&quot;, &quot;b&quot;)", 0)]
+    [InlineData("String.IsNullOrWhiteSpace(CStr(Config(&quot;ApiToken&quot;)))", 0)]
+    [InlineData("IsDBNull(row(&quot;Password&quot;))", 0)]
+    [InlineData("row.Item(&quot;Password&quot;) Is Nothing", 0)]
+    [InlineData("password.Trim.StartsWith(&quot;x&quot;)", 0)]
+    [InlineData("NameOf(password)", 0)]
+    [InlineData("(New NetworkCredential(&quot;&quot;, login)).Password.Length", 0)]
+    // Not a value of the row, and no lookup at all.
+    [InlineData("dt.Columns(&quot;Password&quot;).Ordinal", 0)]
+    [InlineData("(&quot;Password&quot;)", 0)]
+    [InlineData("Wrap(New NetworkCredential(&quot;&quot;, login)).Password", 0)]
+    public void LogsOfAValueDifferFromLogsOfACheck(string message, int count) => Assert.Equal(count, Count("SUPER-SEC-006", $"""
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" /></Sequence.Variables>
+        <ui:LogMessage Message="[{message}]" /></Sequence>
+        """));
+
+    // Studio analyzes while people type. An error in one expression would end the check of the workflow.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnfinishedSourceNeverStopsARule(bool csharp)
+    {
+        string[] parts =
+        [
+            "(", ")", "{", "}", "[", "]", ".", ",", ";", ":", "=", "+=", "&", "?", "!", "\n", "\"a\"", "\"Password\"", "$\"{", "New", "new", "With", "Dim", "Const", "As", "Of ",
+            "Process", "Start", "Shell", "ProcessStartInfo", "StartInfo", "FileName", "Arguments", "NetworkCredential", "Password", "PtrToStringUni",
+            "Config", "Item", "ToString", "Trim", "Length", "If", "CType", "Integer", "Parse", "password", "path",
+        ];
+        var rules = RuleRunner.Rules().OfType<Rule<IWorkflowModel>>().ToArray();
+        var random = new Random(68);
+        for (int round = 0; round < 500; round++)
+        {
+            string source = string.Join(random.Next(3) == 0 ? "" : " ", Enumerable.Range(0, random.Next(1, 16)).Select(_ => parts[random.Next(parts.Length)]));
+            string text = SecurityElement.Escape(source)!.Replace("\n", "&#xA;", StringComparison.Ordinal);
+            string value = csharp ? $"""<CSharpValue x:TypeArguments="x:String">{text}</CSharpValue>""" : $"[{text}]";
+            var workflow = Workflow($"""
+                <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" /></Sequence.Variables>
+                <ui:LogMessage><ui:LogMessage.Message><InArgument x:TypeArguments="x:Object">{value}</InArgument></ui:LogMessage.Message></ui:LogMessage>
+                <ui:ExecuteQuery><ui:ExecuteQuery.Sql><InArgument x:TypeArguments="x:String">{value}</InArgument></ui:ExecuteQuery.Sql></ui:ExecuteQuery>
+                <ui:InvokeCode Language="{(csharp ? "CSharp" : "VBNet")}" Code="{text}" /></Sequence>
+                """, csharp: csharp);
+            foreach (var rule in rules)
+                Assert.DoesNotContain(rule.Inspect(workflow, rule).InspectionMessages, finding => finding.Message.Contains("could not finish", StringComparison.Ordinal));
+        }
+    }
+
+    // Studio can use a label of the activity instead of the property name.
+    [Theory]
+    [InlineData("To", "Value")]
+    [InlineData("SaveTo", "ValueToSave")]
+    [InlineData("ToVariable", "SetValue")]
+    public void ReadsAssignUnderEachLabel(string to, string value) =>
+        Assert.Equal(1, Count("SUPER-SEC-001", $"""<Assign {to}="[dbPassword]" {value}="[&quot;{Password}&quot;]" />"""));
+
+    // Without its rows, a Multiple Assign can have changed the program.
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("""<ui:MultipleAssign />""", 1)]
+    [InlineData("""<ui:MultipleAssign><ui:MultipleAssign.AssignOperations><Row /></ui:MultipleAssign.AssignOperations></ui:MultipleAssign>""", 1)]
+    public void HiddenRowsOfMultipleAssignLeaveNoVariableConstant(string activity, int count) => Assert.Equal(count, Count("SUPER-SEC-005", $"""
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="tool" Default="convert.exe" /></Sequence.Variables>
+        {activity}<ui:StartProcess FileName="[tool]" /></Sequence>
+        """));
+
     // Studio wraps the type of an argument in some models. The member is a String either way.
     [Theory]
     [InlineData("System.String, System.Private.CoreLib", "System.String")]
     [InlineData("System.Activities.InArgument`1[[System.String, System.Private.CoreLib, Version=6.0.0.0]], System.Activities", "System.String")]
+    [InlineData("System.Activities.InArgument, System.Activities", "")]
     [InlineData("System.Collections.Generic.List`1[[System.String, mscorlib]], mscorlib", "System.Collections.Generic.List`1")]
     [InlineData(null, "")]
     public void ReadsTheTypeInsideAnArgument(string? type, string name) => Assert.Equal(name, WorkflowScan.TypeName(type));

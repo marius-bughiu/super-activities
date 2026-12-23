@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -48,9 +49,15 @@ internal sealed class SecretScanner
 
     internal SecretScanner(IEnumerable<string>? names = null, double entropy = DefaultEntropy)
     {
-        _names = (names ?? DefaultNames.Split(',')).Select(Normalize).Where(name => name.Length > 2).ToArray();
+        _names = (names ?? []).Select(Normalize).Where(IsUsable).ToArray();
+        if (_names.Length == 0)
+            _names = DefaultNames.Split(',');
         _entropy = entropy;
     }
+
+    // Two Latin letters end too many ordinary words. A Chinese or Japanese word can be that short.
+    private static bool IsUsable(string name) =>
+        name.Length > 2 || name.Length == 2 && name.Any(c => char.GetUnicodeCategory(c) == UnicodeCategory.OtherLetter);
 
     // Kinds of credentials in one literal or configuration value. A recognized format says
     // more than the name of the value, so the general checks only run without one.

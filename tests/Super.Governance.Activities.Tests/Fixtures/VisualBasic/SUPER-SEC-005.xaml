@@ -1,6 +1,7 @@
 <Activity x:Class="Commands"
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
     xmlns:p="http://schemas.uipath.com/workflow/activities/python"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
     xmlns:ui="http://schemas.uipath.com/workflow/activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <x:Members>
@@ -10,6 +11,7 @@
     <Sequence.Variables>
       <Variable x:TypeArguments="x:String" Name="tool" Default="C:\Tools\convert.exe" />
       <Variable x:TypeArguments="x:String" Name="script" Default="Get-Date" />
+      <Variable x:TypeArguments="x:String" Name="viewer" Default="C:\Tools\view.exe" />
       <Variable x:TypeArguments="x:Int32" Name="page" />
     </Sequence.Variables>
     <ui:InvokePowerShell DisplayName="Review: PowerShell text" x:TypeArguments="x:Object" IsScript="True"
@@ -20,6 +22,35 @@
     <p:RunScript DisplayName="Review: Python code" Code="[&quot;import shutil; shutil.rmtree('&quot; &amp; in_Folder &amp; &quot;')&quot;]" />
     <ui:InvokeCode DisplayName="Review: process in code" Language="VBNet" Code="System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, &quot;/c &quot; &amp; command)" />
     <ui:InvokeCode DisplayName="Review: shell in code" Language="VBNet" Code="Dim id = Shell(command, AppWinStyle.Hide)" />
+    <ui:MultipleAssign DisplayName="Choose the programs">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[tool]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">C:\Tools\convert64.exe</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[viewer]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">[in_Folder]</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:StartProcess DisplayName="Review: program from Multiple Assign" FileName="[viewer]" />
+    <ui:InvokeCode DisplayName="Review: initializer in code" Language="VBNet"
+        Code="process.StartInfo = New ProcessStartInfo With {.FileName = &quot;cmd.exe&quot;, .Arguments = &quot;/c &quot; &amp; command}&#xA;process.Start()" />
+    <ui:InvokeCode DisplayName="Review: start info of a process in code" Language="VBNet"
+        Code="process.StartInfo.FileName = command&#xA;process.Start()" />
+    <ui:InvokeCode DisplayName="Review: With block in code" Language="VBNet"
+        Code="With process.StartInfo&#xA;  .FileName = &quot;cmd.exe&quot;&#xA;  .Arguments = command&#xA;End With&#xA;process.Start()" />
     <ui:CommentOut DisplayName="Disabled">
       <ui:CommentOut.Body>
         <ui:StartProcess DisplayName="Disabled process" FileName="[in_Folder]" />
@@ -35,6 +66,10 @@
     <ui:StartProcess DisplayName="Number" FileName="C:\Tools\convert.exe" Arguments="[&quot;/page &quot; &amp; page.ToString]" />
     <p:RunScript DisplayName="Script file" ScriptFile="[in_Folder]" />
     <ui:InvokeCode DisplayName="Constant process in code" Language="VBNet" Code="Process.Start(&quot;notepad.exe&quot;)" />
+    <ui:InvokeCode DisplayName="Constant start info in code" Language="VBNet"
+        Code="Dim info = New ProcessStartInfo(&quot;notepad.exe&quot;) With {.WorkingDirectory = folder}&#xA;Process.Start(info)" />
+    <ui:InvokeCode DisplayName="Constant properties in code" Language="VBNet"
+        Code="process.StartInfo.FileName = &quot;notepad.exe&quot;&#xA;process.StartInfo.WorkingDirectory = folder&#xA;process.Start()" />
     <ui:InvokeCode DisplayName="Other code" Language="VBNet" Code="Dim watch = New Stopwatch() : watch.Start() : total = quantity * price" />
   </Sequence>
 </Activity>

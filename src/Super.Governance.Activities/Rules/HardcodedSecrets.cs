@@ -17,14 +17,12 @@ internal static class HardcodedSecrets
         {
             foreach (string kind in settings.Scanner.Find(activity.AnnotationText ?? ""))
                 yield return new($"hardcoded {kind} in the annotation.", activity);
-            // Assign stores a value under the name of its target.
-            string? target = scan.AssignmentTarget(activity);
             foreach (var member in WorkflowScan.Members(activity))
             {
                 // Images of UI targets are long and never hold text.
                 if (member.Name.EndsWith("Base64", StringComparison.Ordinal))
                     continue;
-                foreach (string kind in Kinds(scan.ReadMember(activity, member.Model), target ?? member.Name, member.Model, settings.Scanner))
+                foreach (string kind in Kinds(scan.ReadMember(activity, member.Model), scan.NameOf(member), member.Model, settings.Scanner))
                     yield return new($"hardcoded {kind} in {member.Path}.", activity, member.Model);
             }
         }

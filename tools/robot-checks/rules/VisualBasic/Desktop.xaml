@@ -2,12 +2,41 @@
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
     xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <x:Members>
     <x:Property Name="in_Folder" Type="InArgument(x:String)" />
   </x:Members>
   <Sequence DisplayName="Clean up" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Default="Get-ChildItem" Name="command" />
+      <Variable x:TypeArguments="x:String" Name="databasePassword" />
+    </Sequence.Variables>
+    <ui:MultipleAssign DisplayName="SUPER-SEC-001 password in Multiple Assign" sap2010:WorkflowViewState.IdRef="MultipleAssign_1">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation sap2010:WorkflowViewState.IdRef="AssignOperation_1">
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[databasePassword]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">["@@password@@"]</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation sap2010:WorkflowViewState.IdRef="AssignOperation_2">
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[command]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">["Get-ChildItem " &amp; in_Folder]</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:InvokePowerShell x:TypeArguments="x:Object" DisplayName="SUPER-SEC-005 command from Multiple Assign" CommandText="[command]"
+        sap2010:WorkflowViewState.IdRef="InvokePowerShell`1_3" />
     <ui:InvokePowerShell x:TypeArguments="x:Object" DisplayName="SUPER-SEC-005 PowerShell text" IsScript="True"
         CommandText="[&quot;Get-ChildItem '&quot; &amp; in_Folder &amp; &quot;'&quot;]"
         sap2010:WorkflowViewState.IdRef="InvokePowerShell`1_1" />

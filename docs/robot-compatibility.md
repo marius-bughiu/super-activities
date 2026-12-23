@@ -189,7 +189,7 @@ names. Check failure reports and Robot logs with synthetic credentials only.
 
 **Governance** references only `M.Super.Governance.Activities`, which has no activities and no
 package dependencies. Restore checks that no other Super package enters the graph. The CLI
-then analyzes and packs 20 Write Line steps without an error. The
+must then analyze and pack 20 Write Line steps without an error. The
 [rule check](#security-rules-in-studio) covers the findings.
 
 **Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
@@ -421,7 +421,13 @@ UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity
   with exactly that finding.
 - No response may contain the synthetic credentials.
 
-Portable projects have no **Private** option and no Invoke PowerShell. SUPER-SEC-007 therefore runs on Windows only.
+Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
+run on Windows only.
+
+**State on 2026-12-23:** pending. The rules, this check and the Governance project above have not run with the UiPath
+CLI yet. Our own tests use a model of the analyzer. The first run also shows whether the rules can read the fields
+of **Assign** and the rows of **Multiple Assign**, because UiPath does not document how the analyzer names them.
+Replace this paragraph with a link to the first run that passes on both platforms.
 
 Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`
 with the local feed enabled. For the last three rows use a test policy.

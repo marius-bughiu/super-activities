@@ -1,6 +1,7 @@
 <Activity x:Class="Queries"
     xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
     xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
     xmlns:ui="http://schemas.uipath.com/workflow/activities"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Sequence DisplayName="Main">
@@ -8,6 +9,7 @@
       <Variable x:TypeArguments="x:String" Name="customer" />
       <Variable x:TypeArguments="x:Int32" Name="limit" />
       <Variable x:TypeArguments="x:String" Name="deleteOrders" />
+      <Variable x:TypeArguments="x:String" Name="updateOrders" />
       <Variable x:TypeArguments="x:String" Name="listOrders" Default="SELECT Id FROM Orders" />
     </Sequence.Variables>
     <ui:ExecuteQuery DisplayName="Review: joined value">
@@ -31,6 +33,13 @@
         </InArgument>
       </ui:ExecuteNonQuery.Sql>
     </ui:ExecuteNonQuery>
+    <ui:ExecuteQuery DisplayName="Review: text from a row">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Id = " + (string)row["Id"]</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
     <Assign DisplayName="Build the query">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">
@@ -47,6 +56,43 @@
       <ui:ExecuteNonQuery.Sql>
         <InArgument x:TypeArguments="x:String">
           <mca:CSharpValue x:TypeArguments="x:String">deleteOrders</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteNonQuery.Sql>
+    </ui:ExecuteNonQuery>
+    <ui:MultipleAssign DisplayName="Build another query">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">user</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">"orders"</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">updateOrders</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">$"UPDATE Orders SET Open = 0 WHERE Customer = '{customer}'"</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:ExecuteNonQuery DisplayName="Review: query from Multiple Assign">
+      <ui:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">updateOrders</mca:CSharpValue>
         </InArgument>
       </ui:ExecuteNonQuery.Sql>
     </ui:ExecuteNonQuery>
@@ -85,6 +131,27 @@
       <ui:ExecuteQuery.Sql>
         <InArgument x:TypeArguments="x:String">
           <mca:CSharpValue x:TypeArguments="x:String">$"SELECT TOP {limit} * FROM Orders"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Parsed number">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT * FROM Orders WHERE Id = {int.Parse(in_Id)}"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Number from a row">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Id = " + (int)row["Id"]</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Row count">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT TOP {dt_Orders.Rows.Count} * FROM Orders"</mca:CSharpValue>
         </InArgument>
       </ui:ExecuteQuery.Sql>
     </ui:ExecuteQuery>

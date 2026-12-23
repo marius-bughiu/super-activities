@@ -23,6 +23,9 @@ public sealed class ExpressionTests
     [InlineData("\"a\" & _\n \"b\" ' comment \"c\"", "ab")]
     [InlineData("\"a\" & [host] & \"b\"", "a.b")]
     [InlineData("\"a\" & row!Name & \"b\"", "a.b")]
+    [InlineData("\"a\" & row?(\"Name\") & \"b\"", "a.b")]
+    [InlineData("\"a\" & row.Field(Of String)(\"Name\") & \"b\"", "a.b")]
+    [InlineData("\"a\" _\n & \"b\"", "ab")]
     public void ReadsVisualBasicText(string source, string text) => Assert.Equal(text, Text(source, csharp: false));
 
     [Theory]
@@ -37,6 +40,8 @@ public sealed class ExpressionTests
     [InlineData("$\"a{names[\"x\"]}b\"", "a.b")]
     [InlineData("$\"a{$\"b{host}\"}c\"", "ab.c")]
     [InlineData("\"a\" + host?.Name + \"b\"", "a.b")]
+    [InlineData("\"a\" + row?[\"Name\"] + \"b\"", "a.b")]
+    [InlineData("\"a\" + row.Field<string>(\"Name\") + \"b\"", "a.b")]
     [InlineData("\"a\" + '\"' + \"b\"", "a\"b")]
     [InlineData("\"a\" /* \"c\" */ + \"b\" // \"d\"", "ab")]
     [InlineData("\"a\" + @class + \"b\"", "a.b")]
@@ -92,8 +97,49 @@ public sealed class ExpressionTests
     [InlineData("CInt(name).ToString", false)]
     [InlineData("Convert.ToInt32(name).ToString()", false)]
     [InlineData("count.ToString", false)]
+    [InlineData("name.Trim.Length", false)]
+    [InlineData("table.Rows.Count.ToString", false)]
+    [InlineData("Lookup(name).Count.ToString", false)]
+    [InlineData("name.Substring(0, name.Length - 1)", true)]
+    // A number or a date cannot hold other text.
+    [InlineData("Integer.Parse(name).ToString", false)]
+    [InlineData("Decimal.Parse(name, CultureInfo.InvariantCulture).ToString", false)]
+    [InlineData("DateTime.Parse(name).ToString(\"yyyy-MM-dd\")", false)]
+    [InlineData("Date.ParseExact(name, \"dd.MM.yyyy\", Nothing).ToString(\"yyyy-MM-dd\")", false)]
+    [InlineData("Guid.Parse(name).ToString()", false)]
+    [InlineData("New System.Guid(name).ToString", false)]
+    [InlineData("CType(name, Integer).ToString", false)]
+    [InlineData("DirectCast(row(\"Id\"), System.Int32).ToString", false)]
+    [InlineData("Val(name)", false)]
+    // A format or another type can.
+    [InlineData("DateTime.Parse(name).ToString(layout)", true)]
+    [InlineData("CType(name, String)", true)]
+    [InlineData("JObject.Parse(name)(\"id\").ToString", true)]
+    [InlineData("Enumerable.Single(name)", true)]
+    [InlineData("row?(\"Name\")", true)]
     public void KnowsWhichTextComesFromOutside(string source, bool dynamic) => Assert.Equal(dynamic,
         new Expression(source, csharp: false, name => name == "count" ? false : null).IsDynamic);
+
+    [Theory]
+    [InlineData("int.Parse(name)", false)]
+    [InlineData("(int)row[\"Id\"]", false)]
+    [InlineData("new Guid(name).ToString()", false)]
+    [InlineData("rows.Count()", false)]
+    [InlineData("(string)row[\"Id\"]", true)]
+    [InlineData("(int)row[\"Id\"] + name", true)]
+    [InlineData("row?[\"Id\"]", true)]
+    [InlineData("new Order(name).ToString()", true)]
+    public void KnowsWhichCSharpTextComesFromOutside(string source, bool dynamic) =>
+        Assert.Equal(dynamic, new Expression(source, csharp: true).IsDynamic);
+
+    [Fact]
+    public void TellsTypeArgumentsFromComparisons()
+    {
+        static IEnumerable<string> Words(string source) =>
+            new Expression(source, csharp: true).Tokens.Where(token => token.Kind == TokenKind.Word).Select(token => token.Value);
+        Assert.Equal(["row", "Field"], Words("row.Field<Dictionary<string, int[]>>(\"Id\")"));
+        Assert.Equal(["count", "limit", "size", "other"], Words("count<limit && size>(other)"));
+    }
 
     [Fact]
     public void DeclaredNamesWinOverKeywords()
@@ -123,6 +169,14 @@ public sealed class ExpressionTests
         Assert.Equal([("db", "host"), ("a", null), ("b", "a")], code.Literals.Select(literal => (literal.Text, literal.Name)));
         code = new Expression("password = user; host = \"db\"; Call(\"a\", \"b\");", csharp: true);
         Assert.Equal([("db", "host"), ("a", null), ("b", "a")], code.Literals.Select(literal => (literal.Text, literal.Name)));
+    }
+
+    // Longer source is generated code or an embedded document.
+    [Fact]
+    public void ReadsOnlyTheStartOfLongSource()
+    {
+        string blanks = new(' ', SecretScanner.MaxText - 3);
+        Assert.Equal("a", Assert.Single(new Expression(blanks + "a + b", csharp: true).Tokens, token => token.Kind == TokenKind.Word).Value);
     }
 
     // Studio analyzes while people type, so any fragment has to be readable.
