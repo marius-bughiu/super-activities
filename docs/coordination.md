@@ -1,0 +1,275 @@
+# Locks between robots
+
+Use [M.Super.Coordination.Activities](../src/Super.Coordination.Activities/README.md) when jobs
+on different robots share something that only one or a few of them may use at a time. Examples
+are a ledger file, an account in a target application and a license with two seats.
+The activities work in Windows and cross-platform projects without Super Initialize.
+
+| Activity | Use it to |
+| --- | --- |
+| **Lock Scope** | Run steps in one job at a time. |
+| **Semaphore Scope** | Run steps in a limited number of jobs at a time. |
+| **Ensure Single Instance** | Skip, delay or fail a job while another job of the same process runs. |
+| **Acquire Lock** and **Release Lock** | Keep a lock across steps that do not fit in one scope. |
+
+A server that you already run decides who enters. The
+[backend tests](../tests/Super.Coordination.Activities.Tests/BackendTests.cs) start several
+processes against SQL Server, Redis, Valkey and an Azure Storage emulator. Runs on a licensed
+Robot are [still open](robot-compatibility.md#check-the-coordination-activities).
+
+## Choose a server
+
+All jobs that compete must use the same server. Choose one that every robot can reach reliably.
+While it is down no job can enter, and running scopes lose their lock.
+
+| Provider | Connection string | Requirements |
+| --- | --- | --- |
+| **SQL Server** | [Microsoft.Data.SqlClient format](https://learn.microsoft.com/en-us/dotnet/api/microsoft.data.sqlclient.sqlconnection.connectionstring) | A login that can open the database. All jobs name the same database. |
+| **Redis** | [StackExchange.Redis format](https://github.com/StackExchange/StackExchange.Redis/blob/2.7.33/docs/Configuration.md) | Redis 5 or later, or Valkey. The tests use Redis 7.2 and Valkey 8.1. |
+| **Azure Blob** | SAS URL of a blob container | Write permission on that container and HTTPS access from the robots. |
+
+### SQL Server
+
+The activities use [application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql).
+They create no table and need no further permission. Each scope keeps one connection open.
+
+Your project supplies the driver. `UiPath.Database.Activities` brings it along. Without that
+package add `Microsoft.Data.SqlClient` 6.1, or 5.2 if the project targets .NET 6. Microsoft
+[no longer supports 5.2](https://learn.microsoft.com/en-us/sql/connect/ado-net/sqlclient-driver-support-lifecycle).
+No activity in Studio belongs to the driver, so check that it is still among the dependencies
+after you remove unused packages.
+
+### Redis or Valkey
+
+Use a server with the [eviction policy](https://redis.io/docs/latest/develop/reference/eviction/)
+`noeviction`. With any other policy a full server can delete a lock. Azure Cache for Redis
+[starts with `volatile-lru`](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-configure).
+
+Redis copies changes to replicas with a delay. A replica that takes over after a failure may
+not know the newest lock, and two jobs can enter. The same can happen after a restart that
+lost data. [Redis describes both cases](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/).
+Choose SQL Server if that is not acceptable.
+
+### Azure Blob
+
+1. Create a container that you use only for locks.
+2. Create a [shared access signature](https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview)
+   for this container with **Write** as its only permission. Microsoft recommends a user
+   delegation SAS, which lasts at most seven days. For a longer time use a service SAS with
+   a stored access policy.
+3. Let it expire later than the longest job ends. A job whose token expires loses its lock.
+
+The container keeps one empty blob per resource name, and a semaphore has one per holder.
+Each waiting job sends a request every one to two seconds, for a semaphore up to one per holder.
+
+## Protect a step
+
+1. Install **M.Super.Coordination.Activities**.
+2. Save the connection string as the password of an Orchestrator
+   [Credential asset](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/about-assets).
+   Keep it out of Project Settings, argument defaults and the XAML, because these are part of
+   the published package.
+3. Read the asset with **Get Credential** and bind its password output to a `SecureString`
+   variable.
+4. Add **Lock Scope**. Set **Resource** to a name that all competing jobs share, such as
+   `finance/ledger`. Select **Provider** and bind **Connection string** to the variable.
+5. Move the steps that use the shared resource into **Body**. Leave slow preparation outside,
+   because other jobs wait until the body ends.
+6. **Wait timeout** is five minutes by default. When other jobs keep the resource for that
+   long, the scope throws `Super.Coordination.Activities.LockNotAcquiredException`. Catch it
+   if the job can do other work first.
+
+Names are case-sensitive. A lock and a semaphore with the same name do not exclude each other.
+Waiting jobs enter in no fixed order. A freed resource stays unused for up to two seconds,
+which is the longest pause between two attempts.
+
+The [sample](../samples/coordination/README.md) uses all five activities.
+
+## Limit the number of jobs
+
+**Semaphore Scope** works like Lock Scope and adds **Maximum holders**. Use the same number in
+every workflow. Each job applies its own value, so the largest one decides how many jobs can
+be inside.
+
+## Run one job of a process
+
+Put the whole process into **Ensure Single Instance**. **When running** decides what a second
+job does.
+
+- **Exit** skips the body, writes one line to the job log and continues after the scope. The
+  job ends as Successful when no steps follow.
+- **Wait** waits for the first job up to **Wait timeout**.
+- **Fail** throws `LockNotAcquiredException` at once.
+
+An activity cannot end a job successfully from the middle of a workflow. Steps after the scope
+therefore run even when the body was skipped. Check **Entered** before steps that depend on it.
+UiPath's **Terminate Workflow** is no alternative, because it
+[ends the job with an exception](https://docs.uipath.com/activities/other/latest/workflow/terminate-workflow).
+
+The scope compares process names as the Robot reports them. Jobs in other folders and tenants
+count too if they use the same server. Set **Instance key** to separate them, or to let
+different processes exclude each other.
+
+You may not need this activity. If one queue trigger starts all jobs of the process, set
+[Maximum number of pending and running jobs allowed simultaneously](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/queue-triggers)
+to 1 on that trigger. The limit belongs to the trigger, so use the activity when people, other
+triggers or the API also start the process.
+
+## Keep a lock across steps
+
+Prefer Lock Scope. Use **Acquire Lock** and **Release Lock** only when the work starts and ends
+in different places. Put Release Lock in the **Finally** block of a **Try Catch**. The pair takes
+the same lock as a Lock Scope with that name, but gives less protection.
+
+- Nothing stops the workflow when the lock is lost. Check `IsHeld` on the handle before each
+  important step.
+- An activity cannot block the suspension of a job after it has finished. A job that is
+  suspended while it holds the lock fails with an error that asks for Release Lock.
+- A lock that is still held at the end of the workflow is released then. This also covers an
+  error that no **Catch** handles, because UiPath [skips Finally](https://docs.uipath.com/activities/other/latest/workflow/try-catch)
+  in that case.
+- A Lock Scope with the same name in the same job waits for its own lock until it times out.
+
+## Know the limits
+
+### A job can lose its lock
+
+The scope confirms its lock while the body runs. If the server no longer knows the lock or does
+not answer in time, the scope cancels the body and throws `LeaseLostException`. When the server
+is only unreachable, this happens before it admits another job.
+
+- Only waiting activities can be canceled. A step that blocks, such as a long **Invoke Code**,
+  runs to its end. Synchronous steps that follow it in the same sequence can run as well. The
+  scope throws after them.
+- Finished steps are not undone. Check them before you repeat the work.
+- The target system does not know about the lock. A job on a machine that was suspended can
+  write once more after another job entered. Let the target reject such a write when it would do
+  harm, for example with a unique key or a version column. The activities provide no fencing
+  token.
+- An activity that throws while it is being canceled ends the whole job. The workflow engine
+  runs no Catch or Finally block in that case. The lock is still released.
+
+If the body fails by itself, **Try Catch** receives that exception. The scope then only logs a
+lost lock or a failed release.
+
+### A crash keeps the resource busy for a while
+
+| Provider | The Robot process ends | The machine or its network fails |
+| --- | --- | --- |
+| SQL Server | 2 seconds | About 45 seconds |
+| Redis | **Lease duration** plus 2 seconds | The same |
+| Azure Blob | **Lease duration** plus 2 seconds, in Azure up to one minute more | The same |
+
+The times apply to a job that is already waiting. **Lease duration** is 30 seconds by default
+and does not affect SQL Server. A shorter lease frees the resource sooner after a crash, but the
+lock is also lost sooner when the network fails.
+
+The tests kill the process that holds the lock and measure the first column. The other values
+are estimates. The 45 seconds follow from the [keep-alive settings](https://learn.microsoft.com/en-us/archive/blogs/sql_protocols/understand-special-tcpip-property-keep-alive-in-sql-server-2005)
+of SQL Server on Windows, and the extra minute from [Azure's documentation](https://learn.microsoft.com/en-us/rest/api/storageservices/lease-blob).
+
+With **Exit**, Ensure Single Instance also skips jobs that start in this time.
+
+### A job cannot be suspended while it holds a lock
+
+Move **Wait for Form Task and Resume**, **Resume After Delay** and similar activities before or
+after the scope. Otherwise the workflow fails validation or does not start, with an error that
+names both activities. The check covers the workflow file with the scope. UiPath reports
+[its own error](https://github.com/UiPath/skills/blob/main/skills/uipath-review/references/rpa/long-running-workflow-issues.md)
+for such an activity in an invoked file. In the Main workflow of an Orchestration Process,
+place the scope inside a [No Persist Scope](https://docs.uipath.com/activities/other/latest/workflow/persistence-activities).
+
+### Stop does not interrupt a scope
+
+Orchestrator's **Stop** [only asks the job to end](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-jobs).
+A scope keeps waiting or keeps its lock. To react, run the scope beside **Should Stop** in a
+**Parallel** as shown for [Retry With Backoff](../src/Super.Activities/Documentation/activities/RetryWithBackoff.md#failures-and-cancellation).
+A canceled scope releases its lock.
+
+**Kill** leaves the workflow [a few seconds](https://docs.uipath.com/robot/standalone/2023.10/admin-guide/stopping-a-process)
+to end. If the body does not stop in that time, the table above applies.
+
+## Read the job log and telemetry
+
+A scope that enters at once writes nothing. The other messages look like this. They show a
+short hash instead of the resource name.
+
+```text
+[Super.Coordination.Activities] Lock Scope waits up to 300 s for lock bddcff67b0d4.
+[Super.Coordination.Activities] Lock Scope got lock bddcff67b0d4 after 12.4 s.
+[Super.Coordination.Activities] Ensure Single Instance skipped its body, because another job holds instance b80355750958.
+[Super.Coordination.Activities] Lock Scope lost lock bddcff67b0d4 before it was released. Another job may have entered.
+[Super.Coordination.Activities] Lock Scope could not confirm the release of lock bddcff67b0d4. Redis did not answer in time. Other jobs may wait until the server frees it.
+```
+
+.NET listeners can subscribe to the `ActivitySource` and the `Meter` with the name
+`Super.Coordination.Activities`. The Application Insights extension does not collect them.
+
+| Signal | Name | Content |
+| --- | --- | --- |
+| Histogram in seconds | `super.coordination.wait.duration` | One value per activity run, from its start to the server's decision |
+| Counter | `super.coordination.leases.lost` | Locks that ended before the job released them |
+| Span | `AcquireLease` | The same time as the histogram value |
+
+| Tag | Signals | Values |
+| --- | --- | --- |
+| `coordination.primitive` | All | `lock`, `semaphore` or `instance` |
+| `coordination.provider` | All | `sql_server`, `redis` or `azure_blob` |
+| `coordination.outcome` | Histogram and span | `acquired`, `busy`, `failed` or `canceled` |
+| `coordination.contended` | Histogram and span | `true` when one attempt was not enough |
+| `coordination.resource` | Span | The short hash from the job log |
+| `coordination.attempts` | Span | Number of attempts |
+
+## Find the holder
+
+The server stores `super:lock:` followed by the SHA-256 hash of the resource name. A semaphore
+uses `super:semaphore:` and Ensure Single Instance `super:instance:`. The log shows the first 12
+characters of the hash. This PowerShell command calculates it from the name.
+
+```powershell
+(Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('finance/ledger')))).Hash.ToLower()
+```
+
+- **SQL Server** shows the machine that holds a lock. The query needs the permission
+  `VIEW SERVER STATE`, or `VIEW SERVER PERFORMANCE STATE` from SQL Server 2022 on.
+
+  ```sql
+  SELECT l.resource_description, s.session_id, s.host_name, s.login_time
+  FROM sys.dm_tran_locks AS l JOIN sys.dm_exec_sessions AS s ON s.session_id = l.request_session_id
+  WHERE l.resource_type = 'APPLICATION' AND s.program_name = 'Super.Coordination.Activities';
+  ```
+
+- **Redis** keeps a sorted set per resource. `ZRANGE <key> 0 -1 WITHSCORES` lists random holder
+  IDs and when each lease ends, in Unix milliseconds.
+- **Azure Blob** uses `/` instead of `:` and adds a number, as in `super/lock/<hash>/0`. The
+  portal shows the lease state of the blob.
+
+You can free a resource by ending the SQL Server session, deleting the Redis key or breaking the
+lease of the blob. Another job can then enter although the first one still works. That one
+notices the loss at its next check, after up to 3 seconds with SQL Server and a third of
+**Lease duration** with the others.
+
+## Solve problems
+
+Messages contain an error code and no server names, because the original text can reveal parts
+of the connection string.
+
+| Message | What to do |
+| --- | --- |
+| `did not get lock … because other jobs kept it` | [Find the holder](#find-the-holder), shorten its body or raise **Wait timeout**. |
+| `would wait for its own job` | A scope around this one uses the same resource name and provider. Remove the inner scope or rename its resource. |
+| `needs the Microsoft.Data.SqlClient package` or `does not support the .NET version` | Add or change [the driver](#sql-server). |
+| `The SQL Server request failed (error 18456)` or `(error 4060)` | The login was refused, or it cannot open the database. |
+| `(error -2146893019)` | The robot does not trust the [certificate of the server](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/error-message-when-you-connect). |
+| Other SQL Server errors such as 0, 2, 53, 10060, 10061 and 11001 | The server is [not reachable](https://learn.microsoft.com/en-us/troubleshoot/sql/database-engine/connect/network-related-or-instance-specific-error-occurred-while-establishing-connection). Check its name, port and firewall. |
+| `Cannot connect to Redis (UnableToConnect)` | Check host, port and `ssl=true`. |
+| `Cannot connect to Redis (AuthenticationFailure)` | Check `user` and `password`. |
+| `Redis rejected the request (NOPERM)` | Allow the user the keys `super:*`, the commands `ECHO`, `PING`, `EVAL`, `EVALSHA` and `SCRIPT LOAD`, and those in the scripts of [RedisStore.cs](../src/Super.Coordination.Activities/Stores/RedisStore.cs). |
+| `The connection to Redis ended` | The server or a firewall closed the connection. Run the job again, and check both if it happens often. |
+| `Redis did not answer in time` | A call may take five seconds. Set `asyncTimeout` in the connection string if a remote server needs longer. |
+| `Azure Storage rejected the request (403 …)` | The token expired, does not belong to the container or lacks **Write**. |
+| `The Robot did not report a process name` | Set **Instance key**. |
+
+See [how the stores work](coordination-stores.md) for the protocol of each server and the
+decision about its dependencies. [Locks with Orchestrator alone](orchestrator-lock-spike.md)
+explains why there is no provider that needs no server.

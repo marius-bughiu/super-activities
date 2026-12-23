@@ -22,6 +22,9 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16"
                     Condition="'$(MSBuildProjectName)' == 'Super.Http.Activities'" />
+    <!-- The lowest version with the APIs in use adds only three packages to a UiPath project.
+         Version 3 has no net6.0 assembly. See docs/coordination-stores.md. -->
+    <PackageVersion Include="StackExchange.Redis" Version="2.7.33" />
   </ItemGroup>
   <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">
@@ -44,6 +47,11 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="2.88.8" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <!-- Projects supply their own driver. Test the last version for .NET 6 and the supported one. -->
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="5.2.3"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net8.0'" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8"
+                    Condition="'$(MSBuildProjectName)' == 'Super.Coordination.Activities.Tests' and '$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="xunit" Version="2.9.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>

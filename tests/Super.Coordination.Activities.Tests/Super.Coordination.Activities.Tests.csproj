@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- BackendTests start this assembly again as a second job. See Program.cs. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="UiPath.Workflow" />
+    <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="System.Activities.Metadata" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <None Include="../../samples/coordination/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
+    <ProjectReference Include="../Super.TestFixtures/Super.TestFixtures.csproj" />
+  </ItemGroup>
+</Project>

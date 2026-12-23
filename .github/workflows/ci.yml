@@ -29,6 +29,8 @@ jobs:
       TFM: ${{ matrix.tfm }}
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
       SuperPackageHistory: 'true'
+      # Without their server these coordination tests fail here. Elsewhere they are skipped.
+      SUPER_COORDINATION_REQUIRED: ${{ matrix.os == 'windows-latest' && 'SqlServer' || 'Redis,AzureBlob' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,13 +59,31 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
+      # LocalDB is part of Visual Studio on the runner image. Nothing here installs it or accepts a license.
+      - name: Start SQL Server LocalDB for the coordination tests
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v sqllocaldb || { echo "::error::This runner image has no SQL Server LocalDB."; exit 1; }
+          sqllocaldb start MSSQLLocalDB || { sleep 10; sqllocaldb start MSSQLLocalDB; }
+          sqlcmd -S '(localdb)\MSSQLLocalDB' -C -b -Q 'SELECT @@VERSION'
+          echo 'SUPER_COORDINATION_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60' >> "$GITHUB_ENV"
+
+      - name: Start Redis or Valkey and Azurite for the coordination tests
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          REDIS: ${{ matrix.tfm == 'net8.0' && 'redis' || 'valkey' }}
+        run: python3 -B tools/coordination/servers.py "$REDIS" >> "$GITHUB_ENV"
+
       - name: Test activities with coverage
         shell: bash
         run: |
           set -euo pipefail
           for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
             Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
-            Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
+            Super.Config.Activities.Tests Super.Coordination.Activities.Tests Super.Diagnostics.Activities.Tests \
+            Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
             dotnet test "tests/$suite" -f "$TFM" -c Release --no-build \
               --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
               --logger "trx;LogFileName=results.trx" --results-directory "TestResults/$suite" \
@@ -85,6 +105,7 @@ jobs:
               --logger "trx;LogFileName=results.trx" --results-directory "TestResults/$suite"
           done
           python -B -m unittest discover tools/coverage
+          python -B -m unittest discover tools/coordination
           python -B tools/release-checks/test-package-ids.py
           python -B -m unittest discover tools/release-checks
 

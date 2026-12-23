@@ -163,6 +163,12 @@ the lifecycle and fault events on Super Initialize and compiles
 [Send Security Event and Test Security Sink](security-events.md). The fixture enables no
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
+**Coordination** references only `M.Super.Coordination.Activities`. It compiles all five
+[lock activities](coordination.md) in a branch that never runs, so it needs no server. The
+restore check compares the version and SHA-512 hash of `StackExchange.Redis` with the
+[package lock](../src/Super.Coordination.Activities/packages.lock.json). The
+[backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
+Robot. [What only a Robot can show](#check-the-coordination-activities) is still open.
 
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
@@ -353,6 +359,38 @@ all callbacks fired.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
+
+## Check the coordination activities
+
+The [backend tests](../tests/Super.Coordination.Activities.Tests/BackendTests.cs) let several
+processes compete on one build machine. None of the following checks has been done. Use a
+test server and the [sample](../samples/coordination/README.md). Attach the Robot, Studio, server
+and driver versions with a sanitized result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Two machines.** Run `PostInvoices.xaml` on one machine and `CloseMonth.xaml` on another at
+   the same time, with SQL Server and with Redis. Compare the job logs. The ledger steps must
+   never overlap.
+2. **Crash.** End the executor process of the job that holds the ledger and measure how long
+   the other job waits. Repeat with an unplugged network cable. Compare both times with the
+   [documented ones](coordination.md#a-crash-keeps-the-resource-busy-for-a-while).
+3. **Single instance.** Start `PostInvoices.xaml` twice. The second job must be Successful and
+   its log must show one line about the skipped body. Check that the Robot reports the process
+   name for attended, unattended and debug runs.
+4. **Stop and Kill.** Use both in Orchestrator on a job that waits and on one that holds a lock.
+   After Kill the lock must be free. Note whether the scope released it before the process ended.
+5. **Suspension.** Put **Wait for Form Task and Resume** into a Lock Scope. Check the error in
+   Studio, in the CLI and at the start of the job. Repeat with the activity in an invoked file
+   and between Acquire Lock and Release Lock. No job may stay in the Running state.
+6. **Forgotten lock.** Remove Release Lock from `CloseMonth.xaml`. The lock must be free after the
+   job ends. Repeat with the original file and an error that nothing catches.
+7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
+   and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
+   driver stays.
+8. **Studio.** Check icons, tooltips, lists and required fields of all five activities. Create the
+   variable for **Handle** from the property. Save, close and reopen the workflow.
+9. **Other servers.** Repeat the first two checks with SQL Server on another machine, Azure SQL
+   Database, a hosted Redis and a real Azure Storage account. Include a failover of the first three.
 
 ## Verify the unattended proxy route
 

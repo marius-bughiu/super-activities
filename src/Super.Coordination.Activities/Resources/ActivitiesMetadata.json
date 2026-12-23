@@ -1,0 +1,50 @@
+{
+  "AssemblyRelativePath": "Super.Coordination.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Coordination.Activities.LockScope",
+      "ShortName": "LockScope",
+      "DisplayNameKey": "Lock Scope",
+      "DescriptionKey": "Runs its body in one job at a time across robots and machines.",
+      "CategoryKey": "Coordination",
+      "IconKey": "LockScope.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.LockScopeViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.SemaphoreScope",
+      "ShortName": "SemaphoreScope",
+      "DisplayNameKey": "Semaphore Scope",
+      "DescriptionKey": "Runs its body in a limited number of jobs at a time across robots and machines.",
+      "CategoryKey": "Coordination",
+      "IconKey": "SemaphoreScope.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.EnsureSingleInstance",
+      "ShortName": "EnsureSingleInstance",
+      "DisplayNameKey": "Ensure Single Instance",
+      "DescriptionKey": "Runs its body only when no other job of the same process does.",
+      "CategoryKey": "Coordination",
+      "IconKey": "EnsureSingleInstance.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.EnsureSingleInstanceViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.AcquireLock",
+      "ShortName": "AcquireLock",
+      "DisplayNameKey": "Acquire Lock",
+      "DescriptionKey": "Takes a lock and keeps it until Release Lock. Prefer Lock Scope when one body can hold the work.",
+      "CategoryKey": "Coordination",
+      "IconKey": "AcquireLock.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.AcquireLockViewModel"
+    },
+    {
+      "FullName": "Super.Coordination.Activities.ReleaseLock",
+      "ShortName": "ReleaseLock",
+      "DisplayNameKey": "Release Lock",
+      "DescriptionKey": "Releases a lock from Acquire Lock. Use it in a Finally block.",
+      "CategoryKey": "Coordination",
+      "IconKey": "ReleaseLock.svg",
+      "ViewModelType": "Super.Coordination.Activities.ViewModels.ReleaseLockViewModel"
+    }
+  ]
+}

@@ -39,6 +39,11 @@ The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags a
 that is removed from the default activity map or gets another event as a breaking change.
 Before a release, check **Test Security Sink** and the record of one classified step, and
 confirm that a disabled forwarder writes nothing.
+The standalone [coordination activities](coordination.md) use `M.Super.Coordination.Activities-v`
+tags and start at `1.0` without a validation baseline. They need no other Super package. Jobs
+with different versions share locks, so keep the [stored names](coordination-stores.md#what-each-server-stores)
+and their meaning. Record the [open Robot checks](robot-compatibility.md#check-the-coordination-activities)
+before the first release.
 
 The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
 Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and

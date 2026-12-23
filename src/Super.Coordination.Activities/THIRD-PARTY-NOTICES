@@ -1,0 +1,14 @@
+Third-party notices for M.Super.Coordination.Activities
+
+Public NuGet runtime dependencies resolved for net6.0, including transitive
+packages and framework placeholders. The consumer may resolve different versions.
+See each dependency package for its own license and additional notices.
+
+Package | Version | Declared license or location | Attribution
+Microsoft.Extensions.Logging.Abstractions | 6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Pipelines.Sockets.Unofficial | 2.2.8 | MIT | Marc Gravell 2018
+StackExchange.Redis | 2.7.33 | MIT | 2014 - 2024 Stack Exchange, Inc.
+System.Activities.ViewModels | 1.20251103.2 | https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf | © UiPath
+System.IO.Pipelines | 5.0.1 | MIT | © Microsoft Corporation. All rights reserved.
+
+Host-provided references, build tools and sibling projects are excluded.

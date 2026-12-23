@@ -1,0 +1,185 @@
+using System.Data.Common;
+using Microsoft.Data.SqlClient;
+using Xunit;
+
+namespace Super.Coordination.Activities.Tests;
+
+public sealed class SqlStoreTests
+{
+    private const string Connection = "Server=db.example.test;Database=Locks;User ID=robot;Password=not-a-real-secret";
+    private static readonly LeaseRequest Lock = new(ResourceKey.Create("lock", "ledger"), 1, TimeSpan.FromSeconds(30));
+    private static readonly LeaseRequest Semaphore = new(ResourceKey.Create("semaphore", "ledger"), 2, TimeSpan.FromSeconds(30));
+    private readonly FakeSql _server = new();
+
+    private async Task<SqlStore> Open()
+    {
+        var store = new SqlStore(Connection, _server);
+        await store.ConnectAsync(default);
+        return store;
+    }
+
+    [Fact]
+    public async Task HoldsOneApplicationLockPerConnection()
+    {
+        await using var first = await Open();
+        await using var second = await Open();
+        var lease = await first.TryAcquireAsync(Lock, default);
+        Assert.Equal([Lock.Key + ":0"], _server.Locks);
+        Assert.True(await lease!.RenewAsync(default));
+        Assert.Null(await second.TryAcquireAsync(Lock, default));
+
+        Assert.True(await lease.ReleaseAsync(default));
+        Assert.False(await lease.ReleaseAsync(default));
+        Assert.False(await lease.RenewAsync(default));
+        Assert.NotNull(await second.TryAcquireAsync(Lock, default));
+    }
+
+    [Fact]
+    public async Task SemaphoreHasOneLockPerHolder()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            await using var first = await Open();
+            await using var second = await Open();
+            await using var third = await Open();
+            var lease = await first.TryAcquireAsync(Semaphore, default);
+            Assert.NotNull(await second.TryAcquireAsync(Semaphore, default));
+            Assert.Null(await third.TryAcquireAsync(Semaphore, default));
+            Assert.Equal([Semaphore.Key + ":0", Semaphore.Key + ":1"], _server.Locks.Order());
+            await lease!.ReleaseAsync(default);
+            Assert.NotNull(await third.TryAcquireAsync(Semaphore, default));
+        }
+        Assert.Empty(_server.Locks);
+    }
+
+    [Fact]
+    public async Task EndedSessionIsALossThatNoReconnectHides()
+    {
+        await using var store = await Open();
+        var lease = await store.TryAcquireAsync(Lock, default);
+        _server.Kill();
+        Assert.False(await lease!.RenewAsync(default));
+        Assert.False(await lease.ReleaseAsync(default));
+        // Only an explicit new attempt connects again.
+        await store.ConnectAsync(default);
+        Assert.False(await lease.RenewAsync(default));
+        Assert.NotNull(await store.TryAcquireAsync(Lock, default));
+    }
+
+    [Fact]
+    public async Task BrokenConnectionDuringACheckIsALossButATimeoutIsNot()
+    {
+        await using var store = await Open();
+        var lease = await store.TryAcquireAsync(Lock, default);
+        _server.Executing = _ => throw new TimeoutException();
+        await Assert.ThrowsAsync<CoordinationStoreException>(() => lease!.RenewAsync(default));
+        _server.Executing = _ =>
+        {
+            _server.Kill();
+            throw new TimeoutException();
+        };
+        Assert.False(await lease!.RenewAsync(default));
+    }
+
+    [Fact]
+    public async Task SilentServerIsALossAfterTheDocumentedTime()
+    {
+        var clock = new ManualClock();
+        var session = new LeaseSession(() => new SqlStore(Connection, _server), Lock, clock);
+        Assert.True(await session.AcquireAsync(TimeSpan.Zero, default));
+        var checks = 0;
+        _server.Executing = _ =>
+        {
+            Interlocked.Increment(ref checks);
+            throw new TimeoutException();
+        };
+        await clock.Advance(2.9);
+        Assert.Equal(0, checks);
+        // The first check comes after 3 seconds. Without an answer there is one more every second.
+        await clock.Advance(10.5);
+        Assert.Equal(11, checks);
+        Assert.False(session.IsLost);
+        await clock.Advance(0.1);
+        await session.Lost.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.False((await session.EndAsync()).Held);
+    }
+
+    [Fact]
+    public async Task FailedAttemptClosesTheConnectionBecauseTheLockMayBeHeld()
+    {
+        await using var store = await Open();
+        _server.Executing = _ => throw new TimeoutException("db.example.test did not answer.");
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.TryAcquireAsync(Lock, default));
+        Assert.Equal("The SQL Server request failed (TimeoutException).", error.Message);
+        Assert.Equal(0, _server.Open);
+        _server.Executing = _ => Task.CompletedTask;
+        await store.ConnectAsync(default);
+        _server.Refuse = true;
+        error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.TryAcquireAsync(Lock, default));
+        Assert.Equal("SQL Server refused the application lock.", error.Message);
+        Assert.Equal(0, _server.Open);
+    }
+
+    [Fact]
+    public async Task DriverErrorDuringACancellationIsACancellation()
+    {
+        await using var store = await Open();
+        using var cancel = new CancellationTokenSource();
+        _server.Executing = _ =>
+        {
+            cancel.Cancel();
+            throw new TimeoutException("Operation cancelled by user.");
+        };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => store.TryAcquireAsync(Lock, cancel.Token));
+        Assert.Equal(0, _server.Open);
+    }
+
+    [Fact]
+    public async Task ConnectionSettingsKeepTheLockTiedToOneSession()
+    {
+        await using (await Open()) { }
+        var settings = new SqlConnectionStringBuilder(Assert.Single(_server.ConnectionStrings));
+        Assert.False(settings.Pooling);
+        Assert.False(settings.Enlist);
+        Assert.Equal(0, settings.ConnectRetryCount);
+        Assert.Equal("Super.Coordination.Activities", settings.ApplicationName);
+        Assert.Equal(("db.example.test", "Locks", "robot"), (settings.DataSource, settings.InitialCatalog, settings.UserID));
+
+        await using var named = new SqlStore(Connection + ";Application Name=Invoices", _server);
+        await named.ConnectAsync(default);
+        Assert.Equal("Invoices", new SqlConnectionStringBuilder(_server.ConnectionStrings[1]).ApplicationName);
+        // A connection that is still open stays.
+        await named.ConnectAsync(default);
+        Assert.Equal(2, _server.ConnectionStrings.Count);
+    }
+
+    [Theory]
+    [InlineData("Server=db;Password=secret;Unknown=secret")]
+    [InlineData("Password='secret")]
+    public void InvalidConnectionStringIsNotRepeatedInTheError(string connection)
+    {
+        var error = Assert.Throws<CoordinationStoreException>(() => new SqlStore(connection, _server));
+        Assert.Equal("The SQL Server connection string is not valid.", error.Message);
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public async Task RealDriverReportsAnErrorNumberWithoutTheServerName()
+    {
+        await using var store = new SqlStore("Server=tcp:127.0.0.1,1;User ID=robot;Password=not-a-real-secret;Connect Timeout=5");
+        var error = await Assert.ThrowsAsync<CoordinationStoreException>(() => store.ConnectAsync(default));
+        Assert.Matches(@"^The SQL Server request failed \(error -?\d+\)\.$", error.Message);
+        Assert.DoesNotContain("not-a-real-secret", error.ToString());
+    }
+
+    [Fact]
+    public void MissingDriverNamesThePackageToInstall()
+    {
+        Assert.IsAssignableFrom<DbProviderFactory>(SqlDriver.Load());
+        var error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.Load("Super.Missing.SqlClient"));
+        Assert.Contains("needs the Microsoft.Data.SqlClient package", error.Message);
+        // The assembly loads but has no usable factory, like a driver that is too new for the project.
+        error = Assert.Throws<CoordinationStoreException>(() => SqlDriver.Load("Super.TestFixtures"));
+        Assert.Contains("does not support the .NET version of this project", error.Message);
+    }
+}

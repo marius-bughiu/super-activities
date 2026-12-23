@@ -22,6 +22,8 @@ DIAGNOSTICS = "M.Super.Diagnostics.Activities"
 HTTP = "M.Super.Http.Activities"
 HTTP_LOCK = ROOT / "src/Super.Http.Activities/packages.lock.json"
 SIEM = "M.Super.Siem.Activities"
+COORDINATION = "M.Super.Coordination.Activities"
+COORDINATION_LOCK = ROOT / "src/Super.Coordination.Activities/packages.lock.json"
 AUDIT = "M.Super.Audit.Activities"
 CONFIG = "M.Super.Config.Activities"
 CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
@@ -41,6 +43,17 @@ INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "Machine
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
 
 
+def compile_only(main, root, **variables):
+    """Return a sequence that is compiled but never runs, so its activities contact no server."""
+    main.set("xmlns:sec", "clr-namespace:System.Security;assembly=System.Private.CoreLib")
+    branch = ET.SubElement(root, "If", DisplayName="Compile only", Condition="False")
+    steps = ET.SubElement(ET.SubElement(branch, "If.Then"), "Sequence", DisplayName="Private: Test bindings")
+    declared = ET.SubElement(steps, "Sequence.Variables")
+    for name, type_name in variables.items():
+        ET.SubElement(declared, "Variable", {"x:TypeArguments": type_name, "Name": name})
+    return steps
+
+
 def project(output, kind, target, platform, version):
     name = f"Super{kind}{platform}{target.split('.')[0][3:]}"
     folder = output / name
@@ -58,7 +71,7 @@ def project(output, kind, target, platform, version):
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Poll": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
                "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS, "Http": HTTP,
-               "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
+               "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG, "Coordination": COORDINATION}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -115,16 +128,23 @@ def project(output, kind, target, platform, version):
         ET.SubElement(outer, "WriteLine", DisplayName="After nested scope", Text="After")
     elif kind == "Http":
         main.set("xmlns:http", "clr-namespace:Super.Http.Activities;assembly=Super.Http.Activities")
-        main.set("xmlns:sec", "clr-namespace:System.Security;assembly=System.Private.CoreLib")
-        # Compile the bindings without requesting a token, clearing a cache or contacting a tenant.
-        branch = ET.SubElement(root, "If", DisplayName="Compile only", Condition="False")
-        steps = ET.SubElement(ET.SubElement(branch, "If.Then"), "Sequence", DisplayName="Private: Test bindings")
-        ET.SubElement(ET.SubElement(steps, "Sequence.Variables"), "Variable",
-                      {"x:TypeArguments": "sec:SecureString", "Name": "clientSecret"})
+        steps = compile_only(main, root, clientSecret="sec:SecureString")
         ET.SubElement(steps, "http:GetOAuthToken", DisplayName="Private: Check token binding",
                       TokenEndpoint="https://example.invalid/oauth/token", ClientId="probe",
                       ClientSecret="[clientSecret]", Authentication="ClientSecretPost")
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
+    elif kind == "Coordination":
+        main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
+        steps = compile_only(main, root, server="sec:SecureString", handle="coord:LockHandle")
+        for activity, inputs in (("LockScope", {"Resource": "probe"}),
+                                 ("SemaphoreScope", {"Resource": "probe", "MaxHolders": "3"}),
+                                 ("EnsureSingleInstance", {"InstanceKey": "probe", "WhenRunning": "Wait"})):
+            scope = ET.SubElement(steps, f"coord:{activity}", inputs, Provider="Redis", ConnectionString="[server]")
+            body = ET.SubElement(ET.SubElement(scope, f"coord:{activity}.Body"), "ActivityAction")
+            ET.SubElement(body, "WriteLine", Text="Inside")
+        ET.SubElement(steps, "coord:AcquireLock", Resource="probe", Provider="AzureBlob",
+                      ConnectionString="[server]", Handle="[handle]")
+        ET.SubElement(steps, "coord:ReleaseLock", Handle="[handle]")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
@@ -286,6 +306,9 @@ def check_restore(folder, kind, hashes):
     elif kind == "Json":
         graph = {JSON_ACTIVITIES: set()}
         check_runtime_dependencies(assets, JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json"))
+    elif kind == "Coordination":
+        graph = {COORDINATION: set()}
+        check_runtime_dependencies(assets, COORDINATION_LOCK, ("StackExchange.Redis",))
     elif kind not in ("Inject", "Scope", "Policy"):
         graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
@@ -366,7 +389,7 @@ def main():
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
         hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS,
-                                                         CONFIG, DIAGNOSTICS, HTTP, SIEM))
+                                                         CONFIG, DIAGNOSTICS, HTTP, SIEM, COORDINATION))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -377,7 +400,7 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Poll", "Scope", "Json", "Audit",
-                     "Guardrails", "Config", "Diagnostics", "Http", "Siem", "Evidence"):
+                     "Guardrails", "Config", "Diagnostics", "Http", "Siem", "Coordination", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

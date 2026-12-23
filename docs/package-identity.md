@@ -96,7 +96,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
-**Diagnostics**, **Guardrails**, **HTTP**, **JSON** and **Security** as feature labels.
+**Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON** and **Security** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -152,6 +152,9 @@ confirm that logs omit tokens and document the token type expected by HTTP Reque
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)
 with a private test folder and synthetic values. Confirm that nothing is written before the
 operator enables it, that the records match the job and that they contain no input values.
+For `M.Super.Coordination.Activities`, verify the [five activities](coordination.md) with two
+jobs on two robots and a test server. Check the designer, the messages for a busy resource
+and the SQL Server driver in a new project. Explain that the user provides the server.
 
 For each candidate, also complete these shared checks.
 

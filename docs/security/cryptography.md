@@ -37,6 +37,8 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Checksums of packages and DLLs in a report | None | None | Platform | CLI | [PackageArchive.cs](../../src/Super.Cli/Sbom/PackageArchive.cs) | #113 |
 | SHA-256 | ID of a report, derived from its content | None | None | Platform | CLI | [SbomWriter.cs](../../src/Super.Cli/Sbom/SbomWriter.cs) | #113 |
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
+| TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
+| SHA-256 | Names a [locked resource](../coordination.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69 |
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
@@ -95,6 +97,10 @@ The check only reads names in source text. Review these yourself:
   - App Insights and Audit: `System.Security.Cryptography.Cng` 5.0.0 (AES, DSA, ECDH, ECDSA, RSA). The
     identity client and `Pkcs` bring it in. Super does not call it.
   - HTTP: `System.Security.Cryptography.ProtectedData` 10.0.16 (DPAPI).
+  - Coordination: `StackExchange.Redis` 2.7.33 (TLS, certificates and SHA-1). It uses TLS when the
+    connection string says `ssl=true`. A Redis server names a cached script by its SHA-1, and the
+    client sends that name back. No trust decision depends on it. For SQL Server, each project adds
+    its own driver, which brings its own TLS.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
 

@@ -1,0 +1,101 @@
+using System.Activities;
+using System.Activities.DesignViewModels;
+using System.Activities.Statements;
+using System.Activities.ViewModels;
+using System.ComponentModel;
+using System.Reflection;
+using System.Text.Json;
+using Super.Coordination.Activities.ViewModels;
+using Xunit;
+
+namespace Super.Coordination.Activities.Tests;
+
+public sealed class DesignerTests
+{
+    private static readonly string[] Settings = ["Provider", "ConnectionString", "WaitTimeout", "LeaseDuration"];
+
+    [Fact]
+    public async Task LockScopeStartsWithItsBodyAndResource()
+    {
+        using var model = await Verify<LockScopeViewModel>(Make.Lock(new Sequence()), "Lock Scope",
+            ["Body", "Resource", .. Settings], required: ["Body", "Resource", "ConnectionString"],
+            principal: ["Body", "Resource", "Provider", "ConnectionString"]);
+        Assert.Equal(ViewModelWidgetType.Container, model.Body.Widget.Type);
+        Assert.Equal(ViewModelWidgetType.Dropdown, model.Provider.Widget.Type);
+        Assert.Equal(["SQL Server", "Redis", "Azure Blob"], model.Provider.DataSource.Items.Select(item => item.Label));
+        model.Provider.Value = CoordinationProvider.Redis;
+        Assert.Contains("Provider", (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
+    [Fact]
+    public async Task SemaphoreScopeAddsTheLimit() =>
+        (await Verify<SemaphoreScopeViewModel>(Make.Ready(new SemaphoreScope { Resource = "exports", Body = Make.Body() }),
+            "Semaphore Scope", ["Body", "Resource", "MaxHolders", .. Settings],
+            required: ["Body", "Resource", "ConnectionString"],
+            principal: ["Body", "Resource", "MaxHolders", "Provider", "ConnectionString"])).Dispose();
+
+    [Fact]
+    public async Task EnsureSingleInstanceOffersItsThreeModes()
+    {
+        var activity = Make.Ready(new EnsureSingleInstance { Body = Make.Body(), Entered = Output<bool>("entered") });
+        using var model = await Verify<EnsureSingleInstanceViewModel>(activity, "Ensure Single Instance",
+            ["Body", "WhenRunning", "InstanceKey", .. Settings, "Entered"], required: ["Body", "ConnectionString"],
+            principal: ["Body", "WhenRunning", "Provider", "ConnectionString"]);
+        Assert.Equal(["Exit", "Wait", "Fail"], model.WhenRunning.DataSource.Items.Select(item => item.Label));
+    }
+
+    [Fact]
+    public async Task AcquireLockNeedsAVariableForTheHandle() =>
+        (await Verify<AcquireLockViewModel>(Make.Ready(new AcquireLock { Resource = "ledger", Handle = Output<LockHandle?>("handle") }),
+            "Acquire Lock", ["Resource", "Handle", .. Settings], required: ["Resource", "Handle", "ConnectionString"],
+            principal: ["Resource", "Handle", "Provider", "ConnectionString"])).Dispose();
+
+    [Fact]
+    public async Task ReleaseLockNeedsOnlyTheHandle() =>
+        (await Verify<ReleaseLockViewModel>(new ReleaseLock { Handle = new(new Variable<LockHandle?>("handle")), WasHeld = Output<bool>("held") },
+            "Release Lock", ["Handle", "WasHeld"], required: ["Handle"], principal: ["Handle"])).Dispose();
+
+    private static OutArgument<T> Output<T>(string name) => new(new Variable<T>(name));
+
+    private static async Task<TModel> Verify<TModel>(Activity activity, string title, string[] order, string[] required, string[] principal)
+        where TModel : DesignPropertiesViewModel
+    {
+        var type = activity.GetType();
+        using var stream = type.Assembly.GetManifestResourceStream("Super.Coordination.Activities.Resources.ActivitiesMetadata.json")!;
+        using var catalog = JsonDocument.Parse(stream);
+        var entry = Assert.Single(catalog.RootElement.GetProperty("Activities").EnumerateArray(),
+            one => one.GetProperty("FullName").GetString() == type.FullName);
+        Assert.Equal("Coordination", entry.GetProperty("CategoryKey").GetString());
+        Assert.Equal(title, entry.GetProperty("DisplayNameKey").GetString());
+        Assert.Equal(title, type.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName);
+        Assert.Equal(title, activity.DisplayName);
+
+        var designer = type.Assembly.GetType(entry.GetProperty("ViewModelType").GetString()!, throwOnError: true)!;
+        var model = Assert.IsType<TModel>(Activator.CreateInstance(designer, new DesignServices()));
+        var fields = type.GetProperties().Where(property => property.DeclaringType!.Assembly == type.Assembly).ToList();
+        Assert.Equal(order.Order(), fields.Select(field => field.Name).Order());
+        await model.InitializeAsync([.. fields.Select(field => new DisplayPropertyValue
+        {
+            Name = field.Name,
+            Value = field.GetValue(activity),
+            IsVisible = true
+        })]);
+        var controls = (await model.GetBrowsablePropertiesAsync()).Where(control => order.Contains(control.Name)).ToList();
+        Assert.Equal(order, controls.OrderBy(control => control.OrderIndex).Select(control => control.Name));
+        Assert.Equal(required.Order(), controls.Where(control => control.IsRequired).Select(control => control.Name).Order());
+        Assert.Equal(principal.Order(), controls.Where(control => control.IsPrincipal).Select(control => control.Name).Order());
+        foreach (var field in fields)
+        {
+            var control = controls.Single(one => one.Name == field.Name);
+            Assert.Equal(field.PropertyType, Assert.IsAssignableFrom<DesignProperty>(designer.GetProperty(field.Name)!.GetValue(model)).PropertyType);
+            Assert.Equal(field.GetCustomAttribute<DescriptionAttribute>()?.Description, control.Tooltip);
+            Assert.Equal(field.GetValue(activity), control.Value);
+        }
+        return model;
+    }
+
+    private sealed class DesignServices : IDesignServices
+    {
+        public T GetService<T>() => default!;
+    }
+}
