@@ -38,11 +38,12 @@ internal sealed class SpanSink(OtlpSettings settings, OtlpClient client, Action<
                 }
                 else if (reply.Rejected > 0)
                 {
+                    failed = true;
                     Report("The OpenTelemetry collector accepted a request but rejected some of its spans.");
                 }
             }
         }
-        // The pipeline counts whole batches. A batch with any lost request counts as failed.
+        // The pipeline counts whole batches. A batch that lost a request or a span counts as failed.
         if (failed) throw new InvalidOperationException("The batch was not fully delivered.");
     }
 

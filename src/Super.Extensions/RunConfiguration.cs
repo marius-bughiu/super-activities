@@ -422,6 +422,20 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             RuntimeScope.LogTo(Runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
     }
 
+    /// <summary>
+    /// Treat a part of a setting as a credential of its own, such as the value in a list of headers. A shorter
+    /// part than eight characters is ignored, because a number like "7" would hide unrelated text.
+    /// </summary>
+    internal void Protect(string part)
+    {
+        if (part.Length < 8) return;
+        lock (_sensitive)
+        {
+            _sensitive.Add(part);
+            _secrets.Add(part);
+        }
+    }
+
     // Bindings of one workflow share these append-only sets. Their size lets
     // diagnostics discard text clipped before a new value became known.
     internal int SensitiveValueCount

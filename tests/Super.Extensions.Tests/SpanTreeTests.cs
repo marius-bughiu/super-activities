@@ -85,6 +85,23 @@ public sealed class SpanTreeTests
         AssertOneTree(Run(root, new() { [Volume] = volume }).Spans);
     }
 
+    [Theory]
+    [InlineData("{}", "Invoice")]
+    [InlineData(Everything, "Invoice")]
+    // The step has left before the policy learns that it needs the sequence.
+    [InlineData("""{"successPercent":100}""", "Main")]
+    public void AStepIsInsideASequenceThatFailsLaterUnlessItLeftBefore(string volume, string expected)
+    {
+        var root = Workflow(new Sequence { DisplayName = "Invoice", Activities = { Work("Check"), new Fail() } });
+        var recorder = Observe(root, new() { [Volume] = volume }, out var invoker);
+        Assert.Throws<InvalidOperationException>(() => invoker.Invoke(Timeout));
+
+        AssertOneTree(recorder.Spans);
+        Assert.Contains("Check", ChildrenOf(recorder.Spans, expected));
+        Assert.Contains("Fail", ChildrenOf(recorder.Spans, "Invoice"));
+        Assert.Contains("Invoice", ChildrenOf(recorder.Spans, "Main"));
+    }
+
     [Fact]
     public void AHiddenActivityGivesItsChildrenToTheNextAncestorWithoutItsName()
     {

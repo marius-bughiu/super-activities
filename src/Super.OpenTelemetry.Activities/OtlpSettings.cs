@@ -11,7 +11,7 @@ namespace Super.OpenTelemetry.Activities;
 /// </summary>
 internal sealed class OtlpSettings
 {
-    // Operators decide this on the Robot, so it is not a project setting.
+    // Operators decide this in the Robot's environment or machine file, so it is not a project setting.
     private const string PlainHttp = "Super.OpenTelemetry.AllowPlainHttp";
     internal const int DefaultTimeoutMs = 10_000;
     internal const int DefaultFlushTimeoutSeconds = 5;
@@ -135,6 +135,9 @@ internal sealed class OtlpSettings
             var pair = entries[i].Split('=', 2);
             var name = Uri.UnescapeDataString(pair[0].Trim());
             var value = Uri.UnescapeDataString(pair[^1].Trim());
+            // Text of the job can repeat the decoded value, or the part after a scheme such as Bearer.
+            run.Protect(value);
+            run.Protect(value[(value.IndexOf(' ') + 1)..]);
             // HttpClient refuses these on every request, with the value in its error.
             if (pair.Length < 2 || value.Any(static c => c is < ' ' or > '~') || !probe.Headers.TryAddWithoutValidation(name, value))
                 warn($"OpenTelemetry ignored header {i + 1}. Use name=value pairs and percent-encode commas.");

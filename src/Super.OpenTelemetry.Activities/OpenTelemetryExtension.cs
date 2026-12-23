@@ -48,6 +48,8 @@ public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, I
             // One release can hold the default tail and every activity that is still open.
             // The rest is room for spans that wait behind a slow request.
             Capacity = 3 * SpanTree.MaxOpen,
+            // The job span comes last and every other span leads to it. A host can share this queue between runs.
+            Reserved = 64,
             BatchSize = 512,
             BatchDelay = TimeSpan.FromSeconds(1),
             // The client retries by the protocol's rules. Repeating a whole batch would duplicate spans.
@@ -70,7 +72,7 @@ public sealed class OpenTelemetryExtension : ISpanSink, IStaticActivityFilter, I
 
     bool ISpanSink.AcceptsSpans => _pipeline != null;
 
-    void ISpanSink.OnSpan(SpanRecord span) => _pipeline?.AdmitDeferred(_sink!.Wrap(span));
+    void ISpanSink.OnSpan(SpanRecord span) => _pipeline?.AdmitDeferred(_sink!.Wrap(span), reserved: span.IsJob);
 
     void ISpanSink.FlushSpans()
     {

@@ -23,6 +23,8 @@ internal static class OtlpRequest
     internal static IEnumerable<byte[]> Encode<T>(IReadOnlyCollection<KeyValuePair<string, string>> resource,
         IEnumerable<T> records, Action<ProtoWriter, T> write, int maxBytes = MaxBytes)
     {
+        // Every request repeats the resource.
+        int room = maxBytes - Envelope(resource, default).Length;
         var encoded = new ProtoWriter();
         foreach (var record in records)
         {
@@ -30,7 +32,7 @@ internal static class OtlpRequest
             int start = encoded.Begin(2);
             write(encoded, record);
             encoded.End(start);
-            if (before == 0 || encoded.Length <= maxBytes) continue;
+            if (before == 0 || encoded.Length <= room) continue;
             yield return Envelope(resource, encoded.Written[..before]);
             encoded.RemoveStart(before);
         }

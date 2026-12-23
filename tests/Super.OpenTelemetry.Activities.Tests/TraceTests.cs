@@ -209,32 +209,41 @@ public sealed class TraceTests
         Assert.Equal("Card 411111******1111 declined", Assert.Single(failed.Events).Attributes[Names.ExceptionMessage]);
     }
 
+    private const string Headers = "x-key=synthetic%2Dcredential,authorization=Bearer%20synthetic-token,x-tenant=7";
+
     [Theory]
-    [InlineData(Keys.CaptureArguments)]
-    [InlineData(Keys.CaptureExceptionMessages)]
-    public void CapturedTextNeverHoldsACredentialThatSuperResolved(string optIn)
+    [InlineData(Keys.CaptureArguments, Headers)]
+    [InlineData(Keys.CaptureArguments, "synthetic-credential")]
+    [InlineData(Keys.CaptureArguments, "Bearer synthetic-token")]
+    [InlineData(Keys.CaptureArguments, "synthetic-token")]
+    [InlineData(Keys.CaptureExceptionMessages, Headers)]
+    [InlineData(Keys.CaptureExceptionMessages, "synthetic-credential")]
+    [InlineData(Keys.CaptureExceptionMessages, "synthetic-token")]
+    public void CapturedTextNeverHoldsACredentialThatSuperResolved(string optIn, string credential)
     {
-        const string header = "x-key=synthetic-credential";
+        const string withheld = "Configuration details withheld.";
         using var receiver = new Receiver();
         using var job = new TestJob(receiver.Address);
         job.Settings[optIn] = true;
-        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", header)))
-            job.Run(Workflow(Work("Log", "Sent " + header), Recover(new Throw
+        using (new Variables(("OTEL_EXPORTER_OTLP_HEADERS", Headers)))
+            job.Run(Workflow(Work("Count", "Sent 7 invoices"), Work("Log", "Sent " + credential), Recover(new Throw
             {
                 DisplayName = "Fail",
-                Exception = new InArgument<Exception>(_ => new InvalidOperationException("Refused " + header))
+                Exception = new InArgument<Exception>(_ => new InvalidOperationException("Refused " + credential))
             })));
 
         var spans = receiver.Spans;
         AssertOneTrace(spans);
-        var log = spans.Single(span => span.Name == "Log");
+        object? Message(string name) => spans.Single(span => span.Name == name).Attributes.GetValueOrDefault(Names.ArgumentPrefix + "Message");
         var failed = spans.Single(span => span.Name == "Fail");
         bool arguments = optIn == Keys.CaptureArguments;
-        Assert.Equal(arguments, log.Attributes.ContainsKey(Names.ArgumentPrefix + "Message"));
-        Assert.Equal(arguments, failed.StatusMessage == null);
+        Assert.Equal(arguments ? withheld : null, Message("Log"));
+        // A header as short as the tenant's number protects nothing.
+        Assert.Equal(arguments ? "Sent 7 invoices" : null, Message("Count"));
+        Assert.Equal(arguments ? null : withheld, failed.StatusMessage);
         // The exception is also an input here. Its text has a switch of its own.
         Assert.DoesNotContain(Names.ArgumentPrefix + "Exception", failed.Attributes.Keys);
-        Assert.DoesNotContain("synthetic-credential", string.Join(' ', spans.SelectMany(span =>
+        Assert.DoesNotContain("synthetic-", string.Join(' ', spans.SelectMany(span =>
             span.Attributes.Values.Concat(span.Events.SelectMany(fault => fault.Attributes.Values)).Append(span.StatusMessage))));
     }
 

@@ -41,7 +41,9 @@ the exporter stays dormant. It warns once and opens no connection.
   on the network, so the exporter stays dormant until an operator allows it. Set
   `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` in the Robot's environment or
   `"Super.OpenTelemetry.AllowPlainHttp": true` in the [machine file](machine-configuration.md).
-  Project settings and workflow inputs cannot allow it.
+  Project settings and workflow inputs cannot allow it. Somebody who may
+  [set variables for the process](configuration.md#set-variables-in-orchestrator) in Orchestrator can
+  allow it, and can also change the address and the headers.
 - **Proxy.** Requests follow the [Outbound HTTP](outbound-http.md) profile, which uses the system proxy
   or `HTTP_PROXY` and `HTTPS_PROXY` by default. A request to a loopback address never goes through a
   proxy. For a collector elsewhere in your network that the proxy cannot reach, add its name to
@@ -167,7 +169,9 @@ to UiPath. Super neither reads nor changes them.
 activity around it. The [volume policy](volume-control.md) makes one decision for all destinations.
 By default a short successful job sends its root activity and the ten slowest others, without nested
 sequences. A job with a fault or a duration of 30 seconds or more sends every eligible activity.
-A failed activity is eligible even if it is a nested sequence.
+A failed activity is eligible even if it is a nested sequence. Spans that left before it failed
+appear beside it instead of inside it. This can happen with `successPercent` 100 and in jobs of more
+than a minute. An empty `exclude` avoids it.
 
 To send everything during a test, set **Project Settings → Super Extensions → Volume policy** to
 `{"successPercent":100,"exclude":[]}`.
@@ -179,7 +183,10 @@ span do not count toward the limits of the policy.
 ## Delivery and the end of a job
 
 - Spans leave in the background, in batches of up to 512 or once a second. The queue holds 12,288
-  spans. It drops new ones when it is full, and the [run summary](diagnostics.md) counts them.
+  spans. When it is full it drops new ones except the job span, so a parent can be missing. The
+  [run summary](diagnostics.md) counts them.
+- A collector can accept a request and reject some of its spans. Super warns once and counts the
+  whole batch as failed.
 - The exporter repeats a request after a lost connection or a status of 408, 429, 502, 503 or 504.
   It follows `Retry-After`. **Request timeout** covers one request with all repeats. Zero allows up
   to one hour. The request timeout in Outbound HTTP still ends a single attempt.
@@ -206,6 +213,7 @@ extensions of the job. Read the [capture rules](telemetry-capture.md) first. **C
 messages** adds the filtered message to failed spans. Both are off by default. Super never
 sends a stack trace. With either switch on, a text that repeats a credential from Super's own
 settings reads `Configuration details withheld.`, and an input that holds an exception is left out.
+Header values with fewer than eight characters are not checked, because they would match other text.
 
 ## Backends
 

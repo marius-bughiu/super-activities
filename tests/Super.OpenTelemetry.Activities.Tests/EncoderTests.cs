@@ -181,6 +181,22 @@ public sealed class EncoderTests
         Assert.Empty(Encode([]));
     }
 
+    [Theory]
+    [InlineData(400_000)]
+    [InlineData(1_000_000)]
+    public void ALongResourceLeavesLessRoomForSpans(int size)
+    {
+        KeyValuePair<string, string>[] resource = [new("service.name", "orders"), new("note", new string('x', size))];
+        var settings = SettingsTests.Read([("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")])!;
+        var spans = Enumerable.Range(0, 20).Select(i => Span($"{i}") with { Attributes = [new("text", new string('x', 100_000))] });
+        var requests = OtlpRequest.Encode(resource, spans, new SpanEncoder(settings).Write).ToArray();
+
+        Assert.Equal(Enumerable.Range(0, 20), requests.SelectMany(request => ReceivedSpan.Read(request)).Select(span => int.Parse(span.Name)));
+        // A resource above the limit leaves one span per request.
+        Assert.Equal(size > 900_000 ? 20 : 5, requests.Length);
+        if (size < 900_000) Assert.All(requests, request => Assert.InRange(request.Length, 1, 900_000));
+    }
+
     [Fact]
     public void RepliesReportRejectedRecords()
     {

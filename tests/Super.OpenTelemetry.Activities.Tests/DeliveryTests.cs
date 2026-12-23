@@ -81,6 +81,8 @@ public sealed class DeliveryTests
         Assert.True(receiver.Requests.Length >= 2);
         Assert.All(receiver.Requests, request => Assert.Equal("synthetic-header", request.Headers["x-key"]));
         Assert.Contains(expected, Assert.Single(job.Warnings, message => message.Contains("The OpenTelemetry collector")));
+        Assert.Matches(@"OpenTelemetry\(accepted=(\d+) exported=0 dropped=0 failed=\1 pending=0\)",
+            Assert.Single(job.Warnings, message => message.Contains("run summary")));
         Assert.DoesNotContain(job.Robot.Messages, message => message.Contains("private") || message.Contains("synthetic") ||
             message.Contains("x-key") || message.Contains(receiver.Address));
     }
@@ -124,6 +126,33 @@ public sealed class DeliveryTests
         Assert.InRange(sink.Accepted, 12_288, 12_288 + 512);
         Assert.True(sink.Dropped > 2_000);
         Assert.Contains(job.Warnings, message => message.Contains("SUPER-D008"));
+    }
+
+    [Fact]
+    public void AFullQueueStillTakesTheJobSpan()
+    {
+        using var resume = new ManualResetEventSlim();
+        using var receiver = new Receiver
+        {
+            Answer = request =>
+            {
+                if (request == 0) resume.Wait(Limit);
+                return Receiver.Reply(200);
+            }
+        };
+        using var job = new TestJob(receiver.Address);
+        job.Settings[Keys.FlushTimeoutSeconds] = 30;
+        job.Settings[Keys.TimeoutMs] = 0;
+        job.Settings[SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[],"perJob":100000,"perMinute":100000}""";
+        job.Run(Workflow(new ForEach<int>
+        {
+            Values = new InArgument<IEnumerable<int>>(_ => Enumerable.Range(0, 15_000)),
+            Body = new ActivityAction<int> { Handler = new Sequence() }
+        }, new Probe(() => _ = Task.Delay(1000).ContinueWith(_ => resume.Set()))));
+
+        var spans = receiver.Spans;
+        Assert.InRange(spans.Length, 12_288, 12_288 + 512 + 1);
+        Assert.Equal("Order entry", Assert.Single(spans, span => span.ParentId == null).Name);
     }
 
     [Fact]
