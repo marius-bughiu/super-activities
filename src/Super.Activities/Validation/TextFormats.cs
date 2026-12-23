@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Super.Activities;
@@ -10,11 +11,13 @@ internal static class TextFormats
     private const string NamePart = @"[^\s\p{C}@()<>\[\]:;,.\\""]+";
     private const string DomainPart = @"[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?";
     private static readonly Regex Address = new(
-        $@"\A(?=[^@]{{1,64}}@){NamePart}(?:\.{NamePart})*@(?:{DomainPart}\.)+(?!\P{{L}}+\z){DomainPart}\z",
+        $@"\A{NamePart}(?:\.{NamePart})*@(?:{DomainPart}\.)+(?!\P{{L}}+\z){DomainPart}\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    // The length limit of RFC 5321 also keeps the match short.
-    internal static string? Email(string text) => text.Length <= 254 && Address.IsMatch(text)
+    // RFC 5321 limits the name to 64 bytes and the address to 254. A letter outside ASCII takes two or more.
+    // The length also keeps the match short.
+    internal static string? Email(string text) => text.Length <= 254 && Address.IsMatch(text) &&
+        Encoding.UTF8.GetByteCount(text) <= 254 && Encoding.UTF8.GetByteCount(text[..text.IndexOf('@')]) <= 64
         ? null : "The value must be one email address such as name@example.com.";
 
     internal static string? Luhn(string text)

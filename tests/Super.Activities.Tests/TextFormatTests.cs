@@ -46,6 +46,11 @@ public sealed class TextFormatTests
         Assert.NotNull(TextFormats.Email(new string('a', 65) + "@" + domain));
         Assert.NotNull(TextFormats.Email(new string('a', 64) + "@" + domain + ".dd"));
         Assert.NotNull(TextFormats.Email("a@" + new string('d', 64) + ".com"));
+        // The limits count bytes. This letter takes two.
+        Assert.Null(TextFormats.Email(new string('ü', 32) + "@example.com"));
+        Assert.NotNull(TextFormats.Email(new string('ü', 33) + "@example.com"));
+        Assert.Null(TextFormats.Email("a@" + domain.Replace('d', 'ü')[..^63] + ".de"));
+        Assert.NotNull(TextFormats.Email("a@" + domain.Replace('d', 'ü')));
         // Must stay fast without a match.
         Assert.NotNull(TextFormats.Email(new string('a', 1_000_000)));
     }
