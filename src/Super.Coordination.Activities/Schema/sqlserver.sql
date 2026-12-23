@@ -18,8 +18,10 @@ IF DATABASE_PRINCIPAL_ID(N'super_coordination') IS NULL CREATE ROLE super_coordi
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::super.coordination TO super_coordination;
 
 -- Cleanup. Expired rows have no effect and only take up space. Schedule this part, for example once a day.
+-- It leaves out rows that a job uses. With READ_COMMITTED_SNAPSHOT, as in Azure SQL Database, that needs both hints.
 WHILE 1 = 1
 BEGIN
-    DELETE TOP (1000) FROM super.coordination WITH (READPAST) WHERE expires_at < SYSUTCDATETIME();
+    DELETE TOP (1000) FROM super.coordination WITH (READPAST, READCOMMITTEDLOCK)
+    WHERE expires_at < SYSUTCDATETIME();
     IF @@ROWCOUNT < 1000 BREAK;
 END;

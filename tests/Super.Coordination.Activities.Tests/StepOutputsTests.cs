@@ -98,8 +98,24 @@ public sealed class StepOutputsTests
         Assert.Equal(StepOutputs.MaxLength, StepOutputs.Write(Make.Values("Text", most)).Length);
         Assert.Contains("more than 16 KB", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values("Text", most + "x"))).Message);
         Assert.Throws<StepOutputException>(() => StepOutputs.Write(Enumerable.Range(0, 5000).ToDictionary(one => $"{one}", one => (object)one)));
-        // Half of a character pair cannot be stored without changing it.
-        Assert.Contains("incomplete Unicode", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values("Text", "\ud83d"))).Message);
+    }
+
+    [Fact]
+    public void RefusesALargeTextWithoutCopyingIt()
+    {
+        var text = new string('x', 10_000_000);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Contains("more than 16 KB", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values("Text", text))).Message);
+        Assert.Contains("more than 16 KB", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values(text, 1))).Message);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+    }
+
+    [Fact]
+    public void RefusesIncompleteCharacters()
+    {
+        // Half of a character pair cannot be stored without changing it. The halves of two texts are no pair.
+        foreach (var (name, text) in new[] { ("Text", "\ud83d"), ("Text", "\ude00"), ("Text\ud83d", "x"), ("Text\ud83d", "\ude00") })
+            Assert.Contains("incomplete Unicode", Assert.Throws<StepOutputException>(() => StepOutputs.Write(Make.Values(name, text))).Message);
     }
 
     [Theory]

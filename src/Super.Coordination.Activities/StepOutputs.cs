@@ -21,16 +21,21 @@ internal static class StepOutputs
     {
         secrets ??= new();
         using var stream = new MemoryStream();
+        long length = 0;
+        // Quotes and escapes come on top. Do not copy a large text that cannot fit without them.
+        void Count(string text) { if ((length += text.Length) > MaxLength) throw TooLong(); }
         // The default encoder needs six characters for each quote, which would halve the room for JSON text.
         using (var json = new Utf8JsonWriter(stream, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             json.WriteStartObject();
             foreach (var (name, value) in values)
             {
+                Count(name);
                 if (secrets.Match(name))
                     throw new StepOutputException($"The output '{name}' has the name of a secret. Read secrets again instead of storing them.");
                 var (type, text) = Encode(name, value);
-                try { Strict.GetByteCount(name + text); }
+                Count(text);
+                try { _ = Strict.GetByteCount(name) + Strict.GetByteCount(text); }
                 catch (EncoderFallbackException) { throw new StepOutputException($"The output '{name}' contains an incomplete Unicode character."); }
                 json.WriteStartArray(name);
                 json.WriteStringValue(type);
@@ -44,9 +49,11 @@ internal static class StepOutputs
         foreach (var letter in Strict.GetString(stream.ToArray()))
             if (letter <= '~') stored.Append(letter);
             else stored.Append(CultureInfo.InvariantCulture, $"\\u{(int)letter:X4}");
-        return stored.Length <= MaxLength ? stored.ToString()
-            : throw new StepOutputException($"The outputs need more than {MaxLength / 1024} KB. Store an ID or a path instead of the content.");
+        return stored.Length <= MaxLength ? stored.ToString() : throw TooLong();
     }
+
+    private static StepOutputException TooLong() =>
+        new($"The outputs need more than {MaxLength / 1024} KB. Store an ID or a path instead of the content.");
 
     private static (string Type, string Text) Encode(string name, object? value) => value switch
     {

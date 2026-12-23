@@ -166,6 +166,39 @@ public sealed class BackendTests(ITestOutputHelper output)
         finally { await Run($"REVERT; DROP USER {user};"); }
     }
 
+    // The default of Azure SQL Database. Readers then use row versions unless a hint asks for locks.
+    [Theory]
+    [Backend(SqlServer)]
+    public async Task SqlServerWorksWithReadCommittedSnapshot(CoordinationProvider provider)
+    {
+        var server = Backend.Connection(provider);
+        var name = $"super_{Guid.NewGuid():N}";
+        var connection = new SqlConnectionStringBuilder(server) { InitialCatalog = name, Pooling = false }.ConnectionString;
+        static async Task<object?> Run(string connection, string text)
+        {
+            await using var sql = new SqlConnection(connection);
+            await sql.OpenAsync();
+            await using var command = new SqlCommand(text, sql) { CommandTimeout = 120 };
+            return await command.ExecuteScalarAsync();
+        }
+        await Run(server, $"CREATE DATABASE {name};");
+        try
+        {
+            await Run(server, $"ALTER DATABASE {name} SET READ_COMMITTED_SNAPSHOT ON;");
+            var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "sqlserver.sql"));
+            await Run(connection, script);
+            // The second run finds an expired row and one that is still valid.
+            await Run(connection, """
+                INSERT INTO super.coordination (resource_key, owner, done, expires_at)
+                VALUES ('old', 'a', 1, '2026-01-01'), ('new', 'a', 1, '9999-01-01');
+                """);
+            await Run(connection, script);
+            Assert.Equal("new", await Run(connection, "SELECT STRING_AGG(resource_key, ',') FROM super.coordination;"));
+            await RecordContract.Check(() => new CoordinationServices().Open(provider, connection), Task.Delay, TimeSpan.FromSeconds(1));
+        }
+        finally { await Run(server, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {name};"); }
+    }
+
     private static async Task Revoke(CoordinationProvider provider, string key)
     {
         var connection = Backend.Connection(provider);
