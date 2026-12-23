@@ -32,10 +32,10 @@ public static class SuperExtensionsSettingKeys
     public const string VolumePolicy = "Super.Extensions.VolumePolicy";
 
     /// <summary>Shared JSON proxy, TLS and timeout settings for outgoing HTTP requests.</summary>
-    public const string OutboundHttp = "Super.Extensions.OutboundHttp";
+    public const string OutboundHttp = HttpProfile.SettingsKey;
 
     /// <summary>Credential asset reference or secure workflow input for an explicit HTTP proxy.</summary>
-    public const string ProxyPassword = "Super.Extensions.ProxyPassword";
+    public const string ProxyPassword = HttpProfile.ProxyPasswordKey;
 
     /// <summary>JSON policy with a public id, mask/drop/hmac mode and optional allow-lists and patterns.</summary>
     public const string RedactionPolicy = "Super.Extensions.RedactionPolicy";

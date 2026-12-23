@@ -29,6 +29,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/) | 1.0.1 |
 | [M.Super.Extensions](https://www.nuget.org/packages/M.Super.Extensions/) | 1.0.1 |
 | [M.Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Unreleased |
+| [M.Super.Extensions.Core](src/Super.Extensions.Core) | Unreleased |
 | [M.Super.AppInsights.Activities](https://www.nuget.org/packages/M.Super.AppInsights.Activities/) | 1.0.1 |
 | [M.Super.Cli](docs/cli.md) | Unreleased |
 
@@ -92,7 +93,9 @@ gh attestation verify Super.Extensions.dll "${checks[@]}" --predicate-type https
 ```
 
 For another package, use the paths of all `file` components in its verified `.cdx.json`.
-Each lists a SHA-256 digest. The inventory follows the packed dependencies through the
+For the [Super CLI](docs/cli.md), check all three DLLs under `tools/net10.0/any/`,
+including the bundled Core and Abstractions assemblies. Each file has a SHA-256 digest.
+The inventory follows the packed dependencies through the
 locked build graph, including sibling release pins. A Robot's host assemblies, project
 dependencies and runtime version choices can differ. The [release verifier](tools/release-checks/verify.py)
 also checks that the signed inventory matches the JSON asset and the Gallery DLLs match

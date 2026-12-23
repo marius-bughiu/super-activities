@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Extensions.Core](docs/orchestrator.md) provides the Orchestrator API client
+  and outbound HTTP transport without a workflow engine. Extensions restores Core and
+  Abstractions from NuGet. The [Super CLI](docs/cli.md) bundles both libraries and adds
+  `super jobs` to list jobs in one Orchestrator folder.
 - [Outbound HTTP settings](docs/outbound-http.md) configure proxy, private CA,
   mTLS and timeouts for Application Insights and other HTTP sinks using the
   shared factory. Check Super Connections reports network results per destination.
@@ -19,7 +23,7 @@ for affected and patched versions.
 - [M.Super.Extensions.Abstractions](docs/extension-contracts.md) supplies workflow-neutral
   contracts for batch sinks and observers. Existing extension binaries can resolve the moved
   types through the runtime.
-- All four packages now have [independent API and release checks](docs/versioning.md),
+- All packages have [independent API and release checks](docs/versioning.md),
   package-specific READMEs and changelogs, XML documentation, dependency notices and
   portable symbols. Super Initialize and Track Event have distinct icons and property help.
 - The three activity packages include [Studio reference pages](docs/package-docs.md) under

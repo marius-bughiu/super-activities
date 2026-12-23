@@ -116,6 +116,21 @@ public sealed class PinTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Super.Extensions.Abstractions")]
+    [InlineData("Super.Extensions.Core")]
+    public void ToolSourceCheckIncludesEachBundledProject(string project)
+    {
+        CommitFirstVersion();
+        const string prefix = "M.Super.Cli-v";
+        Git("tag", prefix + "1.0.1");
+        CommitFile("Super.Extensions", "Runtime.cs");
+        string Check() => DependencyPin.Select(_repo.FullName, prefix, "1.0.2", checkSource: true);
+        Assert.Equal("1.0.1", Check());
+        CommitFile(project, "Client.cs");
+        Assert.Contains("changed since", Assert.Throws<InvalidOperationException>(() => Check()).Message);
+    }
+
+    [Theory]
     [InlineData("M.Super.X-v/../../Other-v")]
     [InlineData("M.Super..X-v")]
     [InlineData("M.Super.X-")]

@@ -46,12 +46,14 @@ public sealed class SbomTests : IDisposable
     }
 
     [Fact]
-    public void FrameworkDependentToolIsAnApplicationWithOnlyItsPackagedDll()
+    public void ToolInventoryHashesEachBundledDllWithoutInventingLibraryPins()
     {
-        const string dll = "tools/net10.0/any/Super.Cli.dll";
+        string[] dlls = ["tools/net10.0/any/Super.Cli.dll", "tools/net10.0/any/Super.Extensions.Core.dll",
+            "tools/net10.0/any/Super.Extensions.Abstractions.dll"];
         using (var archive = ZipFile.Open(Package, ZipArchiveMode.Create))
         {
-            using (var stream = archive.CreateEntry(dll).Open()) stream.Write("cli"u8);
+            foreach (var dll in dlls)
+                using (var stream = archive.CreateEntry(dll).Open()) stream.Write(Encoding.UTF8.GetBytes(dll));
             using var spec = new StreamWriter(archive.CreateEntry("M.Super.Cli.nuspec").Open());
             spec.Write("""
                 <package xmlns="urn:test"><metadata><id>M.Super.Cli</id><version>1.0.0</version>
@@ -61,16 +63,26 @@ public sealed class SbomTests : IDisposable
         }
         File.WriteAllText(Assets, """
             {"project":{"restore":{"projectName":"M.Super.Cli"},"frameworks":{"net10.0":{}}},
-             "targets":{"net10.0":{"MinVer/5.0.0":{"type":"package"}}}}
+             "targets":{"net10.0":{
+                "MinVer/5.0.0":{"type":"package"},
+                "M.Super.Extensions.Core/1.0.0":{"type":"project","dependencies":{"M.Super.Extensions.Abstractions":"1.0.0"}},
+                "M.Super.Extensions.Abstractions/1.0.0":{"type":"project"}}}}
             """);
 
         var bom = Generate();
         var root = bom.GetProperty("metadata").GetProperty("component");
         Assert.Equal("application", root.GetProperty("type").GetString());
         Assert.Equal("M.Super.Cli", root.GetProperty("name").GetString());
-        var file = Assert.Single(bom.GetProperty("components").EnumerateArray());
-        Assert.Equal(dll, file.GetProperty("name").GetString());
-        CheckHash(file, "cli"u8.ToArray());
+        var files = bom.GetProperty("components").EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!);
+        Assert.Equal(dlls.Length, files.Count);
+        var direct = Assert.Single(bom.GetProperty("dependencies").EnumerateArray());
+        var children = direct.GetProperty("dependsOn").EnumerateArray().Select(c => c.GetString()).ToArray();
+        foreach (var dll in dlls)
+        {
+            Assert.Equal("file", files[dll].GetProperty("type").GetString());
+            CheckHash(files[dll], Encoding.UTF8.GetBytes(dll));
+            Assert.Contains(files[dll].GetProperty("bom-ref").GetString(), children);
+        }
     }
 
     [Fact]

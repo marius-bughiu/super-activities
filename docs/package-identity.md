@@ -24,7 +24,9 @@ Use these rules for the [package map](../ROADMAP.md#package-map) and new proposa
 - `M.Super.Extensions` keeps its historical ID even though it contains Super Initialize.
   The [contract library](extension-contracts.md) `M.Super.Extensions.Abstractions`
   supplies `Super.Extensions.Abstractions.dll` with no UiPath dependency, activities or
-  designer metadata. The unreleased [.NET tool](cli.md) `M.Super.Cli` uses the command
+  designer metadata. The [shared client](orchestrator-client.md) `M.Super.Extensions.Core`
+  supplies `Super.Extensions.Core.dll` and depends only on Abstractions.
+  The unreleased [.NET tool](cli.md) `M.Super.Cli` uses the command
   `super`. It and the proposed template pack `M.Super.Templates` omit the activity suffix.
 - Drop only `M.` for the project directory, project name and assembly. For example,
   `M.Super.AppInsights.Activities` supplies `Super.AppInsights.Activities.dll`.
@@ -76,9 +78,9 @@ drives the allow-list and [dependency ordering](../CLAUDE.md#release-trains).
 ## Upgrading existing projects
 
 Keep the current dependency IDs. For the [registration change](../README.md#how-super-finds-extensions),
-publish Abstractions first, then Extensions, then App Insights. Upgrade Extensions and
+publish Abstractions, Core, Extensions and App Insights in that order. Upgrade Extensions and
 App Insights together and keep App Insights a direct project dependency. NuGet restores
-Abstractions through Extensions. [Discovery](../src/Super.Extensions/ExtensionDiscovery.cs)
+both Core and Abstractions through Extensions. [Discovery](../src/Super.Extensions/ExtensionDiscovery.cs)
 strips `M.` only from this family and resolves a declared extension by assembly name.
 Replace the [1.0.1 Write Message sample](activities-charter.md#migrating-from-101) before
 upgrading the standalone package. No ID is deprecated by this decision.
@@ -103,8 +105,8 @@ The following checklist compares the 2026-12-22 source build with the
 [quality standards](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/publishing-guidelines-standards-for-quality-content)
 and [Silver review](https://docs.uipath.com/marketplace/automation-cloud/latest/user-guide/silver-certified).
 Each row needs evidence for the exact release candidate. The first proposed listing is
-App Insights, with Extensions and its dependency Abstractions installed alongside it. Confirm
-that both dependencies are acceptable before submitting. The individual publisher ID rule
+App Insights, with Extensions, Core and Abstractions installed alongside it. Confirm
+that these dependencies are acceptable before submitting. The individual publisher ID rule
 precludes a standalone Extensions listing under its current name unless UiPath grants an exception.
 
 | Check | M.Super.Extensions | M.Super.AppInsights.Activities | M.Super.Activities |
@@ -114,7 +116,7 @@ precludes a standalone Extensions listing under its current name unless UiPath g
 | Activity and property help | Check distinct icons, optional identity inputs and the Status output. | Shared icon and two property tooltips present. Test expression and dictionary editing. | Supply descriptions, tooltips and icons for every new activity and argument. |
 | At least one output per activity | [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md) and Check Super Connections have a Status output. Super Initialize has none. | None today. Assess an optional local submission result without promising delivery. | Check Attempts and Last Exception after recovery. |
 | License and acceptance | MIT expression present. Acceptance off. Review ViewModels terms. | MIT expression present. Acceptance off. Review SDK and ViewModels terms. | MIT expression present. Acceptance off. Review new dependencies. |
-| Exact dependencies | Verify the Abstractions pin and restore ViewModels from Official. | Verify Extensions, its transitive dependencies and the external packages together. | Verify ViewModels and the absence of other Super packages. |
+| Exact dependencies | Verify the Core and Abstractions pins and restore ViewModels from Official. | Verify Extensions, its transitive dependencies and the external packages together. | Verify ViewModels and the absence of other Super packages. |
 | Guide, demo and media | Show first placement, rules, discovery and the runtime log. | Show setup, synthetic events, p95 query, disabled mode and connection failures. | Show standalone use without Super Initialize and the sample migration. |
 | Security evidence | Document discovery, capture defaults, redaction limits and tests. | Include destination, identity, retry storage, filtering and cleanup evidence. | Include a dependency inventory and the activity's data handling. |
 | Functionality on current stable Studio | Verify designer, analyzer, run, debug and reload. | Verify designer, Robot SDK binding and Azure ingestion. | Verify designer and execution without Extensions. |

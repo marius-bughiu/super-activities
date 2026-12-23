@@ -514,3 +514,5 @@ Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.CheckSuperConnections
 Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Extensions.SuperStatus!>!
 Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.set -> void
 Super.Extensions.ISinkExtension.RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader! settings) -> void
+static Super.Extensions.SuperExtensions.OrchestratorForRunAsync(System.Activities.ActivityContext! context, string! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Super.Orchestrator.OrchestratorClient!>!
+static Super.Extensions.SuperExtensions.OrchestratorWithExternalApplicationForRun(System.Activities.ActivityContext! context, Super.Orchestrator.OrchestratorDeployment! deployment, string! scope) -> Super.Orchestrator.OrchestratorClient!

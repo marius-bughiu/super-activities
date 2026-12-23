@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- [Read jobs or Robot assets](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator.md)
+  with `SuperExtensions.OrchestratorForRunAsync`. Only an explicit call uses an external application.
+  NuGet brings in the portable client and the shared HTTP factory through M.Super.Extensions.Core.
 - [Outbound HTTP](https://github.com/marius-bughiu/super-activities/blob/main/docs/outbound-http.md)
   supplies shared connection pools, proxy settings, TLS trust and client certificates.
   Run Check Super Connections to populate the optional per-sink connectivity result.

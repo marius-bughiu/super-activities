@@ -139,6 +139,6 @@ Complete these checks before publishing the migration. Record the results in
    Check one warning for a rejected connection-string batch and no rows for it.
    Repeat the outage and recovery check on a persistent test profile. Remove the test backlog.
 4. Inspect the packed dependency graph and test a clean upgrade using matched packages.
-   Publish Abstractions first, then the new major Extensions, then App Insights. Verify the
+   Publish Abstractions, Core, the new major Extensions release and App Insights in that order. Verify the
    NuGet versions and dependencies against the [release plan](../CLAUDE.md#release-trains).
    Target completion before 2027-03-31.

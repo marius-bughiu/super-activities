@@ -88,6 +88,17 @@ public sealed class RunConfigurationTests
         Assert.All(Host.Messages, line => Assert.DoesNotContain(Secret, line));
     }
 
+    [Theory]
+    [InlineData("Super.Orchestrator.ClientSecret")]
+    [InlineData("Super.Orchestrator.PersonalAccessToken")]
+    public void OrchestratorCredentialsRejectPlainDefaultsEvenForGenericLookups(string key)
+    {
+        var settings = new DictionarySettingsReader(new() { [key] = Secret });
+        var resolver = new RunConfiguration(settings, _runtime, environment: _ => null);
+        Assert.False(resolver.TryGetValue(key, out string _));
+        Assert.Null(new RunConfiguration(inputs: new() { [key] = Secret }, environment: _ => null).Resolve(key));
+    }
+
     [Fact]
     public void AssetBindingPrecedesAMachineLiteralAndResolvesOnceAcrossConsumers()
     {

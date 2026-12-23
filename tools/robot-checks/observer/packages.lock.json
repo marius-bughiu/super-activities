@@ -12,11 +12,18 @@
         "type": "Project",
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )",
+          "M.Super.Extensions.Core": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.Extensions.Abstractions": {
         "type": "Project"
+      },
+      "M.Super.Extensions.Core": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions.Abstractions": "[1.0.0, )"
+        }
       },
       "System.Activities.ViewModels": {
         "type": "CentralTransitive",

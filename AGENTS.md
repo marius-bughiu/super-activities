@@ -31,6 +31,9 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 - Follow the [extension authoring guide](CONTRIBUTING.md#add-an-extension).
   Keep portable [observer and sink contracts](docs/extension-contracts.md) in
   [Abstractions](src/Super.Extensions.Abstractions) free of UiPath and designer dependencies.
+  Keep portable Orchestrator reads and [outbound HTTP](docs/outbound-http.md) in
+  [Core](src/Super.Extensions.Core). Put executor feature checks in the
+  [Robot adapter](src/Super.Extensions/SuperExtensions.Orchestrator.cs).
   The [Extensions framework](src/Super.Extensions/SuperAttacher.cs) attaches a dispatcher per workflow.
   [Discovery](src/Super.Extensions/ExtensionDiscovery.cs) resolves direct project dependencies through
   the host. Self-hosted callers
@@ -83,3 +86,6 @@ after restore to check the evaluated project names and tag prefixes.
    and [package and tag tables](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing
    policy](CLAUDE.md#one-time-setup-already-required-for-publishing) and [GitHub release controls](tools/release-checks/check-settings.sh).
    Use the [manual dry run](CLAUDE.md#workflows) to verify packaging without publishing.
+   For libraries bundled in [the CLI](docs/cli.md), check the package list in
+   [manifest.py](tools/release-checks/manifest.py) and verify the installed DLLs
+   against the feed with [inject.py](tools/robot-checks/inject.py).

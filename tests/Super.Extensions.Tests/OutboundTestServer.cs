@@ -32,6 +32,7 @@ internal sealed class OutboundTestServer : IAsyncDisposable
     internal bool OriginReceivedCredentials { get; private set; }
     internal string? ClientThumbprint { get; private set; }
     internal string? Method { get; private set; }
+    internal Func<Stream, string[], CancellationToken, Task>? Reply { get; init; }
 
     internal OutboundTestServer(bool expired = false, bool wrongHost = false, bool requireClient = false,
         string? proxyAuthorization = null)
@@ -137,6 +138,11 @@ internal sealed class OutboundTestServer : IAsyncDisposable
         Method = headers[0].Split(' ')[0];
         OriginReceivedCredentials |= headers.Any(h => h.StartsWith("Proxy-Authorization:", StringComparison.OrdinalIgnoreCase)
             || h.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase));
+        if (Reply != null)
+        {
+            await Reply(tls, headers, token);
+            return;
+        }
         await tls.WriteAsync("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
     }
 
@@ -146,7 +152,8 @@ internal sealed class OutboundTestServer : IAsyncDisposable
         int length = 0;
         while (length < buffer.Length)
         {
-            int count = await stream.ReadAsync(buffer.AsMemory(length), token);
+            // Stop at the delimiter even when a POST body shares the TLS record.
+            int count = await stream.ReadAsync(buffer.AsMemory(length, 1), token);
             if (count == 0) throw new EndOfStreamException();
             length += count;
             if (buffer.AsSpan(0, length).EndsWith("\r\n\r\n"u8))

@@ -16,3 +16,7 @@ feed. Review the diff before removing `--dry-run`. Run verification again and us
 UiPath's analyzer and build tools to check the edited project.
 Read the [CLI guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md)
 for batch operations, exit codes, settings and supported entry points.
+
+Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
+[deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
+before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

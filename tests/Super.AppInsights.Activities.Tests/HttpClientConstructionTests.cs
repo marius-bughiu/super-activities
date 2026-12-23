@@ -6,33 +6,47 @@ using System.Reflection.PortableExecutable;
 using Super.Extensions;
 using Xunit;
 
+#if SUPER_CLI
+namespace Super.Cli.Tests;
+#else
 namespace Super.AppInsights.Activities.Tests;
+#endif
 
 public sealed class HttpClientConstructionTests
 {
     [Theory]
+    [InlineData("Super.Extensions.Core")]
+#if SUPER_CLI
+    [InlineData("Super.Cli")]
+#else
     [InlineData("Super.Activities")]
     [InlineData("Super.Extensions.Abstractions")]
     [InlineData("Super.Extensions")]
     [InlineData("Super.AppInsights.Activities")]
-    public void ShippingCodeCreatesClientsOnlyInTheSharedFactory(string assembly) =>
-        Assert.Empty(ConstructorCalls(Assembly.Load(assembly), typeof(HttpClient), typeof(OutboundHttp)));
-
-    [Fact]
-    public void GuardDetectsTheFactoryWithoutItsExemptionAndAnAsyncTestReceiver()
+#endif
+    public void ShippingCodeCreatesClientsOnlyInTheSharedFactory(string assembly)
     {
-        var factory = typeof(OutboundHttp);
-        Assert.Contains(ConstructorCalls(factory.Assembly, typeof(HttpClient)),
-            site => site.StartsWith(factory.FullName + ".", StringComparison.Ordinal));
+        var product = Assembly.Load(assembly);
+        var calls = ConstructorCalls(product, typeof(HttpClient));
+        if (product == typeof(HttpProfile).Assembly)
+            Assert.Equal(typeof(HttpProfile).FullName + ".Create", Assert.Single(calls));
+        else
+            Assert.Empty(calls);
+    }
 
+#if !SUPER_CLI
+    [Fact]
+    public void GuardDetectsAnAsyncTestReceiver()
+    {
         // TestIngestion constructs the response after an await, in a generated state machine.
         Assert.Contains(ConstructorCalls(typeof(TestIngestion).Assembly, typeof(HttpResponseMessage)),
             site => site.Contains("ReceiveAsync", StringComparison.Ordinal));
     }
+#endif
 
     // Aliases and target-typed new compile to the same constructor reference.
     // Read every method body, including nonpublic and compiler-generated types.
-    private static IEnumerable<string> ConstructorCalls(Assembly assembly, Type target, Type? exempt = null)
+    private static IEnumerable<string> ConstructorCalls(Assembly assembly, Type target)
     {
         using var stream = File.OpenRead(assembly.Location);
         using var image = new PEReader(stream);
@@ -54,7 +68,6 @@ public sealed class HttpClientConstructionTests
         {
             var type = metadata.GetTypeDefinition(handle);
             var name = metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
-            if (exempt != null && exempt.Assembly == assembly && exempt.FullName == name) continue;
             foreach (var methodHandle in type.GetMethods())
             {
                 var method = metadata.GetMethodDefinition(methodHandle);

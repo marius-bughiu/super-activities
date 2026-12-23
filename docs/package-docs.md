@@ -6,9 +6,9 @@ introduced the copy from `content/docs/`. The [2026.10 project guide](https://do
 describes the version manifest. The layout follows the [UiPath RPA skill](https://github.com/UiPath/skills/tree/main/skills/uipath-rpa)
 and [System activity reference pages](https://docs.uipath.com/activities/other/latest/workflow/release-notes-uipath-system-activities).
 
-These pages cover packages with activities. The [Abstractions library](extension-contracts.md)
-provides .NET contracts and sets `GenerateStudioDocs` to `false`. It has no Studio pages,
-activity catalog or designer dependencies.
+These pages cover packages with activities. [Abstractions](extension-contracts.md),
+[Core](orchestrator.md) and the [CLI](cli.md) set `GenerateStudioDocs` to `false`.
+They have no Studio pages, activity catalog or designer dependencies.
 
 ## Authoring
 
@@ -51,15 +51,15 @@ python3 -B tools/release-checks/check-docs.py artifacts/docs
 
 Inspect the generated Markdown in each activity project's `obj/Release/net6.0/package-docs/`
 or directly in the NuGet archive. The build tool runs on .NET 10. Neither the tool nor
-its dependencies are added to the Robot's package graph. For Abstractions, the archive
-check verifies the single `lib/net6.0/Super.Extensions.Abstractions.dll` assembly, an empty
-dependency list and the absence of Studio pages.
+its dependencies are added to the Robot's package graph. The archive check verifies that
+each portable library ships a single DLL under `lib/net6.0/`. Abstractions has no dependencies
+and Core depends only on Abstractions. The CLI bundles both libraries beside `Super.Cli.dll`.
 
 ## Verify Studio Desktop restore
 
 1. Add the fresh output directory as a local feed in Studio Desktop 2026.10. In a disposable
    project with prereleases visible, install the exact builds of Activities, Extensions
-   and App Insights. Check that Extensions also restores the local build of Abstractions.
+   and App Insights. Check that Extensions also restores the local builds of Core and Abstractions.
 2. Reload the project. For the three packages with activities, compare the IDs and versions
    in `.local/docs/manifest.json` to the installed versions. Under `.local/docs/packages/<PackageId>/`,
    compare each Markdown file with its `content/docs/` counterpart in the archive. Follow the overview

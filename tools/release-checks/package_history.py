@@ -8,6 +8,8 @@ import subprocess
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+import manifest
+
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "https://github.com/marius-bughiu/super-activities"
@@ -76,10 +78,14 @@ def check(archive, root, commit):
                 or repo.get("type") != "git" or repo.get("url") != REPO or repo.get("commit") != commit):
             raise ValueError(f"Incomplete or inconsistent package metadata for {name}")
         assembly = name.removeprefix("M.")
-        directory = "tools/net10.0/any" if name == "M.Super.Cli" else "lib/net6.0"
-        docs = ElementTree.fromstring(package.read(f"{directory}/{assembly}.xml"))
-        if docs.findtext("assembly/name") != assembly:
-            raise ValueError(f"Wrong XML documentation in {name}")
+        directory = "tools/net10.0/any" if name == manifest.CLI else "lib/net6.0"
+        shipped = (name, *manifest.CLI_BUNDLE) if name == manifest.CLI else (name,)
+        for project in shipped:
+            library = project.removeprefix("M.")
+            path = f"{directory}/{library}.xml"
+            if package.namelist().count(path) != 1 or (
+                    ElementTree.fromstring(package.read(path)).findtext("assembly/name") != library):
+                raise ValueError(f"Wrong XML documentation for {library} in {name}")
         changelog = root / "src" / assembly / "obj/package-history/CHANGELOG.md"
         expected = changelog.read_text(encoding="utf-8").strip()
         packed = package.read("CHANGELOG.md").decode().replace("\r\n", "\n").strip()

@@ -6,6 +6,12 @@ key `Super.Extensions.OutboundHttp` and the process variable
 `SUPER_EXTENSIONS_OUTBOUND_HTTP`. Supply a JSON object or a reference such as
 `asset:NetworkProfile`. Leave it blank for the system proxy and trust store.
 
+The [Orchestrator client](orchestrator.md) uses this profile for the API
+and a separate identity connection for external applications. The
+[standalone CLI](cli.md#list-orchestrator-jobs) accepts environment settings
+only, including a process-scoped proxy password. The Robot's credential
+requirements below apply even when a portable client uses a workflow resolver.
+
 Application Insights uses this profile for automatic events and standalone
 Track Event. Install both updated packages before enabling a custom profile.
 [Azure Monitor has separate internal clients](app-insights-connection.md).

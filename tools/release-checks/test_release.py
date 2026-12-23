@@ -16,9 +16,35 @@ CORE = "M.Super.Extensions"
 SINK = "M.Super.AppInsights.Activities"
 OTHER = "M.Super.Activities"
 CLI = "M.Super.Cli"
+PORTABLE = "M.Super.Extensions.Core"
 PACKAGES = {SINK: [CORE], CORE: [API], API: [], OTHER: [], CLI: []}
 TRAIN = {SINK: "2.2.0", CORE: "2.1.3", API: "1.1.0"}
 TAG = CORE + "-v2.1.3"
+
+
+class BundledToolTests(unittest.TestCase):
+    @patch("release.pack")
+    def test_planned_versions_reach_bundled_dlls_without_creating_tool_pins(self, pack):
+        packages = {SINK: [CORE], CORE: [API, PORTABLE], PORTABLE: [API], API: [], CLI: []}
+        versions = {**TRAIN, PORTABLE: "1.3.0", CLI: "1.4.0"}
+
+        def fake_pack(name, version, pins, publish_mode, directory, commit, folder):
+            directory.mkdir()
+            self.assertEqual({dep: versions[dep] for dep in packages[name]}, pins)
+            if name == CLI:
+                for dep in (PORTABLE, API):
+                    self.assertEqual(versions[dep], (folder / f"{dep}.txt").read_text())
+            deps = "".join(f'<dependency id="{dep}" version="{pin}"/>' for dep, pin in pins.items())
+            with ZipFile(directory / f"{name}.{version}.nupkg", "w") as archive:
+                archive.writestr(name + ".nuspec", f"""<package xmlns="urn:test"><metadata>
+                    <id>{name}</id><version>{version}</version><dependencies>{deps}</dependencies>
+                    </metadata></package>""")
+            return version
+
+        pack.side_effect = fake_pack
+        with tempfile.TemporaryDirectory() as temp:
+            release.build(packages, versions, False, Path(temp), "commit")
+        self.assertEqual(len(packages), pack.call_count)
 
 
 class TrainTests(unittest.TestCase):
@@ -75,6 +101,23 @@ class TrainTests(unittest.TestCase):
 
     def test_planned_dry_run_uses_requested_versions_without_tags(self):
         self.assertEqual(TRAIN, release.selection(self.root, self.data, "train", "", False, "main"))
+
+    def test_each_bundled_project_changes_the_cli_preview_since_its_own_previous_tag(self):
+        self.git("tag", PORTABLE + "-v1.0.1")
+        packages = {API: [], PORTABLE: [API], CLI: []}
+        for package in packages:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        for index, package in enumerate([API, PORTABLE], start=2):
+            change = Path("src", package.removeprefix("M."), "Change.cs")
+            (self.root / change).write_text("// change")
+            self.git("add", change)
+            self.git("commit", "-m", "Update " + package)
+            self.assertIn(CLI, release.preview(self.root, packages))
+            self.git("tag", CLI + f"-v1.0.{index}")
+            (self.root / "src/Super.Cli/obj/package-history/baseline.txt").write_text(f"1.0.{index}")
+            self.assertNotIn(CLI, release.preview(self.root, packages))
 
     def test_preview_includes_both_projects_compiling_the_changed_source_but_tool_can_release_alone(self):
         for package in PACKAGES:

@@ -7,18 +7,20 @@ import sys
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+import manifest
+
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 DOCS = "content/docs/"
-CLI = "tools/net10.0/any/"
+TOOL = "tools/net10.0/any/"
 
 
 def check_cli(archive, metadata):
     types = [item.get("name") for item in metadata.findall("{*}packageTypes/{*}packageType")]
     if types != ["DotnetTool"]:
         raise ValueError("M.Super.Cli must be a DotnetTool package")
-    settings = CLI + "DotnetToolSettings.xml"
-    required = [settings, CLI + "Super.Cli.deps.json", CLI + "Super.Cli.runtimeconfig.json"]
+    settings = TOOL + "DotnetToolSettings.xml"
+    required = [settings, TOOL + "Super.Cli.deps.json", TOOL + "Super.Cli.runtimeconfig.json"]
     for path in required:
         if archive.namelist().count(path) != 1:
             raise ValueError(f"Expected one {path}")
@@ -42,8 +44,8 @@ def setting_keys(project):
 
 def check(package, src=SRC):
     with ZipFile(package) as archive:
-        manifest, = (name for name in archive.namelist() if name.endswith(".nuspec"))
-        metadata = ElementTree.fromstring(archive.read(manifest)).find("{*}metadata")
+        spec, = (name for name in archive.namelist() if name.endswith(".nuspec"))
+        metadata = ElementTree.fromstring(archive.read(spec)).find("{*}metadata")
         package_id = metadata.findtext("{*}id")
         if not re.fullmatch(r"M\.Super\.[\w.]+", package_id):
             raise ValueError(f"Unexpected package ID {package_id}")
@@ -55,17 +57,24 @@ def check(package, src=SRC):
         project = src / assembly
         catalog = project / "Resources/ActivitiesMetadata.json"
         actual = [name[len(DOCS):] for name in archive.namelist() if name.startswith(DOCS)]
-        if package_id in ("M.Super.Extensions.Abstractions", "M.Super.Cli"):
-            # Neither the contracts nor the command-line tool has a Studio surface.
+        if package_id in (manifest.ABSTRACTIONS, manifest.CORE, manifest.CLI):
+            # The portable libraries and the command-line tool have no Studio surface.
             if catalog.exists() or any(name.lower().startswith(DOCS) or Path(name).name.lower() == "activitiesmetadata.json"
                                        for name in archive.namelist()):
                 raise ValueError(f"{package_id} cannot have Studio pages or an activities catalog")
-            dlls = [name for name in archive.namelist() if name.lower().endswith(".dll")]
-            folder = CLI if package_id == "M.Super.Cli" else "lib/net6.0/"
-            if dlls != [f"{folder}{assembly}.dll"] or metadata.findall(".//{*}dependency"):
-                raise ValueError(f"{package_id} must ship only its own assembly and no dependencies")
-            if package_id == "M.Super.Cli":
+            expected = [f"lib/net6.0/{assembly}.dll"]
+            if package_id == manifest.CLI:
                 check_cli(archive, metadata)
+                expected = [TOOL + name.removeprefix("M.") + ".dll" for name in (manifest.CLI, *manifest.CLI_BUNDLE)]
+            dlls = [name for name in archive.namelist() if name.lower().endswith(".dll")]
+            if sorted(dlls) != sorted(expected):
+                raise ValueError(f"{package_id} must ship exactly {expected}")
+            dependencies = [item.get("id") for item in metadata.findall(".//{*}dependency")]
+            if package_id == manifest.CORE:
+                if dependencies != [manifest.ABSTRACTIONS]:
+                    raise ValueError(f"{package_id} must depend only on {manifest.ABSTRACTIONS}")
+            elif dependencies:
+                raise ValueError(f"{package_id} must have no dependencies")
             return
 
         activities = json.loads(catalog.read_bytes())["Activities"]

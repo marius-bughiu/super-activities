@@ -68,11 +68,11 @@ public sealed class OutboundTransportTests
         {
             proxyMode = "none", caBundle = server.Bundle, requestTimeoutMs = 10000
         }));
-        var anonymous = OutboundHttp.CreateForTests(settings);
-        var authenticated = OutboundHttp.CreateForTests(settings, certificate);
+        var anonymous = OutboundHttp.FromSettings(settings);
+        var authenticated = OutboundHttp.FromSettings(settings, certificate);
 
         using var publicOnly = X509Certificate2.CreateFromPem(certificate.ExportCertificatePem());
-        Assert.Throws<ArgumentException>(() => OutboundHttp.CreateForTests(settings, publicOnly));
+        Assert.Throws<ArgumentException>(() => OutboundHttp.FromSettings(settings, publicOnly));
         Assert.False(anonymous.SharesTransportWith(authenticated));
         AssertTlsFailure(await anonymous.CheckAsync(server.Endpoint));
         Assert.Null(server.Method);

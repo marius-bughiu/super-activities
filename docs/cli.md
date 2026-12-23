@@ -1,9 +1,11 @@
-# Check and initialize UiPath projects
+# Super CLI
 
 Use `super verify` to find XAML entry points and tests that start work before
 **Super Initialize**. Use `super inject` to preview and apply the edits. Both run
 offline without Studio on Windows, Linux and macOS. They read project files
 without loading project assemblies, evaluating expressions or running a workflow.
+Use [`super jobs`](#list-orchestrator-jobs) to query one folder in Orchestrator
+over HTTPS. This command runs independently of the local project.
 
 ## Try one project
 
@@ -214,3 +216,65 @@ on the original VB and C# workflows, then builds and analyzes the edited project
 on Windows and Linux. It also checks line mappings, designer IDs, repeat runs,
 test cases, skipped libraries and restored package hashes. These checks do
 not run jobs on a Robot.
+
+## List Orchestrator jobs
+
+Run `super jobs --help` for the available selectors. Supply a trusted deployment,
+one folder and one authentication method. The tool reads credentials from the
+process environment. Have your secret manager supply the variables for this
+command. Keep credentials out of arguments, URLs, project files and logs.
+
+For a confidential [external application](https://docs.uipath.com/automation-cloud/automation-cloud/latest/admin-guide/configuring-access-for-external-apps),
+set `SUPER_ORCHESTRATOR_CLIENT_ID` and `SUPER_ORCHESTRATOR_CLIENT_SECRET`.
+Use the scope authorized for your deployment. These examples assume an
+application with `OR.Default` and a role that permits viewing jobs in the folder.
+Check the [standalone OAuth settings](https://docs.uipath.com/orchestrator/standalone/2026.10/api-GuidE/accessing-uipath-resources-using-external-applications)
+for your installation.
+
+```sh
+super jobs --deployment cloud --organization acme --tenant operations \
+  --auth external --scope OR.Default --folder-id 42
+
+super jobs --deployment standalone --url https://orch.example.org/Orchestrator \
+  --auth external --scope OR.Default --folder-path 'Shared/Orders'
+```
+
+Automation Cloud defaults to `https://cloud.uipath.com`. For another Cloud
+authority, pass its HTTPS origin with `--url`. For Automation Suite, use
+`--deployment suite` with `--url`, `--organization` and `--tenant`. For
+standalone Orchestrator, supply the installation root including any virtual
+directory. Omit `/odata`. Confirm the URL before running the command because
+the selected deployment receives the credentials or token.
+
+Where personal access tokens are supported, set `SUPER_ORCHESTRATOR_PAT`
+and use `--auth pat` without `--scope`. Standalone token support depends on
+the installation and remains unverified. This Cloud example uses a folder
+with a non-ASCII name.
+
+```sh
+super jobs --deployment cloud --organization acme --tenant operations \
+  --auth pat --folder-path-encoded 'Shared/注文' --page-size 50
+```
+
+Choose `--folder-id` for a positive numeric ID, `--folder-key` for a GUID or
+`--folder-path` for an ASCII path. For non-ASCII names, pass the original
+text to `--folder-path-encoded`. The client encodes it once.
+
+The CLI accepts the [outbound HTTP profile](outbound-http.md) as JSON in
+`SUPER_EXTENSIONS_OUTBOUND_HTTP`. For an authenticated proxy, supply the
+password separately in `SUPER_EXTENSIONS_PROXY_PASSWORD` for this process.
+The CLI cannot read workflow assets or resolve `asset:` references.
+
+`--page-size` accepts 1 through 100 and defaults to 100. The client fetches
+all pages in increasing job ID order. If the total changes or pages overlap,
+rerun the command. On success the command exits 0 and prints one JSON object
+with the reported total and each job's ID, key and state. Unrecognized states
+appear as `Unknown`. Treat job IDs and keys as operational data.
+
+```json
+{"count":1,"jobs":[{"id":123,"key":"3ca726f0-00f2-4c3a-a6de-2f2c8a9ba577","state":"Successful"}]}
+```
+
+An invalid command, cancellation or request failure exits 2 with a diagnostic
+on stderr. See the [Orchestrator guide](orchestrator.md) for deployment,
+permissions and retry behavior.

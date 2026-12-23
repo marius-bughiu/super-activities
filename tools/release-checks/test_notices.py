@@ -98,6 +98,24 @@ class NoticeTests(unittest.TestCase):
         self.assertIn("COPYING in the dependency package", self.notice.read_text())
         self.verify()
 
+    def test_bundled_project_outputs_are_first_party_and_need_no_third_party_license_rows(self):
+        cli = self.src.with_name("Super.Cli")
+        self.save(cli, {
+            "project": {"restore": {"projectName": "M.Super.Cli"}, "frameworks": {"net10.0": {}}},
+            "targets": {"net10.0": {
+                "M.Super.Extensions.Core/1.0.0": {"type": "project",
+                    "dependencies": {"M.Super.Extensions.Abstractions": "1.0.0"}},
+                "M.Super.Extensions.Abstractions/1.0.0": {"type": "project"}}}})
+        self.verify(write=True)
+        notice = (cli / NOTICES).read_bytes()
+        self.assertIn(b"No third-party NuGet runtime dependencies were resolved for net10.0", notice)
+        with ZipFile(self.root / "Tool.nupkg", "w") as archive:
+            archive.writestr("Tool.nuspec", '<package><metadata><id>M.Super.Cli</id></metadata></package>')
+            archive.writestr(NOTICES, notice)
+            for name in ("Super.Cli", "Super.Extensions.Core", "Super.Extensions.Abstractions"):
+                archive.writestr(f"tools/net10.0/any/{name}.dll", "test")
+        self.verify(packages=self.root)
+
     def test_wrong_identity_and_missing_license_fail(self):
         self.manifest("Api", "")
         with self.assertRaisesRegex(ValueError, "Missing license"):

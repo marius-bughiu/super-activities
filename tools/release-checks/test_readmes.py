@@ -43,6 +43,7 @@ class PackageReadmeTests(unittest.TestCase):
         self.verify()
         self.verify("M.Super.AppInsights.Activities", notes="\n".join(support))
         self.verify("M.Super.Activities", links=(), notes="")
+        self.verify("M.Super.Extensions.Core", links=(), notes="")
         self.verify("M.Super.Cli", links=(), notes="")
 
     def test_swapping_packages_or_using_repository_readme_fails(self):

@@ -8,7 +8,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EXCEPTIONS = {"M.Super.Extensions", "M.Super.Extensions.Abstractions", "M.Super.Cli", "M.Super.Templates"}
+EXCEPTIONS = {"M.Super.Extensions", "M.Super.Extensions.Abstractions", "M.Super.Extensions.Core",
+              "M.Super.Cli", "M.Super.Templates"}
 ACTIVITY = re.compile(r"M\.Super\.(?:[A-Z][A-Za-z0-9]*\.){0,2}Activities")
 
 

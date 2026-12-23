@@ -10,6 +10,8 @@ directly. It brings this package with it.
 
 For plugin authors, [M.Super.Extensions.Abstractions](https://github.com/marius-bughiu/super-activities/blob/main/docs/extension-contracts.md)
 supplies the sink and observer contracts. NuGet brings the contract assembly with this runtime.
+Use [the Orchestrator client](https://github.com/marius-bughiu/super-activities/blob/main/docs/orchestrator.md)
+in an activity to read jobs or a Robot asset with the current executor's access provider.
 
 ## Select the environment
 

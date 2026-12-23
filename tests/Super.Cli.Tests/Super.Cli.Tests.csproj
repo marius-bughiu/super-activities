@@ -3,12 +3,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);SUPER_CLI</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../src/Super.Cli/Super.Cli.csproj" />
+    <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
+             Link="HttpClientConstructionTests.cs" />
     <None Include="../Super.Extensions.Tests/AnalyzerFixtures/*.xaml" Link="AnalyzerFixtures/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

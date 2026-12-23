@@ -10,9 +10,9 @@ internal sealed class OutboundTls
     private readonly X509Certificate2Collection _roots = new();
     private readonly X509Certificate2Collection _issuers = new();
     private readonly X509Certificate2? _client;
-    private readonly OutboundSettings _settings;
+    private readonly HttpProfileSettings _settings;
 
-    internal OutboundTls(OutboundSettings settings, X509Certificate2? client)
+    internal OutboundTls(HttpProfileSettings settings, X509Certificate2? client)
     {
         _settings = settings;
         try
