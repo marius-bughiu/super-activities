@@ -1,10 +1,25 @@
 namespace Super.Governance.Activities;
 
-// Words that read no workflow data: keywords, conversions, constants and common .NET types.
-// A name that the workflow declares always wins over this list.
+// Names with a fixed meaning. VB ignores the case of a name and C# does not, so every lookup
+// needs the language. A set for both holds the C# spelling next to the VB one.
+internal sealed class WordSet
+{
+    private readonly HashSet<string> _csharp, _visualBasic;
+
+    internal WordSet(string words)
+    {
+        _csharp = new(words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        _visualBasic = new(_csharp, StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal bool Contains(string word, bool csharp) => (csharp ? _csharp : _visualBasic).Contains(word);
+}
+
 internal static class Vocabulary
 {
-    private const string Words = """
+    // Words that read no workflow data: keywords, conversions, constants and common .NET types.
+    // A name that the workflow declares always wins over this list.
+    internal static readonly WordSet Known = new("""
         True False Nothing null true false Me this New new Not And AndAlso Or OrElse Xor Mod Is IsNot Like As is as
         If IIf CType DirectCast TryCast CStr CInt CShort CDbl CSng CLng CBool CDec CDate CObj CChar CByte CSByte CUInt CULng CUShort
         GetType TypeOf typeof nameof default
@@ -23,19 +38,37 @@ internal static class Vocabulary
         Microsoft VisualBasic Newtonsoft Json Linq JsonConvert JObject JToken JArray Enumerable Uri Array List Dictionary Tuple
         KeyValuePair Net NetworkCredential Security SecureString
         Marshal Runtime InteropServices Diagnostics Process ProcessStartInfo ProcessWindowStyle AppWinStyle Exception
-        """;
+        """);
+
     // A bracket after one of these holds an operand and no arguments.
-    private const string Operators = """
+    internal static readonly WordSet Operators = new("""
         And AndAlso Or OrElse Xor Not Is IsNot Like Mod In To Step Return Then Else ElseIf While Until Case Throw Await
         return await throw case in is as else when
-        """;
+        """);
 
-    private static readonly HashSet<string> CSharp = Split(Words), CSharpOperators = Split(Operators);
-    private static readonly HashSet<string> VisualBasic = new(CSharp, StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> VisualBasicOperators = new(CSharpOperators, StringComparer.OrdinalIgnoreCase);
+    // Functions that build text from their arguments, and functions that return one unchanged.
+    internal static readonly WordSet Builders = new("Format Concat Join Replace Insert Append AppendFormat AppendLine");
+    internal static readonly WordSet PassThrough = new("If IIf CStr CObj CType DirectCast Trim");
 
-    internal static bool IsKnown(string word, bool csharp) => (csharp ? CSharp : VisualBasic).Contains(word);
-    internal static bool IsOperator(string word, bool csharp) => (csharp ? CSharpOperators : VisualBasicOperators).Contains(word);
+    // The result is a number, a date or a Boolean, whatever text goes in.
+    internal static readonly WordSet Conversions = new("""
+        CInt CLng CShort CDbl CSng CDec CBool CDate CByte CSByte CUInt CULng CUShort
+        ToInt16 ToInt32 ToInt64 ToUInt16 ToUInt32 ToUInt64 ToByte ToSByte ToSingle ToDouble
+        ToDecimal ToBoolean ToDateTime Fix Int Len Val InStr Asc AscW IsNumeric IsNothing IsDBNull
+        """);
 
-    private static HashSet<string> Split(string words) => new(words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    // Types that hold no text. Integer.Parse(x), New Guid(x), CType(x, Integer) and (int)x convert to them.
+    internal static readonly WordSet Numbers = new("""
+        Integer Int16 Int32 Int64 Short Long Byte SByte UInteger UInt16 UInt32 UInt64 UShort ULong
+        Single Double Decimal Boolean Date DateTime DateTimeOffset DateOnly TimeOnly TimeSpan Guid
+        int short long byte sbyte uint ushort ulong float double decimal bool
+        """);
+
+    // Members of common types that return text from outside of the workflow, whatever goes in.
+    internal static readonly WordSet External = new("""
+        ReadAllText ReadAllTextAsync ReadAllLines ReadAllLinesAsync ReadAllBytes ReadAllBytesAsync ReadLines ReadLine ReadToEnd OpenText
+        GetFiles GetDirectories GetFileSystemEntries EnumerateFiles EnumerateDirectories EnumerateFileSystemEntries
+        GetEnvironmentVariable GetEnvironmentVariables ExpandEnvironmentVariables Environ GetCommandLineArgs CommandLine
+        InputBox GetText DownloadString AppSettings
+        """);
 }

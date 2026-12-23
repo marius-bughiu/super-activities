@@ -74,6 +74,22 @@ internal static partial class Synthetic
     internal static bool Reveals(string text) =>
         Values.Values.Concat(Formats.Select(format => format.Secret)).Any(value => text.Contains(value, StringComparison.Ordinal));
 
+    // VB ignores the case of everything outside of text and comments, so a rule must say the same about both results.
+    internal static string[] Recase(string code)
+    {
+        bool text = false, comment = false;
+        var upper = new StringBuilder();
+        var lower = new StringBuilder();
+        foreach (char c in code)
+        {
+            text ^= c == '"' && !comment;
+            comment = !text && (c == '\'' || comment && c != '\n');
+            upper.Append(text || comment ? c : char.ToUpperInvariant(c));
+            lower.Append(text || comment ? c : char.ToLowerInvariant(c));
+        }
+        return [upper.ToString(), lower.ToString()];
+    }
+
     internal static string Text(int length, string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
     {
         var text = new StringBuilder();

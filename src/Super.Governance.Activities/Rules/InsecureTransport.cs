@@ -27,9 +27,14 @@ internal static class InsecureTransport
     private static readonly Regex Url = Create(
         @"\A\s*http://(?=[^\s/?#])(?:(?:[^\s/?#]*@)?(?<host>\[[0-9a-f:.]+\]|[\w.-]+)(?::[0-9]*)?(?![^\s/?#]))?");
     private static readonly Regex TrustsServer = Create(@"\btrust\s*server\s*certificate\s*=\s*[""']?\s*(?:true|yes)\b");
-    private static readonly Regex Callback = Create(
-        @"\b(?:ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback" +
-        @"|DangerousAcceptAnyServerCertificateValidator)\b");
+    // The first two are properties. The last one is a delegate type and also a property.
+    private static readonly string[] Callbacks =
+        ["ServerCertificateValidationCallback", "ServerCertificateCustomValidationCallback", "RemoteCertificateValidationCallback"];
+    private const string AcceptsAll = "DangerousAcceptAnyServerCertificateValidator";
+    // PowerShell and Python scripts are text to the workflow. A callback matters there when it gets
+    // a value, as in Callback = { $true } or [Callback]{ $true }.
+    private static readonly Regex ScriptCallback = Create(
+        $@"\b(?:{AcceptsAll}\b|{Callbacks[2]}\]?(?>\s*)[({{]|(?:{Callbacks[2]}(?>[ \t]+\w+)|{string.Join('|', Callbacks)})(?>\s*)\+?=(?!=)(?>\s*)(?!\$?(?:null|nothing|none)\b))");
 
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
@@ -44,8 +49,12 @@ internal static class InsecureTransport
                     && bool.TryParse(WorkflowScan.Unquote(option.Model.DefinedExpression?.Trim() ?? ""), out bool current) && current == value)
                     yield return new("certificate verification is turned off.", activity, option.Model);
             foreach (var member in WorkflowScan.Members(activity))
+            {
                 foreach (string problem in Problems(scan.ReadMember(activity, member.Model), settings.Hosts))
                     yield return new($"{member.Path} {problem}", activity, member.Model);
+                if (scan.ReadAssignment(member) is { } assignment && ReplacesValidation(assignment))
+                    yield return new($"{member.Target!.DisplayName} {Replaced}", activity, member.Target);
+            }
         }
     }
 
@@ -64,18 +73,47 @@ internal static class InsecureTransport
             }
             if (TrustsServer.IsMatch(literal.Text))
                 yield return "accepts any server certificate through TrustServerCertificate.";
-            // PowerShell and Python scripts are text to the workflow.
-            if (Callback.IsMatch(literal.Text))
-                yield return "replaces certificate validation.";
+            if (ScriptCallback.IsMatch(literal.Text))
+                yield return Replaced;
         }
-        for (int i = 0; i < value.Tokens.Count; i++)
-            if (value.Tokens[i] is { Kind: TokenKind.Word } word && Callback.IsMatch(word.Value) && !Resets(value, i))
-                yield return "replaces certificate validation.";
+        if (ReplacesValidation(value))
+            yield return Replaced;
     }
 
-    // Assigning Nothing or null restores the default validation.
-    private static bool Resets(Expression value, int index) =>
-        value.At(index + 1).Is("=") && value.At(index + 2) is { Kind: TokenKind.Word, Value: "Nothing" or "null" };
+    private const string Replaced = "replaces certificate validation.";
+
+    private static bool ReplacesValidation(Expression code)
+    {
+        for (int i = 0; i < code.Tokens.Count; i++)
+            if (code.IsWord(i, AcceptsAll) || code.IsWord(i, Callbacks) && (IsCreated(code, i) || IsAssigned(code, i)))
+                return true;
+        return false;
+    }
+
+    // New RemoteCertificateValidationCallback(AddressOf Accept)
+    private static bool IsCreated(Expression code, int index) =>
+        code.At(index + 1).Is("(") && code.IsWord(code.Start(index + 1), "New", "new");
+
+    // A property or a variable of the delegate type gets a function. Reading the callback changes
+    // nothing, and Nothing or null restores the default validation.
+    private static bool IsAssigned(Expression code, int index)
+    {
+        bool type = code.IsWord(index, Callbacks[2]);
+        int next = index + 1;
+        // RemoteCertificateValidationCallback? accept = ... in C#
+        if (type && code.CSharp && code.At(next).Is("?"))
+            next++;
+        if (type && code.CSharp && code.At(next).Kind == TokenKind.Word)
+            next++;
+        if (code.At(next).Is("??")) // ??=
+            next++;
+        if (!code.At(next).Is("=") && !code.At(next).Is("+=") || code.IsNothing(next + 1))
+            return false;
+        int last = next + 1;
+        while (code.At(last).Kind == TokenKind.Word && code.At(last + 1).Is("."))
+            last += 2;
+        return !type || !code.IsWord(last, Callbacks);
+    }
 
     private static Regex Create(string pattern) =>
         new(pattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));

@@ -63,6 +63,13 @@ public sealed class SecretScannerTests
         { null, "https://contoso.com:8080?sender=orders@contoso.com" },
         { null, "Server=db;User Id=orders;Password=***" },
         { null, "Server=db;User Id=orders;Password={0}" },
+        { null, "Driver={SQL Server};Server=db;Pwd={0}" },
+        { null, "Driver={SQL Server};Server=db;Pwd={password}" },
+        { null, "Driver={SQL Server};Server={server};Pwd={login}" },
+        { null, "Driver={SQL Server};Server=db;Pwd={db_password1}" },
+        { null, "Driver={SQL Server};Server=db;Pwd={${PASSWORD}}" },
+        { null, "Driver={SQL Server};Server=db;Pwd={{{0}}}" },
+        { null, "Server=db;User Id=orders;Password={value-1}" },
         { null, "Server=db;User Id=orders;Password=" },
         { null, "The password = the name of the asset" },
         { null, "if (user == null || password == null) return;" },
@@ -118,6 +125,19 @@ public sealed class SecretScannerTests
     {
         Assert.Equal([kind], Scanner.Find(Random, name));
         Assert.Empty(Scanner.Find("OrderExportService", name));
+    }
+
+    // ODBC writes a value with special characters in braces and doubles a closing brace inside it.
+    [Theory]
+    [InlineData("Driver=ODBC;Server=db;Pwd={@}")]
+    [InlineData("DSN=orders;PWD = {@} ; Encrypt=yes")]
+    [InlineData("FileDsn=orders.dsn;Uid=orders;Pwd={x;&}}@}")]
+    [InlineData("driver=;pwd={@")]
+    public void ReadsAnOdbcPasswordInBraces(string text)
+    {
+        Assert.Equal(["connection string password"], Scanner.Find(text.Replace("@", Password)));
+        // Every brace could start a value, and none of them ends.
+        Assert.Single(Scanner.Find(string.Concat(Enumerable.Repeat("driver=;pwd={", 20_000))));
     }
 
     [Fact]

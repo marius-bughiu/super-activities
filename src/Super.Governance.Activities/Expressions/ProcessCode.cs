@@ -9,7 +9,7 @@ internal sealed class ProcessCode
     private readonly bool _csharp;
     // Variables that only ever hold a ProcessStartInfo which this code creates.
     private readonly HashSet<string> _infos;
-    // Index of the next value or creation of a ProcessStartInfo, from each token on.
+    // Index of the next variable, outside text or creation of a ProcessStartInfo, from each token on.
     private readonly int[] _next;
 
     private ProcessCode(Expression code)
@@ -32,7 +32,7 @@ internal sealed class ProcessCode
         _next = new int[code.Tokens.Count + 1];
         _next[^1] = code.Tokens.Count;
         for (int i = code.Tokens.Count - 1; i >= 0; i--)
-            _next[i] = code.IsReference(i) && !_infos.Contains(code.Tokens[i].Value) || IsCreation(i) ? i : _next[i + 1];
+            _next[i] = code.IsReference(i) && !_infos.Contains(code.Tokens[i].Value) || code.IsExternal(i) || IsCreation(i) ? i : _next[i + 1];
     }
 
     // The call or property that receives a value which is not a literal, or null.
@@ -86,7 +86,7 @@ internal sealed class ProcessCode
         || _code.At(index) is { Kind: TokenKind.Word, Member: false } variable && _infos.Contains(variable.Value);
 
     private string? Name(int index) => _code.At(index) is { Kind: TokenKind.Word, Member: false } word
-        && !Vocabulary.IsKnown(word.Value, csharp: true) ? word.Value : null;
+        && !Vocabulary.Known.Contains(word.Value, csharp: true) ? word.Value : null;
 
     // { FileName = "...", Arguments = value }, after With and with leading dots in VB.
     private bool InitializesWithValue(int index)

@@ -74,6 +74,45 @@ public sealed class SecretFilesTests : IDisposable
         Assert.Equal(location is null ? [] : [$"parameters.json: hardcoded password in {location}."], Messages());
     }
 
+    // Load Configuration accepts these forms. The value is not on the line of its key.
+    [Theory]
+    [InlineData("password: |\n  @@password@@\nuser: orders", "password")]
+    [InlineData("password: >-  # Folded\n\n    @@password@@\n", "password")]
+    [InlineData("db:\r\n  \"password\": |2+\r\n    @@password@@\r\n  user: orders\r\n", "password")]
+    [InlineData("- password: !!str |\n    @@password@@\n  user: orders", "password")]
+    [InlineData("password:\n  \"@@password@@\"\n", "password")]
+    [InlineData("password: |\n  Tulip=@@password@@\n", "password")]
+    [InlineData("password: |\n  first line\n  @@password@@\n", "password")]
+    // The key ends where the indentation does.
+    [InlineData("password: |\nuser: @@password@@", null)]
+    [InlineData("- password: |\n  user: @@password@@", null)]
+    [InlineData("notes: |\n  @@password@@\n", null)]
+    // An embedded file and nested keys have names of their own.
+    [InlineData("run: |\n  echo start\n  password: @@password@@\n", "password")]
+    [InlineData("run: |\n  db_password: @@password@@\n  echo end\n", "db_password")]
+    [InlineData("password:\n  region:\n    name: @@password@@\n", null)]
+    public void NamesYamlValuesBelowTheirKey(string yaml, string? location)
+    {
+        Write("settings.yaml", Synthetic.Fill(yaml));
+        Write("settings.ini", "password: |\n");
+        Assert.Equal(location is null ? [] : [$"settings.yaml: hardcoded password in {location}."], Messages());
+    }
+
+    // Each level looks at the lines below it, so nesting must not multiply the work.
+    [Fact]
+    public void DeepOrLongYamlDoesNotStallTheLineReader()
+    {
+        string nested = string.Concat(Enumerable.Range(0, 1500).Select(depth => $"{new string(' ', depth)}key:\n"));
+        string blank = string.Concat(Enumerable.Repeat("key: |\n\n", 100_000)), text = "key:\n" + string.Concat(Enumerable.Repeat(" a\n", 300_000));
+        Write("a.yaml", nested);
+        Write("b.yaml", blank);
+        Write("c.yaml", text);
+        Write("d.yaml", $"password:{new string(' ', 250_000)}x\n{new string(' ', 250_000)}\npassword: |\n  {Password}\n");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(["d.yaml: hardcoded password in password."], Messages());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
     // Excel uses the default namespace. Other programs write a prefix or the strict variant of the format.
     [Theory]
     [InlineData("", "")]
@@ -183,6 +222,21 @@ public sealed class SecretFilesTests : IDisposable
         for (int i = 0; i < ProjectFiles.MaxFolders; i++)
             Directory.CreateDirectory(Path.Combine(_folder, $"d{i:D4}"));
         Assert.StartsWith("d1999: this project has more", Assert.Single(Messages()));
+    }
+
+    // Nothing here is a configuration file, but listing a folder also takes time and memory.
+    [Fact]
+    public void StopsInAFolderWithTooManyEntries()
+    {
+        Write("a/settings.ini", $"password = {Password}\n");
+        Directory.CreateDirectory(Path.Combine(_folder, "b"));
+        for (int i = 0; i < ProjectFiles.MaxEntries; i++)
+            File.Create(Path.Combine(_folder, "b", $"{i:D5}.csv")).Dispose();
+        Write("c/settings.ini", $"password = {Password}\n");
+        var messages = Messages();
+        Assert.Equal(2, messages.Length);
+        Assert.Equal("a/settings.ini: hardcoded password in password.", messages[0]);
+        Assert.Matches(@"\Ab/\d{5}\.csv: this project has more files than the rule reads\.", messages[1]);
     }
 
     [Fact]

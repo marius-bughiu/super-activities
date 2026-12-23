@@ -13,34 +13,14 @@ internal readonly record struct Literal(string Text, bool Dynamic = false, strin
 // the whole text and knows which parts are only available at run time.
 internal sealed class Expression
 {
-    // Functions that build text from their arguments, and functions that return one unchanged.
-    private static readonly HashSet<string> Builders = new(StringComparer.OrdinalIgnoreCase)
-        { "Format", "Concat", "Join", "Replace", "Insert", "Append", "AppendFormat", "AppendLine" };
-    private static readonly HashSet<string> PassThrough = new(StringComparer.OrdinalIgnoreCase)
-        { "If", "IIf", "CStr", "CObj", "CType", "DirectCast", "Trim" };
-    // The result is a number, a date or a Boolean, whatever text goes in.
-    private static readonly HashSet<string> Conversions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CInt", "CLng", "CShort", "CDbl", "CSng", "CDec", "CBool", "CDate", "CByte", "CSByte", "CUInt", "CULng", "CUShort",
-        "ToInt16", "ToInt32", "ToInt64", "ToUInt16", "ToUInt32", "ToUInt64", "ToByte", "ToSByte", "ToSingle", "ToDouble",
-        "ToDecimal", "ToBoolean", "ToDateTime", "Fix", "Int", "Len", "Val", "InStr", "Asc", "AscW", "IsNumeric", "IsNothing", "IsDBNull",
-    };
-    // Types that hold no text. Integer.Parse(x), New Guid(x), CType(x, Integer) and (int)x convert to them.
-    private static readonly HashSet<string> Numbers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Integer", "Int", "Int16", "Int32", "Int64", "Short", "Long", "Byte", "SByte", "UInteger", "UInt", "UInt16", "UInt32", "UInt64",
-        "UShort", "ULong", "Single", "Float", "Double", "Decimal", "Boolean", "Bool", "Date", "DateTime", "DateTimeOffset",
-        "DateOnly", "TimeOnly", "TimeSpan", "Guid",
-    };
-
     private readonly bool _csharp;
     private readonly Func<string, bool?> _declares;
     // Names that code declares, true for a variable and false for a constant. In VB a variable can
     // have the name of a type or function, as in Dim path = "...".
     private readonly Dictionary<string, bool> _locals;
     private readonly List<Literal> _literals = [];
-    // Index of the other bracket of a pair, or -1.
-    private readonly int[] _partners;
+    // Index of the other bracket of a pair, and of the bracket that opens around a token, or -1.
+    private readonly int[] _partners, _parents;
     // The members from this index on end in a length or a count, so only a number remains.
     private readonly bool[] _measured;
 
@@ -57,7 +37,7 @@ internal sealed class Expression
         var tokens = TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp);
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
-        (_partners, _measured) = (new int[Tokens.Count], new bool[Tokens.Count + 1]);
+        (_partners, _parents, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
         _locals = new(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < Tokens.Count; i++)
             if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
@@ -74,7 +54,7 @@ internal sealed class Expression
     {
         (_declares, _locals) = (static _ => null, []);
         Tokens = [new(TokenKind.Text, literal)];
-        (_partners, _measured) = ([-1], [false, false]);
+        (_partners, _parents, _measured) = ([-1], [-1], [false, false]);
         _literals.Add(new(literal));
     }
 
@@ -88,15 +68,21 @@ internal sealed class Expression
         var token = At(index);
         if (token.Kind != TokenKind.Word || token.Member || _measured[index + 1])
             return false;
+        // A named argument or an initializer gives a name to a value and does not read one. Only the
+        // argument can share its name with a variable, as in Connect(password:=password).
+        Token previous = At(index - 1), next = At(index + 1);
+        if (next.Is(":=") || _csharp && next.Is(":") && (previous.Is("(") || previous.Is(",")))
+            return false;
         if (_locals.TryGetValue(token.Value, out bool variable))
             return variable;
         if (_declares(token.Value) is { } text)
             return text;
-        // An initializer or a named argument gives a name to a value and does not read one.
-        Token previous = At(index - 1), next = At(index + 1);
-        return !Vocabulary.IsKnown(token.Value, _csharp) && !next.Is(":=")
-            && !(_csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))));
+        return !Vocabulary.Known.Contains(token.Value, _csharp) && !(_csharp && next.Is("="));
     }
+
+    // A call that reads a file, the environment or another source, as in File.ReadAllText("command.txt").
+    internal bool IsExternal(int index) => At(index) is { Kind: TokenKind.Word, Member: true } member
+        && !_measured[index + 1] && Vocabulary.External.Contains(member.Value, _csharp);
 
     // The single variable or argument that the expression names, if it is nothing else.
     internal string? Variable => Tokens.Count == 1 && IsReference(0) ? Tokens[0].Value : null;
@@ -107,18 +93,36 @@ internal sealed class Expression
     internal bool IsWord(int index, params string[] names) => At(index) is { Kind: TokenKind.Word } token
         && names.Contains(token.Value, _csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
 
+    internal bool IsNothing(int index) => _csharp ? IsWord(index, "null", "default") : IsWord(index, "Nothing");
+
     // Index after the bracket that closes the one at open, and index of the bracket that opens
     // the one at close.
     internal int After(int open) => _partners[open] < 0 ? Tokens.Count : _partners[open] + 1;
     internal int Open(int close) => _partners[close];
 
+    // The bracket that opens around a token, or -1.
+    internal int Enclosing(int index) => index >= 0 && index < Tokens.Count ? _parents[index] : -1;
+
+    // Start and end of each argument in the bracket at open.
+    internal IEnumerable<(int Start, int End)> Arguments(int open)
+    {
+        int start = open + 1, close = _partners[open] < 0 ? Tokens.Count : _partners[open];
+        for (int i = start; i < close; i = Tokens[i].IsOpen ? After(i) : i + 1)
+            if (Tokens[i].Is(","))
+            {
+                yield return (start, i);
+                start = i + 1;
+            }
+        yield return (start, close);
+    }
+
     // A bracket around a value, unlike one with the arguments of a call or an index.
     internal bool IsGroup(int open) => At(open).Is("(") && At(open - 1) is var previous && (previous.Kind == TokenKind.Word
-        ? !previous.Member && Vocabulary.IsOperator(previous.Value, _csharp) : previous.Kind != TokenKind.Text && !previous.IsClose);
+        ? !previous.Member && Vocabulary.Operators.Contains(previous.Value, _csharp) : previous.Kind != TokenKind.Text && !previous.IsClose);
 
     // The bracket that closes a C# cast, such as (string)row["Id"].
     internal bool IsCast(int close) => _csharp && At(close).Is(")") && Open(close) == close - 2 && IsGroup(close - 2)
-        && Vocabulary.IsKnown(At(close - 1).Value, _csharp);
+        && Vocabulary.Known.Contains(At(close - 1).Value, _csharp);
 
     // First token of the value that ends before end, such as dt in dt.Rows(0).Item("Password").
     internal int Start(int end)
@@ -144,10 +148,13 @@ internal sealed class Expression
         Array.Fill(_partners, -1);
         var open = new Stack<int>();
         for (int i = 0; i < Tokens.Count; i++)
+        {
+            if (Tokens[i].IsClose && open.TryPop(out int start))
+                (_partners[start], _partners[i]) = (i, start);
+            _parents[i] = open.TryPeek(out int parent) ? parent : -1;
             if (Tokens[i].IsOpen)
                 open.Push(i);
-            else if (Tokens[i].IsClose && open.TryPop(out int start))
-                (_partners[start], _partners[i]) = (i, start);
+        }
         for (int i = Tokens.Count - 1; i >= 0; i--)
             _measured[i] = Tokens[i].Is(".") && At(i + 1).Kind == TokenKind.Word
                 ? IsWord(i + 1, "Length", "Count") || _measured[i + 2]
@@ -176,9 +183,9 @@ internal sealed class Expression
                 (level.Part, level.Known) = (level.Part + token.Value, true);
             else if (token.Kind == TokenKind.Word)
             {
-                (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i), true);
+                (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i) | IsExternal(i), true);
                 // "Dim password As String" declares the name before its type.
-                if (At(i - 1) is not { Kind: TokenKind.Word, Value: "As" } && token.Value != "As")
+                if (_csharp || !IsWord(i - 1, "As") && !IsWord(i, "As"))
                     level.Target = token.Value;
             }
             else if (token.IsOpen)
@@ -204,7 +211,7 @@ internal sealed class Expression
         Token previous = At(index - 1);
         bool group = IsGroup(index);
         string call = previous.Kind == TokenKind.Word && !group ? previous.Value : "";
-        bool same = group || PassThrough.Contains(call);
+        bool same = group || Vocabulary.PassThrough.Contains(call, _csharp);
         return new()
         {
             Open = index,
@@ -227,12 +234,12 @@ internal sealed class Expression
                 parent.Part += level.Text;
             parent.PartDynamic |= level.Dynamic && !number;
             // (int)row["Id"] converts the operand that follows.
-            parent.Number |= IsCast(index) && Numbers.Contains(At(index - 1).Value);
+            parent.Number |= IsCast(index) && IsNumber(index - 1);
             return;
         }
         string? key = level.Argument == 0 && level.Chains == 0 && level.Part is { } text && !level.PartDynamic ? text : null;
         EndText(level, "");
-        if (Builders.Contains(level.Call) && level.AnyDynamic)
+        if (Vocabulary.Builders.Contains(level.Call, _csharp) && level.AnyDynamic)
             for (int i = level.FirstLiteral; i < _literals.Count; i++)
                 _literals[i] = _literals[i] with { Dynamic = true };
         parent.PartDynamic |= level.AnyDynamic && !number && !Converts(level, index);
@@ -240,13 +247,19 @@ internal sealed class Expression
         parent.Target = key ?? parent.Target;
     }
 
-    private bool Converts(Level level, int close) => level.Call switch
+    private bool Converts(Level level, int close)
     {
-        "" => false,
-        "Parse" or "ParseExact" or "TryParse" or "TryParseExact" => Numbers.Contains(At(level.Open - 3).Value),
-        "CType" or "DirectCast" or "TryCast" => Numbers.Contains(At(close - 1).Value),
-        var call => Conversions.Contains(call) || Numbers.Contains(call) && IsWord(Start(level.Open), "New", "new"),
-    };
+        int call = level.Open - 1;
+        if (level.Call.Length == 0)
+            return false;
+        if (IsWord(call, "Parse", "ParseExact", "TryParse", "TryParseExact"))
+            return IsNumber(call - 2);
+        if (IsWord(call, "CType", "DirectCast", "TryCast"))
+            return IsNumber(close - 1);
+        return Vocabulary.Conversions.Contains(level.Call, _csharp) || IsNumber(call) && IsWord(Start(level.Open), "New", "new");
+    }
+
+    private bool IsNumber(int index) => At(index) is { Kind: TokenKind.Word } type && Vocabulary.Numbers.Contains(type.Value, _csharp);
 
     private static void EndOperand(Level level)
     {
@@ -270,7 +283,7 @@ internal sealed class Expression
         {
             string text = level.Text.ToString();
             string? name = level.Name ?? (level.Argument != 1 ? null
-                : level.Call == "NetworkCredential" ? "password" : level.Key) ?? level.Outer;
+                : IsWord(level.Open - 1, "NetworkCredential") ? "password" : level.Key) ?? level.Outer;
             _literals.Add(new(text, level.Dynamic, name, level.Value && level.Name is null && !compares));
             if (level.Argument == 0 && separator == "," && !level.Dynamic)
                 level.Key = text;

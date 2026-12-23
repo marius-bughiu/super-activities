@@ -70,7 +70,7 @@ internal sealed class CredentialText
             var token = value.Tokens[i];
             if (token.Kind != TokenKind.Word)
                 continue;
-            bool pointer = token.Value.StartsWith("PtrToString", StringComparison.Ordinal), constructor = value.IsWord(i, "NetworkCredential");
+            bool pointer = value.IsWord(i, "PtrToStringUni", "PtrToStringBSTR", "PtrToStringAnsi", "PtrToStringAuto", "PtrToStringUTF8"), constructor = value.IsWord(i, "NetworkCredential");
             // The output of Get Username/Password, or a .NET credential.
             bool variable = !token.Member && _scan.TypeOf(token.Value) is "UiPath.Core.Activities.PasswordCredentials" or "System.Net.NetworkCredential";
             if (!pointer && !constructor && !variable)
@@ -86,10 +86,22 @@ internal sealed class CredentialText
                     continue;
                 end += 2;
             }
-            var sources = Enumerable.Range(i + 1, close - i - 1).Where(value.IsReference).Select(index => value.Tokens[index].Value).ToArray();
+            // The user name says nothing about the password, and an empty password protects nothing.
+            var (from, to) = constructor ? PasswordArgument(value, i + 1) : (i + 1, close);
+            var sources = Enumerable.Range(from, to - from).Where(value.IsReference).Select(index => value.Tokens[index].Value).ToArray();
             if (variable || sources.Length > 0 && !(skipDeclared && sources.Any(source => _scan.TypeOf(source) == Secure)))
                 yield return start..end;
         }
+    }
+
+    // New NetworkCredential(userName, password), in any order with names.
+    private static (int Start, int End) PasswordArgument(Expression value, int open)
+    {
+        if (!value.At(open).Is("("))
+            return (open, open);
+        var arguments = value.Arguments(open).Take(3).ToArray(); // The third one is the domain.
+        int named = Array.FindIndex(arguments, argument => value.IsWord(argument.Start, "password") && (value.At(argument.Start + 1).Is(":=") || value.At(argument.Start + 1).Is(":")));
+        return named >= 0 ? arguments[named] : arguments.Length > 1 ? arguments[1] : (open, open);
     }
 
     private static bool IsText(string? type) => WorkflowScan.TypeName(type) is "System.String" or "System.Object";
@@ -98,11 +110,17 @@ internal sealed class CredentialText
     private static bool OnlyChecks(Expression value, int start, int end)
     {
         (start, end) = Unwrap(value, start, end);
-        Token before = value.At(start - 1), next = value.At(end);
-        return next.Is(".") && value.IsWord(end + 1, "Length", "Count", "Equals", "Contains", "StartsWith", "EndsWith")
-            || IsComparison(next) || IsComparison(before)
-            || before.Is("(") && value.IsWord(start - 2, "IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull", "Len", "NameOf", "nameof");
+        return value.At(end).Is(".") && (value.IsWord(end + 1, "Length", "Count") || value.IsWord(end + 1, Checks))
+            || IsComparison(value, end) || IsComparison(value, start - 1)
+            || value.Enclosing(start) is >= 0 and var open && value.IsWord(open - 1, Checks);
     }
+
+    // Functions that only return a number, a Boolean or a name, whichever argument is the credential.
+    private static readonly string[] Checks =
+    [
+        "Equals", "ReferenceEquals", "Contains", "StartsWith", "EndsWith", "IsMatch", "Compare", "CompareOrdinal", "CompareTo", "StrComp",
+        "IsNullOrEmpty", "IsNullOrWhiteSpace", "IsNothing", "IsDBNull", "Len", "NameOf", "nameof",
+    ];
 
     private static readonly string[] SameText =
     [
@@ -124,6 +142,6 @@ internal sealed class CredentialText
                 return (start, end);
     }
 
-    private static bool IsComparison(Token token) => token is { Kind: TokenKind.Symbol, Value: "=" or "==" or "!=" or "<>" }
-        or { Kind: TokenKind.Word, Value: "Is" or "IsNot" or "is" };
+    private static bool IsComparison(Expression value, int index) => value.At(index) is { Kind: TokenKind.Symbol, Value: "=" or "==" or "!=" or "<>" }
+        || (value.CSharp ? value.IsWord(index, "is") : value.IsWord(index, "Is", "IsNot", "Like"));
 }

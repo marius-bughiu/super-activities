@@ -73,6 +73,149 @@ public sealed class WorkflowRuleTests : IDisposable
             """));
     }
 
+    // A copy of a query is still the query, whatever the number of copies.
+    [Theory]
+    [InlineData("q1", 1)]
+    [InlineData("q2", 1)]
+    [InlineData("q3", 1)]
+    [InlineData("Q3", 1)]
+    [InlineData("loop1", 0)]
+    [InlineData("safe2", 0)]
+    public void QueriesAreFollowedThroughCopies(string query, int count)
+    {
+        static string Assign(string to, string value) => $"""<Assign To="[{to}]" Value="[{value}]" />""";
+        string names = string.Concat(new[] { "q1", "q2", "q3", "loop1", "loop2", "safe1", "safe2" }.Select(name =>
+            $"""<Variable x:TypeArguments="x:String" Name="{name}" />"""));
+        Assert.Equal(count, Count("SUPER-SEC-004", $"""
+            <Sequence><Sequence.Variables>{names}</Sequence.Variables>
+            {Assign("q3", "q2")}{Assign("q2", "q1")}{Assign("q1", "&quot;SELECT 1 WHERE Name = '&quot; &amp; customer &amp; &quot;'&quot;")}
+            {Assign("loop1", "loop2")}{Assign("loop2", "loop1")}
+            {Assign("safe1", "&quot;SELECT 1&quot;")}{Assign("safe2", "safe1")}
+            <ui:ExecuteQuery Sql="[{query}]" /></Sequence>
+            """));
+    }
+
+    // Only the hardcoded secret still matters after somebody disables a part of the workflow.
+    [Theory]
+    [InlineData("SUPER-SEC-001", "@@password@@", 1)]
+    [InlineData("SUPER-SEC-003", "http://orders.contoso.com", 0)]
+    [InlineData("SUPER-SEC-008", "[login.Password]", 0)]
+    public void DefaultsInsideCommentOutCountOnlyAsText(string id, string value, int count)
+    {
+        string sequence = $"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="ui:PasswordCredentials" Name="login" />
+            <Variable x:TypeArguments="x:String" Name="password" Default="{Synthetic.Fill(value)}" /></Sequence.Variables></Sequence>
+            """;
+        Assert.Equal(1, Count(id, sequence));
+        Assert.Equal(count, Count(id, $"<ui:CommentOut><ui:CommentOut.Body>{sequence}</ui:CommentOut.Body></ui:CommentOut>"));
+    }
+
+    // A disabled declaration says nothing about an active variable with the same name.
+    [Fact]
+    public void NamesInsideCommentOutDoNotDescribeActiveVariables()
+    {
+        static string Declare(string type, string name, string value) => $"""
+            <Sequence.Variables><Variable x:TypeArguments="{type}" Name="{name}" Default="{value}" /></Sequence.Variables>
+            """;
+        static string Disabled(string variables) => $"<ui:CommentOut><ui:CommentOut.Body><Sequence>{variables}</Sequence></ui:CommentOut.Body></ui:CommentOut>";
+        Assert.Equal(1, Count("SUPER-SEC-004", $"""
+            <Sequence>{Disabled(Declare("x:Int32", "id", "1"))}<Sequence>{Declare("x:String", "id", "[in_Id]")}
+            <ui:ExecuteQuery Sql="[&quot;SELECT 1 WHERE Id = &quot; &amp; id]" /></Sequence></Sequence>
+            """));
+        Assert.Equal(0, Count("SUPER-SEC-004", $"""
+            <Sequence>{Disabled(Declare("x:String", "query", "[&quot;SELECT 1 WHERE Id = &quot; &amp; in_Id]"))}<Sequence>{Declare("x:String", "query", "SELECT 1")}
+            <ui:ExecuteQuery Sql="[query]" /></Sequence></Sequence>
+            """));
+    }
+
+    // What a file or the environment returns can change after the workflow is published.
+    [Theory]
+    [InlineData("File.ReadAllText(&quot;command.txt&quot;)", 1)]
+    [InlineData("Environment.GetEnvironmentVariable(&quot;COMMAND&quot;)", 1)]
+    [InlineData("Path.Combine(&quot;C:\\Tools&quot;, &quot;run.exe&quot;)", 0)]
+    public void CommandsFromOutsideAreNotConstant(string value, int count)
+    {
+        foreach (bool csharp in new[] { false, true })
+        {
+            string text = csharp ? $"""<mca:CSharpValue x:TypeArguments="x:String" xmlns:mca="x">{value}</mca:CSharpValue>""" : $"[{value}]";
+            string variable = csharp ? """<mca:CSharpValue x:TypeArguments="x:String" xmlns:mca="x">tool</mca:CSharpValue>""" : "[tool]";
+            int Start(string variables, string file) => RuleRunner.Run("SUPER-SEC-005", Workflow($"""
+                <Sequence>{variables}<ui:StartProcess><ui:StartProcess.FileName><InArgument x:TypeArguments="x:String">{file}</InArgument></ui:StartProcess.FileName></ui:StartProcess>
+                <ui:InvokePowerShell x:TypeArguments="x:Object"><ui:InvokePowerShell.CommandText><InArgument x:TypeArguments="x:String">{file}</InArgument></ui:InvokePowerShell.CommandText></ui:InvokePowerShell></Sequence>
+                """, csharp: csharp)).InspectionMessages.Count;
+            Assert.Equal(2 * count, Start("", text));
+            Assert.Equal(2 * count, Start($"""
+                <Sequence.Variables><Variable x:TypeArguments="x:String" Name="tool"><Variable.Default>{(csharp ? text : $"<VisualBasicValue ExpressionText=\"{value}\" />")}</Variable.Default></Variable></Sequence.Variables>
+                """, variable));
+        }
+    }
+
+    // Reading the callback leaves validation as it is.
+    [Theory]
+    [InlineData("handler.ServerCertificateCustomValidationCallback = (a, b, c, d) => true;", true, 1)]
+    [InlineData("handler.ServerCertificateCustomValidationCallback ??= accept;", true, 1)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback += delegate { return true; };", true, 1)]
+    [InlineData("var handler = new HttpClientHandler { ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator };", true, 1)]
+    [InlineData("RemoteCertificateValidationCallback accept = (a, b, c, d) => true;", true, 1)]
+    [InlineData("RemoteCertificateValidationCallback? accept = new(Accept);", true, 1)]
+    [InlineData("Use(new System.Net.Security.RemoteCertificateValidationCallback(Accept));", true, 1)]
+    [InlineData("var current = handler.ServerCertificateCustomValidationCallback;", true, 0)]
+    [InlineData("RemoteCertificateValidationCallback current = ServicePointManager.ServerCertificateValidationCallback;", true, 0)]
+    [InlineData("if (handler.ServerCertificateCustomValidationCallback == null) return;", true, 0)]
+    [InlineData("handler.ServerCertificateCustomValidationCallback = null;", true, 0)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback -= accept;", true, 0)]
+    [InlineData("bool Check(RemoteCertificateValidationCallback callback) { return callback != null; }", true, 0)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback = Function(a, b, c, d) True", false, 1)]
+    [InlineData("servicepointmanager.servercertificatevalidationcallback = addressof Accept", false, 1)]
+    [InlineData("Dim accept As New RemoteCertificateValidationCallback(AddressOf Check)", false, 1)]
+    [InlineData("Dim accept As RemoteCertificateValidationCallback = AddressOf Check", false, 1)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback = nothing", false, 0)]
+    [InlineData("Dim current = ServicePointManager.ServerCertificateValidationCallback", false, 0)]
+    [InlineData("If ServicePointManager.ServerCertificateValidationCallback Is Nothing Then Return", false, 0)]
+    public void OnlyAChangeOfTheCertificateCallbackCounts(string code, bool csharp, int count) => Assert.Equal(count,
+        Count("SUPER-SEC-003", $"""<ui:InvokeCode Language="{(csharp ? "CSharp" : "VBNet")}" Code="{SecurityElement.Escape(code)}" />"""));
+
+    [Theory]
+    [InlineData("[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }", 1)]
+    [InlineData("[Net.ServicePointManager]::ServerCertificateValidationCallback = [System.Net.Security.RemoteCertificateValidationCallback]{ $true }", 1)]
+    [InlineData("$accept = [System.Net.Security.RemoteCertificateValidationCallback]{ $true }", 1)]
+    [InlineData("Add-Type 'RemoteCertificateValidationCallback accept = (a, b, c, d) => true;'", 1)]
+    [InlineData("[Net.ServicePointManager]::ServerCertificateValidationCallback = $null", 0)]
+    [InlineData("$current = [Net.ServicePointManager]::ServerCertificateValidationCallback", 0)]
+    [InlineData("if ([Net.ServicePointManager]::ServerCertificateValidationCallback -eq $null) { exit }", 0)]
+    public void ScriptsThatOnlyReadTheCertificateCallbackAreFine(string script, int count) =>
+        Assert.Equal(count, Count("SUPER-SEC-003", $"""<ui:InvokePowerShell CommandText="{SecurityElement.Escape(script)}" />"""));
+
+    // An assignment has its target and its value in two arguments.
+    [Theory]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback", "Function(a, b, c, d) True", 1)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback", "accept", 1)]
+    [InlineData("ServicePointManager.ServerCertificateValidationCallback", "nothing", 0)]
+    [InlineData("current", "ServicePointManager.ServerCertificateValidationCallback", 0)]
+    public void AssigningTheCertificateCallbackCounts(string to, string value, int count) =>
+        Assert.Equal(count, Count("SUPER-SEC-003", $"""<Assign To="[{to}]" Value="[{value}]" />"""));
+
+    // Studio analyzes on every edit. These sources have no line that a person would write.
+    [Theory]
+    [InlineData("String.Equals(", "password,", ")")]
+    [InlineData("", "String.Equals(password,", "")]
+    [InlineData("", "New NetworkCredential(a, b, c).Password ", "")]
+    [InlineData("New NetworkCredential(", "a,", "b).Password")]
+    [InlineData("", "RemoteCertificateValidationCallback = a.", "")]
+    [InlineData("", "a.ServerCertificateValidationCallback(", "")]
+    public void RepeatedSourceDoesNotStallTheRules(string start, string unit, string end)
+    {
+        string source = start + string.Concat(Enumerable.Repeat(unit, 100_000 / unit.Length)) + end;
+        var workflow = Workflow($"""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="password" /></Sequence.Variables>
+            <ui:LogMessage Message="[{source}]" /><ui:InvokeCode Language="VBNet" Code="{source}" /></Sequence>
+            """);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var rule in RuleRunner.Rules().OfType<Rule<IWorkflowModel>>())
+            Assert.DoesNotContain(rule.Inspect(workflow, rule).InspectionMessages, finding => finding.Message.Contains("could not finish", StringComparison.Ordinal));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
     // Studio writes one entry per parameter or an empty dictionary. A dictionary variable is also possible.
     [Theory]
     [InlineData("""<scg:Dictionary x:TypeArguments="x:String, Argument" />""", 1)]
@@ -141,7 +284,27 @@ public sealed class WorkflowRuleTests : IDisposable
     [InlineData("row.Item(&quot;Password&quot;) Is Nothing", 0)]
     [InlineData("password.Trim.StartsWith(&quot;x&quot;)", 0)]
     [InlineData("NameOf(password)", 0)]
+    [InlineData("password isnot nothing", 0)]
+    [InlineData("password ISNOT Nothing", 0)]
+    [InlineData("password Like &quot;a*&quot;", 0)]
+    [InlineData("String.Equals(password, &quot;expected&quot;)", 0)]
+    [InlineData("String.Equals(&quot;expected&quot;, password.Trim, StringComparison.Ordinal)", 0)]
+    [InlineData("&quot;expected&quot;.Equals(Config(&quot;ApiToken&quot;))", 0)]
+    [InlineData("allowed.Contains(password)", 0)]
+    [InlineData("System.Text.RegularExpressions.Regex.IsMatch(password, &quot;[0-9]&quot;).ToString", 0)]
+    [InlineData("If(String.Equals(password, &quot;a&quot;), password, &quot;b&quot;)", 1)]
+    [InlineData("String.Concat(&quot;a&quot;, password)", 1)]
+    [InlineData("(&quot;a&quot;, password)", 1)]
     [InlineData("(New NetworkCredential(&quot;&quot;, login)).Password.Length", 0)]
+    [InlineData("marshal.ptrtostringbstr(marshal.securestringtobstr(login))", 1)]
+    // Only the password argument can hold a protected password.
+    [InlineData("New NetworkCredential(user, &quot;&quot;).Password", 0)]
+    [InlineData("New NetworkCredential(user, String.Empty, domain).Password", 0)]
+    [InlineData("New NetworkCredential(password:=&quot;&quot;, userName:=user).Password", 0)]
+    [InlineData("New NetworkCredential(password:=login, userName:=&quot;&quot;).Password", 1)]
+    [InlineData("Connect(password:=1)", 0)]
+    [InlineData("Connect(password:=password)", 1)]
+    [InlineData("New NetworkCredential(Lookup(user, 1), login, domain).Password", 1)]
     // Not a value of the row, and no lookup at all.
     [InlineData("dt.Columns(&quot;Password&quot;).Ordinal", 0)]
     [InlineData("(&quot;Password&quot;)", 0)]
@@ -179,6 +342,27 @@ public sealed class WorkflowRuleTests : IDisposable
             foreach (var rule in rules)
                 Assert.DoesNotContain(rule.Inspect(workflow, rule).InspectionMessages, finding => finding.Message.Contains("could not finish", StringComparison.Ordinal));
         }
+    }
+
+    // SUPER-SEC-008 describes the conversion itself, so a check of the result does not matter there.
+    [Theory]
+    [InlineData("New NetworkCredential(user, &quot;&quot;).Password", 0)]
+    [InlineData("New NetworkCredential(user, secrets(&quot;OrderSystem&quot;)).Password", 1)]
+    [InlineData("Marshal.ptrtostringbstr(Marshal.SecureStringToBSTR(secrets(&quot;OrderSystem&quot;)))", 1)]
+    public void ConversionsNeedAProtectedValue(string value, int count)
+    {
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""<Assign To="[text]" Value="[{value}]" />"""));
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""<ui:InvokeCode Language="VBNet" Code="text = {value}" />"""));
+    }
+
+    [Theory]
+    [InlineData("in_Password", 1)]
+    [InlineData("nothing", 0)]
+    [InlineData("&quot;&quot;", 0)]
+    public void AnEmptyArgumentNeedsNoPrivateMark(string value, int count)
+    {
+        File.WriteAllText(Path.Combine(_folder, "project.json"), """{ "targetFramework": "Windows" }""");
+        Assert.Equal(count, Count("SUPER-SEC-007", $"""<ui:HttpClient Password="[{value}]" />""", _folder));
     }
 
     // Studio can use a label of the activity instead of the property name.

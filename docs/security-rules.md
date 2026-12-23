@@ -49,6 +49,8 @@ Any word of four or more characters can be a password or secret. A token or key 
 characters, letters and digits, and enough [entropy](#parameters). The rule stays quiet for blanks, GUIDs,
 placeholders such as `<password>`, `{0}`, `%PASSWORD%` or `changeme`, references such as
 `asset:OrderSystem`, and names that describe a credential, such as `OrderSystemPassword`.
+ODBC writes a password in braces, as in `Driver=...;Pwd={Tulip;River}`. The rule reads it there, but a single
+word without a digit, such as `{login}`, still counts as a placeholder.
 
 Use **Get Credential**, **Get Secret** or another secret store. UiPath's UX-DBP-029 covers a plain-text
 password variable in the modern **Type Into**. This rule leaves that case to it.
@@ -60,6 +62,7 @@ This rule needs the whole project. It reads `project.json` and files with these 
 `.pem` and `.key`. It also reads `.xlsx` and `.xlsm` workbooks with `config` or `settings` in their name.
 A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
 a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
+In YAML, a value can also start on the line below its key, plain or after `|` or `>`.
 
 Store the name of an asset in the file, as [Load Configuration](configuration-activities.md) expects.
 
@@ -67,9 +70,12 @@ Store the name of an asset in the file, as [Load Configuration](configuration-ac
   `bin` and `obj`. It does not follow links and never writes.
 - It does not read C# files, scripts or other workbooks.
 - It reads up to 2 MiB of each text file. It reads damaged JSON or XML line by line.
+- Files other than JSON and XML are read line by line. A value that spans lines loses its name outside of YAML, for example
+  between `"""` in TOML. Then only a [recognized format](#recognized-formats) gives a finding.
 - A locked file and a workbook that is damaged, incomplete or over 2 MiB give a finding that says "was not checked".
   A file that takes too long gives a similar finding. The rule then goes on with the next file.
-- It stops after 500 files, 32 MiB or 2,000 folders and names the place where it stopped.
+- It stops after 500 of these files, 32 MiB, 2,000 folders, or 10,000 files and folders of any kind. It names the place where it
+  stopped. Move large input data out of the project if this happens.
 
 ## SUPER-SEC-003
 
@@ -80,8 +86,8 @@ The rule reports
   **Disable SSL verification** set to True in the current one,
 - **Accept all certificates** set to True in the FTP session scope,
 - `TrustServerCertificate=True` in a connection string,
-- code that replaces certificate validation, for example `ServerCertificateValidationCallback`.
-  Setting it back to `Nothing` or `null` is fine.
+- an assignment, code or a script that replaces certificate validation, for example `ServerCertificateValidationCallback = ...`.
+  Reading the callback is fine, and so is setting it back to `Nothing` or `null`.
 
 The message names the host only, never a user name or password in the address.
 The rule ignores local addresses, XML namespaces and documentation hosts such as `example.com`. Add an
@@ -106,7 +112,8 @@ Write a placeholder in the query and add the value to **Parameters**.
 SELECT * FROM Orders WHERE Customer = @customer
 ```
 
-The rule follows a query variable through **Assign**, **Multiple Assign** and default values in the same workflow.
+The rule follows a query variable and copies of it through **Assign**, **Multiple Assign** and default values in the same
+workflow. An assignment that changes the query, such as `query.Trim`, ends the search.
 
 - Numbers, dates, Booleans and GUIDs cannot change a query and are fine. This includes text that the expression
   converts, as in `Integer.Parse(in_Id)` or `CDate(in_Day).ToString("yyyy-MM-dd")`. A date format from a variable
@@ -123,6 +130,9 @@ The rule reports a value that is not literal in
 - **Command text** of Invoke PowerShell,
 - **File name** and **Arguments** of Start Process and Open Application,
 - **Code** of the Python script activities.
+
+A call that reads a file, a folder or an environment variable counts as a value, even with a literal argument as in
+`File.ReadAllText("command.txt")`. Paths and names from `Environment`, such as `GetFolderPath` or `UserName`, do not.
 
 The code of **Invoke Code** is always literal in a workflow. There the rule reports a value that reaches
 
@@ -147,7 +157,8 @@ The rule reports **Log Message**, **Add Log Fields** and **Write Line** when the
 - a lookup by a credential name in a dictionary or a row, such as `Config("ApiToken")`, `Config!ApiToken` or
   `row.Item("Password")`.
 
-A length, a comparison or an empty check reveals no value and gives no finding, also after `ToString` or `Trim`.
+A length, a comparison or an empty check reveals no value and gives no finding, also after `ToString` or `Trim`. Comparisons
+include functions such as `String.Equals`, `Contains` and `Regex.IsMatch`.
 The message shows the name of the entry. For a name with a digit it shows `Config(...)`, because that text could be
 the credential itself.
 
@@ -295,6 +306,8 @@ makes it itself and nobody else can change it.
 [UiPath/skills](https://github.com/UiPath/skills/tree/8118575f3fa99c9c3a8159635244305733ad28c5) (Apache-2.0) is not in the totals, because its
 workflows are test data with deliberate mistakes. It has 276 projects and 321 workflows. The rules gave 15 findings there: 3 for
 001, 3 for 004, 2 for 006 and 7 for 007. We judged all of them correct.
+
+We repeated the run on 2026-12-24 after changes to the rules. It gave the same findings.
 
 Read these numbers with care.
 

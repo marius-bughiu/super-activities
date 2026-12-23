@@ -210,7 +210,7 @@ internal sealed class TokenReader
     // row.Field(Of String)("Id") and row.Field<string>("Id") read like row.Field("Id").
     private void SkipTypeArguments()
     {
-        if (_csharp ? Peek(0) != '<' : Peek(0) != '(' || Peek(1) is not ('O' or 'o') || Peek(2) != 'f' || Peek(3) != ' ')
+        if (_csharp ? Peek(0) != '<' : Peek(0) != '(' || Peek(1) is not ('O' or 'o') || Peek(2) is not ('F' or 'f') || Peek(3) != ' ')
             return;
         int depth = 0, limit = Math.Min(_source.Length, _index + MaxTypeArguments);
         for (int i = _index; i < limit; i++)

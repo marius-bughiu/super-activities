@@ -54,7 +54,10 @@ public sealed class ExpressionTests
     [InlineData("Connect(password:=\"x\")", false, "password")]
     [InlineData("headers(\"Authorization\") = \"x\"", false, "Authorization")]
     [InlineData("Dim token As String = \"x\"", false, "token")]
+    [InlineData("Dim password as String = \"x\"", false, "password")]
     [InlineData("New NetworkCredential(\"user\", \"x\")", false, "password")]
+    [InlineData("New networkcredential(\"user\", \"x\")", false, "password")]
+    [InlineData("new networkcredential(\"user\", \"x\")", true, "user")]
     [InlineData("new Login { Password = \"x\" }", true, "Password")]
     [InlineData("Connect(password: \"x\")", true, "password")]
     [InlineData("Connect(\"user\", password: \"x\")", true, "password")]
@@ -117,8 +120,19 @@ public sealed class ExpressionTests
     [InlineData("JObject.Parse(name)(\"id\").ToString", true)]
     [InlineData("Enumerable.Single(name)", true)]
     [InlineData("row?(\"Name\")", true)]
-    public void KnowsWhichTextComesFromOutside(string source, bool dynamic) => Assert.Equal(dynamic,
-        new Expression(source, csharp: false, name => name == "count" ? false : null).IsDynamic);
+    // A literal argument does not make the content of a file or the environment constant.
+    [InlineData("File.ReadAllText(\"command.txt\")", true)]
+    [InlineData("System.IO.File.ReadAllLines(\"command.txt\")(0)", true)]
+    [InlineData("New FileInfo(\"command.txt\").OpenText.ReadToEnd", true)]
+    [InlineData("Environment.GetEnvironmentVariable(\"COMMAND\")", true)]
+    [InlineData("String.Format(\"/c {0}\", Environment.ExpandEnvironmentVariables(\"%COMMAND%\"))", true)]
+    [InlineData("Directory.GetFiles(\"Input\")(0)", true)]
+    [InlineData("Integer.Parse(File.ReadAllText(\"count.txt\")).ToString", false)]
+    [InlineData("Directory.GetFiles(\"Input\").Length.ToString", false)]
+    [InlineData("File.Exists(\"command.txt\").ToString", false)]
+    [InlineData("Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), \"cmd.exe\")", false)]
+    public void KnowsWhichTextComesFromOutside(string source, bool dynamic) => Assert.All(Synthetic.Recase(source).Prepend(source), code =>
+        Assert.Equal(dynamic, new Expression(code, csharp: false, name => name.Equals("count", StringComparison.OrdinalIgnoreCase) ? false : null).IsDynamic));
 
     [Theory]
     [InlineData("int.Parse(name)", false)]
@@ -129,6 +143,13 @@ public sealed class ExpressionTests
     [InlineData("(int)row[\"Id\"] + name", true)]
     [InlineData("row?[\"Id\"]", true)]
     [InlineData("new Order(name).ToString()", true)]
+    [InlineData("File.ReadAllText(\"command.txt\")", true)]
+    [InlineData("Environment.GetEnvironmentVariable(\"COMMAND\") + \".exe\"", true)]
+    [InlineData("double.Parse(File.ReadAllText(\"count.txt\"))", false)]
+    // C# distinguishes case, so these are other names.
+    [InlineData("Int.Parse(name)", true)]
+    [InlineData("int.parse(name)", true)]
+    [InlineData("cint(name)", true)]
     public void KnowsWhichCSharpTextComesFromOutside(string source, bool dynamic) =>
         Assert.Equal(dynamic, new Expression(source, csharp: true).IsDynamic);
 

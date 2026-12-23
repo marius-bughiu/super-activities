@@ -9,7 +9,7 @@ internal static class HardcodedSecrets
 {
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
-        foreach (var (variable, activity) in scan.Variables)
+        foreach (var (variable, activity) in scan.AllVariables)
             foreach (string kind in Kinds(scan.ReadDefault(variable), variable.DisplayName, variable, settings.Scanner))
                 yield return new($"hardcoded {kind} in the default value of {variable.DisplayName}.", activity, variable);
 

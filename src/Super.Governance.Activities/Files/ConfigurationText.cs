@@ -17,12 +17,18 @@ internal static class ConfigurationText
         @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)[:=](?>\s*)(?<value>\S.*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
+    // A YAML key whose value starts on the next line, plain or as a block after "|" or ">".
+    private static readonly Regex YamlKey = new(
+        @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*\s+)*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
     internal static List<FileEntry> Read(string fileName, string text)
     {
         var entries = new List<FileEntry>();
+        string extension = Path.GetExtension(fileName).ToLowerInvariant();
         try
         {
-            switch (Path.GetExtension(fileName).ToLowerInvariant())
+            switch (extension)
             {
                 case ".json":
                     using (var document = JsonDocument.Parse(text, ManifestEntries.Options))
@@ -37,7 +43,7 @@ internal static class ConfigurationText
         {
             entries.Clear();
         }
-        ReadLines(text, entries);
+        ReadLines(text, extension is ".yaml" or ".yml", entries);
         return entries;
     }
 
@@ -88,13 +94,13 @@ internal static class ConfigurationText
         void Add(string name, string value) => entries.Add(new(name, name, value));
     }
 
-    private static void ReadLines(string text, List<FileEntry> entries)
+    private static void ReadLines(string text, bool yaml, List<FileEntry> entries)
     {
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i].Trim();
-            if (line.Length == 0)
+            if (line.Length == 0 || yaml && ReadYamlText(lines, ref i, entries))
                 continue;
             // A private key spans lines.
             if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
@@ -104,5 +110,37 @@ internal static class ConfigurationText
             else
                 entries.Add(new($"line {i + 1}", null, line));
         }
+    }
+
+    // Reads the indented text below a key as its value and moves to the last line of it. Lines with
+    // names of their own stay separate, because they are nested keys or an embedded file.
+    private static bool ReadYamlText(string[] lines, ref int index, List<FileEntry> entries)
+    {
+        if (YamlKey.Match(lines[index]) is not { Success: true } key)
+            return false;
+        bool block = key.Groups["block"].Success;
+        var text = new List<string>();
+        int last = index;
+        for (int i = index + 1; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            if (line.Length == 0)
+                continue;
+            if (lines[i].Length - lines[i].TrimStart().Length <= key.Groups["indent"].Length)
+                break;
+            // One line without spaces, such as Tulip=River, is a value that only looks like a pair.
+            if (YamlKey.IsMatch(lines[i]) || !block && line.StartsWith("- ", StringComparison.Ordinal)
+                || Assignment.IsMatch(line) && (text.Count > 0 || line.Any(char.IsWhiteSpace))
+                || text.Count == 1 && Assignment.IsMatch(text[0]))
+                return false;
+            text.Add(line);
+            last = i;
+        }
+        if (text.Count == 0)
+            return false;
+        string name = key.Groups["name"].Value;
+        entries.Add(new(name, name, string.Join('\n', text).Trim('"', '\'')));
+        index = last;
+        return true;
     }
 }

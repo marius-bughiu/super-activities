@@ -13,6 +13,8 @@ internal static class ProjectFiles
     internal const int MaxBytes = 2 * 1024 * 1024;
     internal const int MaxTotal = 32 * 1024 * 1024;
     internal const int MaxFolders = 2000;
+    // Files of any kind and folders. A project can sit next to a large amount of data.
+    internal const int MaxEntries = 10_000;
 
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
         { ".json", ".config", ".settings", ".xml", ".yaml", ".yml", ".ini", ".env", ".properties", ".toml", ".pem", ".key" };
@@ -58,7 +60,7 @@ internal static class ProjectFiles
         var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new(folder));
-        int folders = 0, files = 0;
+        int folders = 0, files = 0, entries = 0;
         long bytes = 0;
         string Relative(FileSystemInfo item) => Path.GetRelativePath(folder, item.FullName).Replace('\\', '/');
         while (pending.TryPop(out var current))
@@ -68,18 +70,34 @@ internal static class ProjectFiles
                 yield return (null, Relative(current));
                 yield break;
             }
-            foreach (var file in current.EnumerateFiles("*", options).OrderBy(file => file.Name, StringComparer.Ordinal))
+            // Only what is worth reading is kept and sorted, so the size of a folder does not matter.
+            var configuration = new List<FileInfo>();
+            var children = new List<DirectoryInfo>();
+            FileSystemInfo? rest = null;
+            foreach (var entry in current.EnumerateFileSystemInfos("*", options))
+                if (++entries > MaxEntries)
+                {
+                    rest = entry;
+                    break;
+                }
+                else if (entry is DirectoryInfo child && !Skipped.Contains(child.Name))
+                    children.Add(child);
+                else if (entry is FileInfo candidate && IsConfiguration(candidate.Name))
+                    configuration.Add(candidate);
+            foreach (var file in configuration.OrderBy(file => file.Name, StringComparer.Ordinal))
             {
-                if (!IsConfiguration(file.Name))
-                    continue;
                 bool limit = ++files > MaxFiles || (bytes += Math.Min(file.Length, MaxBytes)) > MaxTotal;
                 yield return (limit ? null : file, Relative(file));
                 if (limit)
                     yield break;
             }
-            foreach (var child in current.EnumerateDirectories("*", options).OrderByDescending(child => child.Name, StringComparer.Ordinal))
-                if (!Skipped.Contains(child.Name))
-                    pending.Push(child);
+            if (rest is not null)
+            {
+                yield return (null, Relative(rest));
+                yield break;
+            }
+            foreach (var child in children.OrderByDescending(child => child.Name, StringComparer.Ordinal))
+                pending.Push(child);
         }
     }
 

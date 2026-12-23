@@ -32,8 +32,8 @@ internal static class SecretFormats
     private const string AzureKey = "(?<value>[A-Za-z0-9+/]{43,86}={1,2})";
     // "password == null" compares. An ODBC password can still start with an equals sign.
     private const string PasswordLabel = @"(?i:(?:password|pwd)\s*=(?!=(?:[\s=""']|null\b))\s*)";
-    // A quoted value can contain separators. Any other value ends at the next one.
-    private const string Password = PasswordLabel + @"(?<value>""[^""]+""|'[^']+'|[^\s;&""'][^;&""'\r\n]*)";
+    // A quoted value and an ODBC value in braces can contain separators. Any other value ends at the next one.
+    private const string Password = PasswordLabel + @"(?<value>""[^""]+""|'[^']+'|\{(?>(?:[^}\r\n]+|\}\})+)\}(?=\s*(?:;|\z))|[^\s;&""'][^;&""'\r\n]*)";
     // The whole value as connection strings write it. ADO.NET doubles a quote inside quotes and ODBC
     // a brace inside braces. JSON, XML and source code can escape the quotes once more. A value without
     // its closing quote was cut off, so the rest of the text belongs to it. Any other value runs to the

@@ -17,7 +17,10 @@ internal sealed class WorkflowScan
     // Property names, and the labels in UiPath's guide for Assign.
     private static readonly string[] TargetNames = ["To", "Save to", "To variable"], ValueNames = ["Value", "Value to save", "Set value"];
     private readonly Dictionary<string, string> _types;
-    private readonly ILookup<string, (string? Text, bool? Literal)> _stored;
+    // Defaults of variables and what assignments store in them. The second lookup reads a constant
+    // String variable as a literal.
+    private readonly ILookup<string, Expression> _values;
+    private readonly Lazy<ILookup<string, Expression>> _constantValues;
     private readonly Lazy<HashSet<string>> _constants;
 
     internal bool CSharp { get; }
@@ -25,9 +28,10 @@ internal sealed class WorkflowScan
     internal IReadOnlyList<IActivityModel> Activities { get; }
     // Includes the content of Comment Out, which never runs but ships in the package.
     internal IReadOnlyList<IActivityModel> AllActivities { get; }
-    // Variables and workflow arguments, each with an activity that can locate it.
+    // Variables and workflow arguments, each with an activity that can locate it. Only AllVariables
+    // includes the ones declared inside Comment Out.
     internal IReadOnlyList<(IVariableModel Model, IActivityModel? Activity)> Variables { get; }
-    // Defaults of variables and what assignments store in them.
+    internal IReadOnlyList<(IVariableModel Model, IActivityModel? Activity)> AllVariables { get; }
     internal IReadOnlyList<(string Name, Expression Value)> Values { get; }
 
     internal WorkflowScan(IWorkflowModel workflow)
@@ -38,17 +42,23 @@ internal sealed class WorkflowScan
         AllActivities = AnalyzerModels.Walk(workflow, disabled: true).Select(step => step.Activity).Where(activity => !IsRow(activity)).ToArray();
         _types = new(CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
 
-        var arguments = (workflow.Arguments ?? []).Select(argument => (Model: (IVariableModel)argument, Activity: (IActivityModel?)workflow.Root));
-        Variables = arguments.Concat(AllActivities.SelectMany(Declared, (activity, variable) => (Model: variable, Activity: (IActivityModel?)activity)))
+        var arguments = (workflow.Arguments ?? []).Select(argument => (Model: (IVariableModel)argument, Activity: (IActivityModel?)workflow.Root)).ToArray();
+        (IVariableModel, IActivityModel?)[] Declarations(IEnumerable<IActivityModel> activities) => arguments
+            .Concat(activities.SelectMany(Declared, (activity, variable) => (Model: variable, Activity: (IActivityModel?)activity)))
             .Where(entry => !string.IsNullOrEmpty(entry.Model.DisplayName)).ToArray();
-        foreach (var variable in Variables.Select(entry => entry.Model).Concat(AllActivities.SelectMany(activity => activity.DelegateArguments ?? [])))
+        (Variables, AllVariables) = (Declarations(Activities), Declarations(AllActivities));
+        foreach (var variable in Variables.Select(entry => entry.Model).Concat(Activities.SelectMany(activity => activity.DelegateArguments ?? [])))
             if (!string.IsNullOrEmpty(variable.DisplayName))
                 _types.TryAdd(variable.DisplayName, TypeName(variable.Type));
 
-        _stored = Variables.Where(entry => !string.IsNullOrEmpty(entry.Model.DefaultValue))
+        var stored = Variables.Where(entry => !string.IsNullOrEmpty(entry.Model.DefaultValue))
             .Select(entry => (Name: entry.Model.DisplayName, Text: (string?)entry.Model.DefaultValue, Literal: entry.Model.HasLiteralExpression))
-            .Concat(Assignments()).ToLookup(entry => entry.Name, entry => (entry.Text, entry.Literal), _types.Comparer);
-        Values = _stored.SelectMany(entry => entry, (entry, value) => (entry.Key, Read(value.Text, value.Literal))).ToArray();
+            .Concat(Assignments()).ToArray();
+        ILookup<string, Expression> Stored(bool constants) =>
+            stored.ToLookup(entry => entry.Name, entry => Read(entry.Text, entry.Literal, constants), _types.Comparer);
+        _values = Stored(constants: false);
+        _constantValues = new(() => Stored(constants: true));
+        Values = _values.SelectMany(entry => entry, (entry, value) => (entry.Key, value)).ToArray();
         // If the model hides the rows of a Multiple Assign, any variable can have a new value.
         bool hidden = Activities.Any(activity => AnalyzerModels.TypeName(activity) == MultipleAssign && Members(activity).All(member => member.Target is null));
         _constants = new(() => Values.GroupBy(entry => entry.Name, _types.Comparer)
@@ -91,13 +101,21 @@ internal sealed class WorkflowScan
     internal Expression Read(IMemberModel member) => Read(member.DefinedExpression, member.HasLiteralExpression);
     internal Expression ReadDefault(IVariableModel variable) => Read(variable.DefaultValue, variable.HasLiteralExpression);
 
-    // The expression and, if it only names a variable, what the workflow stores there. With
-    // constants, a String variable that only ever holds literals does not count as a reference.
+    // The expression and, if it only names a variable, what the workflow stores there, also through
+    // copies in other variables. With constants, a String variable that only ever holds literals does
+    // not count as a reference.
     internal IEnumerable<Expression> Trace(IMemberModel member, bool constants)
     {
-        var value = Read(member.DefinedExpression, member.HasLiteralExpression, constants);
-        return value.Variable is not { } name ? [value]
-            : _stored[name].Select(entry => Read(entry.Text, entry.Literal, constants)).Prepend(value);
+        var pending = new Queue<Expression>([Read(member.DefinedExpression, member.HasLiteralExpression, constants)]);
+        // Two variables can hold copies of each other, so each name counts once.
+        var names = new HashSet<string>(_types.Comparer);
+        while (pending.TryDequeue(out var value))
+        {
+            yield return value;
+            if (value.Variable is { } name && names.Add(name))
+                foreach (var stored in (constants ? _constantValues.Value : _values)[name])
+                    pending.Enqueue(stored);
+        }
     }
 
     // A number or a date cannot carry a second command into SQL or a script.
@@ -139,6 +157,10 @@ internal sealed class WorkflowScan
             if (member.Target is { } target && Read(target).Variable is { } name)
                 yield return (name, member.Model.DefinedExpression, member.Model.HasLiteralExpression);
     }
+
+    // The assignment that a value belongs to, as one statement, or null for any other member.
+    internal Expression? ReadAssignment(ActivityMember member) => member.Target is { DefinedExpression: { } target }
+        ? Read($"{target} = {member.Model.DefinedExpression}") : null;
 
     // An assignment stores its value under the name of a variable, a property or a dictionary key.
     internal string NameOf(ActivityMember member) => member.Target is { } target

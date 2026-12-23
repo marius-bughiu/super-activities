@@ -42,6 +42,10 @@ internal sealed class SecretScanner
     private static readonly Regex RandomText = Create(@"\A(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9+/=_.~:-]{20,}\z");
     private static readonly Regex Hex = Create(@"\A[0-9A-Fa-f]+\z");
 
+    // Only ODBC reads braces as quotes. Its connection strings name a driver or a data source.
+    private static readonly Regex Odbc = Create(@"(?i)\b(?:driver|(?:file)?dsn)\s*=");
+    private static readonly Regex Word = Create(@"\A\w+\z");
+
     private static readonly string[] Kinds = ["token", "key", "secret"];
 
     private readonly string[] _names;
@@ -68,7 +72,7 @@ internal sealed class SecretScanner
         var kinds = Formats.Where(entry => entry.Format.MayMatch(text) && entry.Pattern.Matches(text).Any(match =>
         {
             string secret = SecretFormat.Secret(match).Value;
-            return entry.Format.Detector == "password" ? IsPassword(secret) : !IsPlaceholder(secret, random: true);
+            return entry.Format.Detector == "password" ? IsPassword(Unquote(secret, text)) : !IsPlaceholder(secret, random: true);
         })).Select(entry => entry.Format.Kind).Distinct().ToArray();
         return kinds.Length > 0 ? kinds
             : (Named(name, text) ?? Header(text) ?? Pair(text)) is { } kind ? [kind] : [];
@@ -117,6 +121,15 @@ internal sealed class SecretScanner
 
     private static bool IsPassword(string value) =>
         value.Length > 3 && !IsPlaceholder(value, random: false) && (!Label.IsMatch(value) || value.Any(char.IsDigit));
+
+    // {Tulip-River-4821} is an ODBC value. {name} and {db_password1} are more likely templates.
+    private static string Unquote(string value, string text)
+    {
+        if (value.Length < 3 || value[0] != '{' || value[^1] != '}' || !Odbc.IsMatch(text))
+            return value;
+        string password = value[1..^1].Replace("}}", "}", StringComparison.Ordinal);
+        return Word.IsMatch(password) && (Label.IsMatch(password) || !password.Any(char.IsDigit)) ? value : password;
+    }
 
     private bool IsRandom(string value) =>
         RandomText.IsMatch(value) && !value.Contains("://", StringComparison.Ordinal) && !Label.IsMatch(value)

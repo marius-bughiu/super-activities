@@ -49,6 +49,34 @@ public sealed class RuleFixtureTests : IDisposable
         });
     }
 
+    // One rule that compares a name with its usual spelling fails here.
+    [Theory]
+    [MemberData(nameof(VisualBasicCases))]
+    public void VisualBasicFindingsDoNotDependOnCase(string id, bool lower)
+    {
+        var fixture = Fixture(id, "VisualBasic");
+        string Change(string code) => Synthetic.Recase(code)[lower ? 1 : 0];
+        foreach (var element in fixture.DescendantsAndSelf())
+        {
+            foreach (var attribute in element.Attributes())
+                if (attribute.Value is ['[', .., ']'] || attribute.Name.LocalName == "Code" && (string?)element.Attribute("Language") == "VBNet")
+                    attribute.Value = Change(attribute.Value);
+            if (!element.HasElements && element.Value.Trim() is ['[', .., ']'] expression)
+                element.Value = Change(expression);
+        }
+        var result = RuleRunner.Run(id, new XamlModel(RuleRunner.Project(_folder)).Workflow(fixture, "Main.xaml"));
+        Assert.Equal(Marked(fixture), result.InspectionMessages.Cast<ActivityMessage>().Select(finding => finding.ActivityDisplayName).Distinct().Order());
+    }
+
+    public static TheoryData<string, bool> VisualBasicCases()
+    {
+        var cases = new TheoryData<string, bool>();
+        foreach (var rule in RuleRunner.Rules().OfType<Rule<IWorkflowModel>>())
+            foreach (bool lower in new[] { false, true })
+                cases.Add(rule.Id, lower);
+        return cases;
+    }
+
     // tools/robot-checks/rules.py analyzes the same files with the UiPath CLI. There an activity
     // starts with the ID of the rule that must report it.
     [Theory]

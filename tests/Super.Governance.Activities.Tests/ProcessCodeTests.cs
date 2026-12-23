@@ -28,6 +28,9 @@ public sealed class ProcessCodeTests
     [InlineData("Dim folder = command, file As String = folder & \"\\run.bat\"\nProcess.Start(file)", "Start")]
     [InlineData("For Each file In files\nShell(file)\nNext", "Shell")]
     [InlineData("Using process As New Process\nprocess.StartInfo.FileName = command\nEnd Using", "FileName")]
+    [InlineData("Process.Start(File.ReadAllText(\"command.txt\"))", "Start")]
+    [InlineData("Dim info As New ProcessStartInfo(Environment.GetEnvironmentVariable(\"COMMAND\"))", "ProcessStartInfo")]
+    [InlineData("Process.Start(\"run.exe\", File.ReadAllText(\"command.txt\").Length.ToString)", null)]
     [InlineData("Const tool As String = \"notepad.exe\"\nProcess.Start(tool)", null)]
     [InlineData("Process.Start(Path.Combine(\"C:\\Tools\", \"run.exe\"))", null)]
     [InlineData("Process.Start(\"notepad.exe\")", null)]
@@ -40,7 +43,11 @@ public sealed class ProcessCodeTests
     [InlineData("Dim dialog As New OpenFileDialog\ndialog.FileName = command", null)]
     [InlineData("With dialog\n.FileName = command\nEnd With", null)]
     [InlineData("With p.StartInfo\n.FileName = \"a.exe\"\nEnd With\nWith dialog\n.FileName = command\nEnd With", null)]
-    public void FindsProgramsInVisualBasic(string code, string? call) => Assert.Equal(call, ProcessCode.Find(new(code, csharp: false)));
+    public void FindsProgramsInVisualBasic(string code, string? call)
+    {
+        Assert.Equal(call, ProcessCode.Find(new(code, csharp: false)));
+        Assert.All(Synthetic.Recase(code), other => Assert.Equal(call, ProcessCode.Find(new(other, csharp: false)), ignoreCase: true));
+    }
 
     [Theory]
     [InlineData("Process.Start(command);", "Start")]
@@ -55,6 +62,8 @@ public sealed class ProcessCodeTests
     [InlineData("p.StartInfo.FileName = command; p.Start();", "FileName")]
     [InlineData("info = other; Process.Start(info);", "Start")]
     [InlineData("var path = command; Process.Start(path);", "Start")]
+    [InlineData("Process.Start(File.ReadAllText(\"command.txt\"));", "Start")]
+    [InlineData("p.StartInfo.Arguments = Environment.GetEnvironmentVariable(\"COMMAND\");", "Arguments")]
     [InlineData("const string tool = \"notepad.exe\"; Process.Start(tool);", null)]
     [InlineData("var info = new ProcessStartInfo(\"notepad.exe\"); Process.Start(info);", null)]
     [InlineData("var info = new System.Diagnostics.ProcessStartInfo(\"a.exe\") { WorkingDirectory = folder }; Process.Start(info);", null)]
