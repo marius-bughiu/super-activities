@@ -34,7 +34,8 @@ Studio version that you support.
    ```
 
 3. Expect `Poll checks passed`. The workflow itself compares the values, attempts,
-   elapsed times and **Timed out**.
+   elapsed times and **Timed out**. It accepts a first scope that ends 0.1 seconds
+   early, because timers are not exact.
 4. Repeat with the Robot log level **Verbose**. Expect five lines that begin with
    `[Super.Activities] Poll Until is not ready after attempt`. Only the second line
    gives an exception as the reason. At the level Information, expect none.

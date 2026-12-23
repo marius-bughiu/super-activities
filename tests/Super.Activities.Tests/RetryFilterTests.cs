@@ -60,6 +60,16 @@ namespace Super.Activities.Tests
         }
 
         [Fact]
+        public void OnlyBusinessAndFatalErrorsOutrankACancellation()
+        {
+            Assert.True(RetryFilter.IsBusinessOrFatal(new IOException("wrapped", new UiPath.Core.SpecialCase())));
+            Assert.True(RetryFilter.IsBusinessOrFatal(new AggregateException(new TaskCanceledException(), new AccessViolationException())));
+            Assert.False(RetryFilter.IsBusinessOrFatal(new BusinessRuleException()));
+            Assert.False(RetryFilter.IsBusinessOrFatal(new Coordination.Activities.CircuitOpenException()));
+            Assert.False(RetryFilter.IsBusinessOrFatal(new TaskCanceledException("HTTP timeout", new TimeoutException())));
+        }
+
+        [Fact]
         public void FatalErrorsAreNeverEligible()
         {
             foreach (var fatal in new Exception[]

@@ -127,18 +127,20 @@ public sealed class PollTests
     }
 
     [Theory]
-    [InlineData(-0.5, 3)]
-    [InlineData(0, 3)]
-    [InlineData(2.9, 2)]
-    [InlineData(3, 1)]
-    [InlineData(600, 1)]
-    public async Task InexactTimersCannotStartACheckAfterTheTimeout(double late, int checks)
+    [InlineData(-0.5, 3, 5)]
+    [InlineData(0, 3, 5)]
+    [InlineData(2.9, 2, 7.9)]
+    [InlineData(3, 1, 5)]
+    [InlineData(600, 1, 602)]
+    public async Task InexactTimersCannotStartACheckAfterTheTimeout(double late, int checks, double elapsed)
     {
         var scope = Scope(_ => false);
         scope.ThrowOnTimeout = false;
         var job = await Run(scope, new ManualTimers { Late = Seconds(late) });
         Assert.Equal(checks, job.Outputs["Attempts"]);
         Assert.Equal(true, job.Outputs["TimedOut"]);
+        // A timed out scope never reports less than its timeout, even if the last timer fired early.
+        Assert.Equal(Seconds(elapsed), job.Outputs["Elapsed"]);
     }
 
     [Theory]
@@ -241,7 +243,7 @@ public sealed class PollTests
         scope.ThrowOnTimeout = false;
         var outputs = WorkflowInvoker.Invoke(scope, Job.Limit);
         Assert.Equal(true, outputs["TimedOut"]);
-        Assert.InRange((TimeSpan)outputs["Elapsed"], TimeSpan.FromMilliseconds(20), Job.Limit);
+        Assert.InRange((TimeSpan)outputs["Elapsed"], TimeSpan.FromMilliseconds(30), Job.Limit);
     }
 
     [Fact]

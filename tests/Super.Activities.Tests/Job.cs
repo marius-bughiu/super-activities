@@ -77,7 +77,7 @@ internal sealed class ManualTimers : TimerExtension
     private readonly List<(TimeSpan Due, TimeSpan Duration, Bookmark Bookmark)> _pending = [];
     internal ManualClock Clock { get; } = new();
     // Fires every timer this much after its due time, or before it if negative.
-    internal TimeSpan Late { get; init; }
+    internal TimeSpan Late { get; set; }
     internal List<TimeSpan> Waits { get; } = [];
     internal List<Bookmark> Canceled { get; } = [];
 

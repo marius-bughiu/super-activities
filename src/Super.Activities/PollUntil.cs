@@ -168,8 +168,12 @@ public sealed class PollUntil<T> : NativeActivity
     {
         var run = _run.Get(context);
         Elapsed.Set(context, run.Elapsed);
+        // A stopped scope ends as canceled. Workflow Foundation aborts the whole workflow for an error that
+        // leaves a canceled activity, without running Finally blocks. Accept that only for business and fatal errors.
+        var handled = context.IsCancellationRequested ? !RetryFilter.IsBusinessOrFatal(failure)
+            : RetryFilter.Lists(failure, NotReadyOn.Get(context));
         // Let WF propagate the original fault directly to the enclosing Try Catch.
-        if (!RetryFilter.Lists(failure, NotReadyOn.Get(context))) return;
+        if (!handled) return;
         run.LastFailure = failure;
         run.CheckFailed = true;
         // A nested fault can leave the enclosing Sequence running. Cancel it before
@@ -215,14 +219,16 @@ public sealed class PollUntil<T> : NativeActivity
 
     private void ReachTimeout(NativeActivityContext context, Run run)
     {
-        Elapsed.Set(context, run.Elapsed);
+        var (timeout, elapsed) = (Timeout.Get(context), run.Elapsed);
+        // The timer of the last wait can fire slightly early. The scope has still used its whole budget.
+        Elapsed.Set(context, elapsed < timeout ? timeout : elapsed);
         TimedOut.Set(context, true);
         if (!ThrowOnTimeout.Get(context)) return;
         var value = !run.HasValue ? "No check returned a value"
             : IncludeLastValue.Get(context) ? "Last value: " + ValueText.Describe(run.LastValue)
             : $"Last value type: {run.LastValue?.GetType() ?? typeof(T)}";
         throw new TimeoutException(FormattableString.Invariant(
-            $"Poll Until reached its timeout of {Timeout.Get(context):c} without meeting the condition. Attempts: {run.Attempts}. {value}."),
+            $"Poll Until reached its timeout of {timeout:c} without meeting the condition. Attempts: {run.Attempts}. {value}."),
             run.LastFailure);
     }
 

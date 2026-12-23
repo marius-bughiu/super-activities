@@ -10,6 +10,8 @@ namespace Super.Activities.Tests
     public sealed class PollWorkflowTests
     {
         private static readonly HttpResponseSummary Running = Status("Running");
+        private static readonly Lazy<Activity> RobotFixture = new(() =>
+            WorkflowFile.Compile(XDocument.Parse(WorkflowFile.Read("Poll/Main.xaml"))));
         // Only the HTTP activity is replaced. The rest of the sample runs unchanged.
         private static readonly Lazy<Activity> JobSample = new(() => WorkflowFile.Compile(XDocument.Parse(
             WorkflowFile.Read("Samples/WaitForJob.xaml")
@@ -17,23 +19,27 @@ namespace Super.Activities.Tests
                 .Replace("<AssemblyReference>UiPath.Web.Activities<", "<AssemblyReference>Super.Activities.Tests<"))));
         private readonly ManualTimers _timers = new();
 
-        [Fact]
-        public async Task RobotFixtureVerifiesTheThirdValueAndTheTimeout()
+        // A real timer can fire slightly early. The fixture must still accept a correct run.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-16)]
+        public async Task RobotFixtureVerifiesTheThirdValueAndTheTimeout(int lateMilliseconds)
         {
+            _timers.Late = TimeSpan.FromMilliseconds(lateMilliseconds);
             Assert.Equal(
             [
                 "Poll check 1", "Poll check 2", "Poll check 3",
                 "Timeout check 1", "Timeout check 2", "Timeout check 3",
                 "Poll Until reached its timeout of 00:00:05 without meeting the condition. Attempts: 3. Last value: 3.",
                 "Poll checks passed"
-            ], await Write(XDocument.Parse(WorkflowFile.Read("Poll/Main.xaml"))));
-            Assert.Equal([1, 2, 2, 2, 1], _timers.Waits.Select(wait => wait.TotalSeconds));
+            ], await Write(RobotFixture.Value));
+            Assert.Equal([1, 2, 2, 2, 1], _timers.Waits.Select(wait => Math.Round(wait.TotalSeconds, 1)));
         }
 
         [Fact]
         public async Task StopSignalInTheParallelBranchEndsTheWaitWithoutAnotherCheck() =>
             Assert.Equal(["Stop check 1", "Final check count 1"],
-                await Write(WorkflowFile.StopAtFirstCheck("Poll/OrchestratorStop.xaml")));
+                await Write(WorkflowFile.Compile(WorkflowFile.StopAtFirstCheck("Poll/OrchestratorStop.xaml"))));
 
         [Fact]
         public async Task FileSampleReturnsTheSizeOnceTheFileStopsGrowing()
@@ -145,10 +151,10 @@ namespace Super.Activities.Tests
             Assert.Equal(571, times[^1]);
         }
 
-        private async Task<string[]> Write(XDocument workflow)
+        private async Task<string[]> Write(Activity workflow)
         {
             using var output = new StringWriter();
-            var job = await new Job(WorkflowFile.Compile(workflow), _timers, extensions: [output]).RunToEnd(_timers);
+            var job = await new Job(workflow, _timers, extensions: [output]).RunToEnd(_timers);
             Assert.Null(job.TerminationException);
             return output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         }

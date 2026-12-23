@@ -42,7 +42,7 @@
       </super:PollUntil.Condition>
     </super:PollUntil>
     <If DisplayName="Verify the third value"
-        Condition="[checks &lt;&gt; 3 OrElse readyAttempts &lt;&gt; 3 OrElse readyValue &lt;&gt; &quot;value 3&quot; OrElse readyAfter.TotalSeconds &lt; 3]">
+        Condition="[checks &lt;&gt; 3 OrElse readyAttempts &lt;&gt; 3 OrElse readyValue &lt;&gt; &quot;value 3&quot; OrElse readyAfter.TotalSeconds &lt; 2.9]">
       <If.Then>
         <Throw DisplayName="Report an incorrect result" Exception="[New System.Exception(&quot;Unexpected value, attempts or elapsed time&quot;)]" />
       </If.Then>

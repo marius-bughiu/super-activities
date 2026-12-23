@@ -45,9 +45,9 @@ timeout on the HTTP, file or UI activity in the body as well.
 
 At the timeout the scope raises `System.TimeoutException`. The message names the
 timeout, the number of attempts and the type of the last value. An enclosing Try
-Catch can read **Result**, **Attempts**, **Elapsed** and **Timed out**. Turn
-**Throw on timeout** off to continue without an error. Then check **Timed out**
-before using **Result**.
+Catch can read **Result**, **Attempts**, **Elapsed** and **Timed out**. **Elapsed**
+is then never below the timeout. Turn **Throw on timeout** off to continue without
+an error. Then check **Timed out** before using **Result**.
 
 Error messages reach the Robot and Orchestrator logs. A status or response can
 contain a token or personal data, so the message leaves out the last value.
@@ -77,10 +77,16 @@ should still run, catch it in the body and raise a listed error, as the API job
 sample does. Leave out the original as inner exception, because it would end the
 scope as well.
 
-Workflow cancellation ends a wait without another check. Orchestrator's graceful
-**Stop** only sends a request. To respond to it, put the scope in **Parallel**
-next to a loop with UiPath's **Should Stop**, as described for
-[Retry With Backoff](RetryWithBackoff.md#failures-and-cancellation).
+Workflow cancellation ends a wait without another check. If a step fails after the
+cancellation, the scope still ends as canceled. Only business rule exceptions and
+fatal errors are raised then, and the workflow engine aborts the whole workflow. The
+engine also aborts it if a step fails inside a Try Catch or because it is canceled
+itself, with or without this scope. HTTP Request 2.5.3 fails that way if it is
+canceled during a request.
+
+Orchestrator's graceful **Stop** only sends a request. To respond to it, put the
+scope in **Parallel** next to a loop with UiPath's **Should Stop**, as described
+for [Retry With Backoff](RetryWithBackoff.md#failures-and-cancellation).
 
 The scope prevents persistence while running. In an Orchestration Process, use
 it in Main only inside a **No Persist Scope**. For waits of many hours or days,
