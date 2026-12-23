@@ -182,7 +182,7 @@ public sealed class DestinationTests : IDisposable
         RobotJob.Set("EVENT_LOG_ENABLED", "true");
         var job = Task.Run(() => _job.Run(SampleProcessTests.Sample()));
         Assert.True(blocking.Called.Wait(Limit));
-        Assert.True(SpinWait.SpinUntil(() => _job.Output.Exists && _job.Output.GetFiles().Any(file => Read(file).EndsWith('\n')), Limit));
+        Assert.True(SpinWait.SpinUntil(() => _job.Output.Exists && _job.Output.GetFiles("*.jsonl").Any(file => Read(file).EndsWith('\n')), Limit));
         Assert.Equal("run.started", Assert.Single(_job.Records).Kind());
         Assert.False(job.IsCompleted);
         blocking.Released.Set();

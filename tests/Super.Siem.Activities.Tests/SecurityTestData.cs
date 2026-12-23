@@ -82,7 +82,7 @@ internal static class SecurityTestData
 
     /// <summary>The records of every file, oldest first.</summary>
     internal static JsonElement[] Read(DirectoryInfo folder) =>
-        [.. folder.GetFiles().OrderBy(file => file.Name, StringComparer.Ordinal).SelectMany(file =>
+        [.. folder.GetFiles("*.jsonl").OrderBy(file => file.Name, StringComparer.Ordinal).SelectMany(file =>
         {
             string text = Read(file);
             Assert.EndsWith("\n", text);
