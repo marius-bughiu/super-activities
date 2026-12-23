@@ -9,7 +9,7 @@ internal sealed class RunHealth
 {
     private WeakReference<ExtensionDispatchTrackingParticipant>? _dispatcher;
     private SuperAttachStatus? _attach;
-    private int _started, _finished;
+    private int _started, _finished, _levelFailed;
     private long _unmapped;
     private readonly Dictionary<string, int> _warnings = new(StringComparer.Ordinal);
 
@@ -22,6 +22,14 @@ internal sealed class RunHealth
         if (Interlocked.Increment(ref _unmapped) == 1 && DiagnosticLog.VerboseEnabled)
             DiagnosticLog.Write(RuntimeScope.Host, "SUPER-D010",
                 "Activity outside the tracked definition tree. Further misses are counted.", TraceEventType.Verbose);
+    }
+
+    // Load Configuration replaces the settings, which then read the capture level again. A host can also read it
+    // before the Robot's log is available, and that log needs the warning too.
+    internal bool FirstLevelFailure(IExecutorRuntime? runtime)
+    {
+        int log = runtime == null ? 1 : 2;
+        return (Interlocked.Or(ref _levelFailed, log) & log) == 0;
     }
 
     internal bool Allow(string code)

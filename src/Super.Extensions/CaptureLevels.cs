@@ -69,7 +69,8 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex) && ex is not ConfigurationFailure { Vetoed: true })
         {
             var level = ReadDefault(run);
-            RunHealth.WarnPolicy(run, run.Runtime, "Cannot read the capture level override. This run uses the configured default.");
+            if (run.Health.FirstLevelFailure(run.Runtime))
+                RunHealth.WarnPolicy(run, run.Runtime, "Cannot read the capture level override. This run uses the configured default.");
             return level;
         }
     }
