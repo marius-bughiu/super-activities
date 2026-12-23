@@ -71,7 +71,8 @@ internal sealed class CapturePolicy
     public IReadOnlyList<string> ExcludedPatterns => _exclusions.Value.Patterns;
 
     /// <summary>The values of <paramref name="arguments"/> that may reach extensions, for <paramref name="activity"/>.</summary>
-    public IReadOnlyDictionary<string, object?> Filter(Activity activity, IDictionary<string, object?> arguments)
+    public IReadOnlyDictionary<string, object?> Filter(Activity activity, IDictionary<string, object?> arguments,
+        bool skipExceptions = false)
     {
         if (arguments.Count == 0)
         {
@@ -95,6 +96,9 @@ internal sealed class CapturePolicy
         var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in arguments)
         {
+            // Throw.Exception and its expression result would otherwise duplicate
+            // the fault text, bypassing snapshot message and stack restrictions.
+            if (skipExceptions && pair.Value is Exception) continue;
             if (!CaptureOutputs && !plan.Inputs.Contains(pair.Key))
             {
                 continue;

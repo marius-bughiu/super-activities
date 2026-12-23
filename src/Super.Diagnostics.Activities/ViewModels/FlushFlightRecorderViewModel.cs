@@ -20,6 +20,6 @@ public sealed class FlushFlightRecorderViewModel : DesignPropertiesViewModel
     {
         base.InitializeModel();
         RecorderDesigner.Initialize(DisplayName, Note);
-        RecorderDesigner.Output(Written, 1, "Written", FlushFlightRecorder.WrittenDescription, principal: true);
+        RecorderDesigner.Configure(Written, 1, "Written", FlushFlightRecorder.WrittenDescription, principal: true);
     }
 }

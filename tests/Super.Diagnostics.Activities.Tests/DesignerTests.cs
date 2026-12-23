@@ -31,6 +31,20 @@ public sealed class DesignerTests
         }, "Flush Flight Recorder", ("Written", "Written", true));
 
     [Fact]
+    public Task SaveBindsOptionalFailureDetailsAndLocalSnapshotResults() =>
+        Verify<SaveFailureSnapshotViewModel>(new SaveFailureSnapshot
+        {
+            Failure = new InArgument<Exception>(new Variable<Exception>("transactionError")),
+            Variables = new InArgument<Dictionary<string, object>>(new Variable<Dictionary<string, object>>("approved")),
+            ScreenshotReference = new InArgument<string>(new Variable<string>("screenshotName")),
+            FilePath = new OutArgument<string>(new Variable<string>("snapshotPath")),
+            Json = new OutArgument<string>(new Variable<string>("snapshotJson")),
+            Saved = new OutArgument<bool>(new Variable<bool>("snapshotSaved"))
+        }, "Save Failure Snapshot", ("Failure", "Failure", true), ("Variables", "Variables", false),
+            ("ScreenshotReference", "Screenshot reference", false), ("FilePath", "File path", true),
+            ("Json", "JSON", false), ("Saved", "Saved", true));
+
+    [Fact]
     public void StandaloneActivitiesReturnInactiveResultsWithoutAnInitializer()
     {
         var result = WorkflowInvoker.Invoke(new GetFlightRecorder());
@@ -39,6 +53,10 @@ public sealed class DesignerTests
         Assert.Equal(0L, result["Dropped"]);
         Assert.False(Assert.IsType<bool>(result["Enabled"]));
         Assert.False(Assert.IsType<bool>(WorkflowInvoker.Invoke(new FlushFlightRecorder())["Written"]));
+        var snapshot = WorkflowInvoker.Invoke(new SaveFailureSnapshot());
+        Assert.False(Assert.IsType<bool>(snapshot["Saved"]));
+        Assert.Equal(string.Empty, snapshot["FilePath"]);
+        Assert.Equal(string.Empty, snapshot["Json"]);
     }
 
     private static async Task Verify<TModel>(CodeActivity activity, string title,
@@ -71,7 +89,12 @@ public sealed class DesignerTests
         Assert.True(note.IsVisible);
         Assert.Equal(TextBlockWidgetLevel.Info, Assert.IsType<TextBlockWidget>(note.Widget).Level);
         var setup = Assert.IsType<string>(note.Value);
-        Assert.Contains("SUPER_FLIGHT_RECORDER=true", setup);
+        if (activity is SaveFailureSnapshot)
+        {
+            Assert.Contains("SUPER_FAILURE_SNAPSHOT=true", setup);
+            Assert.Contains("SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_DIRECTORY", setup);
+        }
+        else Assert.Contains("SUPER_FLIGHT_RECORDER=true", setup);
         Assert.Contains("Super Initialize", setup);
         Assert.Contains("Additional events", setup);
         Assert.Contains("Run lifecycle", setup);
@@ -82,7 +105,9 @@ public sealed class DesignerTests
             var property = type.GetProperty(name)!;
             var design = Assert.IsAssignableFrom<DesignProperty>(designer.GetProperty(name)!.GetValue(model));
             var control = Assert.Single(controls, p => p.Name == name);
-            Assert.Equal(typeof(OutArgument<>), property.PropertyType.GetGenericTypeDefinition());
+            bool input = name is "Failure" or "Variables" or "ScreenshotReference";
+            Assert.Equal(input ? typeof(InArgument<>) : typeof(OutArgument<>), property.PropertyType.GetGenericTypeDefinition());
+            if (input) Assert.True(control.SupportsExpressions);
             Assert.Equal(property.PropertyType, design.PropertyType);
             Assert.Equal(label, control.DisplayName);
             Assert.Equal(property.GetCustomAttribute<DescriptionAttribute>()?.Description, control.Tooltip);

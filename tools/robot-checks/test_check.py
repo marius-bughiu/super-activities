@@ -381,6 +381,7 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
+                    self.assertIsNotNone(main.find(".//{*}SaveFailureSnapshot"))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")

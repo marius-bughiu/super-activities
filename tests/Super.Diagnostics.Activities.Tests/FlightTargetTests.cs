@@ -28,6 +28,10 @@ public sealed class FlightTargetTests : IDisposable
     internal static void ClearFlightSettings()
     {
         Environment.SetEnvironmentVariable(Alias, null);
+        Environment.SetEnvironmentVariable("SUPER_FAILURE_SNAPSHOT", null);
+        foreach (var key in new[] { "Enabled", "Directory", "MaxFiles", "RetentionDays", "VariableNames",
+                     "IncludeMessages", "IncludeStack", "IncludeScreenshotReference" })
+            Environment.SetEnvironmentVariable(RunConfiguration.Variable("Super.Diagnostics.FailureSnapshot." + key), null);
         foreach (var key in new[] { "Enabled", "CaptureArguments", "Targets", "Directory",
                      "MaxTransitions", "MaxBytes", "MaxFiles", "RetentionDays" })
             Environment.SetEnvironmentVariable(RunConfiguration.Variable(Prefix + key), null);

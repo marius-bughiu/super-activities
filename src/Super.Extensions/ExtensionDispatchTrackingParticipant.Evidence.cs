@@ -1,0 +1,151 @@
+using System.Activities.Tracking;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+namespace Super.Extensions;
+
+// Only the companion recorder can request this extra work. No live exception,
+// data dictionary, source paths or workflow objects cross the callback boundary.
+internal interface IFaultEvidenceConsumer
+{
+    FaultDetailOptions? FaultDetails { get; }
+}
+
+internal sealed record FaultDetailOptions(bool Messages, bool Stack);
+internal sealed record FaultFrame(string DefinitionId, string? InstanceId, string DisplayName,
+    string ActivityType, string? IdRef);
+internal sealed record FaultCause(string Type, string? Message, string[] Stack, int? Parent);
+internal sealed class FaultKey
+{
+    internal bool Saved { get; set; }
+}
+internal sealed record FaultEvidence(FaultKey Key, DateTime Time, string Status,
+    List<FaultFrame> Path, List<FaultCause> Causes, bool Truncated);
+
+internal sealed partial class ExtensionDispatchTrackingParticipant
+{
+    private ConditionalWeakTable<Exception, FaultKey>? _faultKeys;
+    internal FaultEvidence? CurrentFault { get; private set; }
+
+    // In a Catch, propagation has usually arrived but the handler hasn't yet
+    // completed. Never select an unrelated exception from a parallel branch.
+    internal FaultEvidence? PendingEvidence(Exception? error)
+    {
+        if (_faults is not { Count: > 0 }) return null;
+        if (error == null) return _faults.Count == 1 ? _faults.Values.First().Evidence : null;
+        if (_faultKeys == null || !_faultKeys.TryGetValue(error, out var key)) return null;
+        foreach (var pending in _faults.Values)
+            if (pending.Evidence?.Key == key) return pending.Evidence;
+        return null;
+    }
+
+    private FaultEvidence? CaptureEvidence(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time)
+    {
+        try
+        {
+            foreach (var extension in Extensions)
+                if (extension is IFaultEvidenceConsumer consumer && !Skip(extension) && consumer.FaultDetails is { } options)
+                    return DescribeFault(source, error, first, time, options);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            RunHealth.Warn("SUPER-D014", "Could not collect additional failure details.");
+        }
+        return null;
+    }
+
+    private FaultEvidence DescribeFault(ActivityInfo source, Exception error, ExceptionInfo first, DateTime time,
+        FaultDetailOptions options)
+    {
+        var keys = _faultKeys ??= new();
+        // Reusing the same exception in a later loop iteration starts a new
+        // failure. Only an unresolved propagation may reuse its save marker.
+        if (keys.TryGetValue(error, out var previous) &&
+            _faults?.Values.Any(pending => pending.Evidence?.Key == previous) != true)
+            keys.Remove(error);
+        var key = keys.GetValue(error, static _ => new FaultKey());
+        var map = EnsureMap();
+        if (!map.TryGetValue(source.Id, out var definition)) return new(key, time, "unavailable", [], [], false);
+        if (FaultDefinition(source.Id) == null) return new(key, time, "suppressed", [], [], false);
+
+        var redaction = Policy.Redaction;
+        bool truncated = false;
+        string? Limit(string? text)
+        {
+            if (text == null || text.Length <= 512) return text;
+            truncated = true;
+            return text[..(char.IsHighSurrogate(text[511]) ? 511 : 512)];
+        }
+        string Label(string text) => Limit(redaction.Redact(text)) ?? ValueRedaction.RedactedValue;
+
+        // Walk the actual definition tree, keeping the innermost 64 entries.
+        // An ancestor definition ID cannot identify a loop's live iteration.
+        var path = new List<FaultFrame>();
+        string? id = source.Id;
+        while (id != null && map.TryGetValue(id, out var frame))
+        {
+            if (path.Count == 64) { truncated = true; break; }
+            var activity = frame.Activity;
+            if (Policy.Rules.For(activity).ShouldEmit(ActivityStates.Faulted))
+            {
+                var design = ActivityIdentity.IdRef(activity);
+                path.Add(new(id, id == source.Id ? source.InstanceId : null,
+                    Label(activity.DisplayName), Label(activity.GetType().FullName ?? activity.GetType().Name),
+                    design == null ? null : Limit(redaction.Redact(design))));
+            }
+            id = frame.ParentId;
+        }
+        path.Reverse();
+
+        bool privateSource = SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity);
+        bool showMessage = options.Messages && !privateSource && !redaction.IsSensitiveName("ExceptionMessage");
+        bool showStack = options.Stack && !privateSource && !redaction.IsSensitiveName("StackTrace");
+        var causes = new List<FaultCause>();
+        var pending = new Queue<(Exception Error, int? Parent)>();
+        pending.Enqueue((error, null));
+        while (pending.TryDequeue(out var item))
+        {
+            var current = item.Error;
+            var type = current.GetType();
+            bool visible = !redaction.IsSensitiveType(type);
+            string? message = null;
+            // Reuse the original filtered getter result. AggregateException.Message
+            // also concatenates inner messages, including ones we may have withheld.
+            if (visible && showMessage && current is not AggregateException)
+            {
+                try { message = Limit(item.Parent == null ? first.Message : redaction.TryWrite(current.Message)); }
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { truncated = true; }
+            }
+            var stack = new List<string>();
+            if (visible && showStack)
+            {
+                try
+                {
+                    var trace = new StackTrace(current, fNeedFileInfo: false);
+                    if (trace.FrameCount > 32) truncated = true;
+                    for (int i = 0; i < Math.Min(32, trace.FrameCount); i++)
+                        if (trace.GetFrame(i)?.GetMethod() is { } method)
+                            stack.Add(Label(method.DeclaringType?.FullName + "." + method.Name));
+                }
+                catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { truncated = true; }
+            }
+
+            int parent = causes.Count;
+            causes.Add(new(Label(type.FullName ?? type.Name), message, stack.ToArray(), item.Parent));
+            if (current is AggregateException group)
+            {
+                foreach (var child in group.InnerExceptions)
+                    if (!AddChild(child)) break;
+            }
+            else if (current.InnerException is { } inner) AddChild(inner);
+
+            bool AddChild(Exception child)
+            {
+                if (pending.Count + causes.Count >= 8) { truncated = true; return false; }
+                pending.Enqueue((child, parent));
+                return true;
+            }
+        }
+        return new(key, time, "available", path, causes, truncated);
+    }
+}

@@ -5,7 +5,7 @@ namespace Super.Extensions;
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
     private sealed record PendingFault(Guid InstanceId, DateTime Time, long Number, ActivityInfo Source,
-        string? Handler, FaultKind Kind, ExceptionInfo Exception);
+        string? Handler, FaultKind Kind, ExceptionInfo Exception, FaultEvidence? Evidence);
 
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
@@ -14,9 +14,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     // Keep the outcome, but never retain the raw message to re-filter it.
     private void ForgetPendingMessages()
     {
+        _faultKeys = null;
         if (_faults is not { Count: > 0 }) return;
         foreach (var (key, pending) in _faults)
-            _faults[key] = pending with { Exception = pending.Exception with { Message = null } };
+            _faults[key] = pending with { Exception = pending.Exception with { Message = null }, Evidence = null };
     }
 
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
@@ -45,8 +46,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             try { message = Policy.Redaction.TryWrite(error.Message); }
             catch (Exception) { }
         }
-        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind,
-            new ExceptionInfo(type.FullName ?? type.Name, message));
+        var info = new ExceptionInfo(type.FullName ?? type.Name, message);
+        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info,
+            Ready ? CaptureEvidence(source, error, info, time) : null);
     }
 
     private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
@@ -96,7 +98,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             FirstPropagationRecordNumber = fault.Number,
             DecisionTime = time
         };
-        Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
-            e, static (extension, item) => extension.OnActivityFaulted(item));
+        CurrentFault = fault.Evidence;
+        try
+        {
+            Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
+                e, static (extension, item) => extension.OnActivityFaulted(item));
+        }
+        finally { CurrentFault = null; }
     }
 }

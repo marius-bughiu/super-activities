@@ -1,0 +1,79 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    mc:Ignorable="sap2010"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:diag="clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities"
+    xmlns:storage="clr-namespace:UiPath.Core.Activities.Storage;assembly=UiPath.System.Activities">
+  <x:Members>
+    <x:Property Name="in_UploadSnapshot" Type="InArgument(x:Boolean)" />
+    <x:Property Name="in_BucketName" Type="InArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Extensions</AssemblyReference>
+      <AssemblyReference>Super.Diagnostics.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Demonstrate failure handling">
+    <super:SuperInitialize DisplayName="Super Initialize" AdditionalEvents="Lifecycle, Faults" />
+    <TryCatch DisplayName="Process a transaction">
+      <TryCatch.Try>
+        <Throw DisplayName="Simulate a transaction failure" sap2010:WorkflowViewState.IdRef="Throw_1"
+            Exception="[New System.InvalidOperationException(&quot;Synthetic transaction failure&quot;)]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:Exception" Name="transactionError" />
+            </ActivityAction.Argument>
+            <Sequence DisplayName="Handle the transaction failure">
+              <TryCatch DisplayName="Protect the original failure">
+                <TryCatch.Try>
+                  <Sequence DisplayName="Save evidence">
+                    <Sequence.Variables>
+                      <Variable x:TypeArguments="x:Boolean" Name="snapshotSaved" />
+                      <Variable x:TypeArguments="x:String" Name="snapshotPath" />
+                    </Sequence.Variables>
+                    <diag:SaveFailureSnapshot DisplayName="Save Failure Snapshot"
+                        Failure="[transactionError]" Saved="[snapshotSaved]" FilePath="[snapshotPath]" />
+                    <If DisplayName="Upload only when requested and a file was saved"
+                        Condition="[in_UploadSnapshot AndAlso snapshotSaved AndAlso Not System.String.IsNullOrWhiteSpace(snapshotPath) AndAlso Not System.String.IsNullOrWhiteSpace(in_BucketName)]">
+                      <If.Then>
+                        <storage:UploadStorageFile DisplayName="Upload failure snapshot"
+                            StorageBucketName="[in_BucketName]" Path="[snapshotPath]"
+                            Destination="[&quot;failures/&quot; &amp; System.IO.Path.GetFileName(snapshotPath)]"
+                            ContinueOnError="False" />
+                      </If.Then>
+                    </If>
+                  </Sequence>
+                </TryCatch.Try>
+                <TryCatch.Catches>
+                  <Catch x:TypeArguments="s:Exception">
+                    <ActivityAction x:TypeArguments="s:Exception">
+                      <ActivityAction.Argument>
+                        <DelegateInArgument x:TypeArguments="s:Exception" Name="snapshotError" />
+                      </ActivityAction.Argument>
+                      <WriteLine DisplayName="Report failed diagnostics"
+                          Text="The failure snapshot could not be saved or uploaded." />
+                    </ActivityAction>
+                  </Catch>
+                </TryCatch.Catches>
+              </TryCatch>
+              <Rethrow DisplayName="Propagate the original transaction failure" />
+            </Sequence>
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+  </Sequence>
+</Activity>

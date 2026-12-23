@@ -34,6 +34,10 @@ true and activities whose display names match a project exclusion. It reads
 `*password*` as fallbacks. Expressions supplying those inputs also withhold
 their operands and results. Excluded activities can still emit identity and state.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
+With [failure snapshots](failure-snapshot.md) enabled, the dispatcher
+omits exception-valued arguments across all listeners to avoid duplicating
+fault text in ordinary activity records. Save Failure Snapshot also suppresses
+automatic capture of its inputs, outputs and argument expressions.
 
 With a nonempty rule set, only argument names listed by the first matching rule are eligible.
 With `allowListOnly`, leaving **Activity rules** blank or setting it to `[]` withholds every

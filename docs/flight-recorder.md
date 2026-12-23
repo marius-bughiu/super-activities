@@ -6,6 +6,10 @@ instance. It starts disabled. A successful run, including a handled exception,
 produces no automatic recording. Normal Robot logs, Super startup messages,
 diagnostics and other extensions keep their own settings.
 
+For exception causes, a workflow path and a debugging walkthrough, see
+[failure snapshots](failure-snapshot.md). That separate opt-in uses this same
+history and can run without enabling the flight recorder's own targets.
+
 ## Set up the process once
 
 1. Put **Super Initialize** first in the entry workflow. If you use

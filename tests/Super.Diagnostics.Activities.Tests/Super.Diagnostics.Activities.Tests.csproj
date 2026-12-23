@@ -18,5 +18,7 @@
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <None Include="../../docs/telemetry/flight-recorder/1.0.0.schema.json"
           Link="flight-recorder/1.0.0.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/telemetry/failure-snapshot/1.0.0.schema.json"
+          Link="failure-snapshot/1.0.0.schema.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -5,18 +5,19 @@ namespace Super.Diagnostics.Activities.ViewModels;
 
 internal static class RecorderDesigner
 {
-    internal static void Initialize(DesignProperty displayName, DesignProperty<string> note)
+    internal static void Initialize(DesignProperty displayName, DesignProperty<string> note,
+        string setup = "Set `SUPER_FLIGHT_RECORDER=true` before the job starts.")
     {
         displayName.DisplayName = "Display name";
         displayName.Tooltip = "Name of this step in the workflow and in activity telemetry.";
         note.OrderIndex = 0;
         note.IsVisible = true;
         note.Widget = new TextBlockWidget { Level = TextBlockWidgetLevel.Info, Multiline = true };
-        note.Value = "Set `SUPER_FLIGHT_RECORDER=true` before the job starts. On **Super Initialize**, " +
+        note.Value = setup + " On **Super Initialize**, " +
                      "select **Run lifecycle** (Lifecycle) and **Activity faults** (Faults) under **Additional events**.";
     }
 
-    internal static void Output(DesignProperty property, int order, string label, string description, bool principal = false)
+    internal static void Configure(DesignProperty property, int order, string label, string description, bool principal = false)
     {
         property.OrderIndex = order;
         property.DisplayName = label;
