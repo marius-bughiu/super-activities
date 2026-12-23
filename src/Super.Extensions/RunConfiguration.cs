@@ -15,6 +15,8 @@ internal sealed class ConfigurationFailure(string message) : InvalidOperationExc
 {
     /// <summary>The host's policy rejected the value. Nothing may then choose another source.</summary>
     internal bool Vetoed { get; init; }
+    /// <summary>The machine file requires a capture level, and the run has none that is valid.</summary>
+    internal bool LacksLevel { get; init; }
 }
 
 /// <summary>One settings view per workflow binding. Providers are consulted only for requested keys.</summary>
@@ -62,8 +64,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal bool Disabled { get; }
     internal ConfigurationSource? DisabledBy { get; }
     internal bool Failed => _failure != null;
-    /// <summary>Failed for lack of a valid capture level. Load Configuration can still supply it and checks it again.</summary>
-    internal bool AwaitsLevel { get; private set; }
+    /// <summary>Failed only for lack of a required capture level. Load Configuration can still connect and supply it.</summary>
+    internal bool AwaitsLevel => _failure is { LacksLevel: true };
 
     internal RunConfiguration(IActivitiesSettingsReader? project = null, IExecutorRuntime? runtime = null,
         Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null,
@@ -210,13 +212,15 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal void RejectRedaction() =>
         Reject("Invalid redaction policy or credential asset. Check the Super Extensions settings.");
 
-    internal void Reject(string reason, bool level = false)
+    internal void Reject(string reason, bool lacksLevel = false) => Fail(new(reason) { LacksLevel = lacksLevel });
+
+    // Any other failure is final, so it replaces a missing level.
+    private ConfigurationFailure Fail(ConfigurationFailure failure)
     {
         lock (_gate)
         {
-            if (Failed) return;
-            AwaitsLevel = level;
-            _failure = new ConfigurationFailure(reason);
+            if (!Failed || AwaitsLevel) _failure = failure;
+            return _failure!;
         }
     }
 
@@ -298,10 +302,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {
                 var failure = ex as ConfigurationFailure ?? new ConfigurationFailure("Could not resolve a configuration setting.");
-                // The capture level has a fallback, and CaptureLevels rejects a run that requires one.
-                if (optional || key == SuperExtensionsSettingKeys.CaptureLevel) throw failure;
-                _failure ??= failure;
-                throw _failure;
+                // The capture level has a fallback, and CaptureLevels rejects a run that requires one. A veto is final.
+                if (key == SuperExtensionsSettingKeys.CaptureLevel ? !failure.Vetoed : optional) throw failure;
+                throw Fail(failure);
             }
             _values.Add(request, result);
             return result;

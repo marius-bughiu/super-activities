@@ -154,6 +154,43 @@ public sealed class CaptureLevelTests
         Assert.All(Host.Messages, message => Assert.DoesNotContain("private-", message));
     }
 
+    // The rest of the run can read a level again under another variable name.
+    [Theory]
+    [InlineData("Span", true)]
+    [InlineData("Errors", false)]
+    public void ALaterVetoOfTheLevelFailsTheConfigurationToo(string level, bool fails)
+    {
+        var settings = new RunConfiguration(null, _runtime, policy: new Veto("Span"),
+            environment: name => name == "CUSTOM_LEVEL" ? level : null, machine: () => new Dictionary<string, string>());
+        Assert.Equal(CaptureLevels.None, settings.CaptureLevels);
+        if (fails) Assert.Throws<ConfigurationFailure>(() => settings.Resolve(Key, environmentVariable: "CUSTOM_LEVEL"));
+        else Assert.Equal(level, settings.Resolve(Key, environmentVariable: "CUSTOM_LEVEL")!.GetValue());
+        Assert.Equal((fails, false), (settings.Failed, settings.AwaitsLevel));
+    }
+
+    [Theory]
+    [InlineData(null, "Span", true)]
+    [InlineData("private-text", "Span", true)]
+    // The machine file is invalid, or a policy rejects the level. Load Configuration can change neither.
+    [InlineData("Errors", "unknown", false)]
+    [InlineData("Span", "Span", false)]
+    public void ARunThatLacksOnlyItsLevelCanStillConnect(string? level, string limit, bool connects)
+    {
+        var settings = Settings(new() { [CaptureLevels.RequiredKey] = "true", [CaptureLevels.LimitKey] = limit }, level,
+            new() { ["Orders.Url"] = "asset:private-name" }, policy: new Veto("Span"));
+        Assert.Equal(new(Off, Off), settings.CaptureLevels);
+        Assert.Equal((true, connects), (settings.Failed, settings.AwaitsLevel));
+        if (!connects) Assert.Throws<ConfigurationFailure>(() => OutboundHttp.Resolve(settings));
+        else
+        {
+            Assert.NotNull(OutboundHttp.Resolve(settings));
+            // Any other failure is final.
+            Assert.Throws<ConfigurationFailure>(() => settings.Resolve("Orders.Url"));
+            Assert.False(settings.AwaitsLevel);
+            Assert.Throws<ConfigurationFailure>(() => OutboundHttp.Resolve(settings));
+        }
+    }
+
     [Fact]
     public void APolicyThatAllowsTheDefaultLeavesTheFallbackAlone()
     {

@@ -113,7 +113,8 @@ If the limit is invalid, or a required level is missing or invalid, the configur
 Super then records nothing and follows the [attach failure policy](configuration.md). A plain
 `Super.Extensions.CaptureLevel` in the machine file is only a default. A process can replace it.
 **Load Configuration** also fails for a missing or invalid level, if its **Rules** include that key. In a host
-that calls `UseSuperExtensions`, it can supply the required level. The extensions receive nothing before that.
+that calls `UseSuperExtensions`, it can supply the required level, also from a folder asset. The extensions receive
+nothing before that. It cannot repair an invalid machine file or a level that a policy rejects.
 
 ## UiPath's own log levels
 

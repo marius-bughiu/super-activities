@@ -29,16 +29,20 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
     {
         // Such a run delivers nothing.
         if (run.Disabled || run.Failed) return Blocked;
+        bool required = false;
         try
         {
             var limit = run.ResolveMachine(LimitKey) is { } text ? ActivitySettings.ParseLevel(text.Trim()) : Inherit;
-            return new(IsRequired(run) ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
+            required = IsRequired(run);
+            return new(required ? ActivitySettings.ParseLevel(run.Resolve(SuperExtensionsSettingKeys.CaptureLevel)?.GetValue().Trim())
                 : ReadOptional(run), limit);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            run.Reject(ex is ConfigurationFailure { Vetoed: true } ? ex.Message :
-                "The capture level that the machine configuration limits or requires is missing or invalid.", level: true);
+            // Load Configuration can supply a level. It cannot repair the machine file or lift a veto.
+            bool vetoed = ex is ConfigurationFailure { Vetoed: true };
+            run.Reject(vetoed ? ex.Message : "The capture level that the machine configuration limits or requires is missing or invalid.",
+                lacksLevel: required && !vetoed);
             return Blocked;
         }
     }
