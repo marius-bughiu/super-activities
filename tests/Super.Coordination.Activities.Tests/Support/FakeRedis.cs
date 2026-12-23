@@ -12,6 +12,8 @@ namespace Super.Coordination.Activities.Tests;
 internal sealed class FakeRedis : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    // A stopped listener reports port 0. The client would replace it with 6379, where a real server can run.
+    private readonly EndPoint _address;
     private readonly List<TcpClient> _clients = [];
     private readonly Dictionary<string, string> _scripts = [];
     private readonly Dictionary<string, Dictionary<string, long>> _keys = [];
@@ -19,10 +21,11 @@ internal sealed class FakeRedis : IDisposable
     internal FakeRedis()
     {
         _listener.Start();
+        _address = _listener.LocalEndpoint;
         _ = AcceptAsync();
     }
 
-    internal string Connection => $"{_listener.LocalEndpoint},connectTimeout=2000,asyncTimeout=1000,password=not-a-real-secret";
+    internal string Connection => $"{_address},connectTimeout=2000,asyncTimeout=1000,password=not-a-real-secret";
 
     /// <summary>Handles scripts but sends no answer, like a network that drops the packets from the server.</summary>
     internal bool Silent { get; set; }

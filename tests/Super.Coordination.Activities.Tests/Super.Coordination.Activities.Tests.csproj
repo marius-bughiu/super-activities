@@ -5,6 +5,7 @@
     <IsTestProject>true</IsTestProject>
     <!-- BackendTests start this assembly again as a second job. See Program.cs. -->
     <GenerateProgramFile>false</GenerateProgramFile>
+    <RestoreEnablePackagePruning>true</RestoreEnablePackagePruning>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -15,6 +16,11 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- Leave out two native Windows libraries whose terms the license check rejects. The driver then needs
+         its managed network code. Raise the versions together with the driver. -->
+    <PrunePackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="6.0.3" />
+    <PrunePackageReference Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.6" />
+    <RuntimeHostConfigurationOption Include="Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows" Value="true" />
     <None Include="../../samples/coordination/*.xaml" Link="Sample/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Super.Coordination.Activities/Super.Coordination.Activities.csproj" />
     <ProjectReference Include="../Super.TestFixtures/Super.TestFixtures.csproj" />

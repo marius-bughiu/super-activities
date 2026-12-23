@@ -68,14 +68,15 @@ session has all timing rules, and the store only talks to its server.
 - **Search.** Azure Blob may need one request per holder to find a free place. The count starts
   with the request that found it, because a long search would use up the lease.
 - **Lose.** A lock is lost when the server says so, or at 90 percent of the lease without an
-  answer. The rest is time for the body to stop. An error or a timeout alone is no loss.
+  answer, but at least one second before its end. The rest is time for the body to stop. An error
+  or a timeout alone is no loss.
 - **Release.** The activity waits up to two seconds for the server and then continues in the
   background, because the Robot ends a canceled job after about three seconds.
 
 | Server | The server keeps the lock for | The job asks every | The job gives up after |
 | --- | --- | --- | --- |
 | SQL Server | The life of the connection | 3 seconds | 13.5 seconds without an answer |
-| Redis, Azure Blob | **Lease duration** | A third of it | 90 percent of it |
+| Redis, Azure Blob | **Lease duration** | A third of it | 90 percent of it, or one second before its end if that is earlier |
 
 A store must throw `CoordinationStoreException` when its server does not answer within seconds.
 Otherwise an outage would look like a busy lock. The same applies when a client library cancels
@@ -189,7 +190,10 @@ Update these versions by hand. Dependabot does not read the digests, and
 - The image digests are in [servers.py](../tools/coordination/servers.py).
 - StackExchange.Redis stays at the lowest version that has what we use. A newer one can add
   packages to every project.
-- The tests use `Microsoft.Data.SqlClient` 5.2 as the last driver for .NET 6, and 6.1.
+- The tests use `Microsoft.Data.SqlClient` 5.2 as the last driver for .NET 6, and 6.1. They leave
+  out its native network library for Windows, because the license check rejects its terms, and
+  switch the driver to its managed network code.
 
-These tests do not cover two physical machines, a failover or a cloud service. The
+These tests do not cover two physical machines, a failover, a cloud service or that native
+library, which the driver uses by default on Windows. The
 [open checks](robot-compatibility.md#check-the-coordination-activities) list what is left.

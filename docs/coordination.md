@@ -157,6 +157,10 @@ not answer in time, the scope cancels the body and throws `LeaseLostException`. 
 runs and only this job cannot reach it, that happens before another job can enter. After a
 restart or failover of the server, or when somebody frees the lock, another job can enter first.
 
+Without an answer the scope gives up after 90 percent of **Lease duration**, but at least one
+second before its end. The body has the rest of that time to stop, 3 seconds by default. If it
+needs longer, two jobs work at the same time.
+
 - Only waiting activities can be canceled. A step that blocks, such as a long **Invoke Code**,
   runs to its end. Synchronous steps that follow it in the same sequence can run as well. The
   scope throws after them.

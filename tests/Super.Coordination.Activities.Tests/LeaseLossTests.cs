@@ -89,21 +89,37 @@ public sealed class LeaseLossTests
     [Fact]
     public async Task OtherJobEntersOnlyAfterTheBodyWasStopped()
     {
-        // The holder cannot reach the server any more. Its lease is short, so the test uses real time.
-        _server.Validity = TimeSpan.FromSeconds(2);
-        var running = false;
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        bool running = false, entered = false;
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var holder = Run(Lock(Forever(() =>
+        var leave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = new Job(Lock(Forever(() =>
         {
             running = true;
-            _server.Renewing = _ => throw new CoordinationStoreException("Partitioned.");
+            // Only this job cannot reach the server any more.
+            server.Renewing = server.Releasing = _ => throw new CoordinationStoreException("Partitioned.");
             started.SetResult();
-        }, () => running = false)));
+        }, () => running = false)), server).Start();
         await started.Task.WaitAsync(Job.Limit);
-        var overlap = false;
-        await Run(Lock(Step(() => overlap = running), wait: 20)).Succeeds();
-        Assert.False(overlap);
+        var other = new Job(Lock(Async(_ =>
+        {
+            entered = true;
+            return leave.Task;
+        }), wait: 60), server).Start();
+
+        await clock.Advance(26, timers: 2);
+        Assert.True(running);
+        await clock.Advance(1, timers: 2);
         await holder.Fails<LeaseLostException>();
+        Assert.False(running);
+        // The server keeps the lease of the first job for 30 seconds.
+        await clock.Advance(2.9);
+        Assert.False(entered);
+        await clock.Advance(2.1);
+        await ManualClock.Eventually(() => entered);
+        leave.SetResult();
+        await other.Succeeds();
     }
 
     [Fact]

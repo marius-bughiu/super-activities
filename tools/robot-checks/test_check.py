@@ -418,7 +418,10 @@ class RobotCheckTests(unittest.TestCase):
                 folder = check.project(self.root, "Coordination", "net8.0", platform, "2.0.0-probe.5")
                 manifest = json.loads((folder / "project.json").read_text())
                 self.assertEqual(manifest["dependencies"], {"M.Super.Coordination.Activities": "[2.0.0-probe.5]"})
-                gate, = ET.parse(folder / manifest["main"]).find("{*}Sequence")
+                main = ET.parse(folder / manifest["main"])
+                self.assertIn("Super.Coordination.Activities",
+                              [item.text for item in main.findall(".//{*}AssemblyReference")])
+                gate, = main.find("{*}Sequence")
                 self.assertEqual(gate.get("Condition"), "False")
                 self.assertIsNone(gate.find("{*}If.Else"))
                 variables, *steps = gate.find("{*}If.Then/{*}Sequence")

@@ -12,6 +12,8 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     private static readonly TimeSpan RetryRenewal = TimeSpan.FromSeconds(1);
     // A machine that slept past the deadline notices it after one step.
     private static readonly TimeSpan Step = TimeSpan.FromSeconds(1);
+    // A body on a busy machine needs several tenths of a second to stop. Short leases would leave it less.
+    private static readonly TimeSpan LeastMargin = TimeSpan.FromSeconds(1);
     // The Robot ends a canceled job that takes longer than about three seconds to stop.
     private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(2);
 
@@ -107,8 +109,9 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     private void Confirm(ILease lease, TimeSpan asked) => Interlocked.Exchange(ref _deadline, GetDeadline(lease, asked).Ticks);
 
     // Count from before the request was sent. The server started its own count later, so this one ends first.
-    // The remaining tenth gives the body time to stop before the server admits another job.
-    private static TimeSpan GetDeadline(ILease lease, TimeSpan asked) => asked + lease.Validity * 0.9;
+    // The rest of the lease gives the body time to stop before the server admits another job.
+    private static TimeSpan GetDeadline(ILease lease, TimeSpan asked) =>
+        asked + Min(lease.Validity * 0.9, lease.Validity - LeastMargin);
 
     private async Task RenewAsync(ILease lease, TimeSpan confirmed)
     {

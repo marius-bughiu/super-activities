@@ -76,6 +76,21 @@ public sealed class LeaseSessionTests
     }
 
     [Fact]
+    public async Task ShortLeaseLeavesTheBodyASecondToStop()
+    {
+        _server.Validity = TimeSpan.FromSeconds(5);
+        _server.Interval = _server.Validity / 3;
+        var session = await Acquire();
+        _server.Renewing = _ => throw Outage;
+        await _clock.Advance(3.9);
+        Assert.False(session.IsLost);
+        await _clock.Advance(0.1);
+        Assert.True(session.IsLost);
+        await session.Lost.WaitAsync(Limit);
+        await session.CloseAsync();
+    }
+
+    [Fact]
     public async Task ShortOutageDoesNotEndTheLease()
     {
         var session = await Acquire();

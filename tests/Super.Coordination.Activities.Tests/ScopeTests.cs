@@ -4,7 +4,6 @@ using System.Activities.Validation;
 using System.Security;
 using Xunit;
 using static Super.Coordination.Activities.Tests.Make;
-using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Super.Coordination.Activities.Tests;
 
@@ -230,19 +229,22 @@ public sealed class ScopeTests
     [InlineData(true)]
     public async Task CancelingAWaitEndsItAtOnce(bool hangingDriver)
     {
-        await using var held = new Held(await _server.Hold("lock", "ledger"));
+        var clock = new ManualClock();
+        var server = new TestServer(clock);
+        await using var held = new Held(await server.Hold("lock", "ledger"));
         var answer = new TaskCompletionSource();
-        if (hangingDriver) _server.Acquiring = _ => answer.Task;
-        var job = Run(Lock(Step(() => Assert.Fail("No lock.")), wait: 300));
-        await ManualClock.Eventually(() => _server.Attempts > (hangingDriver ? 1 : 3));
-        var time = Stopwatch.StartNew();
+        if (hangingDriver) server.Acquiring = _ => answer.Task;
+        var job = new Job(Lock(Step(() => Assert.Fail("No lock.")), wait: 300), server).Start();
+        await ManualClock.Eventually(() => server.Attempts > 1);
+        // One timer renews the lock of the other job. The second one is the pause of this job.
+        if (!hangingDriver) await clock.Parked(2);
         job.App.Cancel(Job.Limit);
+        // The Robot allows about three seconds. Here the second timer limits the wait for the driver.
+        if (hangingDriver) await clock.Advance(2, timers: 2);
         await job.IsCanceled();
-        // The Robot allows about three seconds.
-        Assert.InRange(time.Elapsed.TotalSeconds, 0, 2.9);
         answer.SetResult();
         await held.DisposeAsync();
-        await ManualClock.Eventually(() => _server.AllClosed);
+        await ManualClock.Eventually(() => server.AllClosed);
     }
 
     [Fact]

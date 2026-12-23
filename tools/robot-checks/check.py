@@ -54,6 +54,17 @@ def compile_only(main, root, **variables):
     return steps
 
 
+def reference_assemblies(main, *names):
+    """List the assemblies of the expressions, as Studio does for the imports of a workflow."""
+    main.set("xmlns:sco", "clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib")
+    references = ET.Element("TextExpression.ReferencesForImplementation")
+    names = ("System.Private.CoreLib", "System.Runtime", "System.Activities", *names)
+    items = ET.SubElement(references, "sco:Collection", {"x:TypeArguments": "AssemblyReference"})
+    for name in names:
+        ET.SubElement(items, "AssemblyReference").text = name
+    main.insert(0, references)
+
+
 def project(output, kind, target, platform, version):
     name = f"Super{kind}{platform}{target.split('.')[0][3:]}"
     folder = output / name
@@ -136,6 +147,8 @@ def project(output, kind, target, platform, version):
     elif kind == "Coordination":
         main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
         steps = compile_only(main, root, server="sec:SecureString", handle="coord:LockHandle")
+        # The compiler of UiPath resolves the type of a variable through this list.
+        reference_assemblies(main, "Super.Coordination.Activities")
         for activity, inputs in (("LockScope", {"Resource": "probe"}),
                                  ("SemaphoreScope", {"Resource": "probe", "MaxHolders": "3"}),
                                  ("EnsureSingleInstance", {"InstanceKey": "probe", "WhenRunning": "Wait"})):
