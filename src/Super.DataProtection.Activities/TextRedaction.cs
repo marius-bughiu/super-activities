@@ -197,8 +197,9 @@ internal sealed class TextRedaction
             var touched = _edits.FindAll(one => Touches(one.Index, one.Length));
             if (touched.Count > 0)
             {
-                start = Math.Min(start, touched[0].Index);
-                end = Math.Max(end, touched[^1].Index + touched[^1].Length);
+                // An earlier match can have widened an edit and moved it to the end of the list.
+                start = Math.Min(start, touched.Min(one => one.Index));
+                end = Math.Max(end, touched.Max(one => one.Index + one.Length));
                 _findings.RemoveAll(one => Touches(one.Index, one.Length));
                 _edits.RemoveAll(one => Touches(one.Index, one.Length));
             }

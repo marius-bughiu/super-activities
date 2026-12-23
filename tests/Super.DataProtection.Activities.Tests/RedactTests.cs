@@ -180,6 +180,10 @@ public sealed class RedactTests
         Assert.Equal(["overlap"], Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Findings.Select(one => one.Type));
         Assert.Equal(["regex-1", "email", "card"], Redact(text, patterns: ["C-[0-9]+"]).Findings.Select(one => one.Type));
         Assert.Equal("[redacted]", Redact(text, patterns: ["[a-z]?"]).Text);
+        // The first pattern widens the card, and the second one then touches both values.
+        var (redacted, findings) = Redact("""{"card":"4111 1111 1111 1111","mail":"ana@example.org"}""", patterns: ["\"card\":\"4111", "1111\",\"mail\":\"ana"]);
+        Assert.Equal("""{[redacted]"}""", redacted);
+        Assert.Equal(["overlap"], findings.Select(one => one.Type));
         // The same holds for JSON inside a string, at each level.
         string Wrap(string json) => JsonSerializer.Serialize(new { body = json });
         foreach (string name in new[] { "mail", "note" })
