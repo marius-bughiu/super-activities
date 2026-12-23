@@ -241,6 +241,16 @@ public sealed class EncoderTests
             output.WriteInt64(7);
             output.WriteRawTag(0xFF);
         })));
+
+        // Protobuf merges repeated messages. A later one without a count does not take the count back.
+        Assert.Equal(5, Rejected([.. Reply(5, "too old"), .. Reply(0, "slow down")]));
+        Assert.Equal(7, Rejected([.. Reply(5, null), .. Reply(7, null)]));
+        Assert.Null(Rejected([.. Reply(5, null), 0x0A]));
+        // No field has the number zero or one above 29 bits.
+        Assert.Null(Rejected([0x00, 0x00]));
+        Assert.Null(Rejected([.. Reply(5, null), 0x02, 0x00]));
+        Assert.Null(Rejected(Response(output => output.WriteRawTag(0x00, 0x00))));
+        Assert.Null(Rejected([0x80, 0x80, 0x80, 0x80, 0x10, 0x01]));
     }
 
     /// <summary>An ExportTraceServiceResponse with the given partial success, by Google's writer.</summary>
