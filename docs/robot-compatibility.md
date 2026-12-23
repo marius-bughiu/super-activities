@@ -605,7 +605,6 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
 10. **Analyzer.** Add **Add Queue Item** and **Run Job** with and without **Inject Trace Context** on the same dictionary
     variable, with **Keys** set to **Message** for the item and **Job arguments** for the job. SUPER-008 must report only
     the ones without it. Then swap the two values of **Keys**. The rule must report all of them.
-    variable. SUPER-008 must report only the ones without it.
 
 ## Check capture levels
 
