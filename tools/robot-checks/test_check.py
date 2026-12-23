@@ -442,9 +442,11 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_repeats_a_command_once_after_a_crash_of_the_cli(self):
         crash = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 3221225477"}
+        fatal = {"Result": "Failure", "Message": "Analyze failed: Fatal error.\r\nInternal CLR error. (0x80131506)"}
         failure = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 1"}
         success = {"Result": "Success", "Data": {"Success": True}}
-        for responses, calls, passes in (([crash, success], 2, True), ([crash, crash], 2, False), ([failure], 1, False)):
+        for responses, calls, passes in (([crash, success], 2, True), ([fatal, success], 2, True),
+                                         ([crash, fatal], 2, False), ([failure], 1, False)):
             with self.subTest(responses=responses), contextlib.redirect_stdout(io.StringIO()) as output, \
                     patch.object(check, "run_cli", side_effect=[(None, item) for item in responses]) as run:
                 if passes:

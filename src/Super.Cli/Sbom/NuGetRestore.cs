@@ -149,7 +149,7 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
 
     private async Task<bool> RunAsync(string[] args, CancellationToken token)
     {
-        var start = new ProcessStartInfo("dotnet")
+        var start = new ProcessStartInfo(ProgramPath.Find("dotnet"))
         {
             WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true,
             RedirectStandardError = true, RedirectStandardInput = true, CreateNoWindow = true

@@ -351,8 +351,9 @@ def check_restore(folder, kind, hashes):
                 raise ValueError(f"Missing runtime assembly for {package} in {folder.name}")
 
 
-# Exit code of a Windows process that read invalid memory. UiPath's own compiler sometimes ends this way.
-ACCESS_VIOLATION = "3221225477"
+# UiPath's own compiler and analyzer sometimes end this way on Windows: the exit code of a process that
+# read invalid memory and a fatal error inside the .NET runtime.
+CRASHES = ("3221225477", "0x80131506")
 
 
 def run_cli(cli, config, folder, verb, *arguments, report=None):
@@ -365,7 +366,7 @@ def run_cli(cli, config, folder, verb, *arguments, report=None):
 
 def invoke(cli, config, folder, verb, *arguments):
     result, response = run_cli(cli, config, folder, verb, *arguments)
-    if response["Result"] != "Success" and ACCESS_VIOLATION in response.get("Message", ""):
+    if response["Result"] != "Success" and any(crash in response.get("Message", "") for crash in CRASHES):
         print(f"::warning::The UiPath CLI crashed during {verb} of {folder.name}. Trying once more.")
         result, response = run_cli(cli, config, folder, verb, *arguments)
     if response["Result"] != "Success" or not response["Data"]["Success"]:
