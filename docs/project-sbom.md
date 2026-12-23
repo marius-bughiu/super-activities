@@ -120,7 +120,11 @@ The command recognizes Portable and Windows projects targeting .NET 6, 8 and 10
 and maps Legacy to .NET Framework 4.6.1. It recognizes equivalent short and
 long NuGet names such as `net461` and `.NETFramework4.6.1`. A process DLL in
 `lib/net8.0-windows7.0/` selects the matching Windows group even when the
-package also has a Windows 10 group. It checks `lib` frameworks and dependency
+package also has a Windows 10 group. As in the
+[.NET SDK](https://learn.microsoft.com/dotnet/standard/frameworks#os-version-in-tfms),
+`-windows` implies `-windows7.0` for the supported targets, and
+`-windows10.0.19041` matches `-windows10.0.19041.0`.
+The CLI checks `lib` frameworks and dependency
 groups when the process manifest omits `dotNetVersion`. The fallback is
 .NET 8, as observed in the process archives produced by UiPath CLI 1.208.0.
 Ambiguous targets are rejected. The checks cover modern projects. Reconcile

@@ -84,6 +84,30 @@ public sealed class PackageDependencyTests : IDisposable
     }
 
     [Theory]
+    [InlineData("net6.0-windows", "net6.0-windows7.0", "net6.0-windows7.0", false)]
+    [InlineData("net8.0-windows", "net8.0-windows7.0", "net8.0-windows7.0", true)]
+    [InlineData("net8.0-windows7.0", "net8.0-windows", "net8.0-windows7.0", true)]
+    [InlineData("net10.0-windows7.0.0.0", ".NETCoreApp10.0-windows", "net10.0-windows7.0", false)]
+    [InlineData("net8.0-windows7", "net8.0-windows7.0.0", "net8.0-windows7.0", true)]
+    [InlineData("net8.0-windows10.0.19041", "net8.0-windows10.0.19041.0", "net8.0-windows10.0.19041.0", true)]
+    public void EquivalentWindowsVersionsSelectThePlatformSpecificReferences(
+        string library, string group, string expected, bool includeNeutral)
+    {
+        string neutral = includeNeutral
+            ? $"<group targetFramework='{library.Split('-')[0]}'><dependency id='Neutral' version='1'/></group>"
+            : "";
+        var path = Package($"""
+            <dependencies>
+              {neutral}
+              <group targetFramework="{group}"><dependency id="WindowsOnly" version="[2.0.0]"/></group>
+            </dependencies>
+            """, "Windows", library);
+        var project = Automation.Load(path, null);
+        Assert.Equal(expected, project.Framework);
+        Assert.Equal("WindowsOnly", Assert.Single(project.Packages).Key);
+    }
+
+    [Theory]
     [InlineData("net8.0-windows7.0", "Older")]
     [InlineData("net8.0-windows10.0", "Newer")]
     public void QualifiedProcessLibrarySelectsItsExactGroupBeforeOtherWindowsTargets(string library, string package)
@@ -129,6 +153,7 @@ public sealed class PackageDependencyTests : IDisposable
 
     [Theory]
     [InlineData("<group targetFramework='net8.0'/><group targetFramework='.NETCoreApp8.0'/>")]
+    [InlineData("<group targetFramework='net8.0-windows'/><group targetFramework='net8.0-windows7.0'/><group/>")]
     [InlineData("<group/><group/>")]
     [InlineData("<dependency id='Flat' version='1'/><group targetFramework='net8.0'/>")]
     [InlineData("<dependency version='1'/>")]

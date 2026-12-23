@@ -82,6 +82,19 @@ internal sealed class PackageTargets
             ".netcoreapp10.0" or ".netcoreapp,version=v10.0" => "net10.0",
             _ => parts[0]
         };
-        return parts.Length == 1 ? framework : framework + "-" + parts[1];
+        if (parts.Length == 1) return framework;
+        if (!parts[1].StartsWith("windows", StringComparison.Ordinal)) return framework + "-" + parts[1];
+
+        // The SDK expands the implicit Windows platform version to 7.0 for
+        // .NET 6, 8 and 10. Normalize both nuspec and lib/ spellings before
+        // looking up a group or checking for duplicate target definitions.
+        string version = parts[1]["windows".Length..];
+        if (version.Length == 0) version = "7.0";
+        if (!version.Contains('.')) version += ".0";
+        if (version.Any(c => c != '.' && !char.IsAsciiDigit(c)) || !Version.TryParse(version, out var platform))
+            throw new InvalidDataException();
+        return framework + "-windows" + (platform.Build <= 0 && platform.Revision <= 0
+            ? platform.ToString(2)
+            : new Version(platform.Major, platform.Minor, platform.Build, Math.Max(0, platform.Revision)).ToString());
     }
 }

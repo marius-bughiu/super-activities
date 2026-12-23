@@ -16,7 +16,7 @@ public sealed class PackageFrameworkTests : IDisposable
     [InlineData("Portable", ".NETCoreApp, Version=v6.0", "net6.0", "net6.0")]
     [InlineData("Windows", ".NETCoreApp8.0", "net8.0-windows7.0", "net8.0-windows7.0")]
     [InlineData("Windows", ".NETCoreApp8.0-windows7.0", "net8.0", "net8.0-windows7.0")]
-    [InlineData("Windows", ".NETCoreApp,Version=v8.0", "net8.0-windows", "net8.0-windows")]
+    [InlineData("Windows", ".NETCoreApp,Version=v8.0", "net8.0-windows", "net8.0-windows7.0")]
     [InlineData("Portable", ".NETCOREAPP10.0", "net10.0", "net10.0")]
     [InlineData("Portable", ".NETCoreApp,Version=v10.0", null, "net10.0")]
     public void NormalizesLongGroupNamesBeforeComparingAndSelectingTheProjectTarget(
