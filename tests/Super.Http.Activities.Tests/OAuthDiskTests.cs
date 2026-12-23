@@ -95,6 +95,25 @@ public sealed class OAuthDiskTests : IDisposable
     }
 
     [Fact]
+    public async Task RotationStoresTheTokenUnderBothKeysWithinTheEntryLimit()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        static string Id(int n) => n.ToString("X64", CultureInfo.InvariantCulture);
+        for (int i = 1; i <= 16; i++)
+            await Cache().GetAsync(Id(i), true, TimeSpan.Zero, _ => Task.FromResult(Token(i)), default);
+        await Cache().GetAsync(Key, true, TimeSpan.Zero, _ => Task.FromResult(Token()), default, _ => Id(20));
+        // Two entries replace the two that expire first.
+        foreach (var kept in new[] { Key, Id(20), Id(3), Id(16) })
+            await Cache().GetAsync(kept, true, TimeSpan.Zero, Unexpected, default);
+        foreach (var removed in new[] { Id(1), Id(2) })
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Cache().GetAsync(removed, true, TimeSpan.Zero, Unexpected, default));
+            Assert.Equal("Unexpected refresh", error.Message);
+        }
+    }
+
+    [Fact]
     public async Task DiskWriteFailureAfterRotationDoesNotPublishOrDiscloseTheNewTokens()
     {
         if (!OperatingSystem.IsWindows()) return;

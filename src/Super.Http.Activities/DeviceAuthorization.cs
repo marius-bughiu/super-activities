@@ -30,10 +30,19 @@ internal static class DeviceAuthorization
         string text = "Continue only if you started this workflow and recognize the sign-in site.\n\n" +
             verification.AbsoluteUri + "\n\nEnter this code on the site: " + code +
             "\n\nDo not share this code. Select OK after signing in.";
-        const uint currentSession = 0xffffffff, okCancel = 1, ok = 1;
-        if (!WTSSendMessageW(IntPtr.Zero, currentSession, title, title.Length * 2, text, text.Length * 2,
-                okCancel, seconds, out uint response, true) || response != ok)
-            throw OAuthFailure.Provider("access_denied");
+        const uint currentSession = 0xffffffff, okCancel = 1;
+        bool shown = WTSSendMessageW(IntPtr.Zero, currentSession, title, title.Length * 2, text, text.Length * 2,
+            okCancel, seconds, out uint response, true);
+        CheckResponse(shown, response);
+    }
+
+    // The dialog can close by itself while the user is still signing in. Keep
+    // polling until the code expires. Only an explicit Cancel declines.
+    internal static void CheckResponse(bool shown, uint response)
+    {
+        const uint ok = 1, timeout = 32000;
+        if (!shown) throw OAuthFailure.Attended();
+        if (response is not (ok or timeout)) throw OAuthFailure.Provider("access_denied");
     }
 
     [DllImport("Wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

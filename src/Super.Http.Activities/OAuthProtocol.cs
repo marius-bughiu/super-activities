@@ -60,7 +60,7 @@ internal sealed class OAuthProtocol(HttpClient client)
                 {
                     fields.Add("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
                     fields.Add("client_assertion", OAuthCertificate.CreateAssertion(certificate!, request.Client,
-                        request.Audience ?? request.Endpoint.OriginalString, request.KeyId, !request.UseRs256, UtcNow()));
+                        request.Audience ?? request.Endpoint.OriginalString, request.KeyId, request.SigningAlgorithm, UtcNow()));
                 }
             }
 
@@ -141,19 +141,19 @@ internal sealed class OAuthProtocol(HttpClient client)
             throw OAuthFailure.Response();
         string token = Required(body, "access_token");
         string? refresh = body.TryGetProperty("refresh_token", out _) ? Required(body, "refresh_token") : null;
-        string scopes = body.TryGetProperty("scope", out _) ? Required(body, "scope") : requestedScopes;
-        var expires = start.AddSeconds(Seconds(body, "expires_in"));
-        if (expires <= UtcNow() || !OAuthRequest.ValidScopes(scopes) || !ValidBearer(token))
+        // An empty scope is an answer. Keycloak sends it when no client scope
+        // belongs in the token. Never report the requested scopes instead.
+        string scopes = requestedScopes;
+        if (body.TryGetProperty("scope", out var granted))
+            scopes = granted.ValueKind == JsonValueKind.String ? granted.GetString()! : throw OAuthFailure.Response();
+        // RFC 6749 section 5.1 recommends expires_in but does not require it.
+        DateTimeOffset? expires = body.TryGetProperty("expires_in", out _)
+            ? start.AddSeconds(Seconds(body, "expires_in")) : null;
+        // Some providers use characters outside the RFC 6750 grammar, such as '!'.
+        // Any visible ASCII without spaces is safe in an Authorization header.
+        if (expires <= UtcNow() || !OAuthRequest.ValidScopes(scopes) || token.Any(c => c is < '!' or > '~'))
             throw OAuthFailure.Response();
         return new(token, expires, scopes, refresh);
-    }
-
-    // RFC 6750 section 2.1, with padding only at the end.
-    private static bool ValidBearer(string token)
-    {
-        string value = token.TrimEnd('=');
-        return value.Length > 0 && value.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z'
-            or >= '0' and <= '9' or '-' or '.' or '_' or '~' or '+' or '/');
     }
 
     private static int Seconds(JsonElement body, string field)
@@ -198,8 +198,9 @@ internal sealed class OAuthProtocol(HttpClient client)
             throw OAuthFailure.Response();
         if (response.StatusCode == HttpStatusCode.OK && !body.TryGetProperty("error", out _))
             return new(body.Clone(), null);
-        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized &&
-            body.TryGetProperty("error", out var error) && error.GetString() is { Length: > 0 } code)
+        // RFC 6749 uses 400 and 401. Some providers send device replies as 403 or 429.
+        if ((int)response.StatusCode is >= 400 and < 500 && body.TryGetProperty("error", out var error) &&
+            error.ValueKind == JsonValueKind.String && error.GetString() is { Length: > 0 } code)
             return new(default, code);
         throw OAuthFailure.Provider(null);
     }

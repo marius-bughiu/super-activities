@@ -47,6 +47,8 @@ Super.Http.Activities.GetOAuthToken.RefreshToken.get -> System.Activities.InArgu
 Super.Http.Activities.GetOAuthToken.RefreshToken.set -> void
 Super.Http.Activities.GetOAuthToken.Scopes.get -> System.Activities.InArgument<string!>?
 Super.Http.Activities.GetOAuthToken.Scopes.set -> void
+Super.Http.Activities.GetOAuthToken.SigningAlgorithm.get -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.GetOAuthToken.SigningAlgorithm.set -> void
 Super.Http.Activities.GetOAuthToken.TokenEndpoint.get -> System.Activities.InArgument<string!>!
 Super.Http.Activities.GetOAuthToken.TokenEndpoint.set -> void
 Super.Http.Activities.GetOAuthToken.UpdatedRefreshToken.get -> System.Activities.OutArgument<System.Security.SecureString!>?
@@ -55,8 +57,6 @@ Super.Http.Activities.GetOAuthToken.UseMachineStore.get -> System.Activities.InA
 Super.Http.Activities.GetOAuthToken.UseMachineStore.set -> void
 Super.Http.Activities.GetOAuthToken.UseMutualTls.get -> System.Activities.InArgument<bool>?
 Super.Http.Activities.GetOAuthToken.UseMutualTls.set -> void
-Super.Http.Activities.GetOAuthToken.UseRs256.get -> System.Activities.InArgument<bool>?
-Super.Http.Activities.GetOAuthToken.UseRs256.set -> void
 Super.Http.Activities.OAuthClientAuthentication
 Super.Http.Activities.OAuthClientAuthentication.Basic = 0 -> Super.Http.Activities.OAuthClientAuthentication
 Super.Http.Activities.OAuthClientAuthentication.ClientSecretPost = 1 -> Super.Http.Activities.OAuthClientAuthentication
@@ -67,6 +67,9 @@ Super.Http.Activities.OAuthGrant.ClientCredentials = 0 -> Super.Http.Activities.
 Super.Http.Activities.OAuthGrant.DeviceCode = 3 -> Super.Http.Activities.OAuthGrant
 Super.Http.Activities.OAuthGrant.JwtBearer = 2 -> Super.Http.Activities.OAuthGrant
 Super.Http.Activities.OAuthGrant.RefreshToken = 1 -> Super.Http.Activities.OAuthGrant
+Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.OAuthSigningAlgorithm.PS256 = 0 -> Super.Http.Activities.OAuthSigningAlgorithm
+Super.Http.Activities.OAuthSigningAlgorithm.RS256 = 1 -> Super.Http.Activities.OAuthSigningAlgorithm
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Http.Activities.ViewModels.ClearTokenCacheViewModel.ClearDisk.set -> void
@@ -115,6 +118,8 @@ Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshToken.get -> Syst
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.RefreshToken.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Scopes.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.Scopes.set -> void
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.SigningAlgorithm.get -> System.Activities.DesignViewModels.DesignProperty<Super.Http.Activities.OAuthSigningAlgorithm>!
+Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.SigningAlgorithm.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.TokenEndpoint.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.TokenEndpoint.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UpdatedRefreshToken.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
@@ -123,5 +128,3 @@ Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.get -> S
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMachineStore.set -> void
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseMutualTls.set -> void
-Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseRs256.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
-Super.Http.Activities.ViewModels.GetOAuthTokenViewModel.UseRs256.set -> void

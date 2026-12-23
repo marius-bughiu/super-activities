@@ -11,7 +11,7 @@ internal static class OAuthCertificate
 {
     // The caller owns the returned certificate and keeps it alive through the request.
     internal static X509Certificate2 Load(string? pfxPath, SecureString? password, string? thumbprint,
-        StoreLocation storeLocation)
+        StoreLocation storeLocation, bool mutualTls)
     {
         X509Certificate2? certificate = null;
         try
@@ -19,7 +19,7 @@ internal static class OAuthCertificate
             if (!string.IsNullOrWhiteSpace(pfxPath))
             {
                 if (!string.IsNullOrWhiteSpace(thumbprint)) throw new ArgumentException();
-                certificate = ReadPfx(pfxPath, password);
+                certificate = ReadPfx(pfxPath, password, mutualTls);
             }
             else
             {
@@ -57,7 +57,7 @@ internal static class OAuthCertificate
     internal static X509Certificate2 Select(X509Certificate2Collection certificates, string thumbprint) =>
         new(certificates.Single(c => c.Thumbprint.Equals(thumbprint, StringComparison.OrdinalIgnoreCase)));
 
-    private static X509Certificate2 ReadPfx(string path, SecureString? password)
+    private static X509Certificate2 ReadPfx(string path, SecureString? password, bool mutualTls)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith("//", StringComparison.Ordinal) ||
             path.StartsWith(@"\\", StringComparison.Ordinal)) throw new ArgumentException();
@@ -79,10 +79,11 @@ internal static class OAuthCertificate
         {
             if (bytes.Length != length || X509Certificate2.GetCertContentType(bytes) != X509ContentType.Pfx)
                 throw new ArgumentException();
-            // Windows Schannel needs a named key for mTLS. macOS imports into a temporary keychain.
-            // Neither import requests key persistence beyond the lifetime of the certificate.
-            var flags = OperatingSystem.IsWindows() ? X509KeyStorageFlags.UserKeySet :
-                OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
+            // Keep the key in memory. Windows Schannel needs a named key for mTLS, so that
+            // import writes a key file until the certificate is disposed. macOS supports
+            // only its temporary keychain.
+            var flags = OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet :
+                OperatingSystem.IsWindows() && mutualTls ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.EphemeralKeySet;
             return new X509Certificate2(bytes, password, flags);
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
@@ -99,7 +100,7 @@ internal static class OAuthCertificate
 
     // RFC 7523 client authentication. The audience is the authorization server's exact identifier.
     internal static string CreateAssertion(X509Certificate2 certificate, string clientId, string audience,
-        string? keyId, bool usePss, DateTimeOffset now)
+        string? keyId, OAuthSigningAlgorithm algorithm, DateTimeOffset now)
     {
         try
         {
@@ -115,7 +116,7 @@ internal static class OAuthCertificate
 
             var header = new Dictionary<string, string>
             {
-                ["alg"] = usePss ? "PS256" : "RS256",
+                ["alg"] = algorithm.ToString(),
                 ["typ"] = "JWT",
                 ["x5t#S256"] = Base64Url(certificate.GetCertHash(HashAlgorithmName.SHA256))
             };
@@ -130,7 +131,7 @@ internal static class OAuthCertificate
             string input = Base64Url(JsonSerializer.SerializeToUtf8Bytes(header)) + "." +
                 Base64Url(JsonSerializer.SerializeToUtf8Bytes(claims));
             byte[] signature = key.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256,
-                usePss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+                algorithm == OAuthSigningAlgorithm.PS256 ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
             return input + "." + Base64Url(signature);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))

@@ -25,3 +25,12 @@ public enum OAuthClientAuthentication
     /// <summary>Send only the public client ID. Also used for certificate-only mutual TLS.</summary>
     None
 }
+
+/// <summary>RSA signature algorithm for a private_key_jwt client assertion.</summary>
+public enum OAuthSigningAlgorithm
+{
+    /// <summary>RSASSA-PSS with SHA-256.</summary>
+    PS256,
+    /// <summary>RSASSA-PKCS1-v1_5 with SHA-256.</summary>
+    RS256
+}

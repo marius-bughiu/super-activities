@@ -107,11 +107,11 @@ public sealed partial class GetOAuthToken : AsyncCodeActivity, ISuppressArgument
     [Description(AudienceDescription)]
     public InArgument<string>? Audience { get; set; } = new();
 
-    internal const string UseRs256Description = "Sign private_key_jwt with RS256 when the provider requires it. Defaults to PS256.";
+    internal const string SigningAlgorithmDescription = "Algorithm for private_key_jwt. Defaults to PS256. Select RS256 for a provider that does not accept PS256, such as Okta.";
 
-    /// <summary>Sign private_key_jwt with RS256 when the provider requires it. Defaults to PS256.</summary>
-    [Description(UseRs256Description)]
-    public InArgument<bool>? UseRs256 { get; set; } = new();
+    /// <summary>Algorithm for private_key_jwt. Defaults to PS256. Select RS256 for a provider that does not accept PS256, such as Okta.</summary>
+    [Description(SigningAlgorithmDescription)]
+    public OAuthSigningAlgorithm SigningAlgorithm { get; set; }
 
     internal const string UseMutualTlsDescription = "Present the selected certificate during TLS negotiation with the token endpoint.";
 
@@ -143,9 +143,9 @@ public sealed partial class GetOAuthToken : AsyncCodeActivity, ISuppressArgument
     [Description(AccessTokenDescription)]
     public OutArgument<SecureString>? AccessToken { get; set; } = new();
 
-    internal const string ExpiresAtDescription = "UTC token expiration calculated from the response lifetime and request start.";
+    internal const string ExpiresAtDescription = "UTC expiration from the response lifetime and request start, or DateTimeOffset.MinValue if no lifetime was reported.";
 
-    /// <summary>UTC token expiration calculated from the response lifetime and request start.</summary>
+    /// <summary>UTC expiration from the response lifetime and request start, or DateTimeOffset.MinValue if no lifetime was reported.</summary>
     [Description(ExpiresAtDescription)]
     public OutArgument<DateTimeOffset>? ExpiresAt { get; set; } = new();
 

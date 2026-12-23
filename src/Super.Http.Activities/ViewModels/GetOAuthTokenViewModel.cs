@@ -55,8 +55,8 @@ public sealed class GetOAuthTokenViewModel : DesignPropertiesViewModel
     /// <inheritdoc cref="GetOAuthToken.Audience"/>
     public DesignInArgument<string> Audience { get; set; } = new();
 
-    /// <inheritdoc cref="GetOAuthToken.UseRs256"/>
-    public DesignInArgument<bool> UseRs256 { get; set; } = new();
+    /// <inheritdoc cref="GetOAuthToken.SigningAlgorithm"/>
+    public DesignProperty<OAuthSigningAlgorithm> SigningAlgorithm { get; set; } = new();
 
     /// <inheritdoc cref="GetOAuthToken.UseMutualTls"/>
     public DesignInArgument<bool> UseMutualTls { get; set; } = new();
@@ -89,52 +89,36 @@ public sealed class GetOAuthTokenViewModel : DesignPropertiesViewModel
     protected override void InitializeModel()
     {
         base.InitializeModel();
-        DisplayName.DisplayName = "Display name";
-        DisplayName.Tooltip = "Name of this step in the workflow and in activity telemetry.";
-        Configure(TokenEndpoint, 1, "Token endpoint", GetOAuthToken.TokenEndpointDescription, principal: true);
-        Configure(ClientId, 2, "Client ID", GetOAuthToken.ClientIdDescription, principal: true);
+        HttpDesigner.Initialize(DisplayName);
+        HttpDesigner.Configure(TokenEndpoint, 1, "Token endpoint", GetOAuthToken.TokenEndpointDescription, principal: true);
+        HttpDesigner.Configure(ClientId, 2, "Client ID", GetOAuthToken.ClientIdDescription, principal: true);
         TokenEndpoint.IsRequired = true;
         ClientId.IsRequired = true;
-        Configure(Grant, 3, "Grant", GetOAuthToken.GrantDescription, principal: true);
-        Grant.Widget = new DefaultWidget { Type = ViewModelWidgetType.Dropdown };
-        Grant.ConfigureDataSource(source => source
-            .WithId(value => value.ToString())
-            .WithLabel(value => value.ToString())
-            .WithData(Enum.GetValues<OAuthGrant>()));
-        Configure(Authentication, 4, "Client authentication", GetOAuthToken.AuthenticationDescription, principal: true);
-        Authentication.Widget = new DefaultWidget { Type = ViewModelWidgetType.Dropdown };
-        Authentication.ConfigureDataSource(source => source
-            .WithId(value => value.ToString())
-            .WithLabel(value => value.ToString())
-            .WithData(Enum.GetValues<OAuthClientAuthentication>()));
-        Configure(Scopes, 5, "Scopes", GetOAuthToken.ScopesDescription, principal: true);
-        Configure(ClientSecret, 6, "Client secret", GetOAuthToken.ClientSecretDescription);
-        Configure(RefreshToken, 7, "Refresh token", GetOAuthToken.RefreshTokenDescription);
-        Configure(JwtAssertion, 8, "JWT bearer assertion", GetOAuthToken.JwtAssertionDescription);
-        Configure(DeviceAuthorizationEndpoint, 9, "Device authorization endpoint", GetOAuthToken.DeviceAuthorizationEndpointDescription);
-        Configure(PfxPath, 10, "Certificate file", GetOAuthToken.PfxPathDescription);
-        Configure(PfxPassword, 11, "Certificate password", GetOAuthToken.PfxPasswordDescription);
-        Configure(CertificateThumbprint, 12, "Certificate thumbprint", GetOAuthToken.CertificateThumbprintDescription);
-        Configure(UseMachineStore, 13, "Use machine store", GetOAuthToken.UseMachineStoreDescription);
-        Configure(KeyId, 14, "Signing key ID", GetOAuthToken.KeyIdDescription);
-        Configure(Audience, 15, "Assertion audience", GetOAuthToken.AudienceDescription);
-        Configure(UseRs256, 16, "Use RS256", GetOAuthToken.UseRs256Description);
-        Configure(UseMutualTls, 17, "Mutual TLS", GetOAuthToken.UseMutualTlsDescription);
-        Configure(CacheOnDisk, 18, "Use Windows disk cache", GetOAuthToken.CacheOnDiskDescription);
-        Configure(RefreshSkewSeconds, 19, "Refresh early by seconds", GetOAuthToken.RefreshSkewSecondsDescription);
-        Configure(ExposeBearerToken, 20, "Allow plain text output", GetOAuthToken.ExposeBearerTokenDescription);
-        Configure(AccessToken, 21, "Access token", GetOAuthToken.AccessTokenDescription, principal: true);
-        Configure(ExpiresAt, 22, "Expires at", GetOAuthToken.ExpiresAtDescription, principal: true);
-        Configure(GrantedScopes, 23, "Granted scopes", GetOAuthToken.GrantedScopesDescription);
-        Configure(UpdatedRefreshToken, 24, "New refresh token", GetOAuthToken.UpdatedRefreshTokenDescription);
-        Configure(BearerToken, 25, "Plain text bearer token", GetOAuthToken.BearerTokenDescription);
-    }
-
-    private static void Configure(DesignProperty property, int order, string label, string description, bool principal = false)
-    {
-        property.OrderIndex = order;
-        property.DisplayName = label;
-        property.Tooltip = description;
-        property.IsPrincipal = principal;
+        HttpDesigner.Configure(Grant, 3, "Grant", GetOAuthToken.GrantDescription, principal: true);
+        HttpDesigner.Dropdown(Grant);
+        HttpDesigner.Configure(Authentication, 4, "Client authentication", GetOAuthToken.AuthenticationDescription, principal: true);
+        HttpDesigner.Dropdown(Authentication);
+        HttpDesigner.Configure(Scopes, 5, "Scopes", GetOAuthToken.ScopesDescription, principal: true);
+        HttpDesigner.Configure(ClientSecret, 6, "Client secret", GetOAuthToken.ClientSecretDescription);
+        HttpDesigner.Configure(RefreshToken, 7, "Refresh token", GetOAuthToken.RefreshTokenDescription);
+        HttpDesigner.Configure(JwtAssertion, 8, "JWT bearer assertion", GetOAuthToken.JwtAssertionDescription);
+        HttpDesigner.Configure(DeviceAuthorizationEndpoint, 9, "Device authorization endpoint", GetOAuthToken.DeviceAuthorizationEndpointDescription);
+        HttpDesigner.Configure(PfxPath, 10, "Certificate file", GetOAuthToken.PfxPathDescription);
+        HttpDesigner.Configure(PfxPassword, 11, "Certificate password", GetOAuthToken.PfxPasswordDescription);
+        HttpDesigner.Configure(CertificateThumbprint, 12, "Certificate thumbprint", GetOAuthToken.CertificateThumbprintDescription);
+        HttpDesigner.Configure(UseMachineStore, 13, "Use machine store", GetOAuthToken.UseMachineStoreDescription);
+        HttpDesigner.Configure(KeyId, 14, "Signing key ID", GetOAuthToken.KeyIdDescription);
+        HttpDesigner.Configure(Audience, 15, "Assertion audience", GetOAuthToken.AudienceDescription);
+        HttpDesigner.Configure(SigningAlgorithm, 16, "Signing algorithm", GetOAuthToken.SigningAlgorithmDescription);
+        HttpDesigner.Dropdown(SigningAlgorithm);
+        HttpDesigner.Configure(UseMutualTls, 17, "Mutual TLS", GetOAuthToken.UseMutualTlsDescription);
+        HttpDesigner.Configure(CacheOnDisk, 18, "Use Windows disk cache", GetOAuthToken.CacheOnDiskDescription);
+        HttpDesigner.Configure(RefreshSkewSeconds, 19, "Refresh early by seconds", GetOAuthToken.RefreshSkewSecondsDescription);
+        HttpDesigner.Configure(ExposeBearerToken, 20, "Allow plain text output", GetOAuthToken.ExposeBearerTokenDescription);
+        HttpDesigner.Configure(AccessToken, 21, "Access token", GetOAuthToken.AccessTokenDescription, principal: true);
+        HttpDesigner.Configure(ExpiresAt, 22, "Expires at", GetOAuthToken.ExpiresAtDescription, principal: true);
+        HttpDesigner.Configure(GrantedScopes, 23, "Granted scopes", GetOAuthToken.GrantedScopesDescription);
+        HttpDesigner.Configure(UpdatedRefreshToken, 24, "New refresh token", GetOAuthToken.UpdatedRefreshTokenDescription);
+        HttpDesigner.Configure(BearerToken, 25, "Plain text bearer token", GetOAuthToken.BearerTokenDescription);
     }
 }

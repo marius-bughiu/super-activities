@@ -19,17 +19,8 @@ public sealed class ClearTokenCacheViewModel : DesignPropertiesViewModel
     protected override void InitializeModel()
     {
         base.InitializeModel();
-        DisplayName.DisplayName = "Display name";
-        DisplayName.Tooltip = "Name of this step in the workflow and in activity telemetry.";
-        Configure(ClearDisk, 1, "Clear Windows disk cache", ClearTokenCache.ClearDiskDescription, principal: true);
-        Configure(Cleared, 2, "Cleared", ClearTokenCache.ClearedDescription, principal: true);
-    }
-
-    private static void Configure(DesignProperty property, int order, string label, string description, bool principal = false)
-    {
-        property.OrderIndex = order;
-        property.DisplayName = label;
-        property.Tooltip = description;
-        property.IsPrincipal = principal;
+        HttpDesigner.Initialize(DisplayName);
+        HttpDesigner.Configure(ClearDisk, 1, "Clear Windows disk cache", ClearTokenCache.ClearDiskDescription, principal: true);
+        HttpDesigner.Configure(Cleared, 2, "Cleared", ClearTokenCache.ClearedDescription, principal: true);
     }
 }

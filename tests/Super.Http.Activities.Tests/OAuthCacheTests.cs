@@ -87,19 +87,112 @@ public sealed class OAuthCacheTests
     }
 
     [Fact]
-    public async Task CancelledLeaderCannotStoreItsResponseAndASurvivorCanRetry()
+    public async Task CancellingTheFirstCallerKeepsItsAcquisitionForTheOthers()
     {
         var cache = new OAuthCache(() => Now);
         using var cancel = new CancellationTokenSource();
         var pending = Pending();
-        var leader = cache.GetAsync(Key, false, TimeSpan.Zero, _ => pending.Task, cancel.Token);
-        var fresh = Result();
-        var follower = cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(fresh), default);
+        CancellationToken shared = default;
+        var leader = cache.GetAsync(Key, false, TimeSpan.Zero, token =>
+        {
+            shared = token;
+            return pending.Task;
+        }, cancel.Token);
+        // A provider can already have consumed the refresh token. Never send it again.
+        var follower = cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default);
         cancel.Cancel();
-        pending.SetResult(Result());
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leader.WaitAsync(Limit));
+        Assert.False(shared.IsCancellationRequested);
+        var fresh = Result();
+        pending.SetResult(fresh);
         Assert.Same(fresh, await follower.WaitAsync(Limit));
         Assert.Same(fresh, await cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default));
+    }
+
+    [Fact]
+    public async Task TheLastCallerToCancelStopsTheAcquisition()
+    {
+        var cache = new OAuthCache(() => Now);
+        using var early = new CancellationTokenSource();
+        using var late = new CancellationTokenSource();
+        CancellationToken shared = default;
+        var leader = cache.GetAsync(Key, false, TimeSpan.Zero, token =>
+        {
+            shared = token;
+            return Pending().Task.WaitAsync(token);
+        }, early.Token);
+        var follower = cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, late.Token);
+        early.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leader.WaitAsync(Limit));
+        Assert.False(shared.IsCancellationRequested);
+        late.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => follower.WaitAsync(Limit));
+        Assert.True(shared.IsCancellationRequested);
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(next), default).WaitAsync(Limit));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANewCallerWaitsForAnAbandonedAcquisitionBeforeStartingItsOwn(bool answered)
+    {
+        var cache = new OAuthCache(() => Now);
+        using var cancel = new CancellationTokenSource();
+        var pending = Pending();
+        var abandoned = cache.GetAsync(Key, false, TimeSpan.Zero, _ => pending.Task, cancel.Token);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(Limit));
+
+        int requests = 0;
+        var own = Result();
+        var caller = cache.GetAsync(Key, false, TimeSpan.Zero, _ =>
+        {
+            requests++;
+            return Task.FromResult(own);
+        }, default);
+        Assert.Equal(0, requests);
+        // The answer can still arrive after cancellation. It may carry the only valid refresh token.
+        var received = Result();
+        if (answered) pending.SetResult(received);
+        else pending.SetException(new OperationCanceledException());
+        var expected = answered ? received : own;
+        Assert.Same(expected, await caller.WaitAsync(Limit));
+        Assert.Equal(answered ? 0 : 1, requests);
+        Assert.Same(expected, await cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default));
+    }
+
+    [Fact]
+    public async Task ATokenWithoutALifetimeReachesCurrentCallersButIsNeverCached()
+    {
+        var cache = new OAuthCache(() => Now);
+        var pending = Pending();
+        var leader = cache.GetAsync(Key, false, TimeSpan.Zero, _ => pending.Task, default);
+        var follower = cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default);
+        var unlimited = new OAuthResult("synthetic", null, "read", null);
+        pending.SetResult(unlimited);
+        Assert.Same(unlimited, await leader.WaitAsync(Limit));
+        Assert.Same(unlimited, await follower.WaitAsync(Limit));
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(next), default));
+    }
+
+    [Fact]
+    public async Task TheKeyForARotatedCredentialSharesTheResultUntilTheCacheIsCleared()
+    {
+        var cache = new OAuthCache(() => Now);
+        string rotated = new('B', 64);
+        var issued = Result();
+        await cache.GetAsync(Key, false, TimeSpan.Zero, _ => Task.FromResult(issued), default, result =>
+        {
+            Assert.Same(issued, result);
+            return rotated;
+        });
+        Assert.Same(issued, await cache.GetAsync(rotated, false, TimeSpan.Zero, Unexpected, default));
+        Assert.Same(issued, await cache.GetAsync(Key, false, TimeSpan.Zero, Unexpected, default));
+        cache.Clear(false);
+        var next = Result();
+        Assert.Same(next, await cache.GetAsync(rotated, false, TimeSpan.Zero, _ => Task.FromResult(next), default));
     }
 
     [Fact]

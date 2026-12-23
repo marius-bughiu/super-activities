@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using static Super.Http.Activities.OAuthSigningAlgorithm;
 
 namespace Super.Http.Activities.Tests;
 
@@ -17,9 +18,9 @@ public sealed class OAuthCertificateTests : IDisposable
     public void Dispose() => _folder.Delete(recursive: true);
 
     [Theory]
-    [InlineData(true, null)]
-    [InlineData(false, "abc.123~-_")]
-    public void LoadsProtectedPfxAndSignsAnInteroperableClientAssertion(bool pss, string? kid)
+    [InlineData(PS256, null)]
+    [InlineData(RS256, "abc.123~-_")]
+    public void LoadsProtectedPfxAndSignsAnInteroperableClientAssertion(OAuthSigningAlgorithm algorithm, string? kid)
     {
         using var source = Certificate();
         using var password = Password("local-only password");
@@ -30,12 +31,12 @@ public sealed class OAuthCertificateTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5));
         long issued = now.ToUnixTimeSeconds();
 
-        string token = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, kid, pss, now);
+        string token = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, kid, algorithm, now);
         var parts = token.Split('.');
         Assert.Equal(3, parts.Length);
         Assert.All(parts, part => Assert.Matches("^[A-Za-z0-9_-]+$", part));
         var header = Decode(parts[0]);
-        Assert.Equal(pss ? "PS256" : "RS256", header.GetProperty("alg"u8).GetString());
+        Assert.Equal(algorithm.ToString(), header.GetProperty("alg"u8).GetString());
         Assert.Equal("JWT", header.GetProperty("typ"u8).GetString());
         Assert.Equal(SHA256.HashData(source.RawData), Bytes(header.GetProperty("x5t#S256"u8).GetString()!));
         if (kid == null) Assert.False(header.TryGetProperty("kid"u8, out _));
@@ -52,14 +53,14 @@ public sealed class OAuthCertificateTests : IDisposable
         var id = claims.GetProperty("jti"u8).GetGuid();
         Assert.NotEqual(Guid.Empty, id);
         Assert.Equal(7, claims.EnumerateObject().Count());
-        string next = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, kid, pss, now);
+        string next = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, kid, algorithm, now);
         Assert.NotEqual(id, Decode(next.Split('.')[1]).GetProperty("jti"u8).GetGuid());
 
         // Verify the exact encoded segments with the original certificate's public key.
         using var verifier = source.GetRSAPublicKey()!;
         var signed = Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]);
         var signature = Bytes(parts[2]);
-        var padding = pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
+        var padding = algorithm == PS256 ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
         Assert.True(verifier.VerifyData(signed, signature, HashAlgorithmName.SHA256, padding));
         signed[0] ^= 1;
         Assert.False(verifier.VerifyData(signed, signature, HashAlgorithmName.SHA256, padding));
@@ -72,13 +73,13 @@ public sealed class OAuthCertificateTests : IDisposable
         File.WriteAllBytes(PathToPfx, source.Export(X509ContentType.Pfx));
         using var loaded = LoadPfx();
         var end = new DateTimeOffset(loaded.NotAfter);
-        string assertion = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, true, end.AddSeconds(-10));
+        string assertion = OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, PS256, end.AddSeconds(-10));
 
         Assert.Equal(end.ToUnixTimeSeconds(), Decode(assertion.Split('.')[1]).GetProperty("exp"u8).GetInt64());
         Assert.Throws<ArgumentException>(() =>
-            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, true, end));
+            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, PS256, end));
         Assert.Throws<ArgumentException>(() =>
-            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, true, new DateTimeOffset(loaded.NotBefore).AddSeconds(-1)));
+            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, PS256, new DateTimeOffset(loaded.NotBefore).AddSeconds(-1)));
     }
 
     [Fact]
@@ -90,15 +91,15 @@ public sealed class OAuthCertificateTests : IDisposable
         foreach (var kid in new[] { "", " ", "line\nbreak", "ambiguous/id", "bad\"id", new string('a', 129) })
         {
             var error = Assert.Throws<ArgumentException>(() =>
-                OAuthCertificate.CreateAssertion(source, ClientId, Audience, kid, true, now));
+                OAuthCertificate.CreateAssertion(source, ClientId, Audience, kid, PS256, now));
             Assert.Null(error.InnerException);
             Assert.DoesNotContain(ClientId, error.ToString());
             Assert.DoesNotContain(Audience, error.ToString());
             if (!string.IsNullOrWhiteSpace(kid)) Assert.DoesNotContain(kid, error.ToString());
         }
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(source, " ", Audience, null, true, now));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(source, ClientId, "\r", null, true, now));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(publicOnly, ClientId, Audience, null, true, now));
+        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(source, " ", Audience, null, PS256, now));
+        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(source, ClientId, "\r", null, PS256, now));
+        Assert.Throws<ArgumentException>(() => OAuthCertificate.CreateAssertion(publicOnly, ClientId, Audience, null, PS256, now));
     }
 
     [Fact]
@@ -109,11 +110,24 @@ public sealed class OAuthCertificateTests : IDisposable
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         File.WriteAllBytes(PathToPfx, certificate.Export(X509ContentType.Pfx));
-        using var loaded = LoadPfx();
+        using var loaded = LoadPfx(mutualTls: true);
         using var privateKey = loaded.GetECDsaPrivateKey();
         Assert.NotNull(privateKey);
         Assert.Throws<ArgumentException>(() =>
-            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, true, DateTimeOffset.UtcNow));
+            OAuthCertificate.CreateAssertion(loaded, ClientId, Audience, null, PS256, DateTimeOffset.UtcNow));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyMutualTlsWritesAnImportedPrivateKeyToTheWindowsProfile(bool mutualTls)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var source = Certificate();
+        File.WriteAllBytes(PathToPfx, source.Export(X509ContentType.Pfx));
+        using var loaded = LoadPfx(mutualTls: mutualTls);
+        using var key = loaded.GetRSAPrivateKey();
+        Assert.Equal(!mutualTls, key is RSACng { Key.IsEphemeral: true });
     }
 
     [Fact]
@@ -138,18 +152,19 @@ public sealed class OAuthCertificateTests : IDisposable
     public void AmbiguousAndInvalidSourcesFailBeforeStoreAccess()
     {
         using var password = Password("store-password");
-        const StoreLocation location = StoreLocation.CurrentUser;
         string thumbprint = new('1', 40);
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, null, null, location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(PathToPfx, null, thumbprint, location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, password, thumbprint, location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, null, thumbprint, (StoreLocation)99));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, null, "not-a-thumbprint", location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, null, new string('z', 40), location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load("relative.pfx", null, null, location));
-        Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(@"\\invalid.example\share\file.pfx", null, null, location));
-        if (!OperatingSystem.IsWindows())
-            Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(null, null, thumbprint, location));
+        Rejected(null, null, null);
+        Rejected(PathToPfx, null, thumbprint);
+        Rejected(null, password, thumbprint);
+        Rejected(null, null, thumbprint, (StoreLocation)99);
+        Rejected(null, null, "not-a-thumbprint");
+        Rejected(null, null, new string('z', 40));
+        Rejected("relative.pfx", null, null);
+        Rejected(@"\\invalid.example\share\file.pfx", null, null);
+        if (!OperatingSystem.IsWindows()) Rejected(null, null, thumbprint);
+
+        static void Rejected(string? path, SecureString? secret, string? hash, StoreLocation location = StoreLocation.CurrentUser) =>
+            Assert.Throws<ArgumentException>(() => OAuthCertificate.Load(path, secret, hash, location, mutualTls: false));
     }
 
     [Fact]
@@ -194,8 +209,8 @@ public sealed class OAuthCertificateTests : IDisposable
         Assert.Throws<ArgumentException>(() => LoadPfx());
     }
 
-    private X509Certificate2 LoadPfx(SecureString? password = null) =>
-        OAuthCertificate.Load(PathToPfx, password, null, StoreLocation.CurrentUser);
+    private X509Certificate2 LoadPfx(SecureString? password = null, bool mutualTls = false) =>
+        OAuthCertificate.Load(PathToPfx, password, null, StoreLocation.CurrentUser, mutualTls);
 
     private static X509Certificate2 Certificate(int from = -1, int to = 1,
         X509KeyUsageFlags usage = X509KeyUsageFlags.DigitalSignature)

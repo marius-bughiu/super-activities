@@ -15,9 +15,12 @@ namespace Super.Http.Activities.Tests;
 public sealed class OAuthWorkflowTests : IDisposable
 {
     private const string HttpSettings = "SUPER_EXTENSIONS_OUTBOUND_HTTP";
+    private const string DisableSwitch = "SUPER_DISABLED";
+    private const string DisabledExtensions = "SUPER_DISABLED_EXTENSIONS";
     private const string Secret = "synthetic-client-secret";
     private const string Success = """{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","token_type":"Bearer","expires_in":3600,"scope":"read"}""";
-    private readonly string? _previous = Environment.GetEnvironmentVariable(HttpSettings);
+    private readonly Dictionary<string, string?> _previous = new[] { HttpSettings, DisableSwitch, DisabledExtensions }
+        .ToDictionary(name => name, Environment.GetEnvironmentVariable);
 
     public OAuthWorkflowTests()
     {
@@ -28,12 +31,12 @@ public sealed class OAuthWorkflowTests : IDisposable
     public void Dispose()
     {
         OAuthCache.Shared.Clear(false);
-        Environment.SetEnvironmentVariable(HttpSettings, _previous);
+        foreach (var (name, value) in _previous) Environment.SetEnvironmentVariable(name, value);
     }
 
-    private static void Trust(OutboundTestServer server) =>
+    private static void Trust(OutboundTestServer server, int timeout = 10000) =>
         Environment.SetEnvironmentVariable(HttpSettings, JsonSerializer.Serialize(
-            new { proxyMode = "none", caBundle = server.Bundle, minimumTls = "1.2", requestTimeoutMs = 10000 }));
+            new { proxyMode = "none", caBundle = server.Bundle, minimumTls = "1.2", requestTimeoutMs = timeout }));
 
     private static GetOAuthToken Request(OutboundTestServer server, bool expose = false) => new()
     {
@@ -104,6 +107,80 @@ public sealed class OAuthWorkflowTests : IDisposable
         Assert.Null(error.InnerException);
         Invoke(Request(server));
         Assert.Equal(3, replies.Requests.Count);
+    }
+
+    [Fact]
+    public async Task PassingTheNewRefreshTokenToTheNextCallSendsOneRequest()
+    {
+        var replies = new OutboundTestServer.Replies((200, Success));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        Trust(server);
+        SecureString stored = Secure("synthetic-initial");
+        for (int call = 0; call < 3; call++)
+        {
+            var output = Invoke(new GetOAuthToken
+            {
+                TokenEndpoint = server.Endpoint.AbsoluteUri,
+                ClientId = "fixture",
+                Grant = OAuthGrant.RefreshToken,
+                Authentication = OAuthClientAuthentication.None,
+                RefreshToken = new InArgument<SecureString>(_ => stored)
+            });
+            stored = Assert.IsType<SecureString>(output["UpdatedRefreshToken"]);
+            Assert.Equal("synthetic-refresh", new NetworkCredential("", stored).Password);
+        }
+        Assert.Contains("refresh_token=synthetic-initial", Assert.Single(replies.Requests).Body);
+    }
+
+    [Fact]
+    public async Task ATokenWithoutALifetimeIsReturnedWithAnUnsetExpiryAndRequestedAgain()
+    {
+        const string unlimited = """{"access_token":"00Dx!synthetic","token_type":"Bearer"}""";
+        var replies = new OutboundTestServer.Replies((200, unlimited), (200, unlimited));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        Trust(server);
+        for (int call = 1; call <= 2; call++)
+        {
+            var output = Invoke(Request(server));
+            using var access = Assert.IsType<SecureString>(output["AccessToken"]);
+            Assert.Equal("00Dx!synthetic", new NetworkCredential("", access).Password);
+            Assert.Equal(DateTimeOffset.MinValue, output["ExpiresAt"]);
+            Assert.Equal(call, replies.Requests.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"proxyMode":"none","minimumTls":"9"}""", null)]
+    [InlineData("""{"proxyMode":"none","caBundle":"/synthetic-missing/ca.pem"}""", null)]
+    [InlineData(null, "true")]
+    [InlineData(null, "synthetic-invalid")]
+    public async Task UnavailableNetworkSettingsStopBeforeTheRequestAndNameTheirSource(string? profile, string? disabled)
+    {
+        await using var server = new OutboundTestServer();
+        Trust(server);
+        if (profile != null) Environment.SetEnvironmentVariable(HttpSettings, profile);
+        Environment.SetEnvironmentVariable(DisableSwitch, disabled);
+        var error = Assert.Throws<OAuthFailure>(() => Invoke(Request(server)));
+        Assert.Contains("Super.Extensions.OutboundHttp", error.Message);
+        Assert.Contains(DisableSwitch, error.Message);
+        Assert.DoesNotContain("synthetic-", error.ToString());
+        Assert.Null(error.InnerException);
+        Assert.Null(server.Method);
+    }
+
+    [Fact]
+    public async Task ExcludedExtensionsDoNotStopTokensAndADisabledRunCanStillClearTheCache()
+    {
+        var replies = new OutboundTestServer.Replies((200, Success), (200, Success));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        Trust(server);
+        Environment.SetEnvironmentVariable(DisabledExtensions, "Example.Observer");
+        Invoke(Request(server));
+        Environment.SetEnvironmentVariable(DisableSwitch, "true");
+        Assert.True(Assert.IsType<bool>(Invoke(new ClearTokenCache())["Cleared"]));
+        Environment.SetEnvironmentVariable(DisableSwitch, null);
+        Invoke(Request(server));
+        Assert.Equal(2, replies.Requests.Count);
     }
 
     [Theory]
@@ -212,20 +289,25 @@ public sealed class OAuthWorkflowTests : IDisposable
     public async Task CancelStopsAnInFlightTokenRequest()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = new OutboundTestServer
         {
-            Reply = (_, _, token) =>
+            Reply = async (stream, _, token) =>
             {
                 started.TrySetResult();
-                return Task.Delay(Timeout.Infinite, token);
+                try { await stream.CopyToAsync(Stream.Null, token); }
+                catch (IOException) { }
+                disconnected.TrySetResult();
             }
         };
-        Trust(server);
+        // Outlast the test so that only cancellation can close the connection.
+        Trust(server, timeout: 60000);
         var completed = new TaskCompletionSource<ActivityInstanceState>(TaskCreationOptions.RunContinuationsAsynchronously);
         var app = new WorkflowApplication(Request(server)) { Completed = args => completed.TrySetResult(args.CompletionState) };
         app.Run();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
         app.Cancel();
         Assert.Equal(ActivityInstanceState.Canceled, await completed.Task.WaitAsync(TimeSpan.FromSeconds(15)));
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 }

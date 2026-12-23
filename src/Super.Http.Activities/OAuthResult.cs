@@ -1,10 +1,11 @@
 namespace Super.Http.Activities;
 
 // Never use records for credentials. Their generated ToString includes field values.
-internal sealed class OAuthResult(string accessToken, DateTimeOffset expiresAt, string scopes, string? refreshToken)
+// ExpiresAt is null when the provider reports no lifetime. That token is never cached.
+internal sealed class OAuthResult(string accessToken, DateTimeOffset? expiresAt, string scopes, string? refreshToken)
 {
     internal string AccessToken { get; } = accessToken;
-    internal DateTimeOffset ExpiresAt { get; } = expiresAt;
+    internal DateTimeOffset? ExpiresAt { get; } = expiresAt;
     internal string Scopes { get; } = scopes;
     internal string? RefreshToken { get; } = refreshToken;
 }
@@ -14,17 +15,19 @@ internal sealed class OAuthResult(string accessToken, DateTimeOffset expiresAt, 
 internal sealed class OAuthFailure(string message) : InvalidOperationException(message)
 {
     internal static OAuthFailure Invalid() => new("Check the OAuth endpoint, grant and client authentication inputs.");
+    internal static OAuthFailure Outbound() => new("Cannot read the outbound HTTP settings. Check Super.Extensions.OutboundHttp and the SUPER_DISABLED switch.");
     internal static OAuthFailure Response() => new("The identity provider returned an invalid OAuth response.");
     internal static OAuthFailure Caching() => new("Cannot use the OAuth token cache. Check the Windows account and cache settings.");
     internal static OAuthFailure Attended() => new("Device authorization requires a local attended Windows Robot session.");
     internal static OAuthFailure Provider(string? code) => new(code switch
     {
-        "invalid_client" => "OAuth invalid_client. Check the client credentials and authentication method.",
+        "invalid_client" => "OAuth invalid_client. Check the client credentials, authentication method and signing algorithm.",
         "invalid_grant" => "OAuth invalid_grant. Check the authorization grant and clock.",
         "invalid_scope" => "OAuth invalid_scope. Check the requested scopes.",
         "unauthorized_client" => "OAuth unauthorized_client. Check the permitted grants.",
-        "access_denied" or "authorization_declined" => "OAuth access_denied. The user declined authorization.",
+        "access_denied" or "authorization_declined" => "OAuth access_denied. The user or an access policy refused the request.",
         "expired_token" => "OAuth expired_token. Request a new device code.",
+        "invalid_dpop_proof" or "use_dpop_nonce" => $"OAuth {code}. The registration requires DPoP. Only bearer tokens are supported.",
         _ => "The identity provider rejected the OAuth request."
     });
 }

@@ -29,7 +29,7 @@ public sealed class DesignerTests
         Assert.Null(activity.CacheOnDisk!.Expression);
         Assert.Null(activity.UseMachineStore!.Expression);
         Assert.Null(activity.UseMutualTls!.Expression);
-        Assert.Null(activity.UseRs256!.Expression);
+        Assert.Equal(OAuthSigningAlgorithm.PS256, activity.SigningAlgorithm);
         Assert.Equal(60, Assert.IsType<Literal<int>>(activity.RefreshSkewSeconds!.Expression).Value);
         Assert.Null(new ClearTokenCache().ClearDisk!.Expression);
     }
@@ -52,7 +52,7 @@ public sealed class DesignerTests
             new("UseMachineStore", "Use machine store", Input<bool>("machine")),
             new("KeyId", "Signing key ID", Input<string>("keyId")),
             new("Audience", "Assertion audience", Input<string>("audience")),
-            new("UseRs256", "Use RS256", Input<bool>("legacySigning")),
+            new("SigningAlgorithm", "Signing algorithm", OAuthSigningAlgorithm.RS256),
             new("UseMutualTls", "Mutual TLS", Input<bool>("mutualTls")),
             new("CacheOnDisk", "Use Windows disk cache", Input<bool>("persist")),
             new("RefreshSkewSeconds", "Refresh early by seconds", Input<int>("early")),
@@ -132,15 +132,19 @@ public sealed class DesignerTests
         {
             Assert.Equal(ViewModelWidgetType.Dropdown, token.Grant.Widget.Type);
             Assert.Equal(ViewModelWidgetType.Dropdown, token.Authentication.Widget.Type);
+            Assert.Equal(ViewModelWidgetType.Dropdown, token.SigningAlgorithm.Widget.Type);
             Assert.Equal(["ClientCredentials", "RefreshToken", "JwtBearer", "DeviceCode"],
                 token.Grant.DataSource.Items.Select(item => item.Label));
             Assert.Equal(["Basic", "ClientSecretPost", "PrivateKeyJwt", "None"],
                 token.Authentication.DataSource.Items.Select(item => item.Label));
+            Assert.Equal(["PS256", "RS256"], token.SigningAlgorithm.DataSource.Items.Select(item => item.Label));
             token.Grant.Value = OAuthGrant.DeviceCode;
             token.Authentication.Value = OAuthClientAuthentication.None;
+            token.SigningAlgorithm.Value = OAuthSigningAlgorithm.PS256;
             var changes = await token.AcceptChangesAsync();
             Assert.Contains(nameof(GetOAuthToken.Grant), changes.ChangedPropertyNames);
             Assert.Contains(nameof(GetOAuthToken.Authentication), changes.ChangedPropertyNames);
+            Assert.Contains(nameof(GetOAuthToken.SigningAlgorithm), changes.ChangedPropertyNames);
         }
     }
 

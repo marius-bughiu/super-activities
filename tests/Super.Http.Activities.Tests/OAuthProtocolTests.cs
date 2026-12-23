@@ -64,9 +64,10 @@ public sealed class OAuthProtocolTests
     }
 
     [Theory]
-    [InlineData(true, "urn:test:audience", "RS256")]
-    [InlineData(false, null, "PS256")]
-    public async Task SignedClientAuthenticationIsDistinctFromTheJwtGrant(bool useRs256, string? audience, string algorithm)
+    [InlineData(OAuthSigningAlgorithm.RS256, "urn:test:audience", "RS256")]
+    [InlineData(OAuthSigningAlgorithm.PS256, null, "PS256")]
+    public async Task SignedClientAuthenticationIsDistinctFromTheJwtGrant(OAuthSigningAlgorithm signing,
+        string? audience, string algorithm)
     {
         using var certificate = Certificate();
         using var provider = new Provider(_ => Reply(Success));
@@ -74,7 +75,7 @@ public sealed class OAuthProtocolTests
         {
             Endpoint = new(Endpoint), Client = "app", Grant = OAuthGrant.JwtBearer, Assertion = "grant.payload.test",
             Authentication = OAuthClientAuthentication.PrivateKeyJwt, Thumbprint = certificate.Thumbprint,
-            KeyId = "test-key", UseRs256 = useRs256, Audience = audience
+            KeyId = "test-key", SigningAlgorithm = signing, Audience = audience
         }, certificate: certificate);
 
         var call = Assert.Single(provider.Calls);
@@ -114,12 +115,42 @@ public sealed class OAuthProtocolTests
         Assert.Empty(result.Scopes);
     }
 
+    [Fact]
+    public async Task AnEmptyScopeFromKeycloakIsReportedInsteadOfTheRequestedScopes()
+    {
+        // Keycloak sends this for a service account without a client scope in the token.
+        using var provider = new Provider(_ => Reply("""
+            {"access_token":"a.b.c","expires_in":300,"refresh_expires_in":0,"token_type":"Bearer","not-before-policy":0,"scope":""}
+            """));
+        var result = await provider.Acquire(Credentials());
+        Assert.Equal("a.b.c", result.AccessToken);
+        Assert.Equal("", result.Scopes);
+        Assert.Equal(Start.AddSeconds(300), result.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task AcceptsEveryVisibleCharacterInATokenAndAMissingLifetime()
+    {
+        string visible = string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c));
+        using var provider = new Provider(_ => Reply(JsonSerializer.Serialize(
+            new { access_token = visible, token_type = "Bearer", issued_at = "1770000000000" })));
+        var result = await provider.Acquire(Credentials());
+        Assert.Equal(visible, result.AccessToken);
+        Assert.Equal("read write", result.Scopes);
+        Assert.Null(result.ExpiresAt);
+    }
+
     [Theory]
     [InlineData(401, "invalid_client", "invalid_client")]
     [InlineData(400, "invalid_grant", "invalid_grant")]
     [InlineData(400, "invalid_scope", "invalid_scope")]
     [InlineData(400, "unauthorized_client", "unauthorized_client")]
+    [InlineData(400, "invalid_dpop_proof", "requires DPoP")]
+    [InlineData(400, "use_dpop_nonce", "requires DPoP")]
+    [InlineData(403, "access_denied", "access policy")]
+    [InlineData(403, Private, "rejected")]
     [InlineData(400, Private, "rejected")]
+    [InlineData(302, "invalid_client", "rejected")]
     [InlineData(503, "invalid_client", "rejected")]
     [InlineData(200, "invalid_grant", "rejected")]
     public async Task FailedGrantsExposeOnlyKnownCodesOnExpectedStatuses(int status, string code, string expected)
@@ -129,6 +160,17 @@ public sealed class OAuthProtocolTests
         Assert.Contains(expected, error.Message);
         CheckSanitized(error);
         Assert.Single(provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("""{"error":{"code":403,"message":"synthetic-private-value"}}""")]
+    [InlineData("""{"message":"synthetic-private-value"}""")]
+    public async Task ARejectionWithoutAnOAuthErrorCodeDoesNotBlameTheConnection(string body)
+    {
+        using var provider = new Provider(_ => Reply(body, 403));
+        var error = await Assert.ThrowsAsync<OAuthFailure>(() => provider.Acquire(Credentials()));
+        Assert.Contains("rejected", error.Message);
+        CheckSanitized(error);
     }
 
     [Fact]
@@ -153,13 +195,14 @@ public sealed class OAuthProtocolTests
         foreach (string bad in new[]
         {
             Private, "[]", "{}", Success.Replace("bEaReR", "mac"), Success.Replace("access_token", "other"),
-            Success.Replace("sample.a_b-4~+/==", " "), Success.Replace("sample.a_b-4~+/==", "x=y"),
-            Success.Replace("sample.a_b-4~+/==", "invalid:token"), Success.Replace("sample.a_b-4~+/==", "==="),
-            Success.Replace("sample.a_b-4~+/==", new string('a', 16_385)),
+            Success.Replace("sample.a_b-4~+/==", " "), Success.Replace("sample.a_b-4~+/==", "x y"),
+            Success.Replace("sample.a_b-4~+/==", "x\\r\\ny"), Success.Replace("sample.a_b-4~+/==", "xé"),
+            Success.Replace("sample.a_b-4~+/==", ""), Success.Replace("sample.a_b-4~+/==", new string('a', 16_385)),
             Success.Replace("\"90\"", "0"), Success.Replace("\"90\"", "1.5"), Success.Replace("\"90\"", "31536001"),
+            Success.Replace("\"90\"", "null"),
             Success[..^1] + ""","access_token":"synthetic-private-value"}""",
             Success[..^1] + ""","scope":"bad  scope"}""",
-            Success[..^1] + ""","scope":""}""",
+            Success[..^1] + ""","scope":" "}""", Success[..^1] + ""","scope":null}""", Success[..^1] + ""","scope":[]}""",
             Success[..^1] + ""","refresh_token":null}""",
             Success[..^1] + ""","refresh_token":"line\nbreak"}""",
             Success.PadRight(OAuthProtocol.BodyLimit + 1)
@@ -189,14 +232,16 @@ public sealed class OAuthProtocolTests
         Assert.Equal(2, provider.Calls.Count);
     }
 
-    [Fact]
-    public async Task DevicePollingKeepsSlowDownAndTimeoutBackoffAndUsesTheLastPollForExpiry()
+    [Theory]
+    [InlineData(400, 400)]
+    [InlineData(403, 429)] // Auth0 deviates from the RFC 8628 status codes.
+    public async Task DevicePollingKeepsSlowDownAndTimeoutBackoffAndUsesTheLastPollForExpiry(int pending, int slowDown)
     {
         using var provider = new Provider(index => index switch
         {
             0 => Reply(Challenge),
-            1 or 3 => Error("authorization_pending"),
-            2 or 5 => Error("slow_down"),
+            1 or 3 => Error("authorization_pending", pending),
+            2 or 5 => Error("slow_down", slowDown),
             4 => throw new TaskCanceledException(Private),
             _ => Reply(Success)
         }) { Latency = 1 };
@@ -220,14 +265,16 @@ public sealed class OAuthProtocolTests
     }
 
     [Theory]
-    [InlineData("access_denied", "access_denied")]
-    [InlineData("authorization_declined", "access_denied")]
-    [InlineData("expired_token", "expired_token")]
-    [InlineData(Private, "rejected")]
-    public async Task TerminalDeviceErrorsStopPollingAndDoNotLeakTheUserOrDeviceCode(string code, string expected)
+    [InlineData("access_denied", 400, "access_denied")]
+    [InlineData("access_denied", 403, "access_denied")]
+    [InlineData("authorization_declined", 400, "access_denied")]
+    [InlineData("expired_token", 403, "expired_token")]
+    [InlineData("authorization_pending", 503, "rejected")]
+    [InlineData(Private, 400, "rejected")]
+    public async Task TerminalDeviceErrorsStopPollingAndDoNotLeakTheUserOrDeviceCode(string code, int status, string expected)
     {
         using var provider = new Provider(index => index == 0
-            ? Reply(Challenge.Replace("900", """60,"interval":2""")) : Error(code)) { Latency = 1 };
+            ? Reply(Challenge.Replace("900", """60,"interval":2""")) : Error(code, status)) { Latency = 1 };
         var error = await Assert.ThrowsAsync<OAuthFailure>(() => provider.Acquire(Device()));
         CheckSanitized(error);
         Assert.Contains(expected, error.Message);
@@ -379,7 +426,8 @@ public sealed class OAuthProtocolTests
             CertificateKey(first), CertificateKey(second), Device().CacheKey(null),
             Device(workflow: Guid.Parse("73c680b2-abed-4899-8c37-46a2de15a1cf")).CacheKey(null),
             GrantKey(OAuthGrant.RefreshToken, "old"), GrantKey(OAuthGrant.RefreshToken, "new"),
-            GrantKey(OAuthGrant.JwtBearer, "old"), GrantKey(OAuthGrant.JwtBearer, "new")
+            GrantKey(OAuthGrant.JwtBearer, "old"), GrantKey(OAuthGrant.JwtBearer, "new"),
+            SigningKey(), SigningKey(OAuthSigningAlgorithm.RS256), SigningKey(keyId: "other"), SigningKey(audience: "other")
         });
 
         string CertificateKey(X509Certificate2 certificate) => new OAuthRequest
@@ -387,6 +435,13 @@ public sealed class OAuthProtocolTests
             Endpoint = baseline.Endpoint, Client = baseline.Client, Profile = baseline.Profile,
             Authentication = OAuthClientAuthentication.None, MutualTls = true, Thumbprint = certificate.Thumbprint
         }.CacheKey(certificate);
+
+        string SigningKey(OAuthSigningAlgorithm algorithm = default, string? keyId = null, string? audience = null) => new OAuthRequest
+        {
+            Endpoint = baseline.Endpoint, Client = baseline.Client, Profile = baseline.Profile,
+            Authentication = OAuthClientAuthentication.PrivateKeyJwt, Thumbprint = first.Thumbprint,
+            SigningAlgorithm = algorithm, KeyId = keyId, Audience = audience
+        }.CacheKey(first);
 
         string GrantKey(OAuthGrant grant, string value) => new OAuthRequest
         {
@@ -404,6 +459,7 @@ public sealed class OAuthProtocolTests
             "https://user:synthetic-private-value@issuer.example/token", "https://issuer.example/white space" })
             CheckSanitized(Assert.Throws<OAuthFailure>(() => OAuthRequest.Https(url)));
 
+        var endpoint = new Uri(Endpoint);
         foreach (var request in new[]
         {
             Credentials(client: ""), Credentials(secret: ""), Credentials(secret: "invalid\nvalue"),
@@ -411,20 +467,31 @@ public sealed class OAuthProtocolTests
             Credentials(skew: -1), Credentials(skew: 3601),
             Credentials(authentication: OAuthClientAuthentication.None),
             Credentials(authentication: OAuthClientAuthentication.PrivateKeyJwt),
-            new OAuthRequest { Client = "app", Authentication = OAuthClientAuthentication.None },
-            new OAuthRequest { Client = "app", Secret = Private, Grant = OAuthGrant.RefreshToken },
-            new OAuthRequest { Client = "app", Secret = Private, Grant = OAuthGrant.JwtBearer },
-            new OAuthRequest { Client = "app", Secret = Private, Refresh = Private },
-            new OAuthRequest { Client = "app", Secret = Private, Assertion = Private },
-            new OAuthRequest { Client = "app", Secret = Private, KeyId = "unexpected" },
-            new OAuthRequest { Client = "app", Secret = Private, MutualTls = true },
+            new OAuthRequest { Client = "app", Secret = Private },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Authentication = OAuthClientAuthentication.None },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, Grant = OAuthGrant.RefreshToken },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, Grant = OAuthGrant.JwtBearer },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, Refresh = Private },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, Assertion = Private },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, KeyId = "unexpected" },
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, SigningAlgorithm = OAuthSigningAlgorithm.RS256 },
+            Signing((OAuthSigningAlgorithm)2),
+            new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private, MutualTls = true },
             Device(url: "https://other.example/device"), Device(url: "https://issuer.example:8443/device"),
             Device(workflow: Guid.Empty), Device(disk: true)
         })
             CheckSanitized(Assert.Throws<OAuthFailure>(request.Validate));
 
+        new OAuthRequest { Endpoint = endpoint, Client = "app", Secret = Private }.Validate();
+        Signing(OAuthSigningAlgorithm.RS256).Validate();
         Credentials(skew: 0).Validate();
         Credentials(skew: 3600).Validate();
+
+        OAuthRequest Signing(OAuthSigningAlgorithm algorithm) => new()
+        {
+            Endpoint = endpoint, Client = "app", Authentication = OAuthClientAuthentication.PrivateKeyJwt,
+            Thumbprint = new string('1', 40), SigningAlgorithm = algorithm
+        };
     }
 
     [Theory]

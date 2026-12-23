@@ -28,7 +28,7 @@ public sealed partial class GetOAuthToken
         {
             Endpoint = OAuthRequest.Https(TokenEndpoint.Get(context)),
             Client = ClientId.Get(context),
-            Profile = OutboundHttp.Resolve(SuperExtensions.SettingsForRun(context)).Profile,
+            Profile = ReadProfile(context),
             Grant = Grant,
             Authentication = Authentication,
             Scopes = Scopes?.Get(context) ?? "",
@@ -42,12 +42,20 @@ public sealed partial class GetOAuthToken
             MachineStore = UseMachineStore?.Get(context) == true,
             KeyId = KeyId?.Get(context),
             Audience = Audience?.Get(context),
-            UseRs256 = UseRs256?.Get(context) == true,
+            SigningAlgorithm = SigningAlgorithm,
             MutualTls = UseMutualTls?.Get(context) == true,
             Disk = CacheOnDisk?.Get(context) == true,
             Skew = RefreshSkewSeconds?.Get(context) ?? 60,
             Password = PfxPassword?.Get(context)?.Copy()
         };
+    }
+
+    // SUPER_DISABLED also turns off this settings reader. Fail instead of sending
+    // credentials through another proxy or trust store.
+    private static HttpProfile ReadProfile(ActivityContext context)
+    {
+        try { return OutboundHttp.Resolve(SuperExtensions.SettingsForRun(context)).Profile; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { throw OAuthFailure.Outbound(); }
     }
 
     /// <inheritdoc />
@@ -99,7 +107,7 @@ public sealed partial class GetOAuthToken
         AccessToken?.Set(context, Secure(token.AccessToken));
         GrantedScopes?.Set(context, token.Scopes);
         UpdatedRefreshToken?.Set(context, token.RefreshToken == null ? null! : Secure(token.RefreshToken));
-        ExpiresAt?.Set(context, token.ExpiresAt);
+        ExpiresAt?.Set(context, token.ExpiresAt ?? DateTimeOffset.MinValue);
         BearerToken?.Set(context, ExposeBearerToken?.Get(context) == true ? token.AccessToken : string.Empty);
     }
 

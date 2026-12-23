@@ -45,6 +45,18 @@ public sealed class DeviceAuthorizationTests
         Assert.False(DeviceAuthorization.Allowed(host, true));
     }
 
+    [Theory]
+    [InlineData(true, 1, null)]
+    [InlineData(true, 32000, null)] // The dialog timed out. The user may still be signing in.
+    [InlineData(true, 2, "access_denied")]
+    [InlineData(false, 0, "attended")]
+    public void OnlyCancelDeclinesAndAFailedDialogIsNotBlamedOnTheUser(bool shown, uint response, string? expected)
+    {
+        var error = Record.Exception(() => DeviceAuthorization.CheckResponse(shown, response));
+        if (expected == null) Assert.Null(error);
+        else Assert.Contains(expected, Assert.IsType<OAuthFailure>(error).Message);
+    }
+
     private static IExecutorRuntime Host(string? license, string? origin)
     {
         var runtime = DispatchProxy.Create<IExecutorRuntime, Runtime>();

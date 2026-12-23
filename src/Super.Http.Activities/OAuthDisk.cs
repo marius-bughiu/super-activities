@@ -15,11 +15,11 @@ internal sealed class OAuthDisk(string? testRoot)
     private const int MaxBytes = 4 * 1024 * 1024;
     private static readonly byte[] Purpose = "M.Super.Http.Activities/oauth-v1"u8.ToArray();
 
-    internal OAuthResult? Read(string key) => Access(key);
-    internal void Write(string key, OAuthResult token, DateTimeOffset now) => Access(key, token, now);
+    internal OAuthResult? Read(string key) => Access([key]);
+    internal void Write(string[] keys, OAuthResult token, DateTimeOffset now) => Access(keys, token, now);
     internal void Clear() => Access(null);
 
-    private OAuthResult? Access(string? key, OAuthResult? token = null, DateTimeOffset now = default)
+    private OAuthResult? Access(string[]? keys, OAuthResult? token = null, DateTimeOffset now = default)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The encrypted OAuth disk cache requires Windows.");
@@ -33,19 +33,22 @@ internal sealed class OAuthDisk(string? testRoot)
             string temporary = path + ".tmp";
             if (Exists(temporary)) File.Delete(temporary);
             bool exists = Exists(path);
-            if (key == null)
+            if (keys == null)
             {
                 if (exists) File.Delete(path);
                 return null;
             }
 
             var entries = exists ? Load(path) : new Dictionary<string, OAuthResult>();
-            if (token == null) return entries.GetValueOrDefault(key);
+            if (token == null) return entries.GetValueOrDefault(keys[0]);
             foreach (var old in entries.Where(item => item.Value.ExpiresAt <= now).ToArray())
                 entries.Remove(old.Key);
-            if (entries.Count >= Capacity && !entries.ContainsKey(key))
-                entries.Remove(entries.MinBy(item => item.Value.ExpiresAt).Key);
-            entries[key] = token;
+            foreach (string key in keys)
+            {
+                if (entries.Count >= Capacity && !entries.ContainsKey(key))
+                    entries.Remove(entries.MinBy(item => item.Value.ExpiresAt).Key);
+                entries[key] = token;
+            }
             Store(path, temporary, entries);
             return null;
         }
