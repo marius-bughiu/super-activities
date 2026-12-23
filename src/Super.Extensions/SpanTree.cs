@@ -229,17 +229,19 @@ internal sealed class SpanTree
         var owner = node?.Parent;
         while (owner != null && (owner.Definition is not { } definition || !shown(definition))) owner = owner.Parent;
         var links = owner == null ? _jobLinks : owner.Links ??= new();
-        if (links.Count >= MaxLinks)
-        {
-            if (!_linksFull)
-                RunHealth.Warn(TraceContextSource.DiagnosticCode, $"A span has {MaxLinks} links. Super ignores further ones.");
-            _linksFull = true;
-            return;
-        }
+        if (IsFull(links)) return;
         links.Add(link);
         if (owner == null) return;
         _consumers = true;
         Keep(owner);
+    }
+
+    private bool IsFull(List<SpanLink> links)
+    {
+        if (links.Count < MaxLinks) return false;
+        if (!_linksFull)
+            RunHealth.Warn(TraceContextSource.DiagnosticCode, $"A span has {MaxLinks} links. Super ignores further ones.");
+        return _linksFull = true;
     }
 
     private void Escape(Node node, string source, string? type)
@@ -400,8 +402,12 @@ internal sealed class SpanTree
         bool failed = stopped || unhandled || _unhandled != null;
         if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString()));
         var trace = run.Trace.Use();
-        // The trace had already started when this caller became known.
-        if (trace.Late is { } late) _jobLinks.Insert(0, new(late));
+        // The trace had already started when this caller became known. It matters more than the last queue item.
+        if (trace.Late is { } late)
+        {
+            if (IsFull(_jobLinks)) _jobLinks.RemoveAt(_jobLinks.Count - 1);
+            _jobLinks.Insert(0, new(late));
+        }
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {
             Origin = _origin ??= run,

@@ -76,9 +76,9 @@ resume, so the later part then uses the job key. With a random ID each part has 
 ### When the caller becomes known too late
 
 A test host can report activities before Super Initialize runs. If one of their spans has already
-left, or another system already has the job's context, the trace keeps its ID. The caller then appears
-as a [span link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links) on the job span. This
-does not occur on a Robot, where tracking starts with Super Initialize.
+left, the trace keeps its ID. The caller then appears as a [span link](https://opentelemetry.io/docs/concepts/signals/traces/#span-links)
+on the job span. This does not occur on a Robot, where tracking starts with Super Initialize. The
+activities on this page do nothing before Super Initialize in any host.
 
 ### When the caller does not record its trace
 

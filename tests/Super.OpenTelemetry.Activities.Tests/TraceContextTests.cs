@@ -248,14 +248,7 @@ public sealed class TraceContextTests
         using var job = new TestJob(receiver.Address);
         var root = new Sequence { DisplayName = "Main", Activities = { Initialize(), Work("Late") } };
         if (spanSent) root.Activities.Insert(0, Work("Early"));
-        using (var supplied = new OpenTelemetryExtension(new ProjectSettings(new() { [Keys.Endpoint] = receiver.Address })))
-        using (new Variables(("TRACEPARENT", Parent), ("TRACESTATE", "a=1")))
-        {
-            var settings = new ProjectSettings(new() { [SuperExtensionsSettingKeys.VolumePolicy] = Everything });
-            var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [supplied], projectSettings: settings);
-            invoker.Extensions.Add(job.Executor);
-            invoker.Invoke(Limit);
-        }
+        RunWithEarlyTracking(root, receiver, job, new() { [SuperExtensionsSettingKeys.VolumePolicy] = Everything });
 
         var trace = Assert.Single(receiver.Spans.Select(span => span.TraceId).Distinct());
         var span = JobOf(receiver.Spans);
@@ -271,6 +264,40 @@ public sealed class TraceContextTests
         Assert.Null(span.TraceState);
         var link = Assert.Single(span.Links);
         Assert.Equal((Trace, Span, "a=1", 0x303u), (link.TraceId, link.SpanId, link.TraceState, link.Flags));
+    }
+
+    [Fact]
+    public void ALateCallerKeepsItsLinkOnAFullJobSpan()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        var root = new Sequence { DisplayName = "Main", Activities = { Work("Early"), Initialize() } };
+        for (int i = 0; i < SpanTree.MaxLinks; i++)
+            root.Activities.Add(new LinkTraceFromItem { SpecificContent = new(_ => Message("", null, Other, null)) });
+        // Without a visible container the job span gets the links. The rules of the job apply after Super Initialize.
+        const string rules = """[{"displayName":"Main","level":"Off"}]""";
+        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = rules;
+        RunWithEarlyTracking(root, receiver, job, new()
+        {
+            [SuperExtensionsSettingKeys.VolumePolicy] = Everything,
+            [SuperExtensionsSettingKeys.ActivityRules] = rules,
+        });
+
+        var links = JobOf(receiver.Spans).Links;
+        Assert.Equal(SpanTree.MaxLinks, links.Length);
+        Assert.Equal((Trace, Span), (links[0].TraceId, links[0].SpanId));
+        Assert.Single(links, link => link.TraceId == Trace);
+        Assert.Contains("SUPER-D022", Assert.Single(job.Warnings));
+    }
+
+    // The host reports activities before Super Initialize reads the caller from the environment.
+    private static void RunWithEarlyTracking(Activity root, Receiver receiver, TestJob job, Dictionary<string, object> settings)
+    {
+        using var supplied = new OpenTelemetryExtension(new ProjectSettings(new() { [Keys.Endpoint] = receiver.Address }));
+        using var caller = new Variables(("TRACEPARENT", Parent), ("TRACESTATE", "a=1"));
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [supplied], projectSettings: new ProjectSettings(settings));
+        invoker.Extensions.Add(job.Executor);
+        invoker.Invoke(Limit);
     }
 
     private static Activity Inject(IDictionary? target, List<bool>? results = null, TraceContextKeys keys = default, bool overwrite = false)

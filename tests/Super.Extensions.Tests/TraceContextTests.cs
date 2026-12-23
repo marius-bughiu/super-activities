@@ -134,18 +134,21 @@ public sealed class TraceContextTests
         Assert.Equal((Trace, continued.SpanId, "a=1"), (recorded.TraceId, recorded.SpanId, recorded.TraceState));
     }
 
-    [Fact]
-    public void ActivitiesDoNothingWithoutSuperInitialize()
+    [Theory]
+    [InlineData(false)]
+    // This host attaches its own dispatcher before the workflow starts.
+    [InlineData(true)]
+    public void ActivitiesDoNothingWithoutSuperInitialize(bool registered)
     {
         var target = new Dictionary<string, object> { ["Id"] = 1 };
         var robot = JobRuntime.Create(UiPath.Robot.Activities.Api.ExecutorFeatureKeys.LogMessage);
-        var outputs = Run(new InjectTraceContext { Target = new(_ => target) }, robot);
+        var outputs = Run(new InjectTraceContext { Target = new(_ => target) }, robot, registered);
         Assert.False((bool)outputs["Injected"]);
         Assert.Equal("Id", Assert.Single(target).Key);
-        outputs = Run(new GetTraceContext(), robot);
+        outputs = Run(new GetTraceContext(), robot, registered);
         Assert.Equal(("", ""), (outputs["TraceParent"], outputs["TraceState"]));
         var item = new Dictionary<string, object> { ["traceparent"] = Parent };
-        outputs = Run(new LinkTraceFromItem { SpecificContent = new(_ => item) }, robot);
+        outputs = Run(new LinkTraceFromItem { SpecificContent = new(_ => item) }, robot, registered);
         Assert.False((bool)outputs["Linked"]);
         string[] names = ["Inject Trace Context", "Get Trace Context", "Link Trace From Item"];
         Assert.Equal(names.Length, robot.Entries.Count);
@@ -156,9 +159,28 @@ public sealed class TraceContextTests
         }
     }
 
-    private static IDictionary<string, object> Run(Activity activity, JobRuntime robot)
+    [Fact]
+    public void AnEarlyStepDoesNotKeepTheRunFromItsCaller()
+    {
+        Dictionary<string, object> early = new(), later = new();
+        var robot = JobRuntime.Create(UiPath.Robot.Activities.Api.ExecutorFeatureKeys.LogMessage);
+        Run(new Sequence
+        {
+            Activities =
+            {
+                new InjectTraceContext { Target = new(_ => early) },
+                new SuperInitialize { TraceParent = Parent },
+                new InjectTraceContext { Target = new(_ => later) },
+            }
+        }, robot, registered: true);
+        Assert.Empty(early);
+        Assert.Equal(Parent, later["traceparent"]);
+    }
+
+    private static IDictionary<string, object> Run(Activity activity, JobRuntime robot, bool registered)
     {
         var invoker = new WorkflowInvoker(activity);
+        if (registered) invoker.UseSuperExtensions(activity, []);
         invoker.Extensions.Add(robot.Executor);
         return invoker.Invoke(TimeSpan.FromSeconds(20));
     }

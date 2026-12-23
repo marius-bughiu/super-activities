@@ -34,7 +34,9 @@ internal static class TraceContextSource
     {
         var settings = SuperExtensions.StateFor(context).Current;
         if (settings?.Disabled == true) return null;
-        if (settings?.Failed != true && SuperExtensions.TryDispatcherFor(context) is { } dispatcher) return dispatcher;
+        // A host can attach its dispatcher before Super Initialize. The caller is not known yet, and using the
+        // trace now would keep the run from joining it.
+        if (settings?.Failed != true && SuperExtensions.TryDispatcherFor(context) is { Initialized: true } dispatcher) return dispatcher;
         SuperExtensions.LogDiagnostic(context, DiagnosticCode, $"{activity} has no effect without a successful Super Initialize.");
         return null;
     }
