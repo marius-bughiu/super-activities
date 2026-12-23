@@ -111,6 +111,22 @@ public sealed partial class XamlWorkflowTests
             "Super.Extensions.SuperInitialize", workflow.First.Type }, workflow.Activities.Select(a => a.Type));
     }
 
+    [Fact]
+    public void ClrCollectionPropertiesAreNotExecutableActivities()
+    {
+        var workflow = Read(Project("""
+            <Sequence xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib">
+              <ui:InvokeWorkflowFile>
+                <ui:InvokeWorkflowFile.Arguments>
+                  <scg:Dictionary x:TypeArguments="x:String, Argument" />
+                </ui:InvokeWorkflowFile.Arguments>
+              </ui:InvokeWorkflowFile>
+            </Sequence>
+            """));
+        Assert.Equal(["System.Activities.Statements.Sequence", "UiPath.Core.Activities.InvokeWorkflowFile"],
+            workflow.Activities.Select(a => a.Type));
+    }
+
     [Theory]
     [InlineData("\r\n")]
     [InlineData("\n")]

@@ -9,6 +9,8 @@ internal sealed record ActivityLocation(string File, int Line, string? IdRef, st
 internal sealed partial class XamlWorkflow
 {
     private static readonly XNamespace Wf = "http://schemas.microsoft.com/netfx/2009/xaml/activities";
+    private static readonly XNamespace Statements = "clr-namespace:System.Activities.Statements;assembly=System.Activities";
+    private static readonly XNamespace ActivitiesNamespace = "clr-namespace:System.Activities;assembly=System.Activities";
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace Ui = "http://schemas.uipath.com/workflow/activities";
     private static readonly XNamespace Design = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation";
@@ -40,6 +42,15 @@ internal sealed partial class XamlWorkflow
     {
         _source = source;
         var document = source.Root;
+        // The workflow schema also accepts explicit CLR names for the same
+        // statements and properties. Normalize the read model only. Source
+        // ranges retain the original prefixes used to write graph wiring.
+        foreach (var element in document.DescendantsAndSelf())
+        {
+            if (element.Name.Namespace == Statements ||
+                element.Name.Namespace == ActivitiesNamespace && element.Name.LocalName is "Activity" or "Activity.Implementation")
+                element.Name = Wf + element.Name.LocalName;
+        }
         _root = document.Name == Wf + "Activity"
             ? One(Content(Container(document, "Implementation"))) ?? throw Unsupported()
             : document;
@@ -97,12 +108,15 @@ internal sealed partial class XamlWorkflow
         // Keep those locations without treating the objects as executable steps.
         if (DesignerId(element) != null) return true;
         if (IsNode(element)) return false;
-        if (name.Namespace == Wf && name.LocalName is "Variable" or "InArgument" or "OutArgument" or
+        if ((name.Namespace == Wf || name.Namespace == ActivitiesNamespace) &&
+            name.LocalName is "Variable" or "InArgument" or "OutArgument" or
             "InOutArgument" or "DelegateInArgument" or "DelegateOutArgument" or "ActivityAction" or
             "ActivityFunc" or "Catch" or "Transition" or "Literal") return false;
-        if (name.NamespaceName.StartsWith("clr-namespace:System.", StringComparison.Ordinal) ||
-            name.NamespaceName.StartsWith("clr-namespace:Microsoft.", StringComparison.Ordinal))
-            return false;
+        // Exclude collection containers such as REFramework's argument
+        // dictionary. Other CLR-mapped types can be executable actions.
+        if (name.NamespaceName.StartsWith("clr-namespace:System.Collections.", StringComparison.Ordinal) &&
+            Placement.TypeName(TypeOf(element)) is "System.Collections.Generic.Dictionary" or
+                "System.Collections.Generic.List" or "System.Collections.ObjectModel.Collection") return false;
         return !element.Ancestors().Any(a => a.Name.Namespace == Presentation || a.Name.Namespace == Design ||
             a.Name.Namespace == X || a.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal));
     }

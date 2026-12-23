@@ -165,6 +165,44 @@ public sealed partial class XamlWorkflowTests
         CheckResult(Project("<Sequence><x:Reference>work</x:Reference><s:SuperInitialize x:Name='work' /></Sequence>"));
     }
 
+    [Theory]
+    [InlineData("<w:Sequence><w:WriteLine /></w:Sequence>")]
+    [InlineData("<w:Flowchart StartNode='{x:Reference a}'><w:FlowStep x:Name='a'><w:WriteLine /></w:FlowStep></w:Flowchart>")]
+    [InlineData("<w:StateMachine InitialState='{x:Reference a}'><w:State x:Name='a'><w:State.Entry><w:WriteLine /></w:State.Entry></w:State></w:StateMachine>")]
+    public void ClrStatementAliasesPreserveTheOriginalGraphNamespace(string root)
+    {
+        const string wf = "clr-namespace:System.Activities.Statements;assembly=System.Activities";
+        var text = Project(root).Replace("<Activity ", $"<Activity xmlns:w='{wf}' ");
+        var workflow = Read(text);
+        Assert.False(workflow.IsInitialized);
+        Assert.Equal("System.Activities.Statements.WriteLine", workflow.First.Type);
+        Assert.Contains(workflow.First, workflow.Activities);
+        var injected = workflow.Inject();
+        CheckResult(injected);
+        Assert.Contains("<w:WriteLine />", injected);
+        Assert.DoesNotContain(XElement.Parse(injected).Descendants(), child => child.Name.NamespaceName == Wf);
+    }
+
+    [Theory]
+    [InlineData("System.Activities.Statements", "System.Activities", "WriteLine")]
+    [InlineData("Microsoft.Tools.Activities", "Tools", "ProcessItem")]
+    [InlineData("System.Custom.Activities", "Tools", "ProcessItem")]
+    public void ClrMappedActionIsExecutableEvenWithoutADesignerId(string ns, string assembly, string type)
+    {
+        var text = Project($$"""
+            <Flowchart xmlns:custom="clr-namespace:{{ns}};assembly={{assembly}}" StartNode="{x:Reference start}">
+              <FlowStep x:Name="start" Action="{x:Reference work}" Next="{x:Reference next}" />
+              <FlowStep x:Name="next"><s:SuperInitialize /></FlowStep>
+              <FlowStep><custom:{{type}} x:Name="work" /></FlowStep>
+            </Flowchart>
+            """);
+        var workflow = Read(text);
+        Assert.False(workflow.IsInitialized);
+        Assert.Equal(new ActivityLocation("Main.xaml", 4, null, ns + "." + type), workflow.First);
+        Assert.Contains(workflow.First, workflow.Activities);
+        CheckResult(workflow.Inject());
+    }
+
     [Fact]
     public void EmptyAndDisabledStepsFollowOnlyTheDeclaredPath()
     {

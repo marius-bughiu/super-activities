@@ -64,6 +64,8 @@ The analyzer and CLI share the [first-activity rule](../src/Shared/Placement.cs)
 The CLI follows named activity references, including a FlowStep's Action
 attribute. A null action lets the next step run first. A missing or ambiguous
 action target stops the check so the tool cannot skip executable work.
+For standard workflow statements, both the workflow XML namespace and
+`clr-namespace:System.Activities.Statements;assembly=System.Activities` are supported.
 A disabled initializer, one in a later branch or a similarly named activity
 from another assembly cannot satisfy the rule. A correctly initialized workflow
 stays byte-for-byte unchanged. An existing later initializer with settings
