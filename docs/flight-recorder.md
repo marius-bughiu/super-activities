@@ -6,6 +6,10 @@ instance. It starts disabled. A successful run, including a handled exception,
 produces no automatic recording. Normal Robot logs, Super startup messages,
 diagnostics and other extensions keep their own settings.
 
+For exception causes, a workflow path and a debugging walkthrough, see
+[failure snapshots](failure-snapshot.md). That separate opt-in uses this same
+history and can run without enabling the flight recorder's own targets.
+
 ## Set up the process once
 
 1. Put **Super Initialize** first in the entry workflow. If you use
@@ -107,12 +111,14 @@ Unmapped sources and steps set to **Off** or **Summary** are omitted.
 The marker can repeat
 an earlier activity ID. The marker has no captured values or measured duration.
 `workflowFile` is the base name when supplied by the host. `idRef` depends on
-retained designer metadata. `durationMs` is null without a matching start.
+retained designer metadata. Either location is null if filtering or clipping
+would change it. `durationMs` is null without a matching start.
 Tracking delivery can lag execution. A read reflects records already delivered.
 
 The ring reserves 512 bytes for the envelope and four bytes per transition
 for framing. Oldest entries leave first when either limit is reached.
-`dropped` counts evictions and records that could not fit. Oversized records
+`dropped` counts evictions, records that could not fit and history discarded
+when the run learns a new credential. Oversized records
 can retain a shorter identity with no arguments. A transition marked
 `reduced` lost detail. The limit covers retained data and the compact
 UTF-8 snapshot. Serialization, returned strings, sink queues and workflow
@@ -131,6 +137,11 @@ keep their identity and state but no argument values. A title can still be
 sensitive. Check [Studio's Private setting](https://docs.uipath.com/studio/standalone/latest/user-guide/protecting-sensitive-information)
 and configure exclusions on targets where that checkbox is unavailable.
 Explicit logging and manual exports remain the workflow author's responsibility.
+
+Resolve credentials through Super configuration before recording sensitive
+steps. When the run learns a new secret, the recorder discards older transitions
+before its next append, read or export. A clipped value could contain just
+part of the secret. This cannot recall copies already returned or published.
 
 ## Collect test evidence in a host
 

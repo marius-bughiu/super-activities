@@ -94,7 +94,8 @@ The licensed Robot job runs a separate set of workflows.
 
 **Diagnostics** references only `M.Super.Diagnostics.Activities`. It requests
 the lifecycle and fault events on Super Initialize, then reads and flushes
-the [flight recorder](flight-recorder.md). The fixture itself enables no target.
+the [flight recorder](flight-recorder.md). It also includes
+[Save Failure Snapshot](failure-snapshot.md). The fixture itself enables no target.
 
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.

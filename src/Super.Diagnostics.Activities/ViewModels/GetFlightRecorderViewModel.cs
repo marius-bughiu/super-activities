@@ -29,9 +29,9 @@ public sealed class GetFlightRecorderViewModel : DesignPropertiesViewModel
     {
         base.InitializeModel();
         RecorderDesigner.Initialize(DisplayName, Note);
-        RecorderDesigner.Output(Json, 1, "JSON", GetFlightRecorder.JsonDescription, principal: true);
-        RecorderDesigner.Output(Count, 2, "Count", GetFlightRecorder.CountDescription);
-        RecorderDesigner.Output(Dropped, 3, "Dropped", GetFlightRecorder.DroppedDescription);
-        RecorderDesigner.Output(Enabled, 4, "Enabled", GetFlightRecorder.EnabledDescription, principal: true);
+        RecorderDesigner.Configure(Json, 1, "JSON", GetFlightRecorder.JsonDescription, principal: true);
+        RecorderDesigner.Configure(Count, 2, "Count", GetFlightRecorder.CountDescription);
+        RecorderDesigner.Configure(Dropped, 3, "Dropped", GetFlightRecorder.DroppedDescription);
+        RecorderDesigner.Configure(Enabled, 4, "Enabled", GetFlightRecorder.EnabledDescription, principal: true);
     }
 }

@@ -18,6 +18,15 @@
       "CategoryKey": "Diagnostics",
       "IconKey": "FlushFlightRecorder.svg",
       "ViewModelType": "Super.Diagnostics.Activities.ViewModels.FlushFlightRecorderViewModel"
+    },
+    {
+      "FullName": "Super.Diagnostics.Activities.SaveFailureSnapshot",
+      "ShortName": "SaveFailureSnapshot",
+      "DisplayNameKey": "Save Failure Snapshot",
+      "DescriptionKey": "Saves a JSON snapshot of a workflow failure to the configured local directory.",
+      "CategoryKey": "Diagnostics",
+      "IconKey": "SaveFailureSnapshot.svg",
+      "ViewModelType": "Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel"
     }
   ]
 }

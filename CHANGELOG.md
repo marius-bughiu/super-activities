@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Failure snapshots](docs/failure-snapshot.md) add local reports with the
+  activity path, available designer IDs, filtered exception chains and recent
+  transitions. Try the [REFramework Catch example](samples/reframework-failure).
+
 - [M.Super.Diagnostics.Activities](docs/flight-recorder.md) keeps a bounded
   history in memory and reports the last steps of a failed workflow. Read
   or flush it explicitly in a Catch block. Recording starts off.

@@ -59,6 +59,39 @@ public sealed class NestedCaptureTests
     }
 
     [Fact]
+    public void PrivateContainerProtectsScheduledStepsWithoutSuppressingSiblings()
+    {
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new Container
+                {
+                    Private = true,
+                    Body = new Sequence { Activities = { Step("Inside", "hidden") } }
+                },
+                Step("Outside", "visible")
+            }
+        };
+        var observer = new Observer();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [observer], captureArguments: true)
+            .Invoke(TimeSpan.FromSeconds(15));
+
+        var inner = observer.Calls.Where(c => c.Activity.Name.EndsWith("Inside", StringComparison.Ordinal));
+        Assert.NotEmpty(inner);
+        Assert.All(inner, call => Assert.Empty(call.Arguments));
+        Assert.Contains(observer.Calls, call => call.Activity.Name == "Inner Outside" &&
+            call.Arguments.TryGetValue("Operand", out var value) && value is "visible");
+    }
+
+    private sealed class Container : NativeActivity
+    {
+        public bool Private { get; set; }
+        public Activity Body { get; set; } = null!;
+        protected override void Execute(NativeActivityContext context) => context.ScheduleActivity(Body);
+    }
+
+    [Fact]
     public void PrivateOwnerAlsoProtectsAnExpressionFaultWithCaptureOff()
     {
         var expression = new Cast<object, string> { Operand = new InArgument<object>(_ => new object()) };

@@ -8,6 +8,12 @@
   Super sinks.
 - Add **Get Flight Recorder** to read the current snapshot and counts.
 - Add **Flush Flight Recorder** to request a write without clearing the history.
+- Add opt-in [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
+  for unhandled failures. Each local JSON file combines recent transitions,
+  runtime details and available activity and exception information.
+- Add **Save Failure Snapshot** for Catch blocks. It returns the local path,
+  JSON and save status. The [REFramework example](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-failure)
+  includes an optional storage bucket upload.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

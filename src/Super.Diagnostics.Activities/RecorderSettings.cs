@@ -21,6 +21,7 @@ internal sealed class RecorderSettings
     internal string? Directory { get; init; }
     internal int Files { get; init; } = 10;
     internal int Days { get; init; } = 7;
+    internal FailureSettings? Failures { get; init; }
 
     internal static RecorderSettings Test(Action<string> completed, int count, int bytes, bool arguments)
     {
@@ -41,9 +42,11 @@ internal sealed class RecorderSettings
             string? Value(string key, string? alias = null) =>
                 resolver.Resolve(Prefix + key, environmentVariable: alias)?.GetValue();
 
-            if (!Flag(Value("Enabled", "SUPER_FLIGHT_RECORDER"))) return Off;
+            var failure = FailureSettings.Read(resolver);
+            bool flight = Flag(Value("Enabled", "SUPER_FLIGHT_RECORDER"));
+            if (!flight && failure == null) return Off;
             var targets = FlightTarget.None;
-            foreach (var target in (Value("Targets") ?? "RobotLog").Split(','))
+            foreach (var target in flight ? (Value("Targets") ?? "RobotLog").Split(',') : Array.Empty<string>())
             {
                 targets |= target.Trim().ToLowerInvariant() switch
                 {
@@ -67,6 +70,7 @@ internal sealed class RecorderSettings
             return new()
             {
                 Enabled = true,
+                Failures = failure,
                 Arguments = Flag(Value("CaptureArguments")),
                 Count = Limit(Value("MaxTransitions"), 100, 1, MaximumCount),
                 Bytes = Limit(Value("MaxBytes"), 256 * 1024, 4096, MaximumBytes),
@@ -84,10 +88,10 @@ internal sealed class RecorderSettings
     }
 #pragma warning restore SUPEREXP001
 
-    private static bool Flag(string? text) =>
+    internal static bool Flag(string? text) =>
         text == null ? false : bool.TryParse(text, out bool result) ? result : throw new FormatException();
 
-    private static int Limit(string? text, int fallback, int min, int max)
+    internal static int Limit(string? text, int fallback, int min, int max)
     {
         if (text == null) return fallback;
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int limit) && limit >= min && limit <= max

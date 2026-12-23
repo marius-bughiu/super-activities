@@ -1,16 +1,30 @@
 Install **M.Super.Diagnostics.Activities** directly in a Windows or
-cross-platform project to inspect recent activity transitions. Recording is
-off by default. Set `SUPER_FLIGHT_RECORDER=true` in the Robot process
-environment before starting the job. On **Super Initialize**, select
-**Run lifecycle** and **Activity faults** under **Additional events**.
+cross-platform project. On **Super Initialize**, select **Run lifecycle**
+and **Activity faults** under **Additional events**. Both features below
+are off by default. Set the Robot environment before starting the job.
 
+## Failure snapshots
+
+Set `SUPER_FAILURE_SNAPSHOT=true` and set
+`SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_DIRECTORY` to an absolute, private local
+directory. Unhandled failures trigger a JSON file with recent transitions
+and available activity, exception and runtime details. Use **Save Failure
+Snapshot** in **Catch** to save a handled failure and obtain the file path.
+This option enables in-memory history on its own.
+
+## Flight recorder
+
+Set `SUPER_FLIGHT_RECORDER=true` to enable flight recorder targets.
 The recorder keeps up to 100 transitions within 256 KiB by default.
 An unhandled workflow fault triggers a write to the configured targets.
 The default target sends a short summary to the Robot log. In a Catch block,
 use **Get Flight Recorder** to inspect the history or **Flush Flight Recorder**
 to request a write even when the workflow can recover.
 
-Argument capture is off by default. Keep display names free of sensitive
-data and protect snapshots. The history lives in memory and can be lost on
+## Protect diagnostic data
+
+Argument capture is off by default. Failure snapshots can still contain
+filtered messages, method names and job identifiers. Keep display names free
+of sensitive data. The history lives in memory and can be lost on
 reload or abrupt termination. Verify event delivery, permissions and the
 selected targets on the intended Robot before relying on a recording.

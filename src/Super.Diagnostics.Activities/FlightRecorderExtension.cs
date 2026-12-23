@@ -10,7 +10,8 @@ using Super.Extensions;
 namespace Super.Diagnostics.Activities;
 
 /// <summary>Retains bounded, run-local history for fault reporting and explicit workflow reads.</summary>
-public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticActivityFilter, IBindingCleanup
+public sealed partial class FlightRecorderExtension : IWorkflowEventExtension, IStaticActivityFilter,
+    IBindingCleanup, IFaultEvidenceConsumer
 {
     // One host-supplied extension may serve concurrent jobs. A retry or reload
     // with a new run context must never expose an earlier policy's snapshots.
@@ -42,13 +43,15 @@ public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticAc
     /// <inheritdoc />
     public bool CapturesArguments => _settings.Enabled && _settings.Arguments;
 
+    FaultDetailOptions? IFaultEvidenceConsumer.FaultDetails => _settings.Failures?.Details;
+
     /// <inheritdoc />
     public WorkflowEvents Subscriptions => _settings.Enabled
         ? WorkflowEvents.Faults | WorkflowEvents.Lifecycle : WorkflowEvents.None;
 
     /// <inheritdoc />
     public bool AppliesTo(Activity activity) =>
-        _settings.Enabled && activity is not (GetFlightRecorder or FlushFlightRecorder);
+        _settings.Enabled && activity is not (GetFlightRecorder or FlushFlightRecorder or SaveFailureSnapshot);
 
     /// <inheritdoc />
     public void OnActivityStarted(ExtensionExecutionContext context) => Observe(context);
@@ -78,7 +81,7 @@ public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticAc
         if (!_settings.Enabled || context.Handled) return;
         var snapshot = For(context.Run).Failure(context.Run, context);
         if (snapshot != null && _completed == null && RuntimeScope.Dispatcher is { } owner)
-            Publish(owner, context.Run, snapshot, context.DecisionTime);
+            PublishFault(owner, context.Run, snapshot, context.DecisionTime, "unhandled");
     }
 
     /// <inheritdoc />
@@ -92,7 +95,7 @@ public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticAc
                 _completed(recording.Snapshot(context.Run, "test").Json);
             else if (context.Outcome == RunOutcome.Faulted && RuntimeScope.Dispatcher is { } owner &&
                      recording.Failure(context.Run, null) is { } snapshot)
-                Publish(owner, context.Run, snapshot, context.EventTime);
+                PublishFault(owner, context.Run, snapshot, context.EventTime, "faulted");
         }
         finally { recording.Release(); }
     }
@@ -103,7 +106,8 @@ public sealed class FlightRecorderExtension : IWorkflowEventExtension, IStaticAc
         ArgumentNullException.ThrowIfNull(context);
         var owner = SuperExtensions.TryDispatcherFor(context);
         if (Active(owner) is not { } recorder) return null;
-        var run = owner!.ContextFor(context.WorkflowInstanceId);
+        using var scope = new RuntimeScope(owner!.Configuration?.Runtime, owner.Configuration, dispatcher: owner);
+        var run = owner.ContextFor(context.WorkflowInstanceId);
         return recorder.For(run).Snapshot(run, "read");
     }
 

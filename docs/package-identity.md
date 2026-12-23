@@ -135,7 +135,8 @@ For `M.Super.Config.Activities`, verify the [configuration activities](configura
 with JSON, YAML and `Config.xlsx`. Check the designer, typed outputs, validation failures
 and placement before Super Initialize. Use synthetic values in the demonstration.
 
-For `M.Super.Diagnostics.Activities`, verify **Get Flight Recorder** and **Flush Flight Recorder**
+For `M.Super.Diagnostics.Activities`, verify **Get Flight Recorder**, **Flush Flight Recorder**
+and [**Save Failure Snapshot**](failure-snapshot.md)
 in Windows and cross-platform projects. Compare the [recording](flight-recorder.md) after
 an explicit flush and after a failure. Check the destination and the data it contains.
 

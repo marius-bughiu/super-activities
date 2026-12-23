@@ -17,6 +17,7 @@ public sealed class RunContext : IRunContext
 #pragma warning restore SUPEREXP001
 {
     private readonly JobInformation _job;
+    internal bool WorkflowFileUnchanged { get; }
 
     internal RunContext(Guid workflowInstanceId, RunMetadata source, string? existingTrace, ValueRedaction policy)
     {
@@ -25,6 +26,7 @@ public sealed class RunContext : IRunContext
         Volume = source.Volume;
         string? Safe(string? value) => value == null ? null : policy.Redact(value);
         _job = source.Job.Filter(Safe);
+        WorkflowFileUnchanged = _job.WorkflowFilePath == source.Job.WorkflowFilePath;
         RobotName = Safe(source.Labels.RobotName);
         FolderName = Safe(source.Labels.FolderName);
         TenantName = Safe(source.Labels.TenantName);

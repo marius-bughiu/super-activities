@@ -5,7 +5,7 @@ namespace Super.Extensions;
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
     private sealed record PendingFault(Guid InstanceId, DateTime Time, long Number, ActivityInfo Source,
-        string? Handler, FaultKind Kind, ExceptionInfo Exception);
+        string? Handler, FaultKind Kind, ExceptionInfo Exception, FaultEvidence? Evidence);
 
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
@@ -16,7 +16,17 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         if (_faults is not { Count: > 0 }) return;
         foreach (var (key, pending) in _faults)
-            _faults[key] = pending with { Exception = pending.Exception with { Message = null } };
+        {
+            // Keep the opaque occurrence key so a later save or rethrow
+            // still knows about an earlier write. Discard all former details.
+            var evidence = pending.Evidence;
+            if (evidence != null)
+            {
+                evidence.Key.Identity.Restricted = true;
+                evidence = new(evidence.Key, evidence.Time, "unavailable", [], [], false);
+            }
+            _faults[key] = pending with { Exception = pending.Exception with { Message = null }, Evidence = evidence };
+        }
     }
 
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
@@ -36,6 +46,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             }
         }
 
+        int sensitiveValueCount = Configuration?.SensitiveValueCount ?? 0;
         string? message = null;
         if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
             !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
@@ -45,8 +56,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             try { message = Policy.Redaction.TryWrite(error.Message); }
             catch (Exception) { }
         }
-        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind,
-            new ExceptionInfo(type.FullName ?? type.Name, message));
+        var info = new ExceptionInfo(type.FullName ?? type.Name, message);
+        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info,
+            Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
     }
 
     private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
@@ -90,13 +102,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
+        var info = fault.Exception;
+        if (fault.Evidence is { } evidence && evidence.Key.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
+            info = info with { Message = null };
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
-            handled, fault.Kind, fault.Exception)
+            handled, fault.Kind, info)
         {
             FirstPropagationRecordNumber = fault.Number,
             DecisionTime = time
         };
-        Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
-            e, static (extension, item) => extension.OnActivityFaulted(item));
+        CurrentFault = fault.Evidence;
+        try
+        {
+            Notify(WorkflowEvents.Faults, nameof(IWorkflowEventExtension.OnActivityFaulted),
+                e, static (extension, item) => extension.OnActivityFaulted(item));
+        }
+        finally { CurrentFault = null; }
     }
 }

@@ -91,6 +91,7 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.AppInsights.CaptureArguments` | `SUPER_APPINSIGHTS_CAPTURE_ARGUMENTS` |
 | `Super.AppInsights.Enabled` | `SUPER_APPINSIGHTS_ENABLED` |
 | [`Super.Diagnostics.FlightRecorder.Enabled`](flight-recorder.md) | `SUPER_DIAGNOSTICS_FLIGHT_RECORDER_ENABLED`, then `SUPER_FLIGHT_RECORDER` |
+| [`Super.Diagnostics.FailureSnapshot.Enabled`](failure-snapshot.md) | `SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_ENABLED`, then `SUPER_FAILURE_SNAPSHOT` |
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |

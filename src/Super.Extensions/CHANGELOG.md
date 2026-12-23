@@ -2,6 +2,15 @@
 
 ## Migration from 1.0.1
 
+- Private and excluded containers withhold captured values and fault
+  messages throughout their activity subtree. Siblings outside the
+  container keep their own capture settings.
+
+- With [failure snapshots](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
+  enabled, the dispatcher collects filtered details at the fault source. It
+  skips exception-valued arguments for all listeners to avoid duplicating
+  messages through an input such as Throw.Exception.
+
 - [Flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
   support includes an optional admission result for record sinks. Implement
   `IRunRecordSink.TryEnqueueRecord` if your sink can decline requests silently.

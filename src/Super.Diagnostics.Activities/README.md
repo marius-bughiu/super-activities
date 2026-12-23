@@ -2,27 +2,49 @@
 
 # M.Super.Diagnostics.Activities
 
-See which UiPath activities ran just before a workflow failed. The flight
-recorder keeps a bounded history in memory. It is off by default.
+See which UiPath activities ran just before a workflow failed. Keep recent
+transitions in memory with the flight recorder or save a local JSON file
+with failure details and the recording. Both features are off by default.
 
-## Record a failure
+## Set up the workflow
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
    and install this package directly in a Windows or cross-platform project.
    NuGet restores M.Super.Extensions.
-2. Set `SUPER_FLIGHT_RECORDER=true` in the Robot process environment before
-   starting the job.
-3. Place **Super Initialize** first in the entry workflow. Under **Additional
+2. Place **Super Initialize** first in the entry workflow. Under **Additional
    events**, select **Run lifecycle** and **Activity faults**.
-4. In a test job, let a synthetic exception escape the workflow. Look for
-   `Flight recorder` in the Robot log. The default target writes one short
-   warning with recent states and display names when the host supports logging.
+
+## Save a failure snapshot
+
+Set `SUPER_FAILURE_SNAPSHOT=true` and set
+`SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_DIRECTORY` to an absolute, private local
+directory in the Robot environment before starting the job. An unhandled
+failure triggers a `super-failure-*.json` file with recent transitions and
+available exception, activity and runtime details. This mode works without
+setting `SUPER_FLIGHT_RECORDER`.
+
+For a handled failure, place **Save Failure Snapshot** in **Catch**. Bind
+**Failure** to the caught exception. Check **Saved** before using **File path**
+or **JSON**. The [REFramework example](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-failure)
+shows how to send a copy to an Orchestrator bucket on explicit request while
+preserving the original failure.
+
+Filtered messages and stack frames are enabled by default. Review the
+[failure snapshot guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/failure-snapshot.md)
+before using production data. Cleanup runs on writes and defaults to
+10 files and 7 days.
+
+## Use the flight recorder
+
+Set `SUPER_FLIGHT_RECORDER=true` in the Robot process environment before
+starting the job. In a test job, let a synthetic exception escape the
+workflow. Look for `Flight recorder` in the Robot log. The default target
+writes one short warning with recent states and display names when the host
+supports logging.
 
 The default limits are 100 transitions and 256 KiB. Starting and closing one
 activity can use two entries. Successful runs and caught exceptions do not
 trigger an automatic write.
-
-## Inspect a handled failure
 
 Use **Get Flight Recorder** inside a Catch block. Check **Enabled** before
 reading **JSON**. **Count** reports retained transitions and **Dropped**

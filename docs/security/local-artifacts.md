@@ -31,3 +31,29 @@ reports arrive. To retire a directory, stop the writers and review remaining
 snapshots and temporary files, including those left after a crash. Remove
 only the intended files and apply the same policy to backups and ticket
 attachments. Disabling recording leaves existing files intact.
+
+## Failure snapshots
+
+The [failure snapshot](../failure-snapshot.md) uses the same executor
+identity, local path checks, permissions, temporary files, publication
+and cleanup procedures as the flight recorder. It has a separate operator
+switch and directory. Set `Super.Diagnostics.FailureSnapshot.Enabled` and
+`Super.Diagnostics.FailureSnapshot.Directory` in the protected machine file
+or the executor environment. Use a separate directory for each trust boundary.
+
+- Each `super-failure-<UTC timestamp>-<random GUID>.json` file contains a
+  single UTF-8 object up to 16 MiB. The name carries no job ID. Correlate
+  the file name in the Robot log with the job ID inside the report.
+- The [schema](../telemetry/failure-snapshot/1.0.0.schema.json) includes
+  workflow IDs, activity names, available designer and file identifiers,
+  runtime versions, filtered exception causes and an embedded flight recording.
+  Exception messages and method names default on. Extra variables and
+  screenshot references require separate permission.
+- Publication follows unhandled failure, faulted completion or an explicit
+  Save Failure Snapshot. The writer prunes only its own naming pattern.
+  `MaxFiles` and `RetentionDays` default to ten files and seven days. The two
+  limits are independent of flight recorder cleanup.
+- Save Failure Snapshot can return the full path and JSON to the workflow.
+  Restrict the workflow's logs and persistence store accordingly. The example
+  can optionally upload a copy to Orchestrator. Neither this upload nor
+  retention of the remote object is managed by the local file writer.

@@ -227,6 +227,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         Connection => "APPLICATIONINSIGHTS_CONNECTION_STRING",
         "Super.Diagnostics.FlightRecorder.Enabled" => "SUPER_FLIGHT_RECORDER",
+        "Super.Diagnostics.FailureSnapshot.Enabled" => "SUPER_FAILURE_SNAPSHOT",
         Orchestrator.OrchestratorTokens.PatKey => "SUPER_ORCHESTRATOR_PAT",
         _ => null
     };
@@ -384,6 +385,13 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         if (_reported.Add((key, source)))
             RuntimeScope.LogTo(Runtime, $"configuration {key} from {source}.", TraceEventType.Verbose);
+    }
+
+    // Bindings of one workflow share this append-only set. Its size lets
+    // diagnostics discard text clipped before a new value became known.
+    internal int SensitiveValueCount
+    {
+        get { lock (_sensitive) return _sensitive.Count; }
     }
 
     internal string Scrub(string message)

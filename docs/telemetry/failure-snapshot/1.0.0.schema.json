@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/failure-snapshot/1.0.0.schema.json",
+  "title": "Super failure snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type", "schemaVersion", "reason", "eventTime", "workflowInstanceId", "jobId", "traceId",
+    "processName", "processVersion", "environment", "sourceStatus", "activityPath", "exceptions",
+    "arguments", "variables", "screenshotReference", "truncated", "flightRecorder"
+  ],
+  "properties": {
+    "type": { "const": "io.github.marius_bughiu.super.diagnostics.failure" },
+    "schemaVersion": { "const": "1.0.0" },
+    "reason": { "enum": ["unhandled", "faulted", "manual"] },
+    "eventTime": { "type": "string", "format": "date-time" },
+    "workflowInstanceId": { "$ref": "#/$defs/flightRecorder/properties/workflowInstanceId" },
+    "jobId": { "$ref": "#/$defs/flightRecorder/properties/jobId" },
+    "traceId": { "$ref": "#/$defs/flightRecorder/properties/traceId" },
+    "processName": { "type": ["string", "null"] },
+    "processVersion": { "type": ["string", "null"] },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["robotVersion", "os", "sessionType", "dotNetVersion"],
+      "properties": {
+        "robotVersion": { "type": ["string", "null"] },
+        "os": { "type": "string" },
+        "sessionType": { "enum": ["interactive", "noninteractive", "unknown"] },
+        "dotNetVersion": { "type": "string" }
+      }
+    },
+    "sourceStatus": { "enum": ["available", "unavailable", "suppressed"] },
+    "activityPath": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/frame" }
+    },
+    "exceptions": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/exception" }
+    },
+    "arguments": { "$ref": "#/$defs/values" },
+    "variables": { "$ref": "#/$defs/values" },
+    "screenshotReference": { "type": ["string", "null"] },
+    "truncated": { "type": "boolean" },
+    "flightRecorder": { "$ref": "#/$defs/flightRecorder" }
+  },
+  "$defs": {
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "definitionId", "instanceId", "displayName", "activityType",
+        "workflowFile", "workflowFileUnavailable", "idRef", "idRefUnavailable"
+      ],
+      "properties": {
+        "definitionId": { "type": "string" },
+        "instanceId": { "type": ["string", "null"] },
+        "displayName": { "type": "string" },
+        "activityType": { "type": "string" },
+        "workflowFile": { "type": ["string", "null"] },
+        "workflowFileUnavailable": { "type": ["string", "null"] },
+        "idRef": { "type": ["string", "null"] },
+        "idRefUnavailable": { "type": ["string", "null"] }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "message", "stack", "parent"],
+      "properties": {
+        "type": { "type": "string" },
+        "message": { "type": ["string", "null"] },
+        "stack": { "type": "array", "maxItems": 32, "items": { "type": "string" } },
+        "parent": { "type": ["integer", "null"] }
+      }
+    },
+    "values": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": { "type": "string", "maxLength": 512 }
+    },
+    "flightRecorder": {
+      "title": "Super flight recorder snapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type", "schemaVersion", "reason", "workflowInstanceId", "jobId", "traceId",
+        "count", "dropped", "transitions"
+      ],
+      "properties": {
+        "type": { "const": "io.github.marius_bughiu.super.diagnostics.flight" },
+        "schemaVersion": { "const": "1.0.0" },
+        "reason": { "enum": ["read", "manual", "unhandled", "faulted", "test"] },
+        "workflowInstanceId": { "$ref": "#/$defs/flightRecorder/$defs/guid" },
+        "jobId": { "anyOf": [{ "$ref": "#/$defs/flightRecorder/$defs/guid" }, { "type": "null" }] },
+        "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$", "maxLength": 32 },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "dropped": { "type": "integer", "minimum": 0 },
+        "transitions": {
+          "type": "array",
+          "maxItems": 100000,
+          "items": { "$ref": "#/$defs/flightRecorder/$defs/transition" }
+        }
+      },
+      "$defs": {
+        "guid": {
+          "type": "string",
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "transition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordNumber", "eventTime", "state", "instanceId", "definitionId", "displayName",
+            "activityType", "workflowFile", "idRef", "durationMs", "arguments", "reduced"
+          ],
+          "properties": {
+            "recordNumber": { "type": "integer", "minimum": 0 },
+            "eventTime": { "type": "string", "format": "date-time" },
+            "state": { "enum": ["Executing", "Closed", "Faulted", "Canceled"] },
+            "instanceId": { "type": "string", "minLength": 1 },
+            "definitionId": { "type": "string", "minLength": 1 },
+            "displayName": { "type": "string", "maxLength": 256 },
+            "activityType": { "type": "string", "maxLength": 256 },
+            "workflowFile": { "type": ["string", "null"], "maxLength": 256 },
+            "idRef": { "type": ["string", "null"], "maxLength": 128 },
+            "durationMs": { "type": ["number", "null"], "minimum": 0 },
+            "arguments": {
+              "type": "object",
+              "maxProperties": 32,
+              "propertyNames": { "maxLength": 128 },
+              "additionalProperties": { "type": "string", "maxLength": 512 }
+            },
+            "reduced": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -113,6 +113,7 @@ def project(output, kind, target, platform, version):
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
         ET.SubElement(root, "diag:FlushFlightRecorder", DisplayName="Publish recent transitions")
+        ET.SubElement(root, "diag:SaveFailureSnapshot", DisplayName="Save failure details")
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")

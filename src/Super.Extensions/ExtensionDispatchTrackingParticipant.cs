@@ -28,7 +28,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private bool _captureArguments;
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
-    private readonly record struct Definition(Activity Activity, int Depth);
+    private readonly record struct Definition(Activity Activity, int Depth, string? ParentId);
     private Dictionary<string, Definition>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
@@ -313,11 +313,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             return;
         }
 
-        var (activity, depth) = definition;
+        var (activity, depth, _) = definition;
         _definitionDepth = depth;
         bool started = asr.State == ActivityStates.Executing;
         var duration = Timings.Observe(key, asr.State, time);
         IReadOnlyDictionary<string, object?>? arguments = null;
+        int capturedWith = 0;
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
         string? safeName = null;
@@ -356,8 +357,19 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
                 policy ??= Policy;
                 settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
+                // An earlier observer may have resolved a credential since
+                // this record's values were filtered. Never reuse clipped text.
+                if (arguments == null)
+                {
+                    if (CapturingFailures) capturedWith = Configuration?.SensitiveValueCount ?? 0;
+                    arguments = ReadArguments(asr, activity, policy);
+                }
+                if (CapturingFailures && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
+                {
+                    arguments = EmptyArguments;
+                    safeName = null;
+                }
                 safeName ??= policy.Redaction.Redact(asr.Activity.Name) ?? ValueRedaction.RedactedValue;
-                arguments ??= ReadArguments(asr, activity, policy);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
                     arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     position: position,
@@ -421,7 +433,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             // constructor preserves the live ActivityInfo and computes values on first read.
             // Replayed identities never enter this path. Variables are never requested.
             var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
-            return policy.Filter(activity, live.Arguments);
+            return policy.Filter(activity, live.Arguments, CapturingFailures);
         }
         catch (Exception ex)
         {
@@ -457,7 +469,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         return _byId;
     }
 
-    // Expressions can expose operands, results and fault messages in their own records.
+    // Both expressions and scheduled children have independent tracking records.
     // The map can predate Super Initialize, so check owners against the active policy.
     private Dictionary<Activity, Activity>? _captureParents;
 
@@ -473,7 +485,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     }
 
     private void BuildMap(Activity activity, Dictionary<string, Definition> map, HashSet<Activity> visited,
-        Activity? captureParent = null, int depth = 0)
+        Activity? captureParent = null, int depth = 0, string? parentId = null)
     {
         if (activity is null || !visited.Add(activity))
         {
@@ -484,7 +496,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             (_captureParents ??= new(ReferenceEqualityComparer.Instance)).Add(activity, captureParent);
         if (!string.IsNullOrEmpty(activity.Id))
         {
-            map[activity.Id] = new(activity, depth);
+            map[activity.Id] = new(activity, depth, parentId);
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
             if (activity is SuperScope scope)
@@ -507,11 +519,6 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
 
         foreach (var child in children)
-        {
-            // Argument.Expression is an ActivityWithResult. Keep the whole expression
-            // subtree, including helpers. Explicit suppression covers every child.
-            bool nested = child is ActivityWithResult || captureParent != null || activity is ISuppressArgumentCapture;
-            BuildMap(child, map, visited, nested ? activity : null, depth + 1);
-        }
+            BuildMap(child, map, visited, activity, depth + 1, activity.Id);
     }
 }
