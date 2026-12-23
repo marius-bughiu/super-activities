@@ -20,6 +20,11 @@ jq -e '
     ([.groups[] | select(.patterns == ["*"]) | ."applies-to"] | sort)
       == ["security-updates", "version-updates"] and
     ([.ignore[] | select(keys == ["dependency-name"]) | ."dependency-name"] | sort)
-      == ["System.Activities.Metadata", "System.Activities.ViewModels", "UiPath.Activities.Api", "UiPath.Workflow*"]
+      == ["System.Activities.Metadata", "System.Activities.ViewModels", "UiPath.Activities.Api", "UiPath.Workflow*"] and
+    # Raised by hand. An entry without update-types would hide their security updates as well.
+    ([.ignore[] | select(has("update-types")) | {(."dependency-name"): (."update-types" | sort)}] | add) == ({
+      "Microsoft.Data.SqlClient": ["major", "minor", "patch"], "StackExchange.Redis": ["major", "minor", "patch"]
+    } | map_values(map("version-update:semver-" + .))) and
+    (.ignore | length) == 6
   ))
 ' <<< "$config"
