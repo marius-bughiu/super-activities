@@ -10,6 +10,9 @@ Use [`super sbom`](project-sbom.md) to resolve package references in a temporary
 directory and inspect every embedded DLL. It needs the .NET 10 SDK. The
 [GitHub Action and Azure Pipelines task](../.github/actions/super-sbom) run the
 same command.
+Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
+The [GitHub action](../.github/actions/super-sarif) can analyze one project and
+upload the report to code scanning.
 
 ## Try one project
 

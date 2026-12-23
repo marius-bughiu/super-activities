@@ -28,6 +28,25 @@ internal sealed partial class XamlWorkflow
     internal bool IsInitialized { get; }
     internal ActivityLocation First { get; }
 
+    // Analyzer reports also cover libraries, children and workflows whose
+    // start-node wiring is invalid. Index their source without enforcing placement.
+    internal static IEnumerable<(ActivityLocation Location, string? DisplayName, int Column, int EndColumn)>
+        SourceLocations(string file, string text)
+    {
+        var root = new XamlSource(text).Root;
+        foreach (var element in root.DescendantsAndSelf().Where(IsActivity))
+        {
+            string? display = (string?)element.Attribute("DisplayName") ??
+                element.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".DisplayName", StringComparison.Ordinal)
+                    && !e.HasElements)?.Value;
+            int column = ((IXmlLineInfo)element).LinePosition;
+            yield return (Location(file, element), display, column, column + XamlSource.QualifiedNameLength(element));
+        }
+    }
+
+    private static ActivityLocation Location(string file, XElement element) => new(file,
+        ((IXmlLineInfo)element).LineNumber, DesignerId(element), Placement.TypeName(TypeOf(element))!);
+
     internal static XamlWorkflow Parse(string file, string text)
     {
         try { return new XamlWorkflow(file, new XamlSource(text)); }
@@ -55,12 +74,10 @@ internal sealed partial class XamlWorkflow
             ? One(Content(Container(document, "Implementation"))) ?? throw Unsupported()
             : document;
 
-        ActivityLocation Location(XElement element) => new(file, ((IXmlLineInfo)element).LineNumber,
-            DesignerId(element), Placement.TypeName(TypeOf(element))!);
         var activities = _root.DescendantsAndSelf().Where(IsActivity);
         // Studio can assign an ID to the Activity wrapper as well as its implementation.
         if (document != _root && DesignerId(document) != null) activities = activities.Prepend(document);
-        Activities = Array.AsReadOnly(activities.Select(Location).ToArray());
+        Activities = Array.AsReadOnly(activities.Select(e => Location(file, e)).ToArray());
 
         XElement? start = _root;
         if (_root.Name == Wf + "Flowchart" || _root.Name == Wf + "StateMachine")
@@ -89,7 +106,7 @@ internal sealed partial class XamlWorkflow
             sequence => Content(Container(sequence, "Activities")).Select(ActivityReference));
         IsInitialized = first != null && Placement.IsSuperInitialize(TypeOf(first));
         var position = first ?? start;
-        First = Location(position != null && IsActivity(position) ? position : _root);
+        First = Location(file, position != null && IsActivity(position) ? position : _root);
     }
 
     private static bool IsNode(XElement element) => element.Name.Namespace == Wf &&

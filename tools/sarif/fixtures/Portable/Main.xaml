@@ -1,0 +1,12 @@
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    x:Class="Main">
+  <Sequence DisplayName="Review order" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <WriteLine DisplayName="Check order" Text="Checked" sap2010:WorkflowViewState.IdRef="WriteLine_1" />
+    <Delay DisplayName="Wait briefly" Duration="00:00:01" sap2010:WorkflowViewState.IdRef="Delay_1" />
+    <WriteLine DisplayName="Check order" Text="Checked again" sap2010:WorkflowViewState.IdRef="WriteLine_2" />
+    <WriteLine DisplayName="Finish order" Text="Done" />
+    <WriteLine Text="No designer label" />
+  </Sequence>
+</Activity>

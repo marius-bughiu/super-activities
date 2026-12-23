@@ -1,0 +1,33 @@
+{
+  "name": "OrdersPortable",
+  "description": "Workflow Analyzer SARIF test",
+  "main": "Main.xaml",
+  "dependencies": {},
+  "schemaVersion": "4.0",
+  "projectVersion": "1.0.0",
+  "runtimeOptions": {
+    "isAttended": false,
+    "requiresUserInteraction": false,
+    "executionType": "Workflow",
+    "excludedLoggedData": [
+      "Private:*",
+      "*password*"
+    ]
+  },
+  "designOptions": {
+    "projectProfile": "Development",
+    "outputType": "Process",
+    "modernBehavior": true
+  },
+  "expressionLanguage": "VisualBasic",
+  "entryPoints": [
+    {
+      "filePath": "Main.xaml",
+      "uniqueId": "384e0383-1959-5b56-a9de-515a05df8e01",
+      "input": [],
+      "output": []
+    }
+  ],
+  "targetFramework": "Portable",
+  "dotNetVersion": "net8.0"
+}

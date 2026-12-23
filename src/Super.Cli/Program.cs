@@ -15,6 +15,7 @@ internal static class Program
         super inject --repos <list> [--branch <name>] [--version <version>] [--dry-run]
         super jobs --help    List jobs in one Orchestrator folder as JSON.
         super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
+        super sarif --help   Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
@@ -23,7 +24,7 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is not ["jobs" or "sbom", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -33,9 +34,12 @@ internal static class Program
         Console.CancelKeyPress += Cancel;
         try
         {
-            return args[0] == "sbom"
-                ? await Sbom.SbomCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
-                : await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token);
+            return args[0] switch
+            {
+                "sbom" => await Sbom.SbomCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
+            };
         }
         finally { Console.CancelKeyPress -= Cancel; }
     }

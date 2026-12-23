@@ -90,7 +90,7 @@ internal sealed record SbomCommand(string Target, BomFormat Format, string? Outp
             if (options.Output == null)
                 output.Write(Encoding.UTF8.GetString(json));
             else
-                await SaveAsync(options.Output, json, token);
+                await ReportFile.SaveAsync(options.Output, json, token);
 
             if (inventory.Packages.Prepend(inventory.Root).Any(p => p.Signature == "verification-failed"))
             {
@@ -112,18 +112,5 @@ internal sealed record SbomCommand(string Target, BomFormat Format, string? Outp
             });
             return 2;
         }
-    }
-
-    private static async Task SaveAsync(string path, byte[] contents, CancellationToken token)
-    {
-        string directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
-        string temporary = Path.Combine(directory, $".super-{Guid.NewGuid():N}.tmp");
-        try
-        {
-            await File.WriteAllBytesAsync(temporary, contents, token);
-            File.Move(temporary, path);
-        }
-        finally { File.Delete(temporary); }
     }
 }

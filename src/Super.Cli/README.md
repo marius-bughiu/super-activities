@@ -17,6 +17,11 @@ UiPath's analyzer and build tools to check the edited project.
 Read the [CLI guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md)
 for batch operations, exit codes, settings and supported entry points.
 
+Convert Workflow Analyzer results with
+`super sarif ./Orders --input analysis.json --repository . --output orders.sarif`.
+See the [SARIF guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/sarif.md)
+for the tested UiPath CLI version, source mapping and CI examples.
+
 Use the .NET 10 SDK and `super sbom ./Orders --configfile ./nuget.config` to
 inventory the project's dependencies and embedded DLLs. The default output is
 CycloneDX 1.6 JSON. See the [inventory guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/project-sbom.md)

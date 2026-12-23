@@ -1,0 +1,22 @@
+# Add these steps after installing the pinned tools on a Linux agent for a Portable project.
+steps:
+  - bash: |
+      set -euo pipefail
+      cd "$BUILD_SOURCESDIRECTORY"
+      version=$(uip --version)
+      [[ ${version%$'\r'} == 1.208.0 ]] || { echo 'Expected UiPath CLI 1.208.0.' >&2; exit 1; }
+      raw=$(mktemp "$AGENT_TEMPDIRECTORY/analyzer.XXXXXXXX")
+      trap 'rm -f -- "$raw"' EXIT
+      uip rpa analyze "$PROJECT" --log-level info --output json > "$raw" 2>/dev/null ||
+        { echo 'UiPath analysis failed.' >&2; exit 1; }
+      super sarif "$PROJECT" --input "$raw" --repository "$BUILD_SOURCESDIRECTORY" \
+        --output "$BUILD_ARTIFACTSTAGINGDIRECTORY/Orders.sarif" --policy unknown
+    displayName: Analyze and convert Orders
+    env:
+      PROJECT: Orders
+      UIPATH_CLI_DISABLE_VERSION_SYNC: '1'
+  - task: PublishBuildArtifacts@1
+    displayName: Publish Orders SARIF
+    inputs:
+      PathtoPublish: '$(Build.ArtifactStagingDirectory)/Orders.sarif'
+      ArtifactName: CodeAnalysisLogs
