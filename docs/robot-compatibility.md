@@ -92,6 +92,10 @@ nested Super Scope containing a Delay and a Write Line. The hosted CLI checks re
 analyze and pack this workflow for each selected target without suppressing analyzer rules.
 The licensed Robot job runs a separate set of workflows.
 
+**Diagnostics** references only `M.Super.Diagnostics.Activities`. It requests
+the lifecycle and fault events on Super Initialize, then reads and flushes
+the [flight recorder](flight-recorder.md). The fixture itself enables no target.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the

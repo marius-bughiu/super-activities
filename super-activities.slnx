@@ -8,6 +8,7 @@
     <Project Path="src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
     <Project Path="src/Super.Cli/Super.Cli.csproj" />
     <Project Path="src/Super.Config.Activities/Super.Config.Activities.csproj" />
+    <Project Path="src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
     <Project Path="src/Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <Project Path="src/Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <Project Path="src/Super.Extensions/Super.Extensions.csproj" />
@@ -22,6 +23,7 @@
     <Project Path="tests/Super.Audit.Activities.Tests/Super.Audit.Activities.Tests.csproj" />
     <Project Path="tests/Super.Cli.Tests/Super.Cli.Tests.csproj" />
     <Project Path="tests/Super.Config.Activities.Tests/Super.Config.Activities.Tests.csproj" />
+    <Project Path="tests/Super.Diagnostics.Activities.Tests/Super.Diagnostics.Activities.Tests.csproj" />
     <Project Path="tests/Super.ContractSample/Super.ContractSample.csproj" />
     <Project Path="tests/Super.Extensions.Core.Tests/Super.Extensions.Core.Tests.csproj" />
     <Project Path="tests/Super.Extensions.Tests/Super.Extensions.Tests.csproj" />

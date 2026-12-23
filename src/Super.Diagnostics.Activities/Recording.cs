@@ -1,0 +1,179 @@
+using System.Activities.Tracking;
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+using Super.Extensions;
+
+namespace Super.Diagnostics.Activities;
+
+/// <summary>A versioned, filtered copy of a workflow's recent activity transitions.</summary>
+public sealed class FlightSnapshot
+{
+    internal FlightSnapshot(string json, int count, long dropped)
+    {
+        Json = json;
+        Count = count;
+        Dropped = dropped;
+    }
+
+    /// <summary>A compact JSON document. Treat retained names and opt-in argument text as sensitive.</summary>
+    public string Json { get; }
+    /// <summary>Number of transitions present in <see cref="Json"/>.</summary>
+    public int Count { get; }
+    /// <summary>Transitions evicted or skipped because of either recording limit.</summary>
+    public long Dropped { get; }
+}
+
+// Store only filtered JSON, never Activity objects, exception instances, raw
+// argument dictionaries or the mutable workflow execution context.
+internal sealed class Recording(RecorderSettings settings)
+{
+    internal const string Kind = TelemetrySchema.Prefix + "diagnostics.flight";
+    private const int Envelope = 512;
+    private readonly object _gate = new();
+    private TransitionRing _ring = new(settings.Count, settings.Bytes - Envelope);
+    private string? _lastFault;
+    private bool _failed;
+
+    // Another extension can keep the public RunContext after completion.
+    // Keep only an empty, closed recording to reject duplicate fault signals.
+    internal void Release()
+    {
+        lock (_gate)
+        {
+            _failed = true;
+            _lastFault = null;
+            _ring.Clear();
+            _ring = new TransitionRing(0, 0);
+        }
+    }
+
+    internal void Observe(ExtensionExecutionContext context)
+    {
+        if (!context.Settings.ShouldEmit(context.State)) return;
+        var arguments = settings.Arguments ? context.Arguments : null;
+        var id = context.DesignId;
+        if (id != null) id = context.Redaction.Redact(id);
+        lock (_gate)
+        {
+            if (_failed) return;
+            Add(context.Run, context.Activity, context.RecordNumber, context.EventTime, context.State,
+                context.Duration, id, arguments);
+        }
+    }
+
+    // Some hosts signal an unhandled source without ever closing its activity.
+    // If outer cleanup was observed, end the report with the actual fault source.
+    internal FlightSnapshot? Failure(RunContext run, ActivityFaultEvent? failure)
+    {
+        lock (_gate)
+        {
+            if (_failed) return null;
+            _failed = true;
+            if (failure != null && _lastFault != failure.FaultSource.InstanceId &&
+                RuntimeScope.Dispatcher is { } owner &&
+                owner.FaultDefinition(failure.FaultSource.Id) is { } source)
+            {
+                var design = ActivityIdentity.IdRef(source);
+                Add(run, failure.FaultSource, failure.RecordNumber, failure.DecisionTime,
+                    ActivityStates.Faulted, null, design == null ? null : owner.Policy.Redaction.Redact(design), null);
+            }
+            return Snapshot(run, failure == null ? "faulted" : "unhandled");
+        }
+    }
+
+    private void Add(RunContext run, ActivityInfo activity, long number, DateTime time, string state,
+        TimeSpan? duration, string? idRef, IReadOnlyDictionary<string, object?>? arguments)
+    {
+        var buffer = new ArrayBufferWriter<byte>(512);
+        Serialize(details: true);
+        if (buffer.WrittenCount + sizeof(int) > settings.Bytes - Envelope)
+        {
+            // Even a very large argument or display name must leave a usable identity.
+            buffer.Clear();
+            Serialize(details: false);
+        }
+        if (_ring.Append(buffer.WrittenSpan))
+            _lastFault = state == ActivityStates.Faulted ? activity.InstanceId : null;
+
+        void Serialize(bool details)
+        {
+            using var writer = new Utf8JsonWriter(buffer);
+            writer.WriteStartObject();
+            writer.WriteNumber("recordNumber", number);
+            writer.WriteString("eventTime", time);
+            writer.WriteString("state", state);
+            writer.WriteString("instanceId", activity.InstanceId);
+            writer.WriteString("definitionId", activity.Id);
+            writer.WriteString("displayName", Safe(activity.Name, details ? 256 : 64));
+            writer.WriteString("activityType", Safe(activity.TypeName, details ? 256 : 64));
+            string? file = FileName(run.WorkflowFilePath);
+            writer.WriteString("workflowFile", Safe(file, details ? 256 : 64));
+            writer.WriteString("idRef", Safe(idRef, details ? 128 : 64));
+            if (duration.HasValue) writer.WriteNumber("durationMs", duration.Value.TotalMilliseconds);
+            else writer.WriteNull("durationMs");
+            bool reduced = !details || activity.Name.Length > 256 || activity.TypeName.Length > 256 ||
+                file?.Length > 256 || idRef?.Length > 128;
+            writer.WriteStartObject("arguments");
+            if (details && arguments != null)
+            {
+                int count = 0;
+                foreach (var (name, value) in arguments)
+                {
+                    // CapturePolicy supplies redacted text only. Never convert an
+                    // unknown object or call its ToString from a tracking callback.
+                    if (value is not string text || name.Length > 128 || count >= 32)
+                    {
+                        reduced = true;
+                        continue;
+                    }
+                    if (text.Length > 512) reduced = true;
+                    writer.WriteString(name, Safe(text, 512));
+                    count++;
+                }
+            }
+            writer.WriteEndObject();
+            writer.WriteBoolean("reduced", reduced);
+            writer.WriteEndObject();
+        }
+    }
+
+    private static string? FileName(string? path)
+    {
+        if (path == null) return null;
+        return path[(Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\')) + 1)..];
+    }
+
+    private static string? Safe(string? text, int limit)
+    {
+        if (text == null) return null;
+        if (RuntimeScope.Settings is RunConfiguration run) text = run.Scrub(text);
+        if (text.Length <= limit) return text;
+        return text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
+    }
+
+    internal FlightSnapshot Snapshot(RunContext run, string reason)
+    {
+        lock (_gate)
+        {
+            var bytes = new ArrayBufferWriter<byte>(_ring.BytesUsed + Envelope);
+            using (var json = new Utf8JsonWriter(bytes))
+            {
+                json.WriteStartObject();
+                json.WriteString("type", Kind);
+                json.WriteString("schemaVersion", "1.0.0");
+                json.WriteString("reason", reason);
+                json.WriteString("workflowInstanceId", run.WorkflowInstanceId);
+                if (run.JobId.HasValue) json.WriteString("jobId", run.JobId.Value);
+                else json.WriteNull("jobId");
+                json.WriteString("traceId", run.TraceId);
+                json.WriteNumber("count", _ring.Count);
+                json.WriteNumber("dropped", _ring.Dropped);
+                json.WritePropertyName("transitions");
+                _ring.WriteTo(json);
+                json.WriteEndObject();
+            }
+            return new(Encoding.UTF8.GetString(bytes.WrittenSpan), _ring.Count, _ring.Dropped);
+        }
+    }
+}

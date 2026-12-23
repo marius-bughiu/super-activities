@@ -78,7 +78,7 @@ internal sealed class CapturePolicy
             return Empty;
         }
 
-        var plan = _plans.GetOrAdd(activity, BuildPlan);
+        var plan = PlanFor(activity);
         if (plan.Excluded)
         {
             return Empty;
@@ -122,7 +122,10 @@ internal sealed class CapturePolicy
     }
 
     /// <summary>Whether no argument value of this activity may reach extensions.</summary>
-    public bool Excludes(Activity activity) => _plans.GetOrAdd(activity, BuildPlan).Excluded;
+    public bool Excludes(Activity activity) => PlanFor(activity).Excluded;
+
+    private Plan PlanFor(Activity activity) =>
+        _plans.GetOrAdd(activity, static (target, policy) => policy.BuildPlan(target), this);
 
     private Plan BuildPlan(Activity activity)
     {

@@ -236,7 +236,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private void TrackSafely(object record, DateTime time)
     {
-        using var scope = new RuntimeScope(_runtime, _settings);
+        using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this);
         try
         {
             // A paused dispatcher still owns its extensions. Let the persistence
@@ -408,6 +408,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         }
     }
 
+    // A terminal source can arrive after outer cleanup. Companions must apply
+    // the same activity rules as dispatch before repeating a fault identity.
+    internal Activity? FaultDefinition(string id)
+    {
+        if (!EnsureMap().TryGetValue(id, out var source)) return null;
+        return Policy.Rules.For(source.Activity).ShouldEmit(ActivityStates.Faulted) ? source.Activity : null;
+    }
+
     private Dictionary<string, Definition> EnsureMap()
     {
         if (_byId is not null)
@@ -427,26 +435,34 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         return _byId;
     }
 
-    // An input expression is itself a tracked activity. It can expose both its
-    // operands and its Result even when its owner excludes all captured inputs.
-    private HashSet<Activity>? _suppressedInputs;
+    // Expressions can expose operands, results and fault messages in their own records.
+    // The map can predate Super Initialize, so check owners against the active policy.
+    private Dictionary<Activity, Activity>? _captureParents;
 
-    private bool SuppressesCapture(Activity activity) =>
-        activity is ISuppressArgumentCapture || _suppressedInputs?.Contains(activity) == true;
+    private bool SuppressesCapture(Activity activity)
+    {
+        if (activity is ISuppressArgumentCapture) return true;
+        while (_captureParents != null && _captureParents.TryGetValue(activity, out var owner))
+        {
+            if (Policy.Excludes(owner)) return true;
+            activity = owner;
+        }
+        return false;
+    }
 
     private void BuildMap(Activity activity, Dictionary<string, Definition> map, HashSet<Activity> visited,
-        bool suppressed = false, int depth = 0)
+        Activity? captureParent = null, int depth = 0)
     {
         if (activity is null || !visited.Add(activity))
         {
             return;
         }
 
+        if (captureParent != null)
+            (_captureParents ??= new(ReferenceEqualityComparer.Instance)).Add(activity, captureParent);
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = new(activity, depth);
-            if (suppressed)
-                (_suppressedInputs ??= new(ReferenceEqualityComparer.Instance)).Add(activity);
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
             if (activity is SuperScope scope)
@@ -470,7 +486,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         foreach (var child in children)
         {
-            BuildMap(child, map, visited, suppressed || activity is ISuppressArgumentCapture, depth + 1);
+            // Argument.Expression is an ActivityWithResult. Keep the whole expression
+            // subtree, including helpers. Explicit suppression covers every child.
+            bool nested = child is ActivityWithResult || captureParent != null || activity is ISuppressArgumentCapture;
+            BuildMap(child, map, visited, nested ? activity : null, depth + 1);
         }
     }
 }

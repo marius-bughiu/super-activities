@@ -226,6 +226,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private static string? StandardVariable(string key) => key switch
     {
         Connection => "APPLICATIONINSIGHTS_CONNECTION_STRING",
+        "Super.Diagnostics.FlightRecorder.Enabled" => "SUPER_FLIGHT_RECORDER",
         Orchestrator.OrchestratorTokens.PatKey => "SUPER_ORCHESTRATOR_PAT",
         _ => null
     };

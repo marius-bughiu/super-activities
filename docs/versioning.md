@@ -21,6 +21,10 @@ The [configuration activities](configuration-activities.md) use `M.Super.Config.
 tags and start at `1.0` without a validation baseline. Release the matching Extensions and JSON
 packages first. Check file formats, layer precedence and typed conversions for compatibility.
 
+The [flight recorder](flight-recorder.md) uses `M.Super.Diagnostics.Activities-v` tags and
+starts at `1.0` without a validation baseline. Release the matching Extensions package first.
+Check the recorded fields and the conditions that trigger a write for compatibility.
+
 The [offline guardrails](guardrails.md) use `M.Super.Guardrails.Activities-v` tags and
 start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Review changes to the default policy, scoring and verdicts against the evaluation results.

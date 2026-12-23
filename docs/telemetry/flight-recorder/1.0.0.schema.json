@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/flight-recorder/1.0.0.schema.json",
+  "title": "Super flight recorder snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type", "schemaVersion", "reason", "workflowInstanceId", "jobId", "traceId",
+    "count", "dropped", "transitions"
+  ],
+  "properties": {
+    "type": { "const": "io.github.marius_bughiu.super.diagnostics.flight" },
+    "schemaVersion": { "const": "1.0.0" },
+    "reason": { "enum": ["read", "manual", "unhandled", "faulted", "test"] },
+    "workflowInstanceId": { "$ref": "#/$defs/guid" },
+    "jobId": { "anyOf": [{ "$ref": "#/$defs/guid" }, { "type": "null" }] },
+    "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$", "maxLength": 32 },
+    "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+    "dropped": { "type": "integer", "minimum": 0 },
+    "transitions": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": { "$ref": "#/$defs/transition" }
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recordNumber", "eventTime", "state", "instanceId", "definitionId", "displayName",
+        "activityType", "workflowFile", "idRef", "durationMs", "arguments", "reduced"
+      ],
+      "properties": {
+        "recordNumber": { "type": "integer", "minimum": 0 },
+        "eventTime": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["Executing", "Closed", "Faulted", "Canceled"] },
+        "instanceId": { "type": "string", "minLength": 1 },
+        "definitionId": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string", "maxLength": 256 },
+        "activityType": { "type": "string", "maxLength": 256 },
+        "workflowFile": { "type": ["string", "null"], "maxLength": 256 },
+        "idRef": { "type": ["string", "null"], "maxLength": 128 },
+        "durationMs": { "type": ["number", "null"], "minimum": 0 },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": { "maxLength": 128 },
+          "additionalProperties": { "type": "string", "maxLength": 512 }
+        },
+        "reduced": { "type": "boolean" }
+      }
+    }
+  }
+}

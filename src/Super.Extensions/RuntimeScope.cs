@@ -20,10 +20,10 @@ internal readonly ref struct RuntimeScope
 
     internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
         ActivityContext? activation = null, Func<Type, object?>? reload = null,
-        OutboundHttp.Registration? registration = null)
+        OutboundHttp.Registration? registration = null, ExtensionDispatchTrackingParticipant? dispatcher = null)
     {
         _previous = _current;
-        _current = new(host, settings, activation, reload, Registration: registration);
+        _current = new(host, settings, activation, reload, Dispatcher: dispatcher, Registration: registration);
     }
 
     internal RuntimeScope(ExtensionDispatchTrackingParticipant dispatcher, ExtensionExecutionContext context)

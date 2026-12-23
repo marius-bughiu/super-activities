@@ -1,0 +1,301 @@
+using System.Activities;
+using System.Activities.Presentation.ViewState;
+using System.Activities.Statements;
+using System.Activities.XamlIntegration;
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using Super.Extensions;
+using Super.Extensions.Tests;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+
+namespace Super.Diagnostics.Activities.Tests;
+
+public sealed class RecorderTests
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
+
+    [Theory]
+    [InlineData("Summary")]
+    [InlineData("Off")]
+    [InlineData("Errors")]
+    public void SyntheticFaultMarkersRespectTheSourceRule(string level)
+    {
+        var recorder = new FlightRecorderExtension(new RecorderSettings
+        {
+            Enabled = true, Targets = FlightTarget.Sinks
+        });
+        var receiver = new Receiver();
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] =
+                $$"""[{"displayName":"Sensitive step","level":"{{level}}"}]"""
+        });
+        var root = new Sequence
+        {
+            DisplayName = "Visible parent",
+            Activities = { new Fail(new InvalidOperationException()) { DisplayName = "Sensitive step" } }
+        };
+        var job = new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, receiver], projectSettings: settings);
+        Assert.Throws<InvalidOperationException>(() => job.Invoke(Limit));
+        string text = Assert.Single(receiver.Snapshots).Properties["Record"];
+        Assert.Contains("Visible parent", text);
+        Assert.Equal(level == "Errors", text.Contains("Sensitive step"));
+    }
+
+    [Fact]
+    public void FaultedCompletionWithoutSourcePublishesOnce()
+    {
+        var recorder = new FlightRecorderExtension(new RecorderSettings
+        {
+            Enabled = true, Targets = FlightTarget.Sinks
+        });
+        var receiver = new Receiver();
+        using var owner = new ExtensionDispatchTrackingParticipant(new Sequence(), false,
+            ExtensionRegistry.ForHost([recorder, receiver]));
+        using var scope = new RuntimeScope(null, dispatcher: owner);
+        var end = new RunCompletedEvent(owner.ContextFor(Guid.NewGuid()), DateTime.UtcNow, 47, RunOutcome.Faulted);
+        recorder.OnRunCompleted(end);
+        recorder.OnRunCompleted(end);
+        using var json = JsonDocument.Parse(Assert.Single(receiver.Snapshots).Properties["Record"]);
+        Assert.Equal("faulted", json.RootElement.GetProperty("reason"u8).GetString());
+    }
+
+    [Fact]
+    public void DesignerIdsAreReportedOnlyWhenRetainedByTheHost()
+    {
+        Assert.Null(WorkflowViewState.GetIdRef(new Sequence()));
+        using var xaml = new StringReader("""
+            <Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+                xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+                mc:Ignorable="sap2010">
+              <Sequence DisplayName="First" sap2010:WorkflowViewState.IdRef="Sequence_23"/>
+              <Sequence DisplayName="Second"/>
+            </Sequence>
+            """);
+        var root = ActivityXamlServices.Load(xaml);
+        var reports = new List<string>();
+        var recorder = FlightRecorderExtension.CreateTestProfile(reports.Add);
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder]).Invoke(Limit);
+        using var snapshot = JsonDocument.Parse(Assert.Single(reports));
+        var steps = snapshot.RootElement.GetProperty("transitions"u8);
+        Assert.Equal(2, steps.EnumerateArray().Count(step => step.GetProperty("idRef"u8).GetString() == "Sequence_23"));
+        Assert.All(steps.EnumerateArray().Where(step => step.GetProperty("displayName"u8).GetString() == "Second"),
+            step => Assert.Null(step.GetProperty("idRef"u8).GetString()));
+    }
+
+    [Fact]
+    public void OneFaultReachesBothTargetsOnceAndEndsWithTheOriginalSource()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var recorder = new FlightRecorderExtension(new RecorderSettings
+        {
+            Enabled = true, Count = 5, Arguments = true,
+            Targets = FlightTarget.RobotLog | FlightTarget.Sinks
+        });
+        var receiver = new Receiver();
+        var error = new InvalidOperationException("private-error-canary");
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize { AdditionalEvents = WorkflowEvents.Faults | WorkflowEvents.Lifecycle },
+                new Step { DisplayName = "Check order", Input = "sensitive argument text" },
+                new Sequence { Activities = { new Fail(error) { DisplayName = "Find invoice" } } }
+            }
+        };
+        var job = new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, receiver], captureArguments: true);
+        job.Extensions.Add(runtime);
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => job.Invoke(Limit)));
+
+        var entry = Assert.Single(((RecordingExecutorRuntime)runtime).Messages, m => m.Contains("Flight recorder "));
+        Assert.Contains("Find invoice", entry);
+        Assert.DoesNotContain("private-error-canary", entry);
+        Assert.DoesNotContain("sensitive argument text", entry);
+        Assert.True(Encoding.UTF8.GetByteCount(entry) <= 4096);
+        var item = Assert.Single(receiver.Snapshots);
+        Assert.Equal(Recording.Kind, item.Name);
+        string text = item.Properties["Record"];
+        Assert.DoesNotContain("private-error-canary", text);
+        using var snapshot = JsonDocument.Parse(text);
+        var json = snapshot.RootElement;
+        Assert.Equal(item.Properties[TelemetryConventions.WorkflowInstanceId], json.GetProperty("workflowInstanceId"u8).GetString());
+        var transitions = json.GetProperty("transitions"u8);
+        Assert.Equal(5, transitions.GetArrayLength());
+        Assert.True(json.GetProperty("dropped"u8).GetInt64() > 0);
+        Assert.Equal("Find invoice", transitions[4].GetProperty("displayName"u8).GetString());
+        Assert.Equal("Faulted", transitions[4].GetProperty("state"u8).GetString());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void RecordingRespectsItsOwnOptInAndTheWorkflowCapturePolicy(bool capture, bool host)
+    {
+        var reports = new List<string>();
+        var recorder = FlightRecorderExtension.CreateTestProfile(reports.Add, captureArguments: capture);
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new Step { DisplayName = "Public", Input = "visible-order", Password = "private-password" },
+                new Step { DisplayName = "Private step", Private = true, Input = "private-flag" },
+                new Step { DisplayName = "Private: from project", Input = "private-pattern" },
+                new Step { DisplayName = "Fetch password", Input = "private-excluded" }
+            }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: host).Invoke(Limit);
+        string result = Assert.Single(reports);
+        Assert.Equal(capture && host, result.Contains("visible-order"));
+        Assert.DoesNotContain("private-", result);
+        using var json = JsonDocument.Parse(result);
+        var transitions = json.RootElement.GetProperty("transitions"u8);
+        Assert.Equal(0, json.RootElement.GetProperty("dropped"u8).GetInt64());
+        Assert.Equal("test", json.RootElement.GetProperty("reason"u8).GetString());
+        foreach (var name in new[] { "Public", "Private step", "Private: from project", "Fetch password" })
+        {
+            var pair = transitions.EnumerateArray().Where(step => step.GetProperty("displayName"u8).GetString() == name).ToArray();
+            Assert.Equal(2, pair.Length);
+            Assert.Equal("Executing", pair[0].GetProperty("state"u8).GetString());
+            Assert.Equal("Closed", pair[1].GetProperty("state"u8).GetString());
+            Assert.True(pair[1].GetProperty("durationMs"u8).GetDouble() >= 0);
+            if (name != "Public") Assert.All(pair, step => Assert.Empty(step.GetProperty("arguments"u8).EnumerateObject()));
+        }
+    }
+
+    [Fact]
+    public void HealthyRunNeverWritesEvenIfAnotherExtensionRequestsCapture()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var receiver = new Receiver();
+        var root = new Sequence { Activities = { new SuperInitialize(), new Step { Input = "private-text" } } };
+        var job = new WorkflowInvoker(root).UseSuperExtensions(root,
+            [new FlightRecorderExtension(new RecorderSettings
+            {
+                Enabled = true, Targets = FlightTarget.RobotLog | FlightTarget.Sinks
+            }), receiver], captureArguments: true);
+        job.Extensions.Add(runtime);
+        job.Invoke(Limit);
+        Assert.Empty(receiver.Snapshots);
+        Assert.DoesNotContain(((RecordingExecutorRuntime)runtime).Messages, text => text.Contains("Flight recorder "));
+    }
+
+    [Fact]
+    public void FailedSinkCannotSuppressAnotherTargetOrFailTheJob()
+    {
+        var settings = new RecorderSettings { Enabled = true, Targets = FlightTarget.Sinks };
+        var receiver = new Receiver();
+        var written = new Variable<bool>();
+        var output = new List<bool>();
+        var root = new Sequence
+        {
+            Variables = { written },
+            Activities =
+            {
+                new Step { Input = "private-value" },
+                new FlushFlightRecorder { Written = written },
+                new AddToCollection<bool> { Collection = new InArgument<ICollection<bool>>(_ => output), Item = written }
+            }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root,
+            [new FlightRecorderExtension(settings), new Broken(), receiver], captureArguments: true).Invoke(Limit);
+        Assert.True(Assert.Single(output));
+        string report = Assert.Single(receiver.Snapshots).Properties["Record"];
+        Assert.DoesNotContain("private-value", report);
+        Assert.Contains("\"reason\":\"manual\"", report);
+    }
+
+    [Fact]
+    public async Task ReusingOneHostRegistrationNeverMixesConcurrentRuns()
+    {
+        var results = new ConcurrentQueue<string>();
+        var shared = FlightRecorderExtension.CreateTestProfile(results.Enqueue, maxTransitions: 3);
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(i => Task.Run(() =>
+        {
+            var root = new Sequence { Activities = { new Step { DisplayName = "Worker-" + i } } };
+            new WorkflowInvoker(root).UseSuperExtensions(root, [shared]).Invoke(Limit);
+        })));
+        Assert.Equal(12, results.Count);
+        var ids = new HashSet<Guid>();
+        var names = new HashSet<string>();
+        foreach (var result in results)
+        {
+            using var json = JsonDocument.Parse(result);
+            Assert.True(ids.Add(json.RootElement.GetProperty("workflowInstanceId"u8).GetGuid()));
+            var items = json.RootElement.GetProperty("transitions"u8);
+            Assert.Equal(3, items.GetArrayLength());
+            var worker = items[0].GetProperty("displayName"u8).GetString()!;
+            Assert.Equal(worker, items[1].GetProperty("displayName"u8).GetString());
+            Assert.True(names.Add(worker));
+        }
+    }
+
+    [Fact]
+    public void ClippedNamesIndicateDetailLossEvenWithSpaceInTheBuffer()
+    {
+        var reports = new List<string>();
+        var step = new Step { DisplayName = new string('a', 300) };
+        var recorder = FlightRecorderExtension.CreateTestProfile(reports.Add);
+        new WorkflowInvoker(step).UseSuperExtensions(step, [recorder]).Invoke(Limit);
+        using var snapshot = JsonDocument.Parse(Assert.Single(reports));
+        var first = snapshot.RootElement.GetProperty("transitions"u8)[0];
+        Assert.Equal(256, first.GetProperty("displayName"u8).GetString()!.Length);
+        Assert.True(first.GetProperty("reduced"u8).GetBoolean());
+    }
+
+    [Fact]
+    public void LongUnicodeNamesCannotOverflowTheRobotSummaryOrBreakJson()
+    {
+        var sink = new Receiver();
+        var recorder = new FlightRecorderExtension(new RecorderSettings
+        {
+            Enabled = true, Targets = FlightTarget.Sinks, Bytes = 4096
+        });
+        var root = new Sequence();
+        for (int i = 0; i < 50; i++) root.Activities.Add(new Step { DisplayName = new string('界', 1024) });
+        root.Activities.Add(new FlushFlightRecorder());
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, sink]).Invoke(Limit);
+        var text = Assert.Single(sink.Snapshots).Properties["Record"];
+        Assert.True(Encoding.UTF8.GetByteCount(text) <= 4096);
+        using var json = JsonDocument.Parse(text);
+        int count = json.RootElement.GetProperty("count"u8).GetInt32();
+        long dropped = json.RootElement.GetProperty("dropped"u8).GetInt64();
+        Assert.True(count > 0);
+        Assert.True(dropped > 0);
+        string summary = FlightRecorderExtension.Summary(new(text, count, dropped));
+        Assert.True(Encoding.UTF8.GetByteCount(summary) <= 4000);
+    }
+
+    private sealed class Fail(Exception failure) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) => throw failure;
+    }
+
+    private sealed class Step : CodeActivity
+    {
+        public InArgument<string> Input { get; set; } = new();
+        public InArgument<string> Password { get; set; } = new();
+        public bool Private { get; init; }
+        protected override void Execute(CodeActivityContext context) { }
+    }
+
+    private sealed class Receiver : IActivityExtension, IRunRecordSink
+    {
+        internal List<SinkEvent> Snapshots { get; } = new();
+        public string Name => "Recorder test receiver";
+        public bool AppliesTo(Activity activity) => false;
+        public bool CapturesArguments => true;
+        public void EnqueueRecord(SinkEvent record) => Snapshots.Add(record);
+    }
+
+    private sealed class Broken : IActivityExtension, IRunRecordSink
+    {
+        public string Name => "Failing receiver";
+        public bool AppliesTo(Activity activity) => false;
+        public void EnqueueRecord(SinkEvent record) => throw new InvalidOperationException("receiver failure");
+    }
+}

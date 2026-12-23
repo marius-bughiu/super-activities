@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [Flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
+  support includes an optional admission result for record sinks. Implement
+  `IRunRecordSink.TryEnqueueRecord` if your sink can decline requests silently.
+
 - [Load Configuration](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md)
   supplies file and asset layers to the workflow and its extensions.
   SUPER-001 accepts one loader immediately before Super Initialize in the entry Sequence.

@@ -31,7 +31,9 @@ Super excludes inputs and child expressions of activities implementing `ISuppres
 including Super Initialize and Track Event. It also excludes activities with **Private** set to
 true and activities whose display names match a project exclusion. It reads
 `runtimeOptions.excludedLoggedData` from the process's `project.json`, with `Private:*` and
-`*password*` as fallbacks. Excluded activities can still emit identity and state.
+`*password*` as fallbacks. Expressions supplying those inputs also withhold
+their operands and results. Excluded activities can still emit identity and state.
+The [flight recorder](flight-recorder.md) follows the same exclusions.
 
 With a nonempty rule set, only argument names listed by the first matching rule are eligible.
 With `allowListOnly`, leaving **Activity rules** blank or setting it to `[]` withholds every

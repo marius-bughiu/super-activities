@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Diagnostics.Activities](docs/flight-recorder.md) keeps a bounded
+  history in memory and reports the last steps of a failed workflow. Read
+  or flush it explicitly in a Catch block. Recording starts off.
+
 - [M.Super.Config.Activities](docs/configuration-activities.md) loads typed
   settings before work starts, reports the winning source and checks assets
   and queues. Try the [REFramework migration](samples/reframework-config/README.md).

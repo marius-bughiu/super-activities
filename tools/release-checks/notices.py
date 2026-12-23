@@ -122,19 +122,18 @@ def verify_archive(path, projects):
         direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
         assembly = {"m.super.json.activities": "Super.Json.Activities",
                     "m.super.config.activities": "Super.Config.Activities",
+                    "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
         if assembly:
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
-        if name in ("m.super.guardrails.activities", "m.super.config.activities"):
-            # Config uses the JSON package for validation. Guardrails stays independent of it.
-            allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
-            if name == "m.super.config.activities":
-                allowed.update(("m.super.json.activities", "yamldotnet"))
-            else:
-                allowed.update(("markdig", "anglesharp"))
+        extras = {"m.super.guardrails.activities": {"markdig", "anglesharp"},
+                  "m.super.config.activities": {"m.super.json.activities", "yamldotnet"},
+                  "m.super.diagnostics.activities": set()}
+        if name in extras:
+            allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"} | extras[name]
             declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}
             runtime = {dep.attrib["id"].lower() for dep in exported}
             if declared != allowed or runtime != allowed:

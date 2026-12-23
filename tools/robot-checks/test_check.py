@@ -17,7 +17,8 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG}.intersection(project["dependencies"]):
+    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG,
+            check.DIAGNOSTICS}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -25,6 +26,8 @@ def restore_assets(folder, feed, version):
                     "M.Super.Extensions.Abstractions": {}}
         if check.SINK in project["dependencies"]:
             packages["M.Super.AppInsights.Activities"] = {"M.Super.Extensions": version}
+        if check.DIAGNOSTICS in project["dependencies"]:
+            packages[check.DIAGNOSTICS] = {check.EXTENSIONS: version}
         if check.AUDIT in project["dependencies"]:
             packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
         if check.GUARDRAILS in project["dependencies"]:
@@ -330,7 +333,8 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
+                        check.DIAGNOSTICS):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -340,6 +344,7 @@ class RobotCheckTests(unittest.TestCase):
         retry = {}
         scope = {}
         schema = {}
+        diagnostics = {}
         audit = {}
         guardrails = {}
         config_calls = {}
@@ -349,6 +354,7 @@ class RobotCheckTests(unittest.TestCase):
             retry[target] = []
             scope[target] = []
             schema[target] = []
+            diagnostics[target] = []
             audit[target] = []
             guardrails[target] = []
             config_calls[target] = []
@@ -369,6 +375,12 @@ class RobotCheckTests(unittest.TestCase):
                     guardrails[target].append((verb, options))
                 if folder.name.startswith("SuperConfig"):
                     config_calls[target].append((verb, options))
+                if folder.name.startswith("SuperDiagnostics"):
+                    diagnostics[target].append((verb, options))
+                    main = ET.parse(folder / "Main.xaml")
+                    self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
+                    self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
+                    self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -399,6 +411,7 @@ class RobotCheckTests(unittest.TestCase):
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
                 self.assertEqual(audit[target], scope[target])
+                self.assertEqual(diagnostics[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
@@ -419,7 +432,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

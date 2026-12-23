@@ -586,4 +586,5 @@ static Super.Extensions.SuperScopeResult.operator ==(Super.Extensions.SuperScope
 override Super.Extensions.SuperPolicyViolationException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
 Super.Extensions.IRunRecordSink
 Super.Extensions.IRunRecordSink.EnqueueRecord(Super.Extensions.SinkEvent! record) -> void
+Super.Extensions.IRunRecordSink.TryEnqueueRecord(Super.Extensions.SinkEvent! record) -> bool
 Super.Extensions.RunContext.ProvenanceId.get -> System.Guid
