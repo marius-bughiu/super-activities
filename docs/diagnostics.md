@@ -34,6 +34,9 @@ extension inventory. The inventory includes assembly versions and SHA-256 digest
 when available. A later initialization can report recovery without duplicating
 startup. A disabled run reports the switch once and skips tracking. A reload has
 new services, its own counters and a new startup with `binding=reload`.
+If a workflow stores a status variable across a persistence point, that snapshot
+describes the earlier activation. Run **Get Super Status** again after resume to
+inspect the new binding.
 
 The summary reports each sink's totals after the dispatcher releases selected
 activities, runs requested flushes and disposes owned extensions. A successful unload

@@ -1,3 +1,5 @@
+using System.Runtime.Serialization;
+
 namespace Super.Extensions;
 
 /// <summary>How the tracking participant entered the workflow instance.</summary>
@@ -32,8 +34,14 @@ public enum SuperAttachState
 /// <param name="Step">What Super was doing when it failed, for example "find the tracking provider".</param>
 /// <param name="Member">The runtime member involved, for example "WorkflowInstance._trackingProvider".</param>
 /// <param name="Reason">A readable explanation, including the runtime fingerprint.</param>
-public sealed record SuperAttachStatus(SuperAttachState State, string? Step = null, string? Member = null, string? Reason = null)
+[DataContract]
+public sealed record SuperAttachStatus(
+    [property: DataMember] SuperAttachState State,
+    [property: DataMember] string? Step = null,
+    [property: DataMember] string? Member = null,
+    [property: DataMember] string? Reason = null)
 {
     /// <summary>The selected path, if known. Preserves the original constructor and deconstruction.</summary>
+    [DataMember]
     public SuperAttachPath? Path { get; init; }
 }

@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.Reflection;
+using System.Runtime.Serialization;
 using Super.TestFixtures;
 using UiPath.Robot.Activities.Api;
 using Xunit;
@@ -56,6 +57,87 @@ public sealed class DiagnosticLifecycleTests
         Assert.Null(snapshots[1].Attach);
         Assert.Equal(SuperAttachState.Disabled, snapshots[2].Attach?.State);
         Assert.EndsWith("[SUPER-D018]", Assert.Single(((RecordingExecutorRuntime)runtime).Messages));
+    }
+
+    [Fact]
+    public void DetachedSnapshotRetainsReadOnlyListsAndCountersInADataContractRoundTrip()
+    {
+        var status = new SuperStatus
+        {
+            Attach = new(SuperAttachState.Attached) { Path = SuperAttachPath.Host },
+            Extensions = Array.AsReadOnly(new[] { "Orders" }),
+            DisabledExtensions = Array.AsReadOnly(new[] { "Orders" }),
+            ConfigurationSources = Array.AsReadOnly(new[] { "Project" }),
+            Sinks = Array.AsReadOnly(new[] { new SuperSinkStatus("Orders", 6, 2, 1, 3) }),
+            Volume = new() { Selections = 6, Filters = 2, Samples = 4, UsedFallback = true }
+        };
+        var serializer = new DataContractSerializer(typeof(SuperStatus));
+        using var buffer = new MemoryStream();
+        serializer.WriteObject(buffer, status);
+        buffer.Position = 0;
+        var copy = Assert.IsType<SuperStatus>(serializer.ReadObject(buffer));
+        Assert.Equal(status.Attach, copy.Attach);
+        Assert.Equal(status.Sinks.Single(), Assert.Single(copy.Sinks));
+        Assert.Equal(1, copy.Sinks[0].Pending);
+        Assert.Equal("Orders", Assert.Single(copy.Extensions));
+        Assert.Equal("Orders", Assert.Single(copy.DisabledExtensions));
+        Assert.Equal("Project", Assert.Single(copy.ConfigurationSources));
+        Assert.Equal(6, copy.Volume.Selected);
+        Assert.Equal(2, copy.Volume.Filtered);
+        Assert.Equal(4, copy.Volume.SampledOut);
+        Assert.True(copy.Volume.Fallback);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)copy.Extensions)[0] = "changed");
+    }
+
+    [Fact]
+    public async Task StatusVariableSurvivesPersistenceAndStaysDistinctFromTheResumedRun()
+    {
+        var saved = new Variable<SuperStatus>("saved");
+        var observed = new List<SuperStatus>();
+        var root = new Sequence
+        {
+            Variables = { saved },
+            Activities =
+            {
+                new SuperInitialize(),
+                new GetSuperStatus { Status = new OutArgument<SuperStatus>(saved) },
+                new WaitForSignal(),
+                new AddToCollection<SuperStatus>
+                {
+                    Collection = new InArgument<ICollection<SuperStatus>>(_ => observed),
+                    Item = new InArgument<SuperStatus>(saved)
+                }
+            }
+        };
+        var store = new MemoryInstanceStore();
+        var first = new WorkflowApplication(root) { InstanceStore = store };
+        first.UseSuperExtensions(root, [new RecordingExtension()]);
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        first.Idle = _ => idle.TrySetResult();
+        first.Aborted = e => idle.TrySetException(e.Reason);
+        first.Run(Timeout);
+        await idle.Task.WaitAsync(Timeout);
+        first.Unload(Timeout);
+
+        var second = new WorkflowApplication(root) { InstanceStore = store };
+        SuperStatus? resumed = null;
+        second.Extensions.Add(new Action<ActivityContext>(context => resumed = SuperExtensions.StatusForRun(context)));
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        second.Unloaded = _ => finished.TrySetResult();
+        second.Aborted = e => finished.TrySetException(e.Reason);
+        second.Load(first.Id, Timeout);
+        Assert.Equal(BookmarkResumptionResult.Success, second.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout));
+        await finished.Task.WaitAsync(Timeout);
+
+        var prior = Assert.Single(observed);
+        Assert.Equal(SuperAttachPath.Host, prior.Attach?.Path);
+        Assert.Equal(typeof(RecordingExtension).FullName, Assert.Single(prior.Extensions));
+        Assert.Equal("super-v1", prior.RedactionPolicyId);
+        Assert.Equal(SuperAttacher.RuntimeFingerprint(), prior.RuntimeFingerprint);
+        Assert.Empty(prior.Sinks);
+        Assert.Equal(0, prior.Volume.Selected);
+        Assert.Equal(SuperAttachPath.Provider, resumed?.Attach?.Path);
+        Assert.Empty(resumed!.Extensions);
     }
 
     [Fact]

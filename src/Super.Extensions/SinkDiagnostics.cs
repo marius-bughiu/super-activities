@@ -1,3 +1,5 @@
+using System.Runtime.Serialization;
+
 namespace Super.Extensions;
 
 /// <summary>Delivery counts for one sink name at a point in the current workflow run.</summary>
@@ -6,7 +8,13 @@ namespace Super.Extensions;
 /// <param name="Exported">Events in batches for which the sink reported success.</param>
 /// <param name="Dropped">Events rejected by the final redaction check, a full queue or shutdown.</param>
 /// <param name="Failed">Events in batches that failed after retry or cancellation.</param>
-public sealed record SuperSinkStatus(string Name, long Accepted, long Exported, long Dropped, long Failed)
+[DataContract]
+public sealed record SuperSinkStatus(
+    [property: DataMember] string Name,
+    [property: DataMember] long Accepted,
+    [property: DataMember] long Exported,
+    [property: DataMember] long Dropped,
+    [property: DataMember] long Failed)
 {
     /// <summary>Admitted events still queued or in flight at the time of this snapshot.</summary>
     public long Pending => Accepted - Exported - Failed;
