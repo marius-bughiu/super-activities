@@ -107,8 +107,9 @@ internal sealed record Change(SourceFile Source, string Updated)
         static string[] Lines(string text) => text.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
         var before = Lines(Source.Text);
         var after = Lines(Updated);
-        // Every supported edit is additive. Align unchanged source lines so a
-        // new namespace and a distant initializer produce two small hunks.
+        // A moved reference can remove lines. An empty unified diff range
+        // names the preceding line, including line zero at the start.
+        static string Range(int start, int end) => $"{(start == end ? start : start + 1)},{end - start}";
         int a = 0, b = 0;
         while (a < before.Length || b < after.Length)
         {
@@ -129,7 +130,7 @@ internal sealed record Change(SourceFile Source, string Updated)
                 b = match < 0 ? Math.Min(b + 1, after.Length) : match;
                 if (a == before.Length) b = after.Length;
             }
-            output.WriteLine($"@@ -{(a == startA ? startA : startA + 1)},{a - startA} +{startB + 1},{b - startB} @@");
+            output.WriteLine($"@@ -{Range(startA, a)} +{Range(startB, b)} @@");
             for (int i = startA; i < a; i++) output.WriteLine("-" + before[i]);
             for (int i = startB; i < b; i++) output.WriteLine("+" + after[i]);
         }

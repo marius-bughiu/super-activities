@@ -104,6 +104,23 @@ public sealed class ProjectTests : IDisposable
         Assert.Contains("+" + inserted, preview.Split(Environment.NewLine));
     }
 
+    [Fact]
+    public void MovingAMultilineStartReferenceReportsTheCorrectEmptyRange()
+    {
+        var source = """
+            <Flowchart xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              StartNode="{x:Reference
+                first}"
+              DisplayName="Start">
+              <FlowStep x:Name="first"><WriteLine /></FlowStep>
+            </Flowchart>
+            """;
+        File.WriteAllText(Main, source);
+        var preview = Run(0, "inject", Folder, "--version", "2.0.0", "--dry-run").Output;
+        Assert.Contains("@@ -3,1 +2,0 @@" + Environment.NewLine + "-    first}\"", preview);
+        Assert.Equal(source, File.ReadAllText(Main));
+    }
+
     [Theory]
     [InlineData("utf-8")]
     [InlineData("utf-8-bom")]
