@@ -271,6 +271,7 @@ const Super.Extensions.TelemetryConventions.ActivityDisplayName = "io.github.mar
 const Super.Extensions.TelemetryConventions.ActivityDurationMs = "io.github.marius_bughiu.super.activity.duration_ms" -> string!
 const Super.Extensions.TelemetryConventions.ActivityId = "io.github.marius_bughiu.super.activity.id" -> string!
 const Super.Extensions.TelemetryConventions.ActivityInstanceId = "io.github.marius_bughiu.super.activity.instance.id" -> string!
+const Super.Extensions.TelemetryConventions.ActivityStarted = "io.github.marius_bughiu.super.activity.started" -> string!
 const Super.Extensions.TelemetryConventions.ActivityState = "io.github.marius_bughiu.super.activity.state" -> string!
 const Super.Extensions.TelemetryConventions.ActivityType = "io.github.marius_bughiu.super.activity.type" -> string!
 const Super.Extensions.TelemetryConventions.ArgumentPrefix = "io.github.marius_bughiu.super.activity.argument." -> string!

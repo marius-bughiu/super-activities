@@ -26,6 +26,11 @@ internal sealed class SpanTree
         internal Node? Parent { get; } = parent;
         internal DateTime? Start { get; set; }
         internal bool Closed { get; set; }
+        /// <summary>
+        /// Ended without running and has no span. This changes if one of its inputs failed,
+        /// or if the span of an input that was evaluated names it as the parent.
+        /// </summary>
+        internal bool Skipped { get; set; }
         /// <summary>Absent while the activity runs and for an activity that no sink will see.</summary>
         internal Ending? End { get; set; }
         /// <summary>Part of the exported trace. The volume policy chose it or an exported child names it.</summary>
@@ -37,7 +42,7 @@ internal sealed class SpanTree
 
     /// <summary>The filtered content of a terminal record, or of the last known state without one.</summary>
     internal sealed record Ending(DateTime Time, string State, string Name, string? Milestone,
-        IReadOnlyDictionary<string, object?>? Arguments = null);
+        IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false);
 
     private readonly Func<string, Definition?> _define;
     private readonly Func<Definition, bool> _mayExport;
@@ -75,8 +80,8 @@ internal sealed class SpanTree
     internal Node? Observe(ActivityInfo activity, DateTime time)
     {
         var found = Find(activity);
-        // Argument expressions run before the activity that owns them. An activity can also be canceled
-        // before it runs or outlive the host that saw it start. Its span still encloses its children.
+        // Argument expressions run before the activity that owns them. An activity can also end without
+        // running or outlive the host that saw it start. Its span still encloses its children.
         for (var node = found; node is { Start: null }; node = node.Parent) node.Start = time;
         return found;
     }
@@ -141,26 +146,39 @@ internal sealed class SpanTree
                 return;
             }
         }
-        if (node.Kept && ending != null) _ready.Add(node);
+        Finish(node);
     }
 
     private void Settle(string instance)
     {
-        if (_undecided.Remove(instance, out var node) && node.Kept) _ready.Add(node);
+        if (_undecided.Remove(instance, out var node)) Finish(node);
+    }
+
+    private void Finish(Node node)
+    {
+        if (node.Skipped) node.Kept = false;
+        else if (node.Kept && node.End != null) _ready.Add(node);
     }
 
     /// <summary>Put a closed activity in the trace, or promise to when it closes.</summary>
     internal void Keep(Node node)
     {
         if (node.Kept) return;
+        bool finished = node.End != null && !(node.Instance is { } instance && _undecided.ContainsKey(instance));
+        // The volume policy can choose a failed activity before the end shows that its host stopped it.
+        if (finished && node.Skipped) return;
         node.Kept = true;
-        if (node.End != null && !(node.Instance is { } instance && _undecided.ContainsKey(instance))) _ready.Add(node);
+        if (finished) _ready.Add(node);
     }
 
     /// <summary>A fault starts or passes another handler. A null fault comes from a source that rules hide.</summary>
     internal void FaultRaised(string source, SpanFault? fault)
     {
-        if (FaultSource(source) is { } node) node.Fault ??= fault;
+        if (FaultSource(source) is { } node)
+        {
+            node.Fault ??= fault;
+            node.Skipped = false;
+        }
         // Rethrow fails with its own state record, but the runtime reports the original source again.
         foreach (var (instance, other) in _undecided)
         {
@@ -189,8 +207,9 @@ internal sealed class SpanTree
     {
         if (force)
             foreach (var (instance, node) in _undecided)
-                if (node.Kept) Settle(instance);
-        foreach (var node in _ready) _send(Describe(node, run));
+                if (node.Kept || node.Skipped) Settle(instance);
+        // Naming a parent that never ran adds its span to the list.
+        for (int i = 0; i < _ready.Count; i++) _send(Describe(_ready[i], run));
         _ready.Clear();
     }
 
@@ -198,11 +217,14 @@ internal sealed class SpanTree
     {
         for (var parent = node.Parent; parent != null; parent = parent.Parent)
         {
-            // An open ancestor has no volume decision yet. Naming it here commits to sending it later,
-            // outside sampling and limits. The number of these spans is bounded by the open activities.
-            if (!parent.Kept && !parent.Closed && parent.Definition is { } definition && _mayExport(definition))
-                Keep(parent);
-            if (parent.Kept) return parent.SpanId;
+            // An open ancestor has no volume decision yet, and one that never ran gets none. Naming it here
+            // commits to sending it, outside sampling and limits. Open activities and sent children bound
+            // the number of these spans.
+            if (!parent.Kept && (parent.Closed && !parent.Skipped ||
+                parent.Definition is not { } definition || !_mayExport(definition))) continue;
+            parent.Skipped = false;
+            Keep(parent);
+            return parent.SpanId;
         }
         return _jobSpan;
     }
@@ -221,6 +243,7 @@ internal sealed class SpanTree
             new(Names.ActivityState, ending.State),
         };
         if (node.Instance != null) attributes.Add(new(Names.ActivityInstanceId, node.Instance));
+        if (ending.NeverRan) attributes.Add(new(Names.ActivityStarted, false));
         if (ending.Milestone != null) attributes.Add(new(Names.Milestone, ending.Milestone));
         if (node.Fault is { } fault)
         {

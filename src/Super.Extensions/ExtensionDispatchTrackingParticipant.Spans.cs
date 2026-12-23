@@ -27,18 +27,24 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             item.Depth, TimeSpan.MaxValue, faulted: false);
 
     private void EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
-        ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
+        bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
     {
         if (_spans?.Observe(record.Activity, time) is not { } node) return;
         var run = ContextFor(record.InstanceId);
-        var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, arguments);
+        // The runtime reports a default value for an input that it did not evaluate.
+        var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan);
         var item = new Completed(record.Activity.TypeName, record.State, ReferenceEquals(definition.Activity, _root),
             duration, settings, run);
-        bool eligible = Eligible(item);
+        // An input that fails also stops its activity from running. The next fault record tells it apart
+        // from an activity that the runtime only skipped. No fault record follows an unhandled fault.
+        node.Skipped = neverRan && !node.Kept;
+        bool failed = neverRan && record.State == ActivityStates.Faulted && !_unhandled;
+        bool eligible = (!neverRan || failed) && Eligible(item);
         if (eligible) Offer(item, Buffering ? Charge(ending) : 0, node);
         // The step above can release earlier children. They may still name this activity as an open parent.
         _spans.Commit(run);
-        _spans.Close(node, eligible || node.Kept ? ending : null, awaitFault: Has(WorkflowEvents.Faults));
+        _spans.Close(node, eligible || neverRan || node.Kept ? ending : null,
+            awaitFault: failed || Has(WorkflowEvents.Faults));
         _spans.Commit(run);
     }
 
@@ -75,9 +81,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         {
             if (node.Definition is not { } definition ||
                 !node.Kept && (node.Start == null || !MayExport(definition))) continue;
+            // Without a start only the inputs of this activity were running.
+            bool neverRan = Timings.NotStarted(node.Instance);
+            node.Skipped = neverRan && !node.Kept;
             tree.Keep(node);
-            tree.Close(node, new(end, ActivityStates.Executing, SafeName(definition),
-                Policy.Rules.For(definition.Activity).SafeFor(Policy.Redaction).Milestone), awaitFault: false);
+            tree.Close(node, new(end, neverRan ? "Scheduled" : ActivityStates.Executing, SafeName(definition),
+                Policy.Rules.For(definition.Activity).SafeFor(Policy.Redaction).Milestone, NeverRan: neverRan),
+                awaitFault: false);
         }
         tree.Commit(run, force: true);
         var root = _root != null && EnsureMap().TryGetValue(_root.Id, out var found) && MayExport(found) ? SafeName(found) : null;

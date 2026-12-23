@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Statements;
 using Super.Extensions;
+using Super.TestFixtures;
 using Xunit;
 using static Super.OpenTelemetry.Activities.Tests.TestJob;
 using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
@@ -159,6 +160,27 @@ public sealed class TraceTests
             receiver.Spans.Where(span => span.Status == 2).Select(span => span.Name).Order());
         Assert.Equal("Fail", Assert.Single(receiver.Spans, span => span.Events.Length > 0).Name);
     }
+
+    [Fact]
+    public void AStepThatNeverRanDoesNotLookLikeWork()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        var raw = new RawRecords();
+        job.Run(Workflow(
+            new Parallel { DisplayName = "Race", CompletionCondition = true, Branches = { Work("Winner"), Work("Unreached") } },
+            Recover(new WriteMessage { DisplayName = "Broken input", Message = new InArgument<string>(_ => Unreadable()) })), raw);
+
+        var spans = receiver.Spans;
+        AssertOneTrace(spans);
+        Assert.Contains(raw.Ended.Values, record => record.Activity.Name == "Unreached");
+        Assert.DoesNotContain(spans, span => span.Name == "Unreached");
+        var step = Assert.Single(spans, span => span.Attributes.ContainsKey(Names.ActivityStarted));
+        Assert.Equal(("Broken input", 2, "System.FormatException"), (step.Name, step.Status, step.Attributes[Names.ErrorType]));
+        Assert.Equal(false, step.Attributes[Names.ActivityStarted]);
+    }
+
+    private static string Unreadable() => throw new FormatException();
 
     [Fact]
     public void TextFromTheJobNeedsAnOptInAndIsFiltered()

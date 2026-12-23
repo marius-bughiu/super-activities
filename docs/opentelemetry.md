@@ -148,6 +148,10 @@ The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes o
   either.
 - **Unfinished work.** If the job is aborted or unloaded, open activities get a span with the state
   `Executing` that ends with the last record.
+- **Work that never started.** An activity that the runtime planned and never ran has no span, such as
+  the rest of a **Parallel** after a failure. If one of its inputs failed, it has a span with the status
+  Error and `activity.started` set to `false`. An activity whose inputs ran before the job stopped has
+  this field too.
 - **Other workflows.** The trace covers the workflow instance where Super Initialize runs. A
   workflow that runs in its own instance needs its own Super Initialize. In the same job it then
   adds a second job span to the same trace. A resumed job does so too.
@@ -239,6 +243,7 @@ If a trace arrives but something in it is missing, check the following.
 | It lacks activities | Compare `Volume` in [Get Super Status](diagnostics.md) with your rules. |
 | Activities are below the job or below the wrong container | Select **Activity hierarchy** on the first Super Initialize. `SUPER-D010` in the Robot log names missing events. |
 | A failed activity has no `exception` event and the `error.type` `_OTHER` | Select **Activity faults** in the same place. |
+| An activity whose input failed is missing | Select **Activity faults**. Without it, such an activity appears only if nothing handled the failure. |
 
 ## Use it in a test host
 

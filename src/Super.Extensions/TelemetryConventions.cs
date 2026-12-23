@@ -68,8 +68,13 @@ public static class TelemetryConventions
     public const string ActivityInstanceId = TelemetrySchema.Prefix + "activity.instance.id";
     /// <summary>Display name of the activity in the workflow.</summary>
     public const string ActivityDisplayName = TelemetrySchema.Prefix + "activity.display_name";
-    /// <summary>Terminal activity state of Closed, Faulted or Canceled. Executing on the span of an unfinished activity.</summary>
+    /// <summary>
+    /// Terminal activity state of Closed, Faulted or Canceled. The span of an unfinished activity has
+    /// Executing, or Scheduled if the activity had not started.
+    /// </summary>
     public const string ActivityState = TelemetrySchema.Prefix + "activity.state";
+    /// <summary>False on the span of an activity that never ran, although its inputs were evaluated or one failed. Otherwise absent.</summary>
+    public const string ActivityStarted = TelemetrySchema.Prefix + "activity.started";
     /// <summary>Elapsed milliseconds including waits, present only for a valid start and completion pair.</summary>
     public const string ActivityDurationMs = TelemetrySchema.Prefix + "activity.duration_ms";
     /// <summary>Optional filtered label from the matching activity rule.</summary>

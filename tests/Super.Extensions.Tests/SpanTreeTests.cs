@@ -74,7 +74,13 @@ public sealed class SpanTreeTests
     {
         var root = new Sequence
         {
-            Activities = { new Parallel { Branches = { Loop("Left"), Loop("Right") } }, Handle<Exception>(new Fail()), Work("Last") }
+            Activities =
+            {
+                new Parallel { Branches = { Loop("Left"), Loop("Right") } }, Handle<Exception>(new Fail()),
+                new Parallel { CompletionCondition = true, Branches = { Work("Winner"), Work("Unreached") } },
+                Handle<Exception>(WithBrokenText("Write")), Handle<Exception>(new Both { First = Sum(), Second = Broken() }),
+                Work("Last")
+            }
         };
         AssertOneTree(Run(root, new() { [Volume] = volume }).Spans);
     }
@@ -183,6 +189,151 @@ public sealed class SpanTreeTests
         Assert.Equal("Fail", source.Name);
         Assert.Equal(false, Value(source, Names.FaultHandled));
         Assert.Equal(false, source.Fault!.Handled);
+    }
+
+    // The runtime schedules every branch first. It also reports an end for those that it never starts.
+    [Theory]
+    [InlineData("condition", Everything)]
+    [InlineData("condition", EverythingAtTheEnd)]
+    [InlineData("fault", Everything)]
+    [InlineData("fault", EverythingAtTheEnd)]
+    [InlineData("terminate", Everything)]
+    [InlineData("terminate", EverythingAtTheEnd)]
+    public void ABranchThatNeverRanHasNoSpan(string how, string volume)
+    {
+        var race = new Parallel { DisplayName = "Race", Branches = { Work("First"), Work("Second"), Work("Third") } };
+        if (how == "condition") race.CompletionCondition = true;
+        else race.Branches[1] = how == "fault" ? new Fail() : new TerminateWorkflow { Reason = "Stop" };
+        var raw = new RawRecords();
+        var recorder = Observe(Workflow(race), new() { [Volume] = volume }, out var invoker);
+        invoker.Extensions.Add(raw);
+        Assert.Equal(how == "condition", Record.Exception(() => invoker.Invoke(Timeout)) == null);
+
+        AssertOneTree(recorder.Spans);
+        Assert.Contains(raw.Ended.Values, record => record.Activity.Name == "Third" && !raw.Started.ContainsKey(record.Activity.InstanceId));
+        Assert.Equal(raw.Started.Keys.Order(), recorder.Spans.Where(span => !span.IsJob).Select(Instance).Order());
+        Assert.All(recorder.Spans, span => Assert.Null(Value(span, Names.ActivityStarted)));
+    }
+
+    [Fact]
+    public void ABranchThatNeverRanUsesNoneOfTheVolumeLimits()
+    {
+        var root = Workflow(new Parallel
+        {
+            DisplayName = "Race",
+            CompletionCondition = true,
+            Branches = { Work("First"), Work("Second"), Work("Third") }
+        }, Work("Next"));
+        var spans = Run(root, new() { [Volume] = """{"successPercent":100,"exclude":[],"perJob":4}""" }).Spans;
+        AssertOneTree(spans);
+        // The limit has room for the first branch, the condition, the Parallel and the last step.
+        Assert.Equal(["Next", "Race"], ChildrenOf(spans, "Main").Order());
+    }
+
+    // The runtime faults an activity before it runs if it cannot evaluate an input. That is where the exception started.
+    [Theory]
+    [InlineData(true, Everything)]
+    [InlineData(true, EverythingAtTheEnd)]
+    [InlineData(false, Everything)]
+    [InlineData(false, EverythingAtTheEnd)]
+    public void AnActivityWithABrokenInputIsMarkedAsNotStarted(bool handled, string volume)
+    {
+        var step = WithBrokenText("Write");
+        var recorder = Observe(Workflow(handled ? Handle<FormatException>(step) : step), new() { [Volume] = volume }, out var invoker);
+        Assert.Equal(handled, Record.Exception(() => invoker.Invoke(Timeout)) == null);
+
+        var job = AssertOneTree(recorder.Spans);
+        Assert.Equal(!handled, job.Failed);
+        var source = Assert.Single(recorder.Spans, span => span.Fault != null);
+        Assert.Equal("Write", source.Name);
+        Assert.Equal((typeof(FormatException).FullName, handled), (source.Fault!.Type, source.Fault.Handled));
+        Assert.Equal("Faulted", Value(source, Names.ActivityState));
+        Assert.Same(source, Assert.Single(recorder.Spans, span => Value(span, Names.ActivityStarted) != null));
+        Assert.Equal(false, Value(source, Names.ActivityStarted));
+    }
+
+    [Theory]
+    [InlineData(true, Everything)]
+    [InlineData(true, EverythingAtTheEnd)]
+    [InlineData(false, Everything)]
+    [InlineData(false, EverythingAtTheEnd)]
+    public void InputsKeepTheirOwnerIfOneOfThemFails(bool handled, string volume)
+    {
+        var step = new Both { DisplayName = "Both", First = Sum(), Second = Broken() };
+        var recorder = Observe(Workflow(handled ? Handle<DivideByZeroException>(step) : step), new() { [Volume] = volume }, out var invoker);
+        Assert.Equal(handled, Record.Exception(() => invoker.Invoke(Timeout)) == null);
+
+        AssertOneTree(recorder.Spans);
+        string type = typeof(DivideByZeroException).FullName!;
+        Assert.Equal(["Broken", "Sum"], ChildrenOf(recorder.Spans, "Both").Order());
+        Assert.Equal(type, recorder.Spans.Single(span => span.Name == "Broken").Fault!.Type);
+        var owner = Assert.Single(recorder.Spans, span => Value(span, Names.ActivityStarted) != null);
+        Assert.Equal("Both", owner.Name);
+        Assert.Null(owner.Fault);
+        Assert.Equal(handled ? "Canceled" : "Faulted", Value(owner, Names.ActivityState));
+        Assert.Equal(handled ? null : type, Value(owner, Names.ErrorType));
+    }
+
+    [Theory]
+    [InlineData("fault", "Faulted", "System.InvalidOperationException")]
+    [InlineData("terminate", "Faulted", SpanTree.OtherError)]
+    [InlineData("cancel", "Canceled", null)]
+    [InlineData("abort", "Scheduled", null)]
+    public async Task AnActivityThatStillWaitsForAnInputIsNotReportedAsRunning(string how, string state, string? error)
+    {
+        foreach (var volume in new[] { Everything, EverythingAtTheEnd })
+        {
+            var root = Workflow(new Parallel
+            {
+                Branches =
+                {
+                    new Both { DisplayName = "Both", First = Sum(), Second = new WaitForValue { DisplayName = "Waiting" } },
+                    new Sequence { Activities = { new WaitForSignal(), new Fail() } }
+                }
+            });
+            var recorder = new SpanRecorder();
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var app = new WorkflowApplication(root).UseSuperExtensions(root, [recorder], projectSettings: Settings(volume));
+            app.Idle = _ => idle.TrySetResult();
+            app.Completed = _ => done.TrySetResult();
+            app.Aborted = _ => done.TrySetResult();
+            app.Run(Timeout);
+            await idle.Task.WaitAsync(Timeout);
+            if (how == "fault") app.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout);
+            else if (how == "terminate") app.Terminate("Stop", Timeout);
+            else if (how == "cancel") app.Cancel(Timeout);
+            else app.Abort("Stop");
+            await done.Task.WaitAsync(Timeout);
+            await recorder.Flushed.WaitAsync(Timeout);
+
+            AssertOneTree(recorder.Spans);
+            Assert.Equal(["Sum", "Waiting"], ChildrenOf(recorder.Spans, "Both").Order());
+            var owner = Assert.Single(recorder.Spans, span => Value(span, Names.ActivityStarted) != null);
+            Assert.Equal("Both", owner.Name);
+            Assert.Equal(state, Value(owner, Names.ActivityState));
+            Assert.Equal(error, Value(owner, Names.ErrorType));
+        }
+    }
+
+    [Theory]
+    [InlineData(Everything)]
+    [InlineData(EverythingAtTheEnd)]
+    public void WithoutFaultRecordsOnlyAnUnhandledInputFailureIsVisible(string volume)
+    {
+        var root = Workflow(Handle<FormatException>(WithBrokenText("Handled")), WithBrokenText("Unhandled"));
+        var recorder = new QuietRecorder();
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], projectSettings: Settings(volume));
+        Assert.Throws<FormatException>(() => invoker.Invoke(Timeout));
+
+        AssertOneTree(recorder.Spans);
+        // Nothing separates a handled failure from an activity that was never reached.
+        Assert.DoesNotContain(recorder.Spans, span => span.Name == "Handled");
+        var step = recorder.Spans.Single(span => span.Name == "Unhandled");
+        Assert.True(step.Failed);
+        Assert.Null(step.Fault);
+        Assert.Equal(SpanTree.OtherError, Value(step, Names.ErrorType));
+        Assert.Equal(false, Value(step, Names.ActivityStarted));
     }
 
     [Fact]
@@ -431,6 +582,27 @@ public sealed class SpanTreeTests
     }
 
     [Fact]
+    public void TheLastCommitSendsAnOwnerThatOnlyALateInputNames()
+    {
+        var sent = new List<SpanRecord>();
+        var tree = Tree(sent, out var leaf, out var run);
+        var now = DateTime.UtcNow;
+        tree.Schedule(null, leaf("Owner"));
+        tree.Schedule(leaf("Owner"), leaf("Input"));
+        var input = tree.Observe(leaf("Input"), now)!;
+        tree.Close(input, new(now, ActivityStates.Closed, "Input", null), awaitFault: false);
+        var owner = tree.Observe(leaf("Owner"), now)!;
+        owner.Skipped = true;
+        tree.Close(owner, new(now, ActivityStates.Faulted, "Owner", null, NeverRan: true), awaitFault: true);
+
+        tree.Keep(input);
+        tree.Commit(run, force: true);
+        Assert.Equal(["Input", "Owner"], sent.Select(span => span.Name));
+        Assert.Equal(sent[1].SpanId, sent[0].ParentSpanId);
+        Assert.Equal(0, tree.UndecidedCount);
+    }
+
+    [Fact]
     public void OpenSpansAreBoundedAndWarnOnce()
     {
         var sent = new List<SpanRecord>();
@@ -519,6 +691,17 @@ public sealed class SpanTreeTests
         Assert.Equal("411111******1111 and more", Write(run: true, sink: true).Arguments!["Message"]);
         Assert.Empty(Write(run: false, sink: true).Arguments!);
         Assert.Null(Write(run: true, sink: false).Arguments);
+    }
+
+    [Fact]
+    public void AnActivityThatNeverRanReportsNoInputs()
+    {
+        var root = Workflow(Handle<DivideByZeroException>(new Both { DisplayName = "Both", First = Sum(), Second = Broken() }));
+        var recorder = new SpanRecorder { CapturesArguments = true };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [recorder], captureArguments: true, projectSettings: Settings(Everything)).Invoke(Timeout);
+        // The runtime would report zero for the input that it could not evaluate.
+        Assert.Null(recorder.Spans.Single(span => span.Name == "Both").Arguments);
+        Assert.Equal("0", recorder.Spans.Single(span => span.Name == "Broken").Arguments!["Right"]);
     }
 
     [Theory]
@@ -660,6 +843,16 @@ public sealed class SpanTreeTests
 
     private static WriteMessage Work(string name) => new() { DisplayName = name, Message = "Hello" };
 
+    // The runtime evaluates this expression without an activity instance of its own.
+    private static WriteMessage WithBrokenText(string name) => new() { DisplayName = name, Message = new InArgument<string>(_ => Unreadable()) };
+
+    private static string Unreadable() => throw new FormatException();
+
+    // These run as activities below the one that owns them.
+    private static Add<int, int, int> Sum() => new() { DisplayName = "Sum", Left = 1, Right = 2 };
+
+    private static Divide<int, int, int> Broken() => new() { DisplayName = "Broken", Left = 1, Right = 0 };
+
     private static ForEach<int> Loop(string name) => new()
     {
         DisplayName = name,
@@ -763,6 +956,19 @@ public sealed class SpanTreeTests
 
     private sealed class SecretException : Exception;
 
+    private sealed class Both : CodeActivity
+    {
+        public InArgument<int> First { get; set; } = null!;
+        public InArgument<int> Second { get; set; } = null!;
+        protected override void Execute(CodeActivityContext context) { }
+    }
+
+    private sealed class WaitForValue : NativeActivity<int>
+    {
+        protected override bool CanInduceIdle => true;
+        protected override void Execute(NativeActivityContext context) => context.CreateBookmark();
+    }
+
     private sealed class ReadFailure(string key) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context) => Assert.Throws<ConfigurationFailure>(() =>
@@ -821,6 +1027,11 @@ public sealed class SpanTreeTests
             Flushes++;
             _flushed.TrySetResult();
         }
+    }
+
+    private sealed class QuietRecorder : SpanRecorder, ISpanSink
+    {
+        WorkflowEvents IWorkflowEventExtension.Subscriptions => WorkflowEvents.None;
     }
 
     public sealed class DiscoveredSpans : ISpanSink

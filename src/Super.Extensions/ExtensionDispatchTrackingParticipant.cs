@@ -415,7 +415,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 else
                 {
                     Prepare(capture: _spanArguments);
-                    EndSpan(asr, time, definition, duration, settings!, safeName!, arguments);
+                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, arguments);
                 }
             }
             catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }

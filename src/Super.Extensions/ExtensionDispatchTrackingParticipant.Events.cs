@@ -105,8 +105,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         {
             _unhandled = true;
             KeepVolume();
-            if (record is WorkflowInstanceUnhandledExceptionRecord fault && Has(WorkflowEvents.Faults))
-                Unhandled(fault, time);
+            if (record is not WorkflowInstanceUnhandledExceptionRecord fault) return;
+            if (Has(WorkflowEvents.Faults)) Unhandled(fault, time);
+            // Without fault records this is the only sign that an input failed.
+            else if (fault.FaultSource is { } source) _spans?.FaultRaised(source.InstanceId, null);
             return;
         }
 

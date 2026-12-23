@@ -28,8 +28,12 @@ internal sealed class ActivityTimings
 
     // CoreWF also reports Canceled or Faulted for an activity that it scheduled and never ran,
     // for example after a sibling failed or while evaluating its inputs.
-    internal bool NeverRan(string instanceId, string state) => _complete &&
-        state is ActivityStates.Canceled or ActivityStates.Faulted && !_starts.ContainsKey(instanceId);
+    internal bool NeverRan(string instanceId, string state) =>
+        state is ActivityStates.Canceled or ActivityStates.Faulted && NotStarted(instanceId);
+
+    /// <summary>Whether an activity without a terminal record is known to be waiting for its start.</summary>
+    internal bool NotStarted(string? instanceId) =>
+        _complete && (instanceId == null || !_starts.ContainsKey(instanceId));
 
     internal TimeSpan? Observe(string instanceId, string state, DateTime time)
     {

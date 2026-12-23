@@ -451,7 +451,9 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
 1. **Load.** Run the sample on Windows and cross-platform executors, attended, unattended and in a
    container. Expect `OpenTelemetry` in `sinks`, no binding error and one trace.
 2. **Tree.** Compare the trace with the sample's README. Then add **Invoke Workflow File**, isolated
-   and not isolated, and record which activities appear and below which span.
+   and not isolated, and record which activities appear and below which span. Give one step an input
+   that fails, such as `CInt("x")`. Its span must have the status Error and `activity.started` set to
+   `false`.
 3. **Outcomes.** Let one job fail, stop another from Orchestrator and kill a third. Record the status
    of the job span or the absence of a trace.
 4. **Variables.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` on the machine. With Robot
