@@ -144,9 +144,11 @@ public sealed class FailureSchemaTests : IDisposable
 
     private string SingleSnapshot() => Assert.Single(_folder.GetFiles("super-failure-*.json")).FullName;
 
+    internal static void Validate(string json) => Assert.Empty(JsonSchemaValidator.Validate(json, Schema));
+
     private static JsonElement Check(string json, string reason)
     {
-        Assert.Empty(JsonSchemaValidator.Validate(json, Schema));
+        Validate(json);
         using var document = JsonDocument.Parse(json);
         var snapshot = document.RootElement;
         Assert.Equal(reason, snapshot.GetProperty("reason"u8).GetString());

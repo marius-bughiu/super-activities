@@ -148,7 +148,9 @@ Use `jobId` when present to find the corresponding job. The host can omit it.
    entry has a zero-based `parent` index. Up to eight causes are retained.
    Aggregate parent messages are omitted to avoid concatenating omitted causes.
    Stack entries contain [method names without source locations](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.stacktrace.-ctor?view=net-10.0).
-   A missing Robot version means the executor build could not be established.
+   The environment fields follow the run's redaction policy. A missing Robot
+   version means the executor build was unavailable or filtered out. Dropped
+   OS and .NET descriptions use `[redacted]`. A filtered session is `unknown`.
    Session type reports [process interactivity](https://learn.microsoft.com/en-us/dotnet/api/system.environment.userinteractive?view=net-10.0)
    on Windows and is unknown elsewhere. It cannot determine the license type.
 4. For the sample, confirm `Main.xaml` and `Throw_1` in the checked-out

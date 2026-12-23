@@ -111,6 +111,36 @@ public sealed class FailureDetailTests : IDisposable
     }
 
     [Fact]
+    public void EnvironmentFieldsRespectSensitiveNamesAndDroppedRuntimeValues()
+    {
+        var error = new InvalidOperationException();
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"drop","patterns":["NET [0-9]"]}""",
+            [SuperExtensionsSettingKeys.SensitiveNames] = "os,sessionType,robotVersion"
+        });
+        var environment = Run(new Fail(error), error, settings).GetProperty("environment"u8);
+        Assert.Equal(ValueRedaction.RedactedValue, environment.GetProperty("os"u8).GetString());
+        Assert.Equal(ValueRedaction.RedactedValue, environment.GetProperty("dotNetVersion"u8).GetString());
+        Assert.Null(environment.GetProperty("robotVersion"u8).GetString());
+        Assert.Equal("unknown", environment.GetProperty("sessionType"u8).GetString());
+    }
+
+    [Fact]
+    public void RuntimeDescriptionIsMaskedBeforeExport()
+    {
+        var error = new InvalidOperationException();
+        var settings = new RunConfiguration(inputs: new()
+        {
+            [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"mask","patterns":["NET [0-9]"]}"""
+        });
+        var environment = Run(new Fail(error), error, settings).GetProperty("environment"u8);
+        Assert.DoesNotContain(".NET ", environment.GetProperty("dotNetVersion"u8).GetString()!);
+        Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+            environment.GetProperty("os"u8).GetString());
+    }
+
+    [Fact]
     public void MaskedWorkflowFileCannotBeUsedAsASourceLocation()
     {
         var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
@@ -449,7 +479,9 @@ public sealed class FailureDetailTests : IDisposable
             captureArguments: true, projectSettings: settings);
         if (runtime != null) invoker.Extensions.Add(runtime);
         Assert.Same(error, Record.Exception(() => invoker.Invoke(TimeSpan.FromSeconds(15))));
-        return JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Assert.Single(_root.GetFiles()).FullName));
+        string json = File.ReadAllText(Assert.Single(_root.GetFiles()).FullName);
+        FailureSchemaTests.Validate(json);
+        return JsonSerializer.Deserialize<JsonElement>(json);
     }
 
     public class Job : DispatchProxy

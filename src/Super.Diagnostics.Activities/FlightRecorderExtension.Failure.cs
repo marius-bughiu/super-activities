@@ -139,6 +139,9 @@ public sealed partial class FlightRecorderExtension
             !policy.IsSensitiveName("ScreenshotReference") && policy.Redact(screenshot) == screenshot && Safe(screenshot) == screenshot)
             reference = screenshot;
 
+        string? EnvironmentField(string name, string? value) =>
+            value == null || policy.IsSensitiveName(name) ? null : Clip(Safe(policy.Redact(value)));
+
         var entry = Assembly.GetEntryAssembly();
         string? robotVersion = entry?.GetName().Name is "UiPath.Executor" or "UiRobot" or "UiPath.Robot"
             ? SuperAttacher.InformationalVersion(entry) : null;
@@ -152,8 +155,10 @@ public sealed partial class FlightRecorderExtension
             ProcessVersion = Clip(Safe(run.ProcessVersion)),
             Environment = new
             {
-                RobotVersion = robotVersion, Os = RuntimeInformation.OSDescription,
-                SessionType = session, run.DotNetVersion
+                RobotVersion = EnvironmentField("robotVersion", robotVersion),
+                Os = EnvironmentField("os", RuntimeInformation.OSDescription) ?? ValueRedaction.RedactedValue,
+                SessionType = EnvironmentField("sessionType", session) == session ? session : "unknown",
+                DotNetVersion = EnvironmentField("dotNetVersion", run.DotNetVersion) ?? ValueRedaction.RedactedValue
             },
             SourceStatus = evidence?.Status ?? "unavailable",
             ActivityPath = frames, Exceptions = exceptions, Arguments = arguments, Variables = values,
