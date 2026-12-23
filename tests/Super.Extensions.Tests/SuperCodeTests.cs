@@ -821,6 +821,49 @@ public sealed class SuperCodeTests
         Assert.Empty(inner.Log);
     }
 
+    // Both runs are open side by side, and the code names the one that reports nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExplicitStepOfAnUnattachedRunKeepsItsCodeOutOfTheRunAroundIt(bool disabled)
+    {
+        Recorder outer = new(), inner = new();
+        CodedRun unattached;
+        if (disabled) Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
+        try
+        {
+            unattached = await Task.Run(() => CodedRun.Begin("Unattached", extensions: [inner], configuration: disabled ? null
+                : new() { [SuperExtensionsSettingKeys.RedactionPolicy] = "not json" }));
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
+
+        using var run = Begin(outer);
+        await run.Step("Outer", async () =>
+        {
+            void Nested()
+            {
+                using (SuperCode.Scope("Nested scope")) SuperCode.Step("Nested", () => { });
+                Assert.Null(SuperCode.Run);
+            }
+            unattached.Step("Action", Nested);
+            Assert.Equal(5, unattached.Step("Function", () => { Nested(); return 5; }));
+            await unattached.Step("Task", async () => { Nested(); await Task.Yield(); Nested(); });
+            Assert.Equal(6, await unattached.Step("Result", async () => { await Task.Yield(); Nested(); return 6; }));
+            using (unattached.Scope("Scope")) Nested();
+            Assert.Throws<FormatException>(() => unattached.Step("Fails", () => Fail(new FormatException())));
+            await Assert.ThrowsAsync<FormatException>(() =>
+                unattached.Step("Fails later", async () => { await Task.Yield(); Fail(new FormatException()); }));
+            Assert.Same(run, SuperCode.Run);
+            SuperCode.Step("Afterwards", () => { });
+        });
+        unattached.Complete();
+        run.Complete();
+
+        Assert.Equal(["run started", "Main Executing", "Outer Executing", "Afterwards Executing", "Afterwards Closed",
+            "Outer Closed", "Main Closed", "run Closed"], outer.Log);
+        Assert.Empty(inner.Log);
+    }
+
     [Fact]
     public void TheDisableSwitchLeavesOnlyTheCode()
     {
@@ -1082,6 +1125,22 @@ public sealed class SuperCodeTests
             Environment.SetEnvironmentVariable("TRACEPARENT", null);
             Environment.SetEnvironmentVariable("TRACESTATE", null);
         }
+    }
+
+    // The code around a run can call the next system after it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACompletedRunKeepsItsTraceContext(bool readBefore)
+    {
+        string trace = new('a', 32), caller = new('b', 16);
+        var spans = new SpanTreeTests.SpanRecorder();
+        using var run = CodedRun.Begin("Main", trace: new($"00-{trace}-{caller}-01", "a=1"), extensions: [spans]);
+        var before = readBefore ? run.TraceParent : null;
+        run.Complete();
+        var expected = $"00-{trace}-{Assert.Single(spans.Spans, span => span.IsJob).SpanId}-01";
+        Assert.Equal((expected, "a=1"), (run.TraceParent, run.TraceState));
+        Assert.Equal(readBefore ? expected : null, before);
     }
 
     [Fact]

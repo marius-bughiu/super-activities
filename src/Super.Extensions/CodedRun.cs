@@ -110,6 +110,7 @@ public sealed class CodedRun : IDisposable
     private long _number, _instance = 1;
     private int _nextSweep = MaxDefinitions;
     private volatile bool _ended;
+    private TraceContext? _finalTrace;
 
     private CodedRun() { }
 
@@ -170,7 +171,8 @@ public sealed class CodedRun : IDisposable
     /// <summary>What the caller's tracing systems added. Send it along as <c>tracestate</c> unless it is null.</summary>
     public string? TraceState => Trace?.TraceState;
 
-    private TraceContext? Trace => _dispatcher?.TraceContextFor(WorkflowInstanceId);
+    // The end of the run removes its spans, and with them the ID that the next system should refer to.
+    private TraceContext? Trace => _ended ? _finalTrace : _dispatcher?.TraceContextFor(WorkflowInstanceId);
 
     /// <summary>Current attachment, extensions, sinks and counters, as Get Super Status reports them.</summary>
     public SuperStatus Status => _state.Health.Snapshot(_state.Current);
@@ -333,6 +335,7 @@ public sealed class CodedRun : IDisposable
         lock (_gate)
         {
             if (_ended) return;
+            _finalTrace = Trace;
             _ended = true;
             if (_dispatcher != null) report();
             _faults.Clear();
@@ -345,6 +348,8 @@ public sealed class CodedRun : IDisposable
     private Frame? Open(string name, bool scope)
     {
         name ??= string.Empty;
+        // The code still belongs to this run. Without a frame, its static calls would report to the run around it.
+        if (!Attached && _root != null && !_ended) return new Frame(this, _root, _root.Item, _root.Info);
         lock (_gate)
         {
             if (!Observed) return null;
@@ -368,7 +373,7 @@ public sealed class CodedRun : IDisposable
     {
         lock (_gate)
         {
-            if (frame.Ended || frame == _root) return;
+            if (frame.Ended || frame == _root || !Attached) return;
             frame.Ended = true;
             frame.Item.Uses--;
             if (_ended) return;
