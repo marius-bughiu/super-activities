@@ -313,7 +313,7 @@ machine stops, records from the last moment can be lost and there is no `run.com
   activity input, so it cannot be recorded.
 - A new or renamed activity class is not recognized until a map entry exists.
 - C# entry points run outside activity tracking. Analyzer rule
-  [SUPER-007](governance.md) lists them. Coded workflows called from XAML have not been tested.
+  [SUPER-007](governance.md) lists them. A step of the [coded workflow adapter](coded-workflows.md) becomes a security event only if a rule sets `securityEvent`. Coded workflows called from XAML have not been tested.
 - The Robot user and local administrators can change or delete the files. Only administrators can
   clear the [Windows event log](event-log.md#limits), but other users can add false events to it. By
   default they can add so many that older events are replaced. Collect the records quickly. Tamper

@@ -129,7 +129,7 @@ internal sealed class SpanTree
     {
         if (definition == null) return null;
         foreach (var node in _open.Values)
-            if (node.Definition?.Activity.Id == definition) return node;
+            if (node.Definition?.Id == definition) return node;
         return Add(null, definition, Infer(_define(definition)?.ParentId));
     }
 
@@ -156,7 +156,7 @@ internal sealed class SpanTree
     /// </summary>
     internal void Close(Node node, Ending? ending, bool awaitFault, bool faulted = false)
     {
-        _open.Remove(node.Instance ?? Placeholder(node.Definition!.Value.Activity.Id));
+        _open.Remove(node.Instance ?? Placeholder(node.Definition!.Value.Id));
         node.Closed = true;
         node.End = ending;
 
@@ -332,7 +332,7 @@ internal sealed class SpanTree
         {
             new(Names.ActivityType, shortName),
             new(Names.ActivityClrType, typeName),
-            new(Names.ActivityId, activity.Id),
+            new(Names.ActivityId, node.Definition.Value.Id),
             new(Names.ActivityState, ending.State),
         };
         if (node.Instance != null) attributes.Add(new(Names.ActivityInstanceId, node.Instance));

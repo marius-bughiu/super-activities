@@ -1,0 +1,146 @@
+# Coded workflows
+
+`SuperCode` reports C# code to the same extensions as an activity workflow. Each coded workflow
+becomes one run with a start, an outcome and its exception. Steps and scopes inside it become activity
+events and [spans](opentelemetry.md). The API is part of `M.Super.Extensions` and has no dependency on
+UiPath's coded workflow package.
+
+**No Studio or Robot has run this yet.** The tests compile the [sample](../samples/coded-workflow/README.md)
+against `UiPath.CodedWorkflows` 24.10.0 and 26.10.0 and run it with UiPath's own helper classes and a
+Robot double. The [live checks](robot-compatibility.md#verify-coded-workflows) are open.
+
+## Add the adapter
+
+Do this once per project. It applies to every coded workflow and coded test case.
+
+1. Install `M.Super.Extensions` or a package that brings it, such as `M.Super.AppInsights.Activities`.
+2. Create a code file, for example `SuperAdapter.cs`. UiPath asks for any name except
+   `CodedWorkflow.cs`, which Studio generates.
+3. Copy [SuperAdapter.cs](../samples/coded-workflow/SuperAdapter.cs). Change its namespace to the one of
+   your other coded workflows. Studio derives it from the project name.
+
+```csharp
+public partial class CodedWorkflow : IBeforeAfterRun
+{
+    private CodedRun? _superRun;
+
+    public void Before(BeforeRunContext context) => _superRun = SuperCode.Begin(
+        context.RelativeFilePath, services.Container.Resolve<IExecutorRuntime>(), workflowInstanceId);
+
+    public void After(AfterRunContext context) => _superRun?.Complete(context.Exception);
+}
+```
+
+If the project already has a [partial `CodedWorkflow` class with Before and After](https://docs.uipath.com/studio/standalone/2026.10/user-guide/before-and-after-contexts),
+add the two calls to it. Begin the run first in `Before` and complete it last in `After`.
+
+The adapter is source code on purpose. A project with XAML files only then needs no coded workflow
+package, and you can change the adapter to fit your own `Before` and `After`.
+
+Any other C# host can call `Begin` and `Complete` itself. Without a Robot, register the extensions
+with `SuperExtensions.Register` first. Pass settings and credentials with the last two parameters.
+They work like the [inputs of Super Initialize](configuration.md).
+
+## Report steps, scopes and events
+
+Use the static methods in any class of the project. They find the current run on their own.
+
+```csharp
+using (SuperCode.Scope("Post invoices"))
+{
+    var invoice = SuperCode.Step("Read the invoice", () => Read(path));
+    await SuperCode.Step("Post the invoice", () => PostAsync(invoice));
+}
+SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
+```
+
+| Call | Result |
+| --- | --- |
+| `Step(name, action)` | Runs the code, returns its result and reports its start, duration and outcome. Accepts `Action`, `Func<T>`, `Func<Task>` and `Func<Task<T>>`. |
+| `Scope(name)` | Groups everything up to its disposal. Extensions see it in `context.Scope`, like a [Super Scope](super-scope.md). |
+| `Track(name, properties)` | Sends a business event to each sink that implements `IRunRecordSink`, currently Application Insights. Returns `false` if none accepted it. |
+| `SuperCode.Run` | The current run with its [`Context`](run-context.md) and `Status`, or null. |
+
+A step can contain steps and scopes. Work started with `Task.WhenAll`, `Task.Run` or `Parallel` keeps
+the step that started it as its parent. Return the task of asynchronous code from the step. Convert a
+`ValueTask` with `AsTask()`, otherwise the step ends before the work does.
+
+Your code always runs. When Super is disabled, could not attach or has no open run, the calls add
+nothing and `Track` returns `false`. The project setting **Fail the job if Super can't attach** makes
+`Begin` throw a `SuperAttachException`.
+
+## What extensions receive
+
+The [dispatcher](workflow-attachment.md) handles code like a workflow. It uses the same settings,
+[redaction](telemetry-capture.md), [activity rules](activity-rules.md), [volume policy](volume-control.md),
+failure limits, sinks and status. Existing extensions need no change.
+
+| Code | Events | Activity type |
+| --- | --- | --- |
+| `Begin` and `Complete` | `OnRunStarted`, `OnRunCompleted` and a root activity | `Super.Extensions.CodeWorkflow` |
+| `Scope` | `OnActivityStarted`, `OnActivityClosed` | `Super.Extensions.CodeScope` |
+| `Step` | `OnActivityStarted`, `OnActivityClosed` with `Duration` | `Super.Extensions.CodeStep` |
+| An exception | `OnActivityFaulted`, once, for the step where it started | |
+
+- Match steps in rules by display name or by the type names above. Names are filtered before export,
+  but `Track` and step names are still text that you choose. Keep data such as customer names out of them.
+- The default volume policy sends the root and the ten slowest steps of a short successful run.
+- Steps have no captured arguments. Pass values that you want to see to `Track`.
+- `Track` adds the workflow instance, trace and job IDs under their [versioned names](telemetry/1.1.0.md),
+  whatever the **Use versioned dimensions** setting says.
+- The optional Robot, folder, tenant and organization labels of Super Initialize are not available.
+- [Super Scope interceptors](super-scope.md) do not run for a coded scope.
+
+### Exceptions
+
+`Step` rethrows the original exception with its stack trace.
+
+- An exception that ends the run has `Handled = false` and names the step where it started. An exception
+  from code outside any step belongs to the run itself.
+- An exception is handled when a surrounding step ends without it. When no step surrounds the `catch`,
+  only the end of the run shows this, so that a `finally` block is not mistaken for a handler. Put
+  a step around the `try` to get the decision earlier. Super keeps 64 open decisions and treats older ones as handled.
+- `OperationCanceledException` ends a step as **Canceled**. A timeout of `HttpClient`, which carries a
+  `TimeoutException`, is a failure.
+- A scope always closes normally, because a `using` statement does not see the exception.
+
+## Limits
+
+- `Before` and `After` do not run for persistent coded workflows (`PersistentCodedWorkflow` in
+  `UiPath.CodedWorkflows` 26.10.0). The package's own message says that such a class cannot implement
+  `IBeforeAfterRun`. The adapter therefore does not cover them.
+- A coded workflow that starts another workflow gets one run for each. All of them share the trace ID of the job
+  when the Robot reports a job ID. There is no parent link between the runs.
+- Activities that a UiPath service starts, such as `system.CopyFile`, do not appear. Put a step around the call.
+- The current run follows the calling code through `AsyncLocal`. If a host does not pass it from `Before`
+  to `Execute`, Super uses the only open run of the process. With several open runs, the static calls
+  then report nothing. In that case keep the `CodedRun` and call its methods.
+- Call `Complete` or dispose the run on every path. A run that is only disposed ends as **Aborted**.
+
+## What the UiPath packages show
+
+This is what the public packages allowed us to check in December 2026, without Studio or a Robot.
+
+| Question | Result | Evidence |
+| --- | --- | --- |
+| Is the API the same in both releases? | `CodedWorkflowBase`, `IBeforeAfterRun`, `BeforeRunContext`, `AfterRunContext` and the service container have the members that the adapter uses in 24.10.0, 24.10.3 and 26.10.0. There is no 25.x package on the Official feed. | Package metadata, [CodedWorkflowTests](../tests/Super.Extensions.Tests/CodedWorkflowTests.cs) |
+| What do the packages target? | `net6.0` and `net6.0-windows7.0`. `UiPath.System.Activities` 24.10.8 and 26.10.2 bring the package to a project. | Package metadata |
+| Does `Before` run in the workflow's own instance? | Yes. `workflowInstanceId` equals the ID of the activity that hosts the code. | CodedWorkflowTests |
+| Does `After` get the exception? | Yes, the original one, also when `Before` failed. The host then throws it again. | CodedWorkflowTests, separate console run |
+| Can code reach the Robot executor? | `services.Container.Resolve<IExecutorRuntime>()` returned the host's service. `IRunningJobInformation`, `TrackingParticipant` and `ActivityContext` returned null. | CodedWorkflowTests, separate console run |
+| How does a service run its activity? | It asks the host for an executor with `IWorkflowRuntime.CreateWorkflowExecutor` and calls `BeginExecute` and `EndExecute`. It does not use `WorkflowInvoker` and has no parameter for workflow extensions. | Separate console run with `system.PathExists` and `system.CopyFile` |
+| Can the workflow's tracking see that activity? | No record of it reached a tracking participant of the hosting workflow. What the Robot's executor does is unverified. | Separate console run |
+| Can a package extend coded workflows? | Yes. The assembly attribute `CodedWorkflowsServiceRegistryAttribute` names a class that adds services, types and namespaces. UiPath's own packages use it. We found it in the XML documentation only, so Super does not depend on it. | Package metadata |
+
+UiPath documents [Before and After](https://docs.uipath.com/studio/standalone/2026.10/user-guide/before-and-after-contexts),
+the [structure of coded workflows](https://docs.uipath.com/studio/standalone/2026.10/user-guide/coded-workflow)
+and [custom services](https://docs.uipath.com/studio/standalone/2026.10/user-guide/registering-custom-services).
+Its page on [Robot tracing](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls)
+does not mention coded workflows.
+
+Unverified until the [live checks](robot-compatibility.md#verify-coded-workflows) are done:
+
+- Studio compiles the adapter, including the reference to `IExecutorRuntime`.
+- The Robot resolves `IExecutorRuntime` for a coded workflow and reports the job and the project folder.
+- The current run reaches `Execute`, also in an asynchronous coded workflow.
+- `After` runs when a job is stopped, and what its exception is.

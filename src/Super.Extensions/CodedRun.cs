@@ -1,0 +1,379 @@
+using System.Activities;
+using System.Activities.Tracking;
+using System.Globalization;
+using System.Security;
+using UiPath.Activities.Api.Base;
+using UiPath.Robot.Activities.Api;
+using Definition = Super.Extensions.ExtensionDispatchTrackingParticipant.Definition;
+using TraceEventType = System.Diagnostics.TraceEventType;
+
+namespace Super.Extensions;
+
+/// <summary>
+/// One run of C# code, reported to the extensions like one workflow instance. Create it with
+/// <see cref="SuperCode.Begin"/>. All members are safe to call from parallel work. Extensions receive
+/// one event at a time.
+/// </summary>
+public sealed class CodedRun : IDisposable
+{
+    // Names built from data create new definitions. Unused ones make room for others.
+    internal const int MaxDefinitions = 1024;
+    // Exceptions of steps that the code around them has neither passed on nor finished with.
+    internal const int MaxFaults = 64;
+    private const string Root = ExtensionDispatchTrackingParticipant.CodeRootId;
+    internal static readonly CodedRun None = new();
+
+    internal sealed class Item(Definition definition)
+    {
+        internal Definition Definition { get; } = definition;
+        internal int Children { get; set; }
+        /// <summary>Open frames and undecided faults that still need the definition.</summary>
+        internal int Uses { get; set; }
+    }
+
+    /// <summary>One execution of a scope or a step, or the run itself.</summary>
+    internal sealed class Frame(CodedRun run, Frame? parent, Item item, ActivityInfo info) : IDisposable
+    {
+        internal CodedRun Run { get; } = run;
+        internal Frame? Parent { get; } = parent;
+        internal Item Item { get; } = item;
+        internal ActivityInfo Info { get; } = info;
+        internal Frame? Outer { get; private set; }
+        internal bool Ended { get; set; }
+
+        /// <summary>Make this the parent of what the calling code reports next.</summary>
+        internal Frame Enter()
+        {
+            Outer = SuperCode.Current;
+            SuperCode.Current = this;
+            return this;
+        }
+
+        internal void End(Exception? error)
+        {
+            if (ReferenceEquals(SuperCode.Current, this)) SuperCode.Current = Outer;
+            Run.End(this, error);
+        }
+
+        // A using statement does not tell whether an exception is passing through.
+        public void Dispose() => End(null);
+    }
+
+    private sealed class Fault(Exception error, Frame source, Frame at)
+    {
+        internal Exception Error { get; } = error;
+        internal Frame Source { get; } = source;
+        /// <summary>The frame whose code has the exception now.</summary>
+        internal Frame At { get; set; } = at;
+    }
+
+    private sealed class Unobserved : IDisposable
+    {
+        internal static readonly Unobserved Instance = new();
+        public void Dispose() { }
+    }
+
+    private readonly object _gate = new();
+    private readonly Dictionary<(string Parent, bool Scope, string Name), Item> _definitions = new();
+    private readonly List<Fault> _faults = new();
+    private readonly RunConfigurationState _state = new();
+    private readonly ExtensionDispatchTrackingParticipant? _dispatcher;
+    private readonly Frame? _root;
+    private long _number, _instance = 1;
+    private volatile bool _ended;
+
+    private CodedRun() { }
+
+    private CodedRun(string name, IExecutorRuntime? runtime, Guid id, Dictionary<string, string>? configuration,
+        Dictionary<string, SecureString>? credentials, IEnumerable<IActivityExtension>? extensions,
+        IActivitiesSettingsReader? projectSettings)
+    {
+        WorkflowInstanceId = id;
+        var root = new Item(new(new CodeWorkflow(name), 0, null) { Id = Root });
+        var dispatcher = ExtensionDispatchTrackingParticipant.ForCode(root.Definition,
+            extensions == null ? null : ExtensionRegistry.ForHost(extensions), projectSettings);
+        var result = SuperAttacher.Begin(dispatcher, id, type =>
+            type == typeof(IExecutorRuntime) ? runtime : type == typeof(RunConfigurationState) ? _state : null,
+            configuration, credentials);
+        if (result.Status.State != SuperAttachState.Attached)
+        {
+            _ended = true;
+            dispatcher.Stop();
+            dispatcher.Dispose();
+            _state.Dispose();
+            SuperInitialize.ThrowIfRequested(result);
+            return;
+        }
+
+        _dispatcher = dispatcher;
+        _root = new Frame(this, null, root, Describe(root.Definition, _instance.ToString(CultureInfo.InvariantCulture)));
+        lock (_gate)
+        {
+            Emit(new WorkflowInstanceRecord(id, ++_number, Root, WorkflowInstanceStates.Started));
+            Emit(new ActivityScheduledRecord(id, ++_number, null, _root.Info));
+            Emit(new ActivityStateRecord(id, ++_number, _root.Info, ActivityStates.Executing));
+        }
+        _root.Enter();
+        SuperCode.Enter(this);
+    }
+
+    internal static CodedRun Begin(string name, IExecutorRuntime? runtime = null, Guid? id = null,
+        Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
+        IEnumerable<IActivityExtension>? extensions = null, IActivitiesSettingsReader? projectSettings = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return new(name, runtime, id ?? Guid.NewGuid(), configuration, credentials, extensions, projectSettings);
+    }
+
+    /// <summary>The ID that every event of this run carries.</summary>
+    public Guid WorkflowInstanceId { get; }
+
+    /// <summary>Job, workflow and trace identity. Null when Super is disabled or could not attach.</summary>
+    public RunContext? Context => _dispatcher?.ContextFor(WorkflowInstanceId);
+
+    /// <summary>Current attachment, extensions, sinks and counters, as Get Super Status reports them.</summary>
+    public SuperStatus Status => _state.Health.Snapshot(_state.Current);
+
+    internal bool Ended => _ended;
+    internal int DefinitionCount => _definitions.Count;
+
+    // An extension callback that runs steps itself must not start another event inside the current one.
+    private bool Observed => _dispatcher != null && !_ended && RuntimeScope.Dispatcher == null;
+
+    /// <summary>
+    /// Group the steps up to the disposal of the result, like a Super Scope. The scope always closes normally,
+    /// also when an exception leaves it. Interceptors for Super Scope do not apply to code.
+    /// </summary>
+    public IDisposable Scope(string name) => (IDisposable?)Open(name, scope: true)?.Enter() ?? Unobserved.Instance;
+
+    /// <summary>Run the action and report its start, duration and outcome. An exception reaches the caller unchanged.</summary>
+    /// <remarks>
+    /// The outcome is Canceled for an <see cref="OperationCanceledException"/> that does not come from a
+    /// timeout. The action always runs, also when Super is disabled.
+    /// </remarks>
+    public void Step(string name, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        Step(name, () =>
+        {
+            action();
+            return true;
+        });
+    }
+
+    /// <inheritdoc cref="Step(string, Action)"/>
+    public T Step<T>(string name, Func<T> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var frame = Open(name, scope: false)?.Enter();
+        T result;
+        try { result = action(); }
+        catch (Exception ex)
+        {
+            frame?.End(ex);
+            throw;
+        }
+        frame?.End(null);
+        return result;
+    }
+
+    /// <inheritdoc cref="Step(string, Action)"/>
+    public Task Step(string name, Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return StepAsync(name, async () =>
+        {
+            await action().ConfigureAwait(false);
+            return true;
+        });
+    }
+
+    /// <inheritdoc cref="Step(string, Action)"/>
+    public Task<T> Step<T>(string name, Func<Task<T>> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return StepAsync(name, action);
+    }
+
+    // The current step changes inside this method only, so parallel siblings keep their common parent.
+    private async Task<T> StepAsync<T>(string name, Func<Task<T>> action)
+    {
+        var frame = Open(name, scope: false)?.Enter();
+        T result;
+        try { result = await action().ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            frame?.End(ex);
+            throw;
+        }
+        frame?.End(null);
+        return result;
+    }
+
+    /// <summary>
+    /// Send a business event with filtered properties to the registered sinks that accept records, independently
+    /// of activity rules and sampling. Returns false if none accepted it. Keep sensitive data out of the name.
+    /// </summary>
+    public bool Track(string name, IReadOnlyDictionary<string, object?>? properties = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!Observed) return false;
+        using var scope = new RuntimeScope(_state.Current?.Runtime, _state.Current);
+        try
+        {
+            var run = Context!;
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (properties != null)
+                foreach (var (key, value) in _dispatcher!.Policy.Redaction.SerializeProperties(properties)) fields[key] = value;
+            // Set last, so no property can replace the identity.
+            fields[TelemetryConventions.WorkflowInstanceId] = WorkflowInstanceId.ToString("D");
+            fields[TelemetryConventions.TraceId] = run.TraceId;
+            if (run.JobId is { } job) fields[TelemetryConventions.JobKey] = job.ToString("D");
+            lock (_gate)
+                return !_ended && _dispatcher!.TryPublishRecord(new SinkEvent(name, fields, DateTime.UtcNow), requireRecord: false);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            RunHealth.Warn("SUPER-D014", "Could not send a coded event.", TraceEventType.Warning);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Report the end of the run and flush the sinks. Pass the exception that ended it, if any.
+    /// Later calls have no effect.
+    /// </summary>
+    public void Complete(Exception? exception = null) => Finish(() =>
+    {
+        if (exception == null)
+        {
+            Emit(State(_root!, ActivityStates.Closed));
+            Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Completed));
+            return;
+        }
+        // Same order as CoreWF. The fault belongs to the step that raised it, or to the run itself.
+        var known = _faults.Find(fault => ReferenceEquals(fault.Error, exception));
+        var source = (known?.Source ?? _root!).Info;
+        if (known == null) Emit(State(_root!, ActivityStates.Faulted));
+        Emit(Propagation(source, null, exception));
+        Emit(new WorkflowInstanceUnhandledExceptionRecord(WorkflowInstanceId, ++_number, Root, source, exception));
+        if (known != null) Emit(State(_root!, ActivityStates.Faulted));
+        Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Terminated));
+    });
+
+    /// <summary>End a run that <see cref="Complete"/> did not finish, with an unknown result (Aborted).</summary>
+    public void Dispose() => Finish(() =>
+        Emit(new WorkflowInstanceRecord(WorkflowInstanceId, ++_number, Root, WorkflowInstanceStates.Aborted)));
+
+    private void Finish(Action report)
+    {
+        lock (_gate)
+        {
+            if (_ended) return;
+            _ended = true;
+            if (_dispatcher != null) report();
+            _faults.Clear();
+            _definitions.Clear();
+        }
+        SuperCode.Leave(this);
+        if (SuperCode.Current?.Run == this) SuperCode.Current = _root!.Outer;
+    }
+
+    private Frame? Open(string name, bool scope)
+    {
+        name ??= string.Empty;
+        lock (_gate)
+        {
+            if (!Observed) return null;
+            var parent = Living(SuperCode.Current is { } current && current.Run == this ? current : _root!);
+            var item = Define(parent.Item, name, scope);
+            item.Uses++;
+            var frame = new Frame(this, parent, item,
+                Describe(item.Definition, (++_instance).ToString(CultureInfo.InvariantCulture)));
+            Emit(new ActivityScheduledRecord(WorkflowInstanceId, ++_number, parent.Info, frame.Info));
+            Emit(State(frame, ActivityStates.Executing));
+            return frame;
+        }
+    }
+
+    private void End(Frame frame, Exception? error)
+    {
+        lock (_gate)
+        {
+            if (frame.Ended || frame == _root) return;
+            frame.Ended = true;
+            frame.Item.Uses--;
+            if (_ended) return;
+
+            var state = error == null ? ActivityStates.Closed
+                : error is OperationCanceledException { InnerException: not TimeoutException }
+                    ? ActivityStates.Canceled : ActivityStates.Faulted;
+            // A step decides about the exceptions of its own steps when it ends. A scope cannot see them.
+            Fault? passed = null;
+            foreach (var fault in _faults.Where(fault => fault.At == frame).ToArray())
+            {
+                if (frame.Item.Definition.Activity is not CodeScope && !ReferenceEquals(fault.Error, error))
+                {
+                    Settle(fault);
+                    continue;
+                }
+                fault.At = Living(frame.Parent!);
+                if (error != null) passed ??= fault;
+            }
+            Emit(State(frame, state));
+            if (state != ActivityStates.Faulted) return;
+            if (passed == null)
+            {
+                if (_faults.Count == MaxFaults) Settle(_faults[0]);
+                _faults.Add(passed = new(error!, frame, Living(frame.Parent!)));
+                frame.Item.Uses++;
+            }
+            // Parallel steps can fail before their common parent does, and a handler can hold one fault only.
+            // So each fault waits under its own key instead of its parent's.
+            Emit(Propagation(passed.Source.Info, passed.Source.Info, error!));
+        }
+    }
+
+    private void Settle(Fault fault)
+    {
+        _faults.Remove(fault);
+        fault.Source.Item.Uses--;
+        Emit(new CodeFaultHandled(fault.Source.Info.InstanceId, ++_number), DateTime.UtcNow);
+    }
+
+    // Work that nobody awaited can outlive its step.
+    private static Frame Living(Frame frame)
+    {
+        while (frame.Ended && frame.Parent != null) frame = frame.Parent;
+        return frame;
+    }
+
+    private Item Define(Item parent, string name, bool scope)
+    {
+        var key = (parent.Definition.Id, scope, name);
+        if (_definitions.TryGetValue(key, out var item)) return item;
+        if (_definitions.Count >= MaxDefinitions)
+            foreach (var (old, unused) in _definitions)
+            {
+                if (unused.Uses > 0) continue;
+                _definitions.Remove(old);
+                _dispatcher!.Forget(unused.Definition);
+            }
+        // Numbers, because a name can contain data that the redaction rules withhold.
+        item = new(new(scope ? new CodeScope(name) : new CodeStep(name), parent.Definition.Depth + 1, parent.Definition.Id)
+            { Id = $"{parent.Definition.Id}.{++parent.Children}" });
+        _dispatcher!.Define(item.Definition, parent.Definition);
+        return _definitions[key] = item;
+    }
+
+    private static ActivityInfo Describe(Definition definition, string instance) =>
+        new(definition.Activity.DisplayName, definition.Id, instance, definition.Activity.GetType().FullName!);
+
+    private ActivityStateRecord State(Frame frame, string state) => new(WorkflowInstanceId, ++_number, frame.Info, state);
+
+    private FaultPropagationRecord Propagation(ActivityInfo source, ActivityInfo? handler, Exception error) =>
+        new(WorkflowInstanceId, ++_number, source, handler, isFaultSource: true, error);
+
+    private void Emit(TrackingRecord record) => Emit(record, record.EventTime);
+    private void Emit(object record, DateTime time) => _dispatcher!.Observe(record, time);
+}

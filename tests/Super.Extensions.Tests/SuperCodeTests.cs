@@ -1,0 +1,589 @@
+using System.Activities;
+using System.Activities.Tracking;
+using System.Reflection;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+using Names = Super.Extensions.TelemetryConventions;
+
+namespace Super.Extensions.Tests;
+
+public sealed class SuperCodeTests
+{
+    [Fact]
+    public void AStepReportsItsStartItsEndAndItsDuration()
+    {
+        var events = new Recorder();
+        using (var run = Begin(events))
+        {
+            Assert.Equal(7, SuperCode.Step("Count", () =>
+            {
+                Thread.Sleep(20);
+                return 7;
+            }));
+            run.Complete();
+        }
+
+        Assert.Equal(["run started", "Main Executing", "Count Executing", "Count Closed", "Main Closed", "run Closed"], events.Log);
+        var closed = events.Closed("Count");
+        Assert.InRange(closed.Duration!.Value.TotalMilliseconds, 15, 5000);
+        Assert.Equal(typeof(CodeStep).FullName, closed.Activity.TypeName);
+        Assert.Null(events.Started("Count").Duration);
+        Assert.True(events.Closed("Main").IsRoot);
+        Assert.Empty(closed.Arguments);
+        Assert.All(events.Contexts, item => Assert.Equal(events.Contexts[0].Run, item.Run));
+        // The numbers order the records of a run.
+        Assert.Equal(events.Contexts.Select(item => item.RecordNumber).Order(), events.Contexts.Select(item => item.RecordNumber));
+    }
+
+    [Fact]
+    public async Task AsyncStepsKeepTheirParentsAcrossAwaitsAndInParallel()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        await SuperCode.Step("Outer", async () =>
+        {
+            await Task.Yield();
+            using var gate = new Barrier(4);
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(i => SuperCode.Step($"Branch {i}", () => Task.Run(async () =>
+            {
+                gate.SignalAndWait(TimeSpan.FromSeconds(10));
+                await Task.Delay(5);
+                Assert.Equal(i, await SuperCode.Step($"Leaf {i}", async () =>
+                {
+                    await Task.Yield();
+                    return i;
+                }));
+            }))));
+            SuperCode.Step("After", () => { });
+        });
+        SuperCode.Step("Sibling", () => { });
+        run.Complete();
+
+        var root = events.Started("Main").Activity.InstanceId;
+        var outer = events.Started("Outer");
+        Assert.Equal(root, outer.ParentInstanceId);
+        Assert.Equal(1, outer.Depth);
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(outer.Activity.InstanceId, events.Started($"Branch {i}").ParentInstanceId);
+            Assert.Equal(events.Started($"Branch {i}").Activity.InstanceId, events.Closed($"Leaf {i}").ParentInstanceId);
+        }
+        Assert.Equal(outer.Activity.InstanceId, events.Started("After").ParentInstanceId);
+        Assert.Equal(root, events.Started("Sibling").ParentInstanceId);
+    }
+
+    [Fact]
+    public async Task AFailedStepRethrowsTheSameExceptionAndIsReportedOnce()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var error = new InvalidOperationException("Original");
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => SuperCode.Step("Outer", () => SuperCode.Step("Inner", () => Fail(error)))));
+        Assert.Contains(nameof(Fail), error.StackTrace);
+        run.Complete(error);
+
+        var other = new Recorder();
+        using var second = Begin(other);
+        Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(() => SuperCode.Step("Async", async () =>
+        {
+            await Task.Yield();
+            Fail(error);
+        })));
+        second.Complete(error);
+
+        Assert.Equal(["Inner Faulted", "Outer Faulted", "fault Inner handled=False", "Main Faulted", "run Faulted"], events.Log.TakeLast(5));
+        var fault = Assert.Single(events.Faults);
+        Assert.Equal((typeof(InvalidOperationException).FullName, "Original"), (fault.Exception.TypeName, fault.Exception.Message));
+        Assert.False(Assert.Single(other.Faults).Handled);
+    }
+
+    [Fact]
+    public void TheStepThatCatchesAnExceptionDecidesThatItWasHandled()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        SuperCode.Step("Handler", () =>
+        {
+            // Steps in a finally block run while the exception is still on its way.
+            try
+            {
+                try { SuperCode.Step("Bad", () => Fail(new FormatException())); }
+                finally { SuperCode.Step("Clean up", () => { }); }
+            }
+            catch (FormatException) { SuperCode.Step("Recover", () => { }); }
+        });
+        Assert.Equal("fault Bad handled=True", events.Log[^2]);
+        // Only the end of the run shows what happened to an exception that no step received.
+        Assert.Throws<ArgumentException>(() => SuperCode.Step("Loose", () => Fail(new ArgumentException())));
+        Assert.Single(events.Faults);
+        run.Complete();
+
+        Assert.Equal([("Bad", true), ("Loose", true)], events.Faults.Select(item => (item.FaultSource.Name, item.Handled)));
+        Assert.Equal("run Closed", events.Log[^1]);
+    }
+
+    [Fact]
+    public async Task ParallelFailuresKeepTheirOwnOutcome()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => SuperCode.Step("Both", () => Task.WhenAll(
+            SuperCode.Step("First", async () => { await Task.Yield(); Fail(new ArgumentException()); }),
+            SuperCode.Step("Second", async () => { await Task.Yield(); Fail(new FormatException()); }))));
+        run.Complete(error);
+
+        Assert.Equal([("First", false), ("Second", true)],
+            events.Faults.Select(item => (item.FaultSource.Name, item.Handled)).OrderBy(item => item.Name));
+    }
+
+    [Fact]
+    public void AnExceptionOutsideAnyStepBelongsToTheRun()
+    {
+        var events = new Recorder();
+        Begin(events).Complete(new InvalidOperationException("Outside"));
+
+        Assert.Equal(["run started", "Main Executing", "Main Faulted", "fault Main handled=False", "run Faulted"], events.Log);
+        Assert.Equal("Outside", Assert.Single(events.Faults).Exception.Message);
+    }
+
+    [Fact]
+    public async Task CancellationIsNoFailureButATimeoutIs()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuperCode.Step("Canceled", () => Task.Delay(1000, source.Token)));
+        // HttpClient reports its timeout like this.
+        Assert.Throws<TaskCanceledException>(() => SuperCode.Step("Timeout", () => Fail(new TaskCanceledException("", new TimeoutException()))));
+        run.Complete();
+
+        Assert.Equal("Canceled", events.Closed("Canceled").State);
+        Assert.Equal("Faulted", events.Closed("Timeout").State);
+        Assert.Equal("Timeout", Assert.Single(events.Faults).FaultSource.Name);
+    }
+
+    [Fact]
+    public void ScopesGroupStepsLikeSuperScope()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        using (SuperCode.Scope("Outer"))
+        {
+            SuperCode.Step("One", () => { });
+            using (SuperCode.Scope("Inner")) SuperCode.Step("Two", () => { });
+        }
+        var twice = SuperCode.Scope("Twice");
+        twice.Dispose();
+        twice.Dispose();
+        SuperCode.Step("Three", () => { });
+        run.Complete();
+
+        var outer = events.Started("Outer").Activity.InstanceId;
+        Assert.Equal(outer, events.Started("One").Scope!.InstanceId);
+        var two = events.Started("Two").Scope!;
+        Assert.Equal((events.Started("Inner").Activity.InstanceId, outer), (two.InstanceId, two.Parent!.InstanceId));
+        Assert.Null(events.Started("Outer").Scope);
+        Assert.Null(events.Started("Three").Scope);
+        Assert.Single(events.Contexts, item => item is { State: "Closed", Activity.Name: "Twice" });
+    }
+
+    [Fact]
+    public void ALoopSharesOneDefinitionWithoutPuttingItsNameInTheId()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        for (int i = 0; i < 3; i++) SuperCode.Step("Private name", () => { });
+        SuperCode.Step("Other", () => { });
+        run.Complete();
+
+        var steps = events.Contexts.Where(item => item is { State: "Executing", Activity.Name: "Private name" }).ToList();
+        Assert.Equal(3, steps.Select(item => item.Activity.InstanceId).Distinct().Count());
+        Assert.Equal("1.1", Assert.Single(steps.Select(item => item.Activity.Id).Distinct()));
+        Assert.Equal("1.2", events.Started("Other").Activity.Id);
+    }
+
+    [Fact]
+    public void NamesFromDataDoNotCollectDefinitions()
+    {
+        var events = new Recorder { Keep = false };
+        using var run = Begin(events, """[{"displayName":"Item 1*","level":"Off"}]""");
+        SuperCode.Step("Outer", () =>
+        {
+            for (int i = 0; i < 3 * CodedRun.MaxDefinitions; i++) SuperCode.Step($"Item {i}", () => { });
+            Assert.InRange(run.DefinitionCount, 1, CodedRun.MaxDefinitions);
+        });
+        run.Complete();
+        Assert.Equal(2 * (3 * CodedRun.MaxDefinitions + 2), events.Received);
+        Assert.Equal(0, run.Status.UnmappedActivities);
+    }
+
+    [Fact]
+    public void ManyLooseExceptionsStayBounded()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        for (int i = 0; i < CodedRun.MaxFaults + 6; i++)
+            Assert.Throws<FormatException>(() => SuperCode.Step("Bad", () => Fail(new FormatException())));
+        Assert.Equal(6, events.Faults.Count);
+        run.Complete();
+        Assert.Equal(CodedRun.MaxFaults + 6, events.Faults.Count);
+        Assert.All(events.Faults, item => Assert.True(item.Handled));
+    }
+
+    [Fact]
+    public async Task ConcurrentRunsStaySeparate()
+    {
+        async Task<(Recorder Events, string Trace)> Work(string name)
+        {
+            var events = new Recorder();
+            var run = Begin(events, name: name);
+            await Task.Yield();
+            for (int i = 0; i < 20; i++)
+            {
+                await SuperCode.Step(name + " step", async () => await Task.Yield());
+                Assert.Same(run, SuperCode.Run);
+            }
+            run.Complete();
+            return (events, run.Context!.TraceId);
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => Work($"Run {i}"))));
+        for (int i = 0; i < 8; i++)
+        {
+            Assert.All(results[i].Events.Contexts, item => Assert.StartsWith($"Run {i}", item.Activity.Name));
+            Assert.Equal(42, results[i].Events.Contexts.Count);
+        }
+        Assert.Equal(8, results.Select(item => item.Trace).Distinct().Count());
+    }
+
+    [Fact]
+    public void ANestedRunReturnsToItsCaller()
+    {
+        Recorder outer = new(), inner = new();
+        using var run = Begin(outer);
+        SuperCode.Step("Invoke", () =>
+        {
+            using var nested = Begin(inner, name: "Nested");
+            SuperCode.Step("Inside", () => { });
+            nested.Complete();
+            SuperCode.Step("Afterwards", () => { });
+        });
+        run.Complete();
+
+        Assert.Contains("Inside Closed", inner.Log);
+        Assert.DoesNotContain("Inside Closed", outer.Log);
+        Assert.Equal(outer.Started("Invoke").Activity.InstanceId, outer.Started("Afterwards").ParentInstanceId);
+    }
+
+    [Fact]
+    public async Task WithoutARunTheCodeStillRuns()
+    {
+        // The static methods use this instance when no run is open.
+        var none = CodedRun.None;
+        Assert.Null(none.Context);
+        Assert.Equal(3, none.Step("Alone", () => 3));
+        Assert.Equal(4, await none.Step("Alone", () => Task.FromResult(4)));
+        await Assert.ThrowsAsync<FormatException>(() => none.Step("Alone", () => Task.FromException(new FormatException())));
+        none.Scope("Alone").Dispose();
+        Assert.False(none.Track("Alone"));
+        Assert.Throws<ArgumentNullException>(() => none.Step("Alone", (Action)null!));
+    }
+
+    [Fact]
+    public async Task WhenTheHostLosesTheAmbientRunOnlyASingleOpenOneIsUsed()
+    {
+        Recorder first = new(), second = new();
+        // A run that an async method starts is not visible to its caller.
+        static async Task<CodedRun> Start(Recorder events)
+        {
+            await Task.Yield();
+            return Begin(events);
+        }
+
+        using var run = await Start(first);
+        Assert.Null(SuperCode.Current);
+        await SuperCode.Step("Found", async () =>
+        {
+            await Task.Yield();
+            SuperCode.Step("Inside", () => { });
+        });
+        using (var other = await Start(second))
+        {
+            SuperCode.Step("Ambiguous", () => { });
+            other.Step("Explicit", () => SuperCode.Step("Follows", () => { }));
+        }
+        run.Complete();
+        Assert.Null(SuperCode.Run);
+
+        Assert.Equal(first.Started("Found").Activity.InstanceId, first.Started("Inside").ParentInstanceId);
+        Assert.DoesNotContain("Ambiguous Closed", first.Log.Concat(second.Log));
+        Assert.Equal(second.Started("Explicit").Activity.InstanceId, second.Started("Follows").ParentInstanceId);
+    }
+
+    [Fact]
+    public void TheDisableSwitchLeavesOnlyTheCode()
+    {
+        var previous = Environment.GetEnvironmentVariable("SUPER_DISABLED");
+        Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
+        try
+        {
+            Recorder events = new();
+            using var run = Begin(events);
+            using (run.Scope("Scope")) Assert.Equal(1, run.Step("Step", () => 1));
+            Assert.False(run.Track("Event"));
+            Assert.Throws<FormatException>(() => run.Step("Fail", () => Fail(new FormatException())));
+            run.Complete(new FormatException());
+            Assert.Empty(events.Log);
+            Assert.Equal(SuperAttachState.Disabled, run.Status.Attach!.State);
+            Assert.Null(SuperCode.Run);
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", previous); }
+    }
+
+    [Fact]
+    public void AnExtensionThatThrowsNeverReachesTheCode()
+    {
+        var events = new Recorder { Callback = () => throw new InvalidOperationException("Listener") };
+        using var run = Begin(events);
+        for (int i = 0; i < 20; i++) Assert.Equal(i, SuperCode.Step("Work", () => i));
+        run.Complete();
+        Assert.True(run.Status.ExtensionErrors > 0);
+        Assert.Single(run.Status.DisabledExtensions);
+    }
+
+    [Fact]
+    public void ACallbackThatRunsAStepDoesNotReportItself()
+    {
+        int nested = 0;
+        var events = new Recorder { Callback = () => SuperCode.Step("From a callback", () => nested++) };
+        using var run = Begin(events);
+        SuperCode.Step("Real", () => { });
+        run.Complete();
+
+        Assert.True(nested > 0);
+        Assert.DoesNotContain(events.Contexts, item => item.Activity.Name == "From a callback");
+        Assert.Equal("Real Closed", events.Log[^3]);
+    }
+
+    [Fact]
+    public async Task WorkThatOutlivesItsStepReportsToTheNearestOpenOne()
+    {
+        var events = new Recorder();
+        using var run = Begin(events);
+        var release = new TaskCompletionSource();
+        Task late = null!;
+        SuperCode.Step("Short", () =>
+        {
+            late = Task.Run(async () =>
+            {
+                await release.Task;
+                SuperCode.Step("Late", () => { });
+            });
+        });
+        release.SetResult();
+        await late;
+        Assert.Equal(events.Started("Main").Activity.InstanceId, events.Started("Late").ParentInstanceId);
+
+        var never = new TaskCompletionSource();
+        var open = SuperCode.Step("Unfinished", () => never.Task);
+        run.Complete();
+        never.SetResult();
+        await open;
+        Assert.Equal("run Closed", events.Log[^1]);
+    }
+
+    [Fact]
+    public void AnUnfinishedRunIsAborted()
+    {
+        var events = new Recorder();
+        var run = Begin(events);
+        run.Dispose();
+        run.Complete();
+        SuperCode.Step("Too late", () => { });
+        Assert.Equal("run Aborted", events.Log[^1]);
+        Assert.Null(SuperCode.Current);
+    }
+
+    [Fact]
+    public void RedactionAndRulesApplyAsInAWorkflow()
+    {
+        var events = new Recorder();
+        // The default exclusions of a UiPath project include "Private:*".
+        using var run = Begin(events, """[{"displayName":"Hidden*","level":"Off"}]""");
+        Assert.Throws<FormatException>(() => SuperCode.Step("Mail jo@example.com", () =>
+            SuperCode.Step("Private: account", () => Fail(new FormatException("Secret detail")))));
+        SuperCode.Step("Hidden step", () => { });
+        run.Complete();
+
+        Assert.DoesNotContain(events.Log, line => line.Contains("jo@example.com"));
+        Assert.Null(Assert.Single(events.Faults).Exception.Message);
+        Assert.False(events.Closed("Hidden step").Settings.ShouldEmit("Closed"));
+    }
+
+    [Fact]
+    public void TrackSendsFilteredPropertiesToRecordSinks()
+    {
+        var sink = new Sink();
+        using var run = Begin(sink);
+        Assert.True(SuperCode.Track("Order for jo@example.com", new Dictionary<string, object?>
+        {
+            ["Count"] = 3, ["Password"] = "hidden-value", ["Mail"] = "jo@example.com",
+            [Names.TraceId] = "forged"
+        }));
+        run.Complete();
+        Assert.False(SuperCode.Track("Too late"));
+
+        var record = Assert.Single(sink.Records);
+        Assert.Equal("3", record.Properties["Count"]);
+        Assert.Equal(run.Context!.TraceId, record.Properties[Names.TraceId]);
+        Assert.Equal(run.WorkflowInstanceId.ToString("D"), record.Properties[Names.WorkflowInstanceId]);
+        var text = record.Name + string.Join(' ', record.Properties.Select(item => item.Key + item.Value));
+        Assert.DoesNotContain("jo@example.com", text);
+        Assert.DoesNotContain("hidden-value", text);
+    }
+
+    [Fact]
+    public void TrackWithoutARecordSinkReportsThatNothingWasSent()
+    {
+        using var run = Begin(new Recorder());
+        Assert.False(SuperCode.Track("Nobody listens"));
+    }
+
+    [Fact]
+    public void AnAttachedRunHasContextStatusAndOneStartupLine()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var robot = (RecordingExecutorRuntime)(object)host;
+        var id = Guid.NewGuid();
+        using var run = CodedRun.Begin("Main", host, id, extensions: [new Recorder()]);
+        SuperCode.Step("Work", () => { });
+        run.Complete();
+
+        Assert.Equal((id, 32), (run.Context!.WorkflowInstanceId, run.Context.TraceId.Length));
+        Assert.Equal((SuperAttachState.Attached, SuperAttachPath.Code), (run.Status.Attach!.State, run.Status.Attach.Path));
+        Assert.Equal(SuperAttachState.Attached, SuperExtensions.GetAttachStatus(id)!.State);
+        var start = Assert.Single(robot.Messages, line => line.Contains("SUPER-D001"));
+        Assert.Contains("path=Code binding=initial status=Attached", start);
+        Assert.Contains(nameof(Recorder), start);
+        Assert.Single(robot.Messages, line => line.Contains("Super run summary"));
+        Assert.DoesNotContain(robot.Entries, entry => entry.Level == System.Diagnostics.TraceEventType.Warning);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFailedAttachStopsTheRunOnlyWhenTheProjectAsksForIt(bool failJob)
+    {
+        var events = new Recorder();
+        CodedRun Start() => CodedRun.Begin("Main", extensions: [events], projectSettings: new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.FailJobOnAttachFailure] = failJob,
+        }), configuration: new() { [SuperExtensionsSettingKeys.RedactionPolicy] = "not json" });
+
+        if (failJob)
+        {
+            var error = Assert.Throws<SuperAttachException>(Start);
+            Assert.DoesNotContain("not json", error.ToString());
+        }
+        else
+        {
+            using var run = Start();
+            Assert.Equal(5, SuperCode.Step("Still runs", () => 5));
+            Assert.Null(run.Context);
+            Assert.Equal(SuperAttachState.Failed, run.Status.Attach!.State);
+            run.Complete();
+        }
+        Assert.Empty(events.Log);
+        Assert.Null(SuperCode.Current);
+    }
+
+    [Theory]
+    [InlineData("""{"successPercent":100,"exclude":[]}""")]
+    [InlineData("""{"slowest":4096,"exclude":[],"slowRunMs":0}""")]
+    public async Task ScopesAndStepsFormOneSpanTree(string volume)
+    {
+        var spans = new SpanTreeTests.SpanRecorder();
+        var run = CodedRun.Begin("Main", extensions: [spans], projectSettings: new DictionarySettingsReader(new()
+        {
+            [SuperExtensionsSettingKeys.VolumePolicy] = volume,
+        }));
+        using (SuperCode.Scope("Batch"))
+            await Task.WhenAll(Enumerable.Range(0, 3).Select(i => SuperCode.Step($"Branch {i}", async () =>
+            {
+                await Task.Yield();
+                SuperCode.Step($"Leaf {i}", () => { });
+            })));
+        var error = Assert.Throws<FormatException>(() => SuperCode.Step("Outer", () => SuperCode.Step("Bad", () => Fail(new FormatException()))));
+        run.Complete(error);
+
+        var byName = spans.Spans.ToDictionary(span => span.IsJob ? "job" : span.Name);
+        Assert.Equal(11, byName.Count);
+        string? Parent(string name) => byName.Single(item => item.Value.SpanId == byName[name].ParentSpanId).Key;
+        Assert.Equal(("job", "Main", "Batch", "Branch 2"), (Parent("Main"), Parent("Batch"), Parent("Branch 2"), Parent("Leaf 2")));
+        Assert.Equal(("Main", "Outer"), (Parent("Outer"), Parent("Bad")));
+        Assert.All(byName.Values, span => Assert.Equal(run.Context!.TraceId, span.Run.TraceId));
+        object? Value(string name, string key) => byName[name].Attributes.FirstOrDefault(item => item.Key == key).Value;
+        foreach (var name in new[] { "Bad", "Outer", "Main", "job" })
+        {
+            Assert.True(byName[name].Failed);
+            Assert.Equal(typeof(FormatException).FullName, Value(name, Names.ErrorType));
+        }
+        Assert.False(byName["Batch"].Failed);
+        Assert.Equal(typeof(CodeScope).FullName, Value("Batch", Names.ActivityClrType));
+        Assert.Matches(@"^1\.1\.\d$", (string)Value("Branch 0", Names.ActivityId)!);
+        Assert.Single(byName.Values, span => span.Fault != null);
+    }
+
+    private static CodedRun Begin(IActivityExtension extension, string? rules = null, string name = "Main") =>
+        CodedRun.Begin(name, extensions: [extension], projectSettings: rules == null ? null
+            : new DictionarySettingsReader(new() { [SuperExtensionsSettingKeys.ActivityRules] = rules }));
+
+    private static void Fail(Exception error) => throw error;
+
+    internal sealed class Recorder : IWorkflowEventExtension
+    {
+        public List<string> Log { get; } = [];
+        public List<ExtensionExecutionContext> Contexts { get; } = [];
+        public List<ActivityFaultEvent> Faults { get; } = [];
+        public bool Keep { get; init; } = true;
+        public Action? Callback { get; init; }
+        public int Received { get; private set; }
+        public string Name => nameof(Recorder);
+        public WorkflowEvents Subscriptions => WorkflowEvents.All;
+        public bool AppliesTo(Activity activity) => true;
+
+        public ExtensionExecutionContext Started(string name) =>
+            Contexts.Single(item => item.State == ActivityStates.Executing && item.Activity.Name == name);
+        public ExtensionExecutionContext Closed(string name) =>
+            Contexts.Single(item => item.State != ActivityStates.Executing && item.Activity.Name == name);
+
+        public void OnActivityStarted(ExtensionExecutionContext context) => Add(context);
+        public void OnActivityClosed(ExtensionExecutionContext context) => Add(context);
+        public void OnRunStarted(WorkflowEvent context) => Log.Add("run started");
+        public void OnRunCompleted(RunCompletedEvent context) => Log.Add($"run {context.Outcome}");
+
+        public void OnActivityFaulted(ActivityFaultEvent context)
+        {
+            Faults.Add(context);
+            Log.Add($"fault {context.FaultSource.Name} handled={context.Handled}");
+        }
+
+        private void Add(ExtensionExecutionContext context)
+        {
+            Received++;
+            Callback?.Invoke();
+            if (!Keep) return;
+            Contexts.Add(context);
+            Log.Add($"{context.Activity.Name} {context.State}");
+        }
+    }
+
+    internal sealed class Sink : IActivityExtension, IRunRecordSink
+    {
+        public List<SinkEvent> Records { get; } = [];
+        public string Name => "Sink";
+        public bool AppliesTo(Activity activity) => false;
+        public void EnqueueRecord(SinkEvent record) => Records.Add(record);
+    }
+}

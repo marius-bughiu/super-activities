@@ -1,7 +1,8 @@
 namespace Super.Extensions;
 
 /// <summary>
-/// Accepts a versioned, filtered record from a registered producer such as Job Provenance.
+/// Accepts a versioned, filtered record from a registered producer such as Job Provenance, and the
+/// filtered events of <see cref="SuperCode.Track"/>, which have no <c>Record</c> property.
 /// Implement on the sink extension, alongside its normal activity callbacks.
 /// </summary>
 public interface IRunRecordSink
@@ -83,10 +84,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     internal void PublishRecord(SinkEvent record) => TryPublishRecord(record);
 
     /// <summary>Report whether a registered sink accepted the record, or whether every one of them did.</summary>
-    internal bool TryPublishRecord(SinkEvent record, bool everySink = false)
+    internal bool TryPublishRecord(SinkEvent record, bool everySink = false, bool requireRecord = true)
     {
         if (!Ready || Policy.Redaction.Prepare(record) is not { } prepared ||
-            !prepared.Properties.ContainsKey("Record")) return false;
+            requireRecord && !prepared.Properties.ContainsKey("Record")) return false;
         bool submitted = false, declined = false;
         // The Get Job Provenance activity can publish an explicit drift event
         // outside a tracking callback. Queue accounting still belongs to this run.

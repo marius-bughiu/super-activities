@@ -660,3 +660,25 @@ const Super.Extensions.TelemetryConventions.MessagingMessageId = "messaging.mess
 const Super.Extensions.TelemetryConventions.MessagingOperationName = "messaging.operation.name" -> string!
 const Super.Extensions.TelemetryConventions.MessagingOperationType = "messaging.operation.type" -> string!
 const Super.Extensions.TelemetryConventions.MessagingSystemName = "messaging.system.name" -> string!
+Super.Extensions.CodedRun
+Super.Extensions.CodedRun.Complete(System.Exception? exception = null) -> void
+Super.Extensions.CodedRun.Context.get -> Super.Extensions.RunContext?
+Super.Extensions.CodedRun.Dispose() -> void
+Super.Extensions.CodedRun.Scope(string! name) -> System.IDisposable!
+Super.Extensions.CodedRun.Status.get -> Super.Extensions.SuperStatus!
+Super.Extensions.CodedRun.Step(string! name, System.Action! action) -> void
+Super.Extensions.CodedRun.Step(string! name, System.Func<System.Threading.Tasks.Task!>! action) -> System.Threading.Tasks.Task!
+Super.Extensions.CodedRun.Step<T>(string! name, System.Func<System.Threading.Tasks.Task<T>!>! action) -> System.Threading.Tasks.Task<T>!
+Super.Extensions.CodedRun.Step<T>(string! name, System.Func<T>! action) -> T
+Super.Extensions.CodedRun.Track(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? properties = null) -> bool
+Super.Extensions.CodedRun.WorkflowInstanceId.get -> System.Guid
+Super.Extensions.SuperAttachPath.Code = 3 -> Super.Extensions.SuperAttachPath
+Super.Extensions.SuperCode
+static Super.Extensions.SuperCode.Begin(string! name, UiPath.Robot.Activities.Api.IExecutorRuntime? runtime = null, System.Guid? workflowInstanceId = null, System.Collections.Generic.Dictionary<string!, string!>? configuration = null, System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>? credentials = null) -> Super.Extensions.CodedRun!
+static Super.Extensions.SuperCode.Run.get -> Super.Extensions.CodedRun?
+static Super.Extensions.SuperCode.Scope(string! name) -> System.IDisposable!
+static Super.Extensions.SuperCode.Step(string! name, System.Action! action) -> void
+static Super.Extensions.SuperCode.Step(string! name, System.Func<System.Threading.Tasks.Task!>! action) -> System.Threading.Tasks.Task!
+static Super.Extensions.SuperCode.Step<T>(string! name, System.Func<System.Threading.Tasks.Task<T>!>! action) -> System.Threading.Tasks.Task<T>!
+static Super.Extensions.SuperCode.Step<T>(string! name, System.Func<T>! action) -> T
+static Super.Extensions.SuperCode.Track(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? properties = null) -> bool

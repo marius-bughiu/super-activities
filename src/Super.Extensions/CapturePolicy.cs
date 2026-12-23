@@ -126,6 +126,12 @@ internal sealed class CapturePolicy
         return kept.Count == 0 ? Empty : new ReadOnlyDictionary<string, object?>(kept);
     }
 
+    internal void Forget(Activity activity)
+    {
+        _plans.TryRemove(activity, out _);
+        Rules.Forget(activity);
+    }
+
     /// <summary>Whether no argument value of this activity may reach extensions.</summary>
     public bool Excludes(Activity activity) => PlanFor(activity).Excluded;
 

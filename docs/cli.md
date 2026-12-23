@@ -60,7 +60,7 @@ before running the project. See [configuration](configuration.md).
 The CLI reads `main`, `entryPoints[].filePath` and the non-template test cases
 in `designOptions.fileInfoCollection` with a `testCaseId`. Duplicate paths are
 processed once. Libraries are skipped. Coded entries get a SUPER-007 reminder
-for [manual review](https://github.com/marius-bughiu/super-activities/issues/117).
+to add the [coded workflow adapter](coded-workflows.md).
 Child workflows are outside the edit unless listed separately.
 
 | Root | Placement |

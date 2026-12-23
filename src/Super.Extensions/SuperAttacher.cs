@@ -57,6 +57,12 @@ internal static class SuperAttacher
         Bind(proxy.Id, default, resumed: dispatcher, reload: getExtension);
     }
 
+    // Code brings its own dispatcher and no workflow. Otherwise this is an initial attach, not a reload.
+    internal static (SuperAttachStatus Status, Exception? Error, bool FailJob) Begin(
+        ExtensionDispatchTrackingParticipant dispatcher, Guid id, Func<Type, object?> getExtension,
+        Dictionary<string, string>? configuration, Dictionary<string, SecureString>? credentials) =>
+        Bind(id, default, resumed: dispatcher, reload: getExtension, inputs: configuration, credentials: credentials);
+
     private static (SuperAttachStatus Status, Exception? Error, bool FailJob) Bind(
         Guid id, RunLabels labels, CodeActivityContext? context = null,
         ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null,
@@ -64,7 +70,8 @@ internal static class SuperAttacher
         TraceInputs trace = default)
     {
         string step = "read the Robot runtime";
-        SuperAttachPath? path = resumed == null ? null : resumed.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
+        SuperAttachPath? path = resumed?.AttachPath;
+        bool reloaded = resumed is { IsCode: false };
         SuperAttachStatus status;
         Exception? error = null;
         RunConfigurationState? state = null;
@@ -110,7 +117,7 @@ internal static class SuperAttacher
             {
                 (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Stop();
                 var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED") { Path = path };
-                resolver.Health.Start(disabled, runtime, resolver, reload: resumed != null);
+                resolver.Health.Start(disabled, runtime, resolver, reload: reloaded);
                 AttachStatusStore.Set(id, disabled);
                 return (disabled, null, false);
             }
@@ -223,7 +230,7 @@ internal static class SuperAttacher
             }
         }
 
-        bool failJob = context != null && status.State == SuperAttachState.Failed &&
+        bool failJob = !reloaded && status.State == SuperAttachState.Failed &&
             (settings is RunConfiguration configuration ? configuration.FailJob() :
                 SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
         status = status with { Path = path };
@@ -231,15 +238,15 @@ internal static class SuperAttacher
         string? failure = null;
         if (status.State == SuperAttachState.Failed)
         {
-            failure = resumed != null
+            failure = reloaded
                     ? $"could not attach to this resumed workflow. Could not {status.Step}: {status.Reason}"
                     : failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
-                      "Super Initialize throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
+                      $"{(resumed == null ? "Super Initialize" : "SuperCode.Begin")} throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
                     : $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +
                       "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.";
         }
-        (state?.Health ?? new RunHealth()).Start(status, runtime, state?.Current, resumed != null,
+        (state?.Health ?? new RunHealth()).Start(status, runtime, state?.Current, reloaded,
             failure, error is ConfigurationFailure);
         return (status, error, failJob);
     }

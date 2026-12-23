@@ -123,7 +123,12 @@ public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
         Dictionary<string, string>? configuration = null, Dictionary<string, SecureString>? credentials = null,
         TraceInputs trace = default)
     {
-        var (status, error, failJob) = SuperAttacher.Attach(context, labels, configuration, credentials, trace);
+        ThrowIfRequested(SuperAttacher.Attach(context, labels, configuration, credentials, trace));
+    }
+
+    internal static void ThrowIfRequested((SuperAttachStatus Status, Exception? Error, bool FailJob) result)
+    {
+        var (status, error, failJob) = result;
         if (failJob)
         {
             throw new SuperAttachException(

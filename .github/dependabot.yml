@@ -36,6 +36,8 @@ updates:
     ignore:
       - dependency-name: "UiPath.Workflow*"
       - dependency-name: UiPath.Activities.Api
+      # Tests compile the coded workflow sample with a fixed version for each release.
+      - dependency-name: UiPath.CodedWorkflows
       - dependency-name: System.Activities.ViewModels
       - dependency-name: System.Activities.Metadata
       # Chosen for .NET 6 projects. Raise them by hand after reading docs/coordination-stores.md.

@@ -11,6 +11,8 @@ public enum SuperAttachPath
     Host,
     /// <summary>The compatibility hook attached to a running workflow.</summary>
     Reflection,
+    /// <summary>C# code that reports its own run with <see cref="SuperCode"/>.</summary>
+    Code,
 }
 
 /// <summary>How attaching Super to a workflow run went.</summary>

@@ -20,6 +20,13 @@ interceptor it runs them in order without policy checks.
    means no extension was selected.
    When `SUPER_DISABLED=true`, Super reports the disable switch and skips attachment.
 
+## Coded workflows
+
+C# workflows cannot contain **Super Initialize**. Add the
+[adapter](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md)
+to the project once. Then use `SuperCode.Step`, `SuperCode.Scope` and `SuperCode.Track`
+to report the parts that matter to the same extensions.
+
 ## Check a workflow
 
 Place [Get Super Status](activities/GetSuperStatus.md) after initialization. Bind

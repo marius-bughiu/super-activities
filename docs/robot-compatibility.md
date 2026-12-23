@@ -499,7 +499,7 @@ each result.
 | Read, move and delete files with a log collector on Windows | The collector can read a file while the job writes. The job continues in a new file after a move. |
 | Inspect the folder permissions on Windows and in a Linux container | Only the Robot user, the collector and administrators can read the files |
 | Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
-| Call a coded workflow that uses these services | Document whether any record appears |
+| Call a coded workflow that uses these services | Document whether any record appears. The [adapter](coded-workflows.md) records steps, not the activities of a service. |
 
 ## Verify OpenTelemetry traces
 
@@ -645,3 +645,31 @@ with a failure. Use Robot 24.10 and 2026.10. Record the Robot and Studio build w
    entries of the scope activity itself, they must be equal.
 7. **Studio.** In 2024.10, 2025.10 and 2026.10 drop the scope, add steps to its body, choose each **Level**, save and
    reopen. Check the icon, both tooltips and **Capture level override** in Project Settings.
+
+## Verify coded workflows
+
+**Every check below is unverified.** The [adapter](coded-workflows.md) has only run in a test process with
+UiPath's packages and a Robot double. Use the [sample](../samples/coded-workflow/README.md) on Studio and
+Robot 24.10 and 2026.10 with synthetic data. Record the Studio and Robot build, the resolved
+`UiPath.CodedWorkflows` version and the project type with each result.
+
+1. **Compile.** Create a Windows and a Cross-platform project and add the two files. Validate and publish.
+   Record any missing reference, first of all for `IExecutorRuntime`. Create a coded test case and
+   confirm that the adapter applies to it too.
+2. **Attach.** Run the sample from Studio and from Orchestrator. Expect one startup line with `path=Code`,
+   the installed extensions in the inventory and settings from Project Settings. Confirm the job ID on the events.
+3. **Result.** Compare the events with the sample's README. Repeat with the failing input. The job must fail
+   with the original exception, and the run must be Faulted.
+4. **Asynchronous code.** Change `Execute` to `async Task<decimal>` with an awaited step. Confirm that all steps
+   appear below the right parent. Run two coded workflows in parallel in one job and check that
+   their steps do not mix.
+5. **Services.** Call `system.CopyFile` and one UI Automation service, inside and outside a step. Record whether
+   Super receives anything for the activity itself, with Super Initialize in a calling XAML workflow and without it.
+6. **Calls.** Call a coded workflow from XAML with **Invoke Workflow File** and a XAML workflow with Super Initialize from
+   code. Expect one run each, with the same trace ID.
+7. **Stop.** Stop a job from Orchestrator during a step and kill another one. Record whether `After` runs,
+   its exception and the outcome of the run.
+8. **Persistence.** With 2026.10 run a `PersistentCodedWorkflow` in the same project. Confirm that Studio accepts
+   the project and record whether `Before` and `After` run.
+9. **UiPath tracing.** On Robot 2026.10 turn activity tracing on and record what the platform reports for the
+   coded workflow. Confirm that it does not change the events of Super.
