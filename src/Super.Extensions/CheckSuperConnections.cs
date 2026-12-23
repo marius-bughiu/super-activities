@@ -29,6 +29,7 @@ public sealed class CheckSuperConnections : AsyncCodeActivity, ISuppressArgument
     protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object state)
     {
         var run = SuperExtensions.StateFor(context).Current;
+        if (run != null) SuperExtensions.TryDispatcherFor(context)?.RegisterConnectivity(run);
         var cancellation = new CancellationTokenSource();
         context.UserState = cancellation;
         var completion = new TaskCompletionSource(state, TaskCreationOptions.RunContinuationsAsynchronously);

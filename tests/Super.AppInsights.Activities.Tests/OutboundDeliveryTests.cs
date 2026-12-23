@@ -1,3 +1,5 @@
+using System.Activities;
+using System.Activities.Statements;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -10,8 +12,10 @@ public sealed class OutboundDeliveryTests
 {
     private const string Collector = "http://collector.invalid/custom/";
     private const string Direct = """{"proxyMode":"none"}""";
+    private const string NoEvents = """[{"displayName":"*","level":"Off"}]""";
+    private const string LateSetting = "Super.Tests.LateSetting";
 
-    private static AppInsightsSettings Settings() => new()
+    private static AppInsightsSettings CollectorSettings() => new()
     {
         InstrumentationKey = $"InstrumentationKey={Guid.NewGuid()};IngestionEndpoint={Collector}",
     };
@@ -28,7 +32,7 @@ public sealed class OutboundDeliveryTests
         using var proxy = new TcpListener(IPAddress.Loopback, 0);
         proxy.Start();
         var sender = new StandaloneSender();
-        var settings = Settings();
+        var settings = CollectorSettings();
         var firstRun = Proxied(proxy);
         var secondRun = Proxied(proxy);
         using var timeout = new CancellationTokenSource(WorkflowTestHost.Timeout);
@@ -61,22 +65,113 @@ public sealed class OutboundDeliveryTests
         finally { sender.Retire(); }
     }
 
-    [Fact]
-    public async Task PrecreatedHostSenderRegistersItsActualTransportWithTheWorkflow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckUsesTheHostProxyBeforeInitializationAndAfterRebinding(bool rebind)
     {
         using var proxy = new TcpListener(IPAddress.Loopback, 0);
         proxy.Start();
-        var binding = Binding(Direct);
-        using var extension = new AppInsightsActivityExtension(Settings(), null, Proxied(proxy));
-        using (new RuntimeScope(null, binding))
-            Assert.Equal("AppInsights", ((ISinkExtension)extension).SinkName);
+        using var extension = new AppInsightsActivityExtension(CollectorSettings(), null, Proxied(proxy));
+        var settings = new Settings(new()
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] = NoEvents,
+            [SuperExtensionsSettingKeys.OutboundHttp] = Direct,
+            [LateSetting] = "asset:Missing"
+        });
+        var snapshots = new List<SuperStatus>();
+        var root = new Sequence();
+        if (rebind)
+        {
+            root.Activities.Add(new SuperInitialize());
+            root.Activities.Add(new AddToCollection<SuperStatus>
+            {
+                Collection = new InArgument<ICollection<SuperStatus>>(_ => snapshots),
+                Item = new InArgument<SuperStatus>(context => FailLateLookup(context))
+            });
+            var corrected = new Dictionary<string, string> { [LateSetting] = "available" };
+            root.Activities.Add(new SuperInitialize
+            {
+                Configuration = new InArgument<Dictionary<string, string>>(_ => corrected)
+            });
+        }
+        var result = new Variable<SuperStatus>("result");
+        root.Variables.Add(result);
+        root.Activities.Add(new CheckSuperConnections { Status = new OutArgument<SuperStatus>(result) });
+        root.Activities.Add(new AddToCollection<SuperStatus>
+        {
+            Collection = new InArgument<ICollection<SuperStatus>>(_ => snapshots),
+            Item = new InArgument<SuperStatus>(result)
+        });
+
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [extension], projectSettings: settings);
         using var timeout = new CancellationTokenSource(WorkflowTestHost.Timeout);
-        await CheckProbe(binding, proxy, timeout.Token);
+        var reply = ReplyToProbe(proxy, timeout.Token);
+        try
+        {
+            await Task.Run(() => invoker.Invoke(WorkflowTestHost.Timeout)).WaitAsync(timeout.Token);
+            Assert.Equal(rebind ? 2 : 1, snapshots.Count);
+            var sink = Assert.Single(snapshots[^1].Sinks);
+            Assert.Equal(0, sink.Accepted);
+            AssertProbe(sink);
+            await reply;
+        }
+        finally { await timeout.CancelAsync(); }
+        if (rebind)
+        {
+            Assert.Equal(SuperAttachState.Attached, snapshots[0].Attach?.State);
+            Assert.True(snapshots[0].ConfigurationFailed);
+            Assert.Equal(SuperAttachState.Attached, snapshots[1].Attach?.State);
+        }
+        else Assert.Null(snapshots[0].Attach);
+        Assert.False(snapshots[^1].ConfigurationFailed);
+        Assert.False(proxy.Pending());
+    }
+
+    private static SuperStatus FailLateLookup(ActivityContext context)
+    {
+        var reader = SuperExtensions.SettingsForRun(context);
+        Assert.Throws<ConfigurationFailure>(() => reader.TryGetValue(LateSetting, out string _));
+        return SuperExtensions.StatusForRun(context);
+    }
+
+    [Fact]
+    public void RejectedDuplicateSenderDoesNotLeaveAProbeBehind()
+    {
+        using var proxy = new TcpListener(IPAddress.Loopback, 0);
+        proxy.Start();
+        var settings = new Settings(new()
+        {
+            [SuperExtensionsSettingKeys.ActivityRules] = NoEvents,
+            [SuperExtensionsSettingKeys.OutboundHttp] =
+                $$"""{"proxyMode":"explicit","proxyUrl":"http://{{proxy.LocalEndpoint}}","requestTimeoutMs":500}""",
+            [AppInsightsSettingKeys.InstrumentationKey] = CollectorSettings().InstrumentationKey!
+        });
+        var root = new Sequence { Activities = { new SuperInitialize(), new CheckSuperConnections() } };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [new NameCollision()], projectSettings: settings);
+        var runtime = TestRobot.Create(WorkflowTestHost.Folder, settings);
+        invoker.Extensions.Add(runtime);
+        invoker.Invoke(WorkflowTestHost.Timeout);
+        Assert.Contains(((TestRobot)runtime).Log, line => line.Message.Contains("name 'AppInsights' is already used"));
+        Assert.False(proxy.Pending());
+    }
+
+    private sealed class NameCollision : IActivityExtension
+    {
+        public string Name => "AppInsights";
+        public bool AppliesTo(Activity activity) => false;
     }
 
     private static async Task CheckProbe(RunConfiguration run, TcpListener proxy, CancellationToken token)
     {
         var check = OutboundHttp.CheckRegisteredAsync(run, token);
+        await ReplyToProbe(proxy, token);
+        await check.WaitAsync(token);
+        AssertProbe(Assert.Single(run.Health.Sinks.Snapshot()));
+    }
+
+    private static async Task ReplyToProbe(TcpListener proxy, CancellationToken token)
+    {
         using var client = await proxy.AcceptTcpClientAsync(token);
         using var stream = client.GetStream();
         using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
@@ -84,8 +179,10 @@ public sealed class OutboundDeliveryTests
         while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
             Assert.DoesNotMatch("(?i)^Authorization:", header);
         await stream.WriteAsync("HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
-        await check.WaitAsync(token);
-        var status = Assert.Single(run.Health.Sinks.Snapshot());
+    }
+
+    private static void AssertProbe(SuperSinkStatus status)
+    {
         Assert.Equal("AppInsights", status.Name);
         var result = Assert.IsType<ConnectivityResult>(status.Connectivity);
         Assert.True(result.Reachable);
@@ -97,7 +194,7 @@ public sealed class OutboundDeliveryTests
     public void StandaloneRejectsInvalidProfilesAndDoesNotReuseAnotherTransport()
     {
         var sender = new StandaloneSender();
-        var settings = Settings();
+        var settings = CollectorSettings();
         var errors = new List<string>();
         var invalid = Binding("""{"proxyMode":"explicit","proxyUrl":"http://private-value@localhost"}""");
         try
@@ -126,7 +223,7 @@ public sealed class OutboundDeliveryTests
         Assert.Null(((ISinkExtension)invalid).SinkName);
         Assert.Empty(run.Health.Sinks.Snapshot());
         using var sink = new RecordingSink();
-        using var custom = new AppInsightsActivityExtension(Settings(), sink, run);
+        using var custom = new AppInsightsActivityExtension(CollectorSettings(), sink, run);
         Assert.Equal("AppInsights", ((ISinkExtension)custom).SinkName);
         Assert.Null(Assert.Single(run.Health.Sinks.Snapshot()).Connectivity);
     }

@@ -41,9 +41,13 @@ public sealed partial class OutboundHttp
     /// Resolve a workflow binding or plain host settings. Invalid configuration stops
     /// creation without falling back to another proxy, client identity or trust store.
     /// </summary>
-    public static OutboundHttp Resolve(IActivitiesSettingsReader? settings) =>
-        settings is RunConfiguration run ? Bindings.GetValue(run, static r => Load(OutboundSettings.Read(r))) :
-            Load(OutboundSettings.Read(settings));
+    public static OutboundHttp Resolve(IActivitiesSettingsReader? settings)
+    {
+        if (settings is not RunConfiguration run) return Load(OutboundSettings.Read(settings));
+        // A late asset lookup can invalidate a previously successful binding.
+        run.EnsureValid();
+        return Bindings.GetValue(run, static r => Load(OutboundSettings.Read(r)));
+    }
 
     internal static OutboundHttp CreateForTests(OutboundSettings settings, X509Certificate2? clientCertificate = null) =>
         Load(settings, clientCertificate);
@@ -101,9 +105,12 @@ public sealed partial class OutboundHttp
     /// <summary>Create an HTTP client for delivery. Redirects and cookie storage are disabled.</summary>
     public HttpClient CreateClient() => Create(_delivery.Value);
 
+    internal bool UsesProxy(Uri endpoint) =>
+        _settings.ProxyMode != "none" && !(_explicitProxy ?? HttpClient.DefaultProxy).IsBypassed(endpoint);
+
     /// <summary>
     /// Create a credential client without the collector's client certificate.
-    /// Requests to the Azure instance metadata service bypass all proxies.
+    /// Loopback and platform-managed identity requests bypass all proxies.
     /// </summary>
     public HttpClient CreateIdentityClient() => Create(_identity.Value);
 
@@ -162,6 +169,12 @@ public sealed partial class OutboundHttp
         public ICredentials? Credentials { get; set; } = inner.Credentials;
         public Uri? GetProxy(Uri destination) => IsMetadata(destination) ? null : inner.GetProxy(destination);
         public bool IsBypassed(Uri host) => IsMetadata(host) || inner.IsBypassed(host);
-        private static bool IsMetadata(Uri host) => host.IdnHost == "169.254.169.254";
+        private static bool IsMetadata(Uri host) => host.IsLoopback || host.IdnHost == "169.254.169.254" ||
+            IsPlatformEndpoint(host, "IDENTITY_ENDPOINT") || IsPlatformEndpoint(host, "MSI_ENDPOINT");
+
+        private static bool IsPlatformEndpoint(Uri host, string variable) =>
+            Uri.TryCreate(Environment.GetEnvironmentVariable(variable), UriKind.Absolute, out var address) &&
+            host.Scheme == address.Scheme && host.Port == address.Port &&
+            host.IdnHost.Equals(address.IdnHost, StringComparison.OrdinalIgnoreCase);
     }
 }

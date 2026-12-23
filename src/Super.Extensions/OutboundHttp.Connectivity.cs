@@ -92,7 +92,7 @@ public sealed partial class OutboundHttp
         bool proxy = false;
         try
         {
-            proxy = _settings.ProxyMode != "none" && !(_explicitProxy ?? HttpClient.DefaultProxy).IsBypassed(endpoint);
+            proxy = UsesProxy(endpoint);
             using var client = CreateClient();
             using var request = new HttpRequestMessage(HttpMethod.Head, endpoint);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,

@@ -55,6 +55,15 @@ public sealed class OutboundConnectivityTests
     }
 
     [Fact]
+    public void ALateConfigurationFailurePreventsReuseOfACachedTransport()
+    {
+        var binding = new RunConfiguration(inputs: new() { ["Example.Setting"] = "asset:Missing" });
+        Assert.NotNull(OutboundHttp.Resolve(binding));
+        Assert.Throws<ConfigurationFailure>(() => binding.Resolve("Example.Setting"));
+        Assert.Throws<ConfigurationFailure>(() => OutboundHttp.Resolve(binding));
+    }
+
+    [Fact]
     public void PasswordRotationReplacesTheHandlerWithoutPuttingThePasswordInTheStorageKey()
     {
         OutboundHttp Read(string value)
@@ -73,6 +82,35 @@ public sealed class OutboundConnectivityTests
         Assert.NotSame(first, next);
         Assert.Equal(first.StoragePartition, next.StoragePartition);
         Assert.DoesNotContain("first", first.ToString());
+    }
+
+    [Fact]
+    public async Task Tls13MinimumRejectsATls12OnlyCollector()
+    {
+        await using var server = new OutboundTestServer();
+        var client = OutboundHttp.Resolve(Run(JsonSerializer.Serialize(new
+        {
+            caBundle = server.Bundle, proxyMode = "none", minimumTls = "1.3", requestTimeoutMs = 5000
+        })));
+        var check = await client.CheckAsync(server.Endpoint);
+        Assert.False(check.Reachable);
+        Assert.Null(server.Method);
+        Assert.Equal(ConnectivityStage.Tls, check.Stage);
+    }
+
+    [Theory]
+    [InlineData("https://example.test", true)]
+    [InlineData("https://x.example.test", false)]
+    [InlineData("https://X.Y.EXAMPLE.TEST.:8443/a", false)]
+    [InlineData("https://notexample.test", true)]
+    [InlineData("https://example.test.invalid", true)]
+    [InlineData("https://exact.test:9443", false)]
+    [InlineData("https://other.exact.test", true)]
+    public void BypassPatternsMatchWholeHostsWithoutResolvingThem(string url, bool viaProxy)
+    {
+        var transport = OutboundHttp.Resolve(Run(
+            """{"proxyMode":"explicit","proxyUrl":"http://127.0.0.1:8123","bypass":["*.example.test","exact.test"]}"""));
+        Assert.Equal(viaProxy, transport.UsesProxy(new Uri(url)));
     }
 
     [Fact]
@@ -217,6 +255,28 @@ public sealed class OutboundConnectivityTests
         Assert.NotNull(Assert.Single(state.Health.Sinks.Snapshot()).Connectivity);
         state.Current = new RunConfiguration(state: state);
         Assert.Null(Assert.Single(state.Health.Sinks.Snapshot()).Connectivity);
+    }
+
+    [Fact]
+    public async Task OnlyTheIdentityClientBypassesTheExplicitProxyForLocalTokenRequests()
+    {
+        using var listener = Listen();
+        using var proxy = Listen();
+        var profile = OutboundHttp.Resolve(Run(JsonSerializer.Serialize(new
+        {
+            proxyMode = "explicit", proxyUrl = $"http://{proxy.LocalEndpoint}", requestTimeoutMs = 5000
+        })));
+        using var client = profile.CreateIdentityClient();
+        using var request = new HttpRequestMessage(HttpMethod.Head, Endpoint(listener));
+        var check = client.SendAsync(request);
+        await Respond(listener, 204);
+        using var response = await check.WaitAsync(Limit);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.False(proxy.Pending());
+
+        var delivery = profile.CheckAsync(Endpoint(listener));
+        await Respond(proxy, 407);
+        Assert.Equal(ConnectivityStage.Proxy, (await delivery.WaitAsync(Limit)).Stage);
     }
 
     [Fact]

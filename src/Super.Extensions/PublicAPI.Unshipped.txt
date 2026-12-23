@@ -513,3 +513,4 @@ Super.Extensions.ViewModels.CheckSuperConnectionsViewModel
 Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.CheckSuperConnectionsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Extensions.SuperStatus!>!
 Super.Extensions.ViewModels.CheckSuperConnectionsViewModel.Status.set -> void
+Super.Extensions.ISinkExtension.RegisterConnectivity(UiPath.Activities.Api.Base.IActivitiesSettingsReader! settings) -> void

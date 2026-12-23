@@ -142,15 +142,23 @@ No check endpoint, credentials, exception text or response body enter the status
 
 ## Use the factory from a sink
 
-Resolve settings at sender activation, register the endpoint for each workflow
-binding, and dispose the returned client at sender shutdown. Keep one public
-label per distinct destination so the latest registration is unambiguous.
+Resolve settings at sender activation and dispose the returned client at sender
+shutdown. A standalone sender registers the endpoint for each workflow binding,
+including on cache hits. Keep one public label per distinct destination so the
+latest registration is unambiguous.
 
 ```csharp
 var transport = OutboundHttp.Resolve(SuperExtensions.CurrentSettings);
 transport.RegisterSink(SuperExtensions.CurrentSettings, "Orders", endpoint);
 using var client = transport.CreateClient();
 ```
+
+For an extension, keep the resolved transport with the sender. Implement
+`ISinkExtension.RegisterConnectivity(settings)` to call
+`transport.RegisterSink(settings, "Orders", endpoint)` when the activity asks
+for the current destinations. A successful configuration retry can keep an
+existing sender. Check its actual delivery address and profile. A declaration
+that discovery rejected must never leave a destination behind.
 
 An HTTP/protobuf [OpenTelemetry exporter](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md)
 can take `transport.CreateClient` as its `HttpClientFactory`. The OTLP sink is
@@ -164,7 +172,9 @@ minutes. Credential rotation separates pools. The factory refuses new profiles
 after 256 distinct profiles in one loaded copy. Recycle the executor to reclaim
 old pools. Use a new job after changing settings. Cookies and automatic redirects
 are off. A credential client uses separate TLS options and [bypasses proxies
-for Azure instance metadata](https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service#proxies).
+for Azure instance metadata](https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service#proxies),
+loopback and the [platform's managed identity endpoint](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity)
+from `IDENTITY_ENDPOINT` or `MSI_ENDPOINT`.
 
 A future Orchestrator client must resolve its own route before making any
 Orchestrator asset request. Supply bootstrap settings from the environment,

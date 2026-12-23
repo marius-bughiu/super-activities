@@ -16,15 +16,11 @@ namespace Super.AppInsights.Activities;
 /// </summary>
 public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension
 {
-    string? ISinkExtension.SinkName
+    string? ISinkExtension.SinkName => _delivery != null && _settings.Enabled ? TelemetryDelivery.SinkName : null;
+
+    void ISinkExtension.RegisterConnectivity(IActivitiesSettingsReader settings)
     {
-        get
-        {
-            if (_delivery == null || !_settings.Enabled) return null;
-            // A host can supply an exporter before the run's settings exist.
-            _delivery.Ingestion?.Register(SuperExtensions.CurrentSettings);
-            return TelemetryDelivery.SinkName;
-        }
+        if (_settings.Enabled) _delivery?.Ingestion?.Register(settings);
     }
 
     private readonly AppInsightsSettings _settings;
@@ -121,7 +117,6 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
             return null;
         }
 
-        if (!shared) delivery.Ingestion.Register(configuration);
         if (connection.UsesGlobalEndpoint)
             log("App Insights is using the legacy global ingestion endpoint. Copy the full connection string " +
                 "from the Application Insights resource Overview in the Azure portal.", TraceEventType.Warning);
