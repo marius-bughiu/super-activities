@@ -48,9 +48,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _spans.Commit(run);
     }
 
-    private static long Charge(SpanTree.Ending item)
+    private long Charge(SpanTree.Ending item)
     {
         long bytes = 512 + 2L * item.Name.Length;
+        // The message of the exception arrives later. Count it now with its greatest length.
+        if (item.State == ActivityStates.Faulted && Has(WorkflowEvents.Faults)) bytes += 2L * Policy.Redaction.MaxLength;
         if (item.Arguments == null) return bytes;
         foreach (var (key, value) in item.Arguments)
             bytes += 128 + 2L * key.Length + 2L * ((value as string)?.Length ?? 0);
@@ -92,7 +94,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         tree.Commit(run, force: true);
         var root = _root != null && EnsureMap().TryGetValue(_root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
-        SendSpan(tree.Job(run, name, start, end, outcome));
+        SendSpan(tree.Job(run, name, start, end, outcome, _unhandled));
         foreach (var sink in _spanSinks)
             if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
     }

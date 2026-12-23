@@ -20,6 +20,8 @@ internal sealed class SpanSink(OtlpSettings settings, OtlpClient client, Action<
 
     public async ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
     {
+        // After a flush gave up, the pipeline still hands over the remaining batches to count them.
+        cancellationToken.ThrowIfCancellationRequested();
         var encoder = new SpanEncoder(settings);
         var spans = batch.Select(item => _spans.TryGetValue(item, out var span) ? span : null).OfType<SpanRecord>();
         bool failed = false;
@@ -33,8 +35,8 @@ internal sealed class SpanSink(OtlpSettings settings, OtlpClient client, Action<
                 {
                     failed = true;
                     // The flush already reported the loss when it stopped waiting.
-                    if (!cancellationToken.IsCancellationRequested)
-                        Report($"The OpenTelemetry collector {reply.Error}. Some spans were not delivered.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Report($"The OpenTelemetry collector {reply.Error}. Some spans were not delivered.");
                 }
                 else if (reply.Rejected > 0)
                 {

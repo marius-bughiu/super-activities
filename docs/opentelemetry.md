@@ -186,7 +186,7 @@ span do not count toward the limits of the policy.
   spans. When it is full it drops new ones except the job span, so a parent can be missing. The
   [run summary](diagnostics.md) counts them.
 - A collector can accept a request and reject some of its spans. Super warns once and counts the
-  whole batch as failed.
+  whole batch as failed. The same applies to an answer with the status 200 that is a web page.
 - The exporter repeats a request after a lost connection or a status of 408, 429, 502, 503 or 504.
   It follows `Retry-After`. **Request timeout** covers one request with all repeats. Zero allows up
   to one hour. The request timeout in Outbound HTTP still ends a single attempt.
@@ -242,6 +242,8 @@ Each one appears once for every workflow instance that runs Super Initialize.
 | `could not be reached` or `did not answer in time` | Run [Check Super Connections](diagnostics.md#check-connectivity-on-demand). The status 405 is a good sign. The collector answered and refused only the test request. |
 | `returned HTTP 401` or `403` | Check the header's name and value in the asset. |
 | `returned HTTP 404` | Check the path. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` needs the complete URL, usually with `/v1/traces`. |
+| `answered with a web page` | The address leads to another service or to a sign-in page. Check host, port and path. |
+| `sent an invalid answer` | The server did not answer in the protobuf format that it declared. Check that the address belongs to an OTLP/HTTP endpoint. |
 | `rejected some of its spans` | Look in the collector's own log. Super does not repeat the server's text. |
 | `flush timed out` | The collector is down or slow. Compare **Flush timeout** with its response time. |
 

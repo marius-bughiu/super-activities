@@ -37,6 +37,8 @@ internal sealed class SpanTree
         internal bool Kept { get; set; }
         internal SpanFault? Fault { get; set; }
         internal string? ErrorType { get; set; }
+        /// <summary>Failed children that are not decided yet.</summary>
+        internal HashSet<Node>? Waiting { get; set; }
         internal string SpanId => _spanId ??= NewSpanId();
     }
 
@@ -48,7 +50,7 @@ internal sealed class SpanTree
     private readonly Func<Definition, bool> _mayExport;
     private readonly Action<SpanRecord> _send;
     private readonly Dictionary<string, Node> _open = new(StringComparer.Ordinal);
-    // Faulted activities still waiting for their fault record or for a handler's decision.
+    // Faulted activities still waiting for their fault record or for a handler's decision. No more than MaxOpen.
     private readonly Dictionary<string, Node> _undecided = new(StringComparer.Ordinal);
     // Complete spans of the trace, which leave with the next commit.
     private readonly List<Node> _ready = new();
@@ -134,24 +136,36 @@ internal sealed class SpanTree
         node.End = ending;
 
         // A child that failed without a fault record was stopped by its host or by Terminate Workflow.
-        foreach (var (instance, child) in _undecided)
-            if (child.Fault == null && ReferenceEquals(child.Parent, node)) Settle(instance);
+        if (node.Waiting is { } children)
+            foreach (var child in children)
+                if (child.Fault == null) Settle(child.Instance!);
         if (ending?.State == ActivityStates.Faulted)
         {
             // After an unhandled fault the runtime also faults the ancestors, without records of their own.
             if (_unhandled != null) node.ErrorType = _unhandled;
-            else if (awaitFault && node.Fault?.Handled == null)
-            {
-                _undecided[node.Instance!] = node;
-                return;
-            }
+            else if (awaitFault && node.Fault?.Handled == null && Wait(node)) return;
         }
         Finish(node);
     }
 
+    private bool Wait(Node node)
+    {
+        // A scope can handle any number of failed inputs, and without fault records none is ever decided.
+        // The record that shows an unhandled one follows at once, so the earlier ones were handled.
+        if (_undecided.Count >= MaxOpen)
+            foreach (var (instance, earlier) in _undecided)
+                if (earlier.Fault == null) Settle(instance);
+        if (_undecided.Count >= MaxOpen) return false;
+        _undecided[node.Instance!] = node;
+        if (node.Parent is { } parent) (parent.Waiting ??= []).Add(node);
+        return true;
+    }
+
     private void Settle(string instance)
     {
-        if (_undecided.Remove(instance, out var node)) Finish(node);
+        if (!_undecided.Remove(instance, out var node)) return;
+        node.Parent?.Waiting?.Remove(node);
+        Finish(node);
     }
 
     private void Finish(Node node)
@@ -265,7 +279,8 @@ internal sealed class SpanTree
     }
 
     /// <summary>The root of the trace. An absent outcome means that no terminal workflow record arrived.</summary>
-    internal SpanRecord Job(RunContext run, string name, DateTime start, DateTime end, RunOutcome? outcome)
+    /// <param name="unhandled">Whether an exception reached the host. Its type is known only with fault records.</param>
+    internal SpanRecord Job(RunContext run, string name, DateTime start, DateTime end, RunOutcome? outcome, bool unhandled)
     {
         var attributes = new List<KeyValuePair<string, object>>(4)
         {
@@ -276,9 +291,10 @@ internal sealed class SpanTree
             path[(path.LastIndexOfAny(['/', '\\']) + 1)..] is { Length: > 0 } file)
             attributes.Add(new(Names.WorkflowFile, file));
         if (outcome != null) attributes.Add(new(Names.RunOutcome, outcome.Value.ToString()));
+        bool stopped = outcome is RunOutcome.Faulted or RunOutcome.Terminated or RunOutcome.Aborted;
         // The host can cancel a run after an unhandled fault. The job still failed.
-        bool failed = _unhandled != null || outcome is RunOutcome.Faulted or RunOutcome.Terminated or RunOutcome.Aborted;
-        if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? outcome!.Value.ToString()));
+        bool failed = stopped || unhandled || _unhandled != null;
+        if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString()));
         return new(run, _jobSpan, null, name, start, Later(start, end))
         {
             IsJob = true,
@@ -300,6 +316,7 @@ internal sealed class SpanTree
         _ready.Clear();
         foreach (var (key, node) in _open)
         {
+            node.Waiting = null;
             if (paused && !node.Kept) _open.Remove(key);
             else node.Fault = null;
         }

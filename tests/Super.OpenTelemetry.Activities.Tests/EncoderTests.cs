@@ -212,13 +212,15 @@ public sealed class EncoderTests
             output.WriteString(message);
         });
 
-        Assert.Equal(12345, OtlpReply.Rejected(Reply(12345, "too old")));
-        Assert.Equal(1, OtlpReply.Rejected(Reply(1, null)));
+        static long? Rejected(ReadOnlySpan<byte> body) => OtlpReply.TryRead(body, out long count) ? count : null;
+
+        Assert.Equal(12345, Rejected(Reply(12345, "too old")));
+        Assert.Equal(1, Rejected(Reply(1, null)));
         // A message without a count is a warning about an accepted request.
-        Assert.Equal(0, OtlpReply.Rejected(Reply(0, "slow down")));
-        Assert.Equal(0, OtlpReply.Rejected(Reply(-1, null)));
-        Assert.Equal(0, OtlpReply.Rejected([]));
-        Assert.Equal(0, OtlpReply.Rejected("""{"partialSuccess":{"rejectedSpans":"3"}}"""u8));
+        Assert.Equal(0, Rejected(Reply(0, "slow down")));
+        Assert.Equal(0, Rejected(Reply(-1, null)));
+        Assert.Equal(0, Rejected([]));
+        Assert.Null(Rejected("""{"partialSuccess":{"rejectedSpans":"3"}}"""u8));
 
         // A later version can add fields of any wire type.
         var extended = Response(output =>
@@ -230,10 +232,10 @@ public sealed class EncoderTests
             output.WriteTag(1, WireFormat.WireType.Varint);
             output.WriteInt64(7);
         });
-        Assert.Equal(7, OtlpReply.Rejected(extended));
-        for (int length = 0; length < extended.Length; length++) Assert.Equal(0, OtlpReply.Rejected(extended.AsSpan(0, length)));
+        Assert.Equal(7, Rejected(extended));
+        for (int length = 1; length < extended.Length; length++) Assert.Null(Rejected(extended.AsSpan(0, length)));
         // Half a field after a valid count makes the whole message doubtful.
-        Assert.Equal(0, OtlpReply.Rejected(Response(output =>
+        Assert.Null(Rejected(Response(output =>
         {
             output.WriteTag(1, WireFormat.WireType.Varint);
             output.WriteInt64(7);

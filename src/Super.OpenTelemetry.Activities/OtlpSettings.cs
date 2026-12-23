@@ -36,7 +36,8 @@ internal sealed class OtlpSettings
             run.EnvironmentValue("OTEL_TRACES_EXPORTER") is { } exporters &&
                 !exporters.Split(',', StringSplitOptions.TrimEntries).Contains("otlp", StringComparer.OrdinalIgnoreCase) ||
             !Flag(run, Keys.Enabled, true, warn)) return null;
-        if (Address(run, warn) is not { } endpoint || !Protocol(run, warn)) return null;
+        // An unsupported protocol needs no address, so a missing asset cannot fail the job.
+        if (!Protocol(run, warn) || Address(run, warn) is not { } endpoint) return null;
 
         foreach (var name in new[] { "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY" })
             if (Variable(run, name) is { } variable)

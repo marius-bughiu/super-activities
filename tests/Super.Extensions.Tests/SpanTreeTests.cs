@@ -482,6 +482,24 @@ public sealed class SpanTreeTests
         Assert.Equal(1, recorder.Flushes);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AJobThatItsHostCancelsAfterAnExceptionHasFailed(bool details)
+    {
+        var root = Workflow(Work("First"), new Fail());
+        var recorder = details ? new SpanRecorder() : new QuietRecorder();
+        var app = new WorkflowApplication(root).UseSuperExtensions(root, [recorder], projectSettings: Settings(Everything));
+        app.OnUnhandledException = _ => UnhandledExceptionAction.Cancel;
+        app.Run(Timeout);
+        await recorder.Flushed.WaitAsync(Timeout);
+
+        var job = AssertOneTree(recorder.Spans);
+        Assert.Equal("Canceled", Value(job, Names.RunOutcome));
+        Assert.True(job.Failed);
+        Assert.Equal(details ? typeof(InvalidOperationException).FullName : "Faulted", Value(job, Names.ErrorType));
+    }
+
     [Fact]
     public async Task AnUnloadedSegmentLeavesACompleteTree()
     {
@@ -620,6 +638,42 @@ public sealed class SpanTreeTests
     }
 
     [Fact]
+    public void FailedInputsOfAnOpenScopeAreBounded()
+    {
+        var sent = new List<SpanRecord>();
+        var tree = Tree(sent, out var leaf, out var run);
+        var now = DateTime.UtcNow;
+        tree.Schedule(null, leaf("Scope"));
+        SpanTree.Node Fail(string instance)
+        {
+            tree.Schedule(leaf("Scope"), leaf(instance));
+            var node = tree.Observe(leaf(instance), now)!;
+            node.Skipped = true;
+            tree.Close(node, new(now, ActivityStates.Faulted, instance, null, NeverRan: true), awaitFault: true);
+            Assert.InRange(tree.UndecidedCount, 0, SpanTree.MaxOpen);
+            return node;
+        }
+
+        // A scope that decides each fault keeps none of its attempts.
+        var scope = Fail("Decided").Parent!;
+        tree.FaultRaised("Decided", new("Error", FaultKind.System, now, null, null));
+        tree.FaultDecided("Decided", handled: true, new("Error", FaultKind.System, now, true, null));
+        Assert.Empty(scope.Waiting!);
+
+        // Without fault records nothing decides them.
+        for (int i = 0; i < SpanTree.MaxOpen + 100; i++) Fail(i.ToString());
+        Assert.Equal(tree.UndecidedCount, scope.Waiting!.Count);
+        var last = Fail("Last");
+        tree.FaultRaised("Last", null);
+        Assert.Equal(1, tree.UndecidedCount);
+        tree.Keep(last);
+        tree.Commit(run, force: true);
+        Assert.Equal("Last", Assert.Single(sent).Name);
+        Assert.Equal(0, tree.UndecidedCount);
+        Assert.Empty(scope.Waiting!);
+    }
+
+    [Fact]
     public void OpenSpansAreBoundedAndWarnOnce()
     {
         var sent = new List<SpanRecord>();
@@ -736,6 +790,23 @@ public sealed class SpanTreeTests
         AssertOneTree(recorder.Spans);
         Assert.Contains(recorder.Spans, span => span.Name == "Main");
         Assert.Equal(expected, recorder.Spans.Count(span => span.Name.StartsWith("Write", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(1000, true)]
+    public void ExceptionMessagesCountTowardsTheBufferLimit(int longest, bool full)
+    {
+        // The messages arrive after their activities, so each one counts with its greatest length.
+        var root = Workflow(Handle<Exception>(new Fail()), Handle<Exception>(new Fail()));
+        var spans = Run(root, new()
+        {
+            [Volume] = """{"slowest":4096,"exclude":[],"bufferBytes":6000}""",
+            [SuperExtensionsSettingKeys.MaxValueLength] = longest
+        }).Spans;
+        Assert.Equal(full, spans[0].Run.Volume.UsedFallback);
+        // A run with a fault keeps everything, also beyond the limit.
+        Assert.Equal(2, spans.Count(span => span.Fault != null));
     }
 
     [Fact]

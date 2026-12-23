@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Collections;
 using System.Diagnostics;
 using System.Net;
 using System.Security;
@@ -221,6 +222,37 @@ public sealed class DeliveryTests
         Assert.Empty(receiver.Requests);
         Assert.Contains(job.Robot.Messages, message => message.Contains("could not attach", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(job.Robot.Messages, message => message.Contains("private"));
+    }
+
+    [Fact]
+    public void AnUnsupportedProtocolNeedsNoAddress()
+    {
+        using var job = new TestJob("asset:private-missing");
+        job.Settings[SuperExtensionsSettingKeys.FailJobOnAttachFailure] = true;
+        bool ran = false;
+        using (new Variables(("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc"))) job.Run(Workflow(new Probe(() => ran = true)));
+        Assert.True(ran);
+        Assert.Contains("gRPC is not supported", Assert.Single(job.Warnings));
+    }
+
+    [Fact]
+    public async Task AStoppedExporterEncodesNothing()
+    {
+        var settings = SettingsTests.Read([("OTEL_EXPORTER_OTLP_ENDPOINT", Receiver.Closed())])!;
+        using var client = new OtlpClient(new HttpClient(), settings);
+        var sink = new SpanSink(settings, client, (message, _) => Assert.Fail(message));
+        var run = new RunContext(Guid.NewGuid(), new(), null, ValueRedaction.Default);
+        var span = new SpanRecord(run, "b7ad6b7169203331", null, "Step", DateTime.UtcNow, DateTime.UtcNow) { Attributes = new Unread() };
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            sink.ExportAsync([sink.Wrap(span)], new CancellationToken(canceled: true)).AsTask());
+    }
+
+    private sealed class Unread : IReadOnlyList<KeyValuePair<string, object>>
+    {
+        public int Count => throw new NotSupportedException();
+        public KeyValuePair<string, object> this[int index] => throw new NotSupportedException();
+        public IEnumerator<KeyValuePair<string, object>> GetEnumerator() => throw new NotSupportedException();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]

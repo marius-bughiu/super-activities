@@ -191,14 +191,19 @@ public sealed class ClientTests
     }
 
     [Theory]
-    // The collector announced more bytes than it sends, or a page instead of protobuf.
-    [InlineData("HTTP/1.1 200 OK\r\nContent-Length: 50\r\nConnection: close\r\n\r\nabc")]
-    [InlineData("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>")]
-    public async Task AnUnreadableAnswerStillConfirmsTheDelivery(string answer)
+    // Some backends confirm in another format than protobuf. The first one announces more bytes than it sends.
+    [InlineData("Content-Length: 50\r\n", "abc", null)]
+    [InlineData("Content-Type: text/plain\r\nContent-Length: 2\r\n", "OK", null)]
+    [InlineData("Content-Type: application/json; charset=utf-8\r\nContent-Length: 21\r\n", """{"partialSuccess":{}}""", null)]
+    // Another service or a sign-in page behind a wrong address.
+    [InlineData("Content-Type: text/html; charset=utf-8\r\nContent-Length: 6\r\n", "<html>", "answered with a web page")]
+    [InlineData("Content-Type: application/x-protobuf\r\nContent-Length: 6\r\n", "<html>", "sent an invalid answer")]
+    public async Task OnlyAnAnswerFromAnotherServiceIsAnError(string headers, string body, string? error)
     {
-        using var receiver = new Receiver { Answer = _ => new(System.Text.Encoding.ASCII.GetBytes(answer)) };
+        var answer = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n{body}");
+        using var receiver = new Receiver { Answer = _ => new(answer) };
         using var client = Client(receiver.Address);
-        Assert.Equal(new(null), await client.SendAsync(Body, default));
+        Assert.Equal(new(error), await client.SendAsync(Body, default));
         Assert.Single(receiver.Requests);
     }
 

@@ -94,7 +94,12 @@ namespace Super.Extensions.Tests
         public void AHandlerThatIsCanceledSettlesItsFault()
         {
             int attempts = 0;
-            Func<bool> first = () => ++attempts == 1;
+            var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<bool> first = () =>
+            {
+                if (++attempts == 2) second.SetResult();
+                return attempts == 1;
+            };
             var failure = new Fail(new InvalidOperationException());
             var body = new If(new InArgument<bool>(_ => first())) { Then = failure, Else = new Delay { Duration = Timeout * 6 } };
             // The second attempt still waits when the other branch wins.
@@ -103,7 +108,7 @@ namespace Super.Extensions.Tests
                 Branches =
                 {
                     new PickBranch { Trigger = new KeepTrying(body, attempts: 2, succeeds: true) },
-                    new PickBranch { Trigger = new Delay { Duration = TimeSpan.FromMilliseconds(50) } }
+                    new PickBranch { Trigger = new WaitFor(second.Task) }
                 }
             };
             var observer = new Observer();
@@ -314,6 +319,18 @@ namespace Super.Extensions.Tests
             Try = child,
             Catches = { new Catch<T> { Action = new ActivityAction<T> { Handler = handler ?? new Sequence() } } }
         };
+
+        private sealed class WaitFor(Task task) : AsyncCodeActivity
+        {
+            protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object? state)
+            {
+                var result = task.ContinueWith(static (_, _) => { }, state, TaskScheduler.Default);
+                _ = result.ContinueWith(done => callback(done), TaskScheduler.Default);
+                return result;
+            }
+
+            protected override void EndExecute(AsyncCodeActivityContext context, IAsyncResult result) { }
+        }
 
         private sealed class Fail(Exception error) : CodeActivity
         {

@@ -3,18 +3,18 @@ namespace Super.OpenTelemetry.Activities;
 /// <summary>Reads the count of rejected records, which has the same field numbers in every signal's response.</summary>
 internal static class OtlpReply
 {
-    /// <summary>Zero for full success, an empty body or a body that is not protobuf.</summary>
-    internal static long Rejected(ReadOnlySpan<byte> body)
+    /// <summary>False if the body is not protobuf. The count is zero for full success and for an empty body.</summary>
+    internal static bool TryRead(ReadOnlySpan<byte> body, out long rejected)
     {
-        var partialSuccess = Find(body, 1, out _);
-        Find(partialSuccess, 1, out ulong rejected);
-        return Math.Max(0, (long)rejected);
+        bool valid = Find(body, 1, out var partialSuccess, out _) & Find(partialSuccess, 1, out _, out ulong count);
+        rejected = Math.Max(0, (long)count);
+        return valid;
     }
 
-    // Return the last value of a field. An unknown field is skipped and a malformed message is empty.
-    private static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> message, int field, out ulong number)
+    // Read the last value of a field and skip the others. A malformed message has no value.
+    private static bool Find(ReadOnlySpan<byte> message, int field, out ReadOnlySpan<byte> found, out ulong number)
     {
-        ReadOnlySpan<byte> found = default;
+        found = default;
         number = 0;
         while (message.Length > 0)
         {
@@ -29,8 +29,9 @@ internal static class OtlpReply
             };
             if (size > message.Length)
             {
+                found = default;
                 number = 0;
-                return default;
+                return false;
             }
             if (tag >> 3 == (ulong)field)
             {
@@ -39,7 +40,7 @@ internal static class OtlpReply
             }
             message = message[size..];
         }
-        return found;
+        return true;
     }
 
     private static bool Varint(ref ReadOnlySpan<byte> message, out ulong value)

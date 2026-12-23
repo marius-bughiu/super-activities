@@ -28,7 +28,8 @@ def build(root, name, targets):
     if name != "host":
         package, version, _ = CANDIDATES[name]
         packages[package] = version
-        packages["System.Text.Json"] = "10.0.16"
+        if name != "super":
+            packages["System.Text.Json"] = "10.0.16"
         if name in ("client", "logs"):
             packages["Azure.Identity"] = "1.21.0"
     references = "\n".join(f'    <PackageReference Include="{p}" Version="{v}" />' for p, v in packages.items())

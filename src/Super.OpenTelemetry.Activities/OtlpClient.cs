@@ -11,6 +11,7 @@ internal sealed class OtlpClient : IDisposable
     /// <param name="Rejected">Records that the collector dropped from a delivered request.</param>
     internal readonly record struct Reply(string? Error, long Rejected = 0);
 
+    private const string ProtobufType = "application/x-protobuf";
     private const int MaxReplyBytes = 4 * 1024 * 1024;
     // The first wait and its growth match the official .NET exporter.
     private const double FirstWaitMs = 1000, MaxWaitMs = 5000, Growth = 1.5, MinWaitMs = 100;
@@ -31,9 +32,10 @@ internal sealed class OtlpClient : IDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(_settings.Timeout);
         long end = Environment.TickCount64 + (long)_settings.Timeout.TotalMilliseconds;
+        string error = "did not answer in time";
+        if (stop.IsCancellationRequested) return new(error);
         if (_settings.Compress) body = Compress(body);
 
-        string error = "did not answer in time";
         for (double wait = FirstWaitMs; ; wait = Math.Min(MaxWaitMs, wait * Growth))
         {
             double pause = wait / 2 * (1 + Random.Shared.NextDouble());
@@ -65,7 +67,7 @@ internal sealed class OtlpClient : IDisposable
     private HttpRequestMessage Request(byte[] body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, _settings.Endpoint) { Content = new ByteArrayContent(body) };
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(ProtobufType);
         if (_settings.Compress) request.Content.Headers.ContentEncoding.Add("gzip");
         foreach (var (name, value) in _settings.Headers) request.Headers.TryAddWithoutValidation(name, value);
         return request;
@@ -99,7 +101,12 @@ internal sealed class OtlpClient : IDisposable
             // The status already confirmed the delivery. Only the count of rejected records is lost.
             return new(null);
         }
-        return new(null, OtlpReply.Rejected(body.GetBuffer().AsSpan(0, (int)body.Length)));
+        // A wrong address often leads to a sign-in page, which also has the status 200. Some backends confirm
+        // in JSON or plain text, so any other type is a success, as in the official exporters.
+        var type = response.Content.Headers.ContentType?.MediaType;
+        if (type == "text/html") return new("answered with a web page");
+        bool valid = OtlpReply.TryRead(body.GetBuffer().AsSpan(0, (int)body.Length), out long rejected);
+        return valid || type != ProtobufType ? new(null, rejected) : new("sent an invalid answer");
     }
 
     public void Dispose() => _client.Dispose();

@@ -59,7 +59,7 @@ a JSON string. A generic activity also matches by its name without type argument
 | `slowest` | 10 | 0–4,096 non-root activities with measured durations. Ties favor earlier records. |
 | `slowRunMs` | 30,000 | 0–86,400,000. Keep all eligible activities at or above this elapsed time. Zero disables this condition. |
 | `bufferEvents` | 4,096 | 1–65,536 terminal activity records. Multiple destinations share a slot. |
-| `bufferBytes` | 8,388,608 | 1–67,108,864 estimated bytes. Each destination is charged separately. |
+| `bufferBytes` | 8,388,608 | 1–67,108,864 estimated bytes. Each destination is charged separately. In a trace, a failed activity counts with the longest message that the [redaction policy](redaction-policy.md) allows. |
 | `fallbackPercent` | 0 | 0–100. Percentage retained in full after exceeding either buffer limit. |
 | `perJob` | 10,000 | 1–1,000,000 selected activities per dispatcher. |
 | `perMinute` | 5,000 | 1–1,000,000 per fixed 60-second window, starting at the first eligible submission. |
