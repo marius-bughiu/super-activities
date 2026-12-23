@@ -1,13 +1,12 @@
-using System.Data;
 using System.Data.Common;
 
 namespace Super.Coordination.Activities;
 
 /// <summary>
 /// Application locks in one SQL Server database. A lock belongs to its connection and ends with it, so a
-/// stopped process frees the resource. There is no table to create and no clock to compare.
+/// stopped process frees the resource and locks need no table. Claims on steps do, see <see cref="DbStore"/>.
 /// </summary>
-internal sealed class SqlStore : ICoordinationStore
+internal sealed class SqlStore : DbStore
 {
     private const string Held = "Exclusive";
 
@@ -34,50 +33,17 @@ internal sealed class SqlStore : ICoordinationStore
         END;
         """;
 
-    private readonly DbProviderFactory _factory;
-    private readonly string _settings;
-    private DbConnection? _connection;
-
     internal SqlStore(string connection, DbProviderFactory? factory = null)
-    {
-        _factory = factory ?? SqlDriver.Load();
-        var settings = _factory.CreateConnectionStringBuilder()!;
-        try
+        : base("SQL Server", factory ?? SqlDriver.LoadSqlServer(), connection, "Initial Catalog", static settings =>
         {
-            settings.ConnectionString = connection;
             // A pool would keep the lock after a close. A silent reconnect would lose it without an error.
             settings["Pooling"] = false;
             settings["ConnectRetryCount"] = 0;
-            settings["Enlist"] = false;
             // Replicas do not share their locks. ReadOnly could send two jobs to different ones.
             settings["ApplicationIntent"] = "ReadWrite";
-            if (!settings.ShouldSerialize("Application Name")) settings["Application Name"] = "Super.Coordination.Activities";
-            _settings = settings.ConnectionString;
-        }
-        // The parser quotes the part it could not read, which can be the password.
-        catch (Exception) { throw new CoordinationStoreException("The SQL Server connection string is not valid."); }
-        // A lock belongs to one database, and two logins can have different default databases.
-        if (settings["Initial Catalog"] is not string { Length: > 0 })
-            throw new CoordinationStoreException("The SQL Server connection string needs a database name. " +
-                "All competing jobs must use the same one.");
-    }
+        }) { }
 
-    private bool IsOpen => _connection?.State == ConnectionState.Open;
-
-    public async Task ConnectAsync(CancellationToken cancellation)
-    {
-        if (IsOpen) return;
-        await DisposeAsync().ConfigureAwait(false);
-        _connection = _factory.CreateConnection()!;
-        try
-        {
-            _connection.ConnectionString = _settings;
-            await _connection.OpenAsync(cancellation).ConfigureAwait(false);
-        }
-        catch (Exception ex) { throw Failure(ex, cancellation); }
-    }
-
-    public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
+    public override async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
         try
         {
@@ -98,36 +64,11 @@ internal sealed class SqlStore : ICoordinationStore
         }
     }
 
-    private async Task<string?> AskAsync(string sql, CancellationToken cancellation, params (string Name, object Value)[] values)
-    {
-        try
-        {
-            await using var command = _connection!.CreateCommand();
-            command.CommandText = sql;
-            command.CommandTimeout = 5;
-            foreach (var (name, value) in values)
-            {
-                var parameter = command.CreateParameter();
-                parameter.ParameterName = name;
-                parameter.Value = value;
-                command.Parameters.Add(parameter);
-            }
-            return await command.ExecuteScalarAsync(cancellation).ConfigureAwait(false) as string;
-        }
-        catch (Exception ex) { throw Failure(ex, cancellation); }
-    }
+    private protected override string GetStatement(RecordOperation operation) => SqlRecords.Get(operation);
 
-    private static Exception Failure(Exception ex, CancellationToken cancellation)
-    {
-        // The driver reports a canceled request as an ordinary error.
-        if (cancellation.IsCancellationRequested) return new OperationCanceledException(cancellation);
-        // Driver messages can name the server, the database and the login. The number identifies the cause.
-        return new CoordinationStoreException(ex.GetType().GetProperty("Number")?.GetValue(ex) is int number
-            ? $"The SQL Server request failed (error {number})."
-            : $"The SQL Server request failed ({ex.GetType().Name}).");
-    }
-
-    public ValueTask DisposeAsync() => _connection?.DisposeAsync() ?? ValueTask.CompletedTask;
+    // Error 208 is an invalid object name.
+    private protected override (string? Code, bool NoTable) Explain(Exception ex) =>
+        ex.GetType().GetProperty("Number")?.GetValue(ex) is int number ? ($"error {number}", number == 208) : default;
 
     private sealed class SqlLease(SqlStore store, string name) : ILease
     {

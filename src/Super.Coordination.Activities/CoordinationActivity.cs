@@ -14,7 +14,7 @@ public abstract class CoordinationActivity : NativeActivity
     internal const string ProviderDescription = "Server that decides who enters. Jobs exclude each other only on the same server and database.";
     internal const string ConnectionStringDescription = "Connection string of the server, or the SAS URL of an Azure Storage container. Read it from a Credential asset and never store it in the project.";
     internal const string WaitTimeoutDescription = "Longest wait for other jobs. Zero makes one attempt. Waiting jobs enter in no fixed order.";
-    internal const string LeaseDurationDescription = "How long the server keeps the resource after this job stops responding. Redis accepts 5 seconds to 1 hour, Azure Blob 15 to 60 seconds. SQL Server frees it with the connection.";
+    internal const string LeaseDurationDescription = "How long the server keeps the resource after this job stops responding. From 5 seconds to 1 hour, with Azure Blob 15 to 60 seconds. SQL Server frees a lock with the connection.";
     internal const string ResourceDescription = "Name that all competing jobs share. It is case-sensitive, and only its hash reaches the server and the log.";
 
     private readonly Variable<LeaseRun?> _run = new();
@@ -40,8 +40,8 @@ public abstract class CoordinationActivity : NativeActivity
     public InArgument<TimeSpan> WaitTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How long Redis or Azure keeps the resource after this job stops responding. Defaults to thirty
-    /// seconds. SQL Server ignores it and frees the resource with the connection.
+    /// How long the server keeps the resource after this job stops responding. Defaults to thirty seconds.
+    /// SQL Server ignores it for a lock, which it frees with the connection.
     /// </summary>
     [Description(LeaseDurationDescription)]
     public InArgument<TimeSpan> LeaseDuration { get; set; } = TimeSpan.FromSeconds(30);
@@ -51,11 +51,20 @@ public abstract class CoordinationActivity : NativeActivity
 
     private protected virtual TimeSpan GetWait(NativeActivityContext context) => WaitTimeout.Get(context);
 
+    private protected virtual ICoordinationStore Open(ICoordinationStore store) => store;
+
     private protected abstract void OnAcquired(NativeActivityContext context, LeaseRun run);
+
+    /// <summary>Called instead of <see cref="OnAcquired"/> when the work is already done.</summary>
+    private protected virtual void OnOver(NativeActivityContext context, LeaseRun run) { }
 
     private protected virtual void OnBusy(NativeActivityContext context, LeaseRun run) =>
         run.Failure = new LockNotAcquiredException(
             $"'{DisplayName}' did not get {run.Target} within {Seconds(run.Elapsed)} s, because other jobs kept it.");
+
+    /// <summary>Reports how the lease ended, before the activity throws.</summary>
+    private protected virtual void Report(NativeActivityContext context, LeaseRun run) =>
+        CoordinationDiagnostics.Shared.Ended(context, DisplayName, run.Target, run.End);
 
     private protected LeaseRun GetRun(NativeActivityContext context) => _run.Get(context)!;
 
@@ -81,8 +90,8 @@ public abstract class CoordinationActivity : NativeActivity
         if (WaitTimeout.Get(context) < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(WaitTimeout));
         var duration = LeaseDuration.Get(context);
         var (least, most) = Provider == CoordinationProvider.AzureBlob ? (15, 60) : (5, 3600);
-        // SQL Server does not use the value.
-        if (Provider != CoordinationProvider.SqlServer && (duration.TotalSeconds < least || duration.TotalSeconds > most))
+        // A lock in SQL Server does not use the value.
+        if ((Provider != CoordinationProvider.SqlServer || primitive == StepKey.Primitive) && (duration.TotalSeconds < least || duration.TotalSeconds > most))
             throw new ArgumentOutOfRangeException(nameof(LeaseDuration), $"Use {least} to {most} seconds with this provider.");
         var connection = new NetworkCredential(string.Empty, ConnectionString.Get(context)).Password;
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException($"'{DisplayName}' needs a connection string.");
@@ -92,7 +101,7 @@ public abstract class CoordinationActivity : NativeActivity
             throw new InvalidOperationException($"'{DisplayName}' would wait for its own job. A scope around it already holds {target}.");
 
         var services = context.GetExtension<CoordinationServices>() ?? CoordinationServices.Shared;
-        var session = new LeaseSession(() => services.Open(target.Provider, connection),
+        var session = new LeaseSession(() => Open(services.Open(target.Provider, connection)),
             new LeaseRequest(target.Key, permits, duration), services.Clock);
         var run = new LeaseRun(target, session, services.Clock);
         // A live connection cannot move to another process. Enter before the first request, so that no
@@ -110,7 +119,8 @@ public abstract class CoordinationActivity : NativeActivity
         var run = GetRun(context);
         var outcome = context.IsCancellationRequested ? "canceled"
             : run.Failure is not null ? "failed"
-            : run.Acquired ? "acquired" : "busy";
+            : run.Acquired ? "acquired"
+            : run.Session.IsOver ? "done" : "busy";
         var wait = GetWait(context);
         if (outcome == "busy" && !run.Waiting && wait > TimeSpan.Zero)
         {
@@ -137,6 +147,7 @@ public abstract class CoordinationActivity : NativeActivity
                 "No step ran without protection.");
         }
         if (outcome == "busy") OnBusy(context, run);
+        if (outcome == "done") OnOver(context, run);
         Close(context, run);
     }
 
@@ -151,9 +162,10 @@ public abstract class CoordinationActivity : NativeActivity
         var run = GetRun(context);
         if (run.Acquired)
         {
-            CoordinationDiagnostics.Shared.Ended(context, DisplayName, run.Target, run.End);
-            if (!run.End.Held)
-                run.Failure ??= new LeaseLostException($"'{DisplayName}' lost {run.Target} before its body ended. " +
+            Report(context, run);
+            // The body's own exception stays. One about its outputs would claim that the step is recorded.
+            if (!run.End.Held && run.Failure is null or StepOutputException)
+                run.Failure = new LeaseLostException($"'{DisplayName}' lost {run.Target} before its body ended. " +
                     "Another job may have entered. Check the finished steps before repeating them.");
         }
         // An exception from a canceled activity would abort the whole workflow.

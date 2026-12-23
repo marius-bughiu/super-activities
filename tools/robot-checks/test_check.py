@@ -430,15 +430,17 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertIsNone(gate.find("{*}If.Else"))
                 variables, *steps = gate.find("{*}If.Then/{*}Sequence")
                 self.assertEqual({item.get("Name"): item.get(types) for item in variables},
-                                 {"server": "sec:SecureString", "handle": "coord:LockHandle"})
+                                 {"server": "sec:SecureString", "handle": "coord:LockHandle",
+                                  "outputs": "scg:Dictionary(x:String, x:Object)"})
                 self.assertEqual([step.tag.removeprefix(coordination) for step in steps],
-                                 ["LockScope", "SemaphoreScope", "EnsureSingleInstance", "AcquireLock", "ReleaseLock"])
-                for step in steps[:3]:
+                                 ["LockScope", "SemaphoreScope", "EnsureSingleInstance", "AcquireLock", "ReleaseLock",
+                                  "RunOnce", "MarkStepDone", "WasStepDone", "ClearIdempotencyKey"])
+                for step in (*steps[:3], steps[5]):
                     self.assertIsNotNone(step.find("{*}" + step.tag.removeprefix(coordination) +
                                                    ".Body/{*}ActivityAction/{*}WriteLine"))
-                for step in steps[:4]:
+                for step in (*steps[:4], *steps[5:]):
                     self.assertEqual(step.get("ConnectionString"), "[server]")
-                self.assertEqual({step.get("Handle") for step in steps[3:]}, {"[handle]"})
+                self.assertEqual({step.get("Handle") for step in steps[3:5]}, {"[handle]"})
 
     def test_repeats_a_command_once_after_a_crash_of_the_cli(self):
         crash = {"Result": "Failure", "Message": "Analyze failed: Process exited with code 3221225477"}

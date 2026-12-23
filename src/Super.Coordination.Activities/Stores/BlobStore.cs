@@ -56,6 +56,10 @@ internal sealed class BlobStore : ICoordinationStore
         return null;
     }
 
+    // It would need several requests per change and a token that can also read. Nothing would delete old records.
+    public Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation) =>
+        throw new CoordinationStoreException(StepKey.NoBlobs);
+
     /// <summary>True for success and false for a refusal, with the error code of the service.</summary>
     private async Task<(bool Done, string? Code)> PutAsync(string blob, string? operation, CancellationToken cancellation,
         params (string Name, string Value)[] headers)

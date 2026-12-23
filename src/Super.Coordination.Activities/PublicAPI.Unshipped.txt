@@ -5,6 +5,10 @@ Super.Coordination.Activities.AcquireLock.Handle.get -> System.Activities.OutArg
 Super.Coordination.Activities.AcquireLock.Handle.set -> void
 Super.Coordination.Activities.AcquireLock.Resource.get -> System.Activities.InArgument<string!>!
 Super.Coordination.Activities.AcquireLock.Resource.set -> void
+Super.Coordination.Activities.ClearIdempotencyKey
+Super.Coordination.Activities.ClearIdempotencyKey.ClearIdempotencyKey() -> void
+Super.Coordination.Activities.ClearIdempotencyKey.WasCleared.get -> System.Activities.OutArgument<bool>!
+Super.Coordination.Activities.ClearIdempotencyKey.WasCleared.set -> void
 Super.Coordination.Activities.CoordinationActivity
 Super.Coordination.Activities.CoordinationActivity.ConnectionString.get -> System.Activities.InArgument<System.Security.SecureString!>!
 Super.Coordination.Activities.CoordinationActivity.ConnectionString.set -> void
@@ -15,8 +19,9 @@ Super.Coordination.Activities.CoordinationActivity.Provider.set -> void
 Super.Coordination.Activities.CoordinationActivity.WaitTimeout.get -> System.Activities.InArgument<System.TimeSpan>!
 Super.Coordination.Activities.CoordinationActivity.WaitTimeout.set -> void
 Super.Coordination.Activities.CoordinationProvider
-Super.Coordination.Activities.CoordinationProvider.AzureBlob = 2 -> Super.Coordination.Activities.CoordinationProvider
-Super.Coordination.Activities.CoordinationProvider.Redis = 1 -> Super.Coordination.Activities.CoordinationProvider
+Super.Coordination.Activities.CoordinationProvider.AzureBlob = 3 -> Super.Coordination.Activities.CoordinationProvider
+Super.Coordination.Activities.CoordinationProvider.PostgreSql = 1 -> Super.Coordination.Activities.CoordinationProvider
+Super.Coordination.Activities.CoordinationProvider.Redis = 2 -> Super.Coordination.Activities.CoordinationProvider
 Super.Coordination.Activities.CoordinationProvider.SqlServer = 0 -> Super.Coordination.Activities.CoordinationProvider
 Super.Coordination.Activities.CoordinationScope
 Super.Coordination.Activities.CoordinationScope.Body.get -> System.Activities.ActivityAction?
@@ -34,6 +39,10 @@ Super.Coordination.Activities.InstanceConflict
 Super.Coordination.Activities.InstanceConflict.Exit = 0 -> Super.Coordination.Activities.InstanceConflict
 Super.Coordination.Activities.InstanceConflict.Fail = 2 -> Super.Coordination.Activities.InstanceConflict
 Super.Coordination.Activities.InstanceConflict.Wait = 1 -> Super.Coordination.Activities.InstanceConflict
+Super.Coordination.Activities.KeyScope
+Super.Coordination.Activities.KeyScope.Global = 0 -> Super.Coordination.Activities.KeyScope
+Super.Coordination.Activities.KeyScope.Job = 2 -> Super.Coordination.Activities.KeyScope
+Super.Coordination.Activities.KeyScope.QueueItem = 1 -> Super.Coordination.Activities.KeyScope
 Super.Coordination.Activities.LeaseLostException
 Super.Coordination.Activities.LockHandle
 Super.Coordination.Activities.LockHandle.IsHeld.get -> bool
@@ -42,24 +51,63 @@ Super.Coordination.Activities.LockScope
 Super.Coordination.Activities.LockScope.LockScope() -> void
 Super.Coordination.Activities.LockScope.Resource.get -> System.Activities.InArgument<string!>!
 Super.Coordination.Activities.LockScope.Resource.set -> void
+Super.Coordination.Activities.MarkStepDone
+Super.Coordination.Activities.MarkStepDone.AlreadyDone.get -> System.Activities.OutArgument<bool>!
+Super.Coordination.Activities.MarkStepDone.AlreadyDone.set -> void
+Super.Coordination.Activities.MarkStepDone.MarkStepDone() -> void
+Super.Coordination.Activities.MarkStepDone.Outputs.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.MarkStepDone.Outputs.set -> void
+Super.Coordination.Activities.MarkStepDone.Retention.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Coordination.Activities.MarkStepDone.Retention.set -> void
 Super.Coordination.Activities.ReleaseLock
 Super.Coordination.Activities.ReleaseLock.Handle.get -> System.Activities.InArgument<Super.Coordination.Activities.LockHandle?>!
 Super.Coordination.Activities.ReleaseLock.Handle.set -> void
 Super.Coordination.Activities.ReleaseLock.ReleaseLock() -> void
 Super.Coordination.Activities.ReleaseLock.WasHeld.get -> System.Activities.OutArgument<bool>!
 Super.Coordination.Activities.ReleaseLock.WasHeld.set -> void
+Super.Coordination.Activities.RunOnce
+Super.Coordination.Activities.RunOnce.Key.get -> System.Activities.InArgument<string!>!
+Super.Coordination.Activities.RunOnce.Key.set -> void
+Super.Coordination.Activities.RunOnce.KeyScope.get -> Super.Coordination.Activities.KeyScope
+Super.Coordination.Activities.RunOnce.KeyScope.set -> void
+Super.Coordination.Activities.RunOnce.Outputs.get -> System.Activities.InOutArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.RunOnce.Outputs.set -> void
+Super.Coordination.Activities.RunOnce.QueueItem.get -> System.Activities.InArgument<string!>!
+Super.Coordination.Activities.RunOnce.QueueItem.set -> void
+Super.Coordination.Activities.RunOnce.Retention.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Coordination.Activities.RunOnce.Retention.set -> void
+Super.Coordination.Activities.RunOnce.RunOnce() -> void
+Super.Coordination.Activities.RunOnce.Skipped.get -> System.Activities.OutArgument<bool>!
+Super.Coordination.Activities.RunOnce.Skipped.set -> void
 Super.Coordination.Activities.SemaphoreScope
 Super.Coordination.Activities.SemaphoreScope.MaxHolders.get -> System.Activities.InArgument<int>!
 Super.Coordination.Activities.SemaphoreScope.MaxHolders.set -> void
 Super.Coordination.Activities.SemaphoreScope.Resource.get -> System.Activities.InArgument<string!>!
 Super.Coordination.Activities.SemaphoreScope.Resource.set -> void
 Super.Coordination.Activities.SemaphoreScope.SemaphoreScope() -> void
+Super.Coordination.Activities.StepActivity
+Super.Coordination.Activities.StepActivity.ConnectionString.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.Coordination.Activities.StepActivity.ConnectionString.set -> void
+Super.Coordination.Activities.StepActivity.Key.get -> System.Activities.InArgument<string!>!
+Super.Coordination.Activities.StepActivity.Key.set -> void
+Super.Coordination.Activities.StepActivity.KeyScope.get -> Super.Coordination.Activities.KeyScope
+Super.Coordination.Activities.StepActivity.KeyScope.set -> void
+Super.Coordination.Activities.StepActivity.Provider.get -> Super.Coordination.Activities.CoordinationProvider
+Super.Coordination.Activities.StepActivity.Provider.set -> void
+Super.Coordination.Activities.StepActivity.QueueItem.get -> System.Activities.InArgument<string!>!
+Super.Coordination.Activities.StepActivity.QueueItem.set -> void
+Super.Coordination.Activities.StepInProgressException
+Super.Coordination.Activities.StepOutputException
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel.AcquireLockViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel.Handle.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Coordination.Activities.LockHandle?>!
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel.Handle.set -> void
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel.Resource.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Coordination.Activities.ViewModels.AcquireLockViewModel.Resource.set -> void
+Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel
+Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel.ClearIdempotencyKeyViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel.WasCleared.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Coordination.Activities.ViewModels.ClearIdempotencyKeyViewModel.WasCleared.set -> void
 Super.Coordination.Activities.ViewModels.CoordinationScopeViewModel
 Super.Coordination.Activities.ViewModels.CoordinationScopeViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
 Super.Coordination.Activities.ViewModels.CoordinationScopeViewModel.Body.set -> void
@@ -84,15 +132,60 @@ Super.Coordination.Activities.ViewModels.LockScopeViewModel
 Super.Coordination.Activities.ViewModels.LockScopeViewModel.LockScopeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Coordination.Activities.ViewModels.LockScopeViewModel.Resource.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Coordination.Activities.ViewModels.LockScopeViewModel.Resource.set -> void
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.AlreadyDone.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.AlreadyDone.set -> void
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.MarkStepDoneViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.Outputs.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.Outputs.set -> void
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.Retention.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Coordination.Activities.ViewModels.MarkStepDoneViewModel.Retention.set -> void
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel.Handle.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Coordination.Activities.LockHandle?>!
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel.Handle.set -> void
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel.ReleaseLockViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel.WasHeld.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
 Super.Coordination.Activities.ViewModels.ReleaseLockViewModel.WasHeld.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Key.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.KeyScope.get -> System.Activities.DesignViewModels.DesignProperty<Super.Coordination.Activities.KeyScope>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.KeyScope.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Outputs.get -> System.Activities.DesignViewModels.DesignInOutArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Outputs.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.QueueItem.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.QueueItem.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Retention.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Retention.set -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.RunOnceViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Skipped.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Coordination.Activities.ViewModels.RunOnceViewModel.Skipped.set -> void
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel.MaxHolders.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel.MaxHolders.set -> void
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel.Resource.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel.Resource.set -> void
 Super.Coordination.Activities.ViewModels.SemaphoreScopeViewModel.SemaphoreScopeViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Coordination.Activities.ViewModels.StepViewModel
+Super.Coordination.Activities.ViewModels.StepViewModel.ConnectionString.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.Coordination.Activities.ViewModels.StepViewModel.ConnectionString.set -> void
+Super.Coordination.Activities.ViewModels.StepViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Coordination.Activities.ViewModels.StepViewModel.Key.set -> void
+Super.Coordination.Activities.ViewModels.StepViewModel.KeyScope.get -> System.Activities.DesignViewModels.DesignProperty<Super.Coordination.Activities.KeyScope>!
+Super.Coordination.Activities.ViewModels.StepViewModel.KeyScope.set -> void
+Super.Coordination.Activities.ViewModels.StepViewModel.Provider.get -> System.Activities.DesignViewModels.DesignProperty<Super.Coordination.Activities.CoordinationProvider>!
+Super.Coordination.Activities.ViewModels.StepViewModel.Provider.set -> void
+Super.Coordination.Activities.ViewModels.StepViewModel.QueueItem.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Coordination.Activities.ViewModels.StepViewModel.QueueItem.set -> void
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel.IsDone.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel.IsDone.set -> void
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel.Outputs.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel.Outputs.set -> void
+Super.Coordination.Activities.ViewModels.WasStepDoneViewModel.WasStepDoneViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Coordination.Activities.WasStepDone
+Super.Coordination.Activities.WasStepDone.IsDone.get -> System.Activities.OutArgument<bool>!
+Super.Coordination.Activities.WasStepDone.IsDone.set -> void
+Super.Coordination.Activities.WasStepDone.Outputs.get -> System.Activities.OutArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
+Super.Coordination.Activities.WasStepDone.Outputs.set -> void
+Super.Coordination.Activities.WasStepDone.WasStepDone() -> void

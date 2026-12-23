@@ -128,6 +128,16 @@ public sealed class DiagnosticsTests
     }
 
     [Fact]
+    public async Task ReportsASkippedStepAsDone()
+    {
+        using var measure = Measure();
+        RunOnce Once() => Ready(new RunOnce { Key = "INV-1/post", Body = Body() });
+        await Run(Once());
+        await Run(Once());
+        Assert.Equal([Tags("acquired", contended: false, "step"), Tags("done", contended: false, "step")], _measurements.Select(one => one.Tags));
+    }
+
+    [Fact]
     public async Task CountsLostLeases()
     {
         using var measure = Measure();

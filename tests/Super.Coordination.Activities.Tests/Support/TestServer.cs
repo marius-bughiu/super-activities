@@ -5,6 +5,10 @@ internal sealed class TestServer(Clock? clock = null)
 {
     private readonly Dictionary<string, Dictionary<TestLease, TimeSpan>> _keys = [];
     private int _open;
+    private Records? _records;
+
+    /// <summary>Claims and results of steps. Their claims last as long as the locks here.</summary>
+    internal Records Records => _records ??= new(Clock);
 
     internal Clock Clock { get; } = clock ?? Clock.System;
     internal TimeSpan Validity { get; set; } = TimeSpan.FromSeconds(30);
@@ -15,6 +19,7 @@ internal sealed class TestServer(Clock? clock = null)
     internal Func<CancellationToken, Task> Acquiring { get; set; } = _ => Task.CompletedTask;
     internal Func<CancellationToken, Task> Renewing { get; set; } = _ => Task.CompletedTask;
     internal Func<CancellationToken, Task> Releasing { get; set; } = _ => Task.CompletedTask;
+    internal Func<RecordRequest, Task> Asking { get; set; } = _ => Task.CompletedTask;
 
     internal int Attempts, Renewals, Releases;
     internal List<LeaseRequest> Requests { get; } = [];
@@ -68,6 +73,12 @@ internal sealed class TestServer(Clock? clock = null)
                 holders.Add(lease, server.Clock.Now + server.Validity);
                 return lease;
             }
+        }
+
+        public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation)
+        {
+            await server.Asking(request);
+            return server.Records.Ask(request);
         }
 
         public ValueTask DisposeAsync()

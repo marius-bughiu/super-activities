@@ -30,7 +30,7 @@ jobs:
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
       SuperPackageHistory: 'true'
       # Without their server these coordination tests fail here. Elsewhere they are skipped.
-      SUPER_COORDINATION_REQUIRED: ${{ matrix.os == 'windows-latest' && 'SqlServer' || 'Redis,AzureBlob' }}
+      SUPER_COORDINATION_REQUIRED: ${{ matrix.os == 'windows-latest' && 'SqlServer' || 'PostgreSql,Redis,AzureBlob' }}
       SUPER_TEST_EVENT_LOG: '1' # On Windows, EventLogTests then registers the event log of the Siem package and reads it back.
 
     steps:
@@ -68,8 +68,27 @@ jobs:
           set -euo pipefail
           command -v sqllocaldb || { echo "::error::This runner image has no SQL Server LocalDB."; exit 1; }
           sqllocaldb start MSSQLLocalDB || { sleep 10; sqllocaldb start MSSQLLocalDB; }
-          sqlcmd -S '(localdb)\MSSQLLocalDB' -C -b -Q 'SELECT @@VERSION'
-          echo 'SUPER_COORDINATION_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60' >> "$GITHUB_ENV"
+          sqlcmd -S '(localdb)\MSSQLLocalDB' -C -b -Q 'SELECT @@VERSION; CREATE DATABASE SuperTests;'
+          sqlcmd -S '(localdb)\MSSQLLocalDB' -C -b -d SuperTests -i src/Super.Coordination.Activities/Schema/sqlserver.sql
+          echo 'SUPER_COORDINATION_SQLSERVER=Server=(localdb)\MSSQLLocalDB;Database=SuperTests;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60' >> "$GITHUB_ENV"
+
+      # The server is part of the runner image. The tests get a login with the documented role only.
+      - name: Start PostgreSQL for the coordination tests
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql.service
+          timeout 60 bash -c 'until pg_isready --quiet; do sleep 1; done'
+          administer() { sudo -u postgres psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 "$@"; }
+          password="$(openssl rand -hex 16)"
+          administer <<< "SELECT version(); CREATE ROLE super_tests LOGIN PASSWORD '$password'; CREATE DATABASE super_tests;"
+          # An administrator can run the script again at any time.
+          for run in first second; do
+            echo "Schema script, $run run"
+            administer super_tests < src/Super.Coordination.Activities/Schema/postgresql.sql
+          done
+          administer <<< 'GRANT super_coordination TO super_tests;'
+          echo "SUPER_COORDINATION_POSTGRESQL=Host=127.0.0.1;Database=super_tests;Username=super_tests;Password=$password" >> "$GITHUB_ENV"
 
       - name: Start Redis or Valkey and Azurite for the coordination tests
         if: matrix.os == 'ubuntu-latest'

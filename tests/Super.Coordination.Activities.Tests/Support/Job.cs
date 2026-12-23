@@ -67,9 +67,13 @@ internal static class Make
 {
     internal const string Connection = "server=synthetic;password=not-a-real-secret";
 
+    internal static InArgument<SecureString> Connected => new(_ => Secret(Connection));
+
+    internal static Dictionary<string, object> Values(string name, object value) => new() { [name] = value };
+
     internal static T Ready<T>(T activity, double wait = 0) where T : CoordinationActivity
     {
-        activity.ConnectionString = new InArgument<SecureString>(_ => Secret(Connection));
+        activity.ConnectionString = Connected;
         activity.WaitTimeout = TimeSpan.FromSeconds(wait);
         return activity;
     }

@@ -19,14 +19,20 @@ internal sealed class AsyncStep : AsyncCodeActivity
         var cancel = new CancellationTokenSource();
         context.UserState = cancel;
         var work = Work.Get(context);
-        var done = new TaskCompletionSource(state, TaskCreationOptions.RunContinuationsAsynchronously);
+        return Begin(async () =>
+        {
+            await work(cancel.Token).ConfigureAwait(false);
+            return true;
+        }, cancel, callback, state);
+    }
+
+    /// <summary>Starts the work on another thread and calls back when it has ended.</summary>
+    internal static Task<T> Begin<T>(Func<Task<T>> work, CancellationTokenSource cancel, AsyncCallback callback, object state)
+    {
+        var done = new TaskCompletionSource<T>(state, TaskCreationOptions.RunContinuationsAsynchronously);
         _ = Task.Run(async () =>
         {
-            try
-            {
-                await work(cancel.Token).ConfigureAwait(false);
-                done.SetResult();
-            }
+            try { done.SetResult(await work().ConfigureAwait(false)); }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { done.SetCanceled(cancel.Token); }
             catch (Exception ex) { done.SetException(ex); }
             callback(done.Task);

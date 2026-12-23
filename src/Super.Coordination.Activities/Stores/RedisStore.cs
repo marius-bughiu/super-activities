@@ -6,7 +6,8 @@ namespace Super.Coordination.Activities;
 
 /// <summary>
 /// Leases in one Redis or Valkey primary. Each resource is a sorted set of random holder IDs scored by
-/// their expiry. Scripts read the server's clock, so the clocks of the robots do not matter.
+/// their expiry. Each step is a hash that expires. Scripts use the server's clock, so the clocks of the
+/// robots do not matter.
 /// </summary>
 internal sealed class RedisStore : ICoordinationStore
 {
@@ -41,6 +42,52 @@ internal sealed class RedisStore : ICoordinationStore
 
     // An expired holder that nobody replaced is still listed. No other job can have entered then.
     private const string Release = "return redis.call('ZREM', KEYS[1], ARGV[1])";
+
+    private const string Read = """
+        local record = redis.call('HMGET', KEYS[1], 'owner', 'done', 'outputs')
+        local owner, done, outputs = record[1], record[2], record[3]
+
+        """;
+
+    private const string Busy = """
+        if done then return '3' .. (outputs or '') end
+        if owner then return '2' end
+
+        """;
+
+    private const string Expire = """
+        redis.call('PEXPIRE', KEYS[1], ARGV[2])
+        return '1'
+        """;
+
+    private const string Finish = """
+        redis.call('HSET', KEYS[1], 'owner', ARGV[1], 'done', '1')
+        if ARGV[3] ~= '' then redis.call('HSET', KEYS[1], 'outputs', ARGV[3]) end
+
+        """ + Expire;
+
+    // The hash disappears by itself when a claim or a result expires.
+    private static readonly Dictionary<RecordOperation, string> Records = new()
+    {
+        [RecordOperation.Claim] = Read + Busy + "redis.call('HSET', KEYS[1], 'owner', ARGV[1])\n" + Expire,
+        [RecordOperation.Renew] = Read + "if done or owner ~= ARGV[1] then return '0' end\n" + Expire,
+        [RecordOperation.Complete] = Read + "if owner ~= ARGV[1] then return '0' end\n" + Finish,
+        [RecordOperation.Release] = Read + """
+            if done or owner ~= ARGV[1] then return '0' end
+            redis.call('DEL', KEYS[1])
+            return '1'
+            """,
+        [RecordOperation.Find] = Read + Busy + "return '0'",
+        [RecordOperation.Mark] = Read + Busy + Finish,
+        [RecordOperation.Clear] = Read + """
+            if not owner then return '0' end
+            if not done then return '2' end
+            redis.call('DEL', KEYS[1])
+            return '1'
+            """
+    };
+
+    internal static IEnumerable<KeyValuePair<RecordOperation, string>> Statements => Records;
 
     private readonly string _settings;
     private readonly ConfigurationOptions _options;
@@ -110,16 +157,21 @@ internal sealed class RedisStore : ICoordinationStore
         }
     }
 
-    private async Task<bool> RunAsync(string script, string key, RedisValue[] arguments, CancellationToken cancellation)
+    public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation) =>
+        RecordAnswer.Parse((string?)await RunAsync(Records[request.Operation], request.Key,
+            [request.Owner, Milliseconds(request.Time), request.Outputs ?? ""], cancellation).ConfigureAwait(false));
+
+    private static RedisValue Milliseconds(TimeSpan time) => ((long)time.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+
+    private async Task<RedisResult> RunAsync(string script, string key, RedisValue[] arguments, CancellationToken cancellation)
     {
         try
         {
             // A replica can lag behind and answer with an old holder. The client does not apply its own
             // timeout while a connection looks alive but delivers nothing.
-            var result = await _connection!.GetDatabase()
+            return await _connection!.GetDatabase()
                 .ScriptEvaluateAsync(script, [key], arguments, CommandFlags.DemandMaster)
                 .WaitAsync(TimeSpan.FromMilliseconds(_options.AsyncTimeout), cancellation).ConfigureAwait(false);
-            return (long)result == 1;
         }
         catch (Exception ex)
         {
@@ -155,18 +207,21 @@ internal sealed class RedisStore : ICoordinationStore
     private sealed class RedisLease(RedisStore store, LeaseRequest request) : ILease
     {
         private readonly RedisValue _holder = Guid.NewGuid().ToString("N");
-        private readonly RedisValue _duration = ((long)request.Duration.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+        private readonly RedisValue _duration = Milliseconds(request.Duration);
 
         public TimeSpan Validity => request.Duration;
         public TimeSpan Interval => request.Duration / 3;
 
         internal Task<bool> AcquireAsync(CancellationToken cancellation) =>
-            store.RunAsync(Acquire, request.Key, [_holder, _duration, request.Permits], cancellation);
+            RunAsync(Acquire, [_holder, _duration, request.Permits], cancellation);
 
         public Task<bool> RenewAsync(CancellationToken cancellation) =>
-            store.RunAsync(Renew, request.Key, [_holder, _duration], cancellation);
+            RunAsync(Renew, [_holder, _duration], cancellation);
 
         public Task<bool> ReleaseAsync(CancellationToken cancellation) =>
-            store.RunAsync(Release, request.Key, [_holder], cancellation);
+            RunAsync(Release, [_holder], cancellation);
+
+        private async Task<bool> RunAsync(string script, RedisValue[] arguments, CancellationToken cancellation) =>
+            (long)await store.RunAsync(script, request.Key, arguments, cancellation).ConfigureAwait(false) == 1;
     }
 }

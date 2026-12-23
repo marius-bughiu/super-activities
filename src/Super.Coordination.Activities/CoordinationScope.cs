@@ -42,6 +42,9 @@ public abstract class CoordinationScope : CoordinationActivity
         run.Watch = Schedule(context, cancellation => run.Session.Lost.WaitAsync(cancellation), OnLost);
     }
 
+    /// <summary>Called when the body ran to its end, before the permit is given back.</summary>
+    private protected virtual void OnCompleted(NativeActivityContext context, LeaseRun run) { }
+
     private void OnLost(NativeActivityContext context, ActivityInstance watch)
     {
         if (watch.State == ActivityInstanceState.Closed) context.CancelChild(GetRun(context).Body);
@@ -59,6 +62,7 @@ public abstract class CoordinationScope : CoordinationActivity
     {
         var run = GetRun(context);
         context.CancelChild(run.Watch);
+        if (body.State == ActivityInstanceState.Closed && run.Failure is null) OnCompleted(context, run);
         Close(context, run);
     }
 }

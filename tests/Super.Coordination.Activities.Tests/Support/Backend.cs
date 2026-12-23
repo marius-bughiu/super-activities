@@ -24,10 +24,15 @@ internal static class Backend
         Environment.GetEnvironmentVariable("SUPER_COORDINATION_REQUIRED")?.Split(',').Contains(provider.ToString()) == true
             ? null : $"No server. Set {Variable(provider)} to a connection string.";
 
+    /// <summary>A lock, a semaphore for several holders or, for none, a step that runs once.</summary>
     internal static CoordinationScope Scope(CoordinationProvider provider, string resource, int holders, int lease, Activity body)
     {
-        CoordinationScope scope = holders == 1 ? new LockScope { Resource = resource }
-            : new SemaphoreScope { Resource = resource, MaxHolders = holders };
+        CoordinationScope scope = holders switch
+        {
+            0 => new RunOnce { Key = resource },
+            1 => new LockScope { Resource = resource },
+            _ => new SemaphoreScope { Resource = resource, MaxHolders = holders }
+        };
         scope.Provider = provider;
         scope.ConnectionString = new InArgument<SecureString>(_ => Make.Secret(Connection(provider)));
         scope.LeaseDuration = TimeSpan.FromSeconds(lease);
@@ -36,8 +41,9 @@ internal static class Backend
     }
 
     /// <summary>Starts Program in another process. It inherits the variables of this one.</summary>
-    internal static Holder Start(CoordinationProvider provider, string resource, int holders, int rounds, int hold, int lease) =>
-        new([provider.ToString(), resource, $"{holders}", $"{rounds}", $"{hold}", $"{lease}"]);
+    /// <param name="start">Time of the first step on the clock of the machine, for processes that must ask together.</param>
+    internal static Holder Start(CoordinationProvider provider, string resource, int holders, int rounds, int hold, int lease, long start = 0) =>
+        new([provider.ToString(), resource, $"{holders}", $"{rounds}", $"{hold}", $"{lease}", $"{start}"]);
 }
 
 /// <summary>Runs a theory on the server of one provider, or shows why it was skipped.</summary>

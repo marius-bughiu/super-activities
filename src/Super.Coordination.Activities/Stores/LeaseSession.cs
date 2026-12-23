@@ -33,6 +33,12 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
     /// <summary>True once the server answered that other jobs have every permit.</summary>
     internal bool Refused { get; private set; }
 
+    /// <summary>The open store, or null before the first attempt.</summary>
+    internal ICoordinationStore? Store => _store;
+
+    /// <summary>True when the wait ended because nobody needs the permit any more.</summary>
+    internal bool IsOver => _store?.IsOver == true;
+
     /// <summary>Completes when the lease is lost. Stays pending after an ordinary close.</summary>
     internal Task Lost => _lost.Task;
 
@@ -47,7 +53,7 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
 
     /// <summary>
     /// Asks for a permit at least once and again until the wait ends. False means that other jobs kept them
-    /// all. A second call continues the wait of the first.
+    /// all, or that <see cref="ICoordinationStore.IsOver"/>. A second call continues the wait of the first.
     /// </summary>
     internal Task<bool> AcquireAsync(TimeSpan wait, CancellationToken cancellation)
     {
@@ -86,6 +92,7 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
                     Hold(lease, asked);
                     return true;
                 }
+                if (IsOver) return false;
                 Refused = true;
             }
             // A server that never answered fails the activity at once. A job that already waits for its turn
@@ -156,33 +163,37 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
 
     /// <summary>
     /// Stops renewing, gives the permit back and closes the store. True when the lease was still held.
-    /// Continues in the background when the caller stops waiting.
+    /// Continues in the background when the caller stops waiting. A <paramref name="result"/> takes the
+    /// place of the release and tells whether the server accepted it.
     /// </summary>
-    internal Task<bool> CloseAsync()
+    internal Task<bool> CloseAsync(Func<Task<bool>>? result = null)
     {
-        lock (_gate) return _closing ??= Task.Run(FinishAsync);
+        lock (_gate) return _closing ??= Task.Run(() => FinishAsync(result));
     }
 
     /// <summary>
     /// Closes and waits briefly for the server. Returns a problem instead of throwing it, because it must
     /// not hide the outcome of the body.
     /// </summary>
-    internal async Task<(bool Held, string? Problem)> EndAsync()
+    internal async Task<(bool Held, string? Problem)> EndAsync(Func<Task<bool>>? result = null)
     {
         var held = !IsLost;
-        var closing = CloseAsync();
-        if (!await clock.EndsWithin(closing, EndLimit, CancellationToken.None).ConfigureAwait(false))
+        // Without its result a finished step would run again. The lease still protects it, so use that time.
+        var limit = result is not null && Deadline - clock.Now is var left && left > EndLimit ? left : EndLimit;
+        var closing = CloseAsync(result);
+        if (!await clock.EndsWithin(closing, limit, CancellationToken.None).ConfigureAwait(false))
         {
             closing.Forget();
             return (held, "The server did not answer in time.");
         }
-        try { return (await closing.ConfigureAwait(false) && held, null); }
+        // The server accepts a result only from the holder, so its answer counts more than our own clock.
+        try { return (await closing.ConfigureAwait(false) && (held || result is not null), null); }
         catch (CoordinationStoreException ex) { return (held, ex.Message); }
         // The text of any other error could show the connection string.
         catch (Exception ex) { return (held, $"The request failed ({ex.GetType().Name})."); }
     }
 
-    private async Task<bool> FinishAsync()
+    private async Task<bool> FinishAsync(Func<Task<bool>>? result)
     {
         _stop.Cancel();
         // The caller of AcquireAsync gets its failure. Only a permit won in the meantime matters here.
@@ -191,7 +202,14 @@ internal sealed class LeaseSession(Func<ICoordinationStore> open, LeaseRequest r
         await _renewing.ConfigureAwait(false);
         try
         {
-            return _lease is null || await _lease.ReleaseAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_lease is null) return true;
+            while (result is not null)
+            {
+                try { return await result().ConfigureAwait(false); }
+                catch (CoordinationStoreException) when (clock.Now + RetryRenewal < Deadline) { }
+                await clock.Delay(RetryRenewal, CancellationToken.None).ConfigureAwait(false);
+            }
+            return await _lease.ReleaseAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {

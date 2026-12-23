@@ -1,12 +1,16 @@
 namespace Super.Coordination.Activities;
 
-/// <summary>Server that decides which job holds a resource.</summary>
+/// <summary>Server that decides which job holds a resource and that remembers finished steps.</summary>
 public enum CoordinationProvider
 {
     /// <summary>
-    /// Application locks in one SQL Server database. The project supplies the Microsoft.Data.SqlClient package.
+    /// Application locks in one SQL Server database, and a table for steps. The project supplies the
+    /// Microsoft.Data.SqlClient package.
     /// </summary>
     SqlServer,
+
+    /// <summary>Leases in a table of one PostgreSQL database. The project supplies the Npgsql package.</summary>
+    PostgreSql,
 
     /// <summary>Leases in one Redis or Valkey primary, version 5 or later.</summary>
     Redis,

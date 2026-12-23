@@ -18,8 +18,8 @@ already waiting continues through a short outage.
 
 ## Losing the lock
 
-The scope confirms its lock while the body runs. **Lease duration** sets how long Redis and Azure
-Blob keep the lock without a confirmation. SQL Server keeps it as long as the connection
+The scope confirms its lock while the body runs. **Lease duration** sets how long PostgreSQL,
+Redis and Azure Blob keep the lock without a confirmation. SQL Server keeps it as long as the connection
 exists. If the lock is gone or cannot be confirmed in time, the scope cancels the body and
 throws `LeaseLostException`.
 

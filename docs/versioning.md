@@ -47,8 +47,11 @@ The [IDs, levels and field order](event-log.md#events) of the Windows events, th
 the ETW provider never change after a release. Before a release, check **Test Security Sink** and
 the record of one classified step, and confirm that a disabled forwarder writes nothing.
 The standalone [coordination activities](coordination.md) use `M.Super.Coordination.Activities-v`
+Before a release, check **Test Security Sink** and the record of one classified step, and
+confirm that a disabled forwarder writes nothing.
+The standalone [coordination activities](coordination.md) for locks and [steps that run once](run-once.md) use `M.Super.Coordination.Activities-v`
 tags and start at `1.0` without a validation baseline. They need no other Super package. Jobs
-with different versions share locks, so keep the [stored names](coordination-stores.md#what-each-server-stores)
+with different versions share locks and finished steps, so keep the [stored names](coordination-stores.md#what-each-server-stores)
 and their meaning. Record the [open Robot checks](robot-compatibility.md#check-the-coordination-activities)
 before the first release.
 

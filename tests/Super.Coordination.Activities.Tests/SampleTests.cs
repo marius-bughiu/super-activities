@@ -15,11 +15,11 @@ public sealed class SampleTests
 
     public SampleTests() => _server = new(_clock);
 
-    private Job Run(string name)
+    private Job Run(string name, Dictionary<string, object>? more = null)
     {
         var workflow = ActivityXamlServices.Load(Path.Combine(AppContext.BaseDirectory, "Sample", name + ".xaml"),
             new ActivityXamlServicesSettings { CompileExpressions = true });
-        var job = new Job(workflow, _server, _robot.Runtime, inputs: new() { ["in_Connection"] = Make.Secret(Make.Connection) });
+        var job = new Job(workflow, _server, _robot.Runtime, inputs: new(more ?? []) { ["in_Connection"] = Make.Secret(Make.Connection) });
         job.App.Extensions.Add<TextWriter>(() => _output);
         return job.Start();
     }
@@ -72,6 +72,33 @@ public sealed class SampleTests
         Assert.Equal(["Ledger checked"], _output.Lines);
         // Nothing catches the error here, so the end of the workflow closes the lock instead of Finally.
         await ManualClock.Eventually(() => _server.AllClosed);
+    }
+
+    [Fact]
+    public async Task RetriedQueueItemRepeatsOnlyTheStepThatFailed()
+    {
+        Job Process(string item) => Run("PostQueueItem", new() { ["in_QueueItem"] = item });
+        // The mail server is away. Orchestrator retries the item, usually in another job.
+        _output.Written = line =>
+        {
+            if (line.StartsWith("Confirmation", StringComparison.Ordinal)) throw new InvalidOperationException("No mail server.");
+        };
+        await Process("Invoices/INV-4711").Fails<InvalidOperationException>();
+        Assert.Equal("Invoice posted", _output.Lines[0]);
+        _output.Lines.Clear();
+        _output.Written = _ => { };
+
+        var document = (string)(await Process("Invoices/INV-4711").Succeeds())["out_Document"];
+        Assert.Matches("^DOC-[0-9a-f]{8}$", document);
+        // The invoice was posted by the first job, and its number is still known.
+        Assert.Equal([$"Confirmation sent for {document}"], _output.Lines);
+        Assert.Contains("Post the invoice once skipped its body", Assert.Single(_robot.Lines).Message);
+
+        // A third run does nothing, and another item starts from the beginning.
+        Assert.Equal(document, (await Process("Invoices/INV-4711").Succeeds())["out_Document"]);
+        Assert.Single(_output.Lines);
+        Assert.NotEqual(document, (await Process("Invoices/INV-4712").Succeeds())["out_Document"]);
+        Assert.Equal(3, _output.Lines.Count);
     }
 
     /// <summary>Receives the text of the Write Line steps.</summary>

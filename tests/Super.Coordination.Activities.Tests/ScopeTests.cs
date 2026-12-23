@@ -52,9 +52,11 @@ public sealed class ScopeTests
     {
         var services = new CoordinationServices();
         await using var sql = services.Open(CoordinationProvider.SqlServer, "Server=db.example.test;Database=Locks");
+        await using var postgres = services.Open(CoordinationProvider.PostgreSql, "Host=db.example.test;Database=Locks");
         await using var redis = services.Open(CoordinationProvider.Redis, "cache.example.test");
         await using var blob = services.Open(CoordinationProvider.AzureBlob, "https://account.blob.example.test/locks?sig=secret");
         Assert.IsType<SqlStore>(sql);
+        Assert.IsType<PostgresStore>(postgres);
         Assert.IsType<RedisStore>(redis);
         Assert.IsType<BlobStore>(blob);
         Assert.Throws<ArgumentOutOfRangeException>(() => services.Open((CoordinationProvider)9, "Server=db.example.test;Database=Locks"));
@@ -302,6 +304,7 @@ public sealed class ScopeTests
 
     [Theory]
     [InlineData(CoordinationProvider.Redis, 4.9, "5 to 3600")]
+    [InlineData(CoordinationProvider.PostgreSql, 4.9, "5 to 3600")]
     [InlineData(CoordinationProvider.Redis, 3600.1, "5 to 3600")]
     [InlineData(CoordinationProvider.AzureBlob, 14.9, "15 to 60")]
     [InlineData(CoordinationProvider.AzureBlob, 60.1, "15 to 60")]
@@ -344,6 +347,10 @@ public sealed class ScopeTests
         { "ConnectionString", new LockScope { Resource = "ledger", Body = Body() } },
         { "ConnectionString", new SemaphoreScope { Resource = "ledger", Body = Body() } },
         { "ConnectionString", new EnsureSingleInstance { Body = Body() } },
+        { "Key", Ready(new RunOnce { Body = Body() }) },
+        { "ConnectionString", new RunOnce { Key = "INV-1/post", Body = Body() } },
+        { "Key", new WasStepDone { ConnectionString = Connected } },
+        { "ConnectionString", new MarkStepDone { Key = "INV-1/post" } },
         { "ConnectionString", new AcquireLock { Resource = "ledger", Handle = Handle } },
         { "Handle", Ready(new AcquireLock { Resource = "ledger" }) },
         { "Handle", new ReleaseLock() }

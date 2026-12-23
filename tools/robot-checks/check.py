@@ -151,7 +151,9 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "http:ClearTokenCache", DisplayName="Clear token cache")
     elif kind == "Coordination":
         main.set("xmlns:coord", "clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities")
-        steps = compile_only(main, root, server="sec:SecureString", handle="coord:LockHandle")
+        main.set("xmlns:scg", "clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib")
+        steps = compile_only(main, root, server="sec:SecureString", handle="coord:LockHandle",
+                             outputs="scg:Dictionary(x:String, x:Object)")
         # The compiler of UiPath resolves the type of a variable through this list.
         reference_assemblies(main, "Super.Coordination.Activities")
         for activity, inputs in (("LockScope", {"Resource": "probe"}),
@@ -163,6 +165,14 @@ def project(output, kind, target, platform, version):
         ET.SubElement(steps, "coord:AcquireLock", Resource="probe", Provider="AzureBlob",
                       ConnectionString="[server]", Handle="[handle]")
         ET.SubElement(steps, "coord:ReleaseLock", Handle="[handle]")
+        once = ET.SubElement(steps, "coord:RunOnce", Key="probe", KeyScope="Job", Outputs="[outputs]",
+                             Provider="SqlServer", ConnectionString="[server]")
+        body = ET.SubElement(ET.SubElement(once, "coord:RunOnce.Body"), "ActivityAction")
+        ET.SubElement(body, "WriteLine", Text="Inside")
+        ET.SubElement(steps, "coord:MarkStepDone", Key="probe", KeyScope="QueueItem", QueueItem="probe/1",
+                      Provider="PostgreSql", ConnectionString="[server]")
+        for activity in ("WasStepDone", "ClearIdempotencyKey"):
+            ET.SubElement(steps, f"coord:{activity}", Key="probe", Provider="Redis", ConnectionString="[server]")
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")

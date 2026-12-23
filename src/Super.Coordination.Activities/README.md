@@ -4,8 +4,8 @@
 
 **Lock Scope** lets one job at a time run its body, on any number of robots. **Semaphore Scope**
 admits a limited number of jobs. **Ensure Single Instance** skips, delays or fails a job while
-another job of the same process runs. Your SQL Server, Redis or Azure Blob container decides
-who enters. The package works in Windows and cross-platform projects without Super Initialize.
+another job of the same process runs. **Run Once** keeps a retried job from repeating a side effect.
+Your SQL Server, PostgreSQL, Redis or Azure Blob container decides who enters. The package works in Windows and cross-platform projects without Super Initialize.
 
 ## Protect a step
 
@@ -13,7 +13,8 @@ who enters. The package works in Windows and cross-platform projects without Sup
    Studio designer dependency and install this package.
 2. For SQL Server the project needs a driver. `UiPath.Database.Activities` brings it along.
    Without that package add `Microsoft.Data.SqlClient` 6.1, or 5.2 if the project targets .NET 6.
-   The connection string must name the database.
+   The connection string must name the database. PostgreSQL needs `Npgsql` 8.0 and
+   [a table](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-once.md#prepare-the-server).
 3. Save the connection string as the password of an Orchestrator Credential asset. Read it with
    [Get Credential](https://docs.uipath.com/activities/other/latest/workflow/get-robot-credential).
 4. Add **Lock Scope**. Select **Provider**, bind **Connection string** to the password and set
@@ -25,6 +26,22 @@ It releases the lock when the body succeeds, fails or is canceled.
 The [sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/coordination)
 uses all activities of this package.
 
+## Run a side effect once
+
+1. For SQL Server or PostgreSQL let an administrator run `sqlserver.sql` or `postgresql.sql` from the folder
+   `content/schema` of this package. Redis needs no preparation.
+2. Put the side effect, such as a posting, into the body of **Run Once**.
+3. Set **Key** to a text that every attempt shares, for example `INV-4711/post`.
+
+Later jobs skip the body for 30 days. A failed body can run again, and a second job waits while the
+first one works. **Was Step Done**, **Mark Step Done** and **Clear Idempotency Key** work with the
+same records.
+
+A crash between the side effect and the end of the body repeats the step. Send the key to the
+target system as well if it accepts idempotency keys. The
+[Run Once guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-once.md)
+explains how to choose keys and how to return values from a skipped step.
+
 ## Know the limits
 
 - A job can lose its lock, for example when the network fails or the server restarts. The scope
@@ -32,7 +49,9 @@ uses all activities of this package.
   end. After a server restart another job can enter before the scope notices. Let the target
   system reject a second write that would do harm.
 - After a crash the resource stays busy. SQL Server frees it when the connection ends, the
-  others after **Lease duration**, which is 30 seconds by default.
+  others after **Lease duration**, which is 30 seconds by default. This also applies to each step.
+- Outputs of Run Once are off by default. The server stores them as readable text, so they can expose
+  personal data.
 - A job cannot be suspended inside a scope. Validation rejects activities such as
   **Wait for Form Task and Resume** there. This was checked against the metadata of UiPath's
   packages, but not yet in Studio.

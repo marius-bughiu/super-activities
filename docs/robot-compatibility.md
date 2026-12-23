@@ -169,8 +169,8 @@ the lifecycle and fault events on Super Initialize and compiles
 [Send Security Event and Test Security Sink](security-events.md). The fixture enables no
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
-**Coordination** references only `M.Super.Coordination.Activities`. It compiles all five
-[lock activities](coordination.md) in a branch that never runs, so it needs no server. The
+**Coordination** references only `M.Super.Coordination.Activities`. It compiles all
+[lock](coordination.md) and [step activities](run-once.md) in a branch that never runs, so it needs no server. The
 restore check compares the version and SHA-512 hash of `StackExchange.Redis` with the
 [package lock](../src/Super.Coordination.Activities/packages.lock.json). The
 [backend tests](coordination-stores.md#test-with-real-servers) use real servers without a
@@ -423,10 +423,20 @@ and driver versions with a sanitized result to
 7. **SQL Server driver.** Run a .NET 6 project with driver 5.2 and a .NET 8 project with 6.1, with
    and without `UiPath.Database.Activities`. Remove unused packages in Studio and check whether the
    driver stays.
-8. **Studio.** Check icons, tooltips, lists and required fields of all five activities. Create the
+8. **Studio.** Check icons, tooltips, lists and required fields of all nine activities. Create the
    variable for **Handle** from the property. Save, close and reopen the workflow.
 9. **Other servers.** Repeat the first two checks with SQL Server on another machine, Azure SQL
    Database, a hosted Redis and a real Azure Storage account. Include a failover of the first three.
+   Repeat them with PostgreSQL on another machine, with Npgsql 8.0 in a .NET 6 project and with PgBouncer
+   in transaction mode.
+10. **Run Once.** Run `PostQueueItem.xaml` for one queue item on two machines at the same time, with SQL
+    Server, PostgreSQL and Redis. One job posts and the other skips. End the executor process during
+    the posting and measure when a waiting job takes over.
+11. **Queue retry.** Let the confirmation in `PostQueueItem.xaml` fail and let Orchestrator retry the item.
+    Check that the new item has the same reference and that only the confirmation runs. Note `ItemKey` of
+    both items and compare it with `Key` and `UniqueKey` in the API.
+12. **Job ID.** Use **Key scope** Job. Note whether the ID stays the same after a suspension and resume and
+    whether it changes after a restart. Check that a debug run in Studio reports an ID.
 
 ## Verify the unattended proxy route
 

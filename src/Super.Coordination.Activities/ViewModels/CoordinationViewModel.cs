@@ -22,21 +22,28 @@ public abstract class CoordinationViewModel : DesignPropertiesViewModel
     protected override void InitializeModel()
     {
         base.InitializeModel();
-        DisplayName.DisplayName = "Display name";
-        DisplayName.Tooltip = "Name of this activity in the workflow, the job log and its errors.";
-        Configure(Provider, 10, "Provider", CoordinationActivity.ProviderDescription);
-        Provider.IsPrincipal = true;
-        Choose(Provider, static value => value switch
+        ConfigureServer(DisplayName, Provider, ConnectionString);
+        Configure(WaitTimeout, 12, "Wait timeout", CoordinationActivity.WaitTimeoutDescription);
+        Configure(LeaseDuration, 13, "Lease duration", CoordinationActivity.LeaseDurationDescription);
+    }
+
+    internal static void ConfigureServer(DesignProperty name, DesignProperty<CoordinationProvider> provider,
+        DesignInArgument<SecureString> connection)
+    {
+        name.DisplayName = "Display name";
+        name.Tooltip = "Name of this activity in the workflow, the job log and its errors.";
+        Configure(provider, 10, "Provider", CoordinationActivity.ProviderDescription);
+        provider.IsPrincipal = true;
+        Choose(provider, static value => value switch
         {
             CoordinationProvider.SqlServer => "SQL Server",
+            CoordinationProvider.PostgreSql => "PostgreSQL",
             CoordinationProvider.AzureBlob => "Azure Blob",
             _ => value.ToString()
         });
-        Configure(ConnectionString, 11, "Connection string", CoordinationActivity.ConnectionStringDescription);
-        ConnectionString.IsPrincipal = true;
-        ConnectionString.IsRequired = true;
-        Configure(WaitTimeout, 12, "Wait timeout", CoordinationActivity.WaitTimeoutDescription);
-        Configure(LeaseDuration, 13, "Lease duration", CoordinationActivity.LeaseDurationDescription);
+        Configure(connection, 11, "Connection string", CoordinationActivity.ConnectionStringDescription);
+        connection.IsPrincipal = true;
+        connection.IsRequired = true;
     }
 
     private protected static void ConfigureResource(DesignInArgument<string> resource)
@@ -46,7 +53,7 @@ public abstract class CoordinationViewModel : DesignPropertiesViewModel
         resource.IsRequired = true;
     }
 
-    private protected static void Choose<T>(DesignProperty<T> property, Func<T, string> label) where T : struct, Enum
+    internal static void Choose<T>(DesignProperty<T> property, Func<T, string> label) where T : struct, Enum
     {
         property.Widget = new DefaultWidget { Type = ViewModelWidgetType.Dropdown };
         property.ConfigureDataSource(source => source

@@ -8,6 +8,7 @@ namespace Super.Coordination.Activities.Tests;
 public class Robot : DispatchProxy
 {
     internal string? ProcessName { get; set; } = "Invoices";
+    internal Guid JobId { get; set; } = Guid.Parse("0b9d7e0c-7d0f-4c5e-9a38-0f4b7a3c1d52");
     internal bool Broken { get; set; }
     internal List<LogMessage> Lines { get; } = [];
     internal IExecutorRuntime Runtime { get; private set; } = null!;
@@ -35,7 +36,7 @@ public class Robot : DispatchProxy
                 return null;
             case "get_" + nameof(IExecutorRuntime.RunningJobInformation):
                 var job = Create<IRunningJobInformation, Information>();
-                ((Information)(object)job).ProcessName = ProcessName;
+                (((Information)(object)job).ProcessName, ((Information)(object)job).JobId) = (ProcessName, JobId);
                 return job;
             default:
                 return null;
@@ -45,8 +46,13 @@ public class Robot : DispatchProxy
     public class Information : DispatchProxy
     {
         internal string? ProcessName { get; set; }
+        internal Guid JobId { get; set; }
 
-        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-            method?.Name == "get_" + nameof(IRunningJobInformation.ProcessName) ? ProcessName : null;
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
+        {
+            "get_" + nameof(IRunningJobInformation.ProcessName) => ProcessName,
+            "get_" + nameof(IRunningJobInformation.JobId) => JobId,
+            _ => null
+        };
     }
 }
