@@ -63,7 +63,7 @@ ALGORITHMS = {
     # PFX export can use TripleDES with SHA-1.
     "an unnamed algorithm": r"(?:\w+Algorithm|HMAC)\.Create|CreateFromName|(?:Try)?FromOid|SetHashAlgorithm"
                             r"|PasswordDeriveBytes|PKCS1MaskGenerationMethod"
-                            r"|Export\((?:\w+:)?X509ContentType\.(?:Pfx|Pkcs12)"
+                            r"|Export\([^;]*X509ContentType\.(?:Pfx|Pkcs12)"
                             rf"|{NEW}(?:HashAlgorithmName|Rfc2898DeriveBytes)",
 }
 # CA5350 and CA5351 stop the build for these types, but miss HashAlgorithmName.MD5 and OaepSHA1.

@@ -177,6 +177,8 @@ class InventoryTests(unittest.TestCase):
                            ("an unnamed algorithm", "certificate.Export(contentType: X509ContentType.Pkcs12)"),
                            ("an unnamed algorithm", "certificate.Export(contentType:X509ContentType.Pfx,password:key)"),
                            ("an unnamed algorithm", "certificate\n.Export (\n contentType : X509ContentType . Pfx)"),
+                           ("an unnamed algorithm",
+                            "certificate.Export(password: Read(path), contentType: X509ContentType.Pfx)"),
                            ("an unnamed algorithm", "new Rfc2898DeriveBytes(password, salt)")):
             for rows in ([], [self.row(name)]):
                 with self.subTest(code=code, rows=rows):
