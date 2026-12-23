@@ -22,9 +22,10 @@ internal sealed partial class IcsHolidays
         Take("WKST"); // Matters only for weekly rules.
         int interval = Single("INTERVAL") ?? 1, left = Single("COUNT") ?? int.MaxValue;
         var until = Take("UNTIL") is { } limit ? Day(line, "UNTIL", limit) : DateTime.MaxValue;
-        var months = Numbers("BYMONTH", 1, 12);
-        var monthDays = Numbers("BYMONTHDAY", -31, 31);
-        var weekdays = Take("BYDAY")?.Split(',').Select(value => Weekday(line, value)).ToArray();
+        // A value that is written twice must not use up COUNT twice.
+        var months = Numbers("BYMONTH", 1, 12)?.Distinct().ToArray();
+        var monthDays = Numbers("BYMONTHDAY", -31, 31)?.Distinct().ToArray();
+        var weekdays = Take("BYDAY")?.Split(',').Select(value => Weekday(line, value)).Distinct().ToArray();
         // Without BYMONTH the other two would count through the whole year.
         if (!yearly || parts.Count > 0 || months == null && (monthDays != null || weekdays != null))
             throw Error(line, "The RRULE must be yearly. It can have INTERVAL, COUNT, UNTIL and BYMONTH, " +

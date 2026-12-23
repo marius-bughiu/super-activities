@@ -106,13 +106,18 @@ error names the row or line, but not the value.
 ### Files, tables and text
 
 A CSV file or table needs one date per row. The column is **Holiday column**, otherwise
-`Date` or `ExcludedDate`, otherwise the first one. Dates look like `2026-12-25` unless you
-set **Date format**. The first line of a CSV file contains the column names. Fields are
-separated by commas, semicolons or tabs.
+`Date` or `ExcludedDate`, otherwise the first one. The first line of a CSV file contains the
+column names. Fields are separated by commas, semicolons or tabs.
+
+Dates look like `2026-12-25` unless you set **Date format**, such as `dd.MM.yyyy`. The format
+needs a year with four digits, because [.NET 6 reads `30` as 1930 and .NET 8 as 2030](https://learn.microsoft.com/en-us/dotnet/core/compatibility/globalization/8.0/twodigityearmax-default).
+It cannot contain a time zone, because that would move the date on some Robots.
 
 An iCalendar (`.ics`) file can contain whole-day events of one or more days, yearly events
 and exceptions to them. Events with a time of day and other repetitions are an error. Yearly
 events without an end repeat until 2100.
+
+A file or text can have up to 500,000 characters, and a CSV up to 10,000 lines.
 
 ### A web address
 

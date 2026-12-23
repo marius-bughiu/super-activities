@@ -6,6 +6,7 @@ namespace Super.Calendar.Activities.Tests;
 public sealed class HolidayReaderTests
 {
     private static readonly DateTime[] Christmas = [new(2026, 12, 25), new(2026, 12, 26), new(2027, 1, 1)];
+    private const string UnclearFormat = "The date format needs a year with four digits, a month and a day, such as dd.MM.yyyy. It cannot contain a time zone";
 
     // Acceptance: every source with the same holidays gives the same calendar.
     [Fact]
@@ -56,6 +57,9 @@ public sealed class HolidayReaderTests
         Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadText(Csv, dateFormat: "dd.MM.yyyy"));
         Assert.Equal([new(2026, 12, 28)], HolidayReader.ReadText(Csv, " observed ", "d.M.yyyy"));
         Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadTable(Table(typeof(string), "Dec 25, 2026"), dateFormat: "MMM d, yyyy"));
+        Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadTable(Table(typeof(string), "Friday, 25 December 2026"), dateFormat: "dddd, dd MMMM yyyy"));
+        // Letters in quotation marks are only text.
+        Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadText("Date\n2026-12-25T00:00:00.000Z", dateFormat: "yyyy-MM-dd'T'HH:mm:ss.fff'Z'"));
     }
 
     [Fact]
@@ -108,8 +112,15 @@ public sealed class HolidayReaderTests
 
     [Theory]
     [InlineData("Holiday", null, "The holidays have no column 'Holiday'.")]
-    [InlineData(null, "dd.MM", "The date format needs a year, a month and a day")]
-    [InlineData(null, "D", "The date format needs a year, a month and a day")]
+    [InlineData(null, "dd.MM", UnclearFormat)]
+    [InlineData(null, "D", UnclearFormat)]
+    [InlineData(null, "dd.MM.yy", UnclearFormat, "Date\n25.12.30")] // 1930 on .NET 6 and 2030 on .NET 8.
+    [InlineData(null, "dddd MMMM yyyy", UnclearFormat, "Date\nTuesday December 2026")] // Would become 1 December.
+    [InlineData(null, "yyyy-MM 'd'", UnclearFormat, "Date\n2026-12 d")]
+    [InlineData(null, "yyyy-MM-dd'T'HH:mm:ssK", UnclearFormat, "Date\n2026-12-25T00:00:00Z")] // Depends on the machine's time zone.
+    [InlineData(null, "yyyy-MM-ddTHH:mm:ssZ", UnclearFormat, "Date\n2026-12-25T00:00:00Z")]
+    [InlineData(null, "yyyy-MM-dd zzz", UnclearFormat, "Date\n2026-12-25 +00:00")]
+    [InlineData(null, @"yyyy-MM-dd'\''K''", UnclearFormat, "Date\n2026-12-25'Z")] // The K is not part of the quoted text.
     [InlineData(null, "yyyy-MM-dd", "The first CSV line must contain column names", "2026-12-25")]
     public void AWrongColumnOrFormatIsAnError(string? column, string? format, string problem, string csv = "Date\n2026-12-25") =>
         Assert.StartsWith(problem, Assert.Throws<ArgumentException>(() => HolidayReader.ReadText(csv, column, format)).Message);
@@ -122,14 +133,38 @@ public sealed class HolidayReaderTests
         {
             File.WriteAllText(path, "Datum;Feiertag\n25.12.2026;Weihnachten", System.Text.Encoding.UTF8);
             Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadFile(path, dateFormat: "dd.MM.yyyy"));
-            File.WriteAllText(path, "Date\n" + new string('\n', 5_000_000));
-            Assert.Contains("longer than 5000000", Assert.Throws<ArgumentException>(() => HolidayReader.ReadFile(path)).Message);
-            Assert.Contains("longer than 5000000", Assert.Throws<ArgumentException>(
-                () => HolidayReader.ReadText(File.ReadAllText(path))).Message);
+            // The limit is in characters. This name takes 900,000 bytes.
+            File.WriteAllText(path, "Date,Name\n2026-12-25," + new string('祝', 300_000));
+            Assert.Equal([new(2026, 12, 25)], HolidayReader.ReadFile(path));
+            foreach (int length in new[] { 500_001, 1_500_001 })
+            {
+                File.WriteAllText(path, new string('\n', length));
+                Assert.Contains("longer than 500000", Assert.Throws<ArgumentException>(() => HolidayReader.ReadFile(path)).Message);
+                Assert.Contains("longer than 500000", Assert.Throws<ArgumentException>(
+                    () => HolidayReader.ReadText(File.ReadAllText(path))).Message);
+            }
         }
         finally { File.Delete(path); }
         Assert.Throws<FileNotFoundException>(() => HolidayReader.ReadFile(path));
         Assert.Throws<ArgumentNullException>(() => HolidayReader.ReadText(null!));
+    }
+
+    // After an unclosed quotation mark, .NET's CSV parser copies the text again for every further line.
+    // A file of 3.5 MB took more than half a minute before the limits.
+    [Fact]
+    public void AnUnclosedQuotationMarkEndsQuickly()
+    {
+        string valid = "Date\n" + string.Concat(Enumerable.Repeat("2026-12-25\r\n", 9_999));
+        Assert.Equal(9_999, HolidayReader.ReadText(valid).Length);
+        Assert.StartsWith("The CSV has more than 10000 lines.",
+            Assert.Throws<ArgumentException>(() => HolidayReader.ReadText(valid + "2026-12-25")).Message);
+
+        // The slowest text within both limits.
+        string slow = $"Date,Name\n2026-12-25,\"{new string('x', 479_000)}\n{string.Concat(Enumerable.Repeat("x\n", 9_998))}";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.StartsWith("CSV line 2 has unbalanced quotation marks.",
+            Assert.Throws<ArgumentException>(() => HolidayReader.ReadText(slow)).Message);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
     }
 
     private static DataTable Table(Type type, params object[] values)

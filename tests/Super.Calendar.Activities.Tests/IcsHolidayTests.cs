@@ -22,6 +22,7 @@ public sealed class IcsHolidayTests
     [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;UNTIL=20261225", "2024-12-25, 2025-12-25, 2026-12-25")] // UNTIL counts.
     [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;COUNT=3", "2024-12-25, 2025-12-25, 2026-12-25")] // The start counts.
     [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;COUNT=1", "2024-12-25")]
+    [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;BYMONTH=12,12;COUNT=3", "2024-12-25, 2025-12-25, 2026-12-25")] // Written twice, but one day.
     [InlineData("DTSTART:20250704|RRULE:FREQ=YEARLY;BYMONTH=4,7;BYDAY=1FR;UNTIL=20260410", "2025-07-04, 2026-04-03")] // Ends before July.
     [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;INTERVAL=2;COUNT=3", "2024-12-25, 2026-12-25, 2028-12-25")]
     [InlineData("DTSTART:20241225|RRULE:FREQ=YEARLY;BYMONTHDAY=25;BYMONTH=12;WKST=SU;COUNT=2;", "2024-12-25, 2025-12-25")] // Outlook.
@@ -53,6 +54,9 @@ public sealed class IcsHolidayTests
             Event("UID:a|DTSTART:20241225|RRULE:FREQ=YEARLY;COUNT=4"),
             Event("UID:a|RECURRENCE-ID;VALUE=DATE:20251225|DTSTART:20251226"),
             Event("UID:a|RECURRENCE-ID:20261225|DTSTART:20261225|STATUS:CANCELLED"));
+        // One renamed day keeps its date.
+        AssertDates("2024-12-25, 2025-12-25",
+            Event("UID:a|DTSTART:20241225|RRULE:FREQ=YEARLY;COUNT=2"), Event("UID:a|RECURRENCE-ID:20251225|DTSTART:20251225"));
         // The same day in another event stays.
         AssertDates("2025-12-25, 2025-12-26",
             Event("UID:b|DTSTART:20251225"), Event("UID:a|RECURRENCE-ID:20251225|DTSTART:20251226"));
@@ -127,11 +131,22 @@ public sealed class IcsHolidayTests
     [Fact]
     public void AFileThatRepeatsTooOftenEndsQuickly()
     {
-        // Without a limit these rules cause more than two billion comparisons.
-        string rule = Event("DTSTART:00010101|RRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1");
+        // Without a limit these rules cause more than three billion comparisons.
+        string rule = Event("DTSTART:00010101|RRULE:FREQ=YEARLY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12;BYMONTHDAY=1");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Contains("The events repeat too often.", Assert.Throws<ArgumentException>(
-            () => HolidayReader.ReadText(File(Enumerable.Repeat(rule, 40_000).ToArray()))).Message);
+            () => HolidayReader.ReadText(File(Enumerable.Repeat(rule, 4_000).ToArray()))).Message);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
+    }
+
+    [Fact]
+    public void ARuleThatNamesTheSameDayVeryOftenEndsQuickly()
+    {
+        // Comparing every day of 2,100 years with all these values would take minutes.
+        string days = string.Join(',', Enumerable.Repeat("MO", 160_000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var dates = HolidayReader.ReadText(File(Event($"DTSTART:00010101|RRULE:FREQ=YEARLY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12;BYDAY={days}")));
+        Assert.Equal((new DateTime(2100, 12, 27) - new DateTime(1, 1, 1)).Days / 7 + 1, dates.Length);
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
     }
 

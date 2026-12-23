@@ -12,7 +12,8 @@ namespace Super.Calendar.Activities;
 /// </summary>
 public static class HolidayReader
 {
-    private const int MaxLength = 5_000_000;
+    // Real lists are far smaller. The limits also end the work on a broken or hostile text within seconds.
+    private const int MaxLength = 500_000, MaxCsvLines = 10_000;
     private const string DateHelp = "Use a date such as 2026-12-25 without a time of day, or set the date format.";
 
     // ISO 8601, the formats of Orchestrator's CSV upload and the timestamps of its API.
@@ -37,7 +38,8 @@ public static class HolidayReader
     /// <param name="dateFormat">.NET format of CSV dates, such as <c>dd.MM.yyyy</c>. The default is ISO 8601.</param>
     public static DateTime[] ReadFile(string path, string? column = null, string? dateFormat = null)
     {
-        if (new FileInfo(path).Length > MaxLength) throw TooLong();
+        // UTF-8 needs at most three bytes per character. ReadText checks the exact length.
+        if (new FileInfo(path).Length > 3L * MaxLength) throw TooLong();
         return ReadText(File.ReadAllText(path), column, dateFormat);
     }
 
@@ -61,6 +63,11 @@ public static class HolidayReader
 
     private static DateTime[] ReadCsv(string text, string? column, string? format)
     {
+        // After an unclosed quotation mark the parser copies the text again for every further line.
+        int lines = 0;
+        foreach (var _ in text.AsSpan().TrimEnd().EnumerateLines()) lines++;
+        if (lines > MaxCsvLines) throw new ArgumentException($"The CSV has more than {MaxCsvLines} lines.", nameof(text));
+
         // Excel separates fields with semicolons in regions that write a decimal comma. The first line decides.
         string first = Regex.Replace(text.Split('\n', 2)[0], "\"[^\"]*\"", "");
         using var parser = new TextFieldParser(new StringReader(text)) { TextFieldType = FieldType.Delimited };
@@ -83,14 +90,25 @@ public static class HolidayReader
     // Errors name the place but not the value, because the table can be the wrong one and contain personal data.
     private static DateTime[] ReadRows(string source, string[] columns, IEnumerable<object?[]> rows, string? column, string? format)
     {
-        if (!string.IsNullOrWhiteSpace(format) && !"yMd".All(format.Contains))
-            throw new ArgumentException("The date format needs a year, a month and a day, such as dd.MM.yyyy.", "dateFormat");
+        if (!string.IsNullOrWhiteSpace(format) && !IsClear(format))
+            throw new ArgumentException("The date format needs a year with four digits, a month and a day, such as dd.MM.yyyy. " +
+                "It cannot contain a time zone (K, z or Z).", "dateFormat");
         int index = FindColumn(columns, column);
         return rows.Select((row, number) => (Cell: row.ElementAtOrDefault(index), Row: row, Number: number + 1))
             .Where(item => !item.Row.All(IsEmpty))
             .Select(item => ToDate(item.Cell, format)
                 ?? throw new ArgumentException($"{source} data row {item.Number} has no valid date in column {index + 1}. {DateHelp}"))
             .ToArray();
+    }
+
+    // The same text must be the same date on every robot. .NET 6 reads the year 30 as 1930 and .NET 8 as 2030.
+    // K, z and Z convert the date to the time zone of the machine.
+    private static bool IsClear(string format)
+    {
+        // Quoted text has no fields. A backslash keeps a quotation mark from ending it.
+        string fields = Regex.Replace(format, """'(\\.|[^'\\])*'|"(\\.|[^"\\])*"|\\.""", "");
+        return fields.Contains("yyyy") && fields.Contains('M') && Regex.IsMatch(fields, "(?<!d)dd?(?!d)")
+            && fields.IndexOfAny(['K', 'z', 'Z']) < 0;
     }
 
     private static int FindColumn(string[] columns, string? name)

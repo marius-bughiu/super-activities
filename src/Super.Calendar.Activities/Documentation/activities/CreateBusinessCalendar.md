@@ -32,12 +32,15 @@ All holiday inputs are optional and add up. A date in several of them counts onc
 
 The date column is **Holiday column**, otherwise `Date` or `ExcludedDate`, otherwise the
 first one. Text dates look like `2026-12-25`. Set **Date format** for others, such as
-`dd.MM.yyyy`. A holiday is a date without a time of day.
+`dd.MM.yyyy`. The format needs a year with four digits and no time zone. A holiday is a date
+without a time of day.
 
 The activity fails if a source is set but empty, if a file or text contains no dates, or
 if a date or iCalendar rule cannot be read. The message names the row or line and leaves
-out the value. An empty table or date list is allowed. Holidays after the last listed date
-are unknown, so keep the list current.
+out the value. An empty table or date list is allowed. A file or text can have up to 500,000
+characters, and a CSV up to 10,000 lines.
+
+The calendar knows only the listed holidays, so [keep the list current](https://github.com/marius-bughiu/super-activities/blob/main/docs/business-calendar.md#keep-the-list-current).
 
 ## Time zone
 

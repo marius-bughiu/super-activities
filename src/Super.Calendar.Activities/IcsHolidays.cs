@@ -11,7 +11,7 @@ namespace Super.Calendar.Activities;
 internal sealed partial class IcsHolidays
 {
     private const int MaxEventDays = 366;
-    // Far above any real calendar. Ends the work on a broken or hostile file within a second.
+    // Far above any real calendar. Ends the work on a broken or hostile file within seconds.
     private const int MaxSteps = 20_000_000;
     private int _steps;
 
@@ -23,7 +23,8 @@ internal sealed partial class IcsHolidays
         internal int? Days;
         internal string? Rule;
         internal bool Cancelled;
-        internal readonly List<DateTime> Extra = [], Except = [];
+        internal readonly List<DateTime> Extra = [];
+        internal readonly HashSet<DateTime> Except = [];
     }
 
     internal static DateTime[] Read(string text) => new IcsHolidays().Expand(ReadEvents(text));
@@ -31,7 +32,8 @@ internal sealed partial class IcsHolidays
     private DateTime[] Expand(List<Event> events)
     {
         // An event with RECURRENCE-ID replaces one day of the repeating event with the same UID.
-        var replaced = events.Where(item => item.Replaces != null).ToLookup(item => item.Uid, item => item.Replaces!.Value);
+        var replaced = events.Where(item => item.Replaces != null).GroupBy(item => item.Uid)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Replaces!.Value).ToHashSet());
         var dates = new HashSet<DateTime>();
         foreach (var item in events.Where(item => !item.Cancelled))
         {
@@ -40,9 +42,13 @@ internal sealed partial class IcsHolidays
             int days = item.Days ?? (item.End is { } end && end != first ? (end - first).Days : 1);
             if (days is < 1 or > MaxEventDays) throw Error(item.Line, $"The event must last 1 to {MaxEventDays} days.");
 
-            HashSet<DateTime> except = item.Replaces != null ? [] : [.. item.Except, .. replaced[item.Uid]];
-            var repeated = item.Rule == null ? [] : Repeat(item.Line, first, item.Rule);
-            foreach (var start in item.Extra.Prepend(first).Concat(repeated).Where(start => !except.Contains(start)))
+            var starts = item.Extra.Prepend(first).Concat(item.Rule == null ? [] : Repeat(item.Line, first, item.Rule));
+            if (item.Replaces == null)
+            {
+                var moved = replaced.GetValueOrDefault(item.Uid) ?? [];
+                starts = starts.Where(start => !item.Except.Contains(start) && !moved.Contains(start));
+            }
+            foreach (var start in starts)
                 for (int day = 0; day < days; day++)
                 {
                     CountStep(item.Line);
@@ -103,7 +109,7 @@ internal sealed partial class IcsHolidays
                 break;
             case "RRULE" when item.Rule == null: item.Rule = value; break;
             case "RDATE": item.Extra.AddRange(value.Split(',').Select(day => Day(line, name, day))); break;
-            case "EXDATE": item.Except.AddRange(value.Split(',').Select(day => Day(line, name, day))); break;
+            case "EXDATE": item.Except.UnionWith(value.Split(',').Select(day => Day(line, name, day))); break;
             case "RECURRENCE-ID" when !parameters.Contains("RANGE", StringComparison.OrdinalIgnoreCase):
                 item.Replaces = Day(line, name, value);
                 break;
