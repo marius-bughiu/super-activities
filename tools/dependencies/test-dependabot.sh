@@ -27,6 +27,6 @@ jq -e '
       "Microsoft.Data.SqlClient": ["major", "minor", "patch"], "Npgsql": ["major", "minor", "patch"],
       "StackExchange.Redis": ["major", "minor", "patch"]
     } | map_values(map("version-update:semver-" + .))) and
-    (.ignore | length) == 7
+    (.ignore | length) == 8
   ))
 ' <<< "$config"
