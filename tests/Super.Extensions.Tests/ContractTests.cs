@@ -39,8 +39,28 @@ public sealed class ContractTests
         var item = Assert.Single(sink.Events);
         Assert.Equal("Completed", item.Name);
         Assert.Equal(DateTimeKind.Utc, item.EventTime?.Kind);
-        Assert.Matches("^[0-9a-f]{32}$", item.Properties["TraceId"]);
+        Assert.Matches("^[0-9a-f]{32}$", item.Properties[TelemetryConventions.TraceId]);
         Assert.False(observer.Disposed);
+    }
+
+    [Fact]
+    public void ContractSampleKeepsAValidTraceWithACardLikeSubstringOnlyInTheSchemaField()
+    {
+        var host = JobRuntime.Create(ExecutorFeatureKeys.RunningJobInformation);
+        host.JobId = Guid.Parse("afbeabcd-aabb-4abc-8aba-000000000000");
+        var trace = host.JobId.ToString("N");
+        var sink = new RecordingSink();
+        using var pipeline = new SinkPipeline(sink);
+        using var observer = new CompletionObserver { Publish = item => pipeline.TryEnqueue(item) };
+        var root = new Sequence { Activities = { new SuperInitialize() } };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [SuperExtensions.Adapt(observer)]);
+        invoker.Extensions.Add(host.Executor);
+        invoker.Invoke(TimeSpan.FromSeconds(10));
+        Assert.True(pipeline.TryEnqueue(new SinkEvent("Ordinary", new Dictionary<string, string> { ["TraceId"] = trace })));
+        Assert.True(pipeline.Flush());
+        Assert.Collection(sink.Events,
+            item => Assert.Equal(trace, item.Properties[TelemetryConventions.TraceId]),
+            item => Assert.NotEqual(trace, item.Properties["TraceId"]));
     }
 
     [Fact]

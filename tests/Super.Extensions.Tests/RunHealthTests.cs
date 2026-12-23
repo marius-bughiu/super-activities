@@ -224,6 +224,25 @@ public sealed class RunHealthTests
     }
 
     [Fact]
+    public void DispatcherErrorsUseTheConfiguredThresholdAndStillCountSuppressedReports()
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var run = new RunConfiguration(runtime: runtime);
+        using var scope = new RuntimeScope(runtime, run);
+        using var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), false, settings: run);
+        run.Health.Observe(dispatcher);
+        for (int i = 0; i < 12; i++)
+            dispatcher.Failures.RecordDispatcherFailure("mapping", new InvalidOperationException());
+
+        var log = (RecordingExecutorRuntime)runtime;
+        Assert.Equal(10, log.Messages.Count(line => line.EndsWith("[SUPER-D007]")));
+        Assert.Single(log.Messages, line => line.Contains("Further dispatcher errors"));
+        var status = run.Health.Snapshot(run);
+        Assert.Equal(12, status.DispatcherErrors);
+        Assert.Empty(status.DisabledExtensions);
+    }
+
+    [Fact]
     public void SummaryIncludesSuppressedErrorsAndDisabledExtensionsWhileHealthySinkKeepsExporting()
     {
         using var healthy = new Destination("Healthy");

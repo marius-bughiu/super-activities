@@ -20,6 +20,8 @@ public sealed class RecordingSink : ISink
 #pragma warning disable SUPEREXP001
 public sealed class CompletionObserver : IActivityObserver, IDisposable
 {
+    // Schema 1.0.0, kept as a literal so this sample needs only Abstractions.
+    private const string TraceKey = "io.github.marius_bughiu.super.trace.id";
     private readonly IEventEnricher _enricher = new Correlation();
     private readonly IEventRedactor _redactor = new ApprovedFields();
 
@@ -46,13 +48,13 @@ public sealed class CompletionObserver : IActivityObserver, IDisposable
     private sealed class Correlation : IEventEnricher
     {
         public SinkEvent Enrich(IRunContext run, SinkEvent item) =>
-            new(item.Name, new Dictionary<string, string> { ["TraceId"] = run.TraceId }, item.EventTime);
+            new(item.Name, new Dictionary<string, string> { [TraceKey] = run.TraceId }, item.EventTime);
     }
 
     private sealed class ApprovedFields : IEventRedactor
     {
         public SinkEvent? Redact(IRunContext run, SinkEvent item) =>
-            item.Properties.Keys.All(key => key == "TraceId") ? item : null;
+            item.Properties.Keys.All(key => key == TraceKey) ? item : null;
     }
 }
 #pragma warning restore SUPEREXP001

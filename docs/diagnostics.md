@@ -88,12 +88,20 @@ this process-wide channel. Use the diagnostic code for alert matching.
 ## Stable diagnostic codes
 
 Keep published numbers assigned to their original meaning. Use the text for details.
-The shared warning limiter allows three reports per code per activation across all
-initialization attempts. A failed startup consumes one report for its own code.
-Some sources report once. The final summary always runs independently of the
-warning limit. A sender created outside a run limits its own captured logger to three
-coded reports. Circuit breakers use their configured threshold and a separate trip notice.
-Counters continue after warnings stop.
+Counters continue after warnings stop. The final summary has its own line.
+
+- The shared warning limit is three reports per code per activation across all
+  initialization attempts. A failed startup consumes one report for its own code.
+  Some sources report once. A sender created outside a run limits its own captured
+  logger to three coded reports.
+- The dispatcher uses **Extension failure threshold** (default 10) for two separate
+  limits. It logs callback failures (`SUPER-D005`) per extension and internal
+  dispatcher errors (`SUPER-D007`) per dispatcher. With the default threshold,
+  12 internal errors produce 10 warnings and a `DispatcherErrors` count of 12.
+  A failing capability getter during initialization uses the shared limit above.
+- Consecutive failures of the same callback can also disable the extension.
+  The circuit breaker emits a separate `SUPER-D006` notice when it trips.
+  Dispatcher errors alone do not disable extensions.
 
 | Code | Meaning | Action |
 | --- | --- | --- |
