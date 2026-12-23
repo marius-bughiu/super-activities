@@ -56,10 +56,11 @@ for the time limit, sensitive values, cancellation and diagnostics.
    expected columns the same way. It also reports missing and extra columns and repeated
    values. **Valid rows** and **Error rows** together contain every row once and in order.
    The error rows name their problems.
-3. Catch `UiPath.Core.BusinessRuleException`, which lists all problems, or turn **Throw on
-   invalid** off and check **Is valid** and **Errors**. REFramework does not repeat a
-   transaction after this exception. A project without `UiPath.System.Activities` gets
-   `Super.Activities.DataValidationException` instead.
+3. Catch `UiPath.Core.BusinessRuleException`, which lists the first 50 problems, or turn
+   **Throw on invalid** off and check **Is valid**. **Errors** has all problems in both
+   cases. REFramework does not repeat a transaction after this exception. A project
+   without `UiPath.System.Activities` gets `Super.Activities.DataValidationException`
+   instead.
 
 Messages leave out the rejected values, because logs and queue items keep them. Rules use
 a decimal point and ISO dates. Set **Culture** if the values themselves follow a local

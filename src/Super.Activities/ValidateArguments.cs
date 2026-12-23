@@ -10,7 +10,7 @@ namespace Super.Activities;
 /// one business exception or returns the list.
 /// </summary>
 [DisplayName("Validate Arguments")]
-[Description("Checks workflow arguments against rules and reports every problem in one business exception or a list.")]
+[Description("Checks workflow arguments against rules. Finds every problem and raises one business exception or returns a list.")]
 public sealed class ValidateArguments : CodeActivity
 {
     internal const string RulesDescription = "Name of each argument or variable to check with its rules, such as required; number 0..100. Separate rules with semicolons.";

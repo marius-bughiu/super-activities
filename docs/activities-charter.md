@@ -89,7 +89,8 @@ do that and raise one business exception.
   the error table. Otherwise a workflow could process the wrong file because its rows look
   complete.
 - **Messages leave out the values.** They reach logs and queue items. Writing the values is
-  opt-in, as in Poll Until.
+  opt-in, as in Poll Until. The name of an extra column counts as a value, because a file
+  without a header turns its first data row into names.
 - **IBANs are checked for country, length and check digits only.** National account formats
   change more often. In 2026 [Brazil's bank code](https://github.com/mdomke/schwifty/pull/340)
   began to allow letters while the length stayed the same. The

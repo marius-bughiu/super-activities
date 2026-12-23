@@ -46,7 +46,7 @@ public sealed class ValidateDataTableViewModel : DesignPropertiesViewModel
         Configure(AllowExtraColumns, 2, "Allow extra columns", ValidateDataTable.AllowExtraColumnsDescription);
         Configure(Culture, 3, "Culture", ValidateArguments.CultureDescription);
         Configure(ThrowOnInvalid, 4, "Throw on invalid", ValidateArguments.ThrowOnInvalidDescription);
-        Configure(IncludeRejectedValues, 5, "Include rejected values", ValidateArguments.IncludeRejectedValuesDescription);
+        Configure(IncludeRejectedValues, 5, "Include rejected values", ValidateDataTable.IncludeRejectedValuesDescription);
         Configure(IsValid, 6, "Is valid", ValidateArguments.IsValidDescription);
         Configure(Errors, 7, "Errors", ValidateDataTable.ErrorsDescription);
         Configure(ValidRows, 8, "Valid rows", ValidateDataTable.ValidRowsDescription);

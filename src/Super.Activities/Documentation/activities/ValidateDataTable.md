@@ -9,7 +9,7 @@ are required.
 2. Open **Rules** and add a row for each column that the workflow needs. Use the
    [rules of Validate Arguments](ValidateArguments.md#rules), or `optional` if there is
    nothing to check.
-3. Leave **Throw on invalid** on to raise one business exception that lists all
+3. Leave **Throw on invalid** on to raise one business exception that lists the
    problems. Turn it off to process **Valid rows** and to send **Error rows** to the
    person who can correct them.
 
@@ -21,7 +21,11 @@ accept those. If two names differ only in case, the exact one wins.
 
 A missing or extra column can mean that this is the wrong file. In that case no row
 counts as valid. **Valid rows** is empty and **Error rows** has every row. **Errors**
-names each of these columns once.
+has one entry for each of these columns.
+
+The message for an extra column gives its position and not its name. If a file has no
+header, the names come from its first data row and can be sensitive. Read the name from
+**Field**, or turn on **Include rejected values** to add it to the message.
 
 ## Rows
 

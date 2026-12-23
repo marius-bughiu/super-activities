@@ -14,9 +14,14 @@ public sealed record DataValidationError(
     [property: DataMember] string Rule,
     [property: DataMember] string Message)
 {
-    /// <summary>The problem on one line, such as <c>Row 2 "Amount" [number] The value must be a number.</c></summary>
+    internal const string ExtraColumn = "extra";
+
+    /// <summary>
+    /// The problem on one line, such as <c>Row 2 "Amount" [number] The value must be a number.</c>
+    /// Leaves out the name of an extra column, which comes from the table like a value.
+    /// </summary>
     public override string ToString() => Row is { } row ? $"Row {row} {Reason}" : Reason;
 
     // A column name can contain line breaks. Keep each problem on its own line of a log entry.
-    internal string Reason => $"{ValueText.Describe(Field)} [{Rule}] {Message}";
+    internal string Reason => $"{(Rule == ExtraColumn ? "" : ValueText.Describe(Field) + " ")}[{Rule}] {Message}";
 }

@@ -16,6 +16,7 @@ public sealed class ValidateDataTable : CodeActivity
     internal const string DataTableDescription = "Table to check, such as the output of Read Range or Read CSV. The activity does not change it.";
     internal const string RulesDescription = "Name of each expected column with its rules, such as required; number 0..100. Separate rules with semicolons.";
     internal const string AllowExtraColumnsDescription = "Accept columns that Rules does not list. Off by default, so each of them is reported.";
+    internal const string IncludeRejectedValuesDescription = "Add the shortened rejected values and the names of extra columns to the messages. Robot and Orchestrator logs can store that text. Leave this off for sensitive values.";
     internal const string ErrorsDescription = "Every problem with its column, row, rule and message. Rows count from 1. Also set before the exception is raised.";
     internal const string ValidRowsDescription = "New table with the rows that passed, in their original order. Empty if a column is missing or extra.";
     internal const string ErrorRowsDescription = "New table with all other rows in their original order. Its added last column ValidationErrors explains the problems.";
@@ -45,8 +46,8 @@ public sealed class ValidateDataTable : CodeActivity
     [Description(ValidateArguments.ThrowOnInvalidDescription)]
     public InArgument<bool> ThrowOnInvalid { get; set; } = true;
 
-    /// <inheritdoc cref="ValidateArguments.IncludeRejectedValues"/>
-    [Description(ValidateArguments.IncludeRejectedValuesDescription)]
+    /// <summary>Add rejected values and the names of extra columns to the messages. Defaults to false because messages reach logs and queue items.</summary>
+    [Description(IncludeRejectedValuesDescription)]
     public InArgument<bool> IncludeRejectedValues { get; set; } = false;
 
     /// <summary>Whether the columns and every row satisfy the rules.</summary>

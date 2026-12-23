@@ -24,7 +24,7 @@
       "FullName": "Super.Activities.ValidateArguments",
       "ShortName": "ValidateArguments",
       "DisplayNameKey": "Validate Arguments",
-      "DescriptionKey": "Checks workflow arguments against rules and reports every problem in one business exception or a list.",
+      "DescriptionKey": "Checks workflow arguments against rules. Finds every problem and raises one business exception or returns a list.",
       "CategoryKey": "Building Blocks",
       "IconKey": "ValidateArguments.svg",
       "ViewModelType": "Super.Activities.ViewModels.ValidateArgumentsViewModel"

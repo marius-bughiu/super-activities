@@ -84,11 +84,11 @@ public sealed class ValidateDataTableTests
     {
         var table = Table(["OrderId", "Note"], ["1001", "a"], [null, "b"]);
         var run = ValidationRun.Of(table, new() { ["OrderId"] = "required" }, step => step.ThrowOnInvalid = false);
-        Assert.Equal([new("Note", null, "extra", "The column is not listed in Rules."), new("OrderId", 2, "required", "The value is missing.")], run.Errors);
+        Assert.Equal([new("Note", null, "extra", "Column 2 is not listed in Rules."), new("OrderId", 2, "required", "The value is missing.")], run.Errors);
         Assert.Empty(run.ValidRows.Rows);
         Assert.Equal([
-            "1001|a|\"Note\" [extra] The column is not listed in Rules.",
-            "|b|\"Note\" [extra] The column is not listed in Rules. \"OrderId\" [required] The value is missing."], Rows(run.ErrorRows));
+            "1001|a|[extra] Column 2 is not listed in Rules.",
+            "|b|[extra] Column 2 is not listed in Rules. \"OrderId\" [required] The value is missing."], Rows(run.ErrorRows));
 
         run = ValidationRun.Of(table, new() { ["OrderId"] = "required" }, step => (step.ThrowOnInvalid, step.AllowExtraColumns) = (false, true));
         Assert.Equal(["2 OrderId required"], run.Failed);
@@ -196,6 +196,25 @@ public sealed class ValidateDataTableTests
             "Row 1 \"Iban\" [iban] The value must be an IBAN that starts with a registered country code. Value: \"private-1\".",
             "Row 1 \"Iban\" [unique] The combination of \"Iban\", \"Line\" is also in row 2. Value: \"private-1\", 1."], run.Errors.Take(2).Select(error => error.ToString()));
         Assert.Contains("Value: \"private-1\", 1.", run.Failure!.Message);
+    }
+
+    // The first row of a file without a header becomes the names of its columns.
+    [Fact]
+    public void TheNamesOfExtraColumnsAreWrittenOnlyOnRequest()
+    {
+        var table = Table(["1001", "Private Name"], ["1002", "x"], ["1003", "y"]);
+        Dictionary<string, InArgument<string>> Rules() => new() { ["OrderId"] = "required" };
+        var run = ValidationRun.Of(table, Rules());
+        string[] problems = ["\"OrderId\" [missing] The column is missing.", "[extra] Column 1 is not listed in Rules.", "[extra] Column 2 is not listed in Rules."];
+        Assert.Equal(["Validate Data Table found 3 problems.", .. problems], run.Failure!.Message.Split(Environment.NewLine));
+        Assert.Equal(["OrderId", "1001", "Private Name"], run.Errors.Select(error => error.Field));
+        var reasons = run.ErrorRows.Rows.Cast<DataRow>().Select(row => row["ValidationErrors"]).ToArray();
+        Assert.Equal(string.Join(" ", problems), reasons[0]);
+        // A long table would otherwise hold the same text many thousand times.
+        Assert.Same(reasons[0], reasons[1]);
+
+        run = ValidationRun.Of(table, Rules(), step => step.IncludeRejectedValues = true);
+        Assert.Contains("[extra] Column 2 is not listed in Rules. Value: \"Private Name\".", run.Failure!.Message);
     }
 
     // The message reaches a log entry and a queue item. A long file must not flood them.

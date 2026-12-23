@@ -25,8 +25,10 @@ internal sealed class TableCheck(DataTable table, bool includeValues)
         }
         if (!allowExtraColumns)
         {
+            // The first row of a file without a header becomes the names. Treat an unknown name like a rejected value.
             foreach (var column in table.Columns.Cast<DataColumn>().Except(columns.OfType<DataColumn>()))
-                _columnErrors.Add(new(column.ColumnName, null, "extra", "The column is not listed in Rules."));
+                _columnErrors.Add(new(column.ColumnName, null, DataValidationError.ExtraColumn,
+                    ValidationReport.Message($"Column {column.Ordinal + 1} is not listed in Rules.", includeValues, column.ColumnName)));
         }
 
         foreach (var index in Rows())
@@ -61,16 +63,20 @@ internal sealed class TableCheck(DataTable table, bool includeValues)
             for (var number = 2; copy.Columns.Contains(name); number++) name = ReasonsColumn + number;
             reasons = copy.Columns.Add(name, typeof(string));
         }
+        // A long table with many wrong columns would need hundreds of megabytes for a text of its own in every row.
+        var shared = Explain(_columnErrors);
         foreach (var index in Rows())
         {
             // With a missing or extra column this can be the wrong table, so none of its rows is valid.
-            var errors = _columnErrors.Concat(_rowErrors[index] ?? []);
-            if (errors.Any() != withErrors) continue;
+            var errors = _rowErrors[index];
+            if ((errors != null || _columnErrors.Count > 0) != withErrors) continue;
             var row = copy.Rows.Add(table.Rows[index].ItemArray);
-            if (reasons != null) row[reasons] = string.Join(" ", errors.Select(error => error.Reason));
+            if (reasons != null) row[reasons] = errors == null ? shared : Explain(_columnErrors.Concat(errors));
         }
         return copy;
     }
+
+    private static string Explain(IEnumerable<DataValidationError> errors) => string.Join(" ", errors.Select(error => error.Reason));
 
     // Reading a deleted row fails. It is no longer part of the data and belongs to neither table.
     private IEnumerable<int> Rows() => Enumerable.Range(0, table.Rows.Count).Where(index => table.Rows[index].RowState != DataRowState.Deleted);
