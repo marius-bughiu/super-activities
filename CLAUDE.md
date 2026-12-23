@@ -166,10 +166,12 @@ Run `dotnet test tests/Super.Cli.Tests -c Release` for the .NET 10 tool tests. K
 requires a licensed Windows image in a private test mirror. Report a skipped
 executor job as unverified.
 
-`canary.yml` repeats these eight suites on .NET 10 every Monday at 06:24 UTC, on manual dispatch
+`canary.yml` repeats these eight suites and `ActivityFilterTests` on .NET 10 every Monday at 06:24 UTC, on manual dispatch
 and on PRs changing the canary, attachment or reload implementation or those tests. One run resolves the newest UiPath packages, including prereleases.
 The other substitutes System.Activities and System.Xaml built from CoreWF's `develop` branch.
-Both run read-only on separate runners. On scheduled failure, a separate job with only
+A third job, `activity-metadata`, checks the UiPath type names in
+[packages.json](tools/siem/packages.json) against the pinned archives. It also runs on PRs that change
+`tools/siem` or `SecurityActivityMap.cs`. All three run read-only on separate runners. On scheduled failure, a separate job with only
 `issues: write` opens one tracking issue if none is already open. Inspect the failed job's versions
 and commit before updating any package or hook.
 
@@ -248,6 +250,10 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+
+Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
+Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
+that nothing is written while the forwarder is disabled.
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same
