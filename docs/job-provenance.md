@@ -122,7 +122,8 @@ still request a local snapshot.
 
 The collector includes registered extension assemblies and loaded managed files
 within the project. A recognized NuGet cache can also supply assemblies under
-`lib/<tfm>`. System and UiPath platform assemblies, unrelated cache folders and
+`lib/<tfm>`. It includes DLLs directly in the version directory only when the
+executor selects that directory as the project. System and UiPath platform assemblies, unrelated cache folders and
 dynamic assemblies are excluded from project discovery. The assembly's public
 key token (`pkt`) can be empty, as can the file digest for an unreadable or
 in-memory assembly. SHA-256 values come from the file at observation time.

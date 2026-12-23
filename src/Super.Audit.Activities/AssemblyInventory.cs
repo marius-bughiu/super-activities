@@ -116,13 +116,14 @@ internal sealed class AssemblyInventory : IDisposable
         name.StartsWith("UiPath.", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("System.", StringComparison.OrdinalIgnoreCase);
 
-    private sealed record DirectoryScope(string Root, bool Package, string? Framework)
+    private sealed record DirectoryScope(string Root, bool Package, string? Framework, bool AtPackageRoot)
     {
         internal bool Includes(string path)
         {
             if (!path.StartsWith(Root, Paths)) return false;
             if (!Package) return true;
             var parts = path[Root.Length..].Split(Path.DirectorySeparatorChar, 3);
+            if (parts.Length == 1) return AtPackageRoot;
             return parts[0].Equals("content", Paths) && parts.Length >= 2 ||
                 parts.Length == 3 && parts[0].Equals("lib", Paths) &&
                 (Framework == null ? IsFramework(parts[1]) : parts[1].Equals(Framework, Paths));
@@ -152,7 +153,8 @@ internal sealed class AssemblyInventory : IDisposable
                 (Marker(".nupkg.metadata") || Marker($"{package.Parent.Name}.nuspec") ||
                  Marker($"{package.Parent.Name}.{package.Name}.nupkg"));
             string root = Path.TrimEndingDirectorySeparator((installed ? package : project).FullName);
-            return new(root + Path.DirectorySeparatorChar, installed, library ? project.Name : null);
+            return new(root + Path.DirectorySeparatorChar, installed, library ? project.Name : null,
+                installed && string.Equals(root, Path.TrimEndingDirectorySeparator(project.FullName), Paths));
 
             bool Marker(string name)
             {

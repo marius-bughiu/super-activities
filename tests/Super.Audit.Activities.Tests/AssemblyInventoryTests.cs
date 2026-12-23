@@ -53,6 +53,22 @@ public sealed class AssemblyInventoryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", true)]
+    [InlineData("content", false)]
+    [InlineData("lib/net8.0", false)]
+    public void PackageRootFilesRequireTheExecutorToSelectThatRoot(string project, bool selected)
+    {
+        var directory = _root.CreateSubdirectory($"{Package}/{project}");
+        File.WriteAllText(Path.Combine(_root.FullName, Package, ".nupkg.metadata"), "synthetic");
+        using var inventory = new AssemblyInventory(directory.FullName, []);
+        inventory.Enqueue(Image($"{Package}/Orders.dll", "Orders"));
+        inventory.Enqueue(Image($"{Package}/other/Other.dll", "Other"));
+        var names = inventory.Drain().Select(x => x.Name);
+        if (selected) Assert.Equal("Orders", Assert.Single(names));
+        else Assert.Empty(names);
+    }
+
+    [Theory]
     [InlineData("Studio", "Content")]
     [InlineData("Studio/1.2.3", "Content")]
     [InlineData("Studio/1.2.3", "content")]
