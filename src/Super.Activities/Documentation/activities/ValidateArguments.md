@@ -69,6 +69,8 @@ patterns only from a source you trust.
   operating system supplies these two words, so they can differ between Windows and Linux.
 - A number in text cannot have thousands separators. Otherwise `1,5` would become
   15 in the invariant culture.
+- `integer` and `number` use the first 15 digits of a Double and the first 7 of a Single.
+  A calculated 3.3000000000000003 is therefore 3.3 and fits the rule `number ..3.3`.
 - The time of a date with an offset is not converted to another time zone.
 - `length`, `email`, `luhn`, `iban` and `regex` need text or a number. Decimal and the
   whole-number types are read in full. Double and Single round long numbers. A Double

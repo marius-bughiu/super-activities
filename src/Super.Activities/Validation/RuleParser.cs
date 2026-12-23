@@ -117,12 +117,15 @@ internal static class RuleParser
 
     private static ValueCheck? Pattern(string pattern)
     {
+        static Regex Compile(string pattern) => new(pattern, RegexOptions.CultureInvariant, PatternTimeout);
         Regex regex;
         try
         {
             // Check the pattern alone first. Its own brackets must close before the wrapper is added.
-            _ = new Regex(pattern, RegexOptions.CultureInvariant, PatternTimeout);
-            regex = new Regex($@"\A(?:{pattern})\z", RegexOptions.CultureInvariant, PatternTimeout);
+            _ = Compile(pattern);
+            try { regex = Compile($@"\A(?:{pattern})\z"); }
+            // With the option x a comment can end the pattern. The wrapper needs a line of its own then.
+            catch (ArgumentException) { regex = Compile($"\\A(?:{pattern}\n)\\z"); }
         }
         // The message of this error repeats the pattern.
         catch (ArgumentException) { return null; }

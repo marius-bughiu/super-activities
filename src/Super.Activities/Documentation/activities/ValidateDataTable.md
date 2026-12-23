@@ -53,8 +53,8 @@ lines, but each line number only once:
 | `Line` | `required; integer 1..; unique line` |
 
 Nothing shows which of the repeated rows is right, so all of them are reported. Text is
-compared exactly, including its case. The number 7 and the text `7` are the same key. A
-row with a missing part of the key is skipped. Add `required` to report it.
+compared exactly, including its case. The number 7 in any type and the text `7` are the
+same key. A row with a missing part of the key is skipped. Add `required` to report it.
 
 ## Problems and exceptions
 

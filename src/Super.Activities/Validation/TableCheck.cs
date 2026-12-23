@@ -105,9 +105,11 @@ internal sealed class TableCheck(DataTable table, bool includeValues)
         }
     }
 
-    // Excel can store the same number as text in one row and as a number in the next.
-    private static object Comparable(object value) => value is decimal number
-        ? number.ToString("G29", CultureInfo.InvariantCulture) : ValueReader.Text(value) ?? value;
+    // Excel can store the same number as text in one row and as a number in the next. Numbers of different types
+    // are the same key too. This keeps every digit of a Double, because two long numbers must stay different.
+    private static object Comparable(object value) => value is decimal or double or float && decimal.TryParse(
+            Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+        ? number.ToString("0.############################", CultureInfo.InvariantCulture) : ValueReader.Text(value) ?? value;
 
     private void Add(int index, DataColumn column, string rule, string message, params object?[] values) =>
         (_rowErrors[index] ??= []).Add(new(column.ColumnName, index + 1, rule, ValidationReport.Message(message, includeValues, values)));

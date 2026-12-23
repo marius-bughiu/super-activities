@@ -28,7 +28,8 @@ internal sealed class ValueReader(CultureInfo culture)
     {
         string text => ParseNumber(text, culture),
         sbyte or byte or short or ushort or int or uint or long or ulong or decimal => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
-        // Excel returns Double. NaN, infinity and numbers beyond Decimal fail this comparison.
+        // Excel returns Double. NaN, infinity and numbers beyond Decimal fail this comparison. The conversion rounds
+        // to 15 or 7 digits. The error of a calculation such as 1.1 * 3, which gives 3.3000000000000003, does not count.
         float or double when Math.Abs(Convert.ToDouble(value)) < 7.9e28 => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
         _ => null
     };

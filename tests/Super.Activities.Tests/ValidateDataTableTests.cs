@@ -109,6 +109,19 @@ public sealed class ValidateDataTableTests
     }
 
     [Fact]
+    public void EqualNumbersAreTheSameKeyInEveryType()
+    {
+        string[] Repeated(params object[] keys) =>
+            [.. ValidationRun.Of(Table(["Key"], [.. keys.Select(key => new[] { key })]), new() { ["Key"] = "unique" }).Failed];
+        Assert.Equal(5, Repeated(1e15, 1_000_000_000_000_000L, 1_000_000_000_000_000.00m, 1e15f, "1000000000000000").Length);
+        Assert.Equal(3, Repeated(0.00001, 0.00001m, "0.00001").Length);
+        Assert.Equal(3, Repeated(0, -0.0, -0.0m).Length);
+        Assert.Equal(2, Repeated(1e300, 1e300).Length);
+        // Fifteen digits would not tell these two apart.
+        Assert.Empty(Repeated(1234567890123456.0, 1234567890123457.0, 1234567890123458L, 1e300));
+    }
+
+    [Fact]
     public void AnIncompleteKeyIsNotCheckedWithoutItsMissingColumn()
     {
         var table = Table(["OrderId"], ["A"], ["A"]);

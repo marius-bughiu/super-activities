@@ -29,6 +29,9 @@ public sealed class RuleTests
         { "integer 5", [5, "5"], [4, 6], "The value must be 5." },
         { "number", [1.5, 1.5m, "1.5", "-.5", "15E-1"], ["1,5", "1,234.5", "$1", "0x1F", true], "The value must be a number." },
         { "number -0.5..2.5", [-0.5, 2.5m, "2.50"], [-0.51, "2.51"], "The value must be from -0.5 to 2.5." },
+        // A calculated Double or Single differs from the number that people see by less than its last digit.
+        { "number ..3.3", [1.1 * 3, 3.3f, 3.3m], [3.30000000000001, 3.30001f, 3.3000000000000003m], "The value must be at most 3.3." },
+        { "integer 3", [2.9999999999999996, 3.0000000000000004], [], "" },
         { "date", [Noon, new DateTimeOffset(Noon, TimeSpan.FromHours(2)), DateOnly.FromDateTime(Noon), "2026-12-31", "2026-12-31T12:00:00Z", "2026-12-31 12:00", "12/31/2026"], ["31/12/2026", "2026-02-30", "10:30", "1.5", "December", 46387.0, 5], "The value must be a date such as 2026-12-31." },
         { "date 2026-01-01..2026-12-31", [new DateTime(2026, 1, 1), new DateTime(2026, 12, 31, 23, 59, 59, 999), "12/31/2026"], [new DateTime(2025, 12, 31, 23, 59, 59), new DateTime(2027, 1, 1), "2027-01-01"], "The value must be from 2026-01-01 to 2026-12-31." },
         { "date 2026-12-31", [new DateTime(2026, 12, 31), Noon], [new DateTime(2027, 1, 1)], "The value must be 2026-12-31." },
@@ -40,6 +43,8 @@ public sealed class RuleTests
         { "length ..16", [1234567890123456L, 1234567890123456m, 999999999999999.0], [1e15, -1e15, double.NaN], RoundedDouble },
         { "length ..9", [9999999f, 123456789], [1e7f, 123456789f], "The value must be text. A Single rounds numbers with more than 7 digits." },
         { "regex [A-Z]{2}|x", ["AB", "x"], ["ABC", "xAB", "AB\n", "ab"], "The text does not match the required pattern." },
+        { "regex (?x) [A-Z]+ [0-9]? # letters (and a digit", ["AB", "AB1"], ["1", "AB12", "AB\n"], "The text does not match the required pattern." },
+        { "regex #[0-9]+", ["#12"], ["12", "#12\n"], "The text does not match the required pattern." },
         { @"regex a\;b[^\;]*", ["a;b", "a;b\\"], ["a", "a;b;"], "The text does not match the required pattern." },
         { "regex [A-Z]{2}[0-9]{4};", ["AB1234"], ["AB1234;"], "The text does not match the required pattern." },
         { @"regex [a-z]+\\; length 3", [@"ab\"], [@"abc\"], "The number of characters must be 3." },
