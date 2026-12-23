@@ -419,6 +419,7 @@ Super.Extensions.ActivityVolumeStatistics.SampledOut.get -> long
 Super.Extensions.ActivityVolumeStatistics.Selected.get -> long
 Super.Extensions.ExtensionExecutionContext.FlushOnCompletion(System.Action! flush) -> void
 Super.Extensions.RunContext.Volume.get -> Super.Extensions.ActivityVolumeStatistics!
+const Super.Extensions.SuperExtensionsSettingKeys.CaptureLevel = "Super.Extensions.CaptureLevel" -> string!
 const Super.Extensions.SuperExtensionsSettingKeys.VolumePolicy = "Super.Extensions.VolumePolicy" -> string!
 Super.Extensions.SinkPipeline.EnqueueAndFlush(Super.Extensions.SinkEvent! item, System.Action<Super.Extensions.SinkEvent!>? onPrepared, System.Activities.ActivityContext? context) -> Super.Extensions.SinkDrainResult
 Super.Extensions.SinkPipeline.TryEnqueueExplicit(Super.Extensions.SinkEvent! item, System.Activities.ActivityContext? context = null) -> bool

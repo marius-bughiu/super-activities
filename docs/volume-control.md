@@ -54,7 +54,7 @@ a JSON string. A generic activity also matches by its name without type argument
 | `exclude` | Nested `System.Activities.Statements.Sequence` | Supplying an array replaces this default. An empty array restores all containers. An explicit exclusion also applies to the root. |
 | `maxDepth` | Unlimited | 0–1,024. The tracked definition is depth zero. Each child adds one, independent of hierarchy subscriptions. |
 | `minDurationMs` | 0 | 0–86,400,000. A positive threshold excludes missing durations. The root bypasses depth and duration tests. |
-| `defaultLevel` | `Inherit` | Fallback when no [activity rule](activity-rules.md) specifies a more precise level. |
+| `defaultLevel` | `Inherit` | Fallback when no [activity rule](activity-rules.md) or other [source of the capture level](capture-level.md) specifies one. |
 | `successPercent` | 0 | 0–100. Percentage of successful runs that keep all eligible activities. At 100, skip buffering. |
 | `slowest` | 10 | 0–4,096 non-root activities with measured durations. Ties favor earlier records. |
 | `slowRunMs` | 30,000 | 0–86,400,000. Keep all eligible activities at or above this elapsed time. Zero disables this condition. |

@@ -37,6 +37,12 @@ public static class SuperExtensionsSettingKeys
     /// </summary>
     public const string TraceIdFromJobKey = "Super.Extensions.TraceIdFromJobKey";
 
+    /// <summary>
+    /// Level for every activity of a run, above Set Capture Level and the activity rules. Usually set per process
+    /// with SUPER_EXTENSIONS_CAPTURE_LEVEL or an asset reference. Blank keeps the workflow's own levels.
+    /// </summary>
+    public const string CaptureLevel = "Super.Extensions.CaptureLevel";
+
     /// <summary>Shared JSON proxy, TLS and timeout settings for outgoing HTTP requests.</summary>
     public const string OutboundHttp = "Super.Extensions.OutboundHttp";
 

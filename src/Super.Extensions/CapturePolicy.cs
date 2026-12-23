@@ -56,7 +56,8 @@ internal sealed class CapturePolicy
     {
         var volume = VolumePolicy.Read(settings);
         return new(ValueRedaction.FromSettings(settings), SuperExtensionsSettings.ReadCaptureOutputArguments(settings),
-            projectDirectory) { Rules = ActivityRules.Read(settings, runtime).WithVolume(volume), Volume = volume };
+            projectDirectory) { Rules = ActivityRules.Read(settings, runtime)
+                .With(volume, (settings as RunConfiguration)?.CaptureLevels ?? CaptureLevels.None), Volume = volume };
     }
 
     internal VolumePolicy Volume { get; private init; } = VolumePolicy.Default;
@@ -72,7 +73,7 @@ internal sealed class CapturePolicy
 
     /// <summary>The values of <paramref name="arguments"/> that may reach extensions, for <paramref name="activity"/>.</summary>
     public IReadOnlyDictionary<string, object?> Filter(Activity activity, IDictionary<string, object?> arguments,
-        bool skipExceptions = false)
+        bool skipExceptions = false, ActivitySettings? settings = null)
     {
         if (arguments.Count == 0)
         {
@@ -92,7 +93,7 @@ internal sealed class CapturePolicy
             && Redaction.PairWithholdsValue(arguments);
 
         // Inspect the entire pair above even when only the Value argument is allowed.
-        var settings = Rules.For(activity);
+        settings ??= Rules.For(activity);
         var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var pair in arguments)
         {

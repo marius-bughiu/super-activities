@@ -27,6 +27,15 @@
       "CategoryKey": "Diagnostics",
       "IconKey": "SaveFailureSnapshot.svg",
       "ViewModelType": "Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel"
+    },
+    {
+      "FullName": "Super.Diagnostics.Activities.SetCaptureLevel",
+      "ShortName": "SetCaptureLevel",
+      "DisplayNameKey": "Set Capture Level",
+      "DescriptionKey": "Records the activities in its body at the selected level. Other activities keep their level.",
+      "CategoryKey": "Diagnostics",
+      "IconKey": "SetCaptureLevel.svg",
+      "ViewModelType": "Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel"
     }
   ]
 }

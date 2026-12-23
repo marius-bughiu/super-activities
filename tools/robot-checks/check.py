@@ -184,6 +184,9 @@ def project(output, kind, target, platform, version):
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
         ET.SubElement(root, "diag:FlushFlightRecorder", DisplayName="Publish recent transitions")
         ET.SubElement(root, "diag:SaveFailureSnapshot", DisplayName="Save failure details")
+        level = ET.SubElement(root, "diag:SetCaptureLevel", DisplayName="Record failures only", Level="Errors")
+        action = ET.SubElement(ET.SubElement(level, "diag:SetCaptureLevel.Body"), "ActivityAction")
+        ET.SubElement(action, "WriteLine", DisplayName="Read rows", Text="Reading rows")
     elif kind == "Siem":
         main.set("xmlns:siem", "clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities")
         ET.SubElement(root, "siem:SendSecurityEvent", DisplayName="Report approval", EventName="AccessApproved")

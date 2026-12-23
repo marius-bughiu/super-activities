@@ -28,7 +28,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private bool _captureArguments;
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
-    internal readonly record struct Definition(Activity Activity, int Depth, string? ParentId);
+    internal readonly record struct Definition(Activity Activity, int Depth, string? ParentId)
+    {
+        /// <summary>Level of the nearest enclosing Set Capture Level.</summary>
+        internal ActivityTelemetryLevel CaptureLevel { get; init; }
+    }
     private Dictionary<string, Definition>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
@@ -339,13 +343,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         void Prepare(bool capture)
         {
             policy ??= Policy;
-            settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
+            settings ??= policy.Rules.For(activity, definition.CaptureLevel).SafeFor(policy.Redaction);
             // An earlier observer may have resolved a credential since
             // this record's values were filtered. Never reuse clipped text.
             if (capture && arguments == null)
             {
                 if (ProtectingRecords) capturedWith = Configuration?.SensitiveValueCount ?? 0;
-                arguments = ReadArguments(asr, activity, policy);
+                arguments = ReadArguments(asr, activity, policy, settings);
             }
             if (ProtectingRecords && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
             {
@@ -454,7 +458,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     /// The record's argument values that may reach extensions under <paramref name="policy"/>: inputs only, none
     /// for an excluded or private activity, no sensitive names, and sensitive types as their marker.
     /// </summary>
-    private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy)
+    private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy,
+        ActivitySettings settings)
     {
         if (!_captureArguments || SuppressesCapture(activity))
         {
@@ -467,7 +472,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             // constructor preserves the live ActivityInfo and computes values on first read.
             // Replayed identities never enter this path. Variables are never requested.
             var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
-            return policy.Filter(activity, live.Arguments, ProtectingRecords);
+            return policy.Filter(activity, live.Arguments, ProtectingRecords, settings);
         }
         catch (Exception ex)
         {
@@ -481,8 +486,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal Activity? FaultDefinition(string id)
     {
         if (!EnsureMap().TryGetValue(id, out var source)) return null;
-        return Policy.Rules.For(source.Activity).ShouldEmit(ActivityStates.Faulted) ? source.Activity : null;
+        return SettingsFor(source).ShouldEmit(ActivityStates.Faulted) ? source.Activity : null;
     }
+
+    private ActivitySettings SettingsFor(in Definition item) => Policy.Rules.For(item.Activity, item.CaptureLevel);
 
     private Dictionary<string, Definition> EnsureMap()
     {
@@ -519,7 +526,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     }
 
     private void BuildMap(Activity activity, Dictionary<string, Definition> map, HashSet<Activity> visited,
-        Activity? captureParent = null, int depth = 0, string? parentId = null)
+        Activity? captureParent = null, int depth = 0, string? parentId = null,
+        ActivityTelemetryLevel level = ActivityTelemetryLevel.Inherit)
     {
         if (activity is null || !visited.Add(activity))
         {
@@ -530,7 +538,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             (_captureParents ??= new(ReferenceEqualityComparer.Instance)).Add(activity, captureParent);
         if (!string.IsNullOrEmpty(activity.Id))
         {
-            map[activity.Id] = new(activity, depth, parentId);
+            map[activity.Id] = new(activity, depth, parentId) { CaptureLevel = level };
             if (activity is LinkTraceFromItem) _forSpans = WorkflowEvents.Hierarchy | WorkflowEvents.Faults;
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
@@ -553,7 +561,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             return;
         }
 
+        // The scope itself keeps the level around it.
+        if (activity is ICaptureLevelScope { Level: not ActivityTelemetryLevel.Inherit } capture) level = capture.Level;
         foreach (var child in children)
-            BuildMap(child, map, visited, activity, depth + 1, activity.Id);
+            BuildMap(child, map, visited, activity, depth + 1, activity.Id, level);
     }
 }

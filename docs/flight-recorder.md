@@ -124,6 +124,9 @@ can retain a shorter identity with no arguments. A transition marked
 UTF-8 snapshot. Serialization, returned strings, sink queues and workflow
 objects take additional memory.
 
+Automatic history follows the [capture level](capture-level.md) of each activity. Use **Set Capture Level**
+to keep a long loop from pushing out earlier steps.
+
 ## Keep values private
 
 Start with capture off. Even then, display names, type names, file names and

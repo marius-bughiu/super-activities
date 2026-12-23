@@ -48,7 +48,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     // What an open activity could still become. Its duration and state are unknown.
     private bool MayExport(Definition item) =>
-        Policy.Rules.For(item.Activity).ShouldEmit(ActivityStates.Closed) &&
+        SettingsFor(item).ShouldEmit(ActivityStates.Closed) &&
         Policy.Volume.Allows(item.Activity.GetType().FullName ?? string.Empty, ReferenceEquals(item.Activity, _root),
             item.Depth, TimeSpan.MaxValue, faulted: false);
 

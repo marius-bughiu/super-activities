@@ -653,6 +653,9 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}SaveFailureSnapshot"))
+                    level = main.find(".//{*}SetCaptureLevel")
+                    self.assertEqual(level.get("Level"), "Errors")
+                    self.assertIsNotNone(level.find(".//{*}ActivityAction/{*}WriteLine"))
                 if folder.name.startswith("SuperHttp"):
                     http[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")

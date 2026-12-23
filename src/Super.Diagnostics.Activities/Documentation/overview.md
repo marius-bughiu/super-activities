@@ -21,6 +21,14 @@ The default target sends a short summary to the Robot log. In a Catch block,
 use **Get Flight Recorder** to inspect the history or **Flush Flight Recorder**
 to request a write even when the workflow can recover.
 
+## Capture level
+
+Use **Set Capture Level** to record more or less about the steps in its body. Set
+`SUPER_EXTENSIONS_CAPTURE_LEVEL` to `Off`, `Summary`, `Errors`, `Span` or
+`Span+Arguments` to change a whole process on its next run. The process value
+takes precedence over the scope. The scope takes precedence over activity rules.
+A limit in the machine configuration caps the result.
+
 ## Protect diagnostic data
 
 Argument capture is off by default. Failure snapshots can still contain

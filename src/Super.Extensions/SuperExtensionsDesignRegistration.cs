@@ -88,6 +88,15 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
+            Key = SuperExtensionsSettingKeys.CaptureLevel,
+            Label = "Capture level override",
+            Description = "Inherit, Off, Summary, Errors, Span or Span+Arguments for every activity, or asset:Name to change it without publishing. It takes precedence over Set Capture Level and Activity rules. Leave blank for routine runs.",
+            DefaultValue = string.Empty,
+            Validate = CaptureLevels.Validate,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
             Key = SuperExtensionsSettingKeys.OutboundHttp,
             Label = "Outbound HTTP",
             Description = "JSON for proxy mode, bypass hosts, TLS certificates and timeouts, or asset:Name. Never include a password. Blank uses system proxy and trust settings.",

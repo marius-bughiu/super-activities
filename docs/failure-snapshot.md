@@ -99,7 +99,7 @@ or sink submissions. Both features can run together.
   suppress message text, stacks and arguments for themselves and their
   descendants in this workflow. Wrapping a private exception
   in another exception does not restore its details in the chain. Messages
-  copied into a new string still require care. Activity levels Off and Summary
+  copied into a new string still require care. [Capture levels](capture-level.md) Off and Summary
   omit the individual source. No exception Data, file paths from stack frames,
   line numbers or original exception objects are serialized.
 - Resolve credentials early. If Catch resolves a new secret through Super

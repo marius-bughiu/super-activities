@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -121,6 +122,58 @@ public sealed class TraceTests
         Assert.InRange(receiver.Spans.Length, 12, 20);
         Assert.Equal("Main", receiver.Spans.Single(span => span.ParentId == root.Id).Name);
         Assert.DoesNotContain(receiver.Spans, span => span.Name == "Body");
+    }
+
+    [Fact]
+    public void AHiddenScopeLeavesACompleteTrace()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        static SetCaptureLevel Scope(ActivityTelemetryLevel level, params Activity[] steps)
+        {
+            var body = new Sequence { DisplayName = "Steps of " + level };
+            foreach (var step in steps) body.Activities.Add(step);
+            return new() { DisplayName = level.ToString(), Level = level, Body = new ActivityAction { Handler = body } };
+        }
+        job.Run(Workflow(new Parallel
+        {
+            DisplayName = "Both",
+            Branches =
+            {
+                Scope(ActivityTelemetryLevel.Off, Loop("Quiet"), Scope(ActivityTelemetryLevel.Span, Work("Shown"))),
+                Loop("Loud")
+            }
+        }, Work("After")));
+        Assert.Empty(job.Warnings);
+
+        var spans = receiver.Spans;
+        AssertOneTrace(spans);
+        Assert.DoesNotContain(spans, span => span.Name is "Quiet" or "Steps of Off");
+        Assert.Equal(3, spans.Count(span => span.Name == "Step"));
+        Assert.Single(spans, span => span.Name == "After");
+        // The hidden ancestors are left out. The span moves up to the scope, which has the outer level.
+        var shown = spans.Single(span => span.Name == "Shown");
+        Assert.Equal("Steps of Span", spans.Single(span => span.Id == shown.ParentId).Name);
+        var steps = spans.Single(span => span.Name == "Steps of Span");
+        Assert.Equal("Off", spans.Single(span => span.Id == steps.ParentId).Name);
+    }
+
+    [Fact]
+    public void TheProcessOverrideSelectsSpansOnTheNextRun()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        var root = Workflow(Work("Step"));
+        try
+        {
+            Environment.SetEnvironmentVariable("SUPER_EXTENSIONS_CAPTURE_LEVEL", "Off");
+            job.Run(root);
+            Assert.DoesNotContain(receiver.Spans, span => span.Name == "Step");
+            Environment.SetEnvironmentVariable("SUPER_EXTENSIONS_CAPTURE_LEVEL", null);
+            job.Run(root);
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_EXTENSIONS_CAPTURE_LEVEL", null); }
+        Assert.Single(receiver.Spans, span => span.Name == "Step");
     }
 
     [Fact]

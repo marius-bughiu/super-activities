@@ -155,6 +155,23 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return result.GetValue();
     }
 
+    // An administrator's limit. The environment outranks the machine file elsewhere, so a limit never reads it.
+    // An unreadable file throws here, because it must not pass for a file without a limit.
+    internal string? ResolveMachine(string key)
+    {
+        if (!_machine.Value.TryGetValue(key, out var value)) return null;
+        lock (_gate) Report(key, ConfigurationSource.Machine);
+        return value;
+    }
+
+    private CaptureLevels? _captureLevels;
+    /// <summary>Read once per binding, so an unreadable override logs one warning.</summary>
+    internal CaptureLevels CaptureLevels => _captureLevels ??= CaptureLevels.Read(this);
+
+    // The project's own value, whatever a source above it says.
+    internal string? ProjectLiteral(string key) =>
+        (Project ?? _hostPrivacy)?.TryGetValue(key, out string text) == true && !IsReference(text) ? text : null;
+
     // The OpenTelemetry specification treats an empty OTEL_* variable as unset.
     internal string? EnvironmentValue(string name) =>
         _environment(name) is { } value && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
@@ -166,10 +183,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (_failure != null) throw _failure;
     }
 
-    internal void RejectRedaction()
+    internal void RejectRedaction() =>
+        Reject("Invalid redaction policy or credential asset. Check the Super Extensions settings.");
+
+    internal void Reject(string reason)
     {
-        lock (_gate) _failure ??= new ConfigurationFailure(
-            "Invalid redaction policy or credential asset. Check the Super Extensions settings.");
+        lock (_gate) _failure ??= new ConfigurationFailure(reason);
     }
 
     internal static string Variable(string key)
@@ -233,7 +252,9 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                 {
                     bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
                         choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
-                    if ((credential || result.Source == ConfigurationSource.Asset) && result.GetValue().Length > 0)
+                    // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
+                    if ((credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel) &&
+                        result.GetValue().Length > 0)
                     {
                         lock (_sensitive)
                         {
@@ -307,7 +328,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         string? text = null;
         var reader = Project ?? (key is SuperExtensionsSettingKeys.RedactionPolicy or
             SuperExtensionsSettingKeys.RedactionHmacKey or SuperExtensionsSettingKeys.ActivityRules or
-            SuperExtensionsSettingKeys.VolumePolicy or
+            SuperExtensionsSettingKeys.VolumePolicy or SuperExtensionsSettingKeys.CaptureLevel or
             SuperExtensionsSettingKeys.SensitiveNames or SuperExtensionsSettingKeys.SensitiveTypes or
             SuperExtensionsSettingKeys.MaxValueLength ? _hostPrivacy : null);
         if (reader != null && reader.TryGetValue(key, out string setting)) text = setting;

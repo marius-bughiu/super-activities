@@ -127,7 +127,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D010` | Tracking coverage, event subscriptions or timing was incomplete | Move initialization first and check the tracked root, profile and active instance count. |
 | `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |
 | `SUPER-D012` | A value could not be formatted safely or capture exclusions could not be loaded | Check supported argument types and project settings access. |
-| `SUPER-D013` | Activity, volume or extension selection settings are invalid | Validate the JSON and allow-list in both execution modes. |
+| `SUPER-D013` | Activity, volume or extension selection settings are invalid, or the [capture level override](capture-level.md#when-the-override-cannot-be-read) cannot be read | Validate the JSON, the allow-list and the level in both execution modes. |
 | `SUPER-D014` | Extension discovery, registration or cleanup issue, or an extension that cannot use one of its settings or destinations | Read the message. For a missing extension, verify direct dependencies, declarations, unique names and disposal. For security events, compare the [settings](security-events.md#settings) and check whether the [event log is registered](event-log.md#if-the-log-is-not-registered). |
 | `SUPER-D015` | An extension requested arguments after the tracking profile was fixed | Enable capture in the original host registration if appropriate. |
 | `SUPER-D016` | Run summary without a reported sink failure or rejection | Check pending work, selection counts and disabled extensions. |

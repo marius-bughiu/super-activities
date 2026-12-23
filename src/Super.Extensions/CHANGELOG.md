@@ -9,6 +9,10 @@
   Context**, **Inject Trace Context** and **Link Trace From Item**. `RunContext.TraceId` is the
   caller's trace ID if there is one. SUPER-008 accepts Inject Trace Context as evidence.
 - The setting **Trace ID from job key** is on by default. Turn it off for random trace IDs.
+- [Capture level override](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md)
+  selects one level for all activities of a run. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL`, an asset
+  or the new project setting. The machine file can cap the level or require a value.
+  `context.Settings.Level` is the effective level.
 
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   use a span tree that this package builds once per run. SUPER-005 and SUPER-006 also

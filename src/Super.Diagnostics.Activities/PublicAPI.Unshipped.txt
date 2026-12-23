@@ -77,3 +77,15 @@ Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel.ScreenshotR
 Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel.ScreenshotReference.set -> void
 Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel.Variables.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, object!>!>!
 Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel.Variables.set -> void
+Super.Diagnostics.Activities.SetCaptureLevel
+Super.Diagnostics.Activities.SetCaptureLevel.Body.get -> System.Activities.ActivityAction?
+Super.Diagnostics.Activities.SetCaptureLevel.Body.set -> void
+Super.Diagnostics.Activities.SetCaptureLevel.Level.get -> Super.Extensions.ActivityTelemetryLevel
+Super.Diagnostics.Activities.SetCaptureLevel.Level.set -> void
+Super.Diagnostics.Activities.SetCaptureLevel.SetCaptureLevel() -> void
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Body.set -> void
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Level.get -> System.Activities.DesignViewModels.DesignProperty<Super.Extensions.ActivityTelemetryLevel>!
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Level.set -> void
+Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.SetCaptureLevelViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void

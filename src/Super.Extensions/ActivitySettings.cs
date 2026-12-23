@@ -40,7 +40,10 @@ public sealed class ActivitySettings
 
     internal string? SecurityEvent { get; }
 
-    /// <summary>Telemetry level selected by the first matching activity rule.</summary>
+    /// <summary>
+    /// Effective telemetry level. The capture level override, an enclosing Set Capture Level, the first matching
+    /// activity rule and the volume policy select it in this order. The machine limit can lower it.
+    /// </summary>
     public ActivityTelemetryLevel Level { get; }
 
     /// <summary>A static business step name supplied by the project, if any.</summary>
@@ -71,6 +74,13 @@ public sealed class ActivitySettings
     internal ActivitySettings WithDefault(ActivityTelemetryLevel level) =>
         Level != ActivityTelemetryLevel.Inherit || level == ActivityTelemetryLevel.Inherit
             ? this : new(level, _arguments, Milestone, ScreenshotRequested, SecurityEvent);
+
+    private ActivitySettings?[]? _levels;
+
+    // There are only a few levels. Keep the variant for each, so that dispatch does not allocate.
+    internal ActivitySettings At(ActivityTelemetryLevel level) => level == Level ? this :
+        (_levels ??= new ActivitySettings?[(int)ActivityTelemetryLevel.SpanWithArguments + 1])[(int)level] ??=
+            new(level, _arguments, Milestone, ScreenshotRequested, SecurityEvent);
 
     internal bool AllowsArgument(string name, bool requireList = false) =>
         Level is ActivityTelemetryLevel.Inherit or ActivityTelemetryLevel.SpanWithArguments &&

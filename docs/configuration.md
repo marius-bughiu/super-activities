@@ -112,6 +112,7 @@ case-insensitive hosts.
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
 | [`Super.Extensions.VolumePolicy`](volume-control.md) | `SUPER_EXTENSIONS_VOLUME_POLICY` |
 | [`Super.Extensions.TraceIdFromJobKey`](trace-context.md#use-the-job-key) | `SUPER_EXTENSIONS_TRACE_ID_FROM_JOB_KEY` |
+| [`Super.Extensions.CaptureLevel`](capture-level.md) | `SUPER_EXTENSIONS_CAPTURE_LEVEL` |
 | [`Super.Extensions.OutboundHttp`](outbound-http.md) | `SUPER_EXTENSIONS_OUTBOUND_HTTP` |
 | `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
@@ -130,8 +131,8 @@ the key setting, even in the environment. Bind that name through **Credentials**
 a trusted provider. A literal key prevents the HMAC policy from activating.
 
 When a Robot has no settings reader, Super retains the custom host's redaction policy,
-credential reference, activity rules, volume policy, sensitive names and types,
-and value length.
+credential reference, activity rules, volume policy, capture level override,
+sensitive names and types, and value length.
 The host's capture switches, routing and failure thresholds stay host-specific.
 
 The [connection guide](app-insights-connection.md) explains the original 1.0.1
