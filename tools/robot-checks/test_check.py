@@ -43,6 +43,8 @@ def restore_assets(folder, feed, version):
         packages = {"M.Super.Activities": {}}
     elif check.JSON_ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Json.Activities": {}}
+    elif check.COORDINATION in project["dependencies"]:
+        packages = {check.COORDINATION: {}}
     libraries, resolved = {}, {}
     for package, dependencies in packages.items():
         key = f"{package}/{version}"
@@ -53,6 +55,7 @@ def restore_assets(folder, feed, version):
             (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
             (check.CONFIG, check.CONFIG_LOCK, ("YamlDotNet",)),
             (check.HTTP, check.HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",)),
+            (check.COORDINATION, check.COORDINATION_LOCK, ("StackExchange.Redis",)),
             (check.GUARDRAILS, check.GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))):
         if owner not in packages:
             continue
@@ -407,6 +410,61 @@ class RobotCheckTests(unittest.TestCase):
         path.write_text(patched)
         check.check_restore(folder, "Json", hashes)
 
+    def test_coordination_is_an_independent_package_that_compiles_every_activity_without_a_server(self):
+        coordination = "{clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities}"
+        types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Coordination", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Coordination.Activities": "[2.0.0-probe.5]"})
+                main = ET.parse(folder / manifest["main"])
+                self.assertIn("Super.Coordination.Activities",
+                              [item.text for item in main.findall(".//{*}AssemblyReference")])
+                gate, = main.find("{*}Sequence")
+                self.assertEqual(gate.get("Condition"), "False")
+                self.assertIsNone(gate.find("{*}If.Else"))
+                variables, *steps = gate.find("{*}If.Then/{*}Sequence")
+                self.assertEqual({item.get("Name"): item.get(types) for item in variables},
+                                 {"server": "sec:SecureString", "handle": "coord:LockHandle"})
+                self.assertEqual([step.tag.removeprefix(coordination) for step in steps],
+                                 ["LockScope", "SemaphoreScope", "EnsureSingleInstance", "AcquireLock", "ReleaseLock"])
+                for step in steps[:3]:
+                    self.assertIsNotNone(step.find("{*}" + step.tag.removeprefix(coordination) +
+                                                   ".Body/{*}ActivityAction/{*}WriteLine"))
+                for step in steps[:4]:
+                    self.assertEqual(step.get("ConnectionString"), "[server]")
+                self.assertEqual({step.get("Handle") for step in steps[3:]}, {"[handle]"})
+
+    def test_coordination_requires_the_locked_redis_client_on_every_target(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Coordination", "net8.0", "Windows", version)
+        (self.root / f"{check.COORDINATION}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (check.COORDINATION,))
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Coordination", hashes)
+        for target in ("net8.0", "net8.0/win-x64"):
+            for failure in ("missing", "runtime", "hash", "framework"):
+                with self.subTest(target=target, failure=failure):
+                    assets = json.loads(original)
+                    entries = assets["targets"][target]
+                    key, = [name for name in entries if name.startswith("StackExchange.Redis/")]
+                    expected = "StackExchange.Redis"
+                    if failure == "missing":
+                        del entries[key]
+                    elif failure == "runtime":
+                        del entries[key]["runtime"]
+                    elif failure == "hash":
+                        assets["libraries"][key]["sha512"] = "stale"
+                    else:
+                        # The package works without Super Extensions and must not start to require it.
+                        entries[f"{check.COORDINATION}/{version}"]["dependencies"][check.EXTENSIONS] = version
+                        expected = "Unexpected dependencies"
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaisesRegex(ValueError, expected):
+                        check.check_restore(folder, "Coordination", hashes)
+
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"
         source.write_bytes(b"fixture")
@@ -459,7 +517,7 @@ class RobotCheckTests(unittest.TestCase):
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-                        check.DIAGNOSTICS, check.HTTP, check.SIEM):
+                        check.DIAGNOSTICS, check.HTTP, check.SIEM, check.COORDINATION):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -473,6 +531,7 @@ class RobotCheckTests(unittest.TestCase):
         diagnostics = {}
         http = {}
         siem = {}
+        coordination = {}
         audit = {}
         guardrails = {}
         config_calls = {}
@@ -486,6 +545,7 @@ class RobotCheckTests(unittest.TestCase):
             diagnostics[target] = []
             http[target] = []
             siem[target] = []
+            coordination[target] = []
             audit[target] = []
             guardrails[target] = []
             config_calls[target] = []
@@ -529,6 +589,8 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")
                     self.assertIsNotNone(main.find(".//{*}TestSecuritySink"))
+                if folder.name.startswith("SuperCoordination"):
+                    coordination[target].append((verb, options))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -563,6 +625,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(diagnostics[target], scope[target])
                 self.assertEqual(http[target], scope[target])
                 self.assertEqual(siem[target], scope[target])
+                self.assertEqual(coordination[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
@@ -584,7 +647,7 @@ class RobotCheckTests(unittest.TestCase):
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
         for kind in ("Control", "Retry", "Poll", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
-                     "Diagnostics", "Http", "Siem"):
+                     "Diagnostics", "Http", "Siem", "Coordination"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

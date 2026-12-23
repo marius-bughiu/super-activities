@@ -24,6 +24,7 @@ public sealed class HttpClientConstructionTests
     [InlineData("Super.Extensions")]
     [InlineData("Super.AppInsights.Activities")]
     [InlineData("Super.Http.Activities")]
+    [InlineData("Super.Coordination.Activities")]
 #endif
     public void ShippingCodeCreatesClientsOnlyInTheSharedFactory(string assembly)
     {
@@ -31,6 +32,9 @@ public sealed class HttpClientConstructionTests
         var calls = ConstructorCalls(product, typeof(HttpClient));
         if (product == typeof(HttpProfile).Assembly)
             Assert.Equal(typeof(HttpProfile).FullName + ".Create", Assert.Single(calls));
+        // This package does not depend on the shared factory. See docs/outbound-http.md.
+        else if (assembly == "Super.Coordination.Activities")
+            Assert.Equal("Super.Coordination.Activities.BlobStore..ctor", Assert.Single(calls));
         else
             Assert.Empty(calls);
     }

@@ -29,6 +29,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Activities](https://www.nuget.org/packages/M.Super.Activities/) | 1.0.1 |
 | [M.Super.Audit.Activities](src/Super.Audit.Activities) | Unreleased |
 | [M.Super.Config.Activities](src/Super.Config.Activities) | Unreleased |
+| [M.Super.Coordination.Activities](src/Super.Coordination.Activities) | Unreleased |
 | [M.Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | Unreleased |
 | [M.Super.Guardrails.Activities](src/Super.Guardrails.Activities) | Unreleased |
 | [M.Super.Http.Activities](src/Super.Http.Activities) | Unreleased |

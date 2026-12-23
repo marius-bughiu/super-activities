@@ -20,6 +20,8 @@ Use synthetic examples. Exclude credentials, connection strings and instructions
 2. For each public activity, add `Documentation/activities/<ClassName>.md`. Include placement,
    relevant Workflow Analyzer IDs and a minimal, self-contained activity in a fenced
    `xml` block. See [Track Event](../src/Super.AppInsights.Activities/Documentation/activities/TrackEvent.md).
+   If a required input needs a variable, wrap the activity in a Sequence that declares it, as in
+   [Lock Scope](../src/Super.Coordination.Activities/Documentation/activities/LockScope.md).
    The build loads and validates the first example without executing the workflow.
 3. Register the activity and designer in `Resources/ActivitiesMetadata.json`.
    [PackageDocs](../tools/PackageDocs/ActivityCatalog.cs) checks the embedded metadata against
@@ -62,9 +64,10 @@ and Core depends only on Abstractions. The CLI bundles both libraries beside `Su
 
 1. Add the fresh output directory as a local feed in Studio Desktop 2026.10. In a disposable
    project with prereleases visible, install the exact builds of Activities, JSON, Extensions,
-   App Insights, Audit, Config, Diagnostics, Guardrails, HTTP and Siem. Check that Config resolves the local JSON
-   and Extensions packages and that Extensions resolves the local Core and Abstractions builds.
-2. Reload the project. For the ten packages with activities, compare the IDs and versions
+   App Insights, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP and Siem. Check that
+   Config resolves the local JSON and Extensions packages and that Extensions resolves the
+   local Core and Abstractions builds.
+2. Reload the project. For the eleven packages with activities, compare the IDs and versions
    in `.local/docs/manifest.json` to the installed versions. Under `.local/docs/packages/<PackageId>/`,
    compare each Markdown file with its `content/docs/` counterpart in the archive. Follow the overview
    links, including each activity page, and check property defaults against the designer.

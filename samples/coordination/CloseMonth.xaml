@@ -1,0 +1,44 @@
+<Activity x:Class="CloseMonth"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <x:Members>
+    <x:Property Name="in_Connection" Type="InArgument(sec:SecureString)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Coordination.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Close the month">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="super:LockHandle" Name="ledger" />
+    </Sequence.Variables>
+    <TryCatch DisplayName="Always release the ledger">
+      <TryCatch.Try>
+        <Sequence DisplayName="Use the ledger">
+          <super:AcquireLock DisplayName="Lock the ledger" Provider="Redis"
+              ConnectionString="[in_Connection]" Resource="finance/ledger" Handle="[ledger]" />
+          <WriteLine DisplayName="Replace with your checks" Text="Ledger checked" />
+          <If DisplayName="Still locked?" Condition="[ledger.IsHeld]">
+            <If.Then>
+              <WriteLine DisplayName="Replace with the final posting" Text="Month closed" />
+            </If.Then>
+            <If.Else>
+              <Throw DisplayName="Stop without closing"
+                  Exception="[New System.InvalidOperationException(&quot;The ledger is no longer locked. The month stays open.&quot;)]" />
+            </If.Else>
+          </If>
+        </Sequence>
+      </TryCatch.Try>
+      <TryCatch.Finally>
+        <super:ReleaseLock DisplayName="Release the ledger" Handle="[ledger]" />
+      </TryCatch.Finally>
+    </TryCatch>
+  </Sequence>
+</Activity>

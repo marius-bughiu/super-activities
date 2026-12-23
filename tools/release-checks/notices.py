@@ -122,6 +122,7 @@ def verify_archive(path, projects):
         direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
         assembly = {"m.super.json.activities": "Super.Json.Activities",
                     "m.super.config.activities": "Super.Config.Activities",
+                    "m.super.coordination.activities": "Super.Coordination.Activities",
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.http.activities": "Super.Http.Activities",
@@ -131,13 +132,16 @@ def verify_archive(path, projects):
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
-        extras = {"m.super.guardrails.activities": {"markdig", "anglesharp"},
-                  "m.super.config.activities": {"m.super.json.activities", "yamldotnet"},
-                  "m.super.http.activities": {"system.security.cryptography.protecteddata"},
-                  "m.super.siem.activities": set(),
-                  "m.super.diagnostics.activities": set()}
-        if name in extras:
-            allowed = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"} | extras[name]
+        framework = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
+        allowed = {"m.super.guardrails.activities": framework | {"markdig", "anglesharp"},
+                   "m.super.config.activities": framework | {"m.super.json.activities", "yamldotnet"},
+                   "m.super.http.activities": framework | {"system.security.cryptography.protecteddata"},
+                   "m.super.diagnostics.activities": framework,
+                   "m.super.siem.activities": framework,
+                   # Each project adds its own SQL Server driver. See docs/coordination-stores.md.
+                   "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
+                   }.get(name)
+        if allowed:
             declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}
             runtime = {dep.attrib["id"].lower() for dep in exported}
             if declared != allowed or runtime != allowed:

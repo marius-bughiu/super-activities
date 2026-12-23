@@ -39,6 +39,9 @@ because it cannot read the approved proxy and trust settings. If workflows
 depend on it, list the sinks in `SUPER_DISABLED_EXTENSIONS` to pause telemetry.
 **Clear Token Cache** continues to work.
 
+The [coordination activities](coordination.md) ignore both switches. A job that skipped its
+lock would work at the same time as the jobs that still wait for it.
+
 ## Choose a source
 
 For each requested logical key the resolver uses the first applicable source.

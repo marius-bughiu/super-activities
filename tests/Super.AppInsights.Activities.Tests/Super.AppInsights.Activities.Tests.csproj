@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\Super.Json.Activities\Super.Json.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Audit.Activities\Super.Audit.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Config.Activities\Super.Config.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Coordination.Activities\Super.Coordination.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Diagnostics.Activities\Super.Diagnostics.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />

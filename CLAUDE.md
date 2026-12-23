@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds thirteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds fourteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -19,6 +19,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance and per-job provenance records. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
+| `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) without a dependency on another Super package. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
@@ -40,14 +41,15 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.AppInsights.Activities-v`
   - `M.Super.Audit.Activities-v`
   - `M.Super.Config.Activities-v`
+  - `M.Super.Coordination.Activities-v`
   - `M.Super.Diagnostics.Activities-v`
   - `M.Super.Guardrails.Activities-v`
   - `M.Super.Http.Activities-v`
   - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Config, Diagnostics, Guardrails, HTTP, Siem and the CLI each start at `1.0`
-  with no validation baseline until their first stable releases.
+  JSON, Abstractions, Core, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP, Siem and the CLI
+  each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -75,6 +77,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.AppInsights.Activities-v2.0.1` | `M.Super.AppInsights.Activities` 2.0.1 |
 | `M.Super.Audit.Activities-v1.0.0` | `M.Super.Audit.Activities` 1.0.0 |
 | `M.Super.Config.Activities-v1.0.0` | `M.Super.Config.Activities` 1.0.0 |
+| `M.Super.Coordination.Activities-v1.0.0` | `M.Super.Coordination.Activities` 1.0.0 |
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
 | `M.Super.Guardrails.Activities-v1.0.0` | `M.Super.Guardrails.Activities` 1.0.0 |
 | `M.Super.Http.Activities-v1.0.0` | `M.Super.Http.Activities` 1.0.0 |
@@ -116,6 +119,9 @@ an isolated project with `dotnet list package --deprecated`.
   after the build and runs every suite. The [cryptography check](tools/release-checks/test_crypto.py) runs
   with the .NET 10 tool tests. It compares the [inventory](docs/security/cryptography.md) with `src/`
   and proves that weak algorithms stop the build of every shipped project.
+  The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
+  LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
+  server fails the job. Without one the same tests are skipped on your machine.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -188,7 +194,8 @@ for tfm in net8.0 net10.0; do
   results="$(mktemp -d)"
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
     Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
-    Super.Config.Activities.Tests Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
+    Super.Config.Activities.Tests Super.Coordination.Activities.Tests Super.Diagnostics.Activities.Tests \
+    Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -239,6 +246,10 @@ provenance records. Check Get Job Provenance with and without a registered sink.
 Release **M.Super.Config.Activities** after **M.Super.Extensions** and **M.Super.Json.Activities**.
 Verify both dependency versions and test [configuration loading and validation](docs/configuration-activities.md)
 with the restored YAML parser and JSON Schema evaluator.
+
+Release **M.Super.Coordination.Activities** independently. It depends on no other Super package.
+Check one [Lock Scope](docs/coordination.md) per provider on a real server and confirm that the archive
+has no SQL Server driver, which each project adds itself.
 
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.
@@ -347,7 +358,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all thirteen packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all fourteen packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 

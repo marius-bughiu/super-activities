@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Coordination.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Coordination.Activities-v</MinVerTagPrefix>
+    <Description>Locks, semaphores and single-instance guards for UiPath jobs on different robots. Uses your SQL Server, Redis or Azure Blob Storage.</Description>
+    <PackageTags>UiPathActivities UiPath RPA distributed lock semaphore mutex single instance Redis SQL Server Azure Blob Storage</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="StackExchange.Redis" />
+    <InternalsVisibleTo Include="Super.Coordination.Activities.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+
+</Project>

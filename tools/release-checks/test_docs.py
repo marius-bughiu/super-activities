@@ -50,7 +50,7 @@ class GeneratorTests(unittest.TestCase):
                     with self.subTest(page=name, line=line):
                         self.assertIn(line, page)
 
-    def test_examples_are_validated_as_steps_with_required_inputs(self):
+    def generate(self, example):
         project = ROOT / "src/Super.AppInsights.Activities"
         tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
         assembly = project / "bin/Release/net6.0/Super.AppInsights.Activities.dll"
@@ -58,13 +58,37 @@ class GeneratorTests(unittest.TestCase):
             folder = Path(temp)
             (folder / "overview.md").write_text("Example")
             (folder / "activities").mkdir()
-            (folder / "activities/TrackEvent.md").write_text(
-                '```xml\n<TrackEvent xmlns="clr-namespace:Super.AppInsights.Activities;'
-                'assembly=Super.AppInsights.Activities" />\n```')
-            result = subprocess.run(["dotnet", tool, assembly, "M.Super.AppInsights.Activities",
-                                     folder, folder / "out"], text=True, capture_output=True)
-            self.assertNotEqual(0, result.returncode)
-            self.assertIn("EventName", result.stderr)
+            (folder / "activities/TrackEvent.md").write_text(f"```xml\n{example}\n```")
+            # The real package ID would also need the two telemetry pages.
+            return subprocess.run(["dotnet", tool, assembly, "Example", folder, folder / "out"],
+                                  text=True, capture_output=True)
+
+    def test_examples_are_validated_as_steps_with_required_inputs(self):
+        result = self.generate('<TrackEvent xmlns="clr-namespace:Super.AppInsights.Activities;'
+                               'assembly=Super.AppInsights.Activities" />')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("EventName", result.stderr)
+
+    def test_example_can_declare_the_variables_of_its_step(self):
+        def example(steps):
+            return ('<Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+                    ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
+                    ' xmlns:app="clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities">'
+                    '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="order" /></Sequence.Variables>'
+                    f'{steps}</Sequence>')
+
+        step = '<app:TrackEvent EventName="[order]" />'
+        result = self.generate(example(step))
+        self.assertEqual(0, result.returncode, result.stderr)
+        for steps, error in [("<app:TrackEvent />", "EventName"),
+                             ('<app:TrackEvent EventName="[missing]" />', "missing"),
+                             (step + step, "Expected Super.AppInsights.Activities.TrackEvent"),
+                             ("<WriteLine />", "Expected Super.AppInsights.Activities.TrackEvent"),
+                             ("", "Expected Super.AppInsights.Activities.TrackEvent")]:
+            with self.subTest(steps=steps):
+                result = self.generate(example(steps))
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(error, result.stderr)
 
 
 class PackageDocsTests(unittest.TestCase):
@@ -218,6 +242,19 @@ class PackageDocsTests(unittest.TestCase):
         for xml in ["No example", "```xml\n<Probe>\n```", "```xml\n<Other />\n```"]:
             self.pages["activities/Probe.md"] = xml
             with self.subTest(xml=xml), self.assertRaises((ValueError, ElementTree.ParseError)):
+                self.verify()
+
+    def test_example_can_declare_the_variables_of_its_step(self):
+        def example(steps):
+            return ('```xml\n<Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+                    f' xmlns:demo="clr-namespace:Demo;assembly={self.assembly}">\n'
+                    f'<Sequence.Variables />{steps}\n</Sequence>\n```')
+
+        self.pages["activities/Probe.md"] = example("<demo:Probe />")
+        self.verify()
+        for steps in ["", "<demo:Other />", "<demo:Probe /><demo:Probe />", "<Sequence><demo:Probe /></Sequence>"]:
+            self.pages["activities/Probe.md"] = example(steps)
+            with self.subTest(steps=steps), self.assertRaisesRegex(ValueError, "Expected XAML"):
                 self.verify()
 
     def test_generator_cannot_ship_as_a_file_or_dependency(self):

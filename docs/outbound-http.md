@@ -23,6 +23,9 @@ connection for token and device requests. Its own **Mutual TLS** option opens
 a new connection for each request with the certificate from that activity.
 The API call that uses the token follows the settings of UiPath's HTTP Request.
 
+The [coordination activities](coordination.md) do not depend on Super Extensions and
+do not read this profile. Azure Blob uses the system proxy and trust store.
+
 ## Route through a proxy
 
 For an explicit authenticated HTTP proxy, configure the following JSON. The

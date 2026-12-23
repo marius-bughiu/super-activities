@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 13 existing and 22 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 14 existing and 21 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -356,7 +356,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Mcp.Activities` | Proposed | Model Context Protocol client activities (A2A under evaluation). | — | [`pkg/mcp`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/mcp) |
 | `M.Super.Guardrails.Activities` | Existing | [Offline guardrails](docs/guardrails.md) for prompt injection, untrusted text, output policy and markup. | `M.Super.Extensions` | [`pkg/guardrails`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/guardrails) |
 | `M.Super.Llm.Activities` | Proposed | Provider-native LLM features (structured output, tool use, caching, batches); exploratory. | — | [`pkg/llm`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/llm) |
-| `M.Super.Coordination.Activities` | Proposed | Cross-robot locks, semaphores, idempotency keys, shared rate limits and circuit breakers. | — | [`pkg/coordination`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/coordination) |
+| `M.Super.Coordination.Activities` | Existing | [Locks, semaphores and single-instance guards](docs/coordination.md) between robots. PostgreSQL, idempotency keys, shared rate limits and circuit breakers remain proposed. | — | [`pkg/coordination`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/coordination) |
 | `M.Super.Config.Activities` | Existing | [Load, read and validate typed configuration](docs/configuration-activities.md). Feature flags remain proposed. | `M.Super.Extensions`, `M.Super.Json.Activities` | [`pkg/config`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/config) |
 | `M.Super.Calendar.Activities` | Proposed | Business-day arithmetic, holidays, business hours and SLA deadlines. | — | [`pkg/calendar`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/calendar) |
 | `M.Super.Testing.Activities` | Proposed | Test helpers: comparisons, golden files, fault injection and an execution recorder. | `M.Super.Extensions`, `M.Super.Diagnostics.Activities` | [`pkg/testing`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/testing) |
@@ -635,7 +635,7 @@ Tracking issue: [#180](https://github.com/marius-bughiu/super-activities/issues/
 ### Cross-robot coordination and configuration
 
 <!-- GEN:EPIC:COO -->
-Ship two packages for problems every multi-robot estate solves by hand: `M.Super.Coordination.Activities` (cross-robot locks and semaphores, idempotent side effects, shared rate limits and circuit breakers) and `M.Super.Config.Activities` (layered, typed, validated configuration and feature flags, exposed from Super's shared configuration resolver in {{#PLT-07}}). Both run on standalone Orchestrator, including air-gapped sites, on infrastructure customers already operate (SQL Server, PostgreSQL or Redis; Azure Storage where the cloud is allowed) and do not require Super Initialize.
+Ship two packages for problems every multi-robot estate solves by hand: `M.Super.Coordination.Activities` ([locks, semaphores and single-instance guards](docs/coordination.md), later also idempotent side effects, shared rate limits and circuit breakers) and `M.Super.Config.Activities` (layered, typed, validated configuration and feature flags, exposed from Super's shared configuration resolver in {{#PLT-07}}). Both run on standalone Orchestrator, including air-gapped sites, on infrastructure customers already operate (SQL Server, PostgreSQL or Redis; Azure Storage where the cloud is allowed) and do not require Super Initialize.
 
 Tracking issue: [#181](https://github.com/marius-bughiu/super-activities/issues/181)
 

@@ -243,6 +243,24 @@ class NoticeTests(unittest.TestCase):
             with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(approved, dll)
 
+    def test_coordination_adds_only_the_redis_client(self):
+        approved = {"System.Activities.ViewModels", "StackExchange.Redis"}
+
+        def verify(dependencies, extra=None, **options):
+            self.verify_activity_dependencies("Coordination", approved, dependencies, extra, **options)
+
+        verify(approved)
+        for missing in approved:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Coordination dependency"):
+                verify(approved - {missing})
+            with self.subTest(excluded=missing), self.assertRaisesRegex(ValueError, "Coordination dependency"):
+                verify(approved, exclude_runtime=missing)
+        for extra in ("Microsoft.Data.SqlClient", "Azure.Storage.Blobs", "DistributedLock.Core", "M.Super.Extensions"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Coordination dependency"):
+                verify(approved | {extra})
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            verify(approved, "StackExchange.Redis")
+
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"
         path = self.root / "Json.nupkg"

@@ -1,0 +1,48 @@
+<Activity x:Class="PostInvoices"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Coordination.Activities;assembly=Super.Coordination.Activities">
+  <x:Members>
+    <x:Property Name="in_Connection" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="out_Ran" Type="OutArgument(x:Boolean)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Coordination.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <super:EnsureSingleInstance DisplayName="Skip this job if another one runs" Provider="Redis"
+      ConnectionString="[in_Connection]" WhenRunning="Exit" Entered="[out_Ran]">
+    <super:EnsureSingleInstance.Body>
+      <ActivityAction>
+        <Sequence DisplayName="Post the invoices">
+          <super:SemaphoreScope DisplayName="Use one of two OCR seats" Provider="Redis"
+              ConnectionString="[in_Connection]" Resource="ocr/seats" MaxHolders="2">
+            <super:SemaphoreScope.Body>
+              <ActivityAction>
+                <Sequence DisplayName="Read the scans">
+                  <WriteLine DisplayName="Replace with your OCR steps" Text="Scans read" />
+                </Sequence>
+              </ActivityAction>
+            </super:SemaphoreScope.Body>
+          </super:SemaphoreScope>
+          <super:LockScope DisplayName="Lock the ledger" Provider="Redis"
+              ConnectionString="[in_Connection]" Resource="finance/ledger">
+            <super:LockScope.Body>
+              <ActivityAction>
+                <Sequence DisplayName="Update the ledger">
+                  <WriteLine DisplayName="Replace with your ledger steps" Text="Ledger updated" />
+                </Sequence>
+              </ActivityAction>
+            </super:LockScope.Body>
+          </super:LockScope>
+        </Sequence>
+      </ActivityAction>
+    </super:EnsureSingleInstance.Body>
+  </super:EnsureSingleInstance>
+</Activity>

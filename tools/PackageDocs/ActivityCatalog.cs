@@ -82,7 +82,8 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
             if (!example.Success)
                 throw new InvalidDataException($"Expected a minimal XAML example for {FullName}.");
             var sample = ActivityXamlServices.Load(new StringReader(example.Groups[1].Value));
-            if (sample.GetType() != type)
+            // A sequence around the activity can declare the variables that it needs.
+            if ((sample is Sequence { Activities: [var step] } ? step : sample).GetType() != type)
                 throw new InvalidDataException($"Expected {FullName} in the XAML example.");
             // A root activity can receive required arguments from the host. A pasted step cannot.
             var validation = ActivityValidationServices.Validate(new Sequence { Activities = { sample } });
