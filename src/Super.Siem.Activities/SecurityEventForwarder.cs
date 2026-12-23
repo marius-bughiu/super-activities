@@ -221,12 +221,14 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         internal bool Deliver(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
+            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Failed: pipeline?.FailedCount,
+                Accepted: pipeline?.TryEnqueuePrepared(item) == true)).ToArray();
+            // Ask every destination before waiting for one, so that they all share the same time limit.
+            long start = Environment.TickCount64;
+            foreach (var (pipeline, _, _) in sent) pipeline?.BeginFlush(start);
             bool delivered = true;
-            foreach (var pipeline in Takers(record))
-            {
-                long failed = pipeline?.FailedCount ?? 0;
-                delivered &= pipeline?.FlushPrepared(item) == SinkDrainResult.Drained && pipeline.FailedCount == failed;
-            }
+            foreach (var (pipeline, failed, accepted) in sent)
+                delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
             return delivered;
@@ -241,7 +243,9 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             var item = record.Build();
             if (item == null) RunHealth.Warn("SUPER-D014", "A security event above 64 KiB was withheld.");
             // ETW never says whether anybody listens. It does not count as a destination that accepts or confirms.
-            else if (settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind)))
+            // A failed configuration closes every queue for this record, so it must not reach ETW either.
+            else if (RuntimeScope.Settings is not RunConfiguration { Failed: true } &&
+                settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind)))
                 SecurityTrace.Log.Write(item);
             return item;
         }
@@ -249,7 +253,8 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         public void Dispose()
         {
             Settle();
-            foreach (var (_, pipeline) in _destinations) pipeline?.Dispose();
+            // Close them together. One after the other, each stuck destination would add its own wait to the run.
+            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()]);
         }
     }
 }

@@ -101,6 +101,30 @@ public sealed class DestinationTests : IDisposable
         Assert.Single(_job.Messages, message => message.Contains("No destination accepted a security event."));
     }
 
+    // A failed lookup of another extension stops the output of the run. ETW must not continue without the other destinations.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AConfigurationThatFailsDuringTheRunStopsEveryDestination(bool fail, bool retry)
+    {
+        var memory = new Memory();
+        _job.ProjectSettings["Probe.Setting"] = fail ? "asset:Missing" : "text";
+        // The record of the failed step waits for the name of the exception, and the lookup fails before it comes.
+        Activity step = new StartProcess { Error = new TimeoutException() };
+        if (retry) step = new TryCatch { Try = step, Catches = { new Catch<TimeoutException> { Action = new() { Handler = new SuperInitialize() } } } };
+        var error = _job.Run(Job(step), new SecurityEventForwarder(new SecuritySettings
+        {
+            Enabled = true, Destinations = [new(memory.Open, Traced: true)]
+        }), new Lookup());
+
+        Assert.Equal(retry ? null : typeof(TimeoutException), error?.GetType());
+        string[] failed = ["run.started"], complete = ["run.started", "process.start", fail ? "run.completed" : "run.faulted"];
+        Assert.Equal(fail && !retry ? failed : complete, memory.Records.Select(record => record.Kind()));
+        Assert.Equal(memory.Records.Select(record => record.GetRawText()), _trace.Records.Select(record => record.GetRawText()));
+        Assert.Equal(fail ? 1 : 0, Logged("SUPER-D004"));
+    }
+
     // A project can hold a mistake or a rule for its own extensions. It must not cost the operator the record of a run.
     [Theory]
     [InlineData(SiemSettingKeys.ActivityMap, "[]")]
@@ -147,6 +171,16 @@ public sealed class DestinationTests : IDisposable
         // The runtime reports the listener's own failure as event 0.
         Assert.Equal([100, 101], _trace.Events.Select(item => item.EventId).Where(id => id != 0));
         Assert.Equal(SampleProcessTests.Everything, _job.Records.Select(record => record.Kind()));
+    }
+
+    private sealed class Lookup : IActivityExtension
+    {
+        public string Name => nameof(Lookup);
+        public bool AppliesTo(Activity activity) => activity is StartProcess;
+        public void OnActivityStarted(ExtensionExecutionContext context) { }
+#pragma warning disable SUPEREXP001
+        public void OnActivityClosed(ExtensionExecutionContext context) => SuperExtensions.CurrentConfiguration!.Resolve("Probe.Setting");
+#pragma warning restore SUPEREXP001
     }
 
     private sealed class Faulty : EventListener

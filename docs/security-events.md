@@ -275,7 +275,8 @@ KV_MODE = json
 ## Delivery and failures
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
-then written and flushed to disk. The end of the run waits up to two seconds for the last ones.
+then written and flushed to disk. The end of the run waits up to two seconds for the last ones, for
+the files, the event log and standard output together. Other Super extensions have limits of their own.
 **Delivered** of **Test Security Sink** is true only if every destination accepted the test event.
 
 | Code | Meaning | What to do |

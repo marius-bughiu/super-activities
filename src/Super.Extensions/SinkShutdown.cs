@@ -97,7 +97,7 @@ internal sealed class SinkShutdown
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
-    private static void Drain(SinkPipeline[] clients)
+    internal static void Drain(SinkPipeline[] clients)
     {
         long start = Environment.TickCount64;
         // All workers get their close request before any wait. Deadlines share the same origin.

@@ -100,8 +100,6 @@ public sealed class SinkPipeline : IDisposable
     // For a producer that filters each value itself and owns the names of the event and its fields.
     internal bool TryEnqueuePrepared(SinkEvent item) => Prepare(item, filtered: true) is { } safe && AdmitPrepared(safe);
 
-    internal SinkDrainResult FlushPrepared(SinkEvent item) => AdmitAndDrain(Prepare(item, filtered: true));
-
     /// <param name="item">A filtered event.</param>
     /// <param name="reserved">Whether it can use a place that other events cannot take.</param>
     internal void AdmitDeferred(SinkEvent item, bool reserved = false)
@@ -179,12 +177,7 @@ public sealed class SinkPipeline : IDisposable
     public SinkDrainResult EnqueueAndFlush(SinkEvent item, Action<SinkEvent>? onPrepared, ActivityContext? context)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return AdmitAndDrain(Prepare(item, context), onPrepared);
-    }
-
-    private SinkDrainResult AdmitAndDrain(Submission? prepared, Action<SinkEvent>? onPrepared = null)
-    {
-        if (prepared is not { } safe) return SinkDrainResult.Rejected;
+        if (Prepare(item, context) is not { } safe) return SinkDrainResult.Rejected;
         onPrepared?.Invoke(safe.Item);
         long start = Environment.TickCount64;
         lock (_gate)
@@ -198,17 +191,27 @@ public sealed class SinkPipeline : IDisposable
     /// Request immediate export of all events admitted so far. Returns false on timeout.
     /// A completed drain can include failed events. Inspect <see cref="FailedCount"/> separately.
     /// </summary>
-    public bool Flush()
+    public bool Flush() => Flush(Environment.TickCount64);
+
+    internal bool Flush(long start)
     {
-        long start = Environment.TickCount64;
         lock (_gate) return Drain(start);
+    }
+
+    // Lets a caller ask several pipelines before it waits for each of them from the same start time.
+    internal void BeginFlush(long start)
+    {
+        lock (_gate)
+        {
+            _flushThrough = _accepted;
+            _flushStarted = start;
+            Monitor.PulseAll(_gate);
+        }
     }
 
     private bool Drain(long start)
     {
-        _flushThrough = _accepted;
-        _flushStarted = start;
-        Monitor.PulseAll(_gate);
+        BeginFlush(start);
         return Wait(_accepted, closing: false, start);
     }
 

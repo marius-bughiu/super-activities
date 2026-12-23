@@ -518,6 +518,47 @@ public sealed class ForwarderTests
         finally { release.Set(); }
     }
 
+    // The guide promises one limit for all destinations. Each stuck one must not add its own wait to the run.
+    [Fact]
+    public void StuckDestinationsShareOneWaitInADeliveryTestAndAtTheEnd()
+    {
+        const int stuck = 16;
+        using var release = new ManualResetEventSlim();
+        var options = new SinkOptions { DiagnosticName = "Stuck", DrainTimeout = TimeSpan.FromMilliseconds(500) };
+        SinkPipeline Open() => new(new Stuck(release), options);
+        using var job = new RobotJob();
+        List<bool> delivered = [];
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(job.Run(SecurityActivityTests.Test(delivered), new SecurityEventForwarder(new SecuritySettings
+            {
+                Enabled = true, Destinations = [.. Enumerable.Repeat(new SecurityDestination(Open), stuck), new(_memory.Open)]
+            })));
+            // The two waits need one second. If one of them took each destination in turn, it alone would need eight.
+            Assert.InRange(clock.Elapsed, options.DrainTimeout, 10 * options.DrainTimeout);
+        }
+        finally { release.Set(); }
+        Assert.Equal([false], delivered);
+        Assert.Equal(["run.started", "test", "run.completed"], _memory.Records.Select(record => record.Kind()));
+    }
+
+    // A destination can gather records for a while. It must hear of the test before the job waits for another one.
+    [Fact]
+    public void ADeliveryTestAsksEveryDestinationBeforeItWaitsForOne()
+    {
+        using var both = new Barrier(2);
+        var options = new SinkOptions { DiagnosticName = "Together", BatchDelay = TimeSpan.FromSeconds(30), DrainTimeout = Limit, MaxRetries = 0 };
+        SinkPipeline Open() => new(new Together(both), options);
+        using var job = new RobotJob();
+        List<bool> delivered = [];
+        Assert.Null(job.Run(SecurityActivityTests.Test(delivered), new SecurityEventForwarder(new SecuritySettings
+        {
+            Enabled = true, Destinations = [new(Open), new(Open)]
+        })));
+        Assert.Equal([true], delivered);
+    }
+
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static TryCatch Catch(Activity source, Activity handler) => new()
@@ -533,6 +574,13 @@ public sealed class ForwarderTests
             release.Wait(CancellationToken.None);
             return ValueTask.CompletedTask;
         }
+    }
+
+    // Neither of two destinations finishes a batch before the other one has started its own.
+    private sealed class Together(Barrier both) : ISink
+    {
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) =>
+            both.SignalAndWait(Limit / 3, CancellationToken.None) ? ValueTask.CompletedTask : throw new TimeoutException();
     }
 
     private sealed class Fixture : CodeActivity
