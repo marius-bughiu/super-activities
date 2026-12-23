@@ -13,6 +13,16 @@ public enum BackoffStrategy
 
 internal static class Backoff
 {
+    // Checks the settings once before the first attempt. Errors name the public property.
+    internal static void Validate(BackoffStrategy strategy, TimeSpan initialDelay, TimeSpan maxDelay, bool requireDelay = false)
+    {
+        requireDelay |= strategy == BackoffStrategy.DecorrelatedJitter;
+        if (initialDelay < TimeSpan.Zero || requireDelay && initialDelay == TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(RetryWithBackoff.InitialDelay));
+        if (maxDelay < initialDelay) throw new ArgumentOutOfRangeException(nameof(RetryWithBackoff.MaxDelay));
+        if (!Enum.IsDefined(strategy)) throw new ArgumentOutOfRangeException(nameof(RetryWithBackoff.Strategy));
+    }
+
     // Retry 1 precedes attempt 2. A zero previous delay means no wait has been scheduled yet.
     internal static TimeSpan Next(BackoffStrategy strategy, int retryNumber, TimeSpan initialDelay,
         TimeSpan maxDelay, TimeSpan previousDelay, Random random)

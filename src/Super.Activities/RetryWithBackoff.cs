@@ -118,14 +118,9 @@ public sealed class RetryWithBackoff : NativeActivity
     {
         var maxAttempts = MaxAttempts.Get(context);
         var deadline = Deadline.Get(context);
-        var initial = InitialDelay.Get(context);
-        var maximum = MaxDelay.Get(context);
         if (maxAttempts < 1) throw new ArgumentOutOfRangeException(nameof(MaxAttempts));
         if (deadline < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(Deadline));
-        if (initial < TimeSpan.Zero || (Strategy == BackoffStrategy.DecorrelatedJitter && initial == TimeSpan.Zero))
-            throw new ArgumentOutOfRangeException(nameof(InitialDelay));
-        if (maximum < initial) throw new ArgumentOutOfRangeException(nameof(MaxDelay));
-        if (!Enum.IsDefined(Strategy)) throw new ArgumentOutOfRangeException(nameof(Strategy));
+        Backoff.Validate(Strategy, InitialDelay.Get(context), MaxDelay.Get(context));
 
         // A live exception and monotonic clock cannot be persisted across executor processes.
         _noPersist.Get(context).Enter(context);
@@ -211,7 +206,7 @@ public sealed class RetryWithBackoff : NativeActivity
 
     private void Wait(NativeActivityContext context, Run run)
     {
-        RetryDiagnostics.Shared.Record(context, run.Attempts, run.Delay, Strategy, run.AttemptFailed ? run.LastFailure : null);
+        WaitDiagnostics.Retry.Record(context, run.Attempts, run.Delay, Strategy, run.AttemptFailed ? run.LastFailure : null);
         run.AttemptFailed = false;
         _wait.Set(context, run.Delay);
         context.ScheduleActivity(_pause, OnDelay);

@@ -88,8 +88,9 @@ establish support for a particular licensed executor.
 The current development line introduces this policy while preparing existing breaking
 changes for 2.0. The compatibility exceptions below predate the deprecation window.
 The three libraries published at 1.0.1 have an explicit 2.0 release floor. Release Abstractions,
-Core, Extensions and App Insights in that order. Test the four together. Verify the [standalone activity](../tools/robot-checks/retry/README.md)
-separately before release.
+Core, Extensions and App Insights in that order. Test the four together. Verify the
+standalone [Retry With Backoff](../tools/robot-checks/retry/README.md) and
+[Poll Until](../tools/robot-checks/poll/README.md) activities separately before release.
 
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |

@@ -9,6 +9,16 @@
       "CategoryKey": "Building Blocks",
       "IconKey": "RetryWithBackoff.svg",
       "ViewModelType": "Super.Activities.ViewModels.RetryWithBackoffViewModel"
+    },
+    {
+      "FullName": "Super.Activities.PollUntil`1",
+      "ShortName": "PollUntil",
+      "DisplayNameKey": "Poll Until",
+      "DescriptionKey": "Repeats a check with a bounded delay until its condition is met or the timeout is reached.",
+      "CategoryKey": "Building Blocks",
+      "IconKey": "PollUntil.svg",
+      "DefaultArgumentType": "System.String",
+      "ViewModelType": "Super.Activities.ViewModels.PollUntilViewModel`1"
     }
   ]
 }

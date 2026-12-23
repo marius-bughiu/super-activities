@@ -6,7 +6,8 @@ Use separate output folders. For a .NET 8 target, open `SuperRetryWindows8` and
 `SuperRetryPortable8` in Studio with the local feed enabled. Each uses the same
 [VB workflow](Main.xaml) and only one direct dependency, `M.Super.Activities`.
 CI restores, analyzes and packs the projects. Run the following checks separately
-on licensed test Robots with access to that package version.
+on licensed test Robots with access to that package version. Before a release, run the
+[Poll Until checks](../poll/README.md) for the same package as well.
 
 ## Normal run
 

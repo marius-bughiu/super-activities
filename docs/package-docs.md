@@ -28,6 +28,9 @@ Use synthetic examples. Exclude credentials, connection strings and instructions
    For input argument defaults, use literals of type `int`, `TimeSpan` or `bool`, as in
    [Retry With Backoff](../src/Super.Activities/RetryWithBackoff.cs). The generator prints
    durations in the invariant `c` format and rejects expressions that need evaluation.
+   Register a generic activity such as [Poll Until](../src/Super.Activities/PollUntil.cs)
+   by its CLR name, ``PollUntil`1``, with a `DefaultArgumentType`. The page file is
+   `PollUntil.md`, the table shows `T` and the example uses the default type.
 4. Keep public settings keys and [Studio registration](../src/Super.AppInsights.Activities/AppInsightsDesignRegistration.cs)
    in sync. [The collector](../tools/PackageDocs/SettingsCatalog.cs) supplies a settings service to
    the public design entry point. Its `settings.md` uses each editor's label, type, default,

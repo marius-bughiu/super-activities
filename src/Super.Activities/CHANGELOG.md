@@ -4,7 +4,12 @@
 
 - Retry With Backoff adds exception filters, a condition, cleanup, a deadline and
   optional outputs. Choose fixed, exponential or decorrelated jitter delays.
-  Run the Windows and cross-platform Robot checks before adoption.
+  Fatal errors such as running out of memory are never retried.
+- Poll Until repeats a check until its value meets a condition or the timeout is reached.
+  It returns the typed value, the attempts and the elapsed time, and shares the delay
+  strategies and diagnostics of Retry With Backoff. The timeout error names the last
+  value only if you turn on Include last value.
+- Run the Windows and cross-platform Robot checks before adopting either activity.
 
 ## Migration from 1.0.1
 

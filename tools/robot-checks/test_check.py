@@ -440,6 +440,22 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertIs(main.find(".//{*}TryCatch.Try/{*}RetryWithBackoff"), fail)
                 self.assertEqual(fail.get("MaxAttempts"), "2")
 
+    def test_poll_uses_only_the_standalone_activities_package(self):
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                project = check.project(self.root, "Poll", "net8.0", platform, "2.0.0-probe.1")
+                manifest = json.loads((project / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Activities": "[2.0.0-probe.1]"})
+                self.assertEqual(manifest["targetFramework"], platform)
+                path = project / manifest["main"]
+                self.assertEqual(path.read_bytes(), check.POLL.read_bytes())
+                main = ET.parse(path)
+                ready, late = main.findall(".//{*}PollUntil")
+                # Compile two closed types of the generic activity.
+                types = "{http://schemas.microsoft.com/winfx/2006/xaml}TypeArguments"
+                self.assertEqual((ready.get(types), late.get(types)), ("x:String", "x:Int32"))
+                self.assertIs(main.find(".//{*}TryCatch.Try/{*}PollUntil"), late)
+
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
@@ -451,6 +467,7 @@ class RobotCheckTests(unittest.TestCase):
                 "--observer", str(observer)]
         standalone = {}
         retry = {}
+        poll = {}
         scope = {}
         schema = {}
         diagnostics = {}
@@ -463,6 +480,7 @@ class RobotCheckTests(unittest.TestCase):
             args.extend(["--target", target])
             standalone[target] = []
             retry[target] = []
+            poll[target] = []
             scope[target] = []
             schema[target] = []
             diagnostics[target] = []
@@ -480,6 +498,8 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertNotIn("--ignored-rules", options)
                 if folder.name.startswith("SuperRetry"):
                     retry[target].append(verb)
+                if folder.name.startswith("SuperPoll"):
+                    poll[target].append(verb)
                 if folder.name.startswith("SuperScope"):
                     scope[target].append((verb, options))
                 if folder.name.startswith("SuperJson"):
@@ -535,6 +555,7 @@ class RobotCheckTests(unittest.TestCase):
         for target, calls in standalone.items():
             with self.subTest(target=target):
                 self.assertEqual(retry[target], ["restore", "analyze", "pack"])
+                self.assertEqual(poll[target], retry[target])
                 self.assertEqual(scope[target], [("restore", ()), ("analyze", ()),
                                                 ("pack", (output.resolve() / "packages",))])
                 self.assertEqual(schema[target], scope[target])
@@ -562,7 +583,8 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config", "Diagnostics", "Http", "Siem"):
+        for kind in ("Control", "Retry", "Poll", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
+                     "Diagnostics", "Http", "Siem"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

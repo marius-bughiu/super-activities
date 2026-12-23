@@ -1,0 +1,44 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <Sequence DisplayName="Graceful stop check">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Boolean" Name="stopRequested" />
+      <Variable x:TypeArguments="x:Int32" Name="checks" />
+    </Sequence.Variables>
+    <Parallel DisplayName="Run until completion or stop">
+      <Parallel.CompletionCondition>
+        <Literal x:TypeArguments="x:Boolean" Value="True" />
+      </Parallel.CompletionCondition>
+      <super:PollUntil x:TypeArguments="x:Int32" DisplayName="Wait before the second check"
+          Strategy="Fixed" InitialDelay="00:00:30" MaxDelay="00:00:30">
+        <super:PollUntil.Body>
+          <ActivityAction>
+            <Sequence DisplayName="Report each check">
+              <Assign x:TypeArguments="x:Int32" DisplayName="Count checks" To="[checks]" Value="[checks + 1]" />
+              <WriteLine DisplayName="Report check" Text="[&quot;Stop check &quot; &amp; checks.ToString()]" />
+            </Sequence>
+          </ActivityAction>
+        </super:PollUntil.Body>
+        <super:PollUntil.Value>
+          <VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="checks" />
+        </super:PollUntil.Value>
+        <super:PollUntil.Condition>
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="checks = 2" />
+        </super:PollUntil.Condition>
+      </super:PollUntil>
+      <While DisplayName="Check Orchestrator">
+        <While.Condition>
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="Not stopRequested" />
+        </While.Condition>
+        <Sequence DisplayName="Read the stop signal">
+          <Delay DisplayName="Wait before checking" Duration="00:00:01" />
+          <ui:ShouldStop DisplayName="Read stop request" Result="[stopRequested]" />
+        </Sequence>
+      </While>
+    </Parallel>
+    <WriteLine DisplayName="Report final count" Text="[&quot;Final check count &quot; &amp; checks.ToString()]" />
+  </Sequence>
+</Activity>

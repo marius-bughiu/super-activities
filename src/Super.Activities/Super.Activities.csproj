@@ -5,8 +5,8 @@
     <PackageId>M.Super.Activities</PackageId>
     <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
     <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
-    <Description>Standalone UiPath workflow activities. Retry With Backoff retries a body with bounded delays, exception filters, a condition, cleanup and an optional deadline.</Description>
-    <PackageTags>UiPathActivities UiPath RPA workflow retry backoff jitter resilience</PackageTags>
+    <Description>Standalone UiPath workflow activities. Retry With Backoff retries a body with bounded delays, exception filters, a condition, cleanup and an optional deadline. Poll Until waits for a value to meet a condition within a time limit.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow retry backoff jitter poll wait timeout resilience</PackageTags>
     <MinVerTagPrefix>M.Super.Activities-v</MinVerTagPrefix>
   </PropertyGroup>
 

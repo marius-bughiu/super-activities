@@ -1,0 +1,91 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <Sequence DisplayName="Poll checks">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Int32" Name="checks" />
+      <Variable x:TypeArguments="x:String" Name="readyValue" />
+      <Variable x:TypeArguments="x:Int32" Name="readyAttempts" />
+      <Variable x:TypeArguments="s:TimeSpan" Name="readyAfter" />
+      <Variable x:TypeArguments="s:InvalidOperationException" Name="notReady"
+          Default="[New System.InvalidOperationException(&quot;not ready&quot;)]" />
+      <Variable x:TypeArguments="x:Int32" Name="lateChecks" />
+      <Variable x:TypeArguments="x:Int32" Name="lastValue" />
+      <Variable x:TypeArguments="x:Int32" Name="lateAttempts" />
+      <Variable x:TypeArguments="s:TimeSpan" Name="endedAfter" />
+      <Variable x:TypeArguments="x:Boolean" Name="timedOut" />
+      <Variable x:TypeArguments="x:String" Name="timeoutMessage" />
+    </Sequence.Variables>
+    <super:PollUntil x:TypeArguments="x:String" DisplayName="Accept the third value"
+        Strategy="Exponential" InitialDelay="00:00:01" NotReadyOn="System.InvalidOperationException"
+        Result="[readyValue]" Attempts="[readyAttempts]" Elapsed="[readyAfter]">
+      <super:PollUntil.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Count checks and fail once">
+            <Assign DisplayName="Count checks" x:TypeArguments="x:Int32" To="[checks]" Value="[checks + 1]" />
+            <WriteLine DisplayName="Report check" Text="[&quot;Poll check &quot; &amp; checks.ToString()]" />
+            <If DisplayName="Check for the second check" Condition="[checks = 2]">
+              <If.Then>
+                <Throw DisplayName="Simulate a missing file" Exception="[notReady]" />
+              </If.Then>
+            </If>
+          </Sequence>
+        </ActivityAction>
+      </super:PollUntil.Body>
+      <super:PollUntil.Value>
+        <VisualBasicValue x:TypeArguments="x:String" ExpressionText="&quot;value &quot; &amp; checks.ToString()" />
+      </super:PollUntil.Value>
+      <super:PollUntil.Condition>
+        <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="checks = 3" />
+      </super:PollUntil.Condition>
+    </super:PollUntil>
+    <If DisplayName="Verify the third value"
+        Condition="[checks &lt;&gt; 3 OrElse readyAttempts &lt;&gt; 3 OrElse readyValue &lt;&gt; &quot;value 3&quot; OrElse readyAfter.TotalSeconds &lt; 2.9]">
+      <If.Then>
+        <Throw DisplayName="Report an incorrect result" Exception="[New System.Exception(&quot;Unexpected value, attempts or elapsed time&quot;)]" />
+      </If.Then>
+    </If>
+    <TryCatch DisplayName="Check the timeout error">
+      <TryCatch.Try>
+        <super:PollUntil x:TypeArguments="x:Int32" DisplayName="Reach the timeout"
+            Timeout="00:00:05" Strategy="Fixed" InitialDelay="00:00:02" IncludeLastValue="True"
+            Result="[lastValue]" Attempts="[lateAttempts]" Elapsed="[endedAfter]" TimedOut="[timedOut]">
+          <super:PollUntil.Body>
+            <ActivityAction>
+              <Sequence DisplayName="Count late checks">
+                <Assign DisplayName="Count checks" x:TypeArguments="x:Int32" To="[lateChecks]" Value="[lateChecks + 1]" />
+                <WriteLine DisplayName="Report check" Text="[&quot;Timeout check &quot; &amp; lateChecks.ToString()]" />
+              </Sequence>
+            </ActivityAction>
+          </super:PollUntil.Body>
+          <super:PollUntil.Value>
+            <VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="lateChecks" />
+          </super:PollUntil.Value>
+          <super:PollUntil.Condition>
+            <Literal x:TypeArguments="x:Boolean" Value="False" />
+          </super:PollUntil.Condition>
+        </super:PollUntil>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:TimeoutException">
+          <ActivityAction x:TypeArguments="s:TimeoutException">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:TimeoutException" Name="failure" />
+            </ActivityAction.Argument>
+            <Assign DisplayName="Keep the message" x:TypeArguments="x:String" To="[timeoutMessage]" Value="[failure.Message]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <WriteLine DisplayName="Report the timeout error" Text="[timeoutMessage]" />
+    <If DisplayName="Verify the timeout"
+        Condition="[lateChecks &lt;&gt; 3 OrElse lateAttempts &lt;&gt; 3 OrElse lastValue &lt;&gt; 3 OrElse Not timedOut OrElse endedAfter.TotalSeconds &lt; 5 OrElse endedAfter.TotalSeconds &gt; 7]">
+      <If.Then>
+        <Throw DisplayName="Report an incorrect timeout" Exception="[New System.Exception(&quot;Unexpected checks, outputs or timeout&quot;)]" />
+      </If.Then>
+    </If>
+    <WriteLine DisplayName="Report successful checks" Text="Poll checks passed" />
+  </Sequence>
+</Activity>

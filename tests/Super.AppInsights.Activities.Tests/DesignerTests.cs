@@ -84,6 +84,43 @@ public sealed class DesignerTests
     }
 
     [Fact]
+    public async Task PollDesignerBindsTheBodyAndTheTypedValueConditionAndResult()
+    {
+        var status = new Variable<string>("status");
+        var scope = new PollUntil<string>
+        {
+            Body = new ActivityAction { Handler = new Sequence() },
+            Value = new System.Activities.Expressions.Literal<string>("Running"),
+            Condition = new System.Activities.Expressions.Literal<bool>(true),
+            Result = status
+        };
+        // The registration supplies the type argument.
+        using var model = Assert.IsType<PollUntilViewModel<string>>(CreateDesigner(typeof(PollUntil<>)));
+        await model.InitializeAsync([
+            new DisplayPropertyValue { Name = nameof(scope.Body), Value = scope.Body, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Value), Value = scope.Value, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Condition), Value = scope.Condition, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Strategy), Value = scope.Strategy, IsVisible = true },
+            new DisplayPropertyValue { Name = nameof(scope.Result), Value = scope.Result, IsVisible = true }
+        ]);
+        Assert.All(new DesignProperty[] { model.Body, model.Value, model.Condition }, property =>
+        {
+            Assert.True(property.IsRequired);
+            Assert.True(property.IsPrincipal);
+        });
+        Assert.Equal(ViewModelWidgetType.Container, model.Body.Widget.Type);
+        Assert.Same(scope.Body, model.Body.Value);
+        Assert.Same(scope.Value, model.Value.Value);
+        Assert.True(model.Value.SupportsExpressions);
+        Assert.Same(scope.Condition, model.Condition.Value);
+        Assert.True(model.Condition.SupportsExpressions);
+        Assert.Same(scope.Result, model.Result.Value);
+        Assert.Equal(["Fixed", "Exponential", "Decorrelated jitter"], model.Strategy.DataSource.Items.Select(x => x.Label));
+        model.Strategy.Value = BackoffStrategy.Fixed;
+        Assert.Contains(nameof(scope.Strategy), (await model.AcceptChangesAsync()).ChangedPropertyNames);
+    }
+
+    [Fact]
     public async Task SuperScopeDesignerBindsTheDirectChildrenAsOneOrderedContainer()
     {
         var first = new WriteLine { Text = "First" };

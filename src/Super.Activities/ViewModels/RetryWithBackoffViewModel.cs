@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.DesignViewModels;
 using System.Activities.ViewModels;
+using static Super.Activities.ViewModels.ScopeDesign;
 
 namespace Super.Activities.ViewModels;
 
@@ -46,24 +47,13 @@ public sealed class RetryWithBackoffViewModel : DesignPropertiesViewModel
         DisplayName.DisplayName = "Display name";
         DisplayName.Tooltip = "Name of this retry scope in the workflow.";
 
-        Configure(Body, 0, "Body", RetryWithBackoff.BodyDescription);
+        ConfigureEditor(Body, 0, "Body", RetryWithBackoff.BodyDescription, ViewModelWidgetType.Container);
         Body.IsRequired = true;
-        Body.IsPrincipal = true;
-        Body.Widget = new DefaultWidget { Type = ViewModelWidgetType.Container };
-        Configure(Condition, 1, "Condition", RetryWithBackoff.ConditionDescription);
-        Condition.IsPrincipal = true;
-        Condition.Widget = new DefaultWidget { Type = ViewModelWidgetType.Input };
-        Configure(BeforeRetry, 2, "Before retry", RetryWithBackoff.BeforeRetryDescription);
-        BeforeRetry.IsPrincipal = true;
-        BeforeRetry.Widget = new DefaultWidget { Type = ViewModelWidgetType.Container };
+        ConfigureEditor(Condition, 1, "Condition", RetryWithBackoff.ConditionDescription, ViewModelWidgetType.Input);
+        ConfigureEditor(BeforeRetry, 2, "Before retry", RetryWithBackoff.BeforeRetryDescription, ViewModelWidgetType.Container);
 
         Configure(MaxAttempts, 3, "Maximum attempts", RetryWithBackoff.MaxAttemptsDescription);
-        Configure(Strategy, 4, "Strategy", RetryWithBackoff.StrategyDescription);
-        Strategy.Widget = new DefaultWidget { Type = ViewModelWidgetType.Dropdown };
-        Strategy.ConfigureDataSource(source => source
-            .WithId(value => value.ToString())
-            .WithLabel(value => value == BackoffStrategy.DecorrelatedJitter ? "Decorrelated jitter" : value.ToString())
-            .WithData(Enum.GetValues<BackoffStrategy>()));
+        ConfigureStrategy(Strategy, 4);
         Configure(InitialDelay, 5, "Initial delay", RetryWithBackoff.InitialDelayDescription);
         Configure(MaxDelay, 6, "Maximum delay", RetryWithBackoff.MaxDelayDescription);
         Configure(Deadline, 7, "Deadline", RetryWithBackoff.DeadlineDescription);
@@ -73,12 +63,5 @@ public sealed class RetryWithBackoffViewModel : DesignPropertiesViewModel
         Configure(ContinueOnError, 11, "Continue on error", RetryWithBackoff.ContinueOnErrorDescription);
         Configure(Attempts, 12, "Attempts", RetryWithBackoff.AttemptsDescription);
         Configure(LastException, 13, "Last exception", RetryWithBackoff.LastExceptionDescription);
-    }
-
-    private static void Configure(DesignProperty property, int order, string label, string description)
-    {
-        property.OrderIndex = order;
-        property.DisplayName = label;
-        property.Tooltip = description;
     }
 }

@@ -7,13 +7,19 @@ using TraceActivity = System.Diagnostics.Activity;
 
 namespace Super.Activities;
 
-internal sealed class RetryDiagnostics(string name)
+// Reports a wait between two attempts. Each scope has its own signal names on the package's
+// source and meter. Log queries, listeners and dashboards match those names, so keep them stable.
+internal sealed class WaitDiagnostics(string name, string span, string item, string counter, string message, TraceEventType level)
 {
-    internal static readonly RetryDiagnostics Shared = new("Super.Activities");
+    internal static readonly WaitDiagnostics Retry = new("Super.Activities", "RetryWithBackoff", "retry",
+        "super.activities.retries", "Retry With Backoff will retry after attempt", TraceEventType.Warning);
+    // A value that is not ready yet is the normal case and stays below the default log level.
+    internal static readonly WaitDiagnostics Poll = new("Super.Activities", "PollUntil", "poll",
+        "super.activities.polls", "Poll Until is not ready after attempt", TraceEventType.Verbose);
     // Publish only successfully initialized instruments. A failed callback during
-    // construction must not disable later retries or the other signal.
+    // construction must not disable later waits or the other signal.
     private ActivitySource? _source;
-    private Counter<long>? _retries;
+    private Counter<long>? _waits;
     private object? _sourceLock;
     private object? _meterLock;
     [ThreadStatic] private static bool _recording;
@@ -21,7 +27,7 @@ internal sealed class RetryDiagnostics(string name)
     private Counter<long> CreateCounter()
     {
         var meter = new Meter(name);
-        try { return meter.CreateCounter<long>("super.activities.retries", "{retry}"); }
+        try { return meter.CreateCounter<long>(counter, "{" + item + "}"); }
         catch
         {
             meter.Dispose();
@@ -80,21 +86,21 @@ internal sealed class RetryDiagnostics(string name)
             if (runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true)
                 runtime.LogMessage(new LogMessage
                 {
-                    EventType = TraceEventType.Warning,
+                    EventType = level,
                     Message = FormattableString.Invariant(
-                        $"[Super.Activities] Retry With Backoff will retry after attempt {attempt} ({reason}, {policy}, delay {delay.TotalMilliseconds} ms).")
+                        $"[Super.Activities] {message} {attempt} ({reason}, {policy}, delay {delay.TotalMilliseconds} ms).")
                 });
         }
         catch
         {
-            // A missing or failing Robot logger must not stop the retry or other signals.
+            // A missing or failing Robot logger must not stop the scope or other signals.
         }
 
         try
         {
             // Attempt numbers and delays belong only on the event to bound metric cardinality.
-            var counter = LazyInitializer.EnsureInitialized(ref _retries, ref _meterLock, CreateCounter);
-            counter.Add(1, new("retry.strategy", policy), new("retry.reason", reason));
+            var waits = LazyInitializer.EnsureInitialized(ref _waits, ref _meterLock, CreateCounter);
+            waits.Add(1, new(item + ".strategy", policy), new(item + ".reason", reason));
         }
         catch
         {
@@ -117,14 +123,14 @@ internal sealed class RetryDiagnostics(string name)
         try
         {
             var source = LazyInitializer.EnsureInitialized(ref _source, ref _sourceLock, CreateSource);
-            using var span = source.StartActivity("RetryWithBackoff");
-            if (span?.IsAllDataRequested == true)
-                span.AddEvent(new ActivityEvent("retry", tags: new ActivityTagsCollection
+            using var activity = source.StartActivity(span);
+            if (activity?.IsAllDataRequested == true)
+                activity.AddEvent(new ActivityEvent(item, tags: new ActivityTagsCollection
                 {
-                    { "retry.attempt", attempt },
-                    { "retry.delay_ms", delay.TotalMilliseconds },
-                    { "retry.strategy", policy },
-                    { "retry.reason", reason }
+                    { item + ".attempt", attempt },
+                    { item + ".delay_ms", delay.TotalMilliseconds },
+                    { item + ".strategy", policy },
+                    { item + ".reason", reason }
                 }));
         }
         finally
