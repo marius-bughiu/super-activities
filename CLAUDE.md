@@ -125,6 +125,10 @@ an isolated project with `dotnet list package --deprecated`.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
+  The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
+  and compares it with the runtime's own records. Its version and SHA-256 are pinned in
+  [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
+  workflow, so a failed download blocks them too. See [the runner](tools/integration/README.md).
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -265,6 +269,10 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+
+Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
+Check that the archive depends only on Extensions, send the [sample](samples/opentelemetry/README.md)
+to a test collector and compare the trace.
 
 Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
 Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
