@@ -31,11 +31,12 @@ internal static class AnalyzerSettings
     internal static IActivitiesSettingsReader? For(IAnalyzerConfigurationService service) =>
         Readers.TryGetValue(service, out var reader) ? reader : null;
 
-    // Keep the App Insights keys here because the sink depends on this assembly.
+    // Keep the sinks' keys here because each sink depends on this assembly.
     private static readonly string[] SensitiveKeys =
     [
         "Super.AppInsights.InstrumentationKey",
         "Super.AppInsights.ClientSecret",
+        RunConfiguration.OtlpHeaders,
         SuperExtensionsSettingKeys.ProxyPassword,
         SuperExtensionsSettingKeys.RedactionHmacKey,
         Orchestrator.OrchestratorTokens.SecretKey,
@@ -60,8 +61,8 @@ internal static class AnalyzerSettings
 
     internal static bool CaptureNeedsReview(IActivitiesSettingsReader? settings, Func<bool> hasSensitiveActivity)
     {
-        if (settings == null || !Flag(settings, "Super.AppInsights.CaptureArguments", false) ||
-            !Flag(settings, "Super.AppInsights.Enabled", true)) return false;
+        bool Captures(string sink) => Flag(settings, sink + ".CaptureArguments", false) && Flag(settings, sink + ".Enabled", true);
+        if (settings == null || !Captures("Super.AppInsights") && !Captures("Super.OpenTelemetry")) return false;
         if (hasSensitiveActivity()) return true;
 
         // A nonempty rule set denies unlisted arguments even on unmatched activities.

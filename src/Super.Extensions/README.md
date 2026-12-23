@@ -106,7 +106,7 @@ same assembly with `[assembly: SuperExtension(typeof(PrintOutcome))]` after
 For [workflow events](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-events.md),
 implement `IWorkflowEventExtension` and select the categories under **Additional
 events** on Super Initialize. Use `context.Run` for job identity and
-`TelemetryConventions` for [versioned attribute names](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md).
+`TelemetryConventions` for [versioned attribute names](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.1.0.md).
 Use [SinkPipeline](https://github.com/marius-bughiu/super-activities/blob/main/docs/sink-delivery.md)
 to deliver redacted events on a worker. Implement `IStaticActivityFilter` only for filters
 whose results stay constant for an activity definition across a run.

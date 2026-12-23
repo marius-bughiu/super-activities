@@ -49,8 +49,7 @@ public sealed class WorkflowProfileTests
             Assert.Contains(WorkflowInstanceStates.Canceled, states);
             Assert.Contains(WorkflowInstanceStates.Aborted, states);
             Assert.Equal(kinds.HasFlag(WorkflowEvents.Lifecycle), states.Contains(WorkflowInstanceStates.Started));
-            Assert.Equal((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0,
-                states.Contains(WorkflowInstanceStates.UnhandledException));
+            Assert.Contains(WorkflowInstanceStates.UnhandledException, states);
             Assert.DoesNotContain("*", states);
             Assert.DoesNotContain(WorkflowInstanceStates.Idle, states);
             Assert.Empty(queries.OfType<CustomTrackingQuery>());

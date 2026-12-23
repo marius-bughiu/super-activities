@@ -47,6 +47,7 @@
 - Automatic argument capture now skips Track Event and its input expressions, including
   their output values. Use the filtered explicit event to inspect selected properties.
 - Use versioned dimensions to opt into namespaced keys and job GUIDs when available.
-  See the local Studio reference for both query formats and troubleshooting.
+  They carry the schema version 1.1.0. See the local Studio reference for both query
+  formats and troubleshooting.
 
 [Security advisories](https://github.com/marius-bughiu/super-activities/security/advisories) · [Telemetry cleanup](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

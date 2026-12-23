@@ -28,7 +28,8 @@ public sealed class TelemetryConventionTests
         Assert.Contains(TelemetrySchema.Url, document);
         Assert.Contains(prefix, document);
 
-        string[] standards = ["service.name", "service.version", "exception.type", "exception.message", "error.type"];
+        string[] standards = ["service.name", "service.version", "service.instance.id", "host.name",
+            "exception.type", "exception.message", "error.type"];
         Assert.Distinct(Attributes);
         foreach (var name in Attributes)
         {

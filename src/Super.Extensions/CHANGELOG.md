@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
+  use a span tree that this package builds once per run. SUPER-005 and SUPER-006 also
+  check the capture switch and the headers setting of the OpenTelemetry package.
+
 - Private and excluded containers withhold captured values and fault
   messages throughout their activity subtree. Siblings outside the
   container keep their own capture settings.
@@ -78,7 +82,7 @@
   OnAfterExecute, SuperRuntime and the legacy attached-property APIs are obsolete.
 - Select Additional events for workflow observers. Use Activity rules and context.Settings
   for per-activity configuration. Review capture filters for implementation activities.
-- The package adds telemetry conventions 1.0.0 and local Studio reference pages.
+- The package adds telemetry conventions 1.1.0 and local Studio reference pages.
 - SinkPipeline delivers redacted string snapshots in ordered batches with bounded queues,
   retries, counters and drain deadlines. The default queue holds 4,096 pending events.
   IStaticActivityFilter opts into cached matching.

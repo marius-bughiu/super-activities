@@ -52,6 +52,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             extension is IFaultEvidenceConsumer { FaultDetails: not null });
         ProtectingRecords = CapturingFailures || registry.Any(extension =>
             extension is IProtectedRecordConsumer { ProtectRecords: true });
+        SubscribeSpans(registry);
         // A newly discovered observer can precede a host listener. Rebuild in registry
         // order without re-reading user subscription getters during initialization.
         Dictionary<IWorkflowEventExtension, WorkflowEvents>? previous = null;
@@ -98,20 +99,22 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // definition ID, ignoring query contents. Keep the names distinct and bounded.
         var profile = new TrackingProfile
         {
-            Name = $"Super.Workflow.v2.{(int)kinds}",
+            Name = $"Super.Workflow.v3.{(int)kinds}",
             ImplementationVisibility = ImplementationVisibility.All
         };
         profile.Queries.Add(new ActivityStateQuery { ActivityName = "*", States = { "*" } });
 
         // A host can observe a subtree and never see the root in its activity map.
         // Always collect the workflow outcome for disposal, even without public callbacks.
+        // Only the unhandled exception state separates a faulted run from an explicit termination.
         var instance = new WorkflowInstanceQuery
         {
             States =
             {
                 WorkflowInstanceStates.Persisted, WorkflowInstanceStates.Unloaded,
                 WorkflowInstanceStates.Completed, WorkflowInstanceStates.Terminated,
-                WorkflowInstanceStates.Canceled, WorkflowInstanceStates.Aborted
+                WorkflowInstanceStates.Canceled, WorkflowInstanceStates.Aborted,
+                WorkflowInstanceStates.UnhandledException
             }
         };
         if ((kinds & WorkflowEvents.Lifecycle) != 0)
@@ -119,8 +122,6 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             instance.States.Add(WorkflowInstanceStates.Started);
             instance.States.Add(WorkflowInstanceStates.Resumed);
         }
-        if ((kinds & (WorkflowEvents.Lifecycle | WorkflowEvents.Faults)) != 0)
-            instance.States.Add(WorkflowInstanceStates.UnhandledException);
         profile.Queries.Add(instance);
         if ((kinds & WorkflowEvents.Hierarchy) != 0) profile.Queries.Add(new ActivityScheduledQuery());
         if ((kinds & WorkflowEvents.Faults) != 0) profile.Queries.Add(new FaultPropagationQuery());

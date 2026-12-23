@@ -9,6 +9,7 @@ public sealed class AnalyzerSettingsTests
 {
     private const string Capture = "Super.AppInsights.CaptureArguments";
     private const string Enabled = "Super.AppInsights.Enabled";
+    private const string TraceCapture = "Super.OpenTelemetry.CaptureArguments";
     private const string Connection = "Super.AppInsights.InstrumentationKey";
     private const string Rules = SuperExtensionsSettingKeys.ActivityRules;
     private const string Policy = SuperExtensionsSettingKeys.RedactionPolicy;
@@ -17,6 +18,7 @@ public sealed class AnalyzerSettingsTests
     [Theory]
     [InlineData(Connection)]
     [InlineData("Super.AppInsights.ClientSecret")]
+    [InlineData("Super.OpenTelemetry.Headers")]
     [InlineData("Super.Extensions.ProxyPassword")]
     [InlineData("Super.Extensions.RedactionHmacKey")]
     [InlineData("Super.Orchestrator.ClientSecret")]
@@ -58,12 +60,12 @@ public sealed class AnalyzerSettingsTests
             [Connection] = "asset:LocalBinding"
         });
         Assert.False(AnalyzerSettings.HasStoredValue(settings));
-        Assert.Equal(6, settings.Reads.Count);
+        Assert.Equal(7, settings.Reads.Count);
         Assert.All(settings.Reads, key => Assert.Contains(key, new[]
         {
-            Connection, "Super.AppInsights.ClientSecret", SuperExtensionsSettingKeys.ProxyPassword,
-            SuperExtensionsSettingKeys.RedactionHmacKey, "Super.Orchestrator.ClientSecret",
-            "Super.Orchestrator.PersonalAccessToken"
+            Connection, "Super.AppInsights.ClientSecret", "Super.OpenTelemetry.Headers",
+            SuperExtensionsSettingKeys.ProxyPassword, SuperExtensionsSettingKeys.RedactionHmacKey,
+            "Super.Orchestrator.ClientSecret", "Super.Orchestrator.PersonalAccessToken"
         }));
         var broken = new ObservedReader(new() { [SuperExtensionsSettingKeys.ProxyPassword] = "synthetic" }, Connection);
         Assert.True(AnalyzerSettings.HasStoredValue(broken));
@@ -76,11 +78,24 @@ public sealed class AnalyzerSettingsTests
         Assert.False(AnalyzerSettings.CaptureNeedsReview(null, UnexpectedRead));
         var reader = new ObservedReader(new() { [SuperExtensionsSettingKeys.CaptureOutputArguments] = true });
         Assert.False(AnalyzerSettings.CaptureNeedsReview(reader, UnexpectedRead));
-        Assert.All(reader.Reads, key => Assert.Equal(Capture, key));
+        Assert.All(reader.Reads, key => Assert.True(key is Capture or TraceCapture));
 
         var disabled = new ObservedReader(new() { [Capture] = true, [Enabled] = "false" });
         Assert.False(AnalyzerSettings.CaptureNeedsReview(disabled, UnexpectedRead));
-        Assert.All(disabled.Reads, key => Assert.True(key is Capture or Enabled));
+        Assert.All(disabled.Reads, key => Assert.True(key is Capture or Enabled or TraceCapture));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void ArgumentsOnSpansNeedTheSameReview(bool enabled, bool expected)
+    {
+        // The other sink's switches do not matter.
+        var reader = new DictionarySettingsReader(new()
+        {
+            [TraceCapture] = true, ["Super.OpenTelemetry.Enabled"] = enabled, [Enabled] = false
+        });
+        Assert.Equal(expected, AnalyzerSettings.CaptureNeedsReview(reader, () => false));
     }
 
     [Theory]

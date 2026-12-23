@@ -22,6 +22,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal const string DisableList = "SUPER_DISABLED_EXTENSIONS";
     private const string Connection = "Super.AppInsights.InstrumentationKey";
     private const string ClientSecret = "Super.AppInsights.ClientSecret";
+    // The sink depends on this assembly. Collector headers usually carry an API key.
+    internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
     private static readonly Regex WordBoundary = new("(?<=[a-z0-9])(?=[A-Z])", RegexOptions.CultureInvariant);
     private readonly object _gate = new();
     private readonly Dictionary<(string Key, bool Secret, string? Alias), ConfigurationValue?> _values = new();
@@ -153,6 +155,10 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return result.GetValue();
     }
 
+    // The OpenTelemetry specification treats an empty OTEL_* variable as unset.
+    internal string? EnvironmentValue(string name) =>
+        _environment(name) is { } value && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
     internal bool IsDisabled(Type type) => Disabled || Failed || _disabledTypes.Contains(type.FullName!);
     internal bool HasExclusions => _disabledTypes.Count > 0;
     internal void EnsureValid()
@@ -171,7 +177,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (key == Connection) return "SUPER_APPINSIGHTS_CONNECTION_STRING";
         var parts = key.Split('.');
         for (int i = 0; i < parts.Length; i++)
-            parts[i] = parts[i] == "AppInsights" ? "APPINSIGHTS" : WordBoundary.Replace(parts[i], "_").ToUpperInvariant();
+            parts[i] = parts[i] is "AppInsights" or "OpenTelemetry" ? parts[i].ToUpperInvariant() :
+                WordBoundary.Replace(parts[i], "_").ToUpperInvariant();
         var name = string.Join("_", parts).Replace('-', '_');
         return name.StartsWith("SUPER_", StringComparison.Ordinal) ? name : "SUPER_" + name;
     }
@@ -206,6 +213,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||

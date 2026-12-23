@@ -138,6 +138,9 @@ internal sealed class HttpProfile
         {
             UseCookies = false,
             AllowAutoRedirect = false,
+            // An export must not cause telemetry of its own. Without a propagator the handler creates
+            // no client span for another tracer in the process and sends no traceparent.
+            ActivityHeadersPropagator = null,
             UseProxy = useProxy,
             Proxy = identity && useProxy ? new IdentityProxy(_explicitProxy ?? HttpClient.DefaultProxy) : _explicitProxy,
             ConnectTimeout = _settings.ConnectTimeout,

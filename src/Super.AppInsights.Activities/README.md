@@ -69,7 +69,7 @@ Track Event uses that sender and respects its enabled state.
 **Use versioned dimensions** changes both queries' property names and includes
 the job GUID when available. In either format, caller keys starting with
 `uipath.` or `io.github.marius_bughiu.super.` gain the prefix
-`io.github.marius_bughiu.super.property.`. Review [telemetry conventions 1.0.0](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md)
+`io.github.marius_bughiu.super.property.`. Review [telemetry conventions 1.1.0](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.1.0.md)
 before switching. The package includes a field list and troubleshooting steps
 under `content/docs/`. Studio versions that mirror these pages expose them at
 `.local/docs/packages/M.Super.AppInsights.Activities/overview.md`.

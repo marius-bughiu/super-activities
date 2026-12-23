@@ -58,6 +58,8 @@ public sealed class ExtensionExecutionContext
     /// <summary>Detached activity identity with the display name filtered by this run's policy.</summary>
     public ActivityInfo Activity => _identity ??= new(_name, _id, _instanceId, _typeName);
 
+    internal string TypeName => _typeName;
+
     // Read retained design metadata only when a diagnostic client requests it.
     internal string? DesignId => ActivityIdentity.IdRef(_activity);
     internal Type DefinitionType => _activity.GetType();

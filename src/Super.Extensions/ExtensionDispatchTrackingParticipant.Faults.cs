@@ -79,12 +79,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _faults ??= new(StringComparer.Ordinal);
         // Live and replayed propagation both advance the handler. Keep the first observation
         // and never read a message again, even if binding happened between the two records.
-        if (_faults.TryGetValue(source, out var first))
-        {
-            _faults[source] = first with { Handler = handler };
-            return;
-        }
-        var fault = _faults[source] = snapshot();
+        bool known = _faults.TryGetValue(source, out var first);
+        var fault = _faults[source] = known ? first! with { Handler = handler } : snapshot();
+        _spans?.FaultRaised(source, Describe(fault));
+        if (known) return;
         Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
             new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
             static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
@@ -124,6 +122,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var info = fault.Exception;
         if (fault.Evidence is { } evidence && evidence.Key.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
             info = info with { Message = null };
+        _spans?.FaultDecided(fault.Source.InstanceId, handled, Describe(fault, handled, info.Message));
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, info)
         {
