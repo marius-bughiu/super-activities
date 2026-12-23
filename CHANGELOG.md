@@ -18,6 +18,9 @@ for affected and patched versions.
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.
   They handle clock changes and do not depend on the Robot's time zone.
 
+- [M.Super.Json.Activities](docs/json-activities.md) adds eight activities to query, change
+  and compare JSON and to process large JSON Lines files in batches. Try the
+  [order](samples/json-order) and [large file](samples/json-lines) samples.
 - [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
   actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.1.0.md)
   for a SIEM. Only the operator of the machine can enable it. **Send Security Event**

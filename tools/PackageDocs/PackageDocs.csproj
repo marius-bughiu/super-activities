@@ -10,5 +10,7 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.ViewModels" />
     <PackageReference Include="System.Activities.Metadata" />
+    <!-- The JSON activities have JToken arguments. -->
+    <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 </Project>

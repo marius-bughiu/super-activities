@@ -11,7 +11,8 @@ describes the boundary between Core and the workflow host.
 
 The standalone [JSON activities](../src/Super.Json.Activities) use `M.Super.Json.Activities-v`
 tags. The archive check verifies the [schema evaluator](json-schema-engine.md) version
-in the NuGet manifest so consumers restore the same evaluator that the workflow tests use.
+in the NuGet manifest so consumers restore the same evaluator that the workflow tests use. Check the
+query results, difference pointers and [document limits](json-activities.md) for compatibility.
 
 The [Audit activities](../src/Super.Audit.Activities) use `M.Super.Audit.Activities-v` tags
 and start at `1.0` without a validation baseline. Release the matching Extensions package first.

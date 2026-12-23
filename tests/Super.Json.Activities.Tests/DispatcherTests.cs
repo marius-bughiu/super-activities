@@ -1,6 +1,4 @@
 using System.Activities;
-using System.Activities.XamlIntegration;
-using System.Xaml;
 using Xunit;
 
 namespace Super.Json.Activities.Tests;
@@ -38,15 +36,7 @@ public sealed class DispatcherTests
 
     private static (bool Valid, JsonValidationError[] Errors, string Output) Dispatch(Dictionary<string, object> content)
     {
-        var file = Path.Combine(AppContext.BaseDirectory, "Dispatch.xaml");
-        // BusinessFailureTests loads additional copies of the package into isolated hosts.
-        // Bind the sample's typed error array to this test host's copy.
-        var schema = new XamlSchemaContext([
-            typeof(object).Assembly, typeof(XamlXmlReader).Assembly, typeof(Activity).Assembly,
-            typeof(ActivityXamlServices).Assembly, typeof(ValidateJsonSchema).Assembly
-        ]);
-        using var reader = new XamlXmlReader(file, schema);
-        var workflow = ActivityXamlServices.Load(reader, new ActivityXamlServicesSettings { CompileExpressions = true });
+        var workflow = WorkflowFile.Compile("Dispatch.xaml");
         using var writer = new StringWriter();
         var invoker = new WorkflowInvoker(workflow);
         invoker.Extensions.Add(writer);

@@ -1,4 +1,45 @@
 #nullable enable
+Super.Json.Activities.CompareJson
+Super.Json.Activities.CompareJson.Actual.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.CompareJson.Actual.set -> void
+Super.Json.Activities.CompareJson.AreEqual.get -> System.Activities.OutArgument<bool>!
+Super.Json.Activities.CompareJson.AreEqual.set -> void
+Super.Json.Activities.CompareJson.CompareJson() -> void
+Super.Json.Activities.CompareJson.Differences.get -> System.Activities.OutArgument<Super.Json.Activities.JsonDifference![]!>!
+Super.Json.Activities.CompareJson.Differences.set -> void
+Super.Json.Activities.CompareJson.Expected.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.CompareJson.Expected.set -> void
+Super.Json.Activities.CompareJson.IgnoreArrayOrder.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.CompareJson.IgnoreArrayOrder.set -> void
+Super.Json.Activities.CompareJson.IgnoredPaths.get -> System.Activities.InArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Json.Activities.CompareJson.IgnoredPaths.set -> void
+Super.Json.Activities.JsonCompareOptions
+Super.Json.Activities.JsonCompareOptions.IgnoreArrayOrder.get -> bool
+Super.Json.Activities.JsonCompareOptions.IgnoreArrayOrder.init -> void
+Super.Json.Activities.JsonCompareOptions.IgnoredPaths.get -> System.Collections.Generic.IEnumerable<string!>!
+Super.Json.Activities.JsonCompareOptions.IgnoredPaths.init -> void
+Super.Json.Activities.JsonCompareOptions.JsonCompareOptions() -> void
+Super.Json.Activities.JsonComparer
+Super.Json.Activities.JsonDifference
+Super.Json.Activities.JsonDifference.<Clone>$() -> Super.Json.Activities.JsonDifference!
+Super.Json.Activities.JsonDifference.Actual.get -> Newtonsoft.Json.Linq.JToken?
+Super.Json.Activities.JsonDifference.Actual.init -> void
+Super.Json.Activities.JsonDifference.Deconstruct(out string! Pointer, out Super.Json.Activities.JsonDifferenceKind Kind, out Newtonsoft.Json.Linq.JToken? Expected, out Newtonsoft.Json.Linq.JToken? Actual) -> void
+Super.Json.Activities.JsonDifference.Equals(Super.Json.Activities.JsonDifference? other) -> bool
+Super.Json.Activities.JsonDifference.Expected.get -> Newtonsoft.Json.Linq.JToken?
+Super.Json.Activities.JsonDifference.Expected.init -> void
+Super.Json.Activities.JsonDifference.JsonDifference(string! Pointer, Super.Json.Activities.JsonDifferenceKind Kind, Newtonsoft.Json.Linq.JToken? Expected, Newtonsoft.Json.Linq.JToken? Actual) -> void
+Super.Json.Activities.JsonDifference.Kind.get -> Super.Json.Activities.JsonDifferenceKind
+Super.Json.Activities.JsonDifference.Kind.init -> void
+Super.Json.Activities.JsonDifference.Pointer.get -> string!
+Super.Json.Activities.JsonDifference.Pointer.init -> void
+Super.Json.Activities.JsonDifferenceKind
+Super.Json.Activities.JsonDifferenceKind.Added = 0 -> Super.Json.Activities.JsonDifferenceKind
+Super.Json.Activities.JsonDifferenceKind.Changed = 2 -> Super.Json.Activities.JsonDifferenceKind
+Super.Json.Activities.JsonDifferenceKind.Removed = 1 -> Super.Json.Activities.JsonDifferenceKind
+Super.Json.Activities.JsonQueryLanguage
+Super.Json.Activities.JsonQueryLanguage.JmesPath = 1 -> Super.Json.Activities.JsonQueryLanguage
+Super.Json.Activities.JsonQueryLanguage.JsonPath = 0 -> Super.Json.Activities.JsonQueryLanguage
 Super.Json.Activities.JsonSchemaValidator
 Super.Json.Activities.JsonValidationError
 Super.Json.Activities.JsonValidationError.<Clone>$() -> Super.Json.Activities.JsonValidationError!
@@ -11,6 +52,72 @@ Super.Json.Activities.JsonValidationError.Message.get -> string!
 Super.Json.Activities.JsonValidationError.Message.init -> void
 Super.Json.Activities.JsonValidationError.Pointer.get -> string!
 Super.Json.Activities.JsonValidationError.Pointer.init -> void
+Super.Json.Activities.MergeJson
+Super.Json.Activities.MergeJson.Document.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.MergeJson.Document.set -> void
+Super.Json.Activities.MergeJson.MergeJson() -> void
+Super.Json.Activities.MergeJson.Patch.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.MergeJson.Patch.set -> void
+Super.Json.Activities.MergeJson.Result.get -> System.Activities.OutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.MergeJson.Result.set -> void
+Super.Json.Activities.PatchJson
+Super.Json.Activities.PatchJson.Document.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.PatchJson.Document.set -> void
+Super.Json.Activities.PatchJson.Patch.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.PatchJson.Patch.set -> void
+Super.Json.Activities.PatchJson.PatchJson() -> void
+Super.Json.Activities.PatchJson.Result.get -> System.Activities.OutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.PatchJson.Result.set -> void
+Super.Json.Activities.QueryJson<T>
+Super.Json.Activities.QueryJson<T>.Document.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.QueryJson<T>.Document.set -> void
+Super.Json.Activities.QueryJson<T>.Found.get -> System.Activities.OutArgument<bool>!
+Super.Json.Activities.QueryJson<T>.Found.set -> void
+Super.Json.Activities.QueryJson<T>.Language.get -> Super.Json.Activities.JsonQueryLanguage
+Super.Json.Activities.QueryJson<T>.Language.set -> void
+Super.Json.Activities.QueryJson<T>.Query.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.QueryJson<T>.Query.set -> void
+Super.Json.Activities.QueryJson<T>.QueryJson() -> void
+Super.Json.Activities.QueryJson<T>.ThrowOnMissing.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.QueryJson<T>.ThrowOnMissing.set -> void
+Super.Json.Activities.QueryJson<T>.Value.get -> System.Activities.OutArgument<T>!
+Super.Json.Activities.QueryJson<T>.Value.set -> void
+Super.Json.Activities.QueryJson<T>.Values.get -> System.Activities.OutArgument<T[]!>!
+Super.Json.Activities.QueryJson<T>.Values.set -> void
+Super.Json.Activities.ReadJsonLines
+Super.Json.Activities.ReadJsonLines.BatchSize.get -> System.Activities.InArgument<int>!
+Super.Json.Activities.ReadJsonLines.BatchSize.set -> void
+Super.Json.Activities.ReadJsonLines.Body.get -> System.Activities.ActivityAction<Newtonsoft.Json.Linq.JToken![]!>?
+Super.Json.Activities.ReadJsonLines.Body.set -> void
+Super.Json.Activities.ReadJsonLines.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.ReadJsonLines.FilePath.set -> void
+Super.Json.Activities.ReadJsonLines.ReadJsonLines() -> void
+Super.Json.Activities.ReadJsonLines.RecordCount.get -> System.Activities.OutArgument<long>!
+Super.Json.Activities.ReadJsonLines.RecordCount.set -> void
+Super.Json.Activities.RemoveJsonValue
+Super.Json.Activities.RemoveJsonValue.Document.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.RemoveJsonValue.Document.set -> void
+Super.Json.Activities.RemoveJsonValue.Pointer.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.RemoveJsonValue.Pointer.set -> void
+Super.Json.Activities.RemoveJsonValue.RemoveJsonValue() -> void
+Super.Json.Activities.RemoveJsonValue.Removed.get -> System.Activities.OutArgument<bool>!
+Super.Json.Activities.RemoveJsonValue.Removed.set -> void
+Super.Json.Activities.RemoveJsonValue.Result.get -> System.Activities.OutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.RemoveJsonValue.Result.set -> void
+Super.Json.Activities.SetJsonValue
+Super.Json.Activities.SetJsonValue.CreateParents.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.SetJsonValue.CreateParents.set -> void
+Super.Json.Activities.SetJsonValue.Document.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.SetJsonValue.Document.set -> void
+Super.Json.Activities.SetJsonValue.Pointer.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.SetJsonValue.Pointer.set -> void
+Super.Json.Activities.SetJsonValue.Result.get -> System.Activities.OutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.SetJsonValue.Result.set -> void
+Super.Json.Activities.SetJsonValue.SetJsonValue() -> void
+Super.Json.Activities.SetJsonValue.Value.get -> System.Activities.InArgument<object!>!
+Super.Json.Activities.SetJsonValue.Value.set -> void
+Super.Json.Activities.SetJsonValue.ValueIsJson.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.SetJsonValue.ValueIsJson.set -> void
 Super.Json.Activities.ValidateJsonSchema
 Super.Json.Activities.ValidateJsonSchema.Data.get -> System.Activities.InArgument<object!>!
 Super.Json.Activities.ValidateJsonSchema.Data.set -> void
@@ -23,6 +130,86 @@ Super.Json.Activities.ValidateJsonSchema.Schema.set -> void
 Super.Json.Activities.ValidateJsonSchema.ThrowOnInvalid.get -> System.Activities.InArgument<bool>!
 Super.Json.Activities.ValidateJsonSchema.ThrowOnInvalid.set -> void
 Super.Json.Activities.ValidateJsonSchema.ValidateJsonSchema() -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Actual.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Actual.set -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.AreEqual.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.AreEqual.set -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.CompareJsonViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Differences.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Json.Activities.JsonDifference![]!>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Differences.set -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Expected.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.Expected.set -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.IgnoreArrayOrder.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.IgnoreArrayOrder.set -> void
+Super.Json.Activities.ViewModels.CompareJsonViewModel.IgnoredPaths.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.IEnumerable<string!>!>!
+Super.Json.Activities.ViewModels.CompareJsonViewModel.IgnoredPaths.set -> void
+Super.Json.Activities.ViewModels.MergeJsonViewModel
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Document.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Document.set -> void
+Super.Json.Activities.ViewModels.MergeJsonViewModel.MergeJsonViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Patch.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Patch.set -> void
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.ViewModels.MergeJsonViewModel.Result.set -> void
+Super.Json.Activities.ViewModels.PatchJsonViewModel
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Document.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Document.set -> void
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Patch.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Patch.set -> void
+Super.Json.Activities.ViewModels.PatchJsonViewModel.PatchJsonViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.ViewModels.PatchJsonViewModel.Result.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Document.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Document.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Found.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Found.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Language.get -> System.Activities.DesignViewModels.DesignProperty<Super.Json.Activities.JsonQueryLanguage>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Language.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Query.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Query.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.QueryJsonViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.ThrowOnMissing.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.ThrowOnMissing.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Value.get -> System.Activities.DesignViewModels.DesignOutArgument<T>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Value.set -> void
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Values.get -> System.Activities.DesignViewModels.DesignOutArgument<T[]!>!
+Super.Json.Activities.ViewModels.QueryJsonViewModel<T>.Values.set -> void
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.BatchSize.get -> System.Activities.DesignViewModels.DesignInArgument<int>!
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.BatchSize.set -> void
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction<Newtonsoft.Json.Linq.JToken![]!>!>!
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.Body.set -> void
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.FilePath.set -> void
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.ReadJsonLinesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.RecordCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Json.Activities.ViewModels.ReadJsonLinesViewModel.RecordCount.set -> void
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Document.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Document.set -> void
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Pointer.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Pointer.set -> void
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.RemoveJsonValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Removed.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Removed.set -> void
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.ViewModels.RemoveJsonValueViewModel.Result.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.CreateParents.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.CreateParents.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Document.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Document.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Pointer.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Pointer.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<Newtonsoft.Json.Linq.JToken!>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Result.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.SetJsonValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.Value.set -> void
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.ValueIsJson.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.SetJsonValueViewModel.ValueIsJson.set -> void
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Data.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Data.set -> void
@@ -35,9 +222,35 @@ Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.Schema.set -> void
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ThrowOnInvalid.set -> void
 Super.Json.Activities.ViewModels.ValidateJsonSchemaViewModel.ValidateJsonSchemaViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.Append.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.Append.set -> void
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.FilePath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.FilePath.set -> void
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.RecordCount.get -> System.Activities.DesignViewModels.DesignOutArgument<long>!
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.RecordCount.set -> void
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.Records.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.IEnumerable!>!
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.Records.set -> void
+Super.Json.Activities.ViewModels.WriteJsonLinesViewModel.WriteJsonLinesViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Json.Activities.WriteJsonLines
+Super.Json.Activities.WriteJsonLines.Append.get -> System.Activities.InArgument<bool>!
+Super.Json.Activities.WriteJsonLines.Append.set -> void
+Super.Json.Activities.WriteJsonLines.FilePath.get -> System.Activities.InArgument<string!>!
+Super.Json.Activities.WriteJsonLines.FilePath.set -> void
+Super.Json.Activities.WriteJsonLines.RecordCount.get -> System.Activities.OutArgument<long>!
+Super.Json.Activities.WriteJsonLines.RecordCount.set -> void
+Super.Json.Activities.WriteJsonLines.Records.get -> System.Activities.InArgument<System.Collections.IEnumerable!>!
+Super.Json.Activities.WriteJsonLines.Records.set -> void
+Super.Json.Activities.WriteJsonLines.WriteJsonLines() -> void
+override Super.Json.Activities.JsonDifference.Equals(object? obj) -> bool
+override Super.Json.Activities.JsonDifference.GetHashCode() -> int
+override Super.Json.Activities.JsonDifference.ToString() -> string!
 override Super.Json.Activities.JsonValidationError.Equals(object? obj) -> bool
 override Super.Json.Activities.JsonValidationError.GetHashCode() -> int
 override Super.Json.Activities.JsonValidationError.ToString() -> string!
+static Super.Json.Activities.JsonComparer.Compare(object! expected, object! actual, Super.Json.Activities.JsonCompareOptions? options = null) -> Super.Json.Activities.JsonDifference![]!
+static Super.Json.Activities.JsonDifference.operator !=(Super.Json.Activities.JsonDifference? left, Super.Json.Activities.JsonDifference? right) -> bool
+static Super.Json.Activities.JsonDifference.operator ==(Super.Json.Activities.JsonDifference? left, Super.Json.Activities.JsonDifference? right) -> bool
 static Super.Json.Activities.JsonSchemaValidator.Validate(object! data, string! schema) -> Super.Json.Activities.JsonValidationError![]!
 static Super.Json.Activities.JsonValidationError.operator !=(Super.Json.Activities.JsonValidationError? left, Super.Json.Activities.JsonValidationError? right) -> bool
 static Super.Json.Activities.JsonValidationError.operator ==(Super.Json.Activities.JsonValidationError? left, Super.Json.Activities.JsonValidationError? right) -> bool

@@ -1,0 +1,46 @@
+<Activity x:Class="FilterExport"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:njl="clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json"
+    xmlns:json="clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities">
+  <x:Members>
+    <x:Property Name="in_InputFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_OutputFile" Type="InArgument(x:String)" />
+    <x:Property Name="out_Read" Type="OutArgument(x:Int64)" />
+    <x:Property Name="out_Written" Type="OutArgument(x:Int64)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Newtonsoft.Json</AssemblyReference>
+      <AssemblyReference>Super.Json.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Keep the open orders of an export">
+    <json:WriteJsonLines DisplayName="Start with an empty file" FilePath="[in_OutputFile]"
+        Records="[New Newtonsoft.Json.Linq.JArray()]" />
+    <json:ReadJsonLines DisplayName="Read the export" FilePath="[in_InputFile]" BatchSize="2000" RecordCount="[out_Read]">
+      <json:ReadJsonLines.Body>
+        <ActivityAction x:TypeArguments="njl:JToken[]">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="njl:JToken[]" Name="records" />
+          </ActivityAction.Argument>
+          <Sequence DisplayName="Copy the open orders of one batch">
+            <Sequence.Variables>
+              <Variable x:TypeArguments="njl:JToken[]" Name="openOrders" />
+              <Variable x:TypeArguments="x:Int64" Name="written" />
+            </Sequence.Variables>
+            <json:QueryJson x:TypeArguments="njl:JToken" DisplayName="Select open orders"
+                Document="[New Newtonsoft.Json.Linq.JArray(records)]" Query="$[?(@.status == 'Open')]" Values="[openOrders]" />
+            <json:WriteJsonLines DisplayName="Append them" FilePath="[in_OutputFile]" Records="[openOrders]"
+                Append="True" RecordCount="[written]" />
+            <Assign x:TypeArguments="x:Int64" DisplayName="Count written orders" To="[out_Written]" Value="[out_Written + written]" />
+          </Sequence>
+        </ActivityAction>
+      </json:ReadJsonLines.Body>
+    </json:ReadJsonLines>
+  </Sequence>
+</Activity>

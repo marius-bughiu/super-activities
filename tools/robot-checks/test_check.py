@@ -370,7 +370,10 @@ class RobotCheckTests(unittest.TestCase):
                 manifest = json.loads((folder / "project.json").read_text())
                 self.assertEqual(manifest["dependencies"], {"M.Super.Json.Activities": "[2.0.0-probe.5]"})
                 main = ET.parse(folder / manifest["main"])
-                validate, = main.find("{*}Sequence")
+                validate, query, compare = main.find("{*}Sequence")
+                self.assertTrue(query.tag.endswith("}QueryJson"))
+                self.assertEqual((query.get("Language"), query.get("Query")), ("JmesPath", "amount"))
+                self.assertEqual((compare.get("Expected"), compare.get("Actual")), ('[CObj("7")]', '[CObj("7.0")]'))
                 self.assertEqual(validate.tag, "{clr-namespace:Super.Json.Activities;assembly=Super.Json.Activities}"
                                                "ValidateJsonSchema")
                 self.assertEqual(validate.get("Data"), '[CObj("{""amount"":7}")]')

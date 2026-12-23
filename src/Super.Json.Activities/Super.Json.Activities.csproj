@@ -3,8 +3,8 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Json.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Json.Activities-v</MinVerTagPrefix>
-    <Description>Validate JSON text, JSON tokens and dictionaries against JSON Schema in UiPath workflows. Report violations with JSON Pointers or raise one business exception before adding a queue item.</Description>
-    <PackageTags>UiPathActivities UiPath RPA workflow JSON schema validation queue</PackageTags>
+    <Description>Validate, query, change and compare JSON in UiPath workflows. Check data against JSON Schema, read values with JSONPath or JMESPath, apply merge patches and JSON Patch, list differences and process large JSON Lines files in batches.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow JSON schema validation JSONPath JMESPath patch merge diff JSONL queue</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Business/BusinessFailure.cs" Link="BusinessFailure.cs" />

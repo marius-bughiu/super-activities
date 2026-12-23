@@ -29,8 +29,10 @@
     <PackageVersion Include="StackExchange.Redis" Version="2.7.33" />
   </ItemGroup>
   <!-- Keep the TestHost dependency graph independent of the JSON activity's Json.NET reference. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'PackageDocs'">
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">
     <!-- Pin the reviewed evaluator and its diagnostic format. See docs/json-schema-engine.md. -->
     <PackageVersion Include="Corvus.Text.Json" Version="[5.8.15]" />
   </ItemGroup>

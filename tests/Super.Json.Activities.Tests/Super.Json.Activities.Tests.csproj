@@ -13,6 +13,9 @@
     <PackageReference Include="UiPath.Workflow" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
-    <None Include="../../samples/json-dispatcher/Dispatch.xaml" Link="Dispatch.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/json-*/*.xaml" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Super.Json.Activities/Documentation/activities/*.md" Link="Reference/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="JmesPathSuite/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="JsonPatchSuite/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

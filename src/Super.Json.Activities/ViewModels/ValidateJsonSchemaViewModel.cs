@@ -1,5 +1,6 @@
 using System.Activities.DesignViewModels;
 using System.Activities.ViewModels;
+using static Super.Json.Activities.ViewModels.PropertyDesign;
 
 namespace Super.Json.Activities.ViewModels;
 
@@ -30,21 +31,10 @@ public sealed class ValidateJsonSchemaViewModel : DesignPropertiesViewModel
         base.InitializeModel();
         DisplayName.DisplayName = "Display name";
         DisplayName.Tooltip = "Name of this validation step in the workflow.";
-        Configure(Data, 0, "Data", ValidateJsonSchema.DataDescription);
-        Data.IsRequired = true;
-        Data.IsPrincipal = true;
-        Configure(Schema, 1, "Schema", ValidateJsonSchema.SchemaDescription);
-        Schema.IsRequired = true;
-        Schema.IsPrincipal = true;
+        ConfigureRequired(Data, 0, "Data", ValidateJsonSchema.DataDescription);
+        ConfigureRequired(Schema, 1, "Schema", ValidateJsonSchema.SchemaDescription);
         Configure(ThrowOnInvalid, 2, "Throw on invalid", ValidateJsonSchema.ThrowOnInvalidDescription);
         Configure(IsValid, 3, "Is valid", ValidateJsonSchema.IsValidDescription);
         Configure(Errors, 4, "Errors", ValidateJsonSchema.ErrorsDescription);
-    }
-
-    private static void Configure(DesignProperty property, int order, string label, string description)
-    {
-        property.OrderIndex = order;
-        property.DisplayName = label;
-        property.Tooltip = description;
     }
 }

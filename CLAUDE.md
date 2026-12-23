@@ -12,7 +12,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | PackageId | Project | Notes |
 | --- | --- | --- |
 | `M.Super.Activities` | `src/Super.Activities` | Retry With Backoff, Poll Until, Validate Arguments, Validate Data Table and future [standalone activities](docs/activities-charter.md). |
-| `M.Super.Json.Activities` | `src/Super.Json.Activities` | Validate JSON Schema without a dependency on another Super package. |
+| `M.Super.Json.Activities` | `src/Super.Json.Activities` | [JSON queries, edits, comparison, JSON Lines](docs/json-activities.md) and Validate JSON Schema without a dependency on another Super package. |
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope` and `Get Super Status`. **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
@@ -493,6 +493,9 @@ requires the explicit registry to restore the solution, including ignored depend
 Check every bot PR for changes to central versions and all affected locks. If necessary,
 run `dotnet restore --force-evaluate --configfile nuget.config`, inspect the diff and
 commit the refreshed locks before merging.
+
+The JSON package needs the same [Newtonsoft.Json](docs/json-activities.md#jsonnet-version) as UiPath's newest
+packages. Before raising it, repeat the restore table there and run the JSON suite with the older DLLs.
 
 The JSON package pins `Corvus.Text.Json` exactly. When changing the evaluator, review the
 [schema engine decision](docs/json-schema-engine.md), update the [archive check](tools/release-checks/notices.py)
