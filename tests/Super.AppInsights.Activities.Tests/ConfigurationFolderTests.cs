@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.Tracking;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Super.Config.Activities;
@@ -20,6 +21,123 @@ public sealed class ConfigurationFolderTests
     private const string FromFile = "private-region";
     private const string FromOverride = "private-switch";
     private const string FromPrefix = Prefix + "FolderProbe.Delay";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GlobalDisableStopsLoadBeforeSourceReadsOrPublication(bool disabled)
+    {
+        var replies = new OutboundTestServer.Replies(
+            (200, """{"@odata.count":1,"value":[{"Id":2,"Name":"private-orders"}]}"""));
+        await using var server = new OutboundTestServer { Reply = replies.Send };
+        var robot = Robot(server);
+        var assets = new HostAssets();
+        var reads = new LoadReads();
+        var directory = Directory.CreateTempSubdirectory();
+        var previous = Environment.GetEnvironmentVariable("SUPER_DISABLED");
+        try
+        {
+            Environment.SetEnvironmentVariable("SUPER_DISABLED", disabled ? "true" : "false");
+            string path = Path.Combine(directory.FullName, "config.json");
+            File.WriteAllText(path, """{"FolderProbe":{"Region":"east","Secret":"asset:private-login"}}""");
+            var handle = new Variable<LoadedConfiguration>();
+            var sources = new Variable<Dictionary<string, string>>();
+            var failure = new Variable<InvalidOperationException>();
+            var caught = new DelegateInArgument<InvalidOperationException>();
+            var results = new List<LoadResult>();
+            var root = new Sequence
+            {
+                Variables = { handle, sources, failure },
+                Activities =
+                {
+                    new TryCatch
+                    {
+                        Try = new LoadConfiguration
+                        {
+                            File = path, FolderId = 71L, Scope = Scope, RequiredQueues = Queues(),
+                            Configuration = handle, Provenance = sources
+                        },
+                        Catches =
+                        {
+                            new Catch<InvalidOperationException>
+                            {
+                                Action = new ActivityAction<InvalidOperationException>
+                                {
+                                    Argument = caught,
+                                    Handler = new Assign<InvalidOperationException>
+                                    {
+                                        To = failure, Value = new InArgument<InvalidOperationException>(c => caught.Get(c))
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    new AddToCollection<LoadResult>
+                    {
+                        Collection = new InArgument<ICollection<LoadResult>>(_ => results),
+                        Item = new InArgument<LoadResult>(c => new LoadResult(failure.Get(c), handle.Get(c), sources.Get(c)))
+                    }
+                }
+            };
+            var invoker = new WorkflowInvoker(root);
+            invoker.Extensions.Add((IExecutorRuntime)robot);
+            invoker.Extensions.Add(assets);
+            invoker.Extensions.Add(reads);
+            invoker.Invoke(Limit);
+
+            var result = Assert.Single(results);
+            if (disabled)
+            {
+                Assert.IsType<ConfigurationFailure>(result.Error);
+                Assert.Null(result.Handle);
+                Assert.Null(result.Sources);
+                Assert.False(reads.Started);
+                Assert.Equal(0, assets.Reads);
+                Assert.False(robot.GetterRead);
+                Assert.Empty(robot.Provider.Tokens);
+                Assert.Empty(replies.Requests);
+            }
+            else
+            {
+                Assert.Null(result.Error);
+                Assert.NotNull(result.Handle);
+                Assert.NotNull(result.Sources);
+                Assert.Equal("BaseFile", result.Sources["FolderProbe.Region"]);
+                Assert.Equal("Asset", result.Sources["FolderProbe.Secret"]);
+                Assert.True(reads.Started);
+                Assert.Equal(1, assets.Reads);
+                Assert.Single(robot.Provider.Tokens);
+                Assert.StartsWith("GET /probe/odata/QueueDefinitions?", Assert.Single(replies.Requests).Headers[0]);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SUPER_DISABLED", previous);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed record LoadResult(InvalidOperationException? Error, LoadedConfiguration? Handle,
+        Dictionary<string, string>? Sources);
+
+    // Observe the actual file and resource steps even when Super tracking is disabled.
+    // Filesystem access timestamps are optional on both Windows and Linux.
+    private sealed class LoadReads : TrackingParticipant
+    {
+        internal bool Started { get; private set; }
+
+        internal LoadReads() => TrackingProfile = new TrackingProfile
+        {
+            ImplementationVisibility = ImplementationVisibility.All,
+            Queries = { new ActivityStateQuery { ActivityName = "*", States = { ActivityStates.Executing } } }
+        };
+
+        protected override void Track(TrackingRecord record, TimeSpan timeout)
+        {
+            if (record is ActivityStateRecord state && state.Activity.TypeName == typeof(LoadConfiguration).FullName + "+ReadStep")
+                Started = true;
+        }
+    }
 
     [Fact]
     public async Task OneWorkflowResolvesEachFoldersAssetsAndValidatesItsQueue()
