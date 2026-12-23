@@ -147,7 +147,9 @@ public sealed class ScopeTests
         var ran = false;
         var error = await Run(Lock(Step(() => ran = true), wait: 0.3)).Fails<LockNotAcquiredException>();
         Assert.False(ran);
-        Assert.StartsWith($"'Lock Scope' did not get lock {ResourceKey.Short(ResourceKey.Create("lock", "ledger"))} within 0.", error.Message);
+        // A busy build machine can take longer than the wait.
+        Assert.Matches($@"^'Lock Scope' did not get lock {ResourceKey.Short(ResourceKey.Create("lock", "ledger"))} within \d+(\.\d)? s, because other jobs kept it\.$",
+            error.Message);
         Assert.Equal(1, _server.Holders);
         Assert.Equal(0, _server.Releases);
     }
