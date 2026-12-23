@@ -1,0 +1,19 @@
+<Activity x:Class="DisabledCoverage"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence>
+    <super:SuperInitialize />
+    <ui:CommentOut>
+      <ui:CommentOut.Body>
+        <Sequence>
+          <super:SuperInitialize />
+          <Persist DisplayName="Private: save" />
+          <ui:AddQueueItem DisplayName="Private: save" QueueType="Orders" />
+          <ui:InvokeWorkflowFile WorkflowFileName="Missing.xaml" UnSafe="True" />
+        </Sequence>
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+  </Sequence>
+</Activity>

@@ -5,6 +5,65 @@
       "IsEnabled": true,
       "ErrorLevel": "Error",
       "Parameters": []
+    },
+    {
+      "Id": "SUPER-002",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-003",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-004",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-005",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-006",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-007",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-008",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": []
+    },
+    {
+      "Id": "SUPER-009",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": []
+    },
+    {
+      "Id": "ST-USG-027",
+      "IsEnabled": true,
+      "ErrorLevel": "Error",
+      "Parameters": [
+        {
+          "Name": "RequiredPackages",
+          "Value": "M.Super.Extensions"
+        }
+      ]
     }
   ]
 }

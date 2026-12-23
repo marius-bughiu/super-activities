@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [Seven new Workflow Analyzer checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
+  cover repeated initialization, isolated calls, persistence, capture settings,
+  stored credentials, handoffs and display names. They default to Warning or Info.
+  The sample Studio policy also requires a direct M.Super.Extensions dependency.
 - [Super Scope](https://github.com/marius-bughiu/super-activities/blob/main/docs/super-scope.md)
   checks direct children before scheduling. Register an `ISuperScopeInterceptor` for policy
   checks, timing or bounded retries. Catch `SuperPolicyViolationException` for a denial.

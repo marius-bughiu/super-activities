@@ -196,25 +196,20 @@ edit in that batch. A concurrent change can prevent restoration. The command
 exits 2 and lists any files it could not restore. A second run over cleanly
 initialized files creates no commit.
 
-## Enforce placement in Studio
+## Enforce placement in Studio and CI
 
-In [Automation Ops Studio policies](https://docs.uipath.com/automation-ops/automation-cloud/latest/user-guide/settings-for-studio-policies),
-merge the SUPER-001 rule in [RuleConfig.json](RuleConfig.json) into the shared
-Studio rules. On the Workflow Analyzer tab select **Referenced** and supply the
-shared file. Enable **Enforce Analyzer before Publish**. Leave **Analyze RPA XAML
-Files Only** off to include tests. The project needs the Extensions package for
-the rule to load.
-
-The sample contains just one rule. Passing it alone selects only that rule
-in UiPath CLI 1.208.0. Keep the team's other rules in the shared file. Test a
-project that has the dependency and a misplaced initializer before enabling
-enforcement. With [UiPath CLI](https://docs.uipath.com/uipath-cli/standalone/latest/user-guide/uip-rpa-analyze),
-run the sample separately from the normal checks
+Follow the [Automation Ops policy guide](governance.md) to merge the
+[sample rules](RuleConfig.json) into the team's Studio rules and enforce
+analysis before publishing. ST-USG-027 requires a direct M.Super.Extensions
+dependency. SUPER-001 requires initialization first. Run the same checks
+after generating a project outside Studio. From the repository root with a
+test project in `Orders`, try the sample separately from the normal checks.
 
 ```sh
-uip rpa analyze ./Orders --policy-file-type Studio --policy-file ./RuleConfig.json
+set -e
+uip rpa analyze ./Orders --policy-file-type Studio --policy-file ./docs/RuleConfig.json --stop-on-rule-violation
 uip rpa build ./Orders
-uip rpa analyze ./Orders
+uip rpa analyze ./Orders --stop-on-rule-violation
 ```
 
 Inspect the findings even when the analyzer command succeeds. The

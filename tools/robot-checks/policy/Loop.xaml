@@ -1,0 +1,10 @@
+<Activity x:Class="Loop"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="Process batches">
+    <While DisplayName="Check for work" Condition="False">
+      <super:SuperInitialize DisplayName="Attach inside loop" />
+    </While>
+  </Sequence>
+</Activity>

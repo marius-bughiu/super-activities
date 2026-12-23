@@ -207,6 +207,9 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   runs late. The provider can replay up to 256 early tracking records without their arguments.
   A skipped initializer leaves automatic monitoring inactive. SUPER-007 reports coded entry
   points at Info. See [placement rules and examples](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#workflow-analyzer).
+  The [coverage rules and Studio policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
+  also flag isolated calls, persistence, capture risks and ambiguous telemetry.
+  Checking project settings requires a Studio settings reader.
   A clean analysis cannot establish that initialization ran or that Azure received events.
 - **Sensitive data.** Enabling capture exposes redacted string snapshots to all applicable extensions
   in that dispatcher. A credential in an ordinary string can survive filtering. Review the

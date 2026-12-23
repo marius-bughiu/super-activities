@@ -46,7 +46,7 @@ def project(output, kind, target, platform, version):
             (folder / sub).mkdir()
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
-    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Json": JSON_ACTIVITIES}.get(kind, SINK)
+    package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -84,7 +84,7 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind in ("Probe", "Evidence", "Scope"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
     if kind in ("Probe", "Evidence"):
@@ -212,7 +212,7 @@ def check_restore(folder, kind, hashes):
     elif kind == "Json":
         graph = {JSON_ACTIVITIES: set()}
         check_json_dependencies(assets)
-    elif kind not in ("Inject", "Scope"):
+    elif kind not in ("Inject", "Scope", "Policy"):
         graph[SINK] = {EXTENSIONS}
     expected = {key: digest for key, digest in hashes.items() if key.split("/")[0] in graph}
     actual = {key: item["sha512"] for key, item in assets["libraries"].items() if key.startswith("M.Super.")}
@@ -232,12 +232,16 @@ def check_restore(folder, kind, hashes):
                 raise ValueError(f"Missing runtime assembly for {package} in {folder.name}")
 
 
-def invoke(cli, config, folder, verb, *arguments):
+def run_cli(cli, config, folder, verb, *arguments, report=None):
     cmd = [cli, "rpa", verb, str(folder), *map(str, arguments), "--exclude-configured-sources",
            "--nuget-sources-config-path", str(config), "--output", "json"]
     result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", timeout=240)
-    (folder.parent / f"{folder.name}-{verb}.json").write_text(result.stdout, encoding="utf-8")
-    response = json.loads(result.stdout)
+    (folder.parent / f"{folder.name}-{report or verb}.json").write_text(result.stdout, encoding="utf-8")
+    return result, json.loads(result.stdout)
+
+
+def invoke(cli, config, folder, verb, *arguments):
+    result, response = run_cli(cli, config, folder, verb, *arguments)
     if response["Result"] != "Success" or not response["Data"]["Success"]:
         raise RuntimeError(f"{verb} failed for {folder.name}. See the saved CLI response.")
     if verb != "analyze":
