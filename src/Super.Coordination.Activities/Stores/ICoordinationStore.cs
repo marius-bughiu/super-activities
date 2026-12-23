@@ -21,8 +21,11 @@ internal interface ICoordinationStore : IAsyncDisposable
     /// <summary>True when nobody needs a permit any more. Waiting for one then ends.</summary>
     bool IsOver => false;
 
-    /// <summary>Reads or changes one record in one atomic step, on the server's clock.</summary>
-    Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation);
+    /// <summary>
+    /// Reads or changes one record in one atomic step, on the server's clock. <paramref name="sending"/> has the
+    /// same meaning as for a permit, because a claim counts its time from the request that made it.
+    /// </summary>
+    Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null);
 }
 
 /// <summary>A key from <see cref="ResourceKey"/>, how many jobs may hold it and for how long.</summary>

@@ -18,12 +18,13 @@ internal sealed class StepClaims(ICoordinationStore store) : ICoordinationStore
     public async Task<ILease?> TryAcquireAsync(LeaseRequest request, CancellationToken cancellation, Action? sending = null)
     {
         var claim = new Claim(this, request.Key, request.Duration);
-        var answer = await claim.TryAsync(cancellation).ConfigureAwait(false);
+        var answer = await claim.TryAsync(cancellation, sending).ConfigureAwait(false);
         (IsOver, Outputs) = (answer.State == RecordState.Done, answer.Outputs);
         return _claim = answer.State == RecordState.Changed ? claim : null;
     }
 
-    public Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation) => store.AskAsync(request, cancellation);
+    public Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null) =>
+        store.AskAsync(request, cancellation, sending);
 
     internal Task<bool> CompleteAsync(TimeSpan retention, string? outputs) => _claim!.CompleteAsync(retention, outputs);
 

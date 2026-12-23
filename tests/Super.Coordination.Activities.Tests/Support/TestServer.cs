@@ -75,7 +75,7 @@ internal sealed class TestServer(Clock? clock = null)
             }
         }
 
-        public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation)
+        public async Task<RecordAnswer> AskAsync(RecordRequest request, CancellationToken cancellation, Action? sending = null)
         {
             await server.Asking(request);
             return server.Records.Ask(request);

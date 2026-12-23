@@ -140,6 +140,30 @@ public sealed class PostgresStoreTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TimeOfAClaimCountsFromTheStatementThatMadeIt(bool step)
+    {
+        var asked = 0;
+        // The first statement takes almost the whole lease and returns no row.
+        _server.Hidden = () =>
+        {
+            if (++asked > 1) return false;
+            _clock.Sleep(29);
+            return true;
+        };
+        ICoordinationStore Open()
+        {
+            var store = new PostgresStore(Connection, _server);
+            return step ? new StepClaims(store) : store;
+        }
+        var session = new LeaseSession(Open, Request(step ? "step" : "lock", 1), _clock);
+        Assert.True(await session.AcquireAsync(TimeSpan.Zero, default));
+        Assert.True(session.IsHeld);
+        Assert.True(await session.CloseAsync());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData(";Enlist=true;No Reset On Close=false")]
     public async Task ConnectionSettingsWorkWithAPoolerAndATransaction(string more)
