@@ -1,6 +1,5 @@
 using System.Activities;
 using System.Collections.Concurrent;
-using TraceEventType = System.Diagnostics.TraceEventType;
 using System.IO.Enumeration;
 using System.Text.Json;
 using UiPath.Activities.Api.Base;
@@ -69,8 +68,8 @@ internal sealed class ActivityRules
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             // Never disclose user-supplied JSON or exception text in a Robot log.
-            RuntimeScope.LogTo(runtime, "Cannot read Activity rules. Automatic activity telemetry and argument " +
-                "delivery are off for this run. Check the rules in Super Extensions project settings.", TraceEventType.Warning);
+            RunHealth.WarnPolicy(reader, runtime, "Cannot read Activity rules. Automatic activity telemetry and argument " +
+                "delivery are off for this run. Check the rules in Super Extensions project settings.");
             return Invalid;
         }
     }

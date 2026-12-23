@@ -10,9 +10,20 @@ for this workflow instance. A start record can arrive after the activity body ru
 3. Configure the process environment or supply the optional **Configuration**
    and **Credentials** dictionaries on [Super Initialize](activities/SuperInitialize.md).
    Keep secrets out of the workflow definition.
-4. Check the Robot log for `extension inventory`. It lists selected extension types
-   and assembly versions. An empty inventory means no extension was selected.
+4. Check `status`, `sinks` and `extension inventory` on the Robot startup line.
+   The inventory lists extension types and assembly versions. An empty inventory
+   means no extension was selected.
    When `SUPER_DISABLED=true`, Super reports the disable switch and skips attachment.
+
+## Check a workflow
+
+Place [Get Super Status](activities/GetSuperStatus.md) after initialization. Bind
+**Status** to a `Super.Extensions.SuperStatus` variable to check the latest attach
+result, loaded extensions and delivery counters. A new read gives a fresh snapshot.
+After the run, check `Super run summary` for dropped, failed or pending events.
+Set `SUPER_DIAGNOSTICS=1` in the job environment for additional Verbose detail.
+
+## Control automatic events
 
 Only trusted packages should run in the Robot process. **Project Settings → Super
 Extensions → Allowed extension types** accepts exact, case-sensitive full type

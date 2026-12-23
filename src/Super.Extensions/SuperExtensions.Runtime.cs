@@ -26,6 +26,28 @@ public static partial class SuperExtensions
         }
     }
 
+    /// <summary>
+    /// Write a documented Super diagnostic to the sending activity's Robot. When logging is
+    /// unavailable only a valid SUPER-Dnnn code can reach the process-wide event source.
+    /// </summary>
+    public static void LogDiagnostic(ActivityContext context, string code, string message,
+        TraceEventType level = TraceEventType.Warning)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(code);
+        try
+        {
+            var state = StateFor(context);
+            if (!state.Health.Allow(code)) return;
+            DiagnosticLog.Write(context.GetExtension<IExecutorRuntime>(), code,
+                state.Current?.Scrub(message) ?? message, level);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            DiagnosticLog.Write(null, code, string.Empty, level);
+        }
+    }
+
     /// <summary>Settings for the extension currently being constructed or dispatched on this thread.</summary>
     public static IActivitiesSettingsReader? CurrentSettings => RuntimeScope.Settings;
 
@@ -39,11 +61,18 @@ public static partial class SuperExtensions
     /// <summary>Capture in an extension constructor for diagnostics from its background worker.</summary>
     public static Action<string, TraceEventType> CaptureLogger() => RuntimeScope.CaptureLogger();
 
+    /// <summary>Capture a weak logger for a documented Super diagnostic, with a code-only fallback.</summary>
+    public static Action<string, TraceEventType> CaptureLogger(string diagnosticCode)
+    {
+        ArgumentNullException.ThrowIfNull(diagnosticCode);
+        return RuntimeScope.CaptureLogger(diagnosticCode);
+    }
+
     /// <summary>Check the project's discovery allow-list before using an extension outside discovery.</summary>
     public static bool IsExtensionAllowed<T>(IActivitiesSettingsReader? settings) where T : IActivityExtension
     {
         // An unreadable list fails closed. Never direct a diagnostic to a surrounding workflow.
-        using var scope = new RuntimeScope(null);
+        using var scope = new RuntimeScope((settings as RunConfiguration)?.Runtime, settings);
         return SuperExtensionsSettings.ReadAllowedExtensionTypes(settings)?.Contains(typeof(T).FullName!) ?? true;
     }
 

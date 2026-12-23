@@ -13,8 +13,9 @@ at a business step, with or without automatic monitoring.
    Keep **Capture arguments** off until you review the data.
 3. For automatic monitoring, place **Super Initialize** first in every XAML entry
    point, including test cases. The default event name is `Activity`.
-4. Check the Robot log for connection warnings and query `customEvents` in
-   Application Insights Logs.
+4. Check the Robot startup line for `status=Attached` and `AppInsights` in `sinks`.
+   Query `customEvents` in Application Insights Logs. For missing events, check
+   [delivery counters and warnings](troubleshooting.md).
 
 On short successful runs, expect the root and up to ten of the slowest other
 activities. Nested `Sequence` completions are excluded by default. A fault or a

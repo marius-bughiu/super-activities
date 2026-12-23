@@ -95,7 +95,7 @@ public static partial class SuperExtensions
             }
         }
 
-        RuntimeScope.Log(
+        RunHealth.Warn("SUPER-D005",
             $"extension {extension.GetType().FullName} threw {exception.GetType().FullName} in {call}; {consequence}. Further {call} failures of this extension are not logged.",
             System.Diagnostics.TraceEventType.Warning);
     }

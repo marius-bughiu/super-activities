@@ -6,6 +6,12 @@ import re
 _SUPER = "[SuperExtensions] "
 _ATTACH = _SUPER + "Super attached on "
 _INVENTORY = _SUPER + "extension inventory: "
+_SOURCE = r"(?:Asset|Environment|Machine|Project|Workflow)"
+_STARTUP = re.compile(
+    r" status=Attached sinks=(?:none|AppInsights) "
+    rf"sources=(?:none|{_SOURCE}(?:,{_SOURCE}){{0,4}}) "
+    r"redactionId=[A-Za-z][A-Za-z0-9._-]{0,62} extension inventory: (.+) \[SUPER-D001\]"
+)
 _STEP = _SUPER + "SuperProbe "
 _RETRY = "[Super.Activities] Retry With Backoff will retry after attempt "
 _VERSION = r"[0-9]{1,8}(?:\.[0-9]{1,8}){2,3}"
@@ -83,11 +89,18 @@ def _read_run(stdout, stderr):
 
 def _attachment(messages):
     fingerprints = [line for line in messages if line.startswith(_ATTACH)]
-    if len(fingerprints) != 1 or not (runtime := _FINGERPRINT.fullmatch(fingerprints[0])):
+    if len(fingerprints) != 1 or not (runtime := _FINGERPRINT.match(fingerprints[0])):
         raise ValueError("Expected one initial provider attachment with a runtime fingerprint.")
     # Keep numeric version cores only. Omit the OS description and build metadata.
     evidence = dict(runtime.groupdict(), path="Provider", binding="initial")
     inventories = [line.removeprefix(_INVENTORY) for line in messages if line.startswith(_INVENTORY)]
+    # Older packages logged the inventory separately. A new startup must carry it
+    # inline, with the expected status and code. Never allow an arbitrary suffix.
+    suffix = fingerprints[0][runtime.end():]
+    if suffix:
+        if not (startup := _STARTUP.fullmatch(suffix)):
+            raise ValueError("Invalid Super startup fields.")
+        inventories.append(startup[1])
     if len(inventories) != 1:
         raise ValueError("Expected one extension inventory.")
     entries = re.split(r"(?<=\)), ", inventories[0])

@@ -19,7 +19,7 @@ internal sealed class ExtensionFailureTracker
 
     private readonly object _gate = new();
     private readonly Dictionary<IActivityExtension, ExtensionState> _states = new(ReferenceEqualityComparer.Instance);
-    private readonly Action<string, TraceEventType> _log;
+    private readonly Action<string, TraceEventType>? _log;
     private int _dispatcherFailures;
     private bool _dispatcherQuiet;
 
@@ -31,7 +31,7 @@ internal sealed class ExtensionFailureTracker
     public ExtensionFailureTracker(int threshold = DefaultThreshold, Action<string, TraceEventType>? log = null)
     {
         Threshold = threshold;
-        _log = log ?? RuntimeScope.Log;
+        _log = log;
     }
 
     /// <summary>
@@ -142,8 +142,8 @@ internal sealed class ExtensionFailureTracker
             }
         }
 
-        Emit(warning);
-        Emit(disabledWarning);
+        Emit(warning, "SUPER-D005");
+        Emit(disabledWarning, "SUPER-D006");
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ internal sealed class ExtensionFailureTracker
             }
         }
 
-        Emit(warning);
+        Emit(warning, "SUPER-D007");
     }
 
     /// <summary>Failure counts and breaker state of every extension that has failed in this run.</summary>
@@ -183,7 +183,7 @@ internal sealed class ExtensionFailureTracker
         }
     }
 
-    private void Emit(string? warning)
+    private void Emit(string? warning, string code)
     {
         if (warning is null)
         {
@@ -192,7 +192,8 @@ internal sealed class ExtensionFailureTracker
 
         try
         {
-            _log(warning, TraceEventType.Warning);
+            if (_log == null) DiagnosticLog.Write(RuntimeScope.Host, code, warning, TraceEventType.Warning);
+            else _log($"{warning} [{code}]", TraceEventType.Warning);
         }
         catch
         {

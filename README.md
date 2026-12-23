@@ -27,7 +27,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | Package | Contents | Verification |
 | --- | --- | --- |
 | **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
-| **M.Super.Extensions** | **Super Initialize**, extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
+| **M.Super.Extensions** | **Super Initialize**, [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
 
@@ -46,7 +46,8 @@ These instructions describe this source revision. If you use published 1.0.1 pac
 3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
    **Connection string** into **Project Settings → App Insights → Connection string** for
    each execution mode. Leave **Capture arguments** off for a first run.
-4. Check the Robot log for the runtime version, extension inventory and connection diagnostics.
+4. Check the Robot startup line for `status=Attached` and `AppInsights` in `sinks`.
+   The [diagnostics guide](docs/diagnostics.md) explains missing sinks and warning codes.
    Run this query in Application Insights Logs using the default event name.
 
    ```kusto
@@ -130,6 +131,20 @@ See [sender lifetime and property rules](https://github.com/marius-bughiu/super-
 [Choose a source per setting](docs/configuration.md) without republishing the workflow.
 Set `SUPER_DISABLED=true` to skip tracking, or use `SUPER_DISABLED_EXTENSIONS` for
 a list of full extension type names. Super logs the source of each selected setting.
+
+### Check a running workflow
+
+Place **Get Super Status** after **Super Initialize** and bind **Status** to a
+`Super.Extensions.SuperStatus` variable. Check `Attach` before reading `Attach.State`.
+It is null before the first initialization attempt. The snapshot includes loaded
+extensions, any disabled by the circuit breaker, and delivery counts for each sink.
+Read again to see updated counts. The activity leaves tracking and delivery unchanged.
+
+At run completion, look for `Super run summary` in the Robot log. Its code is
+`SUPER-D009` for failed batches, `SUPER-D008` for drops without failures or
+`SUPER-D016` otherwise. A nonzero `pending` count means the worker still had events
+queued or in flight. To investigate, set `SUPER_DIAGNOSTICS=1` in the job environment
+and enable Verbose logging for a test run.
 
 ### Connection settings
 
@@ -215,7 +230,7 @@ emit a terminal root record.
 
 Self-hosted clients can call `AppInsightsActivityExtension.Flush()` after sending custom events.
 It uses the same timeout. Replace the old `TelemetryConfiguration` argument with an optional
-caller-owned `IAppInsightsEventSink`. A custom sink handles its own delivery and diagnostics.
+caller-owned `IAppInsightsEventSink`. A custom sink handles its own downstream delivery.
 If the sink throws an ordinary exception while recording an event, Super warns once per sender
 and continues offering later events.
 [RootFlushTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/RootFlushTests.cs)
@@ -265,9 +280,10 @@ required by this version. Remove any copied plugin DLLs from your deployment pro
    Enter exact, case-sensitive full names separated by commas or semicolons. To allow only
    App Insights, enter `Super.AppInsights.Activities.AppInsightsActivityExtension`.
    Blank permits every valid declaration. Wildcards are unsupported.
-3. Check the first **Super Initialize** log entry containing `extension inventory`. It lists the
+3. Check `extension inventory` on the **Super Initialize** startup line. It lists the
    selected types, assembly versions and file SHA-256 digests, or `none`. An unavailable file
-   has no digest. A dormant App Insights extension still appears in the inventory.
+   has no digest. A dormant App Insights extension still appears in the inventory. Check
+   `sinks` on the same line for the active senders.
 
 Super reads the process directory reported by the Robot's job information. A missing directory
 or unreadable manifest disables automatic discovery. For each direct dependency, Super asks the
@@ -353,7 +369,9 @@ By default, the workflow continues after an attach failure. Check the Robot warn
 failed step, runtime member and version. Enable **Project Settings → Super Extensions → Fail
 the job if Super can't attach** to have Super Initialize throw a `SuperAttachException` that
 a Try Catch can handle. A failed automatic rebind during load always lets the workflow continue.
-Check `SuperExtensions.GetAttachStatus(workflowInstanceId)` if no executor logger is available.
+If the executor logger is unavailable, inspect `SuperExtensions.StatusForRun(context)`
+inside an activity or `SuperExtensions.GetAttachStatus(workflowInstanceId)` for a recent
+attempt. Coded diagnostics also have an [EventSource fallback](docs/diagnostics.md).
 
 [IdempotentAttachTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/IdempotentAttachTests.cs)
 cover retries after failure and repeated initialization. The first successful Super Initialize

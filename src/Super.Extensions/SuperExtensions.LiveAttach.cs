@@ -32,16 +32,18 @@ public static partial class SuperExtensions
         var existing = DispatcherFor(context);
         if (existing != null && (!existing.IsProvider || existing.Ready || existing.Initialized)) return;
 
+        using var scope = new RuntimeScope(configuration.Runtime, configuration);
         // Settings readers can fall back to defaults after a failed asset lookup. Check the
         // resolver before installing a late hook or replaying an unbound provider's records.
         var threshold = SuperExtensionsSettings.ReadFailureThreshold(configuration);
-        var policy = CapturePolicy.Create(configuration, CapturePolicy.SelfHostedProjectDirectory());
+        var policy = CapturePolicy.Create(configuration, CapturePolicy.SelfHostedProjectDirectory(), configuration.Runtime);
         if (configuration.Failed)
         {
             existing?.Suspend();
             return;
         }
         var (_, record) = AttachCore(context, captureArguments, configuration);
+        configuration.Health.Observe(record.Dispatcher);
         record.Dispatcher.ApplyConfiguration(configuration, policy, threshold);
         record.Dispatcher.BindProvider(captureArguments);
     }
@@ -122,7 +124,6 @@ internal sealed class AttachRecord
 {
     private int _repeatSeen;
     private int _captureWarned;
-    private int _runSettingsApplied;
 
     public AttachRecord(ExtensionDispatchTrackingParticipant dispatcher, SuperAttachPath path)
     {
@@ -141,6 +142,4 @@ internal sealed class AttachRecord
     /// <summary>True only the first time it is called, so a missing argument capture is reported once per run.</summary>
     public bool FirstCaptureWarning() => Interlocked.Exchange(ref _captureWarned, 1) == 0;
 
-    /// <summary>True only the first time it is called, so the run's settings are applied to the dispatcher once.</summary>
-    public bool FirstRunSettings() => Interlocked.Exchange(ref _runSettingsApplied, 1) == 0;
 }

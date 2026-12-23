@@ -16,6 +16,16 @@ def read_yaml(path):
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_diagnostic_codes_have_one_documented_cause_and_action(self):
+        codes = set()
+        for package in ("Super.Extensions", "Super.AppInsights.Activities"):
+            for path in (Path("src") / package).glob("*.cs"):
+                codes.update(re.findall(r"\bSUPER-D[0-9]{3}\b", path.read_text(encoding="utf-8")))
+        guide = Path("docs/diagnostics.md").read_text(encoding="utf-8")
+        documented = re.findall(r"^\| `(SUPER-D[0-9]{3})` \| [^|\n]+ \| [^|\n]+ \|$", guide, re.MULTILINE)
+        self.assertCountEqual(documented, codes)
+        self.assertTrue({f"SUPER-D{i:03}" for i in range(1, 21)} <= codes)
+
     def test_build_instructions_match_clean_checkout_jobs(self):
         guide = Path("CONTRIBUTING.md").read_text(encoding="utf-8")
         block = re.search(r"^```sh\n(.+?)\n```$", guide, re.MULTILINE | re.DOTALL)

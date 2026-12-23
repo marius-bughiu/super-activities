@@ -10,6 +10,7 @@ namespace Super.Extensions;
 // Never key a cache of credentials by process, project or a persisted workflow ID.
 internal sealed class RunConfigurationState : IDisposable
 {
+    internal RunHealth Health { get; } = new();
     private RunConfiguration? _current;
     internal RunConfiguration? Current
     {
@@ -28,7 +29,11 @@ internal sealed class RunConfigurationState : IDisposable
     // bindings of this workflow must protect each other's resolved credentials.
     internal HashSet<string> SensitiveValues { get; } = new(StringComparer.Ordinal);
 
-    public void Dispose() => ValueRedaction.Report(Current);
+    public void Dispose()
+    {
+        Health.Finish(Current);
+        ValueRedaction.Report(Current);
+    }
 }
 
 public static partial class SuperExtensions
@@ -70,7 +75,13 @@ public static partial class SuperExtensions
     public static bool IsDisabled<T>(ActivityContext context) where T : IActivityExtension
     {
         var configuration = Configuration(context);
-        if (configuration.Disabled) configuration.AnnounceDisabled(context.GetExtension<IExecutorRuntime>());
+        if (configuration.Disabled)
+        {
+            // Standalone activities share the disable notice with a later initializer
+            // but only an actual initialization attempt can supply an attach result.
+            configuration.Health.Start(new(SuperAttachState.Disabled), context.GetExtension<IExecutorRuntime>(),
+                configuration, initialization: false);
+        }
         return configuration.IsDisabled(typeof(T));
     }
 

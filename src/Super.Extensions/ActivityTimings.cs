@@ -21,7 +21,7 @@ internal sealed class ActivityTimings
             else if (!_warned && !_starts.ContainsKey(instanceId))
             {
                 _warned = true;
-                RuntimeScope.Log($"Super reached {Capacity} active activity start times. " +
+                RunHealth.Warn("SUPER-D010", $"Super reached {Capacity} active activity start times. " +
                     "New activities have no duration until a slot is available.", TraceEventType.Warning);
             }
         }

@@ -643,8 +643,8 @@ public sealed partial class ValueRedaction
         {
             // Only types: a message can quote the value, from a getter or an enumerator.
             var message = $"could not JSON-serialize a value of type {type.FullName} ({ex.GetType().FullName}), so only its type was sent.";
-            if (context == null) RuntimeScope.Log(message, TraceEventType.Warning);
-            else SuperExtensions.Log(context, message, TraceEventType.Warning);
+            if (context == null) RunHealth.Warn("SUPER-D012", message);
+            else SuperExtensions.LogDiagnostic(context, "SUPER-D012", message);
             return Unformattable(type);
         }
     }

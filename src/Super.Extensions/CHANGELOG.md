@@ -2,6 +2,12 @@
 
 ## Migration from 1.0.1
 
+- [Get Super Status](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
+  reads a `SuperStatus` snapshot. Use `SuperExtensions.StatusForRun(context)` in activities
+  and `SuperExtensions.CurrentStatus` in callbacks. Check the
+  [diagnostic codes](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md)
+  and run summary for sink failures and disabled extensions. The extension inventory
+  now appears on the successful startup line.
 - `SinkPipeline.TryEnqueue` calls in completion callbacks share a [volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
   across destinations. Short successful runs keep the root and up to ten of the slowest
   other activities by default. Use `context.FlushOnCompletion` at the root and

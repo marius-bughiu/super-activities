@@ -420,3 +420,53 @@ Super.Extensions.RunContext.Volume.get -> Super.Extensions.ActivityVolumeStatist
 const Super.Extensions.SuperExtensionsSettingKeys.VolumePolicy = "Super.Extensions.VolumePolicy" -> string!
 Super.Extensions.SinkPipeline.EnqueueAndFlush(Super.Extensions.SinkEvent! item, System.Action<Super.Extensions.SinkEvent!>? onPrepared, System.Activities.ActivityContext? context) -> Super.Extensions.SinkDrainResult
 Super.Extensions.SinkPipeline.TryEnqueueExplicit(Super.Extensions.SinkEvent! item, System.Activities.ActivityContext? context = null) -> bool
+Super.Extensions.GetSuperStatus
+Super.Extensions.GetSuperStatus.GetSuperStatus() -> void
+Super.Extensions.GetSuperStatus.Status.get -> System.Activities.OutArgument<Super.Extensions.SuperStatus!>?
+Super.Extensions.GetSuperStatus.Status.set -> void
+Super.Extensions.ISinkExtension
+Super.Extensions.ISinkExtension.SinkName.get -> string?
+Super.Extensions.SinkOptions.DiagnosticName.get -> string?
+Super.Extensions.SinkOptions.DiagnosticName.init -> void
+Super.Extensions.SuperSinkStatus
+Super.Extensions.SuperSinkStatus.<Clone>$() -> Super.Extensions.SuperSinkStatus!
+Super.Extensions.SuperSinkStatus.Accepted.get -> long
+Super.Extensions.SuperSinkStatus.Accepted.init -> void
+Super.Extensions.SuperSinkStatus.Deconstruct(out string! Name, out long Accepted, out long Exported, out long Dropped, out long Failed) -> void
+Super.Extensions.SuperSinkStatus.Dropped.get -> long
+Super.Extensions.SuperSinkStatus.Dropped.init -> void
+Super.Extensions.SuperSinkStatus.Equals(Super.Extensions.SuperSinkStatus? other) -> bool
+Super.Extensions.SuperSinkStatus.Exported.get -> long
+Super.Extensions.SuperSinkStatus.Exported.init -> void
+Super.Extensions.SuperSinkStatus.Failed.get -> long
+Super.Extensions.SuperSinkStatus.Failed.init -> void
+Super.Extensions.SuperSinkStatus.Name.get -> string!
+Super.Extensions.SuperSinkStatus.Name.init -> void
+Super.Extensions.SuperSinkStatus.Pending.get -> long
+Super.Extensions.SuperSinkStatus.SuperSinkStatus(string! Name, long Accepted, long Exported, long Dropped, long Failed) -> void
+Super.Extensions.SuperStatus
+Super.Extensions.SuperStatus.Attach.get -> Super.Extensions.SuperAttachStatus?
+Super.Extensions.SuperStatus.ConfigurationSources.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Super.Extensions.SuperStatus.DisabledExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Super.Extensions.SuperStatus.DispatcherErrors.get -> long
+Super.Extensions.SuperStatus.ExtensionErrors.get -> long
+Super.Extensions.SuperStatus.Extensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Super.Extensions.SuperStatus.RedactionPolicyId.get -> string?
+Super.Extensions.SuperStatus.RuntimeFingerprint.get -> string!
+Super.Extensions.SuperStatus.Sinks.get -> System.Collections.Generic.IReadOnlyList<Super.Extensions.SuperSinkStatus!>!
+Super.Extensions.SuperStatus.UnmappedActivities.get -> long
+Super.Extensions.SuperStatus.Volume.get -> Super.Extensions.ActivityVolumeStatistics!
+Super.Extensions.ViewModels.GetSuperStatusViewModel
+Super.Extensions.ViewModels.GetSuperStatusViewModel.GetSuperStatusViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Extensions.ViewModels.GetSuperStatusViewModel.Status.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Extensions.SuperStatus!>!
+Super.Extensions.ViewModels.GetSuperStatusViewModel.Status.set -> void
+override Super.Extensions.SuperSinkStatus.Equals(object? obj) -> bool
+override Super.Extensions.SuperSinkStatus.GetHashCode() -> int
+override Super.Extensions.SuperSinkStatus.ToString() -> string!
+static Super.Extensions.SuperExtensions.CurrentStatus.get -> Super.Extensions.SuperStatus?
+static Super.Extensions.SuperExtensions.StatusForRun(System.Activities.ActivityContext! context) -> Super.Extensions.SuperStatus!
+static Super.Extensions.SuperSinkStatus.operator !=(Super.Extensions.SuperSinkStatus? left, Super.Extensions.SuperSinkStatus? right) -> bool
+static Super.Extensions.SuperSinkStatus.operator ==(Super.Extensions.SuperSinkStatus? left, Super.Extensions.SuperSinkStatus? right) -> bool
+static Super.Extensions.SuperExtensions.CaptureLogger(string! diagnosticCode) -> System.Action<string!, System.Diagnostics.TraceEventType>!
+static Super.Extensions.SuperExtensions.LogDiagnostic(System.Activities.ActivityContext! context, string! code, string! message, System.Diagnostics.TraceEventType level = System.Diagnostics.TraceEventType.Warning) -> void
+Super.Extensions.SuperStatus.ConfigurationFailed.get -> bool

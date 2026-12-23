@@ -28,6 +28,11 @@ def response(**fields):
     return json.dumps({"Code": "Run", "Data": {"DebugState": "Completed", "Result": {}}, **fields}, indent=2)
 
 
+def startup(inventory=INVENTORY):
+    return (ATTACH + " status=Attached sinks=AppInsights sources=Asset,Project redactionId=super-v1 "
+            + inventory.removeprefix("[SuperExtensions] ") + " [SUPER-D001]")
+
+
 class EvidenceTests(unittest.TestCase):
     def rejected(self, kind, lines, stdout=None):
         with self.assertRaises(ValueError) as error:
@@ -71,6 +76,18 @@ class EvidenceTests(unittest.TestCase):
         self.rejected("Control", CHECKPOINTS + ["[ERROR] " + PRIVATE])
         self.rejected("Control", CHECKPOINTS[:-1], response(ProjectName="Checkpoint 20"))
         self.rejected(PRIVATE, CHECKPOINTS)
+
+    def test_combined_startup_preserves_evidence_without_copying_new_fields(self):
+        def verify(lines):
+            return verify_run("Evidence", response(), "\n".join(CHECKPOINTS + EVENTS + lines))
+        self.assertEqual(verify([ATTACH, INVENTORY]), verify([startup()]))
+        for invalid in ([startup(), INVENTORY], [startup(), startup()],
+                        [startup().replace("status=Attached", "status=Failed")],
+                        [startup().replace("SUPER-D001", "SUPER-D002")],
+                        [startup().replace("A" * 64, "unavailable")],
+                        [startup().replace("Asset,Project", PRIVATE)],
+                        [startup().replace("initial", "reload")], [startup() + PRIVATE]):
+            self.rejected("Evidence", CHECKPOINTS + EVENTS + invalid)
 
     def test_checkpoint_markers_require_a_complete_ordered_sequence(self):
         for lines in (CHECKPOINTS[:-1], CHECKPOINTS[::-1], CHECKPOINTS + ["Checkpoint 1"],

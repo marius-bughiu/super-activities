@@ -11,6 +11,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     private List<(object Record, DateTime Time)>? _early;
     private int _dropped;
     private bool _bound;
+    private RunConfiguration? _failedBinding;
 
     internal ExtensionDispatchTrackingParticipant()
     {
@@ -65,12 +66,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         if (snapshot != null) _early.Add((snapshot, record.EventTime));
     }
 
+    internal void SuspendAfterFailure(RunConfiguration? binding)
+    {
+        // A failed binding never becomes the dispatcher's capture policy. Keep
+        // its Robot and failure state for the summary until a retry succeeds.
+        _failedBinding = binding;
+        Suspend();
+    }
+
     internal void BindProvider(bool captureArguments)
     {
+        _failedBinding = null;
         if (Ready) return;
         _bound = true;
         if (_dropped > 0)
-            RuntimeScope.Log($"Super pre-binding buffer full. Dropped {_dropped} tracking records. Move Super Initialize first.",
+            RunHealth.Warn("SUPER-D010", $"Super pre-binding buffer full. Dropped {_dropped} tracking records. Move Super Initialize first.",
                 TraceEventType.Warning);
 
         // Route replay through the same failure guards. No arguments are available before binding.
@@ -93,6 +103,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _positions = null;
         _faults = null;
         try { Extensions.ReleaseOwned(); }
-        finally { ValueRedaction.Report(Configuration); }
+        finally
+        {
+            var binding = _failedBinding ?? Configuration;
+            binding?.Health.Finish(binding, fromDispatcher: true);
+            ValueRedaction.Report(binding);
+        }
     }
 }

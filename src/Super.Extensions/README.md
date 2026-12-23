@@ -29,7 +29,7 @@ specific extension types. The startup log identifies configuration sources.
    in the initial state's Entry. **SUPER-001** reports missing, late or disabled
    initialization as an error by default. **SUPER-007** flags coded entry points
    for manual review.
-3. Check the Robot log for `extension inventory`. If it lists `none`, check the
+3. Check `extension inventory` on the Robot startup line. If it lists `none`, check the
    direct dependencies and **Project Settings → Super Extensions → Allowed extension
    types**. A blank list permits all valid declarations. To restrict it, enter
    full type names with exact casing. Extension code runs inside the Robot.
@@ -37,6 +37,20 @@ specific extension types. The startup log identifies configuration sources.
 For activity defaults and XAML examples, open `content/docs/overview.md` in the
 package. Studio versions that mirror package docs also expose it at
 `.local/docs/packages/M.Super.Extensions/overview.md`.
+
+## Check tracking and delivery
+
+Place [Get Super Status](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
+after **Super Initialize** or in a Catch block after an initialization failure.
+Bind **Status** to a `Super.Extensions.SuperStatus` variable. Its `Attach` property
+is null until the first attempt. Inspect `Extensions`, `DisabledExtensions` and
+`Sinks` to check what loaded and how many events reached each queue. The activity
+reads a snapshot without starting tracking or waiting for exports.
+
+The startup line reports the attachment path, settings sources and redaction policy ID.
+After the run, check `Super run summary` for dropped, failed or pending events.
+Set `SUPER_DIAGNOSTICS=1` in the job environment for additional Verbose detail.
+See the [diagnostic codes and troubleshooting guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diagnostics.md).
 
 ## Write an extension
 

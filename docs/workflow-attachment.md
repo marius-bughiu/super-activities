@@ -1,15 +1,20 @@
 # How Super attaches to a workflow
 
-Put **Super Initialize** first in each XAML entry point. Check the `Super attached on` log line
-alongside the extension inventory. Code can inspect `SuperExtensions.GetAttachStatus(workflowInstanceId)`
-for a recent attempt. `Path` identifies the registration mechanism when known. A successful
-attachment can have an empty inventory. Verify event delivery separately.
+Put **Super Initialize** first in each XAML entry point. The first attempt produces
+one [startup diagnostic](diagnostics.md). On success, the `Super attached on` line
+includes the path, extension inventory and known sinks. A successful attachment
+can have an empty inventory. Verify event delivery separately.
+
+After a retry, use [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
+to read the latest `Attach.State` and `Attach.Path`. The `Attach` property is null
+before the first attempt. Code can also inspect
+`SuperExtensions.GetAttachStatus(workflowInstanceId)` for a recent attempt.
 
 | Log field | Meaning | What to check |
 | --- | --- | --- |
 | `path=Provider` | Super Initialize supplied a default workflow extension. | Expected on initial execution and after reload. |
 | `path=Host` | The host supplied its own dispatcher through `UseSuperExtensions`. | Supply the desired extensions and capture setting on each new host. The host owns the instances it supplies. |
-| `path=Reflection` | No usable registration was found. The compatibility hook joined a running workflow. | Record the runtime fingerprint. Early records may be missing and automatic recovery after unload is unavailable. |
+| `path=Reflection` | No usable registration was found. The compatibility hook joined a running workflow. | Look for `SUPER-D002` and record the runtime fingerprint. Early records may be missing and automatic recovery after unload is unavailable. |
 
 ## Initial execution
 
@@ -57,9 +62,10 @@ can have a different trace ID.
 The [instance proxy](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Hosting/WorkflowInstanceProxy.cs)
 has no public service lookup. Only the reload code reads `WorkflowInstanceProxy._instance`
 and calls `WorkflowInstance.GetExtension<T>()` to resolve the current host's services.
-An incompatible lookup leaves a failed status. If the executor is inaccessible, it cannot log
-that failure. The project option to fail the job applies to the activity itself. A failed
-automatic rebind allows the workflow to load and preserves the marker for another attempt.
+An incompatible lookup leaves a failed status. If the executor is inaccessible, check the
+[EventSource fallback](diagnostics.md). The project option to fail the job applies to the
+activity itself. A failed automatic rebind allows the workflow to load and preserves the
+marker for another attempt.
 
 ## Verification
 

@@ -173,10 +173,16 @@ The effective reader can differ from the original Studio reader.
 
 ## Verify the deployment
 
-Run a synthetic job with verbose logging. A line such as
-`configuration Super.AppInsights.Enabled from Environment.` identifies the
-source without exposing the selected value, asset name or path. The global
-disable switch produces a single explanation in place of startup diagnostics.
+Run a synthetic job. The [startup line](diagnostics.md) lists the source kinds used
+so far in `sources`. Verbose logging adds per-setting audit lines such as
+`configuration Super.AppInsights.Enabled from Environment.` without the selected
+value, asset name or path. The global disable switch produces one startup line
+with `status=Disabled` and `SUPER-D018`.
+
+Set `SUPER_DIAGNOSTICS=1` in the process environment for extra Verbose detail,
+including the capture setting and extension failure threshold. The source and
+redaction audit lines remain available without this switch.
+
 For a missing asset, the default [attach policy](../src/Super.Extensions/README.md)
 warns and continues without binding. Turn on **Fail the job if Super can't attach**
 to throw a catchable `SuperAttachException`. A standalone Track Event skips

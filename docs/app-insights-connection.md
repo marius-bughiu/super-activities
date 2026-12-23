@@ -215,6 +215,13 @@ keeps logs from unsampled traces.
 
 ## Delivery settings by Robot
 
+Check `sinks` on the [startup line](diagnostics.md) for `AppInsights`. A disabled or
+dormant extension can appear in the inventory without an active sender. To inspect
+delivery during a run, read the `AppInsights` entry in `Status.Sinks` with
+**Get Super Status**. After the run, check `Super run summary` for queue drops
+(`SUPER-D008`) or failed batches (`SUPER-D009`). One failed batch counts every event
+in that batch as failed, even if Azure accepted some. Verify ingestion separately.
+
 The [shared delivery worker](sink-delivery.md) gathers up to 64 events per batch,
 allowing up to 100 ms for a partial batch to fill. A registered extension can queue
 another 4,096 events. The standalone Track Event queue holds 512.

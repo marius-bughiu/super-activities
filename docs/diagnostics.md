@@ -1,0 +1,127 @@
+# Diagnose a Super run
+
+Use **Get Super Status** to decide whether an extension loaded, whether its circuit
+breaker opened and how much telemetry reached a sink. The activity reads local state.
+It never starts tracking, retries initialization, connects to a service or flushes a queue.
+
+1. Place **Super Initialize** first in the entry workflow.
+2. Place [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
+   after the work you want to inspect. Bind **Status** to a `Super.Extensions.SuperStatus`
+   variable. You can also read it in a Catch after an initialization exception.
+3. Check `Status.Attach` for null before testing `Status.Attach.State`. Before the
+   first initialization attempt there is no attach result. After an attempt the state
+   is `Attached`, `Disabled` or `Failed`. A successful retry updates the next snapshot.
+4. Check `ConfigurationFailed` separately. A setting lookup can fail **after** a
+   successful attach. Correct the binding and explicitly retry initialization.
+5. For final delivery counts, check the **Super run summary** in the Robot log.
+   A status read during a workflow can precede [activity selection](volume-control.md),
+   queue admission and background export.
+
+In an activity, call `SuperExtensions.StatusForRun(context)`. In a synchronous
+extension callback, read `SuperExtensions.CurrentStatus`. It returns null outside a
+run binding. A snapshot holds public identifiers and counters. It omits configuration
+values, exception messages and references to the executor. The attach reason remains
+available through the existing `GetAttachStatus` API for troubleshooting. Review
+diagnostics before sharing them outside your organization.
+
+## Reading the log
+
+Super writes one startup line for the first initialization attempt, even if it fails.
+A successful entry starts with `[SuperExtensions] Super attached on` and includes
+the workflow engine, .NET, OS and Super versions, the attach path, the binding phase,
+status, sink labels, configuration source kinds, public redaction policy ID and
+extension inventory. The inventory includes assembly versions and SHA-256 digests
+when available. A later initialization can report recovery without duplicating
+startup. A disabled run reports the switch once and skips tracking. A reload has
+new services, its own counters and a new startup with `binding=reload`.
+If a workflow stores a status variable across a persistence point, that snapshot
+describes the earlier activation. Run **Get Super Status** again after resume to
+inspect the new binding.
+
+The summary reports each sink's totals after the dispatcher releases selected
+activities, runs requested flushes and disposes owned extensions. A successful unload
+ends that activation. A failed store write leaves the same dispatcher active.
+A drain deadline can leave work pending. A process kill can prevent the summary.
+
+| Field | How to use it |
+| --- | --- |
+| `Extensions`, `DisabledExtensions` | Compare loaded implementation types with those stopped by the circuit breaker. |
+| `ExtensionErrors`, `DispatcherErrors` | Count callback and dispatcher failures even after warning suppression. |
+| `UnmappedActivities` | Count unmatched state records. Tracking a subtree deliberately omits records outside it. |
+| `ConfigurationSources`, `RedactionPolicyId` | Verify where resolved settings came from and which public policy is active. These fields contain no setting values. |
+| `Volume` | Check filtered, sampled, selected, discarded, overflow and limit counts once per activity across destinations. |
+| `Sinks` | Read each destination's accepted, exported, dropped, failed and pending event counts. |
+
+A selected activity can contribute an event to more than one sink. Explicit business
+events also contribute to sink totals. `Dropped` covers rejection before admission.
+`Pending = Accepted - Exported - Failed`. A batch that exhausts retries counts each
+event in that batch as failed. A successful exporter return does not confirm downstream
+ingestion. Check [delivery behavior](sink-delivery.md) and the destination separately.
+
+Use a short public label such as `Orders` for `SinkOptions.DiagnosticName`. It must
+start with an ASCII letter and contain at most 64 ASCII letters, digits, dots,
+underscores and hyphens. The default comes from the sink type. Equal labels share
+counters within a run. A host-supplied extension with a prebuilt pipeline can
+implement `ISinkExtension` and return the same label from `SinkName` for startup.
+Return null while inactive. Other pipelines appear when created during activation
+or on their first submission. Keep labels free of customer, job and endpoint data.
+
+## Verbose diagnostics and fallback
+
+Set the **Super-specific** process variable `SUPER_DIAGNOSTICS=1` before starting
+the executor. Only the exact value `1` enables the extra debug line. It includes
+the binding phase, argument capture switch and failure threshold. Remove the variable
+after diagnosis. Follow [UiPath's environment guidance](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/environment-variables)
+when changing machine variables. Restart the Robot Service to pick up such changes.
+[Robot log levels](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/logging-levels)
+can filter verbose output independently. The switch leaves capture, sampling,
+configuration source notices and redaction counts unchanged.
+
+When the executor logger is absent, unavailable or throws, listen to the
+`M.Super.Extensions` [EventSource](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/eventsource-instrumentation)
+in the job process. The payload contains the diagnostic code, safe text and severity.
+Event IDs 1–5 represent Critical, Error, Warning, Information and Verbose. Startup
+and summary use a reduced set of runtime fields and counts. Other events carry
+a code or fixed guidance. Arbitrary activity messages and exception text stay out of
+this process-wide channel. Use the diagnostic code for alert matching.
+
+## Stable diagnostic codes
+
+Keep published numbers assigned to their original meaning. Use the text for details.
+Counters continue after warnings stop. The final summary has its own line.
+
+- The shared warning limit is three reports per code per activation across all
+  initialization attempts. A failed startup consumes one report for its own code.
+  Some sources report once. A sender created outside a run limits its own captured
+  logger to three coded reports.
+- The dispatcher uses **Extension failure threshold** (default 10) for two separate
+  limits. It logs callback failures (`SUPER-D005`) per extension and internal
+  dispatcher errors (`SUPER-D007`) per dispatcher. With the default threshold,
+  12 internal errors produce 10 warnings and a `DispatcherErrors` count of 12.
+  A failing capability getter during initialization uses the shared limit above.
+- Consecutive failures of the same callback can also disable the extension.
+  The circuit breaker emits a separate `SUPER-D006` notice when it trips.
+  Dispatcher errors alone do not disable extensions.
+
+| Code | Meaning | Action |
+| --- | --- | --- |
+| `SUPER-D001` | Attached through the provider or host, or recovered on retry | Confirm the loaded types and active policy. |
+| `SUPER-D002` | Used the reflection compatibility path | Verify the provider on this Robot build and keep the runtime fingerprint. |
+| `SUPER-D003` | Attachment failed | Check the named step, runtime support and [attachment guide](workflow-attachment.md). |
+| `SUPER-D004` | Configuration resolution failed | Check asset availability, source policy, machine settings and redaction credentials. Retry explicitly. |
+| `SUPER-D005` | An extension callback or capability getter threw | Locate the extension and method. Reproduce with synthetic inputs. |
+| `SUPER-D006` | The circuit breaker disabled an extension | Correct repeated callback failures before starting another run. |
+| `SUPER-D007` | Dispatcher failure | Check the reported stage, definition mapping, capture or drain callback. |
+| `SUPER-D008` | A destination rejected events | Compare drops with queue capacity, shutdown order and redaction settings. |
+| `SUPER-D009` | A sink failed to deliver events or Application Insights reported a delivery problem | Check endpoint health, authorization, retries and drain timeout. |
+| `SUPER-D010` | Tracking coverage, event subscriptions or timing was incomplete | Move initialization first and check the tracked root, profile and active instance count. |
+| `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |
+| `SUPER-D012` | A value could not be formatted safely or capture exclusions could not be loaded | Check supported argument types and project settings access. |
+| `SUPER-D013` | Activity, volume or extension selection settings are invalid | Validate the JSON and allow-list in both execution modes. |
+| `SUPER-D014` | Extension discovery, registration or cleanup issue | Verify direct dependencies, declarations, unique names and disposal. |
+| `SUPER-D015` | An extension requested arguments after the tracking profile was fixed | Enable capture in the original host registration if appropriate. |
+| `SUPER-D016` | Run summary without a reported sink failure or rejection | Check pending work, selection counts and disabled extensions. |
+| `SUPER-D017` | Extra diagnostic detail is enabled | Remove the environment switch after troubleshooting. |
+| `SUPER-D018` | Tracking disabled by operations | Confirm the intended `SUPER_DISABLED` setting and source. |
+| `SUPER-D019` | Sink cleanup failed or timed out | Verify cancellation, shutdown order and the drain deadline. |
+| `SUPER-D020` | Application Insights activation or explicit event configuration issue | Check the connection, authentication mode, enabled setting and event name. |

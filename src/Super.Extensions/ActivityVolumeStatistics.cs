@@ -1,3 +1,5 @@
+using System.Runtime.Serialization;
+
 namespace Super.Extensions;
 
 /// <summary>
@@ -5,11 +7,15 @@ namespace Super.Extensions;
 /// Multiple sink submissions for one activity share a decision. Delivery failures are reported
 /// separately by each <see cref="SinkPipeline"/>. Reload starts a new dispatcher.
 /// </summary>
+[DataContract]
 public sealed class ActivityVolumeStatistics
 {
     internal ActivityVolumeStatistics() { }
+    internal ActivityVolumeStatistics Snapshot() => (ActivityVolumeStatistics)MemberwiseClone();
 
+    [DataMember]
     internal long Selections, Filters, Samples, Limits, Overflows, Partials, Discards;
+    [DataMember]
     internal volatile bool UsedFallback;
 
     /// <summary>Selected for admission to each destination's queue, before queue drops.</summary>

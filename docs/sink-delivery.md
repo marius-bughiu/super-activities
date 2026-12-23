@@ -63,7 +63,7 @@ once across sinks, while `AcceptedCount` counts actual admissions to this pipeli
 Outside terminal activity callbacks, `TryEnqueue` attempts immediate queue admission.
 Use `TryEnqueueExplicit` for a named business event that should bypass activity sampling.
 In an activity, pass the sending `ActivityContext` to `TryEnqueueExplicit` or the three-argument
-`EnqueueAndFlush` overload so nested workflows use their own redaction rules.
+`EnqueueAndFlush` overload so nested workflows use their own redaction rules and counters.
 
 By default, the dispatcher buffers up to 4,096 activities or an estimated 8 MiB.
 A persist or unload record releases pending events, as does the next eligible
@@ -75,6 +75,7 @@ can still encounter a full destination queue.
 
 | Setting | Default | Effect |
 | --- | ---: | --- |
+| `DiagnosticName` | Sink type name | Groups per-run delivery counts under a public label |
 | `Capacity` | 4,096 | Pending events in addition to the batch being exported |
 | `BatchSize` | 64 | Maximum events handed to the sink at once, capped at the queue capacity |
 | `BatchDelay` | 100 ms | Time the worker allows a partial batch to fill when ready to read |
@@ -99,6 +100,23 @@ uses the latter policy so the SDK controls retry and optional offline storage.
 attempts. A successful return from the sink increments `ExportedCount` by the batch size.
 If the sink ultimately throws, the whole batch contributes to `FailedCount` and later
 batches can proceed. These counts describe the sink's response. Check downstream ingestion separately.
+
+## Identify a sink in diagnostics
+
+Set `SinkOptions.DiagnosticName` to a stable public label such as `Orders.Audit`.
+Start with an ASCII letter and use up to 64 ASCII letters, digits, dots, underscores
+or hyphens. The default uses the simple type name without generic arity, falling back
+to `Sink` if invalid. Keep customer names, destinations and credentials out of labels.
+
+Pipelines created during discovery register their labels at startup. For a sink created
+by the host before initialization, implement `ISinkExtension` on its extension. Return
+the same label from `SinkName`, or null while inactive.
+
+[Get Super Status](diagnostics.md) groups `Sinks` by label within each run. Two pipelines
+with the same label contribute to one count. Two workflows sharing a pipeline keep
+separate counts, even in a mixed batch. `Pending` covers queued and in-flight work.
+Events awaiting activity selection have yet to enter these counts. A call outside a
+workflow scope without an explicit context contributes only to the pipeline totals.
 
 ## Waiting and shutdown
 

@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- **M.Super.Extensions** adds [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md).
+  Check initialization, loaded extensions and delivery counts in the workflow. The
+  [diagnostic codes](docs/diagnostics.md) identify startup, failures and the run summary.
 - [Per-environment configuration](docs/configuration.md) supports job variables, named
   assets, workflow inputs and protected machine defaults. Operations can disable
   all tracking or individual extension types without republishing.

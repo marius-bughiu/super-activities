@@ -43,11 +43,11 @@ internal readonly ref struct RuntimeScope
     internal static void Log(string message, TraceEventType level = TraceEventType.Information) =>
         LogTo(Host, message, level);
 
-    internal static Action<string, TraceEventType> CaptureLogger()
+    internal static Action<string, TraceEventType> CaptureLogger(string code = "")
     {
-        if (Host is not { } runtime) return static (_, _) => { };
-        var host = new WeakReference<IExecutorRuntime>(runtime);
+        var host = Host is { } runtime ? new WeakReference<IExecutorRuntime>(runtime) : null;
         var configuration = Settings is RunConfiguration resolver ? new WeakReference<RunConfiguration>(resolver) : null;
+        long unboundReports = 0;
         return (message, level) =>
         {
             if (configuration != null)
@@ -55,23 +55,19 @@ internal readonly ref struct RuntimeScope
                 // A background worker may outlive its binding. Never log without
                 // the rules that protected its original settings.
                 if (!configuration.TryGetTarget(out var current)) return;
-                message = current.Scrub(message);
+                if (code.Length > 0 && !current.Health.Allow(code)) return;
+                if (host != null) message = current.Scrub(message);
             }
-            if (host.TryGetTarget(out var target)) LogTo(target, message, level);
+            // A sender created outside any run has no shared budget. Bound its own warnings.
+            else if (code.Length > 0 && Interlocked.Increment(ref unboundReports) > 3) return;
+
+            if (host == null) DiagnosticLog.Write(null, code, message, level);
+            else if (host.TryGetTarget(out var target)) DiagnosticLog.Write(target, code, message, level);
         };
     }
 
-    internal static void LogTo(IExecutorRuntime? runtime, string message, TraceEventType level = TraceEventType.Information)
-    {
-        try
-        {
-            if (Settings is RunConfiguration resolver && ReferenceEquals(runtime, Host))
-                message = resolver.Scrub(message);
-            runtime?.LogMessage(new LogMessage { EventType = level, Message = "[SuperExtensions] " + message });
-        }
-        catch
-        {
-            // Diagnostics must never break a workflow.
-        }
-    }
+    // Uncoded messages can originate with callers. Keep the existing Robot text and
+    // never publish them to the process-wide diagnostic source.
+    internal static void LogTo(IExecutorRuntime? runtime, string message, TraceEventType level = TraceEventType.Information) =>
+        DiagnosticLog.Write(runtime, string.Empty, message, level);
 }

@@ -98,7 +98,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _tail?.Complete(failed, elapsed);
         _tail = null;
         if (_metadata?.Volume is { } stats && (stats.Fallback || stats.Limited > 0 || stats.Discarded > 0))
-            RuntimeScope.Log($"Activity volume selected {stats.Selected}, limited {stats.Limited}, " +
+            RunHealth.Warn("SUPER-D011", $"Activity volume selected {stats.Selected}, limited {stats.Limited}, " +
                 $"fallback {stats.Fallback}, overflow dropped {stats.OverflowDropped}, discarded {stats.Discarded}.",
                 TraceEventType.Warning);
 

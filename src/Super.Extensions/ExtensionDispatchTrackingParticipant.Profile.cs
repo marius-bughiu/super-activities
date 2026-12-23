@@ -59,13 +59,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             catch (Exception ex)
             {
                 ExceptionGuard.ThrowIfFatal(ex);
-                RuntimeScope.Log($"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
+                RunHealth.Warn("SUPER-D010", $"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
                     "Optional events are disabled for this extension.", TraceEventType.Warning);
             }
             var missing = kinds & ~_requested;
             if (base.TrackingProfile != null && missing != WorkflowEvents.None)
             {
-                RuntimeScope.Log($"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
+                RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
                     (IsProvider ? "Select these additional events on Super Initialize." :
                         "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
                 kinds &= _requested;
