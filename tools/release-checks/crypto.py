@@ -63,7 +63,7 @@ ALGORITHMS = {
     # PFX export can use TripleDES with SHA-1.
     "an unnamed algorithm": r"(?:\w+Algorithm|HMAC)\.Create|CreateFromName|(?:Try)?FromOid|SetHashAlgorithm"
                             r"|PasswordDeriveBytes|PKCS1MaskGenerationMethod"
-                            r"|Export\((?:\w+: )?X509ContentType\.(?:Pfx|Pkcs12)"
+                            r"|Export\((?:\w+:)?X509ContentType\.(?:Pfx|Pkcs12)"
                             rf"|{NEW}(?:HashAlgorithmName|Rfc2898DeriveBytes)",
 }
 # CA5350 and CA5351 stop the build for these types, but miss HashAlgorithmName.MD5 and OaepSHA1.
@@ -131,17 +131,20 @@ def read_string(source, start):
 
 
 def read_code(path):
-    """Return the code of a file on one line, without its comments and strings."""
+    """Return the code of a file on one line, without its comments and strings.
+
+    A space stays only between two words, so the patterns match however the code is laid out.
+    """
     code = " ".join(strip_text(path.read_text(encoding="utf-8"))[0].split())
-    code = re.sub(r" ?([().]) ?", r"\1", code)
+    code = re.sub(r"(?<!\w) | (?!\w)", "", code)
     # `client = new()` leaves out the type. Take it from `HttpClient client` in the same file.
     types = {}
-    for kind, name in re.findall(r"([A-Z]\w*)\?? (\w+)", code):
+    for kind, name in re.findall(r"([A-Z]\w*)(?: |\?(?=\w+[;=,(){]))(\w+)", code):
         types.setdefault(name, set()).add(f"new {kind}")
-    code = re.sub(r"(\w+)((?:\([^()]*\))?(?: ?\{[^{}]*\})? ?(?:\?\?=|=>?) ?)new(?=\()",
+    code = re.sub(r"(\w+)((?:\([^()]*\))?(?:\{[^{}]*\})?(?:\?\?=|=>?))new(?=\()",
                   lambda match: match[1] + match[2] + " ".join(sorted(types.get(match[1], ["new"]))), code)
     # Without a type, a word can select an algorithm, as in CreateHash(new("MD5")).
-    return re.sub(r'(?<!\bnew\()(?<!\bnew\(name: )"[\w-]+"', " ", code)
+    return re.sub(r'(?<!\bnew\()(?<!\bnew\(name:)"[\w-]+"', " ", code)
 
 
 def scan(root):

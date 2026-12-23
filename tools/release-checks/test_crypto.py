@@ -103,6 +103,7 @@ class InventoryTests(unittest.TestCase):
         for code in ("private static readonly HttpClient Client = new();", "HttpClient Client { get; } = new(handler);",
                      "HttpClient Create(HttpMessageHandler handler) => new(handler);",
                      "HttpClient? client; void Open() { client ??= new(); }",
+                     "HttpClient?client;void Open(){client??=new();}", "HttpClient\n client\n =\n new ( handler );",
                      "void Use(Api client) { } void Open() { HttpClient client = new(); }",
                      "var client = new System.Net.Http.HttpClient();"):
             with self.subTest(code=code):
@@ -159,6 +160,8 @@ class InventoryTests(unittest.TestCase):
                            ("MD5", 'IncrementalHash.CreateHash(new ("MD5"))'),
                            ("MD5", 'IncrementalHash.CreateHash(new(\n    "MD5"\n))'),
                            ("MD5", 'IncrementalHash.CreateHash(new(name: "MD5"))'),
+                           ("MD5", 'IncrementalHash.CreateHash( new ( name : "MD5" ) )'),
+                           ("MD5", 'IncrementalHash.CreateHash(new(name:"MD5"))'),
                            ("an unnamed algorithm", 'HashAlgorithmName n = new("MD5"); IncrementalHash.CreateHash(n)'),
                            ("SHA-1", "rsa.SignData(data, HashAlgorithmName.SHA1, padding)"),
                            ("SHA-1", "RSAEncryptionPadding.OaepSHA1"), ("SHA-1", "CngKey.Create(CngAlgorithm.Sha1)"),
@@ -172,6 +175,8 @@ class InventoryTests(unittest.TestCase):
                            ("an unnamed algorithm", 'HashAlgorithmName.FromOid("1.3.14.3.2.26")'),
                            ("an unnamed algorithm", "certificate.Export(X509ContentType.Pfx, password)"),
                            ("an unnamed algorithm", "certificate.Export(contentType: X509ContentType.Pkcs12)"),
+                           ("an unnamed algorithm", "certificate.Export(contentType:X509ContentType.Pfx,password:key)"),
+                           ("an unnamed algorithm", "certificate\n.Export (\n contentType : X509ContentType . Pfx)"),
                            ("an unnamed algorithm", "new Rfc2898DeriveBytes(password, salt)")):
             for rows in ([], [self.row(name)]):
                 with self.subTest(code=code, rows=rows):
