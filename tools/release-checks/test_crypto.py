@@ -132,12 +132,17 @@ class InventoryTests(unittest.TestCase):
                 "SHA256"
                 """;
             var name = $"{key}"; var last = "SHA256"; // SHA256
+            #region The "MD5
+            StringBuilder label = new("MD5"); StringBuilder other = new ("SHA1");
             var note = $"MD5 is off: {name}"; var escaped = $"{{MD5}} {name}";
+            var raw1 = $"""MD5 is "off": {name}"""; var raw2 = $$"""{MD5} {{{name}}} {{new { A = 1 }}} SHA1""";
+            var format = $"{date:MD5} {(on ? "MD5" : "SHA1")}"; var verbatim = @"""MD5"" \";
             var nested = $@"""DES"" {Say("MD5")} {name:X2}
                 SHA1"; var end = $"{Say($"MD5 {name}")}";
             '''))
         for code in ('$"MD5 {Hex(SHA256.HashData(data))}"', '$$"""\n{{Hex(SHA256.HashData(data))}}\n"""',
                      '$"{{MD5}} {Say($"DES {Hex(SHA256.HashData(data))}")}"',
+                     '$"""MD5 {Say("}", new { A = Hex(SHA256.HashData(data)) })} "DES" """',
                      '"//"; SHA256.HashData(data);', "'\"'; SHA256.HashData(data); // \"",
                      '$@"client {id}\nend"; SHA256.HashData(data); var tail = "x";',
                      '@$"""{id}""\n"; SHA256.HashData(data); var tail = "x";',
@@ -150,8 +155,11 @@ class InventoryTests(unittest.TestCase):
     def test_weak_algorithms_are_rejected_with_or_without_a_row(self):
         for name, code in (("DES", "DES.Create()"), ("MD5", "IncrementalHash.CreateHash(HashAlgorithmName.MD5)"),
                            ("MD5", "new HMACMD5(key)"), ("RC2", "RC2.Create()"), ("SHA-1", "SHA1.HashData(data)"),
-                           ("MD5", 'HashAlgorithmName n = new("MD5"); IncrementalHash.CreateHash(n)'),
                            ("MD5", 'IncrementalHash.CreateHash(new("MD5"))'),
+                           ("MD5", 'IncrementalHash.CreateHash(new ("MD5"))'),
+                           ("MD5", 'IncrementalHash.CreateHash(new(\n    "MD5"\n))'),
+                           ("MD5", 'IncrementalHash.CreateHash(new(name: "MD5"))'),
+                           ("an unnamed algorithm", 'HashAlgorithmName n = new("MD5"); IncrementalHash.CreateHash(n)'),
                            ("SHA-1", "rsa.SignData(data, HashAlgorithmName.SHA1, padding)"),
                            ("SHA-1", "RSAEncryptionPadding.OaepSHA1"), ("SHA-1", "CngKey.Create(CngAlgorithm.Sha1)"),
                            ("SHA-1", "xml.SignedInfo.SignatureMethod = SignedXml.XmlDsigRSASHA1Url"),
