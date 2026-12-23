@@ -4,7 +4,8 @@ On a short, successful run, the default policy sends the root and up to **ten sl
 other activities**. It skips nested `Sequence` completions. A fault or a run lasting at
 least 30 seconds keeps the entire eligible buffer. All destinations share one decision
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
-and can arrive before earlier buffered activities. [Security events](security-events.md#filters-and-sampling)
+and can arrive before earlier buffered activities. The [OpenTelemetry exporter](opentelemetry.md#choose-activities)
+uses the same decision for its spans. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 ## Choose a policy
@@ -58,7 +59,7 @@ a JSON string. A generic activity also matches by its name without type argument
 | `slowest` | 10 | 0–4,096 non-root activities with measured durations. Ties favor earlier records. |
 | `slowRunMs` | 30,000 | 0–86,400,000. Keep all eligible activities at or above this elapsed time. Zero disables this condition. |
 | `bufferEvents` | 4,096 | 1–65,536 terminal activity records. Multiple destinations share a slot. |
-| `bufferBytes` | 8,388,608 | 1–67,108,864 estimated bytes. Each destination is charged separately. |
+| `bufferBytes` | 8,388,608 | 1–67,108,864 estimated bytes. Each destination is charged separately. In a trace, a failed activity counts with the longest message that the [redaction policy](redaction-policy.md) allows. |
 | `fallbackPercent` | 0 | 0–100. Percentage retained in full after exceeding either buffer limit. |
 | `perJob` | 10,000 | 1–1,000,000 selected activities per dispatcher. |
 | `perMinute` | 5,000 | 1–1,000,000 per fixed 60-second window, starting at the first eligible submission. |
@@ -84,7 +85,8 @@ A failed asset lookup follows the [configuration failure policy](configuration.m
    it suppresses an event. Only detached, redacted snapshots enter the buffer.
 3. At completion, a fault anywhere in the observed run, including a handled business
    exception, promotes the eligible stream. Canceled, aborted and terminated runs also
-   keep the remaining buffer. Super measures elapsed time from the first observed
+   keep the remaining buffer. In a trace, the activities that a run leaves open follow the
+   buffer within the same limits. Super measures elapsed time from the first observed
    tracking record to the terminal workflow record. For other successes, one random
    draw per dispatcher determines whether to keep the full buffer or the root and
    slowest activities. Selected records preserve delivery order and original timestamps.
@@ -116,6 +118,8 @@ Read `context.Run.Volume` in `OnRunCompleted` for `Selected`, `Filtered`, `Sampl
 submitted for selection count. A producer can suppress an event before submission.
 In [Get Super Status](diagnostics.md), compare `Volume` with `Sinks` to distinguish
 selection from delivery. A sampled-out activity never counts as a sink drop.
+The job span of a trace, and an open activity that an earlier span already names as its
+parent, are sent outside sampling and limits.
 Check each pipeline's `DroppedCount` and `FailedCount` separately. A full, closed or
 failing queue can still lose selected events. The default queue holds one 4,096-event
 tail when empty. Size custom queues for larger bursts. Process exit drains admitted

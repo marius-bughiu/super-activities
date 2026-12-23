@@ -94,7 +94,9 @@ increments `DroppedCount`. One worker delivers admitted events in order. When a 
 throws, its retry precedes later batches. Retrying a partially accepted batch can duplicate
 events. Use an idempotent destination or set `MaxRetries = 0` for transports that own replay.
 The [Application Insights adapter](../src/Super.AppInsights.Activities/TelemetryDelivery.cs)
-uses the latter policy so the SDK controls retry and optional offline storage.
+uses the latter policy so the SDK controls retry and optional offline storage. The
+[OpenTelemetry exporter](opentelemetry.md#delivery-and-the-end-of-a-job) does too, because OTLP
+defines which failures to repeat.
 
 `AcceptedCount` includes queued and in-flight work. `RetryCount` counts extra batch
 attempts. A successful return from the sink increments `ExportedCount` by the batch size.
@@ -156,7 +158,8 @@ Recheck [both initialization orders](../tests/Super.Extensions.Tests/SinkProcess
 on runtime upgrades.
 
 For attended jobs, start with a short deadline. For unattended jobs, allow more time within
-the host's termination window. The [App Insights settings](app-insights-connection.md#delivery-settings-by-robot)
+the host's termination window. The waits of several sinks at the end of a job add up.
+The [App Insights settings](app-insights-connection.md#delivery-settings-by-robot)
 retain their own existing defaults. Test with a slow endpoint before rollout.
 
 The [pipeline tests](../tests/Super.Extensions.Tests/SinkPipelineTests.cs) cover overload,

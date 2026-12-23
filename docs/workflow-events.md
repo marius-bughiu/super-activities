@@ -55,14 +55,14 @@ Extensions discovered later receive only their requested categories within this 
 If a category is missing, the log names the extension and the missing selection. Add it and
 start a new run. Select only what you use, since the runtime collects every selected category.
 
-All profiles observe activity states, persistence, unload and the workflow outcome for
-[resource cleanup](workflow-attachment.md#persistence). This releases discovered extensions
+All profiles observe activity states, persistence, unload, unhandled exceptions and the workflow
+outcome for [resource cleanup](workflow-attachment.md#persistence). This releases discovered extensions
 even when the host tracks only a subtree. Public lifecycle callbacks still require `Lifecycle`.
 When a workflow includes [Super Scope](super-scope.md) children, the dispatcher also collects
 schedule records internally to populate `ExtensionExecutionContext.Scope`. Public scheduling
 callbacks and parent and depth fields still require a hierarchy subscription.
-Other queries depend on the requested categories. For example, lifecycle consumes the unhandled-exception state to classify
-termination but skips propagation details unless someone requests faults.
+Other queries depend on the requested categories. For example, the unhandled-exception state
+classifies the outcome of every run, but propagation details need a request for faults.
 [Implementation visibility](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/tracking-profiles)
 is `All` with or without capture. No query requests variables or argument values. After binding,
 the dispatcher reads eligible arguments on demand and applies the [capture policy](telemetry-capture.md).
@@ -136,11 +136,13 @@ An in-memory bookmark resumption can occur without a workflow reload.
 
 CoreWF [reports each propagation step](https://github.com/UiPath/CoreWF/blob/afc82106aab2c32d0090a5604859b59319256012/src/UiPath.Workflow.Runtime/Runtime/ActivityExecutor.cs#L1426-L1448).
 A candidate handler can decline an exception or rethrow it. Super follows the original source
-instance until a handler closes, an unhandled record arrives or the workflow ends.
+instance until its handler ends or receives another fault, an unhandled record arrives or the
+workflow ends. A retry scope therefore settles each failed attempt when the next one fails.
 The callback retains the first propagation's `EventTime` and `FirstPropagationRecordNumber`.
 Its `DecisionTime` and `RecordNumber` identify the record that confirmed the outcome, so
-activity callbacks inside a catch block can be delivered immediately. `Handled` describes the observed handling decision. At completion a pending
-fault with a remaining handler and no unhandled record is treated as handled.
+activity callbacks inside a catch block can be delivered immediately. `Handled` describes the
+observed handling decision. A fault that no other handler and no unhandled record followed is
+treated as handled, even if its Catch threw another exception. That exception is a fault of its own.
 The original exception instance never enters a callback. `Exception` is a filtered snapshot
 with type name and optional message. `UiPath.Core.BusinessRuleException` and its subclasses
 are `Business`. Other exceptions are `System`.

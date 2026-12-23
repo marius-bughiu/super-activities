@@ -10,12 +10,12 @@ Values in `customDimensions` are strings. **Use versioned dimensions** defaults
 to off. When enabled, prepend `io.github.marius_bughiu.super.` to each suffix
 in the second column. A dash means the field is absent from that format.
 
-| Default key | Version 1.0.0 suffix | Availability and meaning |
+| Default key | Version 1.1.0 suffix | Availability and meaning |
 | --- | --- | --- |
 | `WorkflowInstanceId` | `workflow.instance.id` | Workflow GUID on automatic and Track Event records |
 | `OperationId` | `trace.id` | Run trace ID when available. Default format includes it only on Track Event |
 | — | `job.key` | Executor job GUID when available |
-| — | `schema.version` | Always `1.0.0` in this version |
+| — | `schema.version` | Always `1.1.0` in this version |
 | `ActivityName` | `activity.display_name` | Activity display name |
 | `ActivityId` | `activity.id` | Definition ID within the workflow |
 | `ActivityInstanceId` | `activity.instance.id` | Execution ID within the workflow instance |
@@ -59,7 +59,7 @@ favors slower activities, so the percentile can overstate typical durations.
 ```kusto
 customEvents
 | where name == "Activity"
-| where tostring(customDimensions["io.github.marius_bughiu.super.schema.version"]) == "1.0.0"
+| where tostring(customDimensions["io.github.marius_bughiu.super.schema.version"]) startswith "1."
 | extend activityType = tostring(customDimensions["io.github.marius_bughiu.super.activity.type"]),
          elapsedMs = todouble(customDimensions["io.github.marius_bughiu.super.activity.duration_ms"])
 | where isnotempty(activityType) and isnotnull(elapsedMs)

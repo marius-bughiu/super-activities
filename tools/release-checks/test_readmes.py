@@ -47,6 +47,7 @@ class PackageReadmeTests(unittest.TestCase):
         self.verify("M.Super.Config.Activities", notes="\n".join(support))
         self.verify("M.Super.Diagnostics.Activities", notes="\n".join(support))
         self.verify("M.Super.Http.Activities", notes="\n".join(support))
+        self.verify("M.Super.OpenTelemetry.Activities", notes="\n".join(support))
         self.verify("M.Super.Siem.Activities", notes="\n".join(support))
         self.verify("M.Super.Activities", links=(), notes="")
         self.verify("M.Super.Json.Activities", links=(), notes="")
@@ -58,8 +59,8 @@ class PackageReadmeTests(unittest.TestCase):
         for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Activities",
                            "M.Super.Json.Activities", "M.Super.Audit.Activities", "M.Super.Guardrails.Activities",
                            "M.Super.Config.Activities", "M.Super.Coordination.Activities",
-                           "M.Super.Diagnostics.Activities", "M.Super.Http.Activities", "M.Super.Siem.Activities",
-                           "M.Super.Cli"):
+                           "M.Super.Diagnostics.Activities", "M.Super.Http.Activities",
+                           "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities", "M.Super.Cli"):
             with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, "own README"):
                 self.verify(package_id, packed=f"{logo}\n\n# Super Activities for UiPath\n")
 
@@ -87,7 +88,7 @@ class PackageReadmeTests(unittest.TestCase):
     def test_support_urls_required_in_telemetry_packages(self):
         for package_id in ("M.Super.Extensions", "M.Super.AppInsights.Activities", "M.Super.Audit.Activities",
                            "M.Super.Guardrails.Activities", "M.Super.Config.Activities", "M.Super.Diagnostics.Activities",
-                           "M.Super.Http.Activities", "M.Super.Siem.Activities"):
+                           "M.Super.Http.Activities", "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities"):
             for url in support:
                 with self.subTest(package_id=package_id, url=url):
                     with self.assertRaisesRegex(SystemExit, "README must link"):

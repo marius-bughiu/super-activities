@@ -22,6 +22,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
+    // The source of the fault that each open handler works on. A run can have many of them in parallel.
+    private Dictionary<string, string>? _handling;
 
     // A catch handler can bind new settings between propagation and delivery.
     // Keep the outcome, but never retain the raw message to re-filter it.
@@ -74,40 +76,47 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
     }
 
-    private void NoteFault(string source, string? handler, Func<PendingFault> snapshot)
+    private void NoteFault(string source, string? handler, long number, DateTime time, Func<PendingFault> snapshot)
     {
         _faults ??= new(StringComparer.Ordinal);
         // Live and replayed propagation both advance the handler. Keep the first observation
         // and never read a message again, even if binding happened between the two records.
-        if (_faults.TryGetValue(source, out var first))
-        {
-            _faults[source] = first with { Handler = handler };
-            return;
-        }
-        var fault = _faults[source] = snapshot();
-        Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
-            new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
-            static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
+        bool known = _faults.TryGetValue(source, out var first);
+        if (known) Leave(first!);
+        var fault = _faults[source] = known ? first! with { Handler = handler } : snapshot();
+        _spans?.FaultRaised(source, Describe(fault));
+        if (!known)
+            Notify(WorkflowEvents.Faults, nameof(IFaultTypeListener.OnFaultPropagated),
+                new FaultPropagatedEvent(ContextFor(fault.InstanceId), fault.Time, fault.Number, source, fault.Exception.TypeName),
+                static (extension, item) => (extension as IFaultTypeListener)?.OnFaultPropagated(item));
+        // A retry scope stays open while it handles one fault after the other. Report the earlier one last,
+        // because a listener expects the type of an exception directly after its source's state.
+        if (handler == null) return;
+        SettleFault(handler, number, time);
+        (_handling ??= new(StringComparer.Ordinal))[handler] = source;
+    }
+
+    private void Leave(PendingFault fault)
+    {
+        if (fault.Handler is { } handler && _handling?.GetValueOrDefault(handler) == fault.Source.InstanceId)
+            _handling.Remove(handler);
     }
 
     private void Unhandled(WorkflowInstanceUnhandledExceptionRecord record, DateTime time)
     {
         if (record.FaultSource == null) return;
-        var fault = _faults?.Remove(record.FaultSource.InstanceId, out var pending) == true
-            ? pending
-            : SnapshotFault(record, time, record.FaultSource, null, record.UnhandledException);
+        if (_faults?.Remove(record.FaultSource.InstanceId, out var fault) == true) Leave(fault);
+        else fault = SnapshotFault(record, time, record.FaultSource, null, record.UnhandledException);
         ReportFault(fault, handled: false, record.RecordNumber, time);
     }
 
-    private void HandlerFinished(string handler, long number, DateTime time)
+    // A handler that declines a fault passes it on before anything else can reach it. So a fault that still
+    // names the handler when it ends in any state, or when another fault arrives, was handled there.
+    // This leaves at most one undecided fault for each open handler.
+    private void SettleFault(string handler, long number, DateTime time)
     {
-        if (_faults is not { Count: > 0 }) return;
-        foreach (var (source, fault) in _faults)
-        {
-            if (fault.Handler != handler) continue;
-            _faults.Remove(source);
+        if (_handling?.Remove(handler, out var source) == true && _faults!.Remove(source, out var fault))
             ReportFault(fault, handled: true, number, time);
-        }
     }
 
     private void FinishFaults(long number, DateTime time)
@@ -115,6 +124,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         if (_faults == null) return;
         foreach (var fault in _faults.Values) ReportFault(fault, fault.Handler != null, number, time);
         _faults = null;
+        _handling = null;
     }
 
     private void ReportFault(PendingFault fault, bool handled, long number, DateTime time)
@@ -124,6 +134,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var info = fault.Exception;
         if (fault.Evidence is { } evidence && evidence.Key.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
             info = info with { Message = null };
+        _spans?.FaultDecided(fault.Source.InstanceId, handled, Describe(fault, handled, info.Message));
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, info)
         {

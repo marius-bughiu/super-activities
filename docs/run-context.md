@@ -19,7 +19,7 @@ public void OnActivityClosed(ExtensionExecutionContext context)
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
 extensions.** The bundled App Insights client correlates events with workflow and operation
 IDs. Ordinary activity events omit account names, machine names, paths and optional labels.
-With [versioned dimensions](telemetry/1.0.0.md) enabled, the client also includes the
+With [versioned dimensions](telemetry/1.1.0.md) enabled, the client also includes the
 executor job GUID in `io.github.marius_bughiu.super.job.key` when available.
 
 The optional [Audit package](job-provenance.md) sends separate records that include
@@ -69,7 +69,8 @@ For example, `813bc423-dc95-4196-9094-f0dca4d57a4e` gives
 share a trace ID and retain distinct workflow instance IDs. Without a usable GUID, Super
 uses [ActivityTraceId.CreateRandom](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitytraceid.createrandom)
 per dispatcher. Both forms use the [W3C trace ID format](https://www.w3.org/TR/trace-context/#trace-id).
-This does not start a span or propagate headers. The SDK calls JobId a job identifier.
+The [OpenTelemetry exporter](opentelemetry.md) sends its spans with this ID. Super does not
+propagate it in headers yet. The SDK calls JobId a job identifier.
 Verify that it equals your Orchestrator job key before using it for an external join.
 
 The first successful Super Initialize binds the job. Repeating the activity keeps the same

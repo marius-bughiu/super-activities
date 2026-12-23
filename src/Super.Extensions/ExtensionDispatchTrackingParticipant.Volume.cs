@@ -10,6 +10,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private sealed class ActivityGroup
     {
         internal List<(SinkPipeline Target, SinkEvent Snapshot)>? Pending;
+        internal SpanTree.Node? Span;
         internal bool Selected;
 
         internal void Send()
@@ -44,38 +45,73 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         Policy.Volume.Allows(context.Activity.TypeName, context.IsRoot, _definitionDepth, TimeSpan.MaxValue,
             faulted: context.State == ActivityStates.Faulted);
 
+    // What the shared decision depends on. Every sink and the span tree see the same record.
+    private readonly record struct Completed(string Type, string State, bool Root, TimeSpan? Duration,
+        ActivitySettings Settings, RunContext Run);
+
     internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item)
     {
-        if (_filtered) return true;
-        var volume = Policy.Volume;
-        if (_group == null)
-        {
-            bool faulted = context.State == ActivityStates.Faulted;
-            if (!context.Settings.ShouldEmit(context.State) ||
-                !volume.Allows(context.Activity.TypeName, context.IsRoot, _definitionDepth, context.Duration, faulted))
-            {
-                _filtered = true;
-                Interlocked.Increment(ref context.Run.Volume.Filters);
-                return true;
-            }
-
-            _tail ??= new(volume, static group => group.Send(), statistics: context.Run.Volume);
-            if (_rebindVolume)
-            {
-                _tail.Rebind(volume);
-                _rebindVolume = false;
-            }
-            if (_keepVolume) _tail.KeepRun();
-            _group = new();
-            long bytes = volume.Immediate || _tail.Fallback ? 0 : Charge(item);
-            _tail.Add(_group, bytes, context.IsRoot, faulted, context.Duration);
-        }
-        else if (_tail!.BufferedCount > 0) _tail.Extend(Charge(item));
+        var activity = new Completed(context.TypeName, context.State, context.IsRoot, context.Duration,
+            context.Settings, context.Run);
+        if (!Eligible(activity)) return true;
+        Offer(activity, Buffering ? Charge(item) : 0);
 
         // Immediate and overflow decisions can already have released this group.
-        if (_group.Selected) return target.AdmitPrepared(item);
-        if (_tail.BufferedCount > 0) (_group.Pending ??= new()).Add((target, item));
+        if (_group!.Selected) return target.AdmitPrepared(item);
+        if (_tail!.BufferedCount > 0) (_group.Pending ??= new()).Add((target, item));
         return true;
+    }
+
+    private bool Eligible(in Completed activity)
+    {
+        if (_group != null || _filtered) return !_filtered;
+        if (activity.Settings.ShouldEmit(activity.State) && Policy.Volume.Allows(activity.Type, activity.Root,
+            _definitionDepth, activity.Duration, activity.State == ActivityStates.Faulted)) return true;
+        _filtered = true;
+        Interlocked.Increment(ref activity.Run.Volume.Filters);
+        return false;
+    }
+
+    // Immediate and fallback decisions keep nothing, so only a buffered item needs its size.
+    private bool Buffering => !Policy.Volume.Immediate && (_rebindVolume || _tail is not { Fallback: true });
+
+    // The first submission makes the decision. Later ones for the same activity join it.
+    private void Offer(in Completed activity, long bytes, SpanTree.Node? span = null)
+    {
+        if (_group != null)
+        {
+            _group.Span ??= span;
+            if (_group.Selected) KeepSpan(span);
+            else if (_tail!.BufferedCount > 0) _tail.Extend(bytes);
+            return;
+        }
+
+        _group = new() { Span = span };
+        Tail(activity.Run).Add(_group, bytes, activity.Root, activity.State == ActivityStates.Faulted, activity.Duration);
+    }
+
+    private ActivityTail<ActivityGroup> Tail(RunContext run)
+    {
+        var volume = Policy.Volume;
+        _tail ??= new(volume, Release, statistics: run.Volume);
+        if (_rebindVolume)
+        {
+            _tail.Rebind(volume);
+            _rebindVolume = false;
+        }
+        if (_keepVolume) _tail.KeepRun();
+        return _tail;
+    }
+
+    private void Release(ActivityGroup group)
+    {
+        group.Send();
+        KeepSpan(group.Span);
+    }
+
+    private void KeepSpan(SpanTree.Node? span)
+    {
+        if (span != null) _spans?.Keep(span);
     }
 
     // Budget the UTF-16 contents plus a fixed allowance for the snapshot, collection
@@ -92,17 +128,29 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         _tail?.Discard();
         _rebindVolume = _tail != null;
+        _spans?.Reset(paused: !Ready);
         _group = null;
         _filtered = false;
         _flushes = null;
     }
 
-    private void CompleteVolume(bool failed, TimeSpan? elapsed)
+    // Without an outcome the run left this host early, for example on an unload or an abort.
+    private void CompleteVolume(RunOutcome? outcome = null, DateTime? time = null)
     {
-        if (_tail == null && _flushes == null) return;
-        if (_stopped || _suspended || Configuration?.Failed == true) DiscardVolume();
-        _tail?.Complete(failed, elapsed);
+        if (_tail == null && _flushes == null && _spans == null) return;
+        if (_stopped || _suspended || Configuration?.Failed == true)
+        {
+            DiscardVolume();
+            _spans = null;
+        }
+        List<(ActivityGroup Group, bool Root)>? unfinished = null;
+        try { unfinished = Unfinished(); }
+        catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
+        _tail?.Complete(failed: outcome != RunOutcome.Closed, elapsed: time - _firstEvent, unfinished);
         _tail = null;
+        // Every selection is known now, so the remaining spans can name their final parents.
+        try { FinishSpans(outcome, time ?? _lastEvent); }
+        catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
         if (_metadata?.Volume is { } stats && (stats.Fallback || stats.Limited > 0 || stats.Discarded > 0))
             RunHealth.Warn("SUPER-D011", $"Activity volume selected {stats.Selected}, limited {stats.Limited}, " +
                 $"fallback {stats.Fallback}, overflow dropped {stats.OverflowDropped}, discarded {stats.Discarded}.",

@@ -5,7 +5,8 @@
 Use **Super Initialize** to observe activity completions in a UiPath workflow. The Application
 Insights extension sends custom events with the activity name, state, workflow instance ID
 and completion time. When Super observes a matching start, the event also includes the
-duration in milliseconds. Argument capture is off by default.
+duration in milliseconds. The [OpenTelemetry extension](docs/opentelemetry.md) sends each job
+as one trace to a collector. Argument capture is off by default.
 
 ## Packages
 
@@ -38,6 +39,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | **M.Super.Guardrails.Activities** (unreleased) | [Offline guardrails](docs/guardrails.md) screen prompts, wrap untrusted text, check output policy and sanitize markup. | [Guardrails tests](tests/Super.Guardrails.Activities.Tests) |
 | **M.Super.Http.Activities** (unreleased) | [Get OAuth Token and Clear Token Cache](docs/oauth.md) acquire, reuse and clear OAuth 2.0 tokens for custom APIs. | [HTTP tests](tests/Super.Http.Activities.Tests) |
 | **M.Super.Json.Activities** (unreleased) | [Validate JSON Schema](src/Super.Json.Activities/Documentation/activities/ValidateJsonSchema.md) checks JSON locally and reports errors by JSON Pointer. It works without Super Initialize. | [Workflow tests](tests/Super.Json.Activities.Tests) and [UiPath CLI checks](docs/robot-compatibility.md) |
+| **M.Super.OpenTelemetry.Activities** (unreleased) | [OpenTelemetry traces](docs/opentelemetry.md) send each job to an OTLP/HTTP collector with a span per activity. The package adds settings and no activities. | [Trace tests](tests/Super.OpenTelemetry.Activities.Tests) |
 | **M.Super.Siem.Activities** (unreleased) | The [Security Event Forwarder](docs/security-events.md) records credential reads, web requests, mail, file changes and other actions as JSON lines for a SIEM. **Send Security Event** adds business events. | [Security event tests](tests/Super.Siem.Activities.Tests) and [record format](docs/telemetry/security/1.0.0.md) |
 | **M.Super.Cli** (unreleased) | [`super verify` and `super inject`](docs/cli.md) check and add Super Initialize. [`super jobs`](docs/orchestrator.md) lists jobs. [`super sbom`](docs/project-sbom.md) inventories packages and DLLs. [`super sarif`](docs/sarif.md) exports analyzer findings. | [CLI tests](tests/Super.Cli.Tests), [SBOM](.github/actions/super-sbom) and [SARIF](.github/actions/super-sarif) integrations |
 
@@ -81,7 +83,7 @@ For immediate submission of all eligible completions, including nested sequences
 Activity rules, rate limits and best-effort delivery still apply.
 
 All queries in this README use the default legacy dimensions. For the
-[versioned names and query](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.0.0.md),
+[versioned names and query](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.1.0.md),
 enable **Use versioned dimensions** in App Insights settings or set
 `AppInsightsSettings.UseVersionedDimensions` to `true`. This includes the executor job GUID
 when available. In either mode, Track Event moves caller keys starting with `uipath.` or

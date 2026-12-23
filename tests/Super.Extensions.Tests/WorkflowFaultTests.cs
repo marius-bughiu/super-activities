@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using Super.TestFixtures;
 using Xunit;
 
 namespace Super.Extensions.Tests
@@ -61,30 +62,118 @@ namespace Super.Extensions.Tests
             observer.AssertOutcome(RunOutcome.Faulted);
         }
 
-        [Fact]
-        public void ExceptionInCatchDeliversBothFaultsInDecisionOrder()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExceptionInCatchDeliversBothFaultsInDecisionOrder(bool caught)
         {
             var original = new Fail(new InvalidOperationException("Original"));
             var replacement = new Fail(new ArgumentException("Replacement"));
+            var inner = Handle<InvalidOperationException>(original, replacement);
+            var last = new Sequence { DisplayName = "Last" };
+            var root = new Sequence { Activities = { caught ? Handle<ArgumentException>(inner) : inner, last } };
             var observer = new Observer();
 
-            Assert.Throws<ArgumentException>(() =>
-                Observe(Handle<InvalidOperationException>(original, replacement), observer).Invoke(Timeout));
+            var error = Record.Exception(() => Observe(root, observer).Invoke(Timeout));
 
-            // The replacement is unhandled. The original handler never closes, so its decision
-            // is only available at workflow completion, after the newer fault was reported.
-            observer.AssertOutcome(RunOutcome.Faulted);
+            Assert.Equal(caught ? null : typeof(ArgumentException), error?.GetType());
+            observer.AssertOutcome(caught ? RunOutcome.Closed : RunOutcome.Faulted);
             Assert.Equal(2, observer.Faults.Count);
-            var first = observer.Faults[0];
-            var second = observer.Faults[1];
-            Assert.Equal(replacement.Id, first.FaultSource.Id);
-            Assert.False(first.Handled);
-            Assert.Equal(original.Id, second.FaultSource.Id);
-            Assert.True(second.Handled);
-            Assert.True(first.FirstPropagationRecordNumber > second.FirstPropagationRecordNumber);
+            var first = observer.Faults.Single(fault => fault.FaultSource.Id == original.Id);
+            var second = observer.Faults.Single(fault => fault.FaultSource.Id == replacement.Id);
+            Assert.True(first.Handled);
+            Assert.Equal(caught, second.Handled);
+            Assert.True(first.FirstPropagationRecordNumber < second.FirstPropagationRecordNumber);
+            // The inner handler never closes. The replacement ends its interest in the original.
+            Assert.Equal(second.FirstPropagationRecordNumber, first.RecordNumber);
             Assert.True(first.RecordNumber < second.RecordNumber);
-            Assert.Equal(observer.Completion.RecordNumber, second.RecordNumber);
-            Assert.Equal(observer.Completion.EventTime, second.DecisionTime);
+            Assert.True(second.RecordNumber < observer.Completion.RecordNumber);
+        }
+
+        [Fact]
+        public void EachOfManyOpenHandlersSettlesItsOwnFault()
+        {
+            // Every handler starts before the first one ends. They end in the opposite order.
+            const int count = 50;
+            var ends = Enumerable.Range(0, count + 1).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+            int open = 0;
+            var root = new System.Activities.Statements.Parallel();
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                var handled = Handle<Exception>(new Fail(new Exception($"{index}")), new Sequence
+                {
+                    Activities =
+                    {
+                        new Call(() => { if (++open == count) ends[count].SetResult(); }),
+                        new WaitFor(ends[index + 1].Task)
+                    }
+                });
+                // The branch goes on after its handler, so the order of the ends is certain.
+                root.Branches.Add(new Sequence { Activities = { handled, new Call(() => ends[index].SetResult()) } });
+            }
+            var observer = new Observer();
+
+            Observe(root, observer).Invoke(Timeout);
+
+            Assert.Equal(Enumerable.Range(0, count).Reverse().Select(i => $"{i}"), observer.Faults.Select(fault => fault.Exception.Message));
+            Assert.All(observer.Faults, fault => Assert.True(fault.Handled));
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Fact]
+        public void AHandlerThatIsCanceledSettlesItsFault()
+        {
+            int attempts = 0;
+            var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<bool> first = () =>
+            {
+                if (++attempts == 2) second.SetResult();
+                return attempts == 1;
+            };
+            var failure = new Fail(new InvalidOperationException());
+            var body = new If(new InArgument<bool>(_ => first())) { Then = failure, Else = new Delay { Duration = Timeout * 6 } };
+            // The second attempt still waits when the other branch wins.
+            var race = new Pick
+            {
+                Branches =
+                {
+                    new PickBranch { Trigger = new KeepTrying(body, attempts: 2, succeeds: true) },
+                    new PickBranch { Trigger = new WaitFor(second.Task) }
+                }
+            };
+            var observer = new Observer();
+
+            Observe(new Sequence { Activities = { race, new Sequence() } }, observer).Invoke(Timeout);
+
+            Assert.Equal(2, attempts);
+            var fault = Assert.Single(observer.Faults);
+            Assert.Equal(failure.Id, fault.FaultSource.Id);
+            Assert.True(fault.Handled);
+            Assert.True(fault.RecordNumber < observer.Completion.RecordNumber);
+            observer.AssertOutcome(RunOutcome.Closed);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARetryScopeSettlesEachFaultBeforeItEnds(bool succeeds)
+        {
+            var failure = new Fail(new InvalidOperationException("Not yet"));
+            var retry = new KeepTrying(failure, attempts: 4, succeeds);
+            var observer = new Observer();
+
+            Observe(Handle<InvalidOperationException>(retry), observer).Invoke(Timeout);
+
+            var faults = observer.Faults;
+            Assert.Equal(4, faults.Count);
+            Assert.All(faults, fault => Assert.True(fault.Handled));
+            Assert.Equal(4, faults.Select(fault => fault.FaultSource.InstanceId).Distinct().Count());
+            // The scope stays open. The next failure shows that it has dealt with the one before.
+            for (int i = 1; i < faults.Count; i++)
+                Assert.Equal(faults[i].FirstPropagationRecordNumber, faults[i - 1].RecordNumber);
+            Assert.True(faults[^1].RecordNumber < observer.Completion.RecordNumber);
+            observer.AssertOutcome(RunOutcome.Closed);
         }
 
         [Theory]
@@ -261,6 +350,23 @@ namespace Super.Extensions.Tests
             Try = child,
             Catches = { new Catch<T> { Action = new ActivityAction<T> { Handler = handler ?? new Sequence() } } }
         };
+
+        private sealed class Call(Action act) : CodeActivity
+        {
+            protected override void Execute(CodeActivityContext context) => act();
+        }
+
+        private sealed class WaitFor(Task task) : AsyncCodeActivity
+        {
+            protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object? state)
+            {
+                var result = task.ContinueWith(static (_, _) => { }, state, TaskScheduler.Default);
+                _ = result.ContinueWith(done => callback(done), TaskScheduler.Default);
+                return result;
+            }
+
+            protected override void EndExecute(AsyncCodeActivityContext context, IAsyncResult result) { }
+        }
 
         private sealed class Fail(Exception error) : CodeActivity
         {

@@ -123,7 +123,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D006` | The circuit breaker disabled an extension | Correct repeated callback failures before starting another run. |
 | `SUPER-D007` | Dispatcher failure | Check the reported stage, definition mapping, capture or drain callback. |
 | `SUPER-D008` | A destination rejected events | Compare drops with queue capacity, shutdown order and redaction settings. |
-| `SUPER-D009` | A sink failed to deliver events or Application Insights reported a delivery problem | Check endpoint health, authorization, retries and drain timeout. |
+| `SUPER-D009` | A sink failed to deliver events, or Application Insights or OpenTelemetry reported a delivery problem | Check endpoint health, authorization, retries and drain timeout. |
 | `SUPER-D010` | Tracking coverage, event subscriptions or timing was incomplete | Move initialization first and check the tracked root, profile and active instance count. |
 | `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |
 | `SUPER-D012` | A value could not be formatted safely or capture exclusions could not be loaded | Check supported argument types and project settings access. |
@@ -135,3 +135,4 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D018` | Tracking disabled by operations | Confirm the intended `SUPER_DISABLED` setting and source. |
 | `SUPER-D019` | Sink cleanup failed or timed out | Verify cancellation, shutdown order and the drain deadline. |
 | `SUPER-D020` | Application Insights activation or explicit event configuration issue | Check the connection, authentication mode, enabled setting and event name. |
+| `SUPER-D021` | OpenTelemetry activation or setting issue | Correct the [setting](opentelemetry.md#if-no-trace-arrives) that the message names. |

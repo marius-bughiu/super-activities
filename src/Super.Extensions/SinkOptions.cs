@@ -22,6 +22,8 @@ public sealed class SinkOptions
     public string? DiagnosticName { get; init; }
     /// <summary>Maximum queued events in addition to the one batch in flight. Defaults to one 4096-event tail.</summary>
     public int Capacity { get; init; } = VolumePolicy.DefaultBufferEvents;
+    /// <summary>Places beyond <see cref="Capacity"/> for events that a full queue must still take.</summary>
+    internal int Reserved { get; init; }
     /// <summary>Maximum events per export, from 1 to 4096. Defaults to 64.</summary>
     public int BatchSize { get; init; } = 64;
     /// <summary>Time to gather a partial batch, up to 30 seconds. A flush bypasses the delay.</summary>

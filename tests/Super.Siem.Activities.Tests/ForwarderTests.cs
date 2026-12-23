@@ -89,6 +89,38 @@ public sealed class ForwarderTests
         Assert.Equal(typeof(TimeoutException).FullName, End.Text(ExceptionType));
     }
 
+    // The second fault tells the framework that the handler has dealt with the first one.
+    // That report arrives while the second action still waits for its own exception.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFaultInACatchAndTheOneItReplacesKeepTheirOwnTypes(bool caught)
+    {
+        Activity root = Catch(new StartProcess { Error = new TimeoutException() }, new StartProcess { Error = new ArithmeticException() });
+        if (caught) root = Catch(root, new SendMail());
+        Assert.Equal(caught ? null : typeof(ArithmeticException), Run(root)?.GetType());
+
+        Assert.Equal(["process.start Faulted", "process.start Faulted", .. caught ? ["mail.send Closed"] : Array.Empty<string>()], Actions);
+        Assert.Equal([typeof(TimeoutException).FullName, typeof(ArithmeticException).FullName],
+            _memory.Actions[..2].Select(record => record.Text(ExceptionType)));
+        Assert.Equal(caught ? ("run.completed", "Closed") : ("run.faulted", "Faulted"), (End.Kind(), End.Outcome()));
+        Assert.Equal(caught ? null : typeof(ArithmeticException).FullName, End.Text(ExceptionType));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EachAttemptOfARetryIsRecordedWithItsException(bool succeeds)
+    {
+        var retry = new KeepTrying(new StartProcess { Error = new TimeoutException() }, attempts: 3, succeeds);
+        Assert.Equal(succeeds ? null : typeof(TimeoutException), Run(new Sequence { Activities = { retry, new SendMail() } })?.GetType());
+
+        Assert.Equal([.. Enumerable.Repeat("process.start Faulted", 3), .. succeeds ? ["mail.send Closed"] : Array.Empty<string>()], Actions);
+        Assert.All(_memory.Actions[..3], record => Assert.Equal(typeof(TimeoutException).FullName, record.Text(ExceptionType)));
+        Assert.Equal(succeeds ? ("run.completed", "Closed") : ("run.faulted", "Faulted"), (End.Kind(), End.Outcome()));
+        Assert.Equal(succeeds ? null : typeof(TimeoutException).FullName, End.Text(ExceptionType));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

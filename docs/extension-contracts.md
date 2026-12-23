@@ -5,7 +5,7 @@ The contracts use `Super.Extensions` and have no NuGet runtime dependencies.
 [The sample](../tests/Super.ContractSample/CompletionObserver.cs) builds with that
 reference alone. The [host test](../tests/Super.Extensions.Tests/ContractTests.cs)
 runs the sample inside a workflow and checks delivery through the runtime queue.
-For trace correlation, use the [schema field](telemetry/1.0.0.md)
+For trace correlation, use the [schema field](telemetry/1.1.0.md)
 `io.github.marius_bughiu.super.trace.id` with the run's 32-digit hexadecimal trace ID.
 An arbitrary dimension such as `TraceId` goes through content detection and can be
 masked if its random digits match a card number pattern.

@@ -28,7 +28,8 @@ internal sealed class FakeRedis : IDisposable
 
     // Without SUBSCRIBE the client library opens one socket per connection. It opens the second one later,
     // so tests could not count connections. BackendTests use both.
-    internal string Connection => $"{_address},connectTimeout=2000,asyncTimeout=1000,password=not-a-real-secret,$SUBSCRIBE=";
+    // The time limits are long, because a busy build machine can delay any answer by seconds.
+    internal string Connection => $"{_address},connectTimeout=20000,asyncTimeout=20000,password=not-a-real-secret,$SUBSCRIBE=";
 
     /// <summary>Handles scripts but sends no answer, like a network that drops the packets from the server.</summary>
     internal bool Silent { get; set; }

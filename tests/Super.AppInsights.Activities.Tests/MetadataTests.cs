@@ -22,7 +22,7 @@ public sealed class MetadataTests
         foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities",
             "Super.Audit.Activities", "Super.Config.Activities", "Super.Coordination.Activities",
             "Super.Diagnostics.Activities", "Super.Guardrails.Activities", "Super.Http.Activities",
-            "Super.Json.Activities", "Super.Siem.Activities" })
+            "Super.Json.Activities", "Super.OpenTelemetry.Activities", "Super.Siem.Activities" })
         {
             var assembly = Assembly.Load(name);
             var activities = assembly.GetExportedTypes().Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Activity)));

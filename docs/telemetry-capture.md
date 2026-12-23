@@ -36,8 +36,9 @@ fault messages for its nested steps and expressions in the same workflow.
 This does not change the capture settings of later siblings or separately
 invoked workflows. Excluded activities can still emit identity and state.
 The [flight recorder](flight-recorder.md) follows the same exclusions.
-With [failure snapshots](failure-snapshot.md) or
-[security event inputs](security-events.md#record-selected-inputs) enabled, the dispatcher
+With [failure snapshots](failure-snapshot.md),
+[security event inputs](security-events.md#record-selected-inputs) or
+[captured text in traces](opentelemetry.md#private-data) enabled, the dispatcher
 omits exception-valued arguments across all listeners to avoid duplicating
 fault text in ordinary activity records. Save Failure Snapshot also suppresses
 automatic capture of its inputs, outputs and argument expressions.
@@ -55,6 +56,8 @@ Use them directly. A portable observer must request `ObserverCapabilities.Argume
 The policy's `properties` list controls these names. An empty list under `allowListOnly` withholds
 all explicit properties. [Workflow fault observers](workflow-events.md#faults) can receive filtered
 messages even with capture off. The App Insights extension skips these fault callbacks.
+The [OpenTelemetry exporter](opentelemetry.md#private-data) sends the type of an exception. It sends
+argument values and filtered messages only after a separate opt-in for each.
 
 **Install only trusted extensions.** They execute in the workflow process and can access
 activity definitions and [run metadata](run-context.md). For new properties, call

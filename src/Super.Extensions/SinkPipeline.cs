@@ -43,7 +43,7 @@ public sealed class SinkPipeline : IDisposable
         CurrentCounters();
         _batchSize = Math.Min(_options.Capacity, _options.BatchSize);
         if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger("SUPER-D019");
-        _channel = Channel.CreateBounded<Submission>(new BoundedChannelOptions(_options.Capacity)
+        _channel = Channel.CreateBounded<Submission>(new BoundedChannelOptions(_options.Capacity + _options.Reserved)
         {
             SingleReader = true,
             // DropWrite reports success even when the item is discarded. TryWrite in Wait
@@ -102,10 +102,12 @@ public sealed class SinkPipeline : IDisposable
 
     internal SinkDrainResult FlushPrepared(SinkEvent item) => AdmitAndDrain(Prepare(item, filtered: true));
 
-    internal void AdmitDeferred(SinkEvent item)
+    /// <param name="item">A filtered event.</param>
+    /// <param name="reserved">Whether it can use a place that other events cannot take.</param>
+    internal void AdmitDeferred(SinkEvent item, bool reserved = false)
     {
         var counters = CurrentCounters();
-        if (AdmitPrepared(new Submission(item, counters))) return;
+        if (AdmitPrepared(new Submission(item, counters), reserved)) return;
         if (counters?.FirstDeferredDrop() ?? Interlocked.Exchange(ref _reportedDeferredDrop, 1) == 0)
             RunHealth.Warn("SUPER-D008",
                 "Selected activity telemetry could not enter a full or closed sink queue.", TraceEventType.Warning);
@@ -118,9 +120,9 @@ public sealed class SinkPipeline : IDisposable
     // Selection may discard others without ever attempting a queue write.
     internal bool AdmitPrepared(SinkEvent item) => AdmitPrepared(new Submission(item, CurrentCounters()));
 
-    private bool AdmitPrepared(Submission submission)
+    private bool AdmitPrepared(Submission submission, bool reserved = false)
     {
-        lock (_gate) return Admit(submission);
+        lock (_gate) return Admit(submission, reserved);
     }
 
     private Submission? Prepare(SinkEvent item, ActivityContext? context = null, bool filtered = false)
@@ -137,9 +139,11 @@ public sealed class SinkPipeline : IDisposable
         return null;
     }
 
-    private bool Admit(Submission submission)
+    private bool Admit(Submission submission, bool reserved = false)
     {
-        if (_closing || !_channel.Writer.TryWrite(submission))
+        // The worker can only make room in the meantime.
+        bool full = !reserved && _options.Reserved > 0 && _channel.Reader.Count >= _options.Capacity;
+        if (_closing || full || !_channel.Writer.TryWrite(submission))
         {
             submission.Counters?.Drop();
             Interlocked.Increment(ref _dropped);

@@ -24,6 +24,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private void Deliver(object record, DateTime time)
     {
         _firstEvent ??= time;
+        _lastEvent = time;
         switch (record)
         {
             case ActivityStateRecord state:
@@ -60,13 +61,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     // Keep allocations for delayed snapshots off the activity-state path.
     private void Propagate(FaultPropagationRecord fault, DateTime time) =>
-        NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, () => SnapshotFault(fault, time));
+        NoteFault(fault.FaultSource.InstanceId, fault.FaultHandler?.InstanceId, fault.RecordNumber, time,
+            () => SnapshotFault(fault, time));
 
     private void ReplayFault(PendingFault early) =>
-        NoteFault(early.Source.InstanceId, early.Handler, () => early);
+        NoteFault(early.Source.InstanceId, early.Handler, early.Number, early.Time, () => early);
 
     private void Scheduled(ActivityScheduledRecord scheduled, DateTime time)
     {
+        _spans?.Schedule(scheduled.Activity, scheduled.Child);
         // Parallel branches can be scheduled in the opposite order from execution.
         // Definition IDs repeat in a loop. Only the live instance IDs identify this edge.
         var parent = scheduled.Activity?.InstanceId;
@@ -102,8 +105,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         {
             _unhandled = true;
             KeepVolume();
-            if (record is WorkflowInstanceUnhandledExceptionRecord fault && Has(WorkflowEvents.Faults))
-                Unhandled(fault, time);
+            if (record is not WorkflowInstanceUnhandledExceptionRecord fault) return;
+            if (Has(WorkflowEvents.Faults)) Unhandled(fault, time);
+            // Without fault records this is the only sign that an input failed.
+            else if (fault.FaultSource is { } source) _spans?.FaultRaised(source.InstanceId, null);
             return;
         }
 
@@ -122,7 +127,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             try
             {
                 FinishFaults(record.RecordNumber, time);
-                CompleteVolume(outcome.Value != RunOutcome.Closed, time - _firstEvent);
+                CompleteVolume(outcome, time);
                 if (Has(WorkflowEvents.Lifecycle))
                 {
                     var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome.Value);
@@ -135,7 +140,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
 
         if (record.State is WorkflowInstanceStates.Persisted or WorkflowInstanceStates.Unloaded)
+        {
             _tail?.PartialFlush();
+            CommitSpans();
+        }
         if (!Has(WorkflowEvents.Lifecycle)) return;
         var e = new WorkflowEvent(ContextFor(record.InstanceId), time, record.RecordNumber);
         switch (record.State)

@@ -96,7 +96,8 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Configuration**,
-**Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON** and **Security** as feature labels.
+**Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **OpenTelemetry** and **Security**
+as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -148,6 +149,10 @@ injections and false positives.
 For `M.Super.Http.Activities`, verify [Get OAuth Token and Clear Token Cache](oauth.md)
 with a local test endpoint and synthetic credentials. Check cache reuse and expiry,
 confirm that logs omit tokens and document the token type expected by HTTP Request.
+
+For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
+with a test collector. The package has project settings and no activities, so the output rule
+above does not apply. Name the data that leaves the Robot in the listing.
 
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)
 with a private test folder and synthetic values. Confirm that nothing is written before the

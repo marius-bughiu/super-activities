@@ -82,13 +82,22 @@ internal sealed class ActivityTail<T> where T : class
 
     private bool KeepFallback => _keep || _roll < _policy.FallbackPercent;
 
-    internal void Complete(bool failed, TimeSpan? elapsed)
+    // The unfinished items are what the run left open. They follow the complete ones and never
+    // enter the buffer, so they cannot push out any of them.
+    internal void Complete(bool failed, TimeSpan? elapsed, IReadOnlyList<(T Item, bool Root)>? unfinished = null)
     {
         if (_finished) return;
         _finished = true;
         bool slow = _policy.SlowRunMs > 0 && elapsed >= TimeSpan.FromMilliseconds(_policy.SlowRunMs);
         bool all = failed || _keep || slow || _roll < _policy.SuccessPercent;
-        Drain(all ? Selection.All : Selection.Successful, _clock());
+        long now = _clock();
+        Drain(all ? Selection.All : Selection.Successful, now);
+        if (unfinished == null) return;
+        foreach (var (item, root) in unfinished)
+        {
+            if (all || root) Select(item, now, reserve: 0);
+            else Interlocked.Increment(ref _stats.Samples);
+        }
     }
 
     internal void PartialFlush() => PartialFlush(_clock());

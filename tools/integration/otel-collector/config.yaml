@@ -1,0 +1,25 @@
+# Receives OTLP over HTTP and writes each batch as one line of JSON.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:${env:SUPER_COLLECTOR_PORT}
+
+exporters:
+  file:
+    path: ${env:SUPER_COLLECTOR_OUTPUT}
+    flush_interval: 100ms
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:${env:SUPER_COLLECTOR_HEALTH_PORT}
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file]

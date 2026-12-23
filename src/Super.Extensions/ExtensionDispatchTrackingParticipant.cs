@@ -28,7 +28,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private bool _captureArguments;
     private readonly Func<Activity, IEnumerable<Activity>> _getChildren;
     private readonly object _gate = new();
-    private readonly record struct Definition(Activity Activity, int Depth, string? ParentId);
+    internal readonly record struct Definition(Activity Activity, int Depth, string? ParentId);
     private Dictionary<string, Definition>? _byId;
     private Dictionary<Activity, Candidate[]>? _matches;
     private RunContext? _run;
@@ -305,18 +305,20 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (asr.State is ActivityStates.Closed or ActivityStates.Canceled or ActivityStates.Faulted)
         {
             _positions?.Remove(key);
-            if (asr.State == ActivityStates.Closed) HandlerFinished(key, asr.RecordNumber, time);
+            // A Try Catch whose Catch throws another exception ends Canceled or Faulted.
+            SettleFault(key, asr.RecordNumber, time);
         }
         var map = EnsureMap();
+        bool started = asr.State == ActivityStates.Executing;
         if (!map.TryGetValue(asr.Activity.Id, out var definition))
         {
+            if (!started) _spans?.Forget(key);
             Configuration?.Health.Unmapped();
             return;
         }
 
         var (activity, depth, _) = definition;
         _definitionDepth = depth;
-        bool started = asr.State == ActivityStates.Executing;
         // A late attachment, a reload or a tracked subtree never sees the workflow's own root start.
         if (started && ReferenceEquals(activity, Instance?.WorkflowDefinition)) Timings.Begin();
         bool neverRan = Timings.NeverRan(key, asr.State);
@@ -326,6 +328,26 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         CapturePolicy? policy = null;
         ActivitySettings? settings = null;
         string? safeName = null;
+
+        // Filter this record's text once, for the first listener that needs it.
+        void Prepare(bool capture)
+        {
+            policy ??= Policy;
+            settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
+            // An earlier observer may have resolved a credential since
+            // this record's values were filtered. Never reuse clipped text.
+            if (capture && arguments == null)
+            {
+                if (ProtectingRecords) capturedWith = Configuration?.SensitiveValueCount ?? 0;
+                arguments = ReadArguments(asr, activity, policy);
+            }
+            if (ProtectingRecords && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
+            {
+                arguments = EmptyArguments;
+                safeName = null;
+            }
+            safeName ??= policy.Redaction.Redact(asr.Activity.Name) ?? ValueRedaction.RedactedValue;
+        }
 
         // Tracking is serial per dispatcher. Refine matches on the first observation of each
         // definition, preserving the order of filter calls and callbacks. Repeated instances
@@ -359,23 +381,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                     if (!applies || Configuration?.Failed == true) continue;
                 }
 
-                policy ??= Policy;
-                settings ??= policy.Rules.For(activity).SafeFor(policy.Redaction);
-                // An earlier observer may have resolved a credential since
-                // this record's values were filtered. Never reuse clipped text.
-                if (arguments == null)
-                {
-                    if (ProtectingRecords) capturedWith = Configuration?.SensitiveValueCount ?? 0;
-                    arguments = ReadArguments(asr, activity, policy);
-                }
-                if (ProtectingRecords && capturedWith != (Configuration?.SensitiveValueCount ?? 0))
-                {
-                    arguments = EmptyArguments;
-                    safeName = null;
-                }
-                safeName ??= policy.Redaction.Redact(asr.Activity.Name) ?? ValueRedaction.RedactedValue;
+                Prepare(capture: true);
                 var ctx = new ExtensionExecutionContext(asr.Activity, asr.State, ContextFor(asr.InstanceId), activity, ext,
-                    arguments, policy.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
+                    arguments!, policy!.Redaction, isRoot: ReferenceEquals(activity, _root), settings: settings,
                     position: position,
                     eventTime: time, recordNumber: asr.RecordNumber, duration: duration, safeName: safeName,
                     neverRan: neverRan);
@@ -399,6 +407,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
         }
 
+        if (_spans != null)
+        {
+            try
+            {
+                if (started) _spans.Observe(asr.Activity, time);
+                else
+                {
+                    Prepare(capture: _spanArguments);
+                    // Another extension can have captured them. They would only count towards the volume limits.
+                    EndSpan(asr, time, definition, duration, neverRan, settings!, safeName!, _spanArguments ? arguments : null);
+                }
+            }
+            catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
+        }
+
         _group = null;
         _filtered = false;
 
@@ -416,7 +439,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
+            if (_tail == null && _flushes == null && _spans == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }
     }

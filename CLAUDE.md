@@ -6,7 +6,7 @@ This file documents the **versioning, CI, and release process**.
 
 ## Packages
 
-This repo builds fourteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
+This repo builds fifteen NuGet packages. Follow the [package identity decision](docs/package-identity.md).
 Drop the leading `M.` for the project and assembly name, as in `M.Super.Activities` → `src/Super.Activities/`.
 
 | PackageId | Project | Notes |
@@ -23,6 +23,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
 
@@ -45,11 +46,12 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Diagnostics.Activities-v`
   - `M.Super.Guardrails.Activities-v`
   - `M.Super.Http.Activities-v`
+  - `M.Super.OpenTelemetry.Activities-v`
   - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP, Siem and the CLI
-  each start at `1.0` with no validation baseline until their first stable releases.
+  JSON, Abstractions, Core, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP, OpenTelemetry, Siem
+  and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
 - On a tagged commit the version is exactly the tag's version; commits after a tag auto-increment to the
@@ -81,6 +83,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
 | `M.Super.Guardrails.Activities-v1.0.0` | `M.Super.Guardrails.Activities` 1.0.0 |
 | `M.Super.Http.Activities-v1.0.0` | `M.Super.Http.Activities` 1.0.0 |
+| `M.Super.OpenTelemetry.Activities-v1.0.0` | `M.Super.OpenTelemetry.Activities` 1.0.0 |
 | `M.Super.Siem.Activities-v1.0.0` | `M.Super.Siem.Activities` 1.0.0 |
 | `M.Super.Cli-v1.0.0` | `M.Super.Cli` 1.0.0 |
 
@@ -122,6 +125,10 @@ an isolated project with `dotnet list package --deprecated`.
   The [coordination tests](docs/coordination-stores.md) also need real servers. Windows jobs use the SQL Server
   LocalDB of the runner image, and Linux jobs start Redis 7.2 or Valkey and Azurite in containers. A missing
   server fails the job. Without one the same tests are skipped on your machine.
+  The `integration` job (Ubuntu) sends the trace of a sample job to an official OpenTelemetry Collector
+  and compares it with the runtime's own records. Its version and SHA-256 are pinned in
+  [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
+  workflow, so a failed download blocks them too. See [the runner](tools/integration/README.md).
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -195,7 +202,7 @@ for tfm in net8.0 net10.0; do
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
     Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Guardrails.Activities.Tests \
     Super.Config.Activities.Tests Super.Coordination.Activities.Tests Super.Diagnostics.Activities.Tests \
-    Super.Http.Activities.Tests Super.Siem.Activities.Tests; do
+    Super.Http.Activities.Tests Super.OpenTelemetry.Activities.Tests Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -262,6 +269,10 @@ Schema dependency. Workflows that need schema validation install **M.Super.Json.
 Release **M.Super.Http.Activities** after its **M.Super.Extensions** dependency.
 Verify [token acquisition and cache clearing](docs/oauth.md) with a local test endpoint.
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
+
+Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
+Check that the archive depends only on Extensions, send the [sample](samples/opentelemetry/README.md)
+to a test collector and compare the trace.
 
 Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
 Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
@@ -358,7 +369,7 @@ by NuGet and retire only that unused tag. Never move a published tag.
 
 ## Local packing
 
-`pack.ps1` builds all fourteen packages to `./artifacts` with a **single shared** version
+`pack.ps1` builds all fifteen packages to `./artifacts` with a **single shared** version
 (`2.0.0-local.<seconds-since-2020>`) via `-p:MinVerVersionOverride`. This keeps dependency versions
 in sync for a local feed, including Core and Abstractions. Releases derive each version from its own tags.
 

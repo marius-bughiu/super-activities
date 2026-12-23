@@ -69,7 +69,8 @@ For each requested logical key the resolver uses the first applicable source.
    Studio selects the Debug or Run value for the current execution.
 
 An explicitly empty string overrides a lower default where the source supports
-empty strings. A rejected setting or missing asset never selects a lower value.
+empty strings. An empty `OTEL_*` variable is the exception. It counts as unset, as
+OpenTelemetry requires. A rejected setting or missing asset never selects a lower value.
 The resolver caches requested values. A later Super Initialize with new inputs
 can replace a standalone reader created before binding. Subsequent initializers
 after a successful binding keep the original selection while it remains valid.
@@ -89,7 +90,8 @@ policy still applies.
 
 Use the original logical setting key in JSON and input dictionaries. Environment
 names start with `SUPER_`, use underscores between components and words, and
-preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts.
+preserve `APPINSIGHTS` and `OPENTELEMETRY` as one word. Use uppercase even on
+case-insensitive hosts.
 
 | Logical key | Environment name |
 | --- | --- |
@@ -100,6 +102,9 @@ preserve `APPINSIGHTS` as one word. Use uppercase even on case-insensitive hosts
 | `Super.AppInsights.Enabled` | `SUPER_APPINSIGHTS_ENABLED` |
 | [`Super.Diagnostics.FlightRecorder.Enabled`](flight-recorder.md) | `SUPER_DIAGNOSTICS_FLIGHT_RECORDER_ENABLED`, then `SUPER_FLIGHT_RECORDER` |
 | [`Super.Diagnostics.FailureSnapshot.Enabled`](failure-snapshot.md) | `SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_ENABLED`, then `SUPER_FAILURE_SNAPSHOT` |
+| [`Super.OpenTelemetry.Endpoint`](opentelemetry.md#settings) | `SUPER_OPENTELEMETRY_ENDPOINT`, then `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, then `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `Super.OpenTelemetry.Headers` | `SUPER_OPENTELEMETRY_HEADERS`, then `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, then `OTEL_EXPORTER_OTLP_HEADERS` |
+| `Super.OpenTelemetry.AllowPlainHttp` | `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP` (environment or machine file only) |
 | `Super.Extensions.FailureThreshold` | `SUPER_EXTENSIONS_FAILURE_THRESHOLD` |
 | `Super.Extensions.FailJobOnAttachFailure` | `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE` |
 | `Super.Extensions.ActivityRules` | `SUPER_EXTENSIONS_ACTIVITY_RULES` |
@@ -128,7 +133,8 @@ routing key. Existing projects keep working. Treat the destination as sensitive
 and prefer an environment variable or an asset reference. A service principal
 credential is separate. Use a protected job variable, a credential input or an
 asset provider for it. Literal client secrets in Studio, JSON or the plain
-Configuration dictionary are ignored.
+Configuration dictionary are ignored. The same rule applies to the request
+headers of the [OpenTelemetry exporter](opentelemetry.md#supply-an-api-key).
 
 ## Supply assets from the workflow
 

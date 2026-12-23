@@ -27,6 +27,7 @@ internal sealed class HttpProfile
     private readonly OutboundTls _tls;
     private readonly Lazy<SocketsHttpHandler> _delivery;
     private readonly Lazy<SocketsHttpHandler> _identity;
+    private readonly Lazy<HttpProfile> _direct;
     private readonly IWebProxy? _explicitProxy;
     private const int MaxProfiles = 256;
 
@@ -38,6 +39,7 @@ internal sealed class HttpProfile
         if (settings.ProxyMode == "explicit") _explicitProxy = new ExplicitProxy(settings);
         _delivery = new(() => Handler(identity: false));
         _identity = new(() => Handler(identity: true));
+        _direct = new(() => settings.ProxyMode == "none" ? this : new(settings.WithoutProxy(), tls, partition));
     }
 
     // The standalone CLI has no workflow asset provider. The workflow adapter
@@ -99,6 +101,9 @@ internal sealed class HttpProfile
     /// <summary>Create an HTTP client for delivery. Redirects and cookie storage are disabled.</summary>
     internal HttpClient CreateClient() => Create(_delivery.Value);
 
+    /// <summary>This profile without its proxy.</summary>
+    internal HttpProfile Direct => _direct.Value;
+
     internal bool UsesProxy(Uri endpoint) =>
         _settings.ProxyMode != "none" && !(_explicitProxy ?? HttpClient.DefaultProxy).IsBypassed(endpoint);
 
@@ -138,6 +143,9 @@ internal sealed class HttpProfile
         {
             UseCookies = false,
             AllowAutoRedirect = false,
+            // An export must not cause telemetry of its own. Without a propagator the handler creates
+            // no client span for another tracer in the process and sends no traceparent.
+            ActivityHeadersPropagator = null,
             UseProxy = useProxy,
             Proxy = identity && useProxy ? new IdentityProxy(_explicitProxy ?? HttpClient.DefaultProxy) : _explicitProxy,
             ConnectTimeout = _settings.ConnectTimeout,

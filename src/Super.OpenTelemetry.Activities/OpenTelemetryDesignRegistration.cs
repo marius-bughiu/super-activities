@@ -1,0 +1,62 @@
+using Super.Extensions;
+using UiPath.Studio.Activities.Api;
+using UiPath.Studio.Activities.Api.Settings;
+using Keys = Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys;
+
+namespace Super.OpenTelemetry.Activities;
+
+/// <summary>Discovered by UiPath Studio, which calls <see cref="Initialize"/>. Adds an "OpenTelemetry" category to Project Settings.</summary>
+public sealed class OpenTelemetryDesignRegistration : IRegisterWorkflowDesignApi
+{
+    /// <summary>Registers the OpenTelemetry project settings in Studio.</summary>
+    public void Initialize(IWorkflowDesignApi api) => Register(api.Settings);
+
+    internal static void Register(IActivitiesSettingsService settings)
+    {
+        var category = new SettingsCategory
+        {
+            Key = Keys.Category,
+            Header = "OpenTelemetry",
+            Description = "Traces for an OTLP/HTTP collector.",
+        };
+        settings.AddCategory(category);
+
+        void Add<T>(string key, string label, string description, T value, Func<T, string>? validate = null)
+        {
+            var setting = new SingleValueEditorDescription<T>
+            {
+                Key = key,
+                Label = label,
+                Description = description,
+                DefaultValue = value,
+            };
+            if (validate != null) setting.Validate = validate;
+            settings.AddSetting(category, setting);
+        }
+
+        Add(Keys.Enabled, "Enabled", "Whether traces are sent.", true);
+        Add(Keys.Endpoint, "Endpoint",
+            "Base address of the collector, such as https://collector.example.org:4318, or asset:Name. Traces go to v1/traces below it. OTEL_EXPORTER_OTLP_ENDPOINT overrides this value.",
+            string.Empty);
+        Add(Keys.Headers, "Headers asset",
+            "Enter only asset:Name. The credential asset holds name=value pairs separated by commas, usually with an API key. OTEL_EXPORTER_OTLP_HEADERS overrides this value.",
+            string.Empty, value => string.IsNullOrWhiteSpace(value) || RedactionSettings.IsAsset(value)
+                ? string.Empty : "Enter only asset:Name.");
+        Add(Keys.Compression, "Compression", "Request compression, gzip or none.", "gzip",
+            value => value?.Trim().ToLowerInvariant() is null or "" or "gzip" or "none" ? string.Empty : "Enter gzip or none.");
+        Add(Keys.TimeoutMs, "Request timeout (ms)",
+            "Time limit for one request with its retries. Zero allows up to one hour.", OtlpSettings.DefaultTimeoutMs,
+            value => value >= 0 ? string.Empty : "Enter zero or more milliseconds.");
+        Add(Keys.ServiceName, "Service name", "Name of the service in the trace backend. Blank uses the process name.", string.Empty);
+        Add(Keys.ResourceAttributes, "Resource attributes",
+            "More key=value pairs separated by commas, such as deployment.environment.name=test. Percent-encode commas and equals signs in values.",
+            string.Empty);
+        Add(Keys.CaptureArguments, "Capture arguments",
+            "Add filtered arguments to activity spans. Other extensions can also see these values. Free text can contain sensitive data.", false);
+        Add(Keys.CaptureExceptionMessages, "Capture exception messages",
+            "Add filtered exception messages to failed spans. Messages can contain sensitive data.", false);
+        Add(Keys.FlushTimeoutSeconds, "Flush timeout (seconds)",
+            "How long the workflow waits for unsent spans at completion. Later spans may be lost when the process exits.",
+            OtlpSettings.DefaultFlushTimeoutSeconds, value => value is >= 1 and <= 30 ? string.Empty : "Enter 1 to 30 seconds.");
+    }
+}

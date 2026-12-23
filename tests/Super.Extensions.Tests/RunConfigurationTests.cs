@@ -23,6 +23,7 @@ public sealed class RunConfigurationTests
     [Theory]
     [InlineData("Super.AppInsights.InstrumentationKey", "SUPER_APPINSIGHTS_CONNECTION_STRING")]
     [InlineData("Super.AppInsights.ClientSecret", "SUPER_APPINSIGHTS_CLIENT_SECRET")]
+    [InlineData("Super.OpenTelemetry.TimeoutMs", "SUPER_OPENTELEMETRY_TIMEOUT_MS")]
     [InlineData("Super.Extensions.FailJobOnAttachFailure", "SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE")]
     [InlineData("Super.Example.QueueName", Variable)]
     [InlineData("Custom.Example", "SUPER_CUSTOM_EXAMPLE")]
@@ -127,13 +128,22 @@ public sealed class RunConfigurationTests
     [Theory]
     [InlineData("Super.Orchestrator.ClientSecret")]
     [InlineData("Super.Orchestrator.PersonalAccessToken")]
-    public void OrchestratorCredentialsRejectPlainDefaultsEvenForGenericLookups(string key)
+    [InlineData("Super.OpenTelemetry.Headers")]
+    public void CredentialKeysRejectPlainDefaultsEvenForGenericLookups(string key)
     {
         var settings = new DictionarySettingsReader(new() { [key] = Secret });
         var resolver = new RunConfiguration(settings, _runtime, environment: _ => null);
         Assert.False(resolver.TryGetValue(key, out string _));
         Assert.Null(new RunConfiguration(inputs: new() { [key] = Secret }, environment: _ => null).Resolve(key));
     }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
+    [InlineData(" value ", "value")]
+    public void ABlankStandardVariableIsAbsent(string? value, string? expected) => Assert.Equal(expected,
+        new RunConfiguration(environment: name => name == "OTEL_SERVICE_NAME" ? value : null).EnvironmentValue("OTEL_SERVICE_NAME"));
 
     [Fact]
     public void AssetBindingPrecedesAMachineLiteralAndResolvesOnceAcrossConsumers()

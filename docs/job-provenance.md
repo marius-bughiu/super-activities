@@ -49,7 +49,7 @@ files after load can also change the on-disk evidence.
 
 Version `1.0.0` is a separate JSON contract. It does not use the
 [security event envelope](telemetry/security/1.0.0.md) yet.
-The prefix follows the [Super conventions](telemetry/1.0.0.md).
+The prefix follows the [Super conventions](telemetry/1.1.0.md).
 Each delivered event has one JSON string in `Record`. For example, an assembly
 observed after initialization can produce this event.
 

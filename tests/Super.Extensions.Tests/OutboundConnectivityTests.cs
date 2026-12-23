@@ -114,6 +114,33 @@ public sealed class OutboundConnectivityTests
     }
 
     [Fact]
+    public async Task ALoopbackDestinationKeepsTrustAndTimeoutsWithoutTheProxy()
+    {
+        await using var server = new OutboundTestServer();
+        await using var proxy = new OutboundTestServer(proxyAuthorization: "Basic fixture");
+        var transport = OutboundHttp.Resolve(Run(JsonSerializer.Serialize(new
+        {
+            proxyMode = "explicit", proxyUrl = proxy.Proxy, caBundle = server.Bundle, requestTimeoutMs = 9000
+        })));
+        Assert.False((await transport.CheckAsync(server.Endpoint)).Reachable);
+        int refused = proxy.Challenges;
+        Assert.True(refused > 0);
+
+        var direct = transport.For(server.Endpoint);
+        Assert.False(direct.UsesProxy(server.Endpoint));
+        Assert.True((await direct.CheckAsync(server.Endpoint)).Reachable);
+        Assert.Equal(refused, proxy.Challenges);
+        using var client = direct.CreateClient();
+        Assert.Equal(TimeSpan.FromSeconds(9), client.Timeout);
+
+        // One transport per route keeps the registered destination and its connections.
+        Assert.Same(direct, transport.For(new Uri("http://localhost:4318")));
+        Assert.Same(direct, direct.For(server.Endpoint));
+        Assert.Same(transport, transport.For(new Uri("https://collector.example.org")));
+        Assert.True(transport.UsesProxy(server.Endpoint));
+    }
+
+    [Fact]
     public async Task PrivateCaRotationReplacesTrustEvenWhenTheBundlePathDoesNotChange()
     {
         await using var a = new OutboundTestServer();

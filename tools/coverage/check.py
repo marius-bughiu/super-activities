@@ -45,7 +45,7 @@ def main(directory):
                   "Super.Extensions.Tests", "Super.AppInsights.Activities.Tests", "Super.Audit.Activities.Tests",
                   "Super.Guardrails.Activities.Tests", "Super.Config.Activities.Tests",
                   "Super.Coordination.Activities.Tests", "Super.Diagnostics.Activities.Tests",
-                  "Super.Http.Activities.Tests", "Super.Siem.Activities.Tests"):
+                  "Super.Http.Activities.Tests", "Super.OpenTelemetry.Activities.Tests", "Super.Siem.Activities.Tests"):
         files = list((directory / suite).glob("*/coverage.cobertura.xml"))
         if len(files) != 1:
             raise ValueError(f"Expected one fresh coverage report for {suite}, found {len(files)}")

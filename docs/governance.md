@@ -20,7 +20,7 @@ that need the whole project, including isolated targets.
 | SUPER-002 | Warning | A workflow contains multiple initializers or calls one inside a loop. Keep a single call before the loop. |
 | SUPER-003 | Warning | An isolated call lacks a verifiable first step, or a child job runs a separately deployed process. Review the target. |
 | SUPER-004 | Warning | An entry point supports persistence or a workflow can suspend. Check that tracking restarts after resume. |
-| SUPER-005 | Warning | Application Insights argument capture is on without a visible allow-list, or the workflow contains private or credential activities while capture is on. |
+| SUPER-005 | Warning | Argument capture for Application Insights or OpenTelemetry is on without a visible allow-list, or the workflow contains private or credential activities while capture is on. |
 | SUPER-006 | Warning | Project Settings contain a literal Super connection or credential. Replace it with an asset reference. |
 | SUPER-007 | Info | A declared C# entry point runs outside XAML activity tracking. Check its instrumentation separately. |
 | SUPER-008 | Info | A queue producer or job launcher lacks a visible trace context argument. Check both ends of the handoff. |
@@ -63,10 +63,10 @@ A nonempty [activity rule list](activity-rules.md) or `allowListOnly`
 restricts capture. An asset-backed list cannot prove that restriction
 during analysis. The check still flags recognized credential activities,
 a literal `Private` flag and [Studio's `Private:` prefix](https://docs.uipath.com/studio/standalone/2026.10/user-guide/the-user-interface).
-SUPER-006 checks the App Insights connection and client secret, Orchestrator
-client secret and personal access token, proxy password and redaction HMAC
-key. It accepts a nonempty `asset:Name` reference. Review any previously
-saved literal, including copies in project history.
+SUPER-006 checks the App Insights connection and client secret, OpenTelemetry
+request headers, Orchestrator client secret and personal access token, proxy
+password and redaction HMAC key. It accepts a nonempty `asset:Name` reference.
+Review any previously saved literal, including copies in project history.
 
 SUPER-008 recognizes a nonempty incoming `traceparent` or `in_TraceParent`
 binding on known queue and job activities. Dictionary variables can trigger

@@ -45,6 +45,14 @@ public sealed partial class OutboundHttp
     internal bool UsesProxy(Uri endpoint) => Profile.UsesProxy(endpoint);
 
     /// <summary>
+    /// The transport for one destination of a sink that may use plain HTTP on this computer. A loopback
+    /// request skips the proxy in every mode. Through a proxy it could leave the computer and would
+    /// arrive at the proxy's own loopback address.
+    /// </summary>
+    internal OutboundHttp For(Uri endpoint) => endpoint.IsLoopback
+        ? Facades.GetValue(Profile.Direct, static profile => new OutboundHttp(profile)) : this;
+
+    /// <summary>
     /// Create a credential client without the collector's client certificate.
     /// Loopback and platform-managed identity requests bypass all proxies.
     /// </summary>
