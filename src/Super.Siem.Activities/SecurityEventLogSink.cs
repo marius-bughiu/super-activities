@@ -19,13 +19,22 @@ internal sealed class SecurityEventLogSink : ISink
     internal static Func<SinkPipeline>? Create() =>
         IsRegistered() ? () => new SinkPipeline(new SecurityEventLogSink(), Options) : null;
 
-    private static bool IsRegistered()
+    private static bool IsRegistered() => Registration(@"\" + Source, static _ => true);
+
+    /// <summary>
+    /// Whether the log keeps its old events and has no archive. As soon as it is full, Windows accepts every
+    /// further event, reports success and drops it. A job may not read the log, so it cannot find that out.
+    /// </summary>
+    internal static bool DropsEventsWhenFull() =>
+        Registration("", static log => log.GetValue("Retention") is int and not 0 && log.GetValue("AutoBackupLogFiles") is not 1);
+
+    private static bool Registration(string path, Predicate<RegistryKey> check)
     {
         if (!OperatingSystem.IsWindows()) return false;
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\EventLog\{Log}\{Source}");
-            return key != null;
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\EventLog\{Log}{path}");
+            return key != null && check(key);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }

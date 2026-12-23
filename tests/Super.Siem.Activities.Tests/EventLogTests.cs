@@ -66,7 +66,7 @@ public sealed class RegisteredEventLog : IDisposable
 }
 
 [SupportedOSPlatform("windows")]
-public sealed class EventLogTests(Xunit.Abstractions.ITestOutputHelper output) : IClassFixture<RegisteredEventLog>
+public sealed class EventLogTests : IClassFixture<RegisteredEventLog>
 {
     private const string Log = SecurityEventLogSink.Log;
     private readonly List<bool> _results = [];
@@ -202,6 +202,7 @@ public sealed class EventLogTests(Xunit.Abstractions.ITestOutputHelper output) :
         {
             Assert.Contains("Maximum size: 128 MB. When full: Archive.", RegisteredEventLog.Script("-MaximumSizeMB", "128", "-WhenFull", "Archive"));
             Check(128, EventLogMode.AutoBackup);
+            Assert.False(SecurityEventLogSink.DropsEventsWhenFull());
         }
         finally { RegisteredEventLog.Script(); }
         Check(64, EventLogMode.Circular);
@@ -247,52 +248,46 @@ public sealed class EventLogTests(Xunit.Abstractions.ITestOutputHelper output) :
             const int accessDenied = 5;
             Assert.Equal(accessDenied, Assert.IsType<Win32Exception>(WriteAsUser(record)).NativeErrorCode);
             Assert.Empty(Find(Id(record), 0));
+            // The user can still see how the log is configured.
+            Configure(log => log.LogMode = EventLogMode.Retain);
+            Assert.True(WindowsIdentity.RunImpersonated(token, SecurityEventLogSink.DropsEventsWhenFull));
         }
         finally { RegisteredEventLog.Script(); }
         Assert.Equal(allowed, WriteAsUser(Synthetic()) == null);
     }
 
-    // The script never selects this mode, but a policy can. Windows then refuses new events instead of replacing old ones.
+    // The script never selects this mode, but an administrator can.
     [EventLogFact]
-    public void AFullLogIsAFailureAndTheFileKeepsTheRecords()
+    public void ALogThatKeepsItsOldEventsConfirmsNothing()
     {
+        Assert.False(SecurityEventLogSink.DropsEventsWhenFull());
         try
         {
-            // An event needs about 60 KB. In CI, Windows once went on replacing old events after this change.
-            // Clear the log and change it again if it is not full after 500 events.
-            string large = EventLogContractTests.Largest("activity", texts: 512);
-            int written = 0;
-            Exception? error = null;
-            for (int attempt = 1; error == null; attempt++)
-            {
-                Assert.InRange(attempt, 1, 3);
-                EventLogSession.GlobalSession.ClearLog(Log);
-                Configure(log => (log.LogMode, log.MaximumSizeInBytes) = (EventLogMode.Retain, 1 << 20));
-                for (written = 0; written < 500 && (error = Record.Exception(() => Write(large))) == null; written++) { }
-                using var settings = new EventLogConfiguration(Log);
-                output.WriteLine($"Attempt {attempt}: {written} events, {settings.LogMode}, {settings.MaximumSizeInBytes} bytes, {settings.SecurityDescriptor}");
-            }
-            const int logFileFull = 1502;
-            Assert.Equal(logFileFull, Assert.IsType<Win32Exception>(error).NativeErrorCode);
-            // Tiny events still fit until the last byte is used.
-            while ((error = Record.Exception(() => Write(
-                $$"""{"{{SecurityRecord.Name}}":"test","{{SecurityRecord.Outcome}}":"Tiny"}"""))) == null) Assert.InRange(++written, 1, 5_000);
-            Assert.Equal(logFileFull, Assert.IsType<Win32Exception>(error).NativeErrorCode);
-            Assert.Equal(written, Find("", written).Length);
+            EventLogSession.GlobalSession.ClearLog(Log);
+            Configure(log => (log.LogMode, log.MaximumSizeInBytes) = (EventLogMode.Retain, 1 << 20));
+            Assert.True(SecurityEventLogSink.DropsEventsWhenFull());
+            // About 60 KB each. Windows reports success for all of them and keeps those that fit.
+            const int written = 100;
+            string record = EventLogContractTests.Largest("activity", texts: 512);
+            for (int i = 0; i < written; i++) Write(record);
+            Assert.InRange(Find("", expected: 1).Length, 1, written - 1);
 
             using var job = Robot();
             Assert.Null(job.Run(Job(Send("AccessApproved", _results), Test(_results))));
             Assert.Equal([true, false], _results);
             Assert.Equal(4, job.Records.Length);
+            Assert.Single(job.Messages, message => message.Contains("SUPER-D014") && message.Contains("keeps its old events"));
             Assert.Contains(job.Messages, message => message.Contains("SUPER-D009"));
-            Assert.Empty(Find(job.Id.ToString("D"), 0));
         }
         finally
         {
             EventLogSession.GlobalSession.ClearLog(Log);
             RegisteredEventLog.Script();
         }
-        Write(Synthetic());
+        using var next = Robot();
+        Assert.Null(next.Run(Job(Test(_results))));
+        Assert.True(_results[^1]);
+        Assert.Equal(3, Find(next.Id.ToString("D"), 3).Length);
     }
 
     [EventLogFact]

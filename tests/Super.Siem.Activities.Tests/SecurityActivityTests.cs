@@ -305,6 +305,16 @@ public sealed class SecurityActivityTests
         Assert.Contains(_memory.Records, record => record.Kind() == "test");
     }
 
+    // The destination takes the event without an error, but that proves nothing.
+    [Fact]
+    public void ATestFailsForADestinationThatCanLoseWhatItAccepts()
+    {
+        var forwarder = new SecurityEventForwarder(new SecuritySettings { Enabled = true, Destinations = [new(_memory.Open, Confirms: false)] });
+        Assert.Null(Run(Job(Send("AccessApproved", _results), Test(_results)), [forwarder]));
+        Assert.Equal([true, false], _results);
+        Assert.Contains(_memory.Records, record => record.Kind() == "test");
+    }
+
     private sealed class Probe(Action action) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context) => action();

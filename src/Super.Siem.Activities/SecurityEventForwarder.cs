@@ -218,7 +218,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             return accepted;
         }
 
-        /// <summary>Wait until every destination has written the record. A registered sink can only confirm admission.</summary>
+        /// <summary>Whether every destination has written the record. A registered sink can only confirm admission.</summary>
         internal bool Deliver(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
@@ -227,7 +227,7 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             // Ask every destination before waiting for one, so that they all share the same time limit.
             long start = Environment.TickCount64;
             foreach (var (pipeline, _, _) in sent) pipeline?.BeginFlush(start);
-            bool delivered = true;
+            bool delivered = settings.Destinations.All(destination => destination.Confirms);
             foreach (var (pipeline, failed, accepted) in sent)
                 delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);

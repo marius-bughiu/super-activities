@@ -169,13 +169,18 @@ The job continues in every case.
 | Registered | Yes | Yes | Yes | True | Nothing |
 | Not registered | No | Yes | Yes | False | One `SUPER-D014` line that names the script |
 | Windows refuses the event | No | Yes | Yes | False | `SUPER-D009` |
+| Registered, but the log keeps its old events | Until it is full | Yes | Yes | False | One `SUPER-D014` line that names the script |
 | Linux or macOS | No | No | Yes | False | One `SUPER-D014` line that points to [standard output](#write-to-standard-output-on-linux) |
 
 A test with the result False also logs `SUPER-D009`. If no folder is set, only ETW remains on a
 machine without the log. The forwarder never chooses a folder itself.
 
-Windows refuses an event if somebody took away the right to write to the log. It also does so when
-the log is full and a policy forbids it to overwrite old events.
+Windows refuses an event if somebody took away the right to write to the log.
+
+A full log reports no error. An administrator can set it to **Do not overwrite events**, which the
+script never does. Windows Server 2025 then accepted every further event, reported success and
+dropped it. The forwarder reads this setting at the start of a run and warns, because a job cannot
+see whether the log is full. Run the script again to change it, or let another destination keep the events.
 
 ## Find the programs that a job started
 

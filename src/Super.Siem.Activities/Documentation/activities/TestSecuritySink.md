@@ -31,4 +31,5 @@ If **Delivered** is false, check the following points:
   to a failed write and `SUPER-D014` to an invalid setting.
 - If the operator turned on the
   [Windows event log](https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md),
-  an administrator has registered it on this machine. If not, `SUPER-D014` names the script.
+  an administrator has registered it on this machine and it replaces or archives old events
+  when it is full. If not, `SUPER-D014` names the script.
