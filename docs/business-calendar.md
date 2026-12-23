@@ -155,7 +155,7 @@ reads it as 25 December in every time zone. The CSV file for
 to Orchestrator also works as **Holiday file**.
 
 The request and its answer follow the [API documentation](https://docs.uipath.com/orchestrator/automation-cloud/latest/api-guide/calendars-requests).
-It names no permission. UiPath's [command-line tool](https://github.com/UiPath-Services/UiPathOrch/blob/main/docs/help/en-US/Get-OrchCalendarDate.md)
+It names no permission. UiPath's [command-line tool](https://github.com/UiPath-Services/UiPathOrch/blob/master/docs/help/en-US/Get-OrchCalendarDate.md)
 lists the scopes `OR.Settings` or `OR.Settings.Read`. Try the request with the account of
 your Robot. This is [not verified](robot-compatibility.md#verify-the-business-calendar-on-a-licensed-test-robot) on a live tenant.
 
@@ -175,12 +175,17 @@ the package does not include it.
 
 ### Keep the list current
 
-The calendar knows only the dates it gets. After the last one, every working day is a
-business day. This condition is true when less than three months are left.
+The calendar knows only the dates it gets. Every other working day is a business day. This
+condition is true if the current year has fewer than nine holidays. From October on, it checks
+the next year.
 
 ```vb
-officeCalendar.Holidays.Last() < DateTime.Now.AddMonths(3)
+officeCalendar.Holidays.Where(Function(holiday) holiday.Year = DateTime.Now.AddMonths(3).Year).Count() < 9
 ```
+
+Replace 9 with the number of holidays that every complete year of your list has at least. Do
+not check the last date of the list instead. In an iCalendar file, one yearly event without an
+end reaches until 2100, while Easter Monday and other movable holidays can stop years earlier.
 
 ## Cron expressions
 

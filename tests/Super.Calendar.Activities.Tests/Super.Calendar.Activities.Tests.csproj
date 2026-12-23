@@ -18,5 +18,6 @@
     <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
     <None Include="../../samples/sla-deadline/*" Exclude="../../samples/sla-deadline/README.md"
           Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/business-calendar.md" Link="Guide/business-calendar.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
