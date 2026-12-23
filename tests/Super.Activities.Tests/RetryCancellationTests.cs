@@ -6,7 +6,6 @@ namespace Super.Activities.Tests;
 
 public sealed class RetryCancellationTests
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Pause = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(3);
 
@@ -38,7 +37,7 @@ public sealed class RetryCancellationTests
         };
         var job = new Job(scope);
         await job.RunToIdle();
-        job.App.Cancel(Limit);
+        job.App.Cancel(Job.Limit);
         var result = await job.Completed;
 
         Assert.Equal(ActivityInstanceState.Canceled, result.CompletionState);
@@ -68,15 +67,14 @@ public sealed class RetryCancellationTests
             Strategy = BackoffStrategy.Exponential
         };
         var timers = new ManualTimers();
-        var job = new Job(scope);
-        job.App.Extensions.Add(timers);
+        var job = new Job(scope, timers);
         await job.RunToIdle();
         int[] delays = [1, 2, 4, 8, 10];
         for (var index = 0; index < delays.Length; index++)
         {
             Assert.Equal(index + 1, attempts);
-            Assert.Equal(index + 1, timers.Registered.Count);
-            var pending = timers.Registered[TimeSpan.FromSeconds(delays[index])];
+            Assert.Equal(index + 1, timers.Waits.Count);
+            var pending = timers[TimeSpan.FromSeconds(delays[index])];
             if (index == delays.Length - 1) job.Resume(pending);
             else await job.RunToIdle(pending);
         }
@@ -108,11 +106,10 @@ public sealed class RetryCancellationTests
         };
         // Simulate the deadline callback winning a race with a late timer without sleeping.
         var timers = new ManualTimers();
-        var job = new Job(scope);
-        job.App.Extensions.Add(timers);
+        var job = new Job(scope, timers);
         await job.RunToIdle();
-        var pending = timers.Registered[Pause];
-        job.Resume(timers.Registered[Deadline]);
+        var pending = timers[Pause];
+        job.Resume(timers[Deadline]);
         var result = await job.Completed;
 
         Assert.Contains(pending, timers.Canceled);
@@ -127,62 +124,6 @@ public sealed class RetryCancellationTests
             Assert.Equal(ActivityInstanceState.Faulted, result.CompletionState);
             Assert.Same(failure, result.TerminationException);
         }
-    }
-
-    private sealed class Job
-    {
-        private TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<WorkflowApplicationCompletedEventArgs> _completed =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal Task<WorkflowApplicationCompletedEventArgs> Completed => _completed.Task.WaitAsync(Limit);
-        internal WorkflowApplication App { get; }
-
-        internal Job(RetryWithBackoff scope)
-        {
-            App = new WorkflowApplication(scope)
-            {
-                Idle = _ => _idle.TrySetResult(),
-                Completed = e =>
-                {
-                    _idle.TrySetException(e.TerminationException ?? new InvalidOperationException("Job ended before idle."));
-                    _completed.TrySetResult(e);
-                },
-                OnUnhandledException = _ => UnhandledExceptionAction.Terminate,
-                Aborted = e =>
-                {
-                    _idle.TrySetException(e.Reason);
-                    _completed.TrySetException(e.Reason);
-                }
-            };
-        }
-
-        internal void Resume(Bookmark bookmark) =>
-            Assert.Equal(BookmarkResumptionResult.Success, App.ResumeBookmark(bookmark, null, Limit));
-
-        internal async Task RunToIdle(Bookmark? bookmark = null)
-        {
-            if (bookmark is null) App.Run(Limit);
-            else
-            {
-                _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                Resume(bookmark);
-            }
-            await _idle.Task.WaitAsync(Limit);
-        }
-    }
-
-    private sealed class ManualTimers : TimerExtension
-    {
-        internal Dictionary<TimeSpan, Bookmark> Registered { get; } = [];
-        internal List<Bookmark> Canceled { get; } = [];
-
-        protected override void OnRegisterTimer(TimeSpan timeout, Bookmark bookmark) => Registered.Add(timeout, bookmark);
-        protected override void OnCancelTimer(Bookmark bookmark) => Canceled.Add(bookmark);
-    }
-
-    private sealed class Step(Action action) : CodeActivity
-    {
-        protected override void Execute(CodeActivityContext context) => action();
     }
 
     private sealed class Check(List<string> steps, bool wait) : NativeActivity<bool>

@@ -33,23 +33,28 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
             throw new InvalidDataException($"Every public activity in {name} needs exactly one unique documentation page.");
         foreach (var entry in entries)
         {
-            if (assembly.GetType(entry.FullName)!.Name != entry.ShortName || string.IsNullOrWhiteSpace(entry.DisplayNameKey))
+            if (PlainName(assembly.GetType(entry.FullName)!) != entry.ShortName || string.IsNullOrWhiteSpace(entry.DisplayNameKey))
                 throw new InvalidDataException($"Invalid activity name for {entry.FullName}.");
         }
         return entries;
     }
 
-    internal sealed record Entry(string FullName, string ShortName, string DisplayNameKey, string ViewModelType)
+    // A generic type name ends with its number of type arguments, as in PollUntil`1.
+    private static string PlainName(Type type) => type.Name.Split('`')[0];
+
+    internal sealed record Entry(string FullName, string ShortName, string DisplayNameKey, string ViewModelType,
+        string? DefaultArgumentType)
     {
         internal async Task<string> Render(Assembly assembly, string usage)
         {
-            var type = assembly.GetType(FullName, throwOnError: true)!;
-            var designer = assembly.GetType(ViewModelType, throwOnError: true)!;
+            var declared = assembly.GetType(FullName, throwOnError: true)!;
+            var type = Close(declared);
+            var designer = Close(assembly.GetType(ViewModelType, throwOnError: true)!);
             var activity = Activator.CreateInstance(type)!;
             using var model = (DesignPropertiesViewModel)Activator.CreateInstance(designer, new DesignServices())!;
             await model.InitializeAsync([]);
 
-            var page = new StringBuilder($"# {DisplayNameKey}\n\n`{FullName}`\n\n## Properties\n\n");
+            var page = new StringBuilder($"# {DisplayNameKey}\n\n`{declared.Namespace}.{TypeName(declared)}`\n\n## Properties\n\n");
             page.AppendLine("| Studio label | Property | Type | Required | Default |");
             page.AppendLine("| --- | --- | --- | --- | --- |");
             var bindings = new HashSet<string>();
@@ -64,7 +69,7 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
                     throw new InvalidDataException($"Invalid designer binding for {FullName}.{name}.");
                 var required = design.IsRequired || property.IsDefined(typeof(RequiredArgumentAttribute));
                 var label = string.IsNullOrEmpty(design.DisplayName) ? name : design.DisplayName;
-                page.AppendLine($"| {label} | `{name}` | `{TypeName(property.PropertyType)}` | {(required ? "Yes" : "No")} | `{Default(property.GetValue(activity))}` |");
+                page.AppendLine($"| {label} | `{name}` | `{TypeName(declared.GetProperty(name)!.PropertyType)}` | {(required ? "Yes" : "No")} | `{Default(property.GetValue(activity))}` |");
             }
             foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
             {
@@ -88,8 +93,13 @@ internal sealed record ActivityCatalog(string AssemblyRelativePath, ActivityCata
             return page.ToString();
         }
 
+        // A generic activity registers the type argument that its page and example start with.
+        private Type Close(Type type) => !type.IsGenericTypeDefinition ? type
+            : type.MakeGenericType(Type.GetType(DefaultArgumentType ?? "")
+                ?? throw new InvalidDataException($"{FullName} needs a valid DefaultArgumentType."));
+
         private static string TypeName(Type type) => type.IsGenericType
-            ? type.Name.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(TypeName)) + ">"
+            ? PlainName(type) + "<" + string.Join(", ", type.GetGenericArguments().Select(TypeName)) + ">"
             : type == typeof(string) ? "string" : type.Name;
 
         private static string Default(object? value) => value switch

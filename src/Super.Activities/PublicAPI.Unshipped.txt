@@ -12,6 +12,36 @@ Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.DecorrelatedJitter = 2 -> Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.Exponential = 1 -> Super.Activities.BackoffStrategy
 Super.Activities.BackoffStrategy.Fixed = 0 -> Super.Activities.BackoffStrategy
+Super.Activities.PollUntil<T>
+Super.Activities.PollUntil<T>.Attempts.get -> System.Activities.OutArgument<int>!
+Super.Activities.PollUntil<T>.Attempts.set -> void
+Super.Activities.PollUntil<T>.Body.get -> System.Activities.ActivityAction?
+Super.Activities.PollUntil<T>.Body.set -> void
+Super.Activities.PollUntil<T>.Condition.get -> System.Activities.Activity<bool>?
+Super.Activities.PollUntil<T>.Condition.set -> void
+Super.Activities.PollUntil<T>.Elapsed.get -> System.Activities.OutArgument<System.TimeSpan>!
+Super.Activities.PollUntil<T>.Elapsed.set -> void
+Super.Activities.PollUntil<T>.IncludeLastValue.get -> System.Activities.InArgument<bool>!
+Super.Activities.PollUntil<T>.IncludeLastValue.set -> void
+Super.Activities.PollUntil<T>.InitialDelay.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.PollUntil<T>.InitialDelay.set -> void
+Super.Activities.PollUntil<T>.MaxDelay.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.PollUntil<T>.MaxDelay.set -> void
+Super.Activities.PollUntil<T>.NotReadyOn.get -> System.Activities.InArgument<string!>!
+Super.Activities.PollUntil<T>.NotReadyOn.set -> void
+Super.Activities.PollUntil<T>.PollUntil() -> void
+Super.Activities.PollUntil<T>.Result.get -> System.Activities.OutArgument<T>!
+Super.Activities.PollUntil<T>.Result.set -> void
+Super.Activities.PollUntil<T>.Strategy.get -> Super.Activities.BackoffStrategy
+Super.Activities.PollUntil<T>.Strategy.set -> void
+Super.Activities.PollUntil<T>.ThrowOnTimeout.get -> System.Activities.InArgument<bool>!
+Super.Activities.PollUntil<T>.ThrowOnTimeout.set -> void
+Super.Activities.PollUntil<T>.TimedOut.get -> System.Activities.OutArgument<bool>!
+Super.Activities.PollUntil<T>.TimedOut.set -> void
+Super.Activities.PollUntil<T>.Timeout.get -> System.Activities.InArgument<System.TimeSpan>!
+Super.Activities.PollUntil<T>.Timeout.set -> void
+Super.Activities.PollUntil<T>.Value.get -> System.Activities.Activity<T>?
+Super.Activities.PollUntil<T>.Value.set -> void
 Super.Activities.RetryWithBackoff
 Super.Activities.RetryWithBackoff.Attempts.get -> System.Activities.OutArgument<int>!
 Super.Activities.RetryWithBackoff.Attempts.set -> void
@@ -42,6 +72,36 @@ Super.Activities.RetryWithBackoff.StopOnBusinessException.get -> System.Activiti
 Super.Activities.RetryWithBackoff.StopOnBusinessException.set -> void
 Super.Activities.RetryWithBackoff.Strategy.get -> Super.Activities.BackoffStrategy
 Super.Activities.RetryWithBackoff.Strategy.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>
+Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Attempts.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Body.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.ActivityAction!>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Body.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Condition.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.Activity<bool>!>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Condition.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Elapsed.get -> System.Activities.DesignViewModels.DesignOutArgument<System.TimeSpan>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Elapsed.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.IncludeLastValue.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.IncludeLastValue.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.InitialDelay.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.InitialDelay.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.MaxDelay.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.MaxDelay.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.NotReadyOn.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.NotReadyOn.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.PollUntilViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<T>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Result.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Strategy.get -> System.Activities.DesignViewModels.DesignProperty<Super.Activities.BackoffStrategy>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Strategy.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.ThrowOnTimeout.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.ThrowOnTimeout.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.TimedOut.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.TimedOut.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Timeout.get -> System.Activities.DesignViewModels.DesignInArgument<System.TimeSpan>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Timeout.set -> void
+Super.Activities.ViewModels.PollUntilViewModel<T>.Value.get -> System.Activities.DesignViewModels.DesignProperty<System.Activities.Activity<T>!>!
+Super.Activities.ViewModels.PollUntilViewModel<T>.Value.set -> void
 Super.Activities.ViewModels.RetryWithBackoffViewModel
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
 Super.Activities.ViewModels.RetryWithBackoffViewModel.Attempts.set -> void

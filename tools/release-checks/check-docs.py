@@ -83,7 +83,8 @@ def check(package, src=SRC):
             expected += ["telemetry-schema.md", "troubleshooting.md"]
         examples = {}
         for entry in activities:
-            namespace, name = entry["FullName"].rsplit(".", 1)
+            # A generic type name ends with its number of type arguments, as in PollUntil`1.
+            namespace, name = entry["FullName"].partition("`")[0].rsplit(".", 1)
             path = f"activities/{name}.md"
             expected.append(path)
             examples[path] = f"{{clr-namespace:{namespace};assembly={assembly}}}{name}"

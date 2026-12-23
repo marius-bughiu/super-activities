@@ -80,6 +80,8 @@ for affected and patched versions.
   [Replace the sample](src/Super.Activities/README.md) while 1.0.1 is still installed.
   [Retry With Backoff](src/Super.Activities/Documentation/activities/RetryWithBackoff.md)
   adds bounded retry delays, exception filters, a condition and cleanup.
+  [Poll Until](src/Super.Activities/Documentation/activities/PollUntil.md) waits for a file,
+  a remote job or another value within a time limit and returns the typed result.
 - **M.Super.Extensions** uses per-workflow registration. Follow the
   [upgrade instructions](README.md#how-super-finds-extensions) for custom hosts and extensions.
   SUPER-001 now requires Super Initialize first in every XAML entry point and test case.

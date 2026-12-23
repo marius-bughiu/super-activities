@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
+using Super.Activities;
 using Super.Extensions;
 using Super.Json.Activities;
 using Xunit;
@@ -92,6 +93,18 @@ public sealed class MetadataTests
         Assert.Contains(field, error.Message);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("System.Text")]
+    public async Task GenericActivityNeedsADefaultArgumentTypeThatExists(string? type)
+    {
+        var assembly = typeof(PollUntil<>).Assembly;
+        var entry = Assert.Single(ActivityMetadata.Read(assembly), r => r.FullName == typeof(PollUntil<>).FullName);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => Validate(assembly, entry with { DefaultArgumentType = type }, []));
+        Assert.Contains("DefaultArgumentType", error.Message);
+    }
+
     [Fact]
     public async Task RejectsASecondUseOfTheSameIcon()
     {
@@ -132,7 +145,7 @@ public sealed class MetadataTests
 
     private static async Task Validate(Assembly assembly, ActivityMetadata.Entry entry, HashSet<string>? shippingIcons)
     {
-        var activity = assembly.GetType(entry.FullName);
+        var activity = entry.Close(assembly.GetType(entry.FullName));
         if (activity is not { IsPublic: true, IsAbstract: false } || !activity.IsAssignableTo(typeof(Activity)))
             throw new InvalidDataException($"Invalid FullName '{entry.FullName}' in {assembly.GetName().Name}.");
 
@@ -197,11 +210,16 @@ public sealed class MetadataTests
 internal sealed record ActivityMetadata(string AssemblyRelativePath, ActivityMetadata.Entry[] Activities)
 {
     internal sealed record Entry(string FullName, string IconKey, string ViewModelType, string DescriptionKey,
-        string DisplayNameKey, string CategoryKey)
+        string DisplayNameKey, string CategoryKey, string? DefaultArgumentType)
     {
+        // A generic activity and its designer share the registered type argument.
+        internal Type? Close(Type? type) => type is not { IsGenericTypeDefinition: true } ? type
+            : type.MakeGenericType(Type.GetType(DefaultArgumentType ?? "")
+                ?? throw new InvalidDataException($"{FullName} needs a valid DefaultArgumentType."));
+
         internal DesignPropertiesViewModel CreateDesigner(Assembly assembly)
         {
-            var type = assembly.GetType(ViewModelType);
+            var type = Close(assembly.GetType(ViewModelType));
             if (type is not { IsPublic: true, IsAbstract: false }
                 || !type.IsAssignableTo(typeof(DesignPropertiesViewModel)))
                 throw new InvalidDataException($"{FullName} has an invalid ViewModelType '{ViewModelType}'.");

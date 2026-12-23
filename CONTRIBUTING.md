@@ -49,7 +49,7 @@ fresh Windows and Linux checkouts.
 
 | Directory | What to change here |
 | --- | --- |
-| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
+| [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff and Poll Until](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
@@ -76,7 +76,9 @@ fresh Windows and Linux checkouts.
    [designer view model](tests/Super.TestFixtures/ViewModels/WriteMessageViewModel.cs). Register the
    activity and view model in the package's [ActivitiesMetadata.json](tests/Super.TestFixtures/Resources/ActivitiesMetadata.json),
    including the display name, category and a distinct SVG icon. Describe each activity
-   and property and set designer tooltips for all inputs and outputs.
+   and property and set designer tooltips for all inputs and outputs. For a generic
+   activity such as [Poll Until](src/Super.Activities/Resources/ActivitiesMetadata.json),
+   also register a `DefaultArgumentType`.
 3. Add a [package reference page](docs/package-docs.md) with placement, analyzer rules
    and a minimal XAML example. Pack and check the archive.
 4. Test execution in a workflow and [verify designer binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).

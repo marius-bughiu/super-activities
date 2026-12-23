@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GeneratorTests(unittest.TestCase):
-    def test_retry_page_uses_literal_argument_defaults(self):
+    def test_scope_pages_use_literal_argument_defaults(self):
         project = ROOT / "src/Super.Activities"
         tool = ROOT / "tools/PackageDocs/bin/Release/net10.0/PackageDocs.dll"
         assembly = project / "bin/Release/net6.0/Super.Activities.dll"
@@ -23,17 +23,32 @@ class GeneratorTests(unittest.TestCase):
             result = subprocess.run(["dotnet", tool, assembly, "M.Super.Activities",
                                      project / "Documentation", temp], text=True, capture_output=True)
             self.assertEqual(0, result.returncode, result.stderr)
-            page = (Path(temp) / "activities/RetryWithBackoff.md").read_text(encoding="utf-8")
-            for row in [
-                "`Body` | `ActivityAction` | Yes | `unset` |",
-                "`MaxAttempts` | `InArgument<Int32>` | No | `3` |",
-                "`InitialDelay` | `InArgument<TimeSpan>` | No | `00:00:01` |",
-                "`MaxDelay` | `InArgument<TimeSpan>` | No | `00:00:30` |",
-                "`Deadline` | `InArgument<TimeSpan>` | No | `00:00:00` |",
-                "`StopOnBusinessException` | `InArgument<Boolean>` | No | `True` |",
-                "`ContinueOnError` | `InArgument<Boolean>` | No | `False` |",
-            ]:
-                self.assertIn(row, page)
+            for name, lines in {
+                "RetryWithBackoff": [
+                    "`Body` | `ActivityAction` | Yes | `unset` |",
+                    "`MaxAttempts` | `InArgument<Int32>` | No | `3` |",
+                    "`InitialDelay` | `InArgument<TimeSpan>` | No | `00:00:01` |",
+                    "`MaxDelay` | `InArgument<TimeSpan>` | No | `00:00:30` |",
+                    "`Deadline` | `InArgument<TimeSpan>` | No | `00:00:00` |",
+                    "`StopOnBusinessException` | `InArgument<Boolean>` | No | `True` |",
+                    "`ContinueOnError` | `InArgument<Boolean>` | No | `False` |",
+                ],
+                # The page of a generic activity shows T instead of the registered default type.
+                "PollUntil": [
+                    "`Super.Activities.PollUntil<T>`",
+                    "`Value` | `Activity<T>` | Yes | `unset` |",
+                    "`Condition` | `Activity<Boolean>` | Yes | `unset` |",
+                    "`Timeout` | `InArgument<TimeSpan>` | No | `00:01:00` |",
+                    "`MaxDelay` | `InArgument<TimeSpan>` | No | `00:00:10` |",
+                    "`ThrowOnTimeout` | `InArgument<Boolean>` | No | `True` |",
+                    "`IncludeLastValue` | `InArgument<Boolean>` | No | `False` |",
+                    "`Result` | `OutArgument<T>` | No | `unset` |",
+                ],
+            }.items():
+                page = (Path(temp) / f"activities/{name}.md").read_text(encoding="utf-8")
+                for line in lines:
+                    with self.subTest(page=name, line=line):
+                        self.assertIn(line, page)
 
     def test_examples_are_validated_as_steps_with_required_inputs(self):
         project = ROOT / "src/Super.AppInsights.Activities"
@@ -58,6 +73,7 @@ class PackageDocsTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.src = Path(temp.name)
         self.package = self.src / "test.nupkg"
+        self.activity = "Demo.Probe"
         self.assembly = "Super.AppInsights.Activities"
         self.pages = {
             "overview.md": "# Overview",
@@ -71,7 +87,7 @@ class PackageDocsTests(unittest.TestCase):
         project = self.src / self.assembly
         (project / "Resources").mkdir(parents=True, exist_ok=True)
         empty = self.assembly == "Super.Empty"
-        activities = [] if empty else [{"FullName": "Demo.Probe"}]
+        activities = [] if empty else [{"FullName": self.activity}]
         (project / "Resources/ActivitiesMetadata.json").write_text(json.dumps({"Activities": activities}))
         if not empty:
             (project / "Settings.cs").write_text("""
@@ -92,6 +108,13 @@ class PackageDocsTests(unittest.TestCase):
 
     def test_sink_with_all_pages(self):
         self.verify()
+
+    def test_generic_activity_uses_its_plain_name_for_the_page_and_example(self):
+        self.activity = "Demo.Probe`1"
+        self.verify()
+        self.pages["activities/Probe`1.md"] = self.pages.pop("activities/Probe.md")
+        with self.assertRaisesRegex(ValueError, "Probe.md"):
+            self.verify()
 
     def test_contract_library_is_standalone_without_studio_pages(self):
         assembly = "Super.Extensions.Abstractions"

@@ -133,7 +133,7 @@ dependencies. Each resolved Super package must match its local
 archive's version and SHA-512 hash and supply its `lib/net6.0` runtime DLL on every
 target. The check requires the selected .NET framework and a matching target for each
 runtime identifier in the restored project. A Windows project must resolve Windows assets.
-Control restores no Super packages and Retry restores only `M.Super.Activities`.
+Control restores no Super packages. Retry and Poll restore only `M.Super.Activities`.
 These checks establish what NuGet resolved. The licensed job separately checks
 the SHA-256 hashes of the two loaded extensions in the Evidence inventory.
 
@@ -212,6 +212,15 @@ both scopes. On .NET 6, 8 and 10 the observed waits were within 25 ms of 1, 2, 4
 8 and 10 seconds. A separate test with UiPath.System.Activities 24.10.11 and
 26.10.2 preserved the original business exception on all three runtimes and stopped
 after one or three attempts according to the toggle. Live execution remains unverified.
+
+**Poll** depends only on M.Super.Activities. The [Robot procedure](../tools/robot-checks/poll/README.md)
+checks the typed value, attempts, elapsed times, timeout error and a graceful stop.
+It also lists the Studio steps for a generic activity. The
+[workflow tests](../tests/Super.Activities.Tests/PollWorkflowTests.cs) run the same XAML
+files and the [file](../samples/poll-file/README.md) and [job](../samples/poll-api-job/README.md)
+samples in process with simulated time. The job sample runs with a stand-in for UiPath's
+HTTP Request. Studio's handling of the generic activity and live execution remain
+unverified. The nightly Robot check leaves Poll out.
 
 ## Nightly Robot check
 

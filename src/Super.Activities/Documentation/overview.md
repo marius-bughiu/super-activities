@@ -1,7 +1,8 @@
 Use Retry With Backoff to repeat a safe step with a bounded wait between
-attempts. The package works independently of Super Initialize and the telemetry
-packages. It targets Windows and cross-platform projects. Live Robot and
-Studio designer verification is pending.
+attempts. Use Poll Until to wait for a file, a remote job or another value to
+reach the state you need within a time limit. The package works independently of
+Super Initialize and the telemetry packages. It targets Windows and
+cross-platform projects. Live Robot and Studio designer verification is pending.
 
 ## Migrating from 1.0.1
 

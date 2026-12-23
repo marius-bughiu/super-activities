@@ -9,15 +9,6 @@ namespace Super.Activities.Tests;
 public sealed class RetryTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(8);
-    private sealed class Step(Action action) : CodeActivity
-    {
-        protected override void Execute(CodeActivityContext context) => action();
-    }
-
-    private sealed class Check(Func<bool> evaluate) : CodeActivity<bool>
-    {
-        protected override bool Execute(CodeActivityContext context) => evaluate();
-    }
 
     private static ActivityAction ActionFor(Action action) => new() { Handler = new Step(action) };
 
@@ -59,7 +50,7 @@ public sealed class RetryTests
         });
         scope.BeforeRetry = ActionFor(() => order.Add("reset"));
         var checks = 0;
-        scope.Condition = new Check(() => { order.Add("check"); return ++checks == 2; });
+        scope.Condition = new Read<bool>(() => { order.Add("check"); return ++checks == 2; });
         var result = WorkflowInvoker.Invoke(scope, Limit);
         Assert.Equal(3, result["Attempts"]);
         Assert.IsType<IOException>(result["LastException"]);
@@ -71,7 +62,7 @@ public sealed class RetryTests
     {
         var calls = 0;
         var scope = Scope(() => calls++);
-        scope.Condition = new Check(() => calls == 1 ? throw new IOException() : true);
+        scope.Condition = new Read<bool>(() => calls == 1 ? throw new IOException() : true);
         var result = WorkflowInvoker.Invoke(scope, Limit);
         Assert.Equal(2, result["Attempts"]);
         Assert.IsType<IOException>(result["LastException"]);
@@ -122,7 +113,7 @@ public sealed class RetryTests
                 }
             }
         };
-        if (withCondition) scope.Condition = new Check(() => { checks++; return true; });
+        if (withCondition) scope.Condition = new Read<bool>(() => { checks++; return true; });
         var result = WorkflowInvoker.Invoke(scope, Limit);
         Assert.Equal(3, attempts);
         Assert.Equal(3, result["Attempts"]);

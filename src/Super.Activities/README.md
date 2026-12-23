@@ -3,8 +3,9 @@
 # M.Super.Activities
 
 **Retry With Backoff** repeats a safe workflow step with a fixed, doubling or
-randomized wait. It works independently of Super Initialize and the telemetry packages.
-This activity is new in the 2.0 development line.
+randomized wait. **Poll Until** checks a file, a remote job or another value until it
+reaches the state you need or a time limit ends the wait. Both work independently of
+Super Initialize and the telemetry packages. They are new in the 2.0 development line.
 
 ## Retry a file read
 
@@ -22,6 +23,25 @@ use [HTTP Request's retry policy](https://docs.uipath.com/activities/other/lates
 In the Main of an Orchestration Process, wrap this activity in **No Persist Scope**.
 Read the [activity guide](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md)
 for filters, business exceptions, cooperative cancellation and diagnostics.
+
+## Wait for a value
+
+1. Add **Poll Until** and set its type argument to the type you want to check, such as
+   `String` for a status. In **Body**, read the current state into a variable. Give the
+   HTTP or file activity its own timeout, because a running check is never stopped.
+2. Set **Value** to that variable and **Condition** to a test such as
+   `status = "Successful"`. Set **Timeout** to the longest time the workflow may wait.
+3. In **Not ready on**, list the errors that mean the next check should still run. Every
+   other error ends the scope.
+4. Catch `System.TimeoutException`, or turn **Throw on timeout** off and check
+   **Timed out**. The error names the attempts and the type of the last value. The value
+   itself is in **Result**.
+
+Try the samples that [wait for a file](https://github.com/marius-bughiu/super-activities/tree/main/samples/poll-file)
+and [wait for an API job](https://github.com/marius-bughiu/super-activities/tree/main/samples/poll-api-job).
+In the Main of an Orchestration Process, wrap this activity in **No Persist Scope** too.
+Read the [activity guide](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/PollUntil.md)
+for the time limit, sensitive values, cancellation and diagnostics.
 
 ## Migrating from 1.0.1
 

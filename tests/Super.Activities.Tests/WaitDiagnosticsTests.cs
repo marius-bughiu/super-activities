@@ -9,17 +9,17 @@ using TraceActivity = System.Diagnostics.Activity;
 namespace Super.Activities.Tests;
 
 // ActivityListener and MeterListener subscribe process-wide.
-[CollectionDefinition("Retry diagnostics", DisableParallelization = true)]
-public sealed class RetryDiagnosticsCollection { }
+[CollectionDefinition("Wait diagnostics", DisableParallelization = true)]
+public sealed class WaitDiagnosticsCollection { }
 
-[Collection("Retry diagnostics")]
-public sealed class RetryDiagnosticsTests
+[Collection("Wait diagnostics")]
+public sealed class WaitDiagnosticsTests
 {
     [Fact]
     public async Task RecoversAfterFirstPublicationFailsWithoutRegisteringDuplicates()
     {
         const string name = "Super.Activities.Tests.Publication";
-        var signals = new RetryDiagnostics(name);
+        var signals = new WaitDiagnostics(name, "Wait", "wait", "waits", "Waiting after attempt", TraceEventType.Verbose);
         void Retry() => WorkflowInvoker.Invoke(new Probe(BackoffStrategy.Fixed, null, signals));
         using var unrelated = new ActivitySource(name);
         int sourceFailures = 0, metricFailures = 0;
@@ -87,38 +87,74 @@ public sealed class RetryDiagnosticsTests
     [InlineData(BackoffStrategy.Fixed, "fixed", "exception")]
     [InlineData(BackoffStrategy.Exponential, "exponential", "condition")]
     [InlineData(BackoffStrategy.DecorrelatedJitter, "decorrelated_jitter", "exception")]
-    public void OneRetryReportsOnlyOperationalData(BackoffStrategy strategy, string policy, string reason)
+    public void OneRetryReportsOnlyOperationalData(BackoffStrategy strategy, string policy, string reason) =>
+        AssertSignals(WaitDiagnostics.Retry, strategy, policy, reason, TraceEventType.Warning,
+            "Retry With Backoff will retry after attempt 2", "RetryWithBackoff", "retry", "super.activities.retries");
+
+    [Theory]
+    [InlineData(BackoffStrategy.Fixed, "fixed", "condition")]
+    [InlineData(BackoffStrategy.Exponential, "exponential", "exception")]
+    [InlineData(BackoffStrategy.DecorrelatedJitter, "decorrelated_jitter", "condition")]
+    public void OnePollReportsOnlyOperationalData(BackoffStrategy strategy, string policy, string reason) =>
+        AssertSignals(WaitDiagnostics.Poll, strategy, policy, reason, TraceEventType.Verbose,
+            "Poll Until is not ready after attempt 2", "PollUntil", "poll", "super.activities.polls");
+
+    private static void AssertSignals(WaitDiagnostics signals, BackoffStrategy strategy, string policy, string reason,
+        TraceEventType level, string text, string operation, string item, string counter)
     {
         var host = DispatchProxy.Create<IExecutorRuntime, Robot>();
         var spans = new List<TraceActivity>();
         using var trace = Listen(spans.Add);
-        var counts = new List<(long Value, Dictionary<string, object?> Tags)>();
-        using var meter = Measure((_, value, tags, _) =>
-            counts.Add((value, tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value))));
+        var counts = new List<(string Name, long Value, Dictionary<string, object?> Tags)>();
+        using var meter = Measure((instrument, value, tags, _) =>
+            counts.Add((instrument.Name, value, tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value))));
 
-        Run(host, strategy, reason == "exception" ? new IOException("private input") : null);
+        Run(host, strategy, reason == "exception" ? new IOException("private input") : null, signals);
 
         var message = Assert.Single(((Robot)host).Messages);
-        Assert.Equal(TraceEventType.Warning, message.EventType);
-        Assert.Equal($"[Super.Activities] Retry With Backoff will retry after attempt 2 ({reason}, {policy}, delay 125.5 ms).",
-            message.Message);
+        Assert.Equal(level, message.EventType);
+        Assert.Equal($"[Super.Activities] {text} ({reason}, {policy}, delay 125.5 ms).", message.Message);
         var span = Assert.Single(spans);
-        Assert.Equal("RetryWithBackoff", span.OperationName);
+        Assert.Equal(operation, span.OperationName);
         Assert.Empty(span.TagObjects);
-        var retry = Assert.Single(span.Events);
-        Assert.Equal("retry", retry.Name);
-        var fields = retry.Tags.ToDictionary(tag => tag.Key, tag => tag.Value);
+        var wait = Assert.Single(span.Events);
+        Assert.Equal(item, wait.Name);
+        var fields = wait.Tags.ToDictionary(tag => tag.Key, tag => tag.Value);
         Assert.Equal(4, fields.Count);
-        Assert.Equal(2, fields["retry.attempt"]);
-        Assert.Equal(125.5, fields["retry.delay_ms"]);
-        Assert.Equal(policy, fields["retry.strategy"]);
-        Assert.Equal(reason, fields["retry.reason"]);
+        Assert.Equal(2, fields[item + ".attempt"]);
+        Assert.Equal(125.5, fields[item + ".delay_ms"]);
+        Assert.Equal(policy, fields[item + ".strategy"]);
+        Assert.Equal(reason, fields[item + ".reason"]);
 
         var count = Assert.Single(counts);
+        Assert.Equal(counter, count.Name);
         Assert.Equal(1, count.Value);
         Assert.Equal(2, count.Tags.Count);
-        Assert.Equal(policy, count.Tags["retry.strategy"]);
-        Assert.Equal(reason, count.Tags["retry.reason"]);
+        Assert.Equal(policy, count.Tags[item + ".strategy"]);
+        Assert.Equal(reason, count.Tags[item + ".reason"]);
+    }
+
+    [Fact]
+    public async Task PollUntilReportsEachActualWaitWithoutTheValue()
+    {
+        var host = DispatchProxy.Create<IExecutorRuntime, Robot>();
+        var checks = 0;
+        var timers = new ManualTimers();
+        await new Job(new PollUntil<string>
+        {
+            Body = new ActivityAction { Handler = new Step(() => { if (++checks == 2) throw new IOException("private error"); }) },
+            Value = new Read<string>(() => "private value"),
+            Condition = new Read<bool>(() => false),
+            NotReadyOn = "System.IO.IOException",
+            Timeout = TimeSpan.FromSeconds(4)
+        }, timers, extensions: [host]).RunToEnd(timers);
+
+        Assert.Equal(
+        [
+            "[Super.Activities] Poll Until is not ready after attempt 1 (condition, exponential, delay 1000 ms).",
+            "[Super.Activities] Poll Until is not ready after attempt 2 (exception, exponential, delay 2000 ms).",
+            "[Super.Activities] Poll Until is not ready after attempt 3 (condition, exponential, delay 1000 ms)."
+        ], ((Robot)host).Messages.Select(line => line.Message));
     }
 
     [Fact]
@@ -143,8 +179,8 @@ public sealed class RetryDiagnosticsTests
         var calls = 0;
         using var meter = Measure((_, _, _, _) =>
         {
-            calls++;
-            throw new InvalidOperationException("Metric listener unavailable");
+            // .NET 8 keeps calling a disposed listener. Leave the waits of other tests alone.
+            if (++calls == 1) throw new InvalidOperationException("Metric listener unavailable");
         });
         var spans = new List<TraceActivity>();
         using var trace = Listen(spans.Add);
@@ -193,8 +229,7 @@ public sealed class RetryDiagnosticsTests
         {
             InstrumentPublished = (instrument, subscriber) =>
             {
-                if (instrument.Meter.Name == "Super.Activities" && instrument.Name == "super.activities.retries")
-                    subscriber.EnableMeasurementEvents(instrument);
+                if (instrument.Meter.Name == "Super.Activities") subscriber.EnableMeasurementEvents(instrument);
             }
         };
         listener.SetMeasurementEventCallback(callback);
@@ -203,19 +238,19 @@ public sealed class RetryDiagnosticsTests
     }
 
     private static void Run(IExecutorRuntime? host, BackoffStrategy strategy = BackoffStrategy.Fixed,
-        Exception? failure = null)
+        Exception? failure = null, WaitDiagnostics? signals = null)
     {
-        var invoker = new WorkflowInvoker(new Probe(strategy, failure));
+        var invoker = new WorkflowInvoker(new Probe(strategy, failure, signals));
         if (host is not null) invoker.Extensions.Add(host);
         invoker.Invoke();
     }
 
-    private sealed class Probe(BackoffStrategy strategy, Exception? failure, RetryDiagnostics? signals = null) : CodeActivity
+    private sealed class Probe(BackoffStrategy strategy, Exception? failure, WaitDiagnostics? signals = null) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context)
         {
             using var parent = new TraceActivity("parent").Start();
-            (signals ?? RetryDiagnostics.Shared).Record(context, 2, TimeSpan.FromMilliseconds(125.5), strategy, failure);
+            (signals ?? WaitDiagnostics.Retry).Record(context, 2, TimeSpan.FromMilliseconds(125.5), strategy, failure);
             Assert.Same(parent, TraceActivity.Current);
         }
     }

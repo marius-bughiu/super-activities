@@ -33,8 +33,9 @@ Use case-sensitive, fully qualified exception names in **Retry on** and
 **Never retry on**. Separate names with commas or new lines. Matching
 includes base classes, inner exceptions and all causes in an aggregate.
 Any exclusion overrides an allowed match. An empty allow-list accepts every
-eligible failure. Cancellation exceptions and the exact type
-`Super.Coordination.Activities.CircuitOpenException` never trigger retries.
+eligible failure. Cancellation exceptions, fatal errors such as running out of
+memory and the exact type `Super.Coordination.Activities.CircuitOpenException`
+never trigger retries.
 **Stop on business exception** defaults to true for
 `UiPath.Core.BusinessRuleException` and its subclasses.
 

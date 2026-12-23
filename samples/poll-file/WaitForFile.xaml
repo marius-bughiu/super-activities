@@ -1,0 +1,43 @@
+<Activity x:Class="WaitForFile"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Activities;assembly=Super.Activities">
+  <x:Members>
+    <x:Property Name="in_FilePath" Type="InArgument(x:String)" />
+    <x:Property Name="out_FileSize" Type="OutArgument(x:Int64)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Wait for a complete file">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Int64" Name="currentSize" />
+      <Variable x:TypeArguments="x:Int64" Name="previousSize" />
+    </Sequence.Variables>
+    <super:PollUntil x:TypeArguments="x:Int64" DisplayName="Wait until the file stops growing"
+        Timeout="00:05:00" Strategy="Fixed" InitialDelay="00:00:02"
+        NotReadyOn="System.IO.IOException" Result="[out_FileSize]">
+      <super:PollUntil.Body>
+        <ActivityAction>
+          <Sequence DisplayName="Read the file size">
+            <Assign x:TypeArguments="x:Int64" DisplayName="Keep the previous size" To="[previousSize]" Value="[currentSize]" />
+            <Assign x:TypeArguments="x:Int64" DisplayName="Read the current size" To="[currentSize]"
+                Value="[New System.IO.FileInfo(in_FilePath).Length]" />
+          </Sequence>
+        </ActivityAction>
+      </super:PollUntil.Body>
+      <super:PollUntil.Value>
+        <VisualBasicValue x:TypeArguments="x:Int64" ExpressionText="currentSize" />
+      </super:PollUntil.Value>
+      <super:PollUntil.Condition>
+        <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="currentSize &gt; 0 AndAlso currentSize = previousSize" />
+      </super:PollUntil.Condition>
+    </super:PollUntil>
+  </Sequence>
+</Activity>
