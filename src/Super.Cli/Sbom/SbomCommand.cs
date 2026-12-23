@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Super.Extensions;
 
@@ -56,7 +57,8 @@ internal sealed record SbomCommand(string Target, BomFormat Format, string? Outp
         string? FileOption(string key) => values.TryGetValue(key, out string? value) ? Path.GetFullPath(value) : null;
     }
 
-    internal static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken token)
+    internal static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error,
+        CancellationToken token, Func<Stream, string>? sha1 = null)
     {
         if (args is ["sbom", "--help" or "-h"])
         {
@@ -80,7 +82,7 @@ internal sealed record SbomCommand(string Target, BomFormat Format, string? Outp
             Inventory inventory;
             try
             {
-                var restore = new NuGetRestore(workspace.FullName, options);
+                var restore = new NuGetRestore(workspace.FullName, options, sha1 ?? SpdxSha1.Hash);
                 inventory = await restore.ResolveAsync(automation, token);
             }
             finally { workspace.Delete(recursive: true); }
@@ -106,6 +108,8 @@ internal sealed record SbomCommand(string Target, BomFormat Format, string? Outp
             {
                 OperationCanceledException => "Inventory cancelled.",
                 InvalidDataException => "Invalid project, package or restore. Check package sources, versions and cache.",
+                CryptographicException => "The operating system refused a hash this format requires. SPDX 2.3 requires SHA-1. "
+                    + "Use --format cyclonedx-1.6, which needs only SHA-256.",
                 System.Text.Json.JsonException => "Cannot read the project or restored dependency graph.",
                 System.ComponentModel.Win32Exception => "The dotnet command and a .NET SDK are required.",
                 _ => "Cannot generate inventory. Check the input, package cache and output path. Use a new output file."

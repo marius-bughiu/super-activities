@@ -14,4 +14,4 @@ internal sealed record InventoryPackage(string Name, string Version, string? Sha
 
 internal sealed record VerificationCode(string Value, IReadOnlyList<string> ExcludedFiles);
 
-internal sealed record AssemblyFile(string Path, string Name, string? Version, string Sha256, string Sha1);
+internal sealed record AssemblyFile(string Path, string Name, string? Version, string Sha256, string? Sha1);

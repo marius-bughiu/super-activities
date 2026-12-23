@@ -139,11 +139,12 @@ internal static class SbomWriter
                 var fileId = $"SPDXRef-File-{files.Count}";
                 var comment = $"super:assembly={file.Name}";
                 if (file.Version != null) comment += $"\nsuper:version={file.Version}";
+                string sha1 = file.Sha1 ?? throw new InvalidDataException("Missing SPDX file checksum.");
                 files.Add(new JsonObject
                 {
                     ["SPDXID"] = fileId, ["fileName"] = "./" + file.Path,
                     ["fileTypes"] = new JsonArray("BINARY"), ["comment"] = comment,
-                    ["checksums"] = new JsonArray(Checksum("SHA1", file.Sha1), Checksum("SHA256", file.Sha256)),
+                    ["checksums"] = new JsonArray(Checksum("SHA1", sha1), Checksum("SHA256", file.Sha256)),
                     ["licenseConcluded"] = "NOASSERTION", ["copyrightText"] = "NOASSERTION"
                 });
                 relationships.Add(Relation(id, "CONTAINS", fileId));

@@ -6,7 +6,7 @@ namespace Super.Cli.Sbom;
 
 // Restore only a generated dependency list. Never build, evaluate the workflow
 // project, load its assemblies, or run build targets from a previous restore.
-internal sealed class NuGetRestore(string directory, SbomCommand options)
+internal sealed class NuGetRestore(string directory, SbomCommand options, Func<Stream, string> sha1)
 {
     private readonly string _cache = options.Cache ?? Path.Combine(directory, "packages");
     private readonly string? _config = options.Offline == null ? options.ConfigFile : Path.Combine(directory, "offline.config");
@@ -118,7 +118,7 @@ internal sealed class NuGetRestore(string directory, SbomCommand options)
 
     private async Task<InventoryPackage> InspectAsync(string file, CancellationToken token)
     {
-        var package = PackageArchive.Read(file, [], spdx: options.Format == BomFormat.Spdx23);
+        var package = PackageArchive.Read(file, [], options.Format == BomFormat.Spdx23 ? sha1 : null);
         if (!Automation.PackageId(package.Name))
             throw new InvalidDataException("Invalid package identity.");
         package = package with { Version = Normalize(package.Version) };

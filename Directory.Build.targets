@@ -25,7 +25,7 @@
     <PackageValidationBaselineVersion Condition="'$(SuperPackageHistory)' == 'true'">$([System.IO.File]::ReadAllText('$(PackageHistory)/baseline.txt').Trim())</PackageValidationBaselineVersion>
     <PackageChangelog Condition="'$(SuperPackageHistory)' == 'true'">$(PackageHistory)/CHANGELOG.md</PackageChangelog>
     <PackageReleaseNotes>$([System.IO.File]::ReadAllText('$(PackageChangelog)'))</PackageReleaseNotes>
-    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;CS1591</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;CS1591;CA5350;CA5351</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

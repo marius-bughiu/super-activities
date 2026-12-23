@@ -28,7 +28,7 @@ public sealed class PackageArchiveTests : IDisposable
             Add(zip, @"docs\existing.SPDX.JSON", "two");
         }
         Assert.Null(PackageArchive.Read(FileName, []).Verification);
-        var code = Assert.IsType<VerificationCode>(PackageArchive.Read(FileName, [], spdx: true).Verification);
+        var code = Assert.IsType<VerificationCode>(PackageArchive.Read(FileName, [], SpdxSha1.Hash).Verification);
         Assert.Equal(["./docs/existing.SPDX.JSON", "./z.spdx"], code.ExcludedFiles);
         string[] contents = [Manifest(), "signature", "abc", "abc", "important", ""];
         Assert.Equal(Sha1(string.Concat(contents.Select(Sha1).Order(StringComparer.Ordinal))), code.Value);
@@ -53,7 +53,7 @@ public sealed class PackageArchiveTests : IDisposable
         }
 
         var dependencies = new[] { "pkg:nuget/Z@1.2.3", "pkg:nuget/A@4.5.6" };
-        var package = PackageArchive.Read(FileName, dependencies);
+        var package = PackageArchive.Read(FileName, dependencies, SpdxSha1.Hash);
         Assert.Equal("Example", package.Name);
         Assert.Equal("1.2.3-beta.1", package.Version);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(FileName))), package.Sha256);
@@ -64,6 +64,7 @@ public sealed class PackageArchiveTests : IDisposable
         Assert.Equal(["analyzers/tool.dll", "lib/net6.0/renamed.DLL", "runtimes/linux-x64/native/tool.dll",
                       "tools/net10.0/renamed.DLL"], package.Files.Select(f => f.Path));
         Assert.Collection(package.Files, Native, Managed, Native, Managed);
+        Assert.Equal(package.Files.Select(f => f with { Sha1 = null }), PackageArchive.Read(FileName, []).Files);
         Assert.Single(_root.EnumerateFileSystemInfos());
 
         void Managed(AssemblyFile file)

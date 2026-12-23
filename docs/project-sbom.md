@@ -76,6 +76,7 @@ before consulting a feed. Give untrusted jobs neither credentials nor a shared c
   file even when the bytes match. CycloneDX links files with `super:package` and
   `super:path`. SPDX links packages and files with `CONTAINS`, records assembly
   metadata in comments and includes both SHA-1 and SHA-256 file checksums.
+  SPDX requires [the SHA-1](security/cryptography.md#sha-1-in-spdx-reports). CycloneDX reports never compute one.
 - In SPDX, packages with DLLs also include a
   [verification code](https://github.com/spdx/spdx-spec/blob/v2.3/chapters/package-information.md#7.9).
   It covers all uncompressed files, including the manifest and any signature.
