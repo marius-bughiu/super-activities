@@ -29,7 +29,9 @@ The activity libraries, Core and Abstractions target `net6.0`. CI tests them on 
 and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests target
 `net10.0`. After building, try
 `dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
-The tests run without Studio or a Robot. When changing a dependency, edit [central versions](Directory.Packages.props)
+The tests run without Studio or a Robot. The [integration tests](tools/integration/README.md) need a
+real server, such as the OpenTelemetry Collector. CI runs them on Linux and this command skips them.
+When changing a dependency, edit [central versions](Directory.Packages.props)
 and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
 
 For tracking or discovery changes, run the [XAML fixtures and compare expected events](tests/Super.AppInsights.Activities.Tests/Workflows/README.md).
@@ -57,6 +59,7 @@ fresh Windows and Linux checkouts.
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON Schema validation and its [workflow tests](tests/Super.Json.Activities.Tests) |
+| [Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | [OpenTelemetry traces](docs/opentelemetry.md), the [OTLP encoder](docs/opentelemetry-exporter.md) and its [receiver and collector tests](tests/Super.OpenTelemetry.Activities.Tests) |
 | [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.0.0.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
@@ -66,7 +69,7 @@ fresh Windows and Linux checkouts.
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings and [package inventories](docs/project-sbom.md) |
 | [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
-| [tools](tools) | Package checks, release tooling, coverage and UiPath compatibility probes |
+| [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
 
 ### Add an activity
 
@@ -131,6 +134,11 @@ root, request `context.FlushOnCompletion` even if the root event is hidden. Disp
 the pipeline with the extension. Choose a stable, public `SinkOptions.DiagnosticName`.
 Use [Get Super Status](docs/diagnostics.md) to verify each run's counts for successful
 exports, queue drops and failed batches.
+
+A trace exporter in this repository implements the internal
+[ISpanSink](src/Super.Extensions/SpanRecord.cs) instead. It receives each finished span with its
+final parent, after the volume decision. Follow the
+[OpenTelemetry extension](src/Super.OpenTelemetry.Activities/OpenTelemetryExtension.cs).
 
 ## Submit a pull request
 

@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
+  an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.
+  Try the [sample with a local collector](samples/opentelemetry/README.md).
+
 - [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
   actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.0.0.md)
   for a SIEM. Only the operator of the machine can enable it. **Send Security Event**
@@ -76,7 +80,7 @@ for affected and patched versions.
 - The four activity packages include [Studio reference pages](docs/package-docs.md) under
   `content/docs/`. App Insights also includes troubleshooting and queries for both event formats.
 - **M.Super.Extensions and M.Super.AppInsights.Activities** add
-  [telemetry conventions 1.0.0](docs/telemetry/1.0.0.md). **Use versioned dimensions**
+  [telemetry conventions 1.1.0](docs/telemetry/1.1.0.md). **Use versioned dimensions**
   changes custom dimension names and includes the job GUID when available. It defaults
   to off. In both formats, update queries for caller properties beginning with `uipath.`
   or `io.github.marius_bughiu.super.` to include the new `io.github.marius_bughiu.super.property.` prefix.

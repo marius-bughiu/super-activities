@@ -1,7 +1,7 @@
 # Respond to unexpected telemetry capture
 
-Use this guide if workflow arguments may have reached Application Insights. An upgrade or
-setting change affects future jobs. **Previously sent data stays at its destinations.**
+Use this guide if workflow arguments may have reached Application Insights or a trace backend. An
+upgrade or setting change affects future jobs. **Previously sent data stays at its destinations.**
 Keep incident records private. Do not copy raw events, property names, credentials or customer
 data into tickets or public reports.
 
@@ -10,8 +10,10 @@ data into tickets or public reports.
 1. Identify the affected processes, package versions, execution modes, UTC time range, telemetry
    resources, workspaces and downstream exports. Include test runs and old deployments.
 2. In Studio, clear **Project Settings → App Insights → Capture arguments** in both Debug
-   and Runtime. In self-hosted code set `CaptureArguments = false`. Check every installed
-   extension and any host-level capture setting. Remove unneeded extensions. Review
+   and Runtime. In self-hosted code set `CaptureArguments = false`. For the
+   [OpenTelemetry exporter](opentelemetry.md#private-data) clear **Capture arguments** and
+   **Capture exception messages**, and check the matching variables of the process. Check every
+   installed extension and any host-level capture setting. Remove unneeded extensions. Review
    [what can leave a workflow](telemetry-capture.md), including free text.
 3. Republish and deploy the corrected process. Check scheduled jobs and jobs that could resume
    on the old version. If you cannot stop capture promptly, pause affected runs. Inspect any
@@ -63,6 +65,11 @@ The [per-row expansion](https://learn.microsoft.com/en-us/kusto/query/mv-apply-o
 at the first match so multiple arguments on one event count once. Zero rows cannot rule out
 exposure. Check the time range, identity permissions, sampling, retention, delayed sends, other
 event names and other sinks. These queries cover automatic argument properties only.
+
+In a trace backend, look for span attributes that start with
+`io.github.marius_bughiu.super.activity.argument.` and for `exception.message` on span events.
+A failed span can also carry the message in its status. Include every collector on the way, its
+disk queue and its other destinations. Follow the backend's own process to delete spans.
 
 ## Restrict or remove existing data
 

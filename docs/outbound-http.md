@@ -14,6 +14,8 @@ requirements below apply even when a portable client uses a workflow resolver.
 
 Application Insights uses this profile for automatic events and standalone
 Track Event. Install both updated packages before enabling a custom profile.
+The [OpenTelemetry exporter](opentelemetry.md) uses it for traces and also refuses
+plain HTTP to another computer unless an operator allows it.
 [Azure Monitor has separate internal clients](app-insights-connection.md).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before starting the process.
@@ -186,9 +188,8 @@ A successful configuration retry can keep an
 existing sender. Check its actual delivery address and profile. A declaration
 that discovery rejected must never leave a destination behind.
 
-An HTTP/protobuf [OpenTelemetry exporter](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md)
-can take `transport.CreateClient` as its `HttpClientFactory`. The OTLP sink is
-planned separately. A direct TLS sender can use
+The [OpenTelemetry exporter](../src/Super.OpenTelemetry.Activities/OpenTelemetryExtension.cs)
+follows this pattern. A direct TLS sender can use
 `transport.CreateTlsOptions(expectedHost)` with `SslStream`. HTTP proxy routing
 does not apply to a raw TLS stream.
 
@@ -197,7 +198,9 @@ identity for the lifetime of the loaded assembly. Connections rotate after five
 minutes. Credential rotation separates pools. The factory refuses new profiles
 after 256 distinct profiles in one loaded copy. Recycle the executor to reclaim
 old pools. Use a new job after changing settings. Cookies and automatic redirects
-are off. A credential client uses separate TLS options and [bypasses proxies
+are off. Requests carry no trace headers and create no HTTP client span, so a
+listener in the same process does not record Super's own traffic.
+A credential client uses separate TLS options and [bypasses proxies
 for Azure instance metadata](https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service#proxies),
 loopback and the [platform's managed identity endpoint](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity)
 from `IDENTITY_ENDPOINT` or `MSI_ENDPOINT`.

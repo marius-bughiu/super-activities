@@ -4,7 +4,8 @@ On a short, successful run, the default policy sends the root and up to **ten sl
 other activities**. It skips nested `Sequence` completions. A fault or a run lasting at
 least 30 seconds keeps the entire eligible buffer. All destinations share one decision
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
-and can arrive before earlier buffered activities. [Security events](security-events.md#filters-and-sampling)
+and can arrive before earlier buffered activities. The [OpenTelemetry exporter](opentelemetry.md#choose-activities)
+uses the same decision for its spans. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 ## Choose a policy
@@ -116,6 +117,8 @@ Read `context.Run.Volume` in `OnRunCompleted` for `Selected`, `Filtered`, `Sampl
 submitted for selection count. A producer can suppress an event before submission.
 In [Get Super Status](diagnostics.md), compare `Volume` with `Sinks` to distinguish
 selection from delivery. A sampled-out activity never counts as a sink drop.
+The job span of a trace, and an open activity that an earlier span already names as its
+parent, are sent outside sampling and limits.
 Check each pipeline's `DroppedCount` and `FailedCount` separately. A full, closed or
 failing queue can still lose selected events. The default queue holds one 4,096-event
 tail when empty. Size custom queues for larger bursts. Process exit drains admitted

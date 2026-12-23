@@ -55,6 +55,8 @@ Use them directly. A portable observer must request `ObserverCapabilities.Argume
 The policy's `properties` list controls these names. An empty list under `allowListOnly` withholds
 all explicit properties. [Workflow fault observers](workflow-events.md#faults) can receive filtered
 messages even with capture off. The App Insights extension skips these fault callbacks.
+The [OpenTelemetry exporter](opentelemetry.md#private-data) sends the type of an exception. It sends
+argument values and filtered messages only after a separate opt-in for each.
 
 **Install only trusted extensions.** They execute in the workflow process and can access
 activity definitions and [run metadata](run-context.md). For new properties, call

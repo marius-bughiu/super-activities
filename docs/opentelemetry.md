@@ -1,0 +1,246 @@
+# Send job traces to an OpenTelemetry collector
+
+**M.Super.OpenTelemetry.Activities** sends each job as one [trace](https://opentelemetry.io/docs/concepts/signals/traces/).
+The job is the root span. Its activities are the spans below it, nested as in the workflow.
+Use any collector or backend that accepts OTLP over HTTP.
+
+The package adds no activities. **Super Initialize** finds it through the project's dependencies.
+
+## Send a first trace
+
+1. Install `M.Super.OpenTelemetry.Activities` directly in the process.
+2. Put **Super Initialize** first in the entry workflow. Under **Additional events** select
+   **Activity hierarchy** and **Activity faults**. In XAML this is
+   `AdditionalEvents="Hierarchy, Faults"`.
+3. Set **Project Settings → OpenTelemetry → Endpoint** to the base address of the collector,
+   such as `http://127.0.0.1:4318`.
+4. Run the process. The [startup line](diagnostics.md#reading-the-log) in the Robot log lists
+   `OpenTelemetry` in `sinks`. Look for a trace with the name of the process.
+
+The [sample](../samples/opentelemetry/README.md) has a small workflow, a command that starts a
+collector on your computer and the trace to expect. If you restrict
+[extensions](../README.md#how-super-finds-extensions), allow
+`Super.OpenTelemetry.Activities.OpenTelemetryExtension`.
+
+## Choose the address
+
+| Where you set it | Address that receives the traces |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Exactly this URL |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | This URL plus `v1/traces` |
+| **Endpoint** or `SUPER_OPENTELEMETRY_ENDPOINT` | This URL plus `v1/traces` |
+
+A base address can have a path, such as `https://gateway.example.org/otlp`. Without an address
+the exporter stays dormant. It warns once and opens no connection.
+
+- **Protocol.** The exporter supports HTTP with protobuf only. Use the collector's HTTP port,
+  usually 4318. It does not support gRPC. If `OTEL_EXPORTER_OTLP_PROTOCOL` is `grpc`, it warns
+  once and sends nothing.
+- **Encryption.** Use `https`. Plain `http` works for a collector on the same computer. Anything
+  sent to another host would be readable on the network, so the exporter stays dormant until an
+  operator allows it. Set `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` in the Robot's environment
+  or `"Super.OpenTelemetry.AllowPlainHttp": true` in the [machine file](machine-configuration.md).
+  Project settings and workflow inputs cannot allow it.
+- **Proxy and certificates.** Requests use the [Outbound HTTP](outbound-http.md) profile. With an
+  explicit proxy, add a bypass entry for a local collector. The exporter does not read
+  `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` or
+  `OTEL_EXPORTER_OTLP_CLIENT_KEY` and warns if one is set.
+
+## Supply an API key
+
+Hosted backends expect a request header. Write headers as `name=value`, separate them with commas
+and percent-encode a comma inside a value.
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.org:4318
+OTEL_EXPORTER_OTLP_HEADERS=%ASSETS/OtlpHeaders%
+```
+
+This example is for the **Environment Configuration** of a process in Orchestrator. `OtlpHeaders`
+is a [secret asset](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/managing-processes)
+in the same folder and holds the whole text, such as `x-api-key=...`. Orchestrator hides a value
+only if the variable's name ends in a word such as `API_KEY` or `TOKEN`. It would show a key that
+you type into `OTEL_EXPORTER_OTLP_HEADERS`.
+
+Headers are credentials. Super accepts them from the environment, from an asset or from
+**Credentials** on Super Initialize. The project setting **Headers asset** accepts only
+`asset:Name`. Names and values of headers never appear in a log message. An entry that cannot be
+used is reported by its position.
+
+## Settings
+
+Variables of the job win over project settings. See [where values come from](configuration.md)
+and [how to set variables in Orchestrator](configuration.md#set-variables-in-orchestrator).
+
+| Project setting | Variables, highest first | Default |
+| --- | --- | --- |
+| Enabled | `SUPER_OPENTELEMETRY_ENABLED` | true |
+| Endpoint | `SUPER_OPENTELEMETRY_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT` | None |
+| Headers asset | `SUPER_OPENTELEMETRY_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_HEADERS` | None |
+| Compression | `SUPER_OPENTELEMETRY_COMPRESSION`, `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION`, `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip`, or choose `none` |
+| Request timeout (ms) | `SUPER_OPENTELEMETRY_TIMEOUT_MS`, `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_TIMEOUT` | 10000 |
+| Service name | `SUPER_OPENTELEMETRY_SERVICE_NAME`, `OTEL_SERVICE_NAME` | Process name |
+| Resource attributes | `SUPER_OPENTELEMETRY_RESOURCE_ATTRIBUTES`, `OTEL_RESOURCE_ATTRIBUTES` | None |
+| Capture arguments | `SUPER_OPENTELEMETRY_CAPTURE_ARGUMENTS` | false |
+| Capture exception messages | `SUPER_OPENTELEMETRY_CAPTURE_EXCEPTION_MESSAGES` | false |
+| Flush timeout (seconds) | `SUPER_OPENTELEMETRY_FLUSH_TIMEOUT_SECONDS` | 5, from 1 to 30 |
+
+An empty `OTEL_*` variable counts as unset. A `SUPER_OPENTELEMETRY_*` variable applies to this
+exporter only, so it wins over the standard one. The exporter reads its settings when a job
+initializes Super. Start a new job after a change.
+
+Any of these variables turns the exporter off without a warning:
+
+- `SUPER_DISABLED=true`, or `SUPER_DISABLED_EXTENSIONS` with the type name above
+- `OTEL_SDK_DISABLED=true`
+- `OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`
+
+`OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans. Their status and
+`error.type` stay. Super cannot send exceptions as log records
+[yet](https://github.com/marius-bughiu/super-activities/issues/138). With `logs/dup` or without
+the variable, spans keep their exception events.
+
+The sampler (`OTEL_TRACES_SAMPLER`), batch (`OTEL_BSP_*`) and span limit variables have no effect.
+Use the [volume policy](#choose-activities) instead.
+
+## Name the service
+
+Backends group traces by `service.name`. It is the process name unless you set **Service name** or
+`OTEL_SERVICE_NAME`. Each request also carries the process version, the job key and the host name,
+plus the folder, Robot, tenant and organization that you enter on Super Initialize. See the
+[list of resource fields](telemetry/1.1.0.md#resource-and-correlation-fields).
+
+Add your own fields, such as the environment, as `key=value` pairs.
+
+```text
+OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=test,service.namespace=finance
+```
+
+Percent-encode a comma or an equals sign inside a value. The exporter ignores the whole list if
+one pair is malformed. It also ignores names that start with `io.github.marius_bughiu.super.`.
+Values leave exactly as you enter them, so keep secrets out.
+
+## Read a trace
+
+The [conventions](telemetry/1.1.0.md#spans) list the name, kind and attributes of each span.
+
+- **Nesting.** The parent of a span is the nearest activity around it that is also in the trace,
+  otherwise the job. Without **Activity hierarchy** the parent comes from the workflow definition.
+  It can then be wrong if several instances of the same activity run at once.
+- **Time.** A span starts when its activity or the first of its arguments starts and includes all
+  waits.
+- **Failure.** A faulted activity has the status Error, and the job does too if nothing handled the
+  fault. The activity where the exception started has an `exception` event with the exception's type.
+  Every other span has no status, which means that it did not fail. OpenTelemetry leaves the
+  status OK to developers and operators, so a job that handled its faults has no status either.
+- **Unfinished work.** If the job is aborted or unloaded, open activities get a span with the state
+  `Executing` that ends with the last record.
+- **Other workflows.** The trace covers the workflow instance where Super Initialize runs. A
+  workflow that runs in its own instance needs its own Super Initialize. In the same job it then
+  adds a second job span to the same trace. A resumed job does so too.
+  [Linking them](https://github.com/marius-bughiu/super-activities/issues/94) is planned.
+
+The trace ID is the [job key without hyphens](run-context.md#trace-identity-and-lifetime).
+Robot 2026.10 also sends [its own activity traces](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls)
+to UiPath. Super neither reads nor changes them.
+
+## Choose activities
+
+[Activity rules](activity-rules.md) can hide an activity. Its children then appear below the next
+activity around it. The [volume policy](volume-control.md) makes one decision for all destinations.
+By default a short successful job sends its root activity and the ten slowest others, without nested
+sequences. A job with a fault or a duration of 30 seconds or more sends every eligible activity.
+
+To send everything during a test, set **Project Settings → Super Extensions → Volume policy** to
+`{"successPercent":100,"exclude":[]}`.
+
+Every parent that a span names is in the trace. If a span leaves while an activity around it still
+runs, that activity is sent later, whatever the policy decides about it. These spans and the job
+span do not count toward the limits of the policy.
+
+## Delivery and the end of a job
+
+- Spans leave in the background, in batches of up to 512 or once a second. The queue holds 12,288
+  spans. It drops new ones when it is full, and the [run summary](diagnostics.md) counts them.
+- The exporter repeats a request after a lost connection or a status of 408, 429, 502, 503 or 504.
+  It follows `Retry-After`. **Request timeout** covers one request with all repeats. Zero allows up
+  to one hour. The request timeout in Outbound HTTP still ends a single attempt.
+- At the end the job waits until all spans are sent, but never longer than **Flush timeout**. With
+  a collector that is down, expect the full wait once per job and a warning. The job keeps its
+  own result. The waits of several sinks, such as Application Insights, add up.
+- Unsent spans are lost when the process ends. Nothing is stored on disk. For outages, run a
+  collector near the Robots with a [persistent queue](https://opentelemetry.io/docs/collector/resiliency/).
+- A request can arrive even if its answer does not. The repeat then duplicates its spans.
+- The default policy releases activities at the end of a job, before a persistence point and when
+  an activity ends more than 60 seconds after the previous release. No timer does this during a long
+  wait. Set `successPercent` to 100 if spans must leave as soon as their activities end.
+
+## Private data
+
+By default a trace holds names of activities, their types, states and times, the workflow's file
+name and the resource fields above. Activity names can contain business data. They pass through the
+[redaction policy](redaction-policy.md) but no filter can recognize everything.
+
+**Capture arguments** adds filtered argument values. It also makes them visible to other
+extensions of the job. Read the [capture rules](telemetry-capture.md) first. **Capture exception
+messages** adds the filtered message to failed spans. Both are off by default. Super never
+sends a stack trace.
+
+## Backends
+
+A collector or a vendor's agent near the Robots is the better choice for production. It keeps the
+backend's credentials off the Robots, can hold data during an outage and can sample whole traces.
+The notes below come from vendor documentation on 2026-12-23. Super has not been tested with these
+backends. [Presets](https://github.com/marius-bughiu/super-activities/issues/13) are planned.
+
+| Backend | Note |
+| --- | --- |
+| [Azure Monitor](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion) | Needs a Microsoft Entra token, which a fixed header cannot renew. Send to a collector with the Azure authentication extension. |
+| [Datadog](https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/traces/) | Direct intake needs the headers `dd-api-key` and, for trace metrics, `compute_stats=true`. |
+| [Dynatrace](https://docs.dynatrace.com/latest/ingest/opentelemetry/otlp-api/ingest-traces) | Rejects spans that ended more than 60 minutes ago. For jobs with long waits set `successPercent` to 100. |
+| [Grafana Cloud](https://grafana.com/docs/grafana-cloud/send-data/otlp/otlp-format-considerations/) | Limits a trace to 5 MB and an attribute value to 2,048 bytes. |
+| [New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) | Cuts attribute values at 4,095 characters. It checks spans after it has accepted a request, so look for errors there too. |
+
+## If no trace arrives
+
+Messages with `SUPER-D021` are about settings and those with `SUPER-D009` about delivery.
+Each one appears once per job.
+
+| Robot log | What to do |
+| --- | --- |
+| `OpenTelemetry` is not in `sinks` | Install the package directly in the process. Check the allowed extensions and the variables that turn the exporter off. |
+| `OpenTelemetry is dormant` | Correct the setting that the message names. |
+| `could not be reached` or `did not answer in time` | Run [Check Super Connections](diagnostics.md#check-connectivity-on-demand). The status 405 is a good sign. The collector answered and refused only the test request. |
+| `returned HTTP 401` or `403` | Check the header's name and value in the asset. |
+| `returned HTTP 404` | Check the path. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` needs the complete URL, usually with `/v1/traces`. |
+| `rejected some of its spans` | Look in the collector's own log. Super does not repeat the server's text. |
+| `flush timed out` | The collector is down or slow. Compare **Flush timeout** with its response time. |
+
+If the trace is there but lacks activities, compare `Volume` in
+[Get Super Status](diagnostics.md) with your rules. If activities appear directly below the job
+instead of their container, check the additional events and look for `SUPER-D010`.
+
+## Use it in a test host
+
+A host that registers its own extensions creates and disposes the exporter itself. The same
+variables and switches apply. One instance can serve several runs.
+
+```csharp
+using System.Activities;
+using Super.Extensions;
+using Super.OpenTelemetry.Activities;
+
+using var traces = new OpenTelemetryExtension(settings: null);
+new WorkflowInvoker(root).UseSuperExtensions(root, [traces]).Invoke();
+```
+
+## What is verified
+
+The [tests](../tests/Super.OpenTelemetry.Activities.Tests) run workflows on .NET 8 and .NET 10 and
+decode every request with Google's protobuf reader. A [Linux CI job](../tools/integration/README.md)
+sends a job to an official OpenTelemetry Collector and compares the trace that it received. The
+[binding check](../tools/robot-checks/binding/README.md) loads the exporter on .NET 6, 8 and 10
+beside the runtime's own diagnostics library. Runs on a Robot, in Studio and against hosted
+backends are [not verified yet](robot-compatibility.md#verify-opentelemetry-traces).
+
+The package does not use the OpenTelemetry SDK. The [decision](opentelemetry-exporter.md) explains why.

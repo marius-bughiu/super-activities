@@ -18,7 +18,7 @@ def restore_assets(folder, feed, version):
     target = project["dotNetVersion"]
     packages = {}
     if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-            check.DIAGNOSTICS, check.HTTP, check.SIEM}.intersection(project["dependencies"]):
+            check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -30,6 +30,8 @@ def restore_assets(folder, feed, version):
             packages[check.DIAGNOSTICS] = {check.EXTENSIONS: version}
         if check.HTTP in project["dependencies"]:
             packages[check.HTTP] = {check.EXTENSIONS: version}
+        if check.OPENTELEMETRY in project["dependencies"]:
+            packages[check.OPENTELEMETRY] = {check.EXTENSIONS: version}
         if check.SIEM in project["dependencies"]:
             packages[check.SIEM] = {check.EXTENSIONS: version}
         if check.AUDIT in project["dependencies"]:
@@ -517,7 +519,7 @@ class RobotCheckTests(unittest.TestCase):
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
         for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG,
-                        check.DIAGNOSTICS, check.HTTP, check.SIEM, check.COORDINATION):
+                        check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM, check.COORDINATION):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -530,6 +532,7 @@ class RobotCheckTests(unittest.TestCase):
         schema = {}
         diagnostics = {}
         http = {}
+        opentelemetry = {}
         siem = {}
         coordination = {}
         audit = {}
@@ -544,6 +547,7 @@ class RobotCheckTests(unittest.TestCase):
             schema[target] = []
             diagnostics[target] = []
             http[target] = []
+            opentelemetry[target] = []
             siem[target] = []
             coordination[target] = []
             audit[target] = []
@@ -583,6 +587,10 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertEqual(token.get("TokenEndpoint"), "https://example.invalid/oauth/token")
                     self.assertEqual(token.get("ClientSecret"), "[clientSecret]")
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
+                if folder.name.startswith("SuperOpenTelemetry"):
+                    opentelemetry[target].append((verb, options))
+                    main = ET.parse(folder / "Main.xaml")
+                    self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
                 if folder.name.startswith("SuperSiem"):
                     siem[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -624,6 +632,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(audit[target], scope[target])
                 self.assertEqual(diagnostics[target], scope[target])
                 self.assertEqual(http[target], scope[target])
+                self.assertEqual(opentelemetry[target], scope[target])
                 self.assertEqual(siem[target], scope[target])
                 self.assertEqual(coordination[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
@@ -647,7 +656,7 @@ class RobotCheckTests(unittest.TestCase):
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
         for kind in ("Control", "Retry", "Poll", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config",
-                     "Diagnostics", "Http", "Siem", "Coordination"):
+                     "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

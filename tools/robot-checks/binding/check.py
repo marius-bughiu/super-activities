@@ -1,4 +1,4 @@
-"""Compare telemetry SDK binding in standalone and preloaded workflow hosts."""
+"""Compare telemetry library binding in standalone and preloaded workflow hosts."""
 import argparse
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+SUPER = HERE.parents[2] / "src/Super.OpenTelemetry.Activities"
 TARGETS = {"net6.0": 6, "net8.0": 8, "net10.0": 10}
 # Each tuple pins a candidate package, its version and the DiagnosticSource
 # assembly major observed in this experiment. Keep these out of the solution.
@@ -14,6 +15,8 @@ CANDIDATES = {
     "client": ("Microsoft.ApplicationInsights", "3.2.0", 10),
     "logs": ("Azure.Monitor.OpenTelemetry.Exporter", "1.10.0", 10),
     "otlp": ("OpenTelemetry.Exporter.OpenTelemetryProtocol", "1.22.0", 11),
+    # Super's exporter from this checkout needs only the host API. Each runtime supplies its own DiagnosticSource.
+    "super": ("UiPath.Activities.Api", "24.10.1", None),
 }
 
 
@@ -26,9 +29,12 @@ def build(root, name, targets):
         package, version, _ = CANDIDATES[name]
         packages[package] = version
         packages["System.Text.Json"] = "10.0.16"
-        if name != "otlp":
+        if name in ("client", "logs"):
             packages["Azure.Identity"] = "1.21.0"
     references = "\n".join(f'    <PackageReference Include="{p}" Version="{v}" />' for p, v in packages.items())
+    if name == "super":
+        subprocess.run(["dotnet", "build", str(SUPER), "-c", "Release", "--nologo", "-clp:ErrorsOnly"], check=True, timeout=300)
+        references += f'\n    <Reference Include="{SUPER}/bin/Release/net6.0/Super.*.dll" />'
     (folder / f"{name}.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -49,10 +55,10 @@ def build(root, name, targets):
 def compare(root, target, name):
     probe = root / name / "bin/Release" / target / f"{name}.dll"
     host = root / "host/bin/Release" / target / "host.dll"
-    required = CANDIDATES[name][2]
-    # Keep workstation telemetry destinations and headers out of the SDK constructors.
+    required = CANDIDATES[name][2] or TARGETS[target]
+    # Keep workstation telemetry destinations and headers out of the exporters.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(
-        ("APPINSIGHTS_", "APPLICATIONINSIGHTS_", "OTEL_", "SUPER_APPINSIGHTS_", "AZURE_"))}
+        ("APPINSIGHTS_", "APPLICATIONINSIGHTS_", "OTEL_", "SUPER_", "AZURE_"))}
     env.update(DOTNET_ROLL_FORWARD="LatestPatch", APPLICATIONINSIGHTS_STATSBEAT_DISABLED="true",
                APPLICATIONINSIGHTS_SDKSTATS_DISABLED="true", APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL="true")
     # Check the exception's assembly identity as well as the process exit status.

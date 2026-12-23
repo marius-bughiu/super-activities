@@ -1,0 +1,26 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <Sequence DisplayName="Import invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <Parallel DisplayName="Prepare the import">
+      <Delay DisplayName="Wait for the portal" Duration="00:00:01" />
+      <TryCatch DisplayName="Read the price">
+        <TryCatch.Try>
+          <Throw DisplayName="Call the price service"
+              Exception="[New System.TimeoutException(&quot;Synthetic timeout&quot;)]" />
+        </TryCatch.Try>
+        <TryCatch.Catches>
+          <Catch x:TypeArguments="s:TimeoutException">
+            <ActivityAction x:TypeArguments="s:TimeoutException">
+              <WriteLine DisplayName="Use the standard price" Text="The price service did not answer." />
+            </ActivityAction>
+          </Catch>
+        </TryCatch.Catches>
+      </TryCatch>
+    </Parallel>
+    <WriteLine DisplayName="Save the invoice" Text="Saved" />
+  </Sequence>
+</Activity>

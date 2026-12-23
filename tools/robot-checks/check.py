@@ -21,6 +21,7 @@ ACTIVITIES = "M.Super.Activities"
 DIAGNOSTICS = "M.Super.Diagnostics.Activities"
 HTTP = "M.Super.Http.Activities"
 HTTP_LOCK = ROOT / "src/Super.Http.Activities/packages.lock.json"
+OPENTELEMETRY = "M.Super.OpenTelemetry.Activities"
 SIEM = "M.Super.Siem.Activities"
 COORDINATION = "M.Super.Coordination.Activities"
 COORDINATION_LOCK = ROOT / "src/Super.Coordination.Activities/packages.lock.json"
@@ -82,7 +83,8 @@ def project(output, kind, target, platform, version):
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Poll": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
                "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Diagnostics": DIAGNOSTICS, "Http": HTTP,
-               "Siem": SIEM, "Guardrails": GUARDRAILS, "Config": CONFIG, "Coordination": COORDINATION}.get(kind, SINK)
+               "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Coordination": COORDINATION,
+               "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -123,11 +125,14 @@ def project(output, kind, target, platform, version):
     if kind == "Config":
         main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
         ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
-    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http", "Siem"):
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config", "Diagnostics", "Http",
+                "OpenTelemetry", "Siem"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
-        if kind in ("Diagnostics", "Siem"):
-            init.set("AdditionalEvents", "Lifecycle, Faults")
+        events = {"Diagnostics": "Lifecycle, Faults", "Siem": "Lifecycle, Faults",
+                  "OpenTelemetry": "Hierarchy, Faults"}.get(kind)
+        if events:
+            init.set("AdditionalEvents", events)
     if kind in ("Probe", "Evidence"):
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Repeat initialization")
     if kind == "Scope":
@@ -305,6 +310,8 @@ def check_restore(folder, kind, hashes):
     elif kind == "Http":
         graph[HTTP] = {EXTENSIONS}
         check_runtime_dependencies(assets, HTTP_LOCK, ("System.Security.Cryptography.ProtectedData",))
+    elif kind == "OpenTelemetry":
+        graph[OPENTELEMETRY] = {EXTENSIONS}
     elif kind == "Siem":
         graph[SIEM] = {EXTENSIONS}
     elif kind == "Audit":
@@ -402,7 +409,7 @@ def main():
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
         hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS,
-                                                         CONFIG, DIAGNOSTICS, HTTP, SIEM, COORDINATION))
+                                                         CONFIG, DIAGNOSTICS, HTTP, OPENTELEMETRY, SIEM, COORDINATION))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -413,7 +420,8 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Poll", "Scope", "Json", "Audit",
-                     "Guardrails", "Config", "Diagnostics", "Http", "Siem", "Coordination", "Evidence"):
+                     "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination",
+                     "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

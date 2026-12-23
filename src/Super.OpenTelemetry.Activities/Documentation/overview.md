@@ -1,0 +1,29 @@
+Send each job as a trace to an OpenTelemetry collector or backend. The job is the root span. Its
+activities are the spans below it, nested as in the workflow. This package adds settings and no
+activities. Install it directly in a Windows or cross-platform project.
+
+## Send a first trace
+
+Place **Super Initialize** first in the entry workflow. Under **Additional events**, select
+**Activity hierarchy** and **Activity faults**. Set **Project Settings → OpenTelemetry → Endpoint** to
+the base address of the collector, such as `http://127.0.0.1:4318`. Run the process and look for
+`OpenTelemetry` in `sinks` on the Robot's startup line.
+
+## Configure a job
+
+`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and the other standard
+variables of the job win over project settings. Headers usually hold an API key. Keep them in a
+secret asset. Only HTTP with protobuf is supported. Plain `http` to another computer needs
+`SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP=true` on the Robot. `OTEL_SDK_DISABLED=true` turns the exporter off.
+
+## Protect trace data
+
+Activity names, types, times, exception types, the job key and the host name leave the Robot.
+Argument values and exception messages are off by default. Keep display names free of sensitive data.
+
+## If no trace arrives
+
+Look for `SUPER-D021` for a problem with a setting and `SUPER-D009` for a problem with delivery. The
+messages never contain the address, a header or text from the server. At the end a job waits for the
+collector no longer than **Flush timeout**. Unsent spans are then lost. Verify delivery on the intended
+Robot before relying on traces.

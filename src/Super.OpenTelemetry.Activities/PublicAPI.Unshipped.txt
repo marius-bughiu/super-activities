@@ -1,0 +1,23 @@
+#nullable enable
+Super.OpenTelemetry.Activities.OpenTelemetryDesignRegistration
+Super.OpenTelemetry.Activities.OpenTelemetryDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
+Super.OpenTelemetry.Activities.OpenTelemetryDesignRegistration.OpenTelemetryDesignRegistration() -> void
+Super.OpenTelemetry.Activities.OpenTelemetryExtension
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.CapturesArguments.get -> bool
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.Dispose() -> void
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.Name.get -> string!
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.OpenTelemetryExtension() -> void
+Super.OpenTelemetry.Activities.OpenTelemetryExtension.OpenTelemetryExtension(UiPath.Activities.Api.Base.IActivitiesSettingsReader? settings) -> void
+Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureArguments = "Super.OpenTelemetry.CaptureArguments" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.CaptureExceptionMessages = "Super.OpenTelemetry.CaptureExceptionMessages" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Category = "Super.OpenTelemetry" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Compression = "Super.OpenTelemetry.Compression" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Enabled = "Super.OpenTelemetry.Enabled" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Endpoint = "Super.OpenTelemetry.Endpoint" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.FlushTimeoutSeconds = "Super.OpenTelemetry.FlushTimeoutSeconds" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.Headers = "Super.OpenTelemetry.Headers" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ResourceAttributes = "Super.OpenTelemetry.ResourceAttributes" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.ServiceName = "Super.OpenTelemetry.ServiceName" -> string!
+const Super.OpenTelemetry.Activities.OpenTelemetrySettingKeys.TimeoutMs = "Super.OpenTelemetry.TimeoutMs" -> string!

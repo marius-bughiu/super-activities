@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 14 existing and 21 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 15 existing and 20 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -343,7 +343,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Activities` | Existing | Dependency-light building blocks missing from UiPath's catalog (resilience, validation, templating). | — | [`pkg/activities`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/activities) |
 | `M.Super.Json.Activities` | Existing | Validate JSON Schema. JSONPath/JMESPath, patch/merge, semantic diff and JSON Lines remain proposed. | — | [`pkg/json`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/json) |
 | `M.Super.Cli` | Existing | Unreleased [.NET 10 tool](docs/cli.md) for `super verify`, `super inject` and [`super jobs`](docs/orchestrator.md). Planned features include diff and digest, SBOM and dependency audit, secret scanning, SARIF, trace retrieval, audit verification, evidence and attestations, policy tools, an agent guard hook and MCP server mode. | — | [`pkg/cli`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/cli) |
-| `M.Super.OpenTelemetry.Activities` | Proposed | OTLP traces, metrics and logs for RPA jobs, trace-context propagation and vendor presets. | `M.Super.Extensions` | [`pkg/opentelemetry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/opentelemetry) |
+| `M.Super.OpenTelemetry.Activities` | Existing | [One OTLP trace per job](docs/opentelemetry.md). Metrics, logs, trace-context propagation and vendor presets remain proposed. | `M.Super.Extensions` | [`pkg/opentelemetry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/opentelemetry) |
 | `M.Super.Diagnostics.Activities` | Existing | [Flight recorder](docs/flight-recorder.md). Failure snapshots, run summaries, capture-level overrides and structured logging remain proposed. | `M.Super.Extensions` | [`pkg/diagnostics`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/diagnostics) |
 | `M.Super.Sentry.Activities` | Proposed | Sentry error tracking for robot failures. | `M.Super.Extensions` | [`pkg/sentry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sentry) |
 | `M.Super.Siem.Activities` | Existing | [Security events](docs/security-events.md) in local JSON Lines files. SIEM sinks (Sentinel, Splunk HEC, syslog CEF/LEEF, Windows Event Log, Elastic) and an Orchestrator audit-log forwarder remain proposed. | `M.Super.Extensions` | [`pkg/siem`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/siem) |
@@ -463,7 +463,7 @@ Tracking issue: [#171](https://github.com/marius-bughiu/super-activities/issues/
 ### OpenTelemetry for RPA
 
 <!-- GEN:EPIC:OTL -->
-Ship a new package (working name `M.Super.OpenTelemetry.Activities`) that turns each robot job into one OpenTelemetry trace, with a span per activity in the workflow instance where Super Initialize runs, exported over OTLP to the backend the customer already runs (Grafana, Datadog, Dynatrace, Elastic, New Relic, Honeycomb, Azure Monitor, Splunk Observability or an OTel Collector). Carry W3C trace context across jobs, queue items and HTTP calls, emit activity and transaction metrics, and publish versioned attribute conventions so dashboards and joins stay stable. It must work on standalone Orchestrator, Automation Suite and air-gapped sites, with data going only where the customer points it.
+`M.Super.OpenTelemetry.Activities` turns each robot job into [one OpenTelemetry trace](docs/opentelemetry.md), with a span per activity in the workflow instance where Super Initialize runs, and sends it over OTLP to a collector or to the backend the customer already runs. The attribute names follow [versioned conventions](docs/telemetry/1.1.0.md) so dashboards and joins stay stable. Further proposals carry W3C trace context across jobs, queue items and HTTP calls, emit activity and transaction metrics and add presets for common backends. Everything must work on standalone Orchestrator, Automation Suite and air-gapped sites, with data going only where the customer points it.
 
 Tracking issue: [#172](https://github.com/marius-bughiu/super-activities/issues/172)
 

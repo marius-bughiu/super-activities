@@ -126,22 +126,25 @@ def verify_archive(path, projects):
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.http.activities": "Super.Http.Activities",
+                    "m.super.opentelemetry.activities": "Super.OpenTelemetry.Activities",
                     "m.super.siem.activities": "Super.Siem.Activities",
                     "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
         if assembly:
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
-        framework = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
-        allowed = {"m.super.guardrails.activities": framework | {"markdig", "anglesharp"},
-                   "m.super.config.activities": framework | {"m.super.json.activities", "yamldotnet"},
-                   "m.super.http.activities": framework | {"system.security.cryptography.protecteddata"},
-                   "m.super.diagnostics.activities": framework,
-                   "m.super.siem.activities": framework,
-                   # Each project adds its own SQL Server driver. See docs/coordination-stores.md.
-                   "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
-                   }.get(name)
-        if allowed:
+        common = {"m.super.extensions", "system.activities.viewmodels", "system.text.json"}
+        approved = {"m.super.guardrails.activities": common | {"markdig", "anglesharp"},
+                    "m.super.config.activities": common | {"m.super.json.activities", "yamldotnet"},
+                    "m.super.http.activities": common | {"system.security.cryptography.protecteddata"},
+                    "m.super.siem.activities": common,
+                    "m.super.diagnostics.activities": common,
+                    # Each project adds its own SQL Server driver. See docs/coordination-stores.md.
+                    "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
+                    # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
+                    "m.super.opentelemetry.activities": {"m.super.extensions"}}
+        if name in approved:
+            allowed = approved[name]
             declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}
             runtime = {dep.attrib["id"].lower() for dep in exported}
             if declared != allowed or runtime != allowed:

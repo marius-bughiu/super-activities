@@ -261,6 +261,22 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "StackExchange.Redis")
 
+    def test_opentelemetry_has_no_dependency_besides_extensions(self):
+        approved = {"M.Super.Extensions"}
+
+        def verify(dependencies, extra=None):
+            self.verify_activity_dependencies("OpenTelemetry", set(), dependencies, extra)
+
+        verify(approved)
+        with self.assertRaisesRegex(ValueError, "OpenTelemetry dependency"):
+            verify(set())
+        for extra in ("OpenTelemetry", "OpenTelemetry.Exporter.OpenTelemetryProtocol", "Google.Protobuf",
+                      "System.Diagnostics.DiagnosticSource"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "OpenTelemetry dependency"):
+                verify(approved | {extra})
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            verify(approved, "System.Diagnostics.DiagnosticSource")
+
     def test_schema_package_pins_the_evaluator_and_uses_newtonsoft_for_tokens(self):
         project = "M.Super.Json.Activities"
         path = self.root / "Json.nupkg"

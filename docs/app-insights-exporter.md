@@ -18,7 +18,8 @@ See the [migration guide](app-insights-connection.md).
 | Azure Monitor exporter 1.10.0 | [Set `microsoft.custom_event.name` on a log](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events) and use an empty logger category. The loopback receiver saw EventData with the expected name and dimensions. | This is the chosen path. It exposes the credential, HTTP pipeline and retry storage directly. No collector, global logger, extra trace or metric provider is required. |
 | OTLP exporter 1.22.0 to a customer Collector | [Native ingestion](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion) documents OTLP logs. We found no guarantee that a log attribute creates a `customEvents` row there. | No Azure SDK on the Robot. Operate a Collector, configure the data collection endpoint and rule and grant the Collector identity Monitoring Metrics Publisher on the rule. Direct Robot export was not verified. The Collector's [Azure Monitor exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/azuremonitorexporter#custom-events) has its own custom event option on a separate route. |
 
-Revisit the third route for [the generic OpenTelemetry sink](https://github.com/marius-bughiu/super-activities/issues/92).
+The separate [OpenTelemetry trace exporter](opentelemetry.md) does not use the third route either.
+It [encodes OTLP itself](opentelemetry-exporter.md).
 The current implementation uses upstream libraries directly, with no dependency on another unpublished Super sink.
 Do not install a second Application Insights SDK or the Azure Monitor distro for these events.
 
@@ -85,6 +86,8 @@ The failures were `FileLoadException` for `System.Diagnostics.DiagnosticSource` 
 The host controls dependency resolution. Keep the existing net6.0 asset for evaluation.
 .NET 6 is out of support and several dependencies warn that they do not support it.
 Do not infer compatibility from successful restore or replace the Robot's assemblies.
+The comparison also covers [M.Super.OpenTelemetry.Activities](opentelemetry-exporter.md#why-the-sdk-does-not-fit),
+which has no such dependency. It loaded and delivered a trace in all six hosts.
 
 In a separate test, a local pack of the new code was the only direct Super dependency in a
 workflow host with a Robot API double. On **each** runtime six simultaneous CoreWF workflows

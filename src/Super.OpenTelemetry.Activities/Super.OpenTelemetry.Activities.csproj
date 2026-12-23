@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.OpenTelemetry.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.OpenTelemetry.Activities-v</MinVerTagPrefix>
+    <Description>Send each UiPath job as one OpenTelemetry trace to any OTLP/HTTP collector, with a span per workflow activity. Does not load the OpenTelemetry SDK.</Description>
+    <PackageTags>UiPathActivities UiPath RPA OpenTelemetry OTLP tracing spans collector observability</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <InternalsVisibleTo Include="Super.OpenTelemetry.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+  </ItemGroup>
+</Project>

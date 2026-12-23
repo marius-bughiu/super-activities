@@ -550,6 +550,12 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.OpenTelemetry.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )"
+        }
+      },
       "M.Super.Siem.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1265,6 +1271,12 @@
           "Newtonsoft.Json": "[13.0.3, )",
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "System.Text.Json": "[10.0.16, )"
+        }
+      },
+      "M.Super.OpenTelemetry.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions": "[1.0.0, )"
         }
       },
       "M.Super.Siem.Activities": {

@@ -19,7 +19,8 @@ The [in-process tests](https://github.com/marius-bughiu/super-activities/actions
 The CLI checks above predate the Abstractions package and the Azure Monitor migration.
 The [binding experiment](app-insights-exporter.md#binding-experiment)
 found a runtime conflict when the host had already loaded DiagnosticSource 6 or 8. Record the
-actual assembly versions and exporter behavior on each live Robot.
+actual assembly versions and exporter behavior on each live Robot. The
+[OpenTelemetry exporter](opentelemetry-exporter.md#why-the-sdk-does-not-fit) loaded in the same hosts.
 
 For the [dispatcher provider](workflow-attachment.md), a later local check used
 CLI 1.208.0 and the XAML extracted from each Portable Probe package. Six concurrent macOS
@@ -157,6 +158,11 @@ The hosted CLI checks the bindings for [Get OAuth Token and Clear Token Cache](o
 with an empty local `SecureString` and an HTTPS token URL on `example.invalid`.
 CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
+
+**OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
+requests the hierarchy and fault events, then the workflow runs the 20 numbered steps.
+The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
+exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
 the lifecycle and fault events on Super Initialize and compiles
@@ -433,3 +439,34 @@ each result.
 | Inspect the folder permissions on Windows and in a Linux container | Only the Robot user, the collector and administrators can read the files |
 | Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
 | Call a coded workflow that uses these services | Document whether any record appears |
+
+## Verify OpenTelemetry traces
+
+**Every check below is unverified.** No licensed Robot, Studio, Orchestrator or hosted backend was
+available when the [exporter](opentelemetry.md) was written. The automated tests use a workflow host
+with a Robot API double. Use a test collector, synthetic data and the
+[sample](../samples/opentelemetry/README.md) on Robot 24.10 and 2026.10. Record the Robot build, .NET
+runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versions with each result.
+
+1. **Load.** Run the sample on Windows and cross-platform executors, attended, unattended and in a
+   container. Expect `OpenTelemetry` in `sinks`, no binding error and one trace.
+2. **Tree.** Compare the trace with the sample's README. Then add **Invoke Workflow File**, isolated
+   and not isolated, and record which activities appear and below which span.
+3. **Outcomes.** Let one job fail, stop another from Orchestrator and kill a third. Record the status
+   of the job span or the absence of a trace.
+4. **Variables.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` in the **Environment
+   Configuration** of the process, then of the job, and finally on the machine. Confirm that they
+   override project settings and record which place wins. Repeat with an attended job, which can use an
+   executor that started before the job. Check whether standalone Orchestrator offers the field.
+5. **Secrets.** Supply the headers as `%ASSETS/OtlpHeaders%`. Confirm that the collector receives the
+   asset's value and that the Robot log at Verbose level and the job details do not show it.
+6. **Outage.** Stop the collector. Compare the job's duration with **Flush timeout** and check that the
+   job keeps its result. Repeat with a collector that accepts connections and never answers.
+7. **UiPath tracing.** On Robot 2026.10 run with the platform's activity tracing on and off, as in the
+   [execution checks](#verify-execution-on-a-licensed-test-robot). Confirm that both traces arrive and that
+   neither contains requests of the other.
+8. **Studio.** In 2024.10, 2025.10 and 2026.10 check the **OpenTelemetry** page in Project Settings.
+   Values must survive save and reopen for Debug and Run, and **Headers asset** must refuse a literal.
+   Select **Activity hierarchy** and **Activity faults** on Super Initialize and reopen the workflow.
+9. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
+   exception event and the resource fields.

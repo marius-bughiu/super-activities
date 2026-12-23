@@ -6,7 +6,8 @@ introduced the copy from `content/docs/`. The [2026.10 project guide](https://do
 describes the version manifest. The layout follows the [UiPath RPA skill](https://github.com/UiPath/skills/tree/main/skills/uipath-rpa)
 and [System activity reference pages](https://docs.uipath.com/activities/other/latest/workflow/release-notes-uipath-system-activities).
 
-These pages cover packages with activities. [Abstractions](extension-contracts.md),
+These pages cover packages with activities. The [OpenTelemetry exporter](opentelemetry.md) adds no
+activities and has only an overview and a settings page. [Abstractions](extension-contracts.md),
 [Core](orchestrator.md) and the [CLI](cli.md) set `GenerateStudioDocs` to `false`.
 They have no Studio pages, activity catalog or designer dependencies.
 
@@ -64,10 +65,10 @@ and Core depends only on Abstractions. The CLI bundles both libraries beside `Su
 
 1. Add the fresh output directory as a local feed in Studio Desktop 2026.10. In a disposable
    project with prereleases visible, install the exact builds of Activities, JSON, Extensions,
-   App Insights, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP and Siem. Check that
-   Config resolves the local JSON and Extensions packages and that Extensions resolves the
+   App Insights, Audit, Config, Coordination, Diagnostics, Guardrails, HTTP, OpenTelemetry and Siem.
+   Check that Config resolves the local JSON and Extensions packages and that Extensions resolves the
    local Core and Abstractions builds.
-2. Reload the project. For the eleven packages with activities, compare the IDs and versions
+2. Reload the project. For the twelve packages with reference pages, compare the IDs and versions
    in `.local/docs/manifest.json` to the installed versions. Under `.local/docs/packages/<PackageId>/`,
    compare each Markdown file with its `content/docs/` counterpart in the archive. Follow the overview
    links, including each activity page, and check property defaults against the designer.

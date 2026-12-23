@@ -55,14 +55,14 @@ Extensions discovered later receive only their requested categories within this 
 If a category is missing, the log names the extension and the missing selection. Add it and
 start a new run. Select only what you use, since the runtime collects every selected category.
 
-All profiles observe activity states, persistence, unload and the workflow outcome for
-[resource cleanup](workflow-attachment.md#persistence). This releases discovered extensions
+All profiles observe activity states, persistence, unload, unhandled exceptions and the workflow
+outcome for [resource cleanup](workflow-attachment.md#persistence). This releases discovered extensions
 even when the host tracks only a subtree. Public lifecycle callbacks still require `Lifecycle`.
 When a workflow includes [Super Scope](super-scope.md) children, the dispatcher also collects
 schedule records internally to populate `ExtensionExecutionContext.Scope`. Public scheduling
 callbacks and parent and depth fields still require a hierarchy subscription.
-Other queries depend on the requested categories. For example, lifecycle consumes the unhandled-exception state to classify
-termination but skips propagation details unless someone requests faults.
+Other queries depend on the requested categories. For example, the unhandled-exception state
+classifies the outcome of every run, but propagation details need a request for faults.
 [Implementation visibility](https://learn.microsoft.com/en-us/dotnet/framework/windows-workflow-foundation/tracking-profiles)
 is `All` with or without capture. No query requests variables or argument values. After binding,
 the dispatcher reads eligible arguments on demand and applies the [capture policy](telemetry-capture.md).
