@@ -120,6 +120,25 @@ public sealed class RedactTests
             findings.Select(one => text.Substring(one.Offset, one.Length)));
     }
 
+    [Theory]
+    [InlineData("""{"mail":"ana\u0040example.org"} /* note */""", """{"mail":"[redacted]"} /* note */""")]
+    [InlineData("""["ana\u0040example.org"] // see https://example.org""", """["[redacted]"] // see https://example.org""")]
+    [InlineData("\"ana\\u0040example.org\"\n// ana@example.org\n", "\"[redacted]\"\n// [redacted]\n")]
+    // A finding can reach up to the delimiters of a comment. They belong to the JSON text.
+    [InlineData("""/*AccountKey=abc*/{"x":1}""", """/*[redacted]*/{"x":1}""")]
+    [InlineData("//AccountKey=abc\r\n{\"x\":1}", "//[redacted]\r\n{\"x\":1}")]
+    [InlineData("""{"x":1}//AccountKey=abc""", """{"x":1}//[redacted]""")]
+    [InlineData("""{/**/"x":"ana@example.org"//""" + "\n}", """{/**/"x":"[redacted]"//""" + "\n}")]
+    public void CommentsKeepTheirDelimiters(string text, string expected) => Assert.Equal(expected, Redact(text).Text);
+
+    [Fact]
+    public void ACommentWithTooManyCandidatesKeepsItsDelimiters()
+    {
+        var many = string.Join(",", Enumerable.Repeat(Card, 257));
+        Assert.Equal("""/*[redacted]*/{"x":1}""", Redact("/*" + many + "*/{\"x\":1}").Text);
+        Assert.Equal("//[redacted]\n{\"x\":1}", Redact("//" + many + "\n{\"x\":1}").Text);
+    }
+
     // Super's telemetry also hides a value because of its name. In business data "orderKey" is not a secret.
     [Fact]
     public void ANameIsSearchedButDoesNotHideItsValue()
@@ -161,6 +180,13 @@ public sealed class RedactTests
         Assert.Equal(["overlap"], Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Findings.Select(one => one.Type));
         Assert.Equal(["regex-1", "email", "card"], Redact(text, patterns: ["C-[0-9]+"]).Findings.Select(one => one.Type));
         Assert.Equal("[redacted]", Redact(text, patterns: ["[a-z]?"]).Text);
+        // The same holds for JSON inside a string, at each level.
+        string Wrap(string json) => JsonSerializer.Serialize(new { body = json });
+        foreach (string name in new[] { "mail", "note" })
+        {
+            string inner = """{"customer":"C-17","NAME":"ana@example.org"}""".Replace("NAME", name), hidden = """{[redacted],"NAME":"[redacted]"}""".Replace("NAME", name);
+            Assert.Equal(Wrap(Wrap(hidden)), Redact(Wrap(Wrap(inner)), patterns: ["\"customer\":\"[^\"]+\""]).Text);
+        }
     }
 
     // Under the limit of telemetry, these texts came back as [redacted] whenever the computer was busy.

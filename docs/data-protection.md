@@ -81,8 +81,9 @@ these escapes, also in JSON inside a string. The result is still valid JSON.
   `orderKey`. Redact Text leaves `{"password":"hunter2"}` as it is, because in your data most of these names
   belong to ordinary values. Remove such fields with your own step.
 - **A number with a finding becomes a string**, such as `"411111******1111"`.
-- **Patterns** see each value without its quotes and escapes, and then the whole text once more. A match across several
-  values can remove quotes or commas, so the result may no longer be valid JSON.
+- **Patterns** see each value without its quotes and escapes, and then the whole text once more. For JSON inside a
+  string this happens at each level. A match across several values can remove quotes or commas, so the result
+  may no longer be valid JSON.
 - **Several documents in one text**, or a document that was cut off, are searched as plain text. If there
   is an escape such as `\u0040`, the result is only `[redacted]`. Pass one document at a time.
 

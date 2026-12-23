@@ -52,8 +52,9 @@ internal static class ValueMask
             for (int i = kept.Index; i < kept.Index + kept.Length; i++)
                 // A pattern can split a surrogate pair. Half of one is not valid text.
                 if (!char.IsSurrogate(value[i])) result[i] = value[i];
-        // A pattern that keeps everything masks nothing.
-        return result.Contains('*') ? new(result) : Hidden;
+        // A pattern that keeps everything masks nothing. The value itself can contain an asterisk.
+        string masked = new(result);
+        return masked == value ? Hidden : masked;
     }
 
     private static ArgumentException InvalidPattern() =>

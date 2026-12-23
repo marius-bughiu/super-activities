@@ -30,24 +30,26 @@ internal sealed class TextRedaction
 
     internal static (string Text, IReadOnlyList<RedactionMatch> Findings) Run(string text, RedactionDetectors all, RedactionDetectors? patterns)
     {
-        var result = Search(text, all, 0);
-        // An expression can also cover several values, or a name together with its value.
-        if (patterns != null && result._findings.Count > 0 && !IsWithheld(result._findings, text))
-            result.Merge(patterns.Find(text), text);
+        var result = Search(text, all, patterns, 0);
         return (result.Apply(text), result._findings);
     }
 
     private static bool IsWithheld(IReadOnlyList<RedactionMatch> findings, string text) =>
         findings.Count == 1 && findings[0].Detector == "limit" && findings[0].Length == text.Length;
 
-    private static TextRedaction Search(string text, RedactionDetectors detectors, int nesting)
+    private static TextRedaction Search(string text, RedactionDetectors detectors, RedactionDetectors? patterns, int nesting)
     {
         if (LooksLikeJson(text) && text.Length <= MaxLength)
         {
             if (nesting <= MaxNesting && IsJson(text))
             {
-                var result = SearchJson(text, detectors, nesting);
-                if (result._findings.Count > 0) return result;
+                var result = SearchJson(text, detectors, patterns, nesting);
+                if (result._findings.Count > 0)
+                {
+                    // An expression can also cover several values, or a name together with its value.
+                    if (patterns != null && !IsWithheld(result._findings, text)) result.Merge(patterns.Find(text), text);
+                    return result;
+                }
             }
             // Cut off or several documents. An escaped value would stay in the text without a finding.
             else if (UnicodeEscape.IsMatch(text)) return Plain(text, [new("limit", 0, text.Length)]);
@@ -73,11 +75,13 @@ internal sealed class TextRedaction
     {
         var trimmed = text.AsSpan().Trim(" \t\r\n\uFEFF\u200B");
         var rest = trimmed[1..].TrimStart();
+        // A comment can follow the document.
+        bool comment = trimmed.EndsWith("*/") || trimmed[(trimmed.LastIndexOfAny('\r', '\n') + 1)..].IndexOf("//") >= 0;
         bool plausible = rest.Length > 0 && trimmed[0] switch
         {
-            '{' => trimmed[^1] == '}' && rest[0] is ('"' or '}' or '/'),
-            '[' => trimmed[^1] == ']' && rest[0] is ('"' or '[' or ']' or '{' or '/' or '-' or 't' or 'f' or 'n' or (>= '0' and <= '9')),
-            '"' => trimmed[^1] == '"',
+            '{' => (comment || trimmed[^1] == '}') && rest[0] is ('"' or '}' or '/'),
+            '[' => (comment || trimmed[^1] == ']') && rest[0] is ('"' or '[' or ']' or '{' or '/' or '-' or 't' or 'f' or 'n' or (>= '0' and <= '9')),
+            '"' => comment || trimmed[^1] == '"',
             _ => true
         };
         if (!plausible) return false;
@@ -91,7 +95,7 @@ internal sealed class TextRedaction
     }
 
     // The text is valid JSON, so looking for the ends of strings, comments and numbers is enough.
-    private static TextRedaction SearchJson(string text, RedactionDetectors detectors, int nesting)
+    private static TextRedaction SearchJson(string text, RedactionDetectors detectors, RedactionDetectors? patterns, int nesting)
     {
         var result = new TextRedaction();
         for (int i = 0; i < text.Length; i++)
@@ -101,15 +105,18 @@ internal sealed class TextRedaction
             {
                 while (text[++i] != '"')
                     if (text[i] == '\\') i++;
-                result.AddString(text, start + 1, i, detectors, nesting);
+                result.AddString(text, start + 1, i, detectors, patterns, nesting);
             }
             else if (text[i] == '/')
             {
                 bool block = text[i + 1] == '*';
-                int end = block ? text.IndexOf("*/", i + 2, StringComparison.Ordinal) : text.IndexOfAny(['\r', '\n'], i);
-                i = end < 0 ? text.Length - 1 : block ? end + 1 : end;
-                foreach (var match in detectors.Find(text[start..(i + 1)]))
+                start += 2;
+                int end = block ? text.IndexOf("*/", start, StringComparison.Ordinal) : text.IndexOfAny(['\r', '\n'], start);
+                if (end < 0) end = text.Length;
+                // Without the slashes and stars, which a finding must not remove.
+                foreach (var match in detectors.Find(text[start..end]))
                     result.Add(match with { Index = start + match.Index }, "[redacted]");
+                i = block ? end + 1 : end;
             }
             else if (text[i] is '-' or >= '0' and <= '9')
             {
@@ -125,10 +132,10 @@ internal sealed class TextRedaction
         return result;
     }
 
-    private void AddString(string text, int start, int end, RedactionDetectors detectors, int nesting)
+    private void AddString(string text, int start, int end, RedactionDetectors detectors, RedactionDetectors? patterns, int nesting)
     {
         var (value, positions) = Decode(text, start, end);
-        var inner = Search(value, detectors, nesting + 1);
+        var inner = Search(value, detectors, patterns, nesting + 1);
         (int Index, int Length) Original(int index, int length)
         {
             int first = positions?[index] ?? start + index;

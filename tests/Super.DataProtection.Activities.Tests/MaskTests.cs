@@ -53,6 +53,8 @@ public sealed class MaskTests
     [InlineData("a1b2", "(?:([a-z])[0-9])+", "a*b*")]
     [InlineData("xRO-123456-77", "([A-Z]{2}-)[0-9]+(-[0-9]{2})", "[redacted]")]
     [InlineData("everything", "(.*)", "[redacted]")]
+    [InlineData("private*", "(.*)", "[redacted]")]
+    [InlineData("private*", "(pri).*", "pri*****")]
     [InlineData("a🙂c", "(..).(.)", "a**c")]
     [InlineData("", "(.*)", "[redacted]")]
     public void CustomKeepsOnlyTheGroupsOfAPatternForTheWholeValue(string value, string pattern, string expected) =>
