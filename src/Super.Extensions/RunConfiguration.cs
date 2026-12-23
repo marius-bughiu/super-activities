@@ -62,6 +62,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal bool Disabled { get; }
     internal ConfigurationSource? DisabledBy { get; }
     internal bool Failed => _failure != null;
+    /// <summary>Failed for lack of a valid capture level. Load Configuration can still supply it and checks it again.</summary>
+    internal bool AwaitsLevel { get; private set; }
 
     internal RunConfiguration(IActivitiesSettingsReader? project = null, IExecutorRuntime? runtime = null,
         Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null,
@@ -130,7 +132,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal RunConfiguration WithLayers(ConfigurationLayers layers, RunConfigurationState state,
         IConfigurationAssetProvider? provider, IConfigurationPolicy? policy)
     {
-        if (Bound || Disabled || Failed || Layers != null || !ReferenceEquals(state.Current, this))
+        if (Bound || Disabled || Failed && !AwaitsLevel || Layers != null || !ReferenceEquals(state.Current, this))
             throw new ConfigurationFailure("Load settings once before initializing Super.");
         var result = new RunConfiguration(Project, Runtime, _inputs, _credentials, provider ?? _provider, policy ?? _policy,
             _environment, () => _machine.Value, state, () => Project) { Layers = layers };
@@ -208,9 +210,14 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal void RejectRedaction() =>
         Reject("Invalid redaction policy or credential asset. Check the Super Extensions settings.");
 
-    internal void Reject(string reason)
+    internal void Reject(string reason, bool level = false)
     {
-        lock (_gate) _failure ??= new ConfigurationFailure(reason);
+        lock (_gate)
+        {
+            if (Failed) return;
+            AwaitsLevel = level;
+            _failure = new ConfigurationFailure(reason);
+        }
     }
 
     internal static string Variable(string key)

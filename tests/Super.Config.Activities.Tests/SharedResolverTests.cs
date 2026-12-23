@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Activities.Tracking;
 using System.Net;
 using System.Runtime.Serialization;
 using System.Text;
@@ -217,6 +218,40 @@ public sealed class SharedResolverTests
     }
 
     [Theory]
+    [InlineData("Errors", true)]
+    [InlineData("unknown", false)]
+    [InlineData(null, false)]
+    public void ASelfHostedRunCanLoadTheCaptureLevelThatTheMachineRequires(string? level, bool loads)
+    {
+        var observer = new Observer();
+        CaptureLevels? levels = null;
+        static Probe Fail() => new((_, _, _, _) => throw new InvalidOperationException());
+        static TryCatch Caught(Activity step) => new() { Try = step, Catches = { new Catch<InvalidOperationException>() } };
+        var root = new Sequence
+        {
+            Activities =
+            {
+                // The host registered its extensions. They receive nothing until the level is known.
+                Caught(Fail()),
+                level == null ? new LoadConfiguration() : WithLevel(level),
+                new Probe((c, _, _, _) => levels = ((RunConfiguration)SuperExtensions.SettingsForRun(c)).CaptureLevels),
+                Caught(Fail())
+            }
+        };
+        var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [observer]);
+        try
+        {
+            MachineConfiguration.Source = () => new MemoryStream(Encoding.UTF8.GetBytes($$"""{"{{CaptureLevels.RequiredKey}}":true}"""));
+            if (loads) invoker.Invoke();
+            else Assert.Contains("level", Assert.ThrowsAny<InvalidOperationException>(() => invoker.Invoke()).Message);
+        }
+        finally { MachineConfiguration.Source = MachineConfiguration.EmptySource; }
+        Assert.Equal(loads ? new(ActivityTelemetryLevel.Errors, ActivityTelemetryLevel.Inherit) : null, levels);
+        // The first failure came before the level.
+        Assert.Equal(loads ? [ActivityStates.Closed, ActivityStates.Faulted] : [], observer.States);
+    }
+
+    [Theory]
     [InlineData("""{"Super.Extensions.CaptureLevel":{}}""", null, false, true)]
     // Something else needs the folder too.
     [InlineData("""{"Super.Extensions.CaptureLevel":{},"Orders.Url":{}}""", null, false, false)]
@@ -330,6 +365,8 @@ public sealed class SharedResolverTests
         public bool AppliesTo(Activity activity) => activity is Probe;
         internal object? Reader;
         internal int Value;
+        internal List<string> States { get; } = [];
+        public void OnActivityClosed(ExtensionExecutionContext context) => States.Add(context.State);
         public void OnActivityStarted(ExtensionExecutionContext context)
         {
             var reader = SuperExtensions.CurrentSettings;

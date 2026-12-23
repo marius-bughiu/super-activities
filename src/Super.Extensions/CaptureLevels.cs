@@ -38,7 +38,7 @@ internal sealed record CaptureLevels(ActivityTelemetryLevel Override, ActivityTe
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             run.Reject(ex is ConfigurationFailure { Vetoed: true } ? ex.Message :
-                "The capture level that the machine configuration limits or requires is missing or invalid.");
+                "The capture level that the machine configuration limits or requires is missing or invalid.", level: true);
             return Blocked;
         }
     }
