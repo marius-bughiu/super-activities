@@ -132,6 +132,58 @@ public sealed class RecorderTests
     }
 
     [Fact]
+    public void TypeNameDetectorsApplyToReadsFilesAndSinksIncludingTheFinalFaultMarker()
+    {
+        var folder = FlightFilesTests.TemporaryFolder();
+        try
+        {
+            var recorder = new FlightRecorderExtension(new RecorderSettings
+            {
+                Enabled = true, Directory = folder.FullName,
+                Targets = FlightTarget.File | FlightTarget.Sinks
+            });
+            var receiver = new Receiver();
+            var settings = new RunConfiguration(inputs: new()
+            {
+                [SuperExtensionsSettingKeys.RedactionPolicy] = """{"mode":"drop","patterns":["RecorderTests"]}"""
+            });
+            var json = new Variable<string>();
+            var reports = new List<string>();
+            var root = new Sequence
+            {
+                Variables = { json },
+                Activities =
+                {
+                    new Step { DisplayName = "Check fee" },
+                    new GetFlightRecorder { Json = json },
+                    new AddToCollection<string>
+                    {
+                        Collection = new InArgument<ICollection<string>>(_ => reports), Item = json
+                    },
+                    new Fail(new InvalidOperationException()) { DisplayName = "Submit" }
+                }
+            };
+            var job = new WorkflowInvoker(root).UseSuperExtensions(root, [recorder, receiver], projectSettings: settings);
+            Assert.Throws<InvalidOperationException>(() => job.Invoke(Limit));
+            string read = Assert.Single(reports);
+            string file = File.ReadAllText(Assert.Single(folder.GetFiles()).FullName).TrimEnd();
+            string sent = Assert.Single(receiver.Snapshots).Properties["Record"];
+            Assert.Equal(file, sent);
+            foreach (var report in new[] { read, file, sent })
+            {
+                Assert.DoesNotContain("RecorderTests", report);
+                using var document = JsonDocument.Parse(report);
+                var steps = document.RootElement.GetProperty("transitions"u8).EnumerateArray().ToArray();
+                Assert.Contains(steps, step => step.GetProperty("displayName"u8).GetString() == "Check fee");
+                Assert.All(steps.Where(step => step.GetProperty("displayName"u8).GetString() is "Check fee" or "Submit"),
+                    step => Assert.Equal(ValueRedaction.RedactedValue, step.GetProperty("activityType"u8).GetString()));
+                if (report != read) Assert.Equal("Submit", steps[^1].GetProperty("displayName"u8).GetString());
+            }
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void OneFaultReachesBothTargetsOnceAndEndsWithTheOriginalSource()
     {
         var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();

@@ -55,13 +55,11 @@ internal sealed class Recording(RecorderSettings settings)
     {
         if (!context.Settings.ShouldEmit(context.State)) return;
         var arguments = settings.Arguments ? context.Arguments : null;
-        var id = context.DesignId;
-        if (id != null) id = context.Redaction.Redact(id);
         lock (_gate)
         {
             if (_failed) return;
             Add(context.Run, context.Activity, context.RecordNumber, context.EventTime, context.State,
-                context.Duration, id, arguments);
+                context.Duration, context.DesignId, arguments, context.Redaction);
         }
     }
 
@@ -77,17 +75,20 @@ internal sealed class Recording(RecorderSettings settings)
                 RuntimeScope.Dispatcher is { } owner &&
                 owner.FaultDefinition(failure.FaultSource.Id) is { } source)
             {
-                var design = ActivityIdentity.IdRef(source);
                 Add(run, failure.FaultSource, failure.RecordNumber, failure.DecisionTime,
-                    ActivityStates.Faulted, null, design == null ? null : owner.Policy.Redaction.Redact(design), null);
+                    ActivityStates.Faulted, null, ActivityIdentity.IdRef(source), null, owner.Policy.Redaction);
             }
             return Snapshot(run, failure == null ? "faulted" : "unhandled");
         }
     }
 
     private void Add(RunContext run, ActivityInfo activity, long number, DateTime time, string state,
-        TimeSpan? duration, string? idRef, IReadOnlyDictionary<string, object?>? arguments)
+        TimeSpan? duration, string? idRef, IReadOnlyDictionary<string, object?>? arguments, ValueRedaction policy)
     {
+        // The dispatcher filters display names and the run's workflow file.
+        // Filter the remaining metadata before any clipping or retry.
+        string typeName = policy.Redact(activity.TypeName) ?? ValueRedaction.RedactedValue;
+        if (idRef != null) idRef = policy.Redact(idRef);
         var buffer = new ArrayBufferWriter<byte>(512);
         Serialize(details: true);
         if (buffer.WrittenCount + sizeof(int) > settings.Bytes - Envelope)
@@ -109,13 +110,13 @@ internal sealed class Recording(RecorderSettings settings)
             writer.WriteString("instanceId", activity.InstanceId);
             writer.WriteString("definitionId", activity.Id);
             writer.WriteString("displayName", Safe(activity.Name, details ? 256 : 64));
-            writer.WriteString("activityType", Safe(activity.TypeName, details ? 256 : 64));
+            writer.WriteString("activityType", Safe(typeName, details ? 256 : 64));
             string? file = FileName(run.WorkflowFilePath);
             writer.WriteString("workflowFile", Safe(file, details ? 256 : 64));
             writer.WriteString("idRef", Safe(idRef, details ? 128 : 64));
             if (duration.HasValue) writer.WriteNumber("durationMs", duration.Value.TotalMilliseconds);
             else writer.WriteNull("durationMs");
-            bool reduced = !details || activity.Name.Length > 256 || activity.TypeName.Length > 256 ||
+            bool reduced = !details || activity.Name.Length > 256 || typeName.Length > 256 ||
                 file?.Length > 256 || idRef?.Length > 128;
             writer.WriteStartObject("arguments");
             if (details && arguments != null)
