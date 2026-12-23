@@ -60,8 +60,11 @@ internal sealed class SecuritySettings
                 if (open == null) RunHealth.Warn("SUPER-D014", problem);
                 destinations.Add(new(open, all, traced));
             }
-            Add("EventLog", SecurityEventLogSink.Create, "The Windows event log SuperActivities is not registered on this machine and " +
-                "gets no security events. Other destinations are not affected. See Register-SuperEventLog.ps1.", traced: true);
+            Add("EventLog", SecurityEventLogSink.Create, OperatingSystem.IsWindows()
+                ? "The Windows event log SuperActivities is not registered on this machine and gets no security events. " +
+                    "Other destinations are not affected. See Register-SuperEventLog.ps1."
+                : "Only Windows has an event log for security events. Other destinations, such as " +
+                    "Super.Siem.StandardOutput.Enabled, are not affected.", traced: true);
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();

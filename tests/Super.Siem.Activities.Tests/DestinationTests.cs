@@ -43,9 +43,11 @@ public sealed class DestinationTests : IDisposable
             _trace.Records.Select(record => record.GetRawText()));
         Assert.All(SampleProcessTests.Private, text => Assert.DoesNotContain(_trace.Events, item =>
             item.Payload!.Any(value => ((string)value!).Contains(text))));
-        // One line tells the operator what is missing and how to add it. Nothing was lost, so nothing else is logged.
+        // One line tells the operator what is missing and what to do. Nothing was lost, so nothing else is logged.
         var line = Assert.Single(_job.Messages, message => message.Contains("SUPER-D014"));
-        Assert.Contains("Register-SuperEventLog.ps1", line);
+        // The script registers a log on Windows. It cannot help on another system.
+        Assert.Equal(OperatingSystem.IsWindows(), line.Contains("Register-SuperEventLog.ps1"));
+        Assert.Equal(!OperatingSystem.IsWindows(), line.Contains("Super.Siem.StandardOutput.Enabled"));
         Assert.Equal(0, Logged("SUPER-D008") + Logged("SUPER-D009"));
     }
 

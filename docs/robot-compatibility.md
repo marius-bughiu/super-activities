@@ -517,6 +517,7 @@ collection with Azure Monitor Agent, Defender, Splunk and Windows Event Forwardi
 | --- | --- |
 | Run the script on Windows 11, on Windows Server 2019 and 2022 and on Server Core | It ends with `is ready`. Event 1 has its text in Event Viewer. |
 | Run a job unattended and one attended, each as a user without administrator rights | Events 100 and 101 with the job key, process version, machine and user of the job in Orchestrator. **Delivered** is true. |
+| End one job with an unhandled exception, one with **Terminate Workflow**, one with **Stop** and one with **Kill** in Orchestrator | The first two end with event 102 or 103. Note the last event of the other two and the state of all four in Orchestrator. A killed job can lack an end event. |
 | Compare the executor PID and creation time of an event with `Get-CimInstance Win32_Process` during the job | They belong to the process that runs the workflow. Note its name. |
 | Start a program with Start Process and compare its parent process with the event | The parent is the executor of the event. Note other activities for which it is not. |
 | Run a job on a machine without the log | The job succeeds. The Robot log has one line that names the script. |

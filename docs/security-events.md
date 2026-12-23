@@ -40,9 +40,9 @@ named `SecurityEventLog` and `SecurityOutput`.
 ## What is recorded
 
 Every record has a time, an event name and an outcome. It names the job, the process with its
-version, the machine and the user. An action also names its activity and duration.
-It also has the process ID and creation time of the executor. The
-[envelope reference](telemetry/security/1.1.0.md) lists every field.
+version, the machine and the user, and has the process ID and creation time of the executor. An
+action also names its activity and duration. The [envelope reference](telemetry/security/1.1.0.md)
+lists every field.
 
 | Event | Activity classes in the default map |
 | --- | --- |
@@ -314,10 +314,10 @@ machine stops, records from the last moment can be lost and there is no `run.com
 - A new or renamed activity class is not recognized until a map entry exists.
 - C# entry points run outside activity tracking. Analyzer rule
   [SUPER-007](governance.md) lists them. Coded workflows called from XAML have not been tested.
-- The Robot user and local administrators can change or delete the files. Collect them
-  quickly. In the [Windows event log](event-log.md#limits) only administrators can remove events,
-  but other users can add false ones. Tamper evidence is planned in
-  [#59](https://github.com/marius-bughiu/super-activities/issues/59).
+- The Robot user and local administrators can change or delete the files. Only administrators can
+  clear the [Windows event log](event-log.md#limits), but other users can add false events to it. By
+  default they can add so many that older events are replaced. Collect the records quickly. Tamper
+  evidence is planned in [#59](https://github.com/marius-bughiu/super-activities/issues/59).
 
 The automated tests run in a workflow host with stand-ins for the Robot and the UiPath
 activities. The [live checks](robot-compatibility.md#verify-security-events-on-a-licensed-test-robot)

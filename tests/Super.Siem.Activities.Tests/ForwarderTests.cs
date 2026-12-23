@@ -327,10 +327,10 @@ public sealed class ForwarderTests
     }
 
     [Theory]
-    [InlineData(UnhandledExceptionAction.Abort, "Aborted")]
-    [InlineData(UnhandledExceptionAction.Cancel, "Canceled")]
-    [InlineData(UnhandledExceptionAction.Terminate, "Faulted")]
-    public async Task TheHostsDecisionAboutAFaultIsTheRunsOutcome(UnhandledExceptionAction decision, string outcome)
+    [InlineData(UnhandledExceptionAction.Abort, "Aborted", 103)]
+    [InlineData(UnhandledExceptionAction.Cancel, "Canceled", 101)]
+    [InlineData(UnhandledExceptionAction.Terminate, "Faulted", 102)]
+    public async Task TheHostsDecisionAboutAFaultIsTheRunsOutcome(UnhandledExceptionAction decision, string outcome, int eventId)
     {
         var root = new Scope { Body = new StartProcess { Error = new TimeoutException() } };
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -347,6 +347,20 @@ public sealed class ForwarderTests
         Assert.Equal([typeof(TimeoutException).FullName, null], _memory.Actions.Select(record => record.Text(ExceptionType)));
         Assert.Equal((outcome == "Faulted" ? "run.faulted" : "run.completed", outcome), (End.Kind(), End.Outcome()));
         Assert.Equal(typeof(TimeoutException).FullName, End.Text(ExceptionType));
+        Assert.Equal(eventId, EventId(End));
+    }
+
+    // The ID of the record in the Windows event log and in ETW.
+    private static int EventId(JsonElement record) =>
+        SecurityLogEntry.From(new("Synthetic", new Dictionary<string, string> { ["Record"] = record.GetRawText() })).Id;
+
+    // UiPath offers this activity to end a process that cannot continue. No exception of a step ends such a run.
+    [Fact]
+    public void AWorkflowThatTerminatesItselfIsNoOrdinaryCompletion()
+    {
+        Assert.NotNull(Run(new Sequence { Activities = { new GetRobotCredential(), new TerminateWorkflow { Reason = "private" } } }));
+        Assert.Equal(("run.completed", "Terminated", 103), (End.Kind(), End.Outcome(), EventId(End)));
+        Assert.DoesNotContain("private", _memory.Text);
     }
 
     [Fact]

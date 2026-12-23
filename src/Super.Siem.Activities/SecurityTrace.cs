@@ -31,6 +31,9 @@ internal sealed class SecurityTrace : EventSource
     [Event(102, Level = EventLevel.Error)]
     public void RunFaulted(string Message, string Record) => WriteEvent(102, Message, Record);
 
+    [Event(103, Level = EventLevel.Error)]
+    public void RunAborted(string Message, string Record) => WriteEvent(103, Message, Record);
+
     [Event(110, Level = EventLevel.Informational)]
     public void CredentialRead(string Message, string Record) => WriteEvent(110, Message, Record);
 

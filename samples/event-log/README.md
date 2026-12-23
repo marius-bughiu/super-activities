@@ -28,14 +28,14 @@ tracks these checks.
 To collect only the start and the end of each run, use this filter.
 
 ```text
-SuperActivities!*[System[Provider[@Name='M.Super.Siem'] and EventID >= 100 and EventID <= 102]]
+SuperActivities!*[System[Provider[@Name='M.Super.Siem'] and EventID >= 100 and EventID <= 103]]
 ```
 
 You can [test a filter](https://learn.microsoft.com/en-us/azure/azure-monitor/vm/data-collection-windows-events#filter-events-using-xpath-queries)
 in an elevated PowerShell on the robot machine. The log name before `!` is a separate parameter.
 
 ```powershell
-Get-WinEvent -LogName SuperActivities -FilterXPath "*[System[Provider[@Name='M.Super.Siem'] and EventID >= 100 and EventID <= 102]]"
+Get-WinEvent -LogName SuperActivities -FilterXPath "*[System[Provider[@Name='M.Super.Siem'] and EventID >= 100 and EventID <= 103]]"
 ```
 
 ## Splunk universal forwarder
@@ -67,6 +67,9 @@ Set the job ID in the first line. It is the line **Job** in the summary of an ev
 key of the job in Orchestrator, which has [not been checked on a Robot](../../docs/run-context.md#what-is-available).
 Set a time range that contains the job. The query lists only programs that the executor started itself.
 
+- `StartAndEndKnown` is false if the start or the end event of the job is missing. The job can still be
+  running, or it was killed or suspended. The query then covers everything since the executor started or
+  everything until now. If the executor also ran other jobs, the list contains their programs as well.
 - For the programs that those started, use `InitiatingProcessParentId` and
   `InitiatingProcessParentCreationTime` in place of the two `InitiatingProcess` columns.
 - A program that another process started for the workflow is missing. Examples are Office

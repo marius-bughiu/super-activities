@@ -15,9 +15,12 @@ the forwarder can [write to standard output](#write-to-standard-output-on-linux)
 An administrator registers the event log once on each machine. A job never does that and never
 asks for administrator rights.
 
-1. [Download and verify](../SECURITY.md#verify-a-release) the package `M.Super.Siem.Activities`.
-   It contains the script `tools/Register-SuperEventLog.ps1`. The script is not signed, so do
-   not take it from the package folder of a robot user, who could have changed it.
+1. Download the package `M.Super.Siem.Activities` from its GitHub release and
+   [verify it](../SECURITY.md#verify-a-release). It contains the script
+   `tools/Register-SuperEventLog.ps1`. The script itself is not signed, but the attestation of the
+   release covers the whole package. For a copy from NuGet.org, the steps trace only the DLLs back to
+   the build. Do not take the script from the package folder of a robot user either, who could have
+   changed it.
 2. Open Windows PowerShell as an administrator. Unpack the package and run the script.
 
    ```powershell
@@ -71,8 +74,9 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | ID | Event | Level | Written |
 | --- | --- | --- | --- |
 | 100 | `run.started` | Information | Always |
-| 101 | `run.completed` | Information | Always |
-| 102 | `run.faulted` | Error | Always |
+| 101 | `run.completed` | Information | Always, for the outcomes `Closed` and `Canceled` |
+| 102 | `run.faulted` | Error | Always, for the outcome `Faulted` |
+| 103 | `run.completed` | Error | Always, for the outcomes `Aborted` and `Terminated` |
 | 110 | `credential.read` | Information | With all events |
 | 111 | `asset.read` | Information | With all events |
 | 112 | `secret.read` | Information | With all events |
@@ -94,6 +98,14 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 
 Set `SUPER_SIEM_EVENT_LOG_ALL_EVENTS=true` to write all events. Event 1 is the entry that
 the script writes when it creates the log.
+
+To find jobs that failed, look for the IDs 102 and 103 or for the level Error. ID 102 is a run with
+an unhandled exception. ID 103 is a run that its host aborted or that **Terminate Workflow** ended.
+Which ID a Robot writes for a failed or a stopped job [has not been checked](robot-compatibility.md#verify-the-event-log-on-a-licensed-test-robot).
+
+- ID 101 does not prove success. A canceled run and a workflow that handles its errors also end with it.
+- A job that was killed can lack an end event.
+- The events of actions keep their level when the action failed. Read the outcome in the record.
 
 Each event has two texts in this order:
 
@@ -154,7 +166,7 @@ The job continues in every case.
 | Registered | Yes | Yes | Yes | True | Nothing |
 | Not registered | No | Yes | Yes | False | One `SUPER-D014` line that names the script |
 | Windows refuses the event | No | Yes | Yes | False | `SUPER-D009` |
-| Linux or macOS | No | No | Yes | False | One `SUPER-D014` line |
+| Linux or macOS | No | No | Yes | False | One `SUPER-D014` line that points to [standard output](#write-to-standard-output-on-linux) |
 
 A test with the result False also logs `SUPER-D009`. If no folder is set, only ETW remains on a
 machine without the log. The forwarder never chooses a folder itself.
@@ -175,7 +187,8 @@ precision of 100 nanoseconds:
 The [sample query](../samples/event-log/README.md#find-the-programs-that-a-job-started) compares
 them with `InitiatingProcessId` and `InitiatingProcessCreationTime` in
 [`DeviceProcessEvents`](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table).
-It also uses the start and end of the run, because one process can run several workflows.
+It also uses the start and end of the run, because one process can run several workflows. If one of
+these events is missing, the result can contain programs of other jobs and says so.
 
 ## Collect the events
 
@@ -226,11 +239,13 @@ the contract. The JSON record in the second text names every value.
 
 ## Limits
 
-- A user who can add events can also invent them. A local administrator can clear or remove
-  the log. Send the events to another system quickly and compare them with the jobs in Orchestrator.
-- With `Overwrite`, new events replace old ones that nobody has collected. With `Archive` they move
-  to a file that the collectors in the samples do not read. Choose a size for the longest outage of
-  the collector, above all if you write all events.
+- Only administrators can clear or remove the log. Every user who can add events can still invent
+  them. With `Overwrite`, such a user can also add events until the older ones are replaced.
+  Send the events to another system quickly and compare them with the jobs in Orchestrator.
+- With `Archive`, no event is replaced. A full log becomes a file that the collectors in the samples do
+  not read. The number of these files has no limit, so somebody who adds many events can fill the disk.
+- With `Overwrite`, choose a size for the longest outage of the collector, above all if you
+  write all events.
 - The executor is not always the parent of a program. A program that Windows, a service or an open
   application starts on behalf of a workflow has another parent.
 - `host.name` is the short computer name with up to 15 characters. Defender uses the full DNS name.

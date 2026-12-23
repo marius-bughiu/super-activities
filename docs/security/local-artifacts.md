@@ -89,11 +89,11 @@ log service writes it, not the executor.
 | Question | Operator guidance |
 | --- | --- |
 | Location | `%SystemRoot%\System32\winevt\Logs\SuperActivities.evtx`. With `-WhenFull Archive`, full logs become `Archive-SuperActivities-*.evtx` files in the same folder. |
-| Identity | Signed-in users, services and scheduled tasks can add events. Administrators and **Event Log Readers** can read them. Only administrators can clear the log. |
+| Identity | Signed-in users, services and scheduled tasks can add events. Administrators and **Event Log Readers** can read them. Only administrators can clear the log. By default, everybody who can add events can also add so many that older ones are replaced. |
 | Protection | Plaintext in the Windows event log format. The script sets the permissions again on each run. A policy can replace them. |
 | Contents | The summary and the record of each run, and of all other events if the operator allows them. Treat an exported copy as sensitive too. |
 | Size | 64 MB by default. The script changes it. Archives have no limit, so collect and delete them. |
-| Retention | Windows replaces the oldest events when the log is full. There is no limit by age. |
+| Retention | Windows replaces the oldest events when the log is full. There is no limit by age. With `-WhenFull Archive` it keeps all events. |
 
 To retire the log, turn the setting off and wait for running jobs. Then run the script with `-Uninstall`. It
 clears the log and removes the registration. Delete the archives and the empty log file yourself. If

@@ -128,7 +128,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |
 | `SUPER-D012` | A value could not be formatted safely or capture exclusions could not be loaded | Check supported argument types and project settings access. |
 | `SUPER-D013` | Activity, volume or extension selection settings are invalid | Validate the JSON and allow-list in both execution modes. |
-| `SUPER-D014` | Extension discovery, registration or cleanup issue | Verify direct dependencies, declarations, unique names and disposal. |
+| `SUPER-D014` | Extension discovery, registration or cleanup issue, or an extension that cannot use one of its settings or destinations | Read the message. For a missing extension, verify direct dependencies, declarations, unique names and disposal. For security events, compare the [settings](security-events.md#settings) and check whether the [event log is registered](event-log.md#if-the-log-is-not-registered). |
 | `SUPER-D015` | An extension requested arguments after the tracking profile was fixed | Enable capture in the original host registration if appropriate. |
 | `SUPER-D016` | Run summary without a reported sink failure or rejection | Check pending work, selection counts and disabled extensions. |
 | `SUPER-D017` | Extra diagnostic detail is enabled | Remove the environment switch after troubleshooting. |

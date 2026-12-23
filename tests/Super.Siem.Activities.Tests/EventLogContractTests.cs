@@ -18,6 +18,7 @@ public sealed class EventLogContractTests
         (100, "run.started", "RunStarted", EventLevel.Informational),
         (101, "run.completed", "RunCompleted", EventLevel.Informational),
         (102, "run.faulted", "RunFaulted", EventLevel.Error),
+        (103, "run.completed", "RunAborted", EventLevel.Error),
         (110, "credential.read", "CredentialRead", EventLevel.Informational),
         (111, "asset.read", "AssetRead", EventLevel.Informational),
         (112, "secret.read", "SecretRead", EventLevel.Informational),
@@ -46,20 +47,53 @@ public sealed class EventLogContractTests
 
     private static SinkEvent Item(JsonObject record) => new("Super.Security", new Dictionary<string, string> { ["Record"] = record.ToJsonString() });
 
+    internal static IEnumerable<int> Ids => Published.Select(line => line.Id);
+
+    // Two lines of the table are the end of a run. Only the outcome tells them apart.
+    private static string Outcome(int id) => id == 103 ? "Aborted" : "Closed";
+
+    private static JsonObject Example(string kind, string outcome)
+    {
+        var record = Example("activity");
+        record[SecurityRecord.Name] = kind;
+        record[SecurityRecord.Outcome] = outcome;
+        return record;
+    }
+
     [Fact]
     public void EveryEventOfTheRecordFormatHasItsPublishedId()
     {
         Assert.Equal((Log, Provider), (SecurityEventLogSink.Log, SecurityEventLogSink.Source));
-        Assert.Equal(Published.Select(line => (line.Id, line.Kind)), SecurityLogEntry.Ids.Select(pair => (pair.Value, pair.Key)).Order());
         var names = JsonNode.Parse(Schema)!["properties"]![SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>());
-        Assert.Equal(names.Order(), Published.Select(line => line.Kind).Order());
+        Assert.Equal(names.Order(), Published.Select(line => line.Kind).Distinct().Order());
+        Assert.Distinct(Ids);
+        Assert.Equal(Published.Where(line => line.Id != 103).Select(line => (line.Id, line.Kind)),
+            SecurityLogEntry.Ids.Select(pair => (pair.Value, pair.Key)).Order());
         Assert.All(Published, line =>
         {
-            var record = Example("activity");
-            record[SecurityRecord.Name] = line.Kind;
-            var entry = SecurityLogEntry.From(Item(record));
+            var entry = SecurityLogEntry.From(Item(Example(line.Kind, Outcome(line.Id))));
             Assert.Equal((line.Id, line.Level == EventLevel.Error), (entry.Id, entry.IsError));
-            Assert.StartsWith(line.Kind + ": Closed\r\n", entry.Message);
+            Assert.StartsWith($"{line.Kind}: {Outcome(line.Id)}\r\n", entry.Message);
+        });
+    }
+
+    // Windows can filter by ID and level but not by a value in a text. The record format counts these runs as failed.
+    [Fact]
+    public void ARunThatWasAbortedOrTerminatedHasAnErrorOfItsOwn()
+    {
+        var ends = Enum.GetValues<RunOutcome>().ToDictionary(outcome => outcome, outcome => SecurityLogEntry.From(Item(
+            Example(outcome == RunOutcome.Faulted ? "run.faulted" : "run.completed", outcome.ToString()))));
+        Assert.Equal(new Dictionary<RunOutcome, (int, bool)>
+        {
+            [RunOutcome.Closed] = (101, false), [RunOutcome.Canceled] = (101, false), [RunOutcome.Faulted] = (102, true),
+            [RunOutcome.Aborted] = (103, true), [RunOutcome.Terminated] = (103, true)
+        }, ends.ToDictionary(end => end.Key, end => (end.Value.Id, end.Value.IsError)));
+        Assert.All(ends, end => Assert.Matches($@"(?m)^\| {end.Value.Id} \| .*`{end.Key}`", LogGuide));
+        // A single action keeps its ID and level whatever its outcome is.
+        Assert.All(new[] { "Closed", "Faulted", "Canceled", "Aborted" }, outcome =>
+        {
+            var entry = SecurityLogEntry.From(Item(Example("credential.read", outcome)));
+            Assert.Equal((110, false), (entry.Id, entry.IsError));
         });
     }
 
@@ -86,13 +120,12 @@ public sealed class EventLogContractTests
         using var trace = new TraceSession();
         foreach (var line in Published)
         {
-            var record = Example("activity");
-            record[SecurityRecord.Name] = line.Kind;
+            var record = Example(line.Kind, Outcome(line.Id));
             SecurityTrace.Log.Write(Item(record));
             var item = trace.Events[^1];
             Assert.Equal((line.Id, line.EtwName, line.Level), (item.EventId, item.EventName, item.Level));
             Assert.Equal(Payload, item.PayloadNames!);
-            Assert.StartsWith(line.Kind + ": Closed\r\n", (string)item.Payload![0]!);
+            Assert.StartsWith($"{line.Kind}: {Outcome(line.Id)}\r\n", (string)item.Payload![0]!);
             Assert.Equal(record.ToJsonString(), item.Payload[1]);
         }
         Assert.Equal(Published.Length, trace.Events.Length);

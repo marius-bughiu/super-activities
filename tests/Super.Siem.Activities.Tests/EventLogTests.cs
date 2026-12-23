@@ -325,14 +325,21 @@ public sealed class EventLogTests : IClassFixture<RegisteredEventLog>
     {
         using var job = Robot();
         Assert.Null(job.Run(Job(new GetRobotCredential())));
-        var events = Find(job.Id.ToString("D"), 3);
-        Assert.Equal([100, 110, 101], events.Select(item => item.Id));
+        // The same job as if its host had aborted a second run.
+        var aborted = JsonNode.Parse(Synthetic())!.AsObject();
+        aborted[SecurityRecord.Name] = "run.completed";
+        aborted[SecurityRecord.Outcome] = "Aborted";
+        aborted[TelemetryConventions.JobKey] = job.Id.ToString("D");
+        Write(aborted.ToJsonString());
+        var events = Find(job.Id.ToString("D"), 4);
+        Assert.Equal([100, 110, 101, 103], events.Select(item => item.Id));
+        Assert.Equal((byte)StandardEventLevel.Error, events[3].Level);
         int[] Ids(IEnumerable<EventRecord> selected) =>
             [.. selected.Where(item => events.Any(written => written.RecordId == item.RecordId)).Select(item => item.Id)];
 
-        Assert.All(EventLogSampleTests.AzureQueries, query => Assert.Equal([100, 110, 101], Ids(Read(query.XPath, query.Log))));
-        Assert.Equal([100, 101], Ids(Read(EventLogSampleTests.RunsOnly.XPath, EventLogSampleTests.RunsOnly.Log)));
-        Assert.Equal([100, 110, 101], Ids(Read(new EventLogQuery(null, PathType.LogName, EventLogSampleTests.ForwardingQuery))));
+        Assert.All(EventLogSampleTests.AzureQueries, query => Assert.Equal([100, 110, 101, 103], Ids(Read(query.XPath, query.Log))));
+        Assert.Equal([100, 101, 103], Ids(Read(EventLogSampleTests.RunsOnly.XPath, EventLogSampleTests.RunsOnly.Log)));
+        Assert.Equal([100, 110, 101, 103], Ids(Read(new EventLogQuery(null, PathType.LogName, EventLogSampleTests.ForwardingQuery))));
         // The query for Defender finds the record in the XML form of the event.
         Assert.All(events, item => Assert.Equal(Text(item, 1),
             Regex.Match(item.ToXml(), EventLogSampleTests.RecordPattern).Groups[1].Value.Replace("&quot;", "\"")));

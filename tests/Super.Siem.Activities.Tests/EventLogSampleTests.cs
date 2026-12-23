@@ -38,7 +38,7 @@ public sealed class EventLogSampleTests
     // Windows evaluates a filter against the XML of an event. Its dialect is a subset of XPath 1.0.
     private static int[] Selected(string xpath)
     {
-        var events = SecurityLogEntry.Ids.Values.Prepend(1).Select(id => (Id: id, Provider: Source)).Append((Id: 100, Provider: "Other"));
+        var events = EventLogContractTests.Ids.Prepend(1).Select(id => (Id: id, Provider: Source)).Append((Id: 100, Provider: "Other"));
         return [.. events.Where(item => new XDocument(new XElement("Event", new XElement("System",
                 new XElement("Provider", new XAttribute("Name", item.Provider)), new XElement("EventID", item.Id)))).XPathSelectElements(xpath).Any())
             .Select(item => item.Id)];
@@ -49,8 +49,8 @@ public sealed class EventLogSampleTests
     {
         var query = Assert.Single(AzureQueries);
         Assert.Equal(Log, query.Log);
-        Assert.Equal([1, .. SecurityLogEntry.Ids.Values], Selected(query.XPath));
-        Assert.Equal((Log, "100,101,102"), (RunsOnly.Log, string.Join(',', Selected(RunsOnly.XPath))));
+        Assert.Equal([1, .. EventLogContractTests.Ids], Selected(query.XPath));
+        Assert.Equal((Log, "100,101,102,103"), (RunsOnly.Log, string.Join(',', Selected(RunsOnly.XPath))));
         // The guide repeats the filter for the local test without the log name.
         Assert.Contains($"-LogName {Log} -FilterXPath \"{RunsOnly.XPath}\"", Sample("README.md"));
 
@@ -81,7 +81,7 @@ public sealed class EventLogSampleTests
         var select = Assert.Single(XDocument.Parse(ForwardingQuery).Root!.Elements("Query"), query => (string?)query.Attribute("Path") == Log)
             .Elements("Select").Single();
         Assert.Equal(Log, (string?)select.Attribute("Path"));
-        Assert.Equal([1, .. SecurityLogEntry.Ids.Values], Selected(select.Value));
+        Assert.Equal([1, .. EventLogContractTests.Ids], Selected(select.Value));
         Assert.Equal(("SourceInitiated", "RenderedText", "ForwardedEvents", "http://schemas.microsoft.com/wbem/wsman/1/windows/EventLog"),
             (Forwarding("SubscriptionType"), Forwarding("ContentFormat"), Forwarding("LogFile"), Forwarding("Uri")));
         // The sample of the vendor contains a date in the past.
@@ -112,7 +112,7 @@ public sealed class EventLogSampleTests
         "InitiatingProcessId", "InitiatingProcessCreationTime"];
     private static readonly string[] Language = ["let", "where", "and", "between", "extend", "parse_json", "replace_string", "extract", "tostring",
         "todatetime", "tolong", "summarize", "minif", "maxif", "by", "substring", "tolower", "split", "join", "kind", "inner", "on", "left", "right",
-        "abs", "1ms", "coalesce", "now", "project", "order", "asc"];
+        "abs", "1ms", "coalesce", "isnotnull", "now", "project", "order", "asc"];
 
     // The parser for this language has a license that this repository does not accept, so check the names and the brackets.
     [Fact]
@@ -130,11 +130,15 @@ public sealed class EventLogSampleTests
         var fields = JsonNode.Parse(SecurityTestData.Schema)!["properties"]!.AsObject();
         Assert.Equal(4, texts.Count(name => name.StartsWith("\"io.") && fields.ContainsKey(name.Trim('"'))));
         Assert.Equal(4, texts.Count(name => name.StartsWith("\"io.")));
-        Assert.Contains($"EventLog == \"{Log}\" and Source == \"{Source}\" and EventID between (100 .. 102)", Query);
+        Assert.Contains($"EventLog == \"{Log}\" and Source == \"{Source}\" and EventID between (100 .. 103)", Query);
         Assert.Equal(code.Count(c => c == '('), code.Count(c => c == ')'));
         Assert.Equal(code.Count(c => c == '['), code.Count(c => c == ']'));
         // Join on the process that started the program. A process ID alone can belong to a later process.
         Assert.Contains("$left.InitiatingProcessId == $right.ExecutorId", code);
         Assert.Contains("abs(InitiatingProcessCreationTime - ExecutorCreated) < 1ms", code);
+        // Without both events the range is open and can contain the programs of other jobs. Each row must say so.
+        Assert.Contains("ProcessCreationTime between (coalesce(Started, ExecutorCreated) .. coalesce(Ended, now()))", code);
+        Assert.Contains("StartAndEndKnown = isnotnull(Started) and isnotnull(Ended)", code);
+        Assert.Contains("`StartAndEndKnown`", Sample("README.md"));
     }
 }

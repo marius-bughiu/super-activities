@@ -37,18 +37,23 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ("Fields left out", SecurityRecord.OmittedFields)
     ];
 
-    internal bool IsError => Id == 102;
+    // The record names every end without an unhandled fault run.completed. A filter in Windows can read the ID and
+    // the level but not the outcome, so a run that was aborted or terminated has an ID of its own.
+    private const int AbortedRun = 103;
+
+    internal bool IsError => Id is 102 or AbortedRun;
 
     /// <summary>Read everything from the finished record, so an event cannot say more than its record does.</summary>
     internal static SecurityLogEntry From(SinkEvent item)
     {
         string record = Fit(Escape(item.Properties["Record"]), MaxRecord);
         var fields = JsonNode.Parse(record)!.AsObject();
-        string kind = fields[SecurityRecord.Name]!.GetValue<string>();
-        var message = new StringBuilder(kind).Append(": ").Append(fields[SecurityRecord.Outcome]);
+        string kind = fields[SecurityRecord.Name]!.GetValue<string>(), outcome = fields[SecurityRecord.Outcome]!.GetValue<string>();
+        bool aborted = kind == "run.completed" && outcome is "Aborted" or "Terminated";
+        var message = new StringBuilder(kind).Append(": ").Append(outcome);
         foreach (var (label, field) in Lines)
             if (fields[field] is { } value) message.Append("\r\n").Append(label).Append(": ").Append(OneLine(value.ToString()));
-        return new(Ids[kind], message.ToString(), record);
+        return new(aborted ? AbortedRun : Ids[kind], message.ToString(), record);
     }
 
     /// <summary>

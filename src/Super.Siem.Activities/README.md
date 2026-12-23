@@ -48,9 +48,9 @@ has a JSON schema and a compatibility policy.
 Only runs that start with **Super Initialize** are covered. The outcome `Closed` does
 not prove that a step succeeded. A step with **Continue on error** hides its failure,
 and HTTP Request has that option on by default. A project can remove events unless the
-environment of the Robot overrides its settings. A local administrator can change or
-delete the files and the event log. Compare the records with the jobs in Orchestrator
-to find gaps.
+environment of the Robot overrides its settings. The Robot user can change or delete the
+files and can fill the event log until older events are replaced. Collect the records
+quickly and compare them with the jobs in Orchestrator to find gaps.
 
 Review [security advisories](https://github.com/marius-bughiu/super-activities/security/advisories)
 and [telemetry cleanup guidance](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry-remediation.md)

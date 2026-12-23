@@ -1,7 +1,7 @@
 // Lists the processes that the executor of one job started. Set the job ID here and the time range in the portal.
 let Job = "4a2f8123-aeba-48e1-bea7-9207d521a226";
 let Executors = Event
-    | where EventLog == "SuperActivities" and Source == "M.Super.Siem" and EventID between (100 .. 102)
+    | where EventLog == "SuperActivities" and Source == "M.Super.Siem" and EventID between (100 .. 103)
     // The second text of an event is the JSON record. XML can hold its quotation marks in an escaped form.
     | extend Record = parse_json(replace_string(extract(
         @'(?s).*(\{(?:"|&quot;)io\.github\.marius_bughiu\.super\.security\.time.*\})', 1, EventData), '&quot;', '"'))
@@ -16,7 +16,9 @@ DeviceProcessEvents
 | join kind=inner Executors on Host, $left.InitiatingProcessId == $right.ExecutorId
 // Windows reuses process IDs. Only the creation time tells two processes with the same ID apart.
 | where abs(InitiatingProcessCreationTime - ExecutorCreated) < 1ms
-// An executor can run several jobs. A job that was suspended has no start event in its next executor.
+// Without the start event of this job, the range begins with the executor. Without the end event, it lasts until now.
+// StartAndEndKnown is then false. If the executor also ran other jobs, the list contains their programs as well.
 | where ProcessCreationTime between (coalesce(Started, ExecutorCreated) .. coalesce(Ended, now()))
-| project ProcessCreationTime, DeviceName, AccountName, FileName, ProcessCommandLine, ProcessId
+| project ProcessCreationTime, DeviceName, AccountName, FileName, ProcessCommandLine, ProcessId,
+    StartAndEndKnown = isnotnull(Started) and isnotnull(Ended)
 | order by ProcessCreationTime asc
