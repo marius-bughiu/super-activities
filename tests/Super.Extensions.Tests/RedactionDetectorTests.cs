@@ -34,6 +34,7 @@ public sealed class RedactionDetectorTests
     [InlineData("iban", "NO93 8601 1117 947")]
     [InlineData("jwt", "eyJheader.eyJbody.example")]
     [InlineData("jwt", "eyJheader..iv.body.tag")]
+    [InlineData("jwt", "ewogheader.eyJbody.example")]
     [InlineData("pem", "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----")]
     [InlineData("cloud-key", "AccountKey=example+/=")]
     [InlineData("cloud-key", "AWS_SECRET_ACCESS_KEY = example")]
@@ -52,7 +53,11 @@ public sealed class RedactionDetectorTests
     [Theory]
     [InlineData("AKIA", 16)]
     [InlineData("ASIA", 16)]
+    [InlineData("ABIA", 16)]
+    [InlineData("ACCA", 16)]
     [InlineData("AIza", 35)]
+    [InlineData("AQ.", 40)]
+    [InlineData("SharedAccessKey=", 44)]
     public void CloudIdentifiers(string prefix, int count)
     {
         string text = prefix + new string('X', count);
@@ -61,6 +66,44 @@ public sealed class RedactionDetectorTests
     }
 
     [Theory]
+    [InlineData("glpat-", 20)]
+    [InlineData("xoxb-", 20)]
+    [InlineData("hooks.slack.com/services/", 20)]
+    [InlineData("sk_live_", 16)]
+    [InlineData("sk-ant-api03-", 20)]
+    [InlineData("sk-proj-", 40)]
+    [InlineData("npm_", 36)]
+    [InlineData("SG.", 66)]
+    [InlineData("a1b2Q~", 31)]
+    [InlineData("rt_", 32)]
+    public void ProviderTokens(string prefix, int count)
+    {
+        string token = prefix + new string('a', count);
+        Assert.Equal(new RedactionMatch("token", 4, token.Length),
+            Assert.Single(RedactionDetectors.Default.Find($"Use {token} today")));
+        Assert.Empty(RedactionDetectors.Default.Find($"Use {token[..(prefix.Length + 4)]} today"));
+    }
+
+    [Theory]
+    [InlineData("Server=db;Password=", "example", ";Encrypt=true")]
+    [InlineData("pwd = ", "'example; with a separator'", " next")]
+    [InlineData("https://orders:", "example", "@db/export")]
+    public void PasswordsKeepTheTextAroundThem(string before, string password, string after) =>
+        Assert.Equal(new RedactionMatch("password", before.Length, password.Length),
+            Assert.Single(RedactionDetectors.Default.Find(before + password + after)));
+
+    [Fact]
+    public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
+        Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));
+
+    [Fact]
+    public void ACustomPatternMasksItsWholeMatch() => Assert.Equal(new RedactionMatch("regex-1", 0, 8),
+        Assert.Single(new RedactionDetectors([@"order (?<value>\d+)"]).Find("order 17")));
+
+    [Theory]
+    [InlineData("Password=")]
+    [InlineData("https://contoso.test:8080/@orders")]
+    [InlineData("task-list sk-1 npm_config")]
     [InlineData("4111 1111 1111 1112")]
     [InlineData("4111 - 1111  1111 - 1112")]
     [InlineData("11111111111111111111")]

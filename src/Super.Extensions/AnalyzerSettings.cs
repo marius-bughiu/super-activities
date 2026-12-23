@@ -89,14 +89,7 @@ internal static class AnalyzerSettings
     }
 
     internal static bool IsSensitive(IActivityModel activity) =>
-        Placement.TypeName(activity.Type) is
-            "UiPath.Core.Activities.GetRobotCredential" or "UiPath.Core.Activities.SetCredential" or
-            "UiPath.Core.Activities.GetSecret" or "UiPath.Core.Activities.SetSecret" or
-            "UiPath.Credentials.Activities.GetSecureCredential" or "UiPath.Credentials.Activities.RequestCredential" or
-            "UiPath.Credentials.Activities.AddCredential" or "UiPath.Credentials.Activities.DeleteCredential" or
-            "UiPath.System.GetUsernamePasswordX" ||
-        AnalyzerModels.LiteralBoolean(activity, "Private") == true ||
-        activity.DisplayName?.StartsWith("Private:", StringComparison.OrdinalIgnoreCase) == true;
+        CredentialActivities.IsCredential(activity) || CredentialActivities.IsPrivate(activity);
 
     private static bool Flag(IActivitiesSettingsReader settings, string key, bool fallback)
     {

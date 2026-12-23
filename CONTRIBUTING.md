@@ -57,6 +57,9 @@ fresh Windows and Linux checkouts.
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
 | [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling, [Set Capture Level](docs/capture-level.md) and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
+| [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
+| [Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | [Flight recorder](docs/flight-recorder.md), failure handling and [workflow tests](tests/Super.Diagnostics.Activities.Tests) |
+| [Super.Governance.Activities](src/Super.Governance.Activities) | [Security rules](docs/security-rules.md) for Workflow Analyzer without activities or dependencies, with [rule tests](tests/Super.Governance.Activities.Tests) |
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Http.Activities](src/Super.Http.Activities) | [OAuth 2.0](docs/oauth.md) token acquisition, caching and [workflow tests](tests/Super.Http.Activities.Tests) |
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON queries, edits, comparison, JSON Lines and schema validation with their [workflow tests](tests/Super.Json.Activities.Tests) |
@@ -69,6 +72,7 @@ fresh Windows and Linux checkouts.
 | [Super.AppInsights.Activities](src/Super.AppInsights.Activities) | Application Insights delivery, project settings and Track Event |
 | [Super.Cli](src/Super.Cli) | The unreleased `super` .NET tool for project checks, injection, Orchestrator job listings and [package inventories](docs/project-sbom.md) |
 | [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI. Each subfolder serves [only some packages](tools/release-checks/release.py). Activities and JSON share the [business exception](src/Shared/Business). |
+| [Shared](src/Shared) | Project entry points and initialization placement rules compiled into both Extensions and the CLI, analyzer helpers, and the [credential formats](docs/redaction-policy.md) for redaction and analysis |
 | [tests](tests) | xUnit tests for activities, designers, extensions and tools |
 | [tools](tools) | Package checks, release tooling, coverage, [integration tests](tools/integration/README.md) and UiPath compatibility probes |
 
@@ -76,7 +80,7 @@ fresh Windows and Linux checkouts.
 
 1. Follow the [Write Message test fixture](tests/Super.TestFixtures/WriteMessage.cs) for a simple activity. Choose a
    distinct type and display name. Avoid UiPath activity names and the `uip` namespace. Give
-   Workflow Analyzer rules a unique [`SUPER-` ID](src/Super.Extensions/SuperInitializeAnalyzerRule.cs).
+   Workflow Analyzer rules a unique [`SUPER-` ID](docs/governance.md#add-a-rule).
 2. Match each argument's name, direction and type in the
    [designer view model](tests/Super.TestFixtures/ViewModels/WriteMessageViewModel.cs). Register the
    activity and view model in the package's [ActivitiesMetadata.json](tests/Super.TestFixtures/Resources/ActivitiesMetadata.json),

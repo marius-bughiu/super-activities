@@ -1,0 +1,89 @@
+<Activity x:Class="Commands"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:p="http://schemas.uipath.com/workflow/activities/python"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="tool" Default="C:\Tools\convert.exe" />
+      <Variable x:TypeArguments="x:String" Name="script" Default="Get-Date" />
+      <Variable x:TypeArguments="x:Int32" Name="page" />
+    </Sequence.Variables>
+    <ui:InvokePowerShell DisplayName="Review: PowerShell text" x:TypeArguments="x:Object" IsScript="True">
+      <ui:InvokePowerShell.CommandText>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"Remove-Item '{in_Folder}'"</mca:CSharpValue>
+        </InArgument>
+      </ui:InvokePowerShell.CommandText>
+    </ui:InvokePowerShell>
+    <ui:StartProcess DisplayName="Review: process arguments" FileName="C:\Tools\convert.exe">
+      <ui:StartProcess.Arguments>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"/in " + in_Folder</mca:CSharpValue>
+        </InArgument>
+      </ui:StartProcess.Arguments>
+    </ui:StartProcess>
+    <ui:StartProcess DisplayName="Review: program from an argument">
+      <ui:StartProcess.FileName>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">in_Folder</mca:CSharpValue>
+        </InArgument>
+      </ui:StartProcess.FileName>
+    </ui:StartProcess>
+    <ui:OpenApplication DisplayName="Review: application arguments" FileName="C:\Tools\convert.exe">
+      <ui:OpenApplication.Arguments>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">in_Folder</mca:CSharpValue>
+        </InArgument>
+      </ui:OpenApplication.Arguments>
+    </ui:OpenApplication>
+    <p:RunScript DisplayName="Review: Python code">
+      <p:RunScript.Code>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"import shutil; shutil.rmtree('" + in_Folder + "')"</mca:CSharpValue>
+        </InArgument>
+      </p:RunScript.Code>
+    </p:RunScript>
+    <ui:InvokeCode DisplayName="Review: process in code" Language="CSharp" Code="System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, $&quot;/c {command}&quot;);" />
+    <ui:InvokeCode DisplayName="Review: shell in code" Language="CSharp" Code="var start = new ProcessStartInfo(command) { UseShellExecute = true };" />
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:InvokeCode DisplayName="Disabled process" Language="CSharp" Code="Process.Start(command);" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:InvokePowerShell DisplayName="Constant command" x:TypeArguments="x:Object" CommandText="Get-ChildItem">
+      <ui:InvokePowerShell.Parameters>
+        <InArgument x:TypeArguments="x:String" x:Key="Path">
+          <mca:CSharpValue x:TypeArguments="x:String">in_Folder</mca:CSharpValue>
+        </InArgument>
+      </ui:InvokePowerShell.Parameters>
+    </ui:InvokePowerShell>
+    <ui:InvokePowerShell DisplayName="Constant script variable" x:TypeArguments="x:Object">
+      <ui:InvokePowerShell.CommandText>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">script</mca:CSharpValue>
+        </InArgument>
+      </ui:InvokePowerShell.CommandText>
+    </ui:InvokePowerShell>
+    <ui:StartProcess DisplayName="Constant program">
+      <ui:StartProcess.FileName>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">tool</mca:CSharpValue>
+        </InArgument>
+      </ui:StartProcess.FileName>
+    </ui:StartProcess>
+    <ui:StartProcess DisplayName="Number" FileName="C:\Tools\convert.exe">
+      <ui:StartProcess.Arguments>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"/page {page:D2}"</mca:CSharpValue>
+        </InArgument>
+      </ui:StartProcess.Arguments>
+    </ui:StartProcess>
+    <ui:InvokeCode DisplayName="Constant process in code" Language="CSharp" Code="Process.Start(&quot;notepad.exe&quot;);" />
+    <ui:InvokeCode DisplayName="Other code" Language="CSharp" Code="var watch = new Stopwatch(); watch.Start(); total = quantity * price;" />
+  </Sequence>
+</Activity>

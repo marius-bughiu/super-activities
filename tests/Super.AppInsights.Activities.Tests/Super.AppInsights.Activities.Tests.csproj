@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\src\Super.Config.Activities\Super.Config.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Coordination.Activities\Super.Coordination.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Diagnostics.Activities\Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="..\..\src\Super.Governance.Activities\Super.Governance.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Guardrails.Activities\Super.Guardrails.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.Http.Activities\Super.Http.Activities.csproj" />
     <ProjectReference Include="..\..\src\Super.OpenTelemetry.Activities\Super.OpenTelemetry.Activities.csproj" />
@@ -38,9 +39,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Super.Extensions.Tests/AnalyzerProxy.cs" Link="AnalyzerProxy.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/rules.json;../../docs/RuleConfig.json;../../docs/governance.md;../../docs/security-rules.md"
+          Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/telemetry/**/*" Link="telemetry/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.AppInsights.Activities/Documentation/telemetry-schema.md"
           Link="telemetry-schema.md" CopyToOutputDirectory="PreserveNewest" />

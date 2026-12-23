@@ -1,0 +1,73 @@
+<Activity x:Class="Logs"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:ss="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_ApiToken" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="ss:SecureString" Name="securePassword" />
+      <Variable x:TypeArguments="ui:PasswordCredentials" Name="login" />
+      <Variable x:TypeArguments="x:String" Name="user" />
+      <Variable x:TypeArguments="x:String" Name="text" />
+      <Variable x:TypeArguments="x:String" Name="body" />
+      <Variable x:TypeArguments="x:String" Name="nextPageToken" />
+      <Variable x:TypeArguments="x:Boolean" Name="hasPassword" />
+    </Sequence.Variables>
+    <ui:GetRobotCredential DisplayName="Read the login" AssetName="OrderSystem" Username="[user]" Password="[securePassword]" />
+    <Assign DisplayName="Convert">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[text]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[New System.Net.NetworkCredential("", securePassword).Password]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="Copy">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[body]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">["user=" &amp; user &amp; " value=" &amp; text]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="Check">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:Boolean">[hasPassword]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:Boolean">[Not String.IsNullOrEmpty(text)]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:LogMessage DisplayName="Review: token argument" Message="[&quot;Token &quot; &amp; in_ApiToken]" />
+    <ui:LogMessage DisplayName="Review: converted value after two steps" Message="[body]" />
+    <WriteLine DisplayName="Review: conversion in place" Text="[New NetworkCredential(&quot;&quot;, securePassword).Password]" />
+    <WriteLine DisplayName="Review: password of a credential" Text="[login.Password]" />
+    <ui:LogMessage DisplayName="Private: Review: marked Private" Message="[in_ApiToken]" />
+    <ui:LogMessage DisplayName="Review: token from the configuration" Message="[Config(&quot;ServiceToken&quot;).ToString]" />
+    <ui:AddLogFields DisplayName="Review: log field">
+      <ui:AddLogFields.Fields>
+        <InArgument x:TypeArguments="x:String" x:Key="session">[in_ApiToken]</InArgument>
+      </ui:AddLogFields.Fields>
+    </ui:AddLogFields>
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:LogMessage DisplayName="Disabled message" Message="[in_ApiToken]" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:LogMessage DisplayName="User name" Message="[&quot;Signed in as &quot; &amp; user]" />
+    <ui:LogMessage DisplayName="Length" Message="[&quot;The token has &quot; &amp; in_ApiToken.Length.ToString &amp; &quot; characters&quot;]" />
+    <ui:LogMessage DisplayName="Empty check" Message="[If(String.IsNullOrEmpty(in_ApiToken), &quot;no token&quot;, &quot;token found&quot;)]" />
+    <ui:LogMessage DisplayName="Result of a check" Message="[hasPassword.ToString]" />
+    <ui:LogMessage DisplayName="SecureString prints its type name" Message="[securePassword.ToString]" />
+    <ui:LogMessage DisplayName="Page token" Message="[nextPageToken]" />
+    <ui:LogMessage DisplayName="Text about a password" Message="The password is stored in the asset OrderSystem." />
+    <ui:AddLogFields DisplayName="Harmless field">
+      <ui:AddLogFields.Fields>
+        <InArgument x:TypeArguments="x:String" x:Key="user">[user]</InArgument>
+      </ui:AddLogFields.Fields>
+    </ui:AddLogFields>
+  </Sequence>
+</Activity>

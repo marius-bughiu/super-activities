@@ -1,0 +1,283 @@
+# Find credentials and unsafe calls before publishing
+
+**M.Super.Governance.Activities** adds eight rules to Workflow Analyzer. They read
+Visual Basic and C# workflows in Studio and in the UiPath CLI. The package has no
+activities and no dependencies, and it changes nothing at run time.
+
+| Rule | Default | What it reports |
+| --- | --- | --- |
+| [SUPER-SEC-001](#super-sec-001) | Warning | A credential written into a workflow. |
+| [SUPER-SEC-002](#super-sec-002) | Warning | A credential written into `project.json` or a configuration file. |
+| [SUPER-SEC-003](#super-sec-003) | Warning | An `http://` address, or a certificate check that is turned off. |
+| [SUPER-SEC-004](#super-sec-004) | Warning | A SQL query that joins values into its text while **Parameters** is empty. |
+| [SUPER-SEC-005](#super-sec-005) | Info | A command, script or program path that is built at run time. |
+| [SUPER-SEC-006](#super-sec-006) | Warning | A credential written to a log. |
+| [SUPER-SEC-007](#super-sec-007) | Info | A credential activity that is not marked **Private**. |
+| [SUPER-SEC-008](#super-sec-008) | Info | A protected credential converted to plain text. |
+
+## Start with one project
+
+1. Install **M.Super.Governance.Activities** from your NuGet feed in Studio. To cover all projects
+   without a dependency in each one, [deploy the package with a policy](governance.md#make-the-rules-available).
+2. Run **Analyze Project**. A finding names the activity and the property, or the file and the key.
+   It names the kind of credential and never shows the value or its length.
+3. Treat a reported credential as exposed. Replace it at its provider first. Then read the new one
+   from an Orchestrator asset. Older package versions and the project history still hold the old value.
+4. Set the severity you want to enforce in the [policy](governance.md#configure-a-studio-policy-in-automation-ops).
+   Publishing stops only on **Error**, and no rule in this package starts at that level.
+
+A clean result does not prove that a project holds no credentials. Read the [limits](#limits)
+before you rely on it.
+
+No workflow uses an activity from this package. UiPath's [ST-USG-010](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-usg-010)
+can therefore report the dependency as unused, and [Remove Unused](https://docs.uipath.com/studio/standalone/2026.10/user-guide/managing-dependencies)
+can delete it together with the rules. To keep the package in every project, add
+`M.Super.Governance.Activities` to the `RequiredPackages` of ST-USG-027 in your policy.
+
+## SUPER-SEC-001
+
+The rule reads literal text in properties, arguments, defaults of variables and arguments, annotations
+and the source of **Invoke Code**. It includes disabled activities, because the published package
+still contains them. It reports
+
+- text in a [recognized credential format](#recognized-formats), wherever it appears,
+- a literal value under a name that ends like a credential, such as `in_DbPassword` or **Client secret**,
+- a credential in an `Authorization` header, a form body, or JSON, XML and script text.
+
+Any word of four or more characters can be a password or secret. A token or key needs at least 20
+characters, letters and digits, and enough [entropy](#parameters). The rule stays quiet for blanks, GUIDs,
+placeholders such as `<password>`, `{0}`, `%PASSWORD%` or `changeme`, references such as
+`asset:OrderSystem`, and names that describe a credential, such as `OrderSystemPassword`.
+
+Use **Get Credential**, **Get Secret** or another secret store. UiPath's UX-DBP-029 covers a plain-text
+password variable in the modern **Type Into**. This rule leaves that case to it.
+
+## SUPER-SEC-002
+
+This rule needs the whole project. It reads `project.json` and files with these extensions:
+`.json`, `.config`, `.settings`, `.xml`, `.yaml`, `.yml`, `.ini`, `.env`, `.properties`, `.toml`,
+`.pem` and `.key`. It also reads `.xlsx` and `.xlsm` workbooks with `config` or `settings` in their name.
+A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001.
+
+Store the name of an asset in the file, as [Load Configuration](configuration-activities.md) expects.
+
+- The rule skips `.local`, `.git`, `.objects`, `.screenshots`, `.tmh`, `.nuget`, `.vs`, `node_modules`,
+  `bin` and `obj`. It does not follow links and never writes.
+- It does not read C# files, scripts or other workbooks.
+- It reads up to 2 MiB of each text file. A larger or damaged workbook gives a finding that says
+  it was not checked.
+- It stops after 500 files, 32 MiB or 2,000 folders and names the place where it stopped.
+
+## SUPER-SEC-003
+
+The rule reports
+
+- a literal address that starts with `http://` in an activity, a default value or Invoke Code,
+- **Enable SSL certificate verification** set to False in the older HTTP Request activity, or
+  **Disable SSL verification** set to True in the current one,
+- **Accept all certificates** set to True in the FTP session scope,
+- `TrustServerCertificate=True` in a connection string,
+- code that replaces certificate validation, for example `ServerCertificateValidationCallback`.
+  Setting it back to `Nothing` or `null` is fine.
+
+It ignores local addresses, XML namespaces and documentation hosts such as `example.com`. Add an
+approved internal host to [AllowedHosts](#parameters). A missing switch keeps the default of the activity
+and gives no finding. Addresses in configuration files are outside of this rule.
+
+If a server uses a private certificate authority, install its root certificate on the Robot
+and keep verification on.
+
+## SUPER-SEC-004
+
+The rule checks **Run Query** and **Run Command** from UiPath.Database.Activities. It reports a query
+that joins a value into its text with `&`, `+`, `String.Format` or interpolation while **Parameters** is empty.
+
+```text
+"SELECT * FROM Orders WHERE Customer = '" & customerName & "'"
+```
+
+Write a placeholder in the query and add the value to **Parameters**.
+
+```text
+SELECT * FROM Orders WHERE Customer = @customer
+```
+
+The rule follows a query variable through **Assign** and default values in the same workflow. Numbers,
+dates, Booleans and GUIDs cannot change a query and are fine. So is a table name from a String variable that
+only ever holds constants. A stored procedure or a query with at least one parameter gives no finding,
+so review those yourself.
+
+## SUPER-SEC-005
+
+The rule reports a value that is not literal in
+
+- **Command text** of Invoke PowerShell,
+- **File name** and **Arguments** of Start Process and Open Application,
+- **Code** of the Python script activities.
+
+The code of **Invoke Code** is always literal in a workflow. There the rule looks for
+`Process.Start`, `ProcessStartInfo`, `Shell` and PowerShell's `AddScript` with a value that is not. The arguments of
+Invoke Code and of a script are the right place for values, so the rule does not report them.
+
+Many processes have a good reason to build a command, so the default is **Info**. Check that no mail, form or
+queue item can reach the value. Compare it with a fixed list where you can.
+
+## SUPER-SEC-006
+
+The rule reports **Log Message**, **Add Log Fields** and **Write Line** when they receive
+
+- a String variable or argument with a credential name, or a copy of it made with **Assign**,
+- a String output with a credential name, such as the password from **Request Credential**, whatever variable receives it,
+- a SecureString converted to text,
+- a lookup such as `Config("ApiToken")`.
+
+A length, a comparison or an empty check reveals no value and gives no finding. **Private** does not hide
+what these activities log, so marking them has no effect here.
+
+## SUPER-SEC-007
+
+Verbose logs include the arguments of an activity unless it is [Private](https://docs.uipath.com/studio/standalone/2026.10/user-guide/protecting-sensitive-information).
+The rule reports an activity without that mark if it reads, writes or deletes a credential,
+or if it receives or returns a plain-text argument with a credential name.
+
+It accepts a display name that matches `excludedLoggedData` in `project.json`, for example the default
+`*password*`. Studio offers no Private option in cross-platform projects, so the rule skips them. It also needs a
+readable `project.json`.
+
+## SUPER-SEC-008
+
+UiPath's [ST-SEC-009](https://docs.uipath.com/studio/standalone/2026.10/user-guide/st-sec-009) reports a SecureString
+variable or argument that an activity converts to String. This rule adds the cases next to it:
+
+- a conversion inside **Invoke Code**, such as `Marshal.PtrToStringUni`,
+- `.Password` of a `NetworkCredential` variable or of the output of **Get Username/Password**,
+- a conversion of a value whose type the workflow does not declare, such as an entry of a dictionary.
+
+Some APIs accept only text. Convert the value in the call itself and keep no copy in a variable.
+
+## Parameters
+
+Set these in **Workflow Analyzer Settings** in Studio, in Automation Ops or in
+[RuleConfig.json](RuleConfig.json). Enter text without quotes. A blank or invalid value uses the default.
+
+| Parameter | Rules | Default | Value |
+| --- | --- | --- | --- |
+| `SensitiveNames` | 001, 002, 006, 007 | `password, passwd, pwd, passphrase, secret, token, apikey, accesskey, accountkey, privatekey, secretkey, subscriptionkey` | Endings of names, separated by commas. Your list replaces the default. Case, spaces and punctuation do not count, so `apikey` also matches **X-Api-Key**. Use at least three characters. |
+| `EntropyThreshold` | 001, 002 | `3.5` | Bits per character for a token or key without a known format, above 0 and up to 8. Hexadecimal text uses half a bit less. |
+| `AllowedHosts` | 003 | blank | Hosts that may use `http://`, such as `intranet, *.corp.contoso.com`. |
+| `Suppressions` | all | blank | See below. |
+
+### Suppress a finding
+
+UiPath has no comment or attribute that silences a rule for one activity. Use **Suppressions** for that. Separate the entries
+with commas or semicolons. `*` stands for any text and `?` for one character.
+
+| Entry | Effect |
+| --- | --- |
+| `Tests/*` | No findings from workflows or files in this folder. |
+| `Main.xaml\|Call test service` | No findings from the activities with this display name. |
+| `Data/Config.xlsx\|Settings!B7` | No findings from this cell. A key or line works in the same way. |
+
+Paths start at the project folder. If a display name contains a comma or semicolon, put `?` in its place. A variable belongs to the
+activity that declares it, and a workflow argument belongs to the root activity. The analyzer does not
+count or list what you suppress, so record the reason with the change. To turn a rule off, clear **Is enabled**.
+
+## Limits
+
+- The package targets .NET 6. Windows - Legacy projects cannot load the rules.
+- The analyzer model names a property by its label in Studio. The rules know the English labels.
+  In another language, SUPER-SEC-003, 004, 005 and 007 can miss a finding.
+- Labels and types were read from the metadata of these packages: WebAPI 1.21.1 to 2.6.0-preview, System 24.10.11 and 26.12.0,
+  Database 1.10.2 and 3.1.0, Credentials 2.1.0 and 4.0.0, Python 1.10.0 and 3.1.0, FTP 2.4.0 and 4.1.0,
+  UI Automation 24.10.20 and 26.10.11. Other versions can differ.
+- The model does not show the conditions of flow decisions, switches and transitions.
+- The rules follow values within one workflow. They do not follow them through invoked workflows or
+  the arguments of Invoke Code.
+- Coded workflows and coded test cases are not read. The planned [project scan](https://github.com/marius-bughiu/super-activities/issues/67)
+  covers C# files.
+- A rule reads the first 250,000 characters of a value. An unexpected error or a timeout becomes a finding
+  that says the rule could not finish.
+- Studio and the CLI store findings in the project and can add them to the published package. File names, keys
+  and display names are part of a finding. The rules hide a name only if it looks like a credential itself.
+
+## Recognized formats
+
+The rules share [one list of formats](../src/Shared/Secrets/SecretFormats.cs) with [telemetry redaction](redaction-policy.md).
+The rules also check length and boundaries, because a wrong finding costs time. Redaction matches more loosely, because a missed
+value is worse there. "Observed" means that the provider does not publish that detail and that we took it
+from real tools. Providers can change any of these.
+
+| Credential | Recognized by | Source |
+| --- | --- | --- |
+| Anthropic | `sk-ant-` | [Prefix](https://platform.claude.com/docs/en/manage-claude/admin-api) documented for admin keys, observed for other keys |
+| AWS access key ID | `AKIA`, `ASIA`, `ABIA` or `ACCA` and 16 characters | [Prefixes](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html) documented, length observed |
+| AWS secret access key | `aws_secret_access_key=` and 40 characters | Observed. The key itself has no prefix. |
+| Azure access key | `AccountKey=` or `SharedAccessKey=`, or a signature inside a newer key | [Connection string](https://learn.microsoft.com/en-us/azure/storage/common/storage-configure-connection-string) documented, signatures from [Microsoft's scanner](https://github.com/microsoft/security-utilities/blob/0a3df267d62030a6eb89acc913a9a0a4c8b709bc/GeneratedRegexPatterns/HighConfidenceSecurityModels.json) |
+| Azure shared access signature | `sig=` in a query | [Documented](https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas) |
+| Connection string password | `Password=` or `Pwd=` with a server, user or database keyword | Common ADO.NET and ODBC keywords |
+| GitHub | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_` | [Prefixes](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github) documented, lengths observed |
+| GitLab | `glpat-` and 14 other prefixes | [Documented](https://docs.gitlab.com/security/tokens/). A custom prefix is not recognized. |
+| Google API key | `AIza` and 35 characters, or `AQ.` | [First form](https://cloud.google.com/docs/authentication/api-keys) documented, `AQ.` observed |
+| JSON Web Token | Three Base64url parts, the first two starting with `eyJ` | [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515) |
+| Microsoft Entra client secret | `Q~` after four characters | Observed |
+| npm | `npm_` and 36 characters | [Prefix](https://github.blog/changelog/2021-09-23-npm-has-a-new-access-token-format/) documented, length observed |
+| OpenAI | `sk-proj-`, `sk-svcacct-`, `sk-admin-`, or `T3BlbkFJ` inside the key | Observed |
+| Private key | A PEM header that ends in `PRIVATE KEY`, with key data | [RFC 7468](https://www.rfc-editor.org/rfc/rfc7468) and common variants |
+| SendGrid | `SG.` and 66 characters | Observed |
+| Slack | `xoxb-`, `xoxp-`, `xapp-`, `xwfp-` and similar, or a webhook address | [Tokens](https://docs.slack.dev/authentication/tokens/) and [webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) documented |
+| Stripe | `sk_` or `rk_` with `live`, `test` or `org` | [Documented](https://docs.stripe.com/keys). Publishable `pk_` keys are not secret. |
+| UiPath personal access token | `rt_` and at least 32 hexadecimal characters | Observed in [UiPath's CLI](https://github.com/UiPath/uipathcli/blob/8600b9777ee37c172d3ad902e7cef9c81b4b4dc7/README.md). UiPath documents no format. |
+| URL password | `://user:password@` | Common URL syntax |
+
+UiPath documents no format for the secret of an external application. The rules find one by its name only.
+
+## Results on public samples
+
+On 2026-12-23 we ran the rules on ten public UiPath repositories with 120 projects and 781 different workflows.
+They gave 267 findings. We reviewed the findings and **judged 8 of them false, or 3.0%**. SUPER-SEC-007 gave 213 of the findings.
+Without it the share was 8 of 54, or 14.8%.
+
+A finding counts as false if a reviewer would close it without a change: the value is a placeholder, or the process
+makes it itself and nobody else can change it.
+
+| Rule | Findings | Judged false | Reason |
+| --- | ---: | ---: | --- |
+| 001 | 14 | 2 | A dummy password for a demo site |
+| 002 | 0 | 0 | |
+| 003 | 9 | 0 | |
+| 004 | 7 | 0 | |
+| 005 | 20 | 6 | Opens a help page, a mail draft, an output folder or a test log |
+| 006 | 4 | 0 | |
+| 007 | 213 | 0 | Reviewed by activity type |
+| 008 | 0 | 0 | |
+
+| Repository at the tested commit | License | Projects | Workflows | 001 | 002 | 003 | 004 | 005 | 006 | 007 | 008 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [UiPath-Services/Attended_Framework](https://github.com/UiPath-Services/Attended_Framework/tree/80453de0ef09a494a69a9ccca05f5b596b179c27) | None stated | 1 | 14 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 0 |
+| [UiPath-Services/OrchestratorManager](https://github.com/UiPath-Services/OrchestratorManager/tree/873b0ab5eaa031d3b11b7118fb830e8c5853cbc5) | Apache-2.0 | 1 | 222 | 0 | 0 | 2 | 0 | 0 | 0 | 40 | 0 |
+| [UiPath-Services/Prebuilts_AddBookmarksToPdf](https://github.com/UiPath-Services/Prebuilts_AddBookmarksToPdf/tree/97bfa143df3468bc0eaca6aa87dc5601dfa328e7) | MIT | 1 | 19 | 0 | 0 | 0 | 0 | 2 | 0 | 5 | 0 |
+| [UiPath-Services/ReusableComponents-Samples](https://github.com/UiPath-Services/ReusableComponents-Samples/tree/7463d07c32f53e188778cf8d2827f698b9cb2872) | None stated | 1 | 12 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| [UiPath-Services/StudioTemplates](https://github.com/UiPath-Services/StudioTemplates/tree/1fb525b50478a3bd08f409de3648fdb579249cb5) | Per folder, UiPath agreement | 19 | 281 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| [UiPath/Community.Activities](https://github.com/UiPath/Community.Activities/tree/7f32245800efbae4823c0125ad3133447b430fcc) | Per folder | 11 | 33 | 2 | 0 | 2 | 0 | 1 | 3 | 10 | 0 |
+| [UiPath/IT-Automation-Workflow-Solutions](https://github.com/UiPath/IT-Automation-Workflow-Solutions/tree/e4c63081ab60978616e6fd17e3b10aa0bff4a111) | License.pdf | 66 | 114 | 10 | 0 | 5 | 7 | 13 | 1 | 149 | 0 |
+| [UiPath/ReFrameWork](https://github.com/UiPath/ReFrameWork/tree/9778e76f06899eb9b5def1570fadd0fe6b8bddf2) | MIT | 1 | 13 | 0 | 0 | 0 | 0 | 1 | 0 | 4 | 0 |
+| [UiPath/Workflow-Inspector](https://github.com/UiPath/Workflow-Inspector/tree/e73a500fd7696e0af60aff94a73af984a24c149e) | LICENSE.pdf | 1 | 51 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| [UiPath/codedautomations-samples](https://github.com/UiPath/codedautomations-samples/tree/de22fc4ecad1e3cd545237087dbebf76075b0252) | MIT | 18 | 22 | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 0 |
+
+[UiPath/skills](https://github.com/UiPath/skills/tree/8118575f3fa99c9c3a8159635244305733ad28c5) (Apache-2.0) is not in the totals, because its
+workflows are test data with deliberate mistakes. It has 276 projects and 321 workflows. The rules gave 15 findings there: 3 for
+001, 3 for 004, 2 for 006 and 7 for 007. We judged all of them correct.
+
+Read these numbers with care.
+
+- The run used a test model that reads XAML, not Studio or the CLI. Studio can show a property in another way.
+- Most samples are Visual Basic and Windows - Legacy projects. Few use C#. Samples can be cleaner or worse than your processes.
+- The findings were judged once, without a second review.
+- The numbers say little about missed credentials. SUPER-SEC-002 and 008 had nothing to report, so only our own tests show that they work.
+
+Repeat the measurement after you change a rule. The [script](../tools/rule-samples/measure.sh) downloads the listed commits as data and
+runs nothing from them.
+
+```bash
+bash tools/rule-samples/measure.sh /tmp/rule-samples
+```

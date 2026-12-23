@@ -1,0 +1,39 @@
+<Activity x:Class="Transport"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Main">
+    <ui:HttpClient DisplayName="Review: plain URL" EndPoint="http://orders.contoso.com/api" />
+    <ui:HttpClient DisplayName="Review: host from a variable" EndPoint="[&quot;http://&quot; &amp; host &amp; &quot;/api&quot;]" />
+    <ui:HttpClient DisplayName="Review: legacy verification off" EndPoint="https://orders.contoso.com/api" EnableSSLVerification="False" />
+    <ui:NetHttpRequest DisplayName="Review: verification off" RequestUrl="https://orders.contoso.com/api" DisableSslVerification="True" />
+    <ui:WithFtpSession DisplayName="Review: any FTP certificate" AcceptAllCertificates="True" />
+    <ui:ExecuteQuery DisplayName="Review: any server certificate" Sql="SELECT 1"
+        ConnectionString="[&quot;Server=&quot; &amp; host &amp; &quot;;Encrypt=true;Trust Server Certificate=yes&quot;]" />
+    <ui:InvokeCode DisplayName="Review: callback in code" Language="VBNet"
+        Code="ServicePointManager.ServerCertificateValidationCallback = Function(s, c, h, e) True" />
+    <ui:InvokePowerShell DisplayName="Review: callback in a script" x:TypeArguments="x:Object" IsScript="True"
+        CommandText="[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }" />
+    <Sequence DisplayName="Review: default value">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="endpoint" Default="http://orders.contoso.com" />
+      </Sequence.Variables>
+    </Sequence>
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:HttpClient DisplayName="Disabled request" EndPoint="http://orders.contoso.com/api" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:HttpClient DisplayName="Encrypted" EndPoint="https://orders.contoso.com/api" EnableSSLVerification="True" />
+    <ui:NetHttpRequest DisplayName="Verified" RequestUrl="https://orders.contoso.com/api" DisableSslVerification="False" />
+    <ui:NetHttpRequest DisplayName="Verification from a variable" RequestUrl="https://orders.contoso.com/api" DisableSslVerification="[skip]" />
+    <ui:HttpClient DisplayName="Local service" EndPoint="http://localhost:8080/api" />
+    <ui:HttpClient DisplayName="Loopback address" EndPoint="http://127.0.0.1:8080/api" />
+    <WriteLine DisplayName="XML namespace" Text="http://www.w3.org/2001/XMLSchema" />
+    <WriteLine DisplayName="Prose" Text="Replace http:// with https:// before you continue." />
+    <ui:ExecuteQuery DisplayName="Verified database" Sql="SELECT 1"
+        ConnectionString="Server=db.contoso.com;Database=orders;Encrypt=true;TrustServerCertificate=false" />
+    <ui:InvokeCode DisplayName="Default validation" Language="VBNet"
+        Code="ServicePointManager.ServerCertificateValidationCallback = Nothing" />
+  </Sequence>
+</Activity>

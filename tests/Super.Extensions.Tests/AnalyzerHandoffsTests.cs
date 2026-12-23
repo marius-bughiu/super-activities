@@ -1,6 +1,6 @@
 using UiPath.Studio.Analyzer.Models;
 using Xunit;
-using static Super.Extensions.Tests.SuperInitializeAnalyzerTests.AnalyzerProxy;
+using static Super.Extensions.Tests.AnalyzerProxy;
 
 namespace Super.Extensions.Tests;
 

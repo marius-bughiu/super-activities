@@ -166,20 +166,22 @@ def compile_project(cli, config, folder, before, hashes):
     check.check_findings(check.invoke(cli, config, folder, "analyze"), folder, ())
 
 
-def analyze_policy(cli, config, folder, case, expected):
+def run_policy(cli, config, folder, case, blocked, policy=POLICY):
     """Verify both the exit code and the cause. Restore errors must never prove enforcement."""
     process, response = check.run_cli(cli, config, folder, "analyze", "--policy-file-type", "Studio",
-                                      "--policy-file", POLICY, "--stop-on-rule-violation", "--log-level", "info",
+                                      "--policy-file", policy, "--stop-on-rule-violation", "--log-level", "info",
                                       report=f"{case}-analyze")
-    blocked = any(level == "Error" for level, _, _ in expected)
     status = (process.returncode, response["Result"], response["Code"], response["Data"]["Success"])
     wanted = (1, "Failure", "AnalyzeRuleViolation", False) if blocked else (0, "Success", "Analyze", True)
     if status != wanted or (blocked and response.get("ErrorCode") != "execution_failed"):
         raise RuntimeError(f"Unexpected policy result for {case}. See the saved CLI response.")
+    return response["Data"]["Findings"]
 
+
+def analyze_policy(cli, config, folder, case, expected):
     findings = []
     prefix = folder.as_posix() + "/"
-    for finding in response["Data"]["Findings"]:
+    for finding in run_policy(cli, config, folder, case, any(level == "Error" for level, _, _ in expected)):
         level, code = finding["Level"], finding["ErrorCode"]
         if code.startswith("SUPER-") or code == "ST-USG-027" or level in ("Error", "Critical"):
             # The required package rule applies to the whole project.

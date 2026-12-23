@@ -125,6 +125,7 @@ def verify_archive(path, projects):
                     "m.super.config.activities": "Super.Config.Activities",
                     "m.super.coordination.activities": "Super.Coordination.Activities",
                     "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
+                    "m.super.governance.activities": "Super.Governance.Activities",
                     "m.super.guardrails.activities": "Super.Guardrails.Activities",
                     "m.super.http.activities": "Super.Http.Activities",
                     "m.super.opentelemetry.activities": "Super.OpenTelemetry.Activities",
@@ -146,6 +147,8 @@ def verify_archive(path, projects):
                     "m.super.calendar.activities": {"system.activities.viewmodels", "cronos", "timezoneconverter"},
                     # Each project adds its own database driver. See docs/coordination-stores.md.
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
+                    # Governance rules also load from a folder or a policy, where nothing restores a dependency.
+                    "m.super.governance.activities": set(),
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
                     "m.super.opentelemetry.activities": {"m.super.extensions"}}
         if name in approved:

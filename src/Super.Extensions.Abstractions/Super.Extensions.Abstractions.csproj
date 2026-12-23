@@ -10,4 +10,8 @@
     <PackageTags>Super UiPath observability workflow telemetry contracts extensions</PackageTags>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="../Shared/Secrets/SecretFormats.cs" Link="Shared/SecretFormats.cs" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,49 @@
+<Activity x:Class="Credentials"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:ss="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Main">
+    <ui:GetRobotCredential DisplayName="Review: read a credential" AssetName="OrderSystem" />
+    <ui:GetUsernamePasswordX DisplayName="Review: read a login" OrchestratorCredentialName="OrderSystem" />
+    <ui:HttpClient DisplayName="Review: basic sign-in as text" EndPoint="https://orders.contoso.com/api">
+      <ui:HttpClient.Password>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">password</mca:CSharpValue>
+        </InArgument>
+      </ui:HttpClient.Password>
+    </ui:HttpClient>
+    <ui:InvokeWorkflowFile DisplayName="Review: token for another workflow" WorkflowFileName="SignIn.xaml">
+      <ui:InvokeWorkflowFile.Arguments>
+        <InArgument x:TypeArguments="x:String" x:Key="in_ApiToken">
+          <mca:CSharpValue x:TypeArguments="x:String">token</mca:CSharpValue>
+        </InArgument>
+      </ui:InvokeWorkflowFile.Arguments>
+    </ui:InvokeWorkflowFile>
+    <ui:InvokeWorkflowFile DisplayName="Review: token from another workflow" WorkflowFileName="SignIn.xaml">
+      <ui:InvokeWorkflowFile.Arguments>
+        <OutArgument x:TypeArguments="x:String" x:Key="out_ApiToken">
+          <mca:CSharpReference x:TypeArguments="x:String">token</mca:CSharpReference>
+        </OutArgument>
+      </ui:InvokeWorkflowFile.Arguments>
+    </ui:InvokeWorkflowFile>
+    <ui:GetRobotCredential DisplayName="Private: read a credential" AssetName="OrderSystem" />
+    <ui:GetSecret DisplayName="Read the service password" AssetName="OrderSystem" />
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:GetRobotCredential DisplayName="Disabled credential" AssetName="OrderSystem" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:InvokeWorkflowFile DisplayName="Protected argument" WorkflowFileName="SignIn.xaml">
+      <ui:InvokeWorkflowFile.Arguments>
+        <InArgument x:TypeArguments="ss:SecureString" x:Key="in_ApiToken">
+          <mca:CSharpValue x:TypeArguments="ss:SecureString">token</mca:CSharpValue>
+        </InArgument>
+        <OutArgument x:TypeArguments="x:String" x:Key="out_NextPageToken">
+          <mca:CSharpReference x:TypeArguments="x:String">page</mca:CSharpReference>
+        </OutArgument>
+      </ui:InvokeWorkflowFile.Arguments>
+    </ui:InvokeWorkflowFile>
+  </Sequence>
+</Activity>

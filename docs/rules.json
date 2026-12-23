@@ -1,0 +1,33 @@
+{
+  "families": {
+    "SUPER": "Initialization, coverage and settings of Super",
+    "SUPER-AI": "AI, agent and MCP steps",
+    "SUPER-CFG": "Values that belong in configuration",
+    "SUPER-GOV": "Compliance declarations",
+    "SUPER-INT": "Calls to other systems",
+    "SUPER-LOG": "Logs and error handling",
+    "SUPER-RES": "Retries, waits and repeated work",
+    "SUPER-SEC": "Credentials, transport, SQL and commands",
+    "SUPER-SUP": "Package supply chain"
+  },
+  "uiPathPrefixes": ["HA", "MA", "PT", "RT", "ST", "SY", "TA", "UI", "UX", "WB", "XL"],
+  "rules": [
+    { "id": "SUPER-001", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Error", "doc": "governance.md#rules" },
+    { "id": "SUPER-002", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Warning", "doc": "governance.md#rules" },
+    { "id": "SUPER-003", "package": "M.Super.Extensions", "scope": "Project", "level": "Warning", "doc": "governance.md#rules" },
+    { "id": "SUPER-004", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Warning", "doc": "governance.md#rules" },
+    { "id": "SUPER-005", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Warning", "doc": "governance.md#rules" },
+    { "id": "SUPER-006", "package": "M.Super.Extensions", "scope": "Project", "level": "Warning", "doc": "governance.md#rules" },
+    { "id": "SUPER-007", "package": "M.Super.Extensions", "scope": "Project", "level": "Info", "doc": "governance.md#rules" },
+    { "id": "SUPER-008", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Info", "doc": "governance.md#rules" },
+    { "id": "SUPER-009", "package": "M.Super.Extensions", "scope": "Workflow", "level": "Info", "doc": "governance.md#rules" },
+    { "id": "SUPER-SEC-001", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Warning", "doc": "security-rules.md#super-sec-001" },
+    { "id": "SUPER-SEC-002", "package": "M.Super.Governance.Activities", "scope": "Project", "level": "Warning", "doc": "security-rules.md#super-sec-002" },
+    { "id": "SUPER-SEC-003", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Warning", "doc": "security-rules.md#super-sec-003" },
+    { "id": "SUPER-SEC-004", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Warning", "doc": "security-rules.md#super-sec-004" },
+    { "id": "SUPER-SEC-005", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-005" },
+    { "id": "SUPER-SEC-006", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Warning", "doc": "security-rules.md#super-sec-006" },
+    { "id": "SUPER-SEC-007", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-007" },
+    { "id": "SUPER-SEC-008", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-008" }
+  ]
+}

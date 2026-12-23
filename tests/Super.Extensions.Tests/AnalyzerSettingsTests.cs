@@ -1,7 +1,7 @@
 using UiPath.Activities.Api.Base;
 using UiPath.Studio.Analyzer.Models;
 using Xunit;
-using static Super.Extensions.Tests.SuperInitializeAnalyzerTests.AnalyzerProxy;
+using static Super.Extensions.Tests.AnalyzerProxy;
 
 namespace Super.Extensions.Tests;
 
@@ -145,6 +145,8 @@ public sealed class AnalyzerSettingsTests
     [InlineData("UiPath.Credentials.Activities.RequestCredential")]
     [InlineData("UiPath.Credentials.Activities.AddCredential")]
     [InlineData("UiPath.Credentials.Activities.DeleteCredential")]
+    [InlineData("UiPath.Credentials.Activities.GetCredential")]
+    [InlineData("UiPath.Activities.System.GetUsernamePasswordX, UiPath.System.Activities, Version=26.12.0.0")]
     [InlineData("UiPath.System.GetUsernamePasswordX")]
     public void CredentialTypeAloneIsSufficient(string type)
     {

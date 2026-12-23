@@ -51,6 +51,8 @@ def restore_assets(folder, feed, version):
         packages = {check.CALENDAR: {}}
     elif check.COORDINATION in project["dependencies"]:
         packages = {check.COORDINATION: {}}
+    elif check.GOVERNANCE in project["dependencies"]:
+        packages = {"M.Super.Governance.Activities": {}}
     libraries, resolved = {}, {}
     for package, dependencies in packages.items():
         key = f"{package}/{version}"
@@ -363,6 +365,24 @@ class RobotCheckTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, package):
                             check.check_restore(folder, "Guardrails", hashes)
 
+    def test_governance_adds_only_its_own_package(self):
+        version = "2.0.0-probe.5"
+        for platform in ("Windows", "Portable"):
+            folder = check.project(self.root, "Governance", "net8.0", platform, version)
+            manifest = json.loads((folder / "project.json").read_text())
+            self.assertEqual(manifest["dependencies"], {"M.Super.Governance.Activities": f"[{version}]"})
+            self.assertIsNone(ET.parse(folder / "Main.xaml").find(".//{*}SuperInitialize"))
+        folder = self.root / "SuperGovernanceWindows8"
+        (self.root / f"{check.GOVERNANCE}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (check.GOVERNANCE,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "Governance", hashes)
+        assets = json.loads(path.read_text())
+        assets["targets"]["net8.0"][f"{check.GOVERNANCE}/{version}"]["dependencies"] = {check.EXTENSIONS: version}
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies for M.Super.Governance.Activities"):
+            check.check_restore(folder, "Governance", hashes)
+
     def test_json_is_an_independent_package_with_a_literal_schema_and_object_input(self):
         for platform in ("Windows", "Portable"):
             with self.subTest(platform=platform):
@@ -593,8 +613,8 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.CALENDAR, check.GUARDRAILS,
-                        check.CONFIG, check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM,
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.CALENDAR, check.GOVERNANCE,
+                        check.GUARDRAILS, check.CONFIG, check.DIAGNOSTICS, check.HTTP, check.OPENTELEMETRY, check.SIEM,
                         check.COORDINATION):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
@@ -612,6 +632,7 @@ class RobotCheckTests(unittest.TestCase):
         coordination = {}
         audit = {}
         calendar = {}
+        governance = {}
         guardrails = {}
         config_calls = {}
         for target in check.TARGETS:
@@ -627,6 +648,7 @@ class RobotCheckTests(unittest.TestCase):
             coordination[target] = []
             audit[target] = []
             calendar[target] = []
+            governance[target] = []
             guardrails[target] = []
             config_calls[target] = []
 
@@ -645,6 +667,8 @@ class RobotCheckTests(unittest.TestCase):
                     schema[target].append((verb, options))
                 if folder.name.startswith("SuperCalendar"):
                     calendar[target].append((verb, options))
+                if folder.name.startswith("SuperGovernance"):
+                    governance[target].append((verb, options))
                 if folder.name.startswith("SuperGuardrails"):
                     guardrails[target].append((verb, options))
                 if folder.name.startswith("SuperConfig"):
@@ -716,6 +740,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(opentelemetry[target], scope[target])
                 self.assertEqual(siem[target], scope[target])
                 self.assertEqual(coordination[target], scope[target])
+                self.assertEqual(governance[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
                 self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
@@ -737,7 +762,8 @@ class RobotCheckTests(unittest.TestCase):
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
         for kind in ("Control", "Retry", "Poll", "Validate", "Inject", "Scope", "Json", "Audit", "Calendar",
-                     "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination"):
+                     "Governance", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem",
+                     "Coordination"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

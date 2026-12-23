@@ -16,6 +16,13 @@ for affected and patched versions.
 - [Coded workflows](docs/coded-workflows.md) report their run, steps, scopes and events to every
   Super extension with `SuperCode` in **M.Super.Extensions**. Copy one adapter file into the
   project. Try the [sample](samples/coded-workflow/README.md).
+- [M.Super.Governance.Activities](docs/security-rules.md) adds eight Workflow Analyzer
+  rules for hardcoded credentials, insecure transport, SQL and commands built from values,
+  and credentials that reach a log. They run in Studio and in the UiPath CLI. The
+  [sample policy](docs/governance.md) lists them with their parameters.
+
+- [Redaction](docs/redaction-policy.md) recognizes passwords in connection strings and URLs,
+  and tokens of more providers, such as GitLab, Slack, Stripe, OpenAI, Anthropic and UiPath.
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

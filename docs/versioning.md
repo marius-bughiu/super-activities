@@ -32,6 +32,11 @@ The [flight recorder](flight-recorder.md) uses `M.Super.Diagnostics.Activities-v
 starts at `1.0` without a validation baseline. Release the matching Extensions package first.
 Check the recorded fields and the conditions that trigger a write for compatibility.
 
+The [security rules](security-rules.md) use `M.Super.Governance.Activities-v` tags and
+start at `1.0` without a validation baseline. The package has no dependencies and can be
+released alone. A policy refers to rule IDs, parameter names and default severities, so
+review changes to them for compatibility. A new finding from an improved check is a minor change.
+
 The [offline guardrails](guardrails.md) use `M.Super.Guardrails.Activities-v` tags and
 start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Review changes to the default policy, scoring and verdicts against the evaluation results.

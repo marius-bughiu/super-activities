@@ -134,17 +134,26 @@ class TrainTests(unittest.TestCase):
         self.assertEqual({CLI: "1.0.2"}, release.selection(
             self.root, self.data, CLI, "1.0.2", True, CLI + "-v1.0.2"))
 
-    def test_only_extensions_compiles_shared_analyzer_sources(self):
-        for package in PACKAGES:
+    def test_shared_analyzer_and_secret_sources_preview_only_the_packages_that_compile_them(self):
+        packages = {**PACKAGES, release.GOVERNANCE: []}
+        self.git("tag", release.GOVERNANCE + "-v1.0.1")
+        for package in packages:
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
-            (history / "baseline.txt").write_text("1.0.1")
-        shared = Path("src/Shared/Analyzer/AnalyzerModels.cs")
-        (self.root / shared.parent).mkdir(parents=True)
-        (self.root / shared).write_text("// change")
-        self.git("add", shared)
-        self.git("commit", "-m", "Shared analyzer change")
-        self.assertEqual({CORE: ""}, release.preview(self.root, PACKAGES))
+        for file, expected in (("Analyzer/AnalyzerModels.cs", {CORE, release.GOVERNANCE}),
+                               ("Secrets/SecretScanner.cs", {release.GOVERNANCE}),
+                               ("Secrets/SecretFormats.cs", {release.GOVERNANCE, API, CLI})):
+            with self.subTest(file=file):
+                for package in packages:
+                    self.git("tag", "--force", package + "-v1.0.1")
+                    (self.root / "src" / package.removeprefix("M.") /
+                        "obj/package-history/baseline.txt").write_text("1.0.1")
+                shared = Path("src/Shared", file)
+                (self.root / shared.parent).mkdir(parents=True, exist_ok=True)
+                (self.root / shared).write_text("// change")
+                self.git("add", shared)
+                self.git("commit", "-m", "Change " + file)
+                self.assertEqual(expected, set(release.preview(self.root, packages)))
 
     def test_only_guardrails_previews_shared_prompt_screening_changes(self):
         guardrails = "M.Super.Guardrails.Activities"
@@ -220,7 +229,7 @@ class TrainTests(unittest.TestCase):
         run.assert_called_once_with(["dotnet", "nuget", "verify", "--all", archive], check=True)
         self.assertEqual((release.ROOT, "tag", "--merged=HEAD", "--list", tag), git.call_args_list[0].args)
         git.assert_called_with(release.ROOT, "diff", "--name-only", f"refs/tags/{tag}", "HEAD",
-                               "--", "src/Super.Extensions.Abstractions")
+                               "--", "src/Super.Extensions.Abstractions", "src/Shared/Secrets/SecretFormats.cs")
         git.side_effect = [""]
         with self.assertRaisesRegex(ValueError, "release history"):
             release.stage_siblings(PACKAGES, {CORE: "2.1.3"}, self.root, self.root)

@@ -28,6 +28,16 @@ Verify generated pages in the packed archive with `python3 tools/release-checks/
 Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 [designer activation and binding](tests/Super.AppInsights.Activities.Tests/DesignerTests.cs).
 
+## Add an analyzer rule
+
+Follow [the rule checklist](docs/governance.md#add-a-rule). List each ID in
+[rules.json](docs/rules.json), which the [registry test](tests/Super.AppInsights.Activities.Tests/RuleRegistryTests.cs)
+compares with all packages. Put checks that need no Super settings in
+[Super.Governance.Activities](src/Super.Governance.Activities) and add an unsafe and a safe
+example to its [VB and C# fixtures](tests/Super.Governance.Activities.Tests/Fixtures).
+Never put a matched value into a message. Test the rule with the UiPath CLI through
+[rules.py](tools/robot-checks/rules.py) and [measure the false positives](docs/security-rules.md#results-on-public-samples).
+
 ## Add an extension
 
 - Follow the [extension authoring guide](CONTRIBUTING.md#add-an-extension).

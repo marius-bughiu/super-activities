@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
+using Super.Shared;
 
 namespace Super.Extensions;
 
@@ -51,16 +52,12 @@ public sealed class RedactionDetectors : IRedactionDetector
     private const int MaxMatches = 256;
     private const string EmptyGuid = "00000000-0000-0000-0000-000000000000";
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(50);
-    private static readonly (string Name, string Hint, Regex Pattern)[] BuiltIns =
-    [
-        ("email", "@", Create(@"(?<![\p{L}\p{N}._%+'-])[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+")),
-        ("jwt", ".", Create(@"(?<![\w-])e[yw][A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)?")),
-        ("pem", "-----BEGIN ", Create(@"-----BEGIN (?<label>[A-Za-z0-9 .-]{1,128}?)-----[\s\S]*?(?:-----END \k<label>-----|\z)")),
-        ("cloud-key", "A", Create(@"(?:AKIA|ASIA)[A-Z0-9]{16,}|AIza[A-Za-z0-9_-]{35,}")),
-        ("cloud-key", "=", Create(@"(?i:\b(?:accountkey|aws_secret_access_key)\s*=\s*)[^\s;""'&]+")),
-        ("github", "_", Create(@"(?:gh[opusr]_|github_pat_)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")),
-        ("sas", "=", Create(@"(?i:(?<=\bsig=))[^\s&#""'<>]+")),
-    ];
+    // Super.Governance.Activities reports the same formats at design time. Every name and value of
+    // an event passes through here. Grouping by Mark leaves only a few searches for ordinary text.
+    private static readonly (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] BuiltIns = SecretFormats.All
+        .Prepend(new("email", "email address", '@', ["@"], @"(?<![\p{L}\p{N}._%+'-])[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+"))
+        .GroupBy(static format => format.Mark, static format => (format, Create(format.Broad ?? format.Strict)))
+        .Select(static group => (group.Key, group.ToArray())).ToArray();
 
     private readonly (string Name, Regex Pattern)[] _custom;
 
@@ -149,11 +146,16 @@ public sealed class RedactionDetectors : IRedactionDetector
 
         try
         {
-            foreach (var (name, hint, pattern) in BuiltIns)
-                if (text.Contains(hint, StringComparison.Ordinal) && !Collect(text, name, pattern, ref hits))
-                    return Limit(text);
+            foreach (var (mark, formats) in BuiltIns)
+            {
+                if (!text.Contains(mark))
+                    continue;
+                foreach (var (format, pattern) in formats)
+                    if (format.MayMatch(text) && !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits))
+                        return Limit(text);
+            }
             foreach (var (name, pattern) in _custom)
-                if (!Collect(text, name, pattern, ref hits))
+                if (!Collect(text, name, pattern, static match => match, ref hits))
                     return Limit(text);
         }
         catch (RegexMatchTimeoutException)
@@ -167,13 +169,15 @@ public sealed class RedactionDetectors : IRedactionDetector
 
     private static RedactionMatch[] Limit(string text) => [new("limit", 0, text.Length)];
 
-    private static bool Collect(string text, string name, Regex pattern, ref List<RedactionMatch>? hits)
+    private static bool Collect(string text, string name, Regex pattern, Func<Match, Capture> secret,
+        ref List<RedactionMatch>? hits)
     {
         for (var match = pattern.Match(text); match.Success; match = match.NextMatch())
         {
             if (match.Length == 0 || hits?.Count == MaxMatches)
                 return false;
-            (hits ??= []).Add(new(name, match.Index, match.Length));
+            var range = secret(match);
+            (hits ??= []).Add(new(name, range.Index, range.Length));
         }
         return true;
     }

@@ -15,14 +15,19 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class MetadataTests
 {
+    internal static readonly string[] ShippingAssemblies =
+    [
+        "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities", "Super.Audit.Activities",
+        "Super.Calendar.Activities", "Super.Config.Activities", "Super.Coordination.Activities",
+        "Super.Diagnostics.Activities", "Super.Governance.Activities", "Super.Guardrails.Activities", "Super.Http.Activities",
+        "Super.Json.Activities", "Super.OpenTelemetry.Activities", "Super.Siem.Activities",
+    ];
+
     [Fact]
     public async Task EveryShippingActivityHasARegistrationAndItsOwnIconAndDesignerHelp()
     {
         var icons = new HashSet<string>();
-        foreach (var name in new[] { "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities",
-            "Super.Audit.Activities", "Super.Calendar.Activities", "Super.Config.Activities", "Super.Coordination.Activities",
-            "Super.Diagnostics.Activities", "Super.Guardrails.Activities", "Super.Http.Activities",
-            "Super.Json.Activities", "Super.OpenTelemetry.Activities", "Super.Siem.Activities" })
+        foreach (var name in ShippingAssemblies)
         {
             var assembly = Assembly.Load(name);
             var activities = assembly.GetExportedTypes().Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(Activity)));

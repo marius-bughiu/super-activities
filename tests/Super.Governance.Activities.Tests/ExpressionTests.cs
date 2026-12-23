@@ -1,0 +1,153 @@
+using Super.Shared;
+using Xunit;
+
+namespace Super.Governance.Activities.Tests;
+
+// The analyzer model passes expressions as source text. These cases fix how the rules read it.
+// A dot in an expected text stands for a value that is only known at run time.
+public sealed class ExpressionTests
+{
+    [Theory]
+    [InlineData("\"plain\"", "plain")]
+    [InlineData("\"He said \"\"hi\"\"\"", "He said \"hi\"")]
+    [InlineData("\u201Ccurly\u201D", "curly")]
+    [InlineData("\"C:\\Tools\\n\"", "C:\\Tools\\n")]
+    [InlineData("\"a\"c & \"b\"", "ab")]
+    [InlineData("\"Server=\" & host & \";x\"", "Server=.;x")]
+    [InlineData("\"a\" + host.ToString + \"b\"", "a.b")]
+    [InlineData("\"a\" & vbCrLf & \"b\"", "a\nb")]
+    [InlineData("$\"a{host}b{{c}}\"", "a.b{c}")]
+    [InlineData("$\"a{total,10:N2}b\"", "a.b")]
+    [InlineData("$\"a{If(host = \"x\", 1, 2)}b\"", "a.b")]
+    [InlineData("(\"a\" & \"b\") & \"c\"", "abc")]
+    [InlineData("\"a\" & _\n \"b\" ' comment \"c\"", "ab")]
+    [InlineData("\"a\" & [host] & \"b\"", "a.b")]
+    [InlineData("\"a\" & row!Name & \"b\"", "a.b")]
+    public void ReadsVisualBasicText(string source, string text) => Assert.Equal(text, Text(source, csharp: false));
+
+    [Theory]
+    [InlineData("\"plain\"", "plain")]
+    [InlineData("\"tab\\t\\u0041\\x42\\U00000043\\\\\\\"\"", "tab\tABC\\\"")]
+    [InlineData("@\"C:\\a\"\"b\"", "C:\\a\"b")]
+    [InlineData("$@\"C:\\{host}\\b\"", "C:\\.\\b")]
+    [InlineData("@$\"C:\\{host}\"", "C:\\.")]
+    [InlineData("\"\"\"a \"quoted\" b\"\"\"", "a \"quoted\" b")]
+    [InlineData("$$\"\"\"{\"a\": {{host}}}\"\"\"", "{\"a\": .}")]
+    [InlineData("$\"a{host:D2}b{{c}}\"", "a.b{c}")]
+    [InlineData("$\"a{names[\"x\"]}b\"", "a.b")]
+    [InlineData("$\"a{$\"b{host}\"}c\"", "ab.c")]
+    [InlineData("\"a\" + host?.Name + \"b\"", "a.b")]
+    [InlineData("\"a\" + '\"' + \"b\"", "a\"b")]
+    [InlineData("\"a\" /* \"c\" */ + \"b\" // \"d\"", "ab")]
+    [InlineData("\"a\" + @class + \"b\"", "a.b")]
+    [InlineData("\"a\" + Environment.NewLine + \"b\"", "a\nb")]
+    public void ReadsCSharpText(string source, string text) => Assert.Equal(text, Text(source, csharp: true));
+
+    [Theory]
+    // The name can be a property, a key, an argument or the target of an assignment.
+    [InlineData("New Login With {.Password = \"x\"}", false, "Password")]
+    [InlineData("Connect(password:=\"x\")", false, "password")]
+    [InlineData("headers(\"Authorization\") = \"x\"", false, "Authorization")]
+    [InlineData("Dim token As String = \"x\"", false, "token")]
+    [InlineData("New NetworkCredential(\"user\", \"x\")", false, "password")]
+    [InlineData("new Login { Password = \"x\" }", true, "Password")]
+    [InlineData("Connect(password: \"x\")", true, "password")]
+    [InlineData("Connect(\"user\", password: \"x\")", true, "password")]
+    [InlineData("headers[\"Authorization\"] = \"x\"", true, "Authorization")]
+    [InlineData("headers.Add(\"Authorization\", \"x\")", true, "Authorization")]
+    [InlineData("new Dictionary<string, string> { [\"Authorization\"] = \"x\" }", true, "Authorization")]
+    [InlineData("new Dictionary<string, string> { { \"Authorization\", \"x\" } }", true, "Authorization")]
+    [InlineData("client.Token = (string)\"x\"", true, "Token")]
+    [InlineData("Password = If(debug, \"y\", \"x\")", false, "Password")]
+    [InlineData("ready ? \"y\" : \"x\"", true, null)]
+    [InlineData("Send(\"user\", \"other\", \"x\")", true, null)]
+    public void NamesTheValue(string source, bool csharp, string? name)
+    {
+        var literal = new Expression(source, csharp).Literals.Single(literal => literal.Text == "x");
+        Assert.Equal(name, literal.Name);
+    }
+
+    [Theory]
+    [InlineData("\"x\"", true)]
+    [InlineData("(\"x\")", true)]
+    [InlineData("If(ready, \"x\", \"y\")", true)]
+    [InlineData("CStr(\"x\")", true)]
+    [InlineData("Lookup(\"x\")", false)]
+    [InlineData("name = \"x\"", false)]
+    [InlineData("name <> \"x\"", false)]
+    public void KnowsWhichTextBecomesTheValue(string source, bool isValue) =>
+        Assert.Equal(isValue, new Expression(source, csharp: false).Literals.Single(literal => literal.Text == "x").IsValue);
+
+    [Theory]
+    [InlineData("name", true)]
+    [InlineData("\"a\" & name", true)]
+    [InlineData("name.Trim", true)]
+    [InlineData("Lookup(\"a\")", true)]
+    [InlineData("String.Format(\"{0}\", name)", true)]
+    [InlineData("\"a\" & \"b\"", false)]
+    [InlineData("Environment.NewLine", false)]
+    [InlineData("DateTime.Now.ToString(\"yyyy\")", false)]
+    [InlineData("Guid.NewGuid.ToString", false)]
+    [InlineData("name.Length.ToString", false)]
+    [InlineData("CInt(name).ToString", false)]
+    [InlineData("Convert.ToInt32(name).ToString()", false)]
+    [InlineData("count.ToString", false)]
+    public void KnowsWhichTextComesFromOutside(string source, bool dynamic) => Assert.Equal(dynamic,
+        new Expression(source, csharp: false, name => name == "count" ? false : null).IsDynamic);
+
+    [Fact]
+    public void DeclaredNamesWinOverKeywords()
+    {
+        Assert.False(new Expression("Text", csharp: false).IsDynamic);
+        Assert.True(new Expression("Text", csharp: false, _ => true).IsDynamic);
+        Assert.Equal("Text", new Expression("Text", csharp: false, _ => true).Variable);
+        Assert.Null(new Expression("Text.Trim", csharp: false, _ => true).Variable);
+        // C# distinguishes case, VB does not.
+        Assert.True(new Expression("TEXT", csharp: true).IsDynamic);
+        Assert.False(new Expression("TEXT", csharp: false).IsDynamic);
+    }
+
+    [Fact]
+    public void KeepsCommentsApartFromCode()
+    {
+        var code = new Expression("total = 1 // first\n/* second */ total = 2;", csharp: true);
+        Assert.Equal([" first", " second "], code.Comments);
+        Assert.DoesNotContain(code.Tokens, token => token.Kind == TokenKind.Comment);
+        Assert.Equal([" note"], new Expression("total = 1 ' note", csharp: false).Comments);
+    }
+
+    [Fact]
+    public void StatementsDoNotShareNames()
+    {
+        var code = new Expression("Dim password = user\nDim host = \"db\"\nCall(\"a\",\n  \"b\")", csharp: false);
+        Assert.Equal([("db", "host"), ("a", null), ("b", "a")], code.Literals.Select(literal => (literal.Text, literal.Name)));
+        code = new Expression("password = user; host = \"db\"; Call(\"a\", \"b\");", csharp: true);
+        Assert.Equal([("db", "host"), ("a", null), ("b", "a")], code.Literals.Select(literal => (literal.Text, literal.Name)));
+    }
+
+    // Studio analyzes while people type, so any fragment has to be readable.
+    [Fact]
+    public void ReadsUnfinishedAndRandomSource()
+    {
+        const string Sample = "$\"a{b + \"c\"}\" & f(x, \"\"\"d\"\"\")[1] ' e\n/* g */ @\"h\" $$\"\"\"{{i}}\"\"\" \\u12 '\\'' [j] #1/1/2026#";
+        var random = new Random(68);
+        for (int length = 0; length <= Sample.Length; length++)
+        {
+            Check(Sample[..length]);
+            Check(Sample[length..]);
+            Check(new string(Enumerable.Range(0, 40).Select(_ => Sample[random.Next(Sample.Length)]).ToArray()));
+        }
+        Check(string.Concat(Enumerable.Repeat("$\"{", 100_000)));
+        Check(new string('(', 100_000));
+        Check(new string(']', 100_000));
+
+        static void Check(string source)
+        {
+            foreach (bool csharp in new[] { false, true })
+                _ = new Expression(source, csharp).IsDynamic;
+        }
+    }
+
+    // Text inside brackets comes first, the text around them last.
+    private static string Text(string source, bool csharp) => new Expression(source, csharp).Literals[^1].Text.Replace('\0', '.');
+}

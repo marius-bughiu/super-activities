@@ -30,6 +30,7 @@ CALENDAR = "M.Super.Calendar.Activities"
 CALENDAR_LOCK = ROOT / "src/Super.Calendar.Activities/packages.lock.json"
 CONFIG = "M.Super.Config.Activities"
 CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
+GOVERNANCE = "M.Super.Governance.Activities"
 GUARDRAILS = "M.Super.Guardrails.Activities"
 GUARDRAILS_LOCK = ROOT / "src/Super.Guardrails.Activities/packages.lock.json"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
@@ -86,8 +87,9 @@ def project(output, kind, target, platform, version):
                                                     encoding="utf-8")
     package = ACTIVITIES if kind in BUILDING_BLOCKS else {
         "Scope": EXTENSIONS, "Policy": EXTENSIONS, "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Calendar": CALENDAR,
-        "Diagnostics": DIAGNOSTICS, "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM, "Guardrails":
-        GUARDRAILS, "Config": CONFIG, "Coordination": COORDINATION}.get(kind, SINK)
+        "Diagnostics": DIAGNOSTICS, "Http": HTTP, "OpenTelemetry": OPENTELEMETRY, "Siem": SIEM,
+        "Governance": GOVERNANCE, "Guardrails": GUARDRAILS, "Config": CONFIG,
+        "Coordination": COORDINATION}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -346,6 +348,8 @@ def check_restore(folder, kind, hashes):
         graph[CONFIG] = {EXTENSIONS, JSON_ACTIVITIES}
         graph[JSON_ACTIVITIES] = set()
         check_runtime_dependencies(assets, CONFIG_LOCK, ("YamlDotNet", "Corvus.Text.Json", "Newtonsoft.Json"))
+    elif kind == "Governance":
+        graph = {GOVERNANCE: set()}
     elif kind == "Guardrails":
         graph[GUARDRAILS] = {EXTENSIONS}
         check_runtime_dependencies(assets, GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))
@@ -443,8 +447,8 @@ def main():
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
         hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, CALENDAR,
-                                                         GUARDRAILS, CONFIG, DIAGNOSTICS, HTTP, OPENTELEMETRY, SIEM,
-                                                         COORDINATION))
+                                                         GOVERNANCE, GUARDRAILS, CONFIG, DIAGNOSTICS, HTTP,
+                                                         OPENTELEMETRY, SIEM, COORDINATION))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -455,8 +459,8 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", *BUILDING_BLOCKS, "Scope", "Json", "Audit",
-                     "Calendar", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem", "Coordination",
-                     "Evidence"):
+                     "Calendar", "Governance", "Guardrails", "Config", "Diagnostics", "Http", "OpenTelemetry", "Siem",
+                     "Coordination", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

@@ -21,7 +21,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
-| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** | | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP. **Depends on `M.Super.Extensions`.** |
@@ -46,13 +46,14 @@ records the intended tags in [release.json](.github/release.json).
   - `M.Super.Config.Activities-v`
   - `M.Super.Coordination.Activities-v`
   - `M.Super.Diagnostics.Activities-v`
+  - `M.Super.Governance.Activities-v`
   - `M.Super.Guardrails.Activities-v`
   - `M.Super.Http.Activities-v`
   - `M.Super.OpenTelemetry.Activities-v`
   - `M.Super.Siem.Activities-v`
   - `M.Super.Cli-v`
 - Activities, Extensions and App Insights set a `2.0` floor for their breaking changes.
-  JSON, Abstractions, Core, Audit, Calendar, Config, Coordination, Diagnostics, Guardrails, HTTP, OpenTelemetry, Siem
+  JSON, Abstractions, Core, Audit, Calendar, Config, Coordination, Diagnostics, Governance, Guardrails, HTTP, OpenTelemetry, Siem
   and the CLI each start at `1.0` with no validation baseline until their first stable releases.
   Follow the [versioning and deprecation policy](docs/versioning.md) when updating
   the public API, package changelog and compatibility baseline.
@@ -84,6 +85,7 @@ git push origin M.Super.Activities-v2.0.0
 | `M.Super.Config.Activities-v1.0.0` | `M.Super.Config.Activities` 1.0.0 |
 | `M.Super.Coordination.Activities-v1.0.0` | `M.Super.Coordination.Activities` 1.0.0 |
 | `M.Super.Diagnostics.Activities-v1.0.0` | `M.Super.Diagnostics.Activities` 1.0.0 |
+| `M.Super.Governance.Activities-v1.0.0` | `M.Super.Governance.Activities` 1.0.0 |
 | `M.Super.Guardrails.Activities-v1.0.0` | `M.Super.Guardrails.Activities` 1.0.0 |
 | `M.Super.Http.Activities-v1.0.0` | `M.Super.Http.Activities` 1.0.0 |
 | `M.Super.OpenTelemetry.Activities-v1.0.0` | `M.Super.OpenTelemetry.Activities` 1.0.0 |
@@ -210,8 +212,8 @@ for tfm in net8.0 net10.0; do
   for suite in Super.Activities.Tests Super.Json.Activities.Tests Super.Extensions.Core.Tests Super.Extensions.Tests \
     Super.AppInsights.Activities.Tests Super.Audit.Activities.Tests Super.Calendar.Activities.Tests \
     Super.Guardrails.Activities.Tests Super.Config.Activities.Tests Super.Coordination.Activities.Tests \
-    Super.Diagnostics.Activities.Tests Super.Http.Activities.Tests Super.OpenTelemetry.Activities.Tests \
-    Super.Siem.Activities.Tests; do
+    Super.Diagnostics.Activities.Tests Super.Governance.Activities.Tests Super.Http.Activities.Tests \
+    Super.OpenTelemetry.Activities.Tests Super.Siem.Activities.Tests; do
     dotnet test "tests/$suite" -f "$tfm" -c Release --no-build \
       --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" \
       --results-directory "$results/$suite" -- RunConfiguration.TreatNoTestsAsError=true
@@ -278,6 +280,9 @@ Check that a successful workflow with no flush leaves no recording.
 Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
 and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 
+Release **M.Super.Governance.Activities** on its own. Check that the archive has no dependencies
+and that the [rule check](docs/robot-compatibility.md#security-rules-in-studio) passed on both CLI platforms.
+
 Release **M.Super.Guardrails.Activities** after its **M.Super.Extensions** dependency.
 Check the [offline evaluation](docs/guardrails.md) and verify that the archive has no JSON
 Schema dependency. Workflows that need schema validation install **M.Super.Json.Activities** separately.
@@ -315,7 +320,7 @@ also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
-`src/Shared/Analyzer/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+`src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. Abstractions and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes

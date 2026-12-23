@@ -2,6 +2,12 @@
 
 ## Initial release
 
+- `RedactionDetectors` recognizes more credentials. These are passwords in connection
+  strings and URLs, further Azure, AWS and Google keys, and tokens of providers such as
+  GitLab, Slack, Stripe, OpenAI, Anthropic, npm and UiPath. They use the
+  [detector IDs](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md#check-what-ran)
+  `password`, `cloud-key` and `token`.
+
 - `ConfigurationSource` identifies workbook, base file, overlay and override values.
 
 - `RedactionDetectors` now implements the experimental `IRedactionDetector`

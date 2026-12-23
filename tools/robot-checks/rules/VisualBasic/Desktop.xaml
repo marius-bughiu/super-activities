@@ -1,0 +1,25 @@
+<Activity x:Class="Desktop" mc:Ignorable="sap2010" sap2010:ExpressionActivityEditor.ExpressionActivityEditor="VB"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Clean up" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <ui:InvokePowerShell x:TypeArguments="x:Object" DisplayName="SUPER-SEC-005 PowerShell text" IsScript="True"
+        CommandText="[&quot;Get-ChildItem '&quot; &amp; in_Folder &amp; &quot;'&quot;]"
+        sap2010:WorkflowViewState.IdRef="InvokePowerShell`1_1" />
+    <ui:InvokePowerShell x:TypeArguments="x:Object" DisplayName="Constant command" CommandText="Get-ChildItem"
+        sap2010:WorkflowViewState.IdRef="InvokePowerShell`1_2">
+      <ui:InvokePowerShell.Parameters>
+        <InArgument x:TypeArguments="x:String" x:Key="Path">[in_Folder]</InArgument>
+      </ui:InvokePowerShell.Parameters>
+    </ui:InvokePowerShell>
+    <ui:GetRobotCredential DisplayName="SUPER-SEC-007 read a login" AssetName="OrderSystem"
+        sap2010:WorkflowViewState.IdRef="GetRobotCredential_1" />
+    <ui:GetRobotCredential DisplayName="Private: read a login" AssetName="OrderSystem"
+        sap2010:WorkflowViewState.IdRef="GetRobotCredential_2" />
+  </Sequence>
+</Activity>

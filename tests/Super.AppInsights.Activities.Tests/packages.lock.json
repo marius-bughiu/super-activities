@@ -533,6 +533,9 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Governance.Activities": {
+        "type": "Project"
+      },
       "M.Super.Guardrails.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1272,6 +1275,9 @@
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
+      },
+      "M.Super.Governance.Activities": {
+        "type": "Project"
       },
       "M.Super.Guardrails.Activities": {
         "type": "Project",

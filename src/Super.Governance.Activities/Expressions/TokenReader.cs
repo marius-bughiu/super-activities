@@ -1,0 +1,235 @@
+using System.Globalization;
+using System.Text;
+
+namespace Super.Governance.Activities;
+
+internal enum TokenKind { None, Word, Text, Symbol, Comment }
+
+// Member marks a word after a dot, such as Length in text.Length.
+internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false)
+{
+    internal bool Is(string symbol) => Kind == TokenKind.Symbol && Value == symbol;
+    internal bool IsOpen => Kind == TokenKind.Symbol && Value is "(" or "[" or "{";
+    internal bool IsClose => Kind == TokenKind.Symbol && Value is ")" or "]" or "}";
+}
+
+// Splits a VB or C# expression, or the statements of Invoke Code, into words, decoded text and
+// symbols. The analyzer model exposes source text only, and a package rule has no compiler.
+// Interpolated text becomes a concatenation: $"a{b}" reads as ("a" + (b) + "").
+internal sealed class TokenReader
+{
+    private const int MaxInterpolation = 16;
+    private static readonly string[] Pairs = [":=", "=>", "==", "!=", "<>", "<=", ">=", "&&", "||", "??", "+=", "&="];
+    private readonly string _source;
+    private readonly bool _csharp;
+    private readonly List<Token> _tokens = [];
+    private int _index;
+    private int _interpolation;
+
+    private TokenReader(string source, bool csharp) => (_source, _csharp) = (source, csharp);
+
+    internal static IReadOnlyList<Token> Read(string source, bool csharp)
+    {
+        var reader = new TokenReader(source, csharp);
+        reader.Code(hole: false);
+        return reader._tokens;
+    }
+
+    // Reads until the end of the source or of an interpolation hole.
+    private void Code(bool hole)
+    {
+        int depth = 0;
+        while (_index < _source.Length)
+        {
+            char c = _source[_index];
+            if (hole && depth == 0 && c is '}' or ':' or ',')
+                return;
+            if (char.IsWhiteSpace(c))
+                Space(c, depth);
+            else if (_csharp ? c == '/' && Peek(1) is '/' or '*' : c == '\'')
+                Comment();
+            else if (!TryText() && !TryWord())
+                Symbol(ref depth);
+        }
+    }
+
+    // VB ends a statement at a line break unless the line stops at an operator.
+    private void Space(char c, int depth)
+    {
+        _index++;
+        if (c == '\n' && !_csharp && depth == 0 && _interpolation == 0
+            && _tokens is [.., var last] && (last.Kind != TokenKind.Symbol || last.IsClose))
+            Add(TokenKind.Symbol, "\n");
+    }
+
+    private void Comment()
+    {
+        bool block = _csharp && Peek(1) == '*';
+        int start = _index + (_csharp ? 2 : 1);
+        int end = _source.IndexOf(block ? "*/" : "\n", Math.Min(start, _source.Length), StringComparison.Ordinal);
+        if (end < 0)
+            end = _source.Length;
+        if (start < end)
+            Add(TokenKind.Comment, _source[start..end]);
+        _index = Math.Min(_source.Length, block ? end + 2 : end);
+    }
+
+    private bool TryText()
+    {
+        int start = _index, dollars = 0;
+        bool verbatim = !_csharp;
+        for (; Peek(0) is '$' or '@'; _index++)
+            if (Peek(0) == '$')
+                dollars++;
+            else if (_csharp)
+                verbatim = true;
+            else
+                break;
+        if (_csharp && _index == start && Peek(0) == '\'')
+        {
+            _index++;
+            Text(1, false, 0, '\'');
+            return true;
+        }
+        if (!IsQuote(Peek(0)))
+        {
+            _index = start;
+            return false;
+        }
+        int quotes = _csharp && !verbatim && Run('"') is > 2 and var run ? run : 1;
+        _index += quotes;
+        Text(quotes, verbatim, _interpolation < MaxInterpolation ? dollars : 0, '"');
+        // "a"c is a VB character.
+        if (!_csharp && Peek(0) is 'c' or 'C' && !IsWord(Peek(1)))
+            _index++;
+        return true;
+    }
+
+    private void Text(int quotes, bool verbatim, int dollars, char quote)
+    {
+        bool raw = quotes > 2;
+        var text = new StringBuilder();
+        if (dollars > 0)
+            Add(TokenKind.Symbol, "(");
+        while (_index < _source.Length)
+        {
+            char c = _source[_index];
+            if (raw ? c == '"' && Run('"') >= quotes : quote == '"' ? IsQuote(c) : c == quote)
+            {
+                _index += quotes;
+                if (raw || !verbatim || !IsQuote(Peek(0)))
+                    break;
+                text.Append('"');
+                _index++;
+            }
+            else if (c == '\\' && !verbatim && !raw)
+                Escape(text);
+            else if (dollars > 0 && !raw && c is '{' or '}' && Peek(1) == c)
+            {
+                text.Append(c);
+                _index += 2;
+            }
+            else if (dollars > 0 && c == '{' && (!raw || Run('{') >= dollars))
+            {
+                _index += raw ? dollars : 1;
+                Hole(text, raw ? dollars : 1);
+            }
+            else
+            {
+                text.Append(c);
+                _index++;
+            }
+        }
+        Add(TokenKind.Text, text.ToString());
+        if (dollars > 0)
+            Add(TokenKind.Symbol, ")");
+    }
+
+    private void Hole(StringBuilder text, int braces)
+    {
+        Add(TokenKind.Text, text.ToString());
+        text.Clear();
+        Add(TokenKind.Symbol, "+");
+        Add(TokenKind.Symbol, "(");
+        _interpolation++;
+        Code(hole: true);
+        _interpolation--;
+        // Skip the alignment and format that follow the value.
+        while (_index < _source.Length && _source[_index] != '}')
+            _index++;
+        _index += braces;
+        Add(TokenKind.Symbol, ")");
+        Add(TokenKind.Symbol, "+");
+    }
+
+    private void Escape(StringBuilder text)
+    {
+        char c = Peek(1);
+        _index += 2;
+        int digits = c switch { 'u' => 4, 'x' => 4, 'U' => 8, _ => 0 };
+        if (digits == 0)
+        {
+            text.Append(c switch { 'n' => '\n', 'r' => '\r', 't' => '\t', '0' => ' ', _ => c });
+            return;
+        }
+        int end = _index;
+        while (end < _source.Length && end - _index < digits && Uri.IsHexDigit(_source[end]))
+            end++;
+        if (int.TryParse(_source.AsSpan(_index, end - _index), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code))
+            text.Append((char)code);
+        _index = end;
+    }
+
+    private bool TryWord()
+    {
+        char c = Peek(0);
+        // [name] in VB and @name in C# escape a keyword.
+        bool escaped = c == (_csharp ? '@' : '[') && IsWord(Peek(1)) && !char.IsDigit(Peek(1));
+        int start = _index + (escaped ? 1 : 0);
+        if (!IsWord(Peek(start - _index)))
+            return false;
+        int end = start;
+        bool number = char.IsDigit(_source[start]);
+        while (end < _source.Length && (IsWord(_source[end])
+            || number && _source[end] == '.' && end + 1 < _source.Length && char.IsDigit(_source[end + 1])))
+            end++;
+        _index = escaped && !_csharp && end < _source.Length ? end + 1 : end;
+        // A single underscore continues a VB line.
+        if (end - start > 1 || _source[start] != '_')
+            Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end]);
+        return true;
+    }
+
+    private void Symbol(ref int depth)
+    {
+        char c = _source[_index], next = Peek(1);
+        // Null-conditional access, VB dictionary access and namespace aliases all lead to a member.
+        if (c == '?' && next == '.' || c == ':' && next == ':')
+        {
+            Add(TokenKind.Symbol, ".");
+            _index += 2;
+            return;
+        }
+        if (c == '!' && !_csharp && IsWord(next))
+            c = '.';
+        string? pair = Array.Find(Pairs, candidate => candidate[0] == c && candidate[1] == next);
+        depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
+        Add(TokenKind.Symbol, pair ?? c.ToString());
+        _index += pair?.Length ?? 1;
+    }
+
+    private void Add(TokenKind kind, string value) =>
+        _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is(".")));
+
+    private char Peek(int offset) => _index + offset < _source.Length ? _source[_index + offset] : '\uFFFF';
+    private bool IsQuote(char c) => c == '"' || !_csharp && c is '\u201C' or '\u201D';
+    private static bool IsWord(char c) => c == '_' || char.IsLetterOrDigit(c);
+
+    private int Run(char c)
+    {
+        int end = _index;
+        while (end < _source.Length && _source[end] == c)
+            end++;
+        return end - _index;
+    }
+}

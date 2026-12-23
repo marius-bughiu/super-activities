@@ -1,0 +1,40 @@
+<Activity x:Class="Commands"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:p="http://schemas.uipath.com/workflow/activities/python"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Folder" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="tool" Default="C:\Tools\convert.exe" />
+      <Variable x:TypeArguments="x:String" Name="script" Default="Get-Date" />
+      <Variable x:TypeArguments="x:Int32" Name="page" />
+    </Sequence.Variables>
+    <ui:InvokePowerShell DisplayName="Review: PowerShell text" x:TypeArguments="x:Object" IsScript="True"
+        CommandText="[&quot;Remove-Item '&quot; &amp; in_Folder &amp; &quot;'&quot;]" />
+    <ui:StartProcess DisplayName="Review: process arguments" FileName="C:\Tools\convert.exe" Arguments="[&quot;/in &quot; &amp; in_Folder]" />
+    <ui:StartProcess DisplayName="Review: program from an argument" FileName="[in_Folder]" />
+    <ui:OpenApplication DisplayName="Review: application arguments" FileName="C:\Tools\convert.exe" Arguments="[in_Folder]" />
+    <p:RunScript DisplayName="Review: Python code" Code="[&quot;import shutil; shutil.rmtree('&quot; &amp; in_Folder &amp; &quot;')&quot;]" />
+    <ui:InvokeCode DisplayName="Review: process in code" Language="VBNet" Code="System.Diagnostics.Process.Start(&quot;cmd.exe&quot;, &quot;/c &quot; &amp; command)" />
+    <ui:InvokeCode DisplayName="Review: shell in code" Language="VBNet" Code="Dim id = Shell(command, AppWinStyle.Hide)" />
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:StartProcess DisplayName="Disabled process" FileName="[in_Folder]" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:InvokePowerShell DisplayName="Constant command" x:TypeArguments="x:Object" CommandText="Get-ChildItem">
+      <ui:InvokePowerShell.Parameters>
+        <InArgument x:TypeArguments="x:String" x:Key="Path">[in_Folder]</InArgument>
+      </ui:InvokePowerShell.Parameters>
+    </ui:InvokePowerShell>
+    <ui:InvokePowerShell DisplayName="Constant script variable" x:TypeArguments="x:Object" CommandText="[script]" />
+    <ui:StartProcess DisplayName="Constant program" FileName="[tool]" Arguments="[&quot;/quiet &quot; &amp; &quot;/log&quot;]" />
+    <ui:StartProcess DisplayName="Number" FileName="C:\Tools\convert.exe" Arguments="[&quot;/page &quot; &amp; page.ToString]" />
+    <p:RunScript DisplayName="Script file" ScriptFile="[in_Folder]" />
+    <ui:InvokeCode DisplayName="Constant process in code" Language="VBNet" Code="Process.Start(&quot;notepad.exe&quot;)" />
+    <ui:InvokeCode DisplayName="Other code" Language="VBNet" Code="Dim watch = New Stopwatch() : watch.Start() : total = quantity * price" />
+  </Sequence>
+</Activity>
