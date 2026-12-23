@@ -222,5 +222,6 @@ Super.Activities.ViewModels.ValidateDataTableViewModel.ValidateDataTableViewMode
 override Super.Activities.DataValidationError.Equals(object? obj) -> bool
 override Super.Activities.DataValidationError.GetHashCode() -> int
 override Super.Activities.DataValidationError.ToString() -> string!
+override Super.Activities.DataValidationException.GetObjectData(System.Runtime.Serialization.SerializationInfo! info, System.Runtime.Serialization.StreamingContext context) -> void
 static Super.Activities.DataValidationError.operator !=(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool
 static Super.Activities.DataValidationError.operator ==(Super.Activities.DataValidationError? left, Super.Activities.DataValidationError? right) -> bool

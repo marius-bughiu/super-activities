@@ -17,20 +17,19 @@ internal sealed class Job
     internal Job(Activity workflow, ManualTimers? timers = null, IDictionary<string, object>? inputs = null,
         params object[] extensions)
     {
-        App = new WorkflowApplication(workflow, inputs ?? new Dictionary<string, object>())
+        // A host cannot load a saved workflow if it was created with inputs, even without any entry.
+        App = inputs is null ? new(workflow) : new(workflow, inputs);
+        App.Idle = _ => _idle.TrySetResult();
+        App.Completed = e =>
         {
-            Idle = _ => _idle.TrySetResult(),
-            Completed = e =>
-            {
-                _idle.TrySetException(e.TerminationException ?? new InvalidOperationException("Job ended before idle."));
-                _completed.TrySetResult(e);
-            },
-            OnUnhandledException = _ => UnhandledExceptionAction.Terminate,
-            Aborted = e =>
-            {
-                _idle.TrySetException(e.Reason);
-                _completed.TrySetException(e.Reason);
-            }
+            _idle.TrySetException(e.TerminationException ?? new InvalidOperationException("Job ended before idle."));
+            _completed.TrySetResult(e);
+        };
+        App.OnUnhandledException = _ => UnhandledExceptionAction.Terminate;
+        App.Aborted = e =>
+        {
+            _idle.TrySetException(e.Reason);
+            _completed.TrySetException(e.Reason);
         };
         foreach (var extension in extensions) App.Extensions.Add(extension);
         if (timers is null) return;
