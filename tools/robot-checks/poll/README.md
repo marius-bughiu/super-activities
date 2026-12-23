@@ -68,5 +68,5 @@ endpoint. Stop that endpoint for one check and delay another answer for more tha
 seconds. The wait should continue both times.
 
 Record the project target, OS, Studio and Robot builds, package versions, log counts,
-timings and outcomes for [#72](https://github.com/marius-bughiu/super-activities/issues/72).
+timings and outcomes for [#101](https://github.com/marius-bughiu/super-activities/issues/101).
 Keep raw logs and stack traces in the test environment.

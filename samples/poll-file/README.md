@@ -14,6 +14,7 @@ ends after five minutes at the latest.
 | Situation | Result |
 | --- | --- |
 | The file appears later and grows for a while | The workflow returns the final size. A missing file raises an `IOException`, which **Not ready on** lists. |
+| The file disappears and comes back, or one read fails | The comparison starts over. The workflow still needs two checks in a row that find the same size. |
 | The file never appears | After five minutes the workflow raises `System.TimeoutException`. The inner exception is the last `FileNotFoundException`. |
 
 Any other error ends the wait at once. **Not ready on** also matches inner exceptions. On

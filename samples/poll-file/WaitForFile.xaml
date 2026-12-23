@@ -27,6 +27,7 @@
         <ActivityAction>
           <Sequence DisplayName="Read the file size">
             <Assign x:TypeArguments="x:Int64" DisplayName="Keep the previous size" To="[previousSize]" Value="[currentSize]" />
+            <Assign x:TypeArguments="x:Int64" DisplayName="Start over if the read fails" To="[currentSize]" Value="0" />
             <Assign x:TypeArguments="x:Int64" DisplayName="Read the current size" To="[currentSize]"
                 Value="[New System.IO.FileInfo(in_FilePath).Length]" />
           </Sequence>

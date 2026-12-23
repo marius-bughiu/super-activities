@@ -61,6 +61,26 @@ namespace Super.Activities.Tests
             finally { File.Delete(file); }
         }
 
+        // Another program can replace the file with one of the same size that is still growing.
+        [Fact]
+        public async Task FileSampleStartsOverAfterAFailedRead()
+        {
+            var file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            try
+            {
+                File.WriteAllText(file, "id");
+                var job = WaitForFile(file);
+                await job.RunToIdle();
+                File.Delete(file);
+                await job.RunToIdle(_timers.Next());
+                File.WriteAllText(file, "id");
+                await job.RunToIdle(_timers.Next());
+                job.Resume(_timers.Next());
+                Assert.Equal(2L, (await job.Completed).Outputs["out_FileSize"]);
+            }
+            finally { File.Delete(file); }
+        }
+
         [Fact]
         public async Task FileSampleTimesOutWithTheMissingFileAsCause()
         {
