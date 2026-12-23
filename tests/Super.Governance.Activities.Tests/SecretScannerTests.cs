@@ -150,13 +150,21 @@ public sealed class SecretScannerTests
     public void ChecksEveryPasswordOfAConnectionString(string text, int count) =>
         Assert.Equal(count, Scanner.Find(text.Replace("@", Password)).Count(kind => kind == "connection string password"));
 
-    [Fact]
-    public void ManyPlaceholdersTakeLittleTime()
+    [Theory]
+    [InlineData("server=a;pwd={0}")]
+    [InlineData("server=a;pwd={{0")]
+    [InlineData("server=a;pwd={{0;")]
+    [InlineData("server=a;pwd={***}}")]
+    [InlineData("server=a;pwd=\"***")]
+    [InlineData("server=a;pwd='***;")]
+    [InlineData("server=a;pwd=***;")]
+    [InlineData("server=a;pwd= ")]
+    public void ManyPlaceholdersTakeLittleTime(string part)
     {
+        string text = string.Concat(Enumerable.Repeat(part, SecretScanner.MaxText / part.Length));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        foreach (string part in new[] { "server=a;pwd={0}", "server=a;pwd={{0", "server=a;pwd=\"***", "server=a;pwd= " })
-            Scanner.Find(string.Concat(Enumerable.Repeat(part, SecretScanner.MaxText / part.Length)));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Scanner.Find(text);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
     }
 
     [Fact]
