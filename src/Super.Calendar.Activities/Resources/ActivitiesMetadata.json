@@ -1,0 +1,77 @@
+{
+  "AssemblyRelativePath": "Super.Calendar.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Calendar.Activities.AddBusinessDays",
+      "ShortName": "AddBusinessDays",
+      "DisplayNameKey": "Add Business Days",
+      "DescriptionKey": "Moves a date by a number of business days. Skips holidays and days off.",
+      "CategoryKey": "Calendar",
+      "IconKey": "AddBusinessDays.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.AddBusinessDaysViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.CalculateSlaDeadline",
+      "ShortName": "CalculateSlaDeadline",
+      "DisplayNameKey": "Calculate SLA Deadline",
+      "DescriptionKey": "Adds business time to a start time. Time outside the business hours does not count.",
+      "CategoryKey": "Calendar",
+      "IconKey": "CalculateSlaDeadline.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.CalculateSlaDeadlineViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.CountBusinessDays",
+      "ShortName": "CountBusinessDays",
+      "DisplayNameKey": "Count Business Days",
+      "DescriptionKey": "Counts the business days after a start date up to and including an end date.",
+      "CategoryKey": "Calendar",
+      "IconKey": "CountBusinessDays.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.CountBusinessDaysViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.CreateBusinessCalendar",
+      "ShortName": "CreateBusinessCalendar",
+      "DisplayNameKey": "Create Business Calendar",
+      "DescriptionKey": "Creates the calendar of working days, business hours and holidays that the other calendar activities use.",
+      "CategoryKey": "Calendar",
+      "IconKey": "CreateBusinessCalendar.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.CreateBusinessCalendarViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.GetNextBusinessDay",
+      "ShortName": "GetNextBusinessDay",
+      "DisplayNameKey": "Get Next Business Day",
+      "DescriptionKey": "Finds the next business day after a date. Can return the date itself.",
+      "CategoryKey": "Calendar",
+      "IconKey": "GetNextBusinessDay.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.GetNextBusinessDayViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.GetNextCronOccurrence",
+      "ShortName": "GetNextCronOccurrence",
+      "DisplayNameKey": "Get Next Cron Occurrence",
+      "DescriptionKey": "Finds the next time that matches a cron expression in the calendar's time zone. Can skip holidays and days off.",
+      "CategoryKey": "Calendar",
+      "IconKey": "GetNextCronOccurrence.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.GetNextCronOccurrenceViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.IsBusinessDay",
+      "ShortName": "IsBusinessDay",
+      "DisplayNameKey": "Is Business Day",
+      "DescriptionKey": "Checks whether a date is a working day and not a holiday.",
+      "CategoryKey": "Calendar",
+      "IconKey": "IsBusinessDay.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.IsBusinessDayViewModel"
+    },
+    {
+      "FullName": "Super.Calendar.Activities.IsWithinBusinessHours",
+      "ShortName": "IsWithinBusinessHours",
+      "DisplayNameKey": "Is Within Business Hours",
+      "DescriptionKey": "Checks whether a time falls into the business hours of a business day.",
+      "CategoryKey": "Calendar",
+      "IconKey": "IsWithinBusinessHours.svg",
+      "ViewModelType": "Super.Calendar.Activities.ViewModels.IsWithinBusinessHoursViewModel"
+    }
+  ]
+}

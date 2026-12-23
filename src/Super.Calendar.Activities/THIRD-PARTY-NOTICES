@@ -1,0 +1,12 @@
+Third-party notices for M.Super.Calendar.Activities
+
+Public NuGet runtime dependencies resolved for net6.0, including transitive
+packages and framework placeholders. The consumer may resolve different versions.
+See each dependency package for its own license and additional notices.
+
+Package | Version | Declared license or location | Attribution
+Cronos | 0.13.0 | MIT | Copyright © 2016–2026 Hangfire OÜ.
+System.Activities.ViewModels | 1.20251103.2 | https://www.uipath.com/hubfs/legalspot/UiPath_MSSA.pdf | © UiPath
+TimeZoneConverter | 8.0.1 | MIT | Matt Johnson-Pint
+
+Host-provided references, build tools and sibling projects are excluded.

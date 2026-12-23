@@ -1,0 +1,33 @@
+<Activity x:Class="SlaDeadline"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:calendar="clr-namespace:Super.Calendar.Activities;assembly=Super.Calendar.Activities">
+  <x:Members>
+    <x:Property Name="in_ReceivedAt" Type="InArgument(s:DateTime)" />
+    <x:Property Name="in_HolidayFile" Type="InArgument(x:String)" />
+    <x:Property Name="out_IsOpen" Type="OutArgument(x:Boolean)" />
+    <x:Property Name="out_Deadline" Type="OutArgument(s:DateTimeOffset)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.Calendar.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Calculate when a request must be answered">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="calendar:BusinessCalendar" Name="officeCalendar" />
+    </Sequence.Variables>
+    <calendar:CreateBusinessCalendar DisplayName="Load office hours and holidays"
+        TimeZone="Europe/Berlin" BusinessHours="Mon-Fri 09:00-17:00"
+        HolidayFile="[in_HolidayFile]" Calendar="[officeCalendar]" />
+    <calendar:IsWithinBusinessHours DisplayName="Was the office open?"
+        Calendar="[officeCalendar]" Time="[in_ReceivedAt]" Result="[out_IsOpen]" />
+    <calendar:CalculateSlaDeadline DisplayName="Add eight business hours"
+        Calendar="[officeCalendar]" Start="[in_ReceivedAt]" Duration="08:00:00" Result="[out_Deadline]" />
+  </Sequence>
+</Activity>

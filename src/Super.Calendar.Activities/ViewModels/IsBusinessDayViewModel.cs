@@ -1,0 +1,30 @@
+using System.Activities.DesignViewModels;
+using System.Activities.ViewModels;
+
+namespace Super.Calendar.Activities.ViewModels;
+
+/// <summary>Studio designer for <see cref="IsBusinessDay"/>.</summary>
+public sealed class IsBusinessDayViewModel : DesignPropertiesViewModel
+{
+    /// <summary>Creates the designer using the services supplied by Studio.</summary>
+    public IsBusinessDayViewModel(IDesignServices services) : base(services) { }
+
+    /// <inheritdoc cref="IsBusinessDay.Calendar"/>
+    public DesignInArgument<BusinessCalendar> Calendar { get; set; } = new();
+
+    /// <inheritdoc cref="IsBusinessDay.Date"/>
+    public DesignInArgument<DateTime> Date { get; set; } = new();
+
+    /// <inheritdoc cref="IsBusinessDay.Result"/>
+    public DesignOutArgument<bool> Result { get; set; } = new();
+
+    /// <inheritdoc />
+    protected override void InitializeModel()
+    {
+        base.InitializeModel();
+        CalendarDesigner.Initialize(DisplayName);
+        CalendarDesigner.Configure(Calendar, 1, "Calendar", CalendarInput.Description, required: true);
+        CalendarDesigner.Configure(Date, 2, "Date", IsBusinessDay.DateDescription, required: true);
+        CalendarDesigner.Configure(Result, 3, "Result", IsBusinessDay.ResultDescription);
+    }
+}
