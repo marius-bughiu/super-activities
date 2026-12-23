@@ -4,7 +4,7 @@ Use the [shared Workflow Analyzer rules](RuleConfig.json) for teams that
 require Super in their UiPath projects. Two errors protect different steps.
 [ST-USG-027](https://docs.uipath.com/studio/standalone/latest/user-guide/st-usg-027)
 requires the `M.Super.Extensions` dependency. That package supplies SUPER-001,
-which checks that **Super Initialize** runs first in each XAML entry point.
+which checks the placement of **Super Initialize** in each XAML entry point.
 Install a version containing the rules you want to enforce. Listing a rule
 in a policy does not install its implementation.
 
@@ -16,7 +16,7 @@ that need the whole project, including isolated targets.
 
 | Rule | Default | What to check |
 | --- | --- | --- |
-| SUPER-001 | Error | The first executable step of a XAML entry point or test case must be Super Initialize. See [placement examples](robot-compatibility.md#workflow-analyzer). |
+| SUPER-001 | Error | Place Super Initialize first in each XAML entry point or test case. One [Load Configuration](configuration-activities.md) may precede it. See [placement examples](robot-compatibility.md#workflow-analyzer). |
 | SUPER-002 | Warning | A workflow contains multiple initializers or calls one inside a loop. Keep a single call before the loop. |
 | SUPER-003 | Warning | An isolated call lacks a verifiable first step, or a child job runs a separately deployed process. Review the target. |
 | SUPER-004 | Warning | An entry point supports persistence or a workflow can suspend. Check that tracking restarts after resume. |
@@ -30,6 +30,13 @@ that need the whole project, including isolated targets.
 
 The checks inspect activity models and skip disabled **Comment Out**
 subtrees. They do not execute expressions or decide which branches will run.
+
+SUPER-001 accepts one **Load Configuration** from `M.Super.Config.Activities`
+immediately before **Super Initialize** in the same entry Sequence. This also
+applies to a Sequence in a Flowchart start step or the initial state's Entry.
+Other activities, repeated loads and similarly named activities from other
+assemblies cannot precede initialization. The loader runs before monitoring attaches.
+
 SUPER-002 recognizes While, Do While, For Each, Parallel For Each, For Each
 Row and Repeat Number of Times. Mutually exclusive initializers can still
 trigger the warning. A cycle through Flowchart edges can repeat a step

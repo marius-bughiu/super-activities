@@ -1,11 +1,10 @@
 using System.Activities;
 using System.Net;
-using System.Reflection;
 using System.Text.Json;
 using Super.Orchestrator;
-using UiPath.Activities.Api.Base;
 using UiPath.Robot.Activities.Api;
 using Xunit;
+using Robot = Super.Extensions.Tests.OrchestratorRobot;
 using static UiPath.Robot.Activities.Api.ExecutorFeatureKeys;
 
 namespace Super.Extensions.Tests;
@@ -14,7 +13,7 @@ namespace Super.Extensions.Tests;
 public sealed class OrchestratorRunTests
 {
     private const string Scope = "OR.Jobs.Read OR.Assets.Read";
-    private const string Private = "private-fixture-value";
+    private const string Private = Robot.Private;
     private const string Jobs = """
         {"@odata.count":1,"value":[{"Id":17,"Key":"d558bfc4-5d19-4107-8b05-2412cb505768","State":"Successful"}]}
         """;
@@ -269,70 +268,6 @@ public sealed class OrchestratorRunTests
             Reads++;
             if (Fail) throw new InvalidOperationException(Private);
             return name == "Application" ? Private : null;
-        }
-    }
-
-    public class Robot : RecordingExecutorRuntime
-    {
-        internal Access Provider { get; } = new();
-        internal bool GetterRead { get; private set; }
-        internal string? ThrowOn { get; set; }
-        private readonly HashSet<string> _features = [];
-
-        internal static Robot Create(params string[] features)
-        {
-            var robot = (Robot)DispatchProxy.Create<IExecutorRuntime, Robot>();
-            robot._features.UnionWith(features);
-            return robot;
-        }
-
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
-        {
-            if (method?.Name == nameof(IExecutorRuntime.HasFeature) && args is [string key])
-            {
-                if (ThrowOn == key) throw new InvalidOperationException(Private);
-                if (_features.Contains(key)) return true;
-            }
-            if (method?.Name == "get_" + nameof(IExecutorRuntime.AccessProvider))
-            {
-                GetterRead = true;
-                if (ThrowOn == nameof(IExecutorRuntime.AccessProvider)) throw new InvalidOperationException(Private);
-                return Provider;
-            }
-            return base.Invoke(method, args);
-        }
-    }
-
-    internal sealed class Access : IAccessProvider
-    {
-        internal string? ResourceScope { get; private set; }
-        internal CancellationToken? ResourceToken { get; private set; }
-        internal Func<Task<string>> Resource { get; set; } = () => throw new InvalidOperationException(Private);
-        internal Exception? TokenError { get; set; }
-        internal List<(string Scope, bool Force, CancellationToken? Cancellation)> Tokens { get; } = [];
-
-        public Task<string> GetResourceUrl(string scope, CancellationToken cancellationToken)
-        {
-            ResourceToken = cancellationToken;
-            return GetResourceUrl(scope);
-        }
-
-        public Task<string> GetResourceUrl(string scope)
-        {
-            ResourceScope = scope;
-            return Resource();
-        }
-
-        public Task<string> GetAccessToken(string scope, bool force, CancellationToken cancellationToken) =>
-            Token(scope, force, cancellationToken);
-
-        public Task<string> GetAccessToken(string scope, bool force) => Token(scope, force, null);
-
-        private Task<string> Token(string scope, bool force, CancellationToken? token)
-        {
-            Tokens.Add((scope, force, token));
-            if (TokenError != null) throw TokenError;
-            return Task.FromResult(force ? "fresh" : "first");
         }
     }
 }

@@ -130,12 +130,13 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             license_row("Missing/1.0.0", [self.cache])
 
-    def verify_activity_dependencies(self, feature, runtime, declared, extra=None):
+    def verify_activity_dependencies(self, feature, runtime, declared, extra=None, *, exclude_runtime=None):
         project = f"M.Super.{feature}.Activities"
         path = self.root / f"{feature}.nupkg"
         projects = {project.lower(): ({name.lower() for name in runtime}, b"notices"),
                     "m.super.extensions": (set(), b"extensions"), "m.super.json.activities": (set(), b"json")}
-        deps = "".join(f'<dependency id="{name}"/>' for name in sorted(declared))
+        deps = "".join(f'<dependency id="{name}" exclude="Runtime"/>' if name == exclude_runtime
+                       else f'<dependency id="{name}"/>' for name in sorted(declared))
         with ZipFile(path, "w") as archive:
             archive.writestr(f"{feature}.nuspec", f'<package xmlns="urn:test"><metadata><id>{project}</id>'
                              f'<dependencies><group>{deps}</group></dependencies></metadata></package>')
@@ -173,6 +174,26 @@ class NoticeTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Guardrails dependency"):
                 verify(approved | {extra})
         for dll in ("AngleSharp", "Corvus.Text.Json"):
+            with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
+                verify(approved, dll)
+
+    def test_config_uses_both_siblings_and_yaml_without_bundling_a_schema_evaluator(self):
+        runtime = {"System.Activities.ViewModels", "System.Text.Json", "YamlDotNet"}
+        approved = runtime | {"M.Super.Extensions", "M.Super.Json.Activities"}
+
+        def verify(dependencies, extra=None):
+            self.verify_activity_dependencies("Config", runtime, dependencies, extra)
+
+        verify(approved)
+        for missing in approved:
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Config dependency"):
+                verify(approved - {missing})
+        with self.assertRaisesRegex(ValueError, "Config dependency"):
+            self.verify_activity_dependencies("Config", runtime, approved, exclude_runtime="M.Super.Json.Activities")
+        for extra in ("Corvus.Text.Json", "JsonSchema.Net", "UiPath.Workflow.Runtime"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Config dependency"):
+                verify(approved | {extra})
+        for dll in ("YamlDotNet", "Super.Json.Activities", "Corvus.Text.Json"):
             with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(approved, dll)
 

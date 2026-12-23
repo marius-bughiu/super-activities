@@ -172,52 +172,6 @@ public sealed class StubSettingsService : IActivitiesSettingsService
     }
 }
 
-/// <summary>
-/// Robot host stand-in that records what Super logs. Create it with
-/// <c>DispatchProxy.Create&lt;IExecutorRuntime, RecordingExecutorRuntime&gt;()</c>.
-/// </summary>
-public class RecordingExecutorRuntime : DispatchProxy
-{
-    public List<string> Messages { get; } = new();
-
-    /// <summary>Every logged line with its level.</summary>
-    public List<(System.Diagnostics.TraceEventType Level, string Message)> Entries { get; } = new();
-
-    /// <summary>What the runtime returns as the run's project settings, as the Robot does.</summary>
-    public IActivitiesSettingsReader? Settings { get; set; }
-
-    /// <summary>What the runtime returns as the running job's information.</summary>
-    public IRunningJobInformation? JobInformation { get; set; }
-
-    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-    {
-        if (targetMethod?.Name == nameof(IExecutorRuntime.HasFeature) && args is [string key])
-            return key == ExecutorFeatureKeys.Settings || key == ExecutorFeatureKeys.LogMessage ||
-                (JobInformation != null && (key == ExecutorFeatureKeys.RunningJobInformation || key == ExecutorFeatureKeys.RunningJobInformationV7));
-
-        if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
-        {
-            Messages.Add(message.Message);
-            Entries.Add((message.EventType, message.Message));
-        }
-
-        if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))
-        {
-            return Settings;
-        }
-
-        if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.RunningJobInformation))
-        {
-            return JobInformation;
-        }
-
-        var returnType = targetMethod?.ReturnType;
-        return returnType is not null && returnType.IsValueType && returnType != typeof(void)
-            ? Activator.CreateInstance(returnType)
-            : null;
-    }
-}
-
 /// <summary>The running job's information as the Robot reports it, with only the project folder set.</summary>
 public class FakeJobInformation : DispatchProxy
 {

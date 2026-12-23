@@ -1,0 +1,4 @@
+{
+  "MaxRetryNumber": 1,
+  "OrchestratorQueueName": "Orders-Development"
+}

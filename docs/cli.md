@@ -70,6 +70,12 @@ Child workflows are outside the edit unless listed separately.
 | State Machine | First in the initial state's Entry. A single existing action gets a Sequence wrapper. Other states are unchanged. |
 
 The analyzer and CLI share the [first-activity rule](../src/Shared/Placement.cs).
+One [Load Configuration](configuration-activities.md) may run immediately
+before Super Initialize in the entry Sequence, including a Sequence in the
+start step or initial state's Entry. In this case injection adds Super Initialize
+after the loader in that Sequence and preserves the graph. For repeated,
+shared or nested loads that cannot be edited safely, arrange the pair manually.
+
 The CLI follows named activity references, including a FlowStep's Action
 attribute. A null action lets the next step run first. A missing or ambiguous
 action target stops the check so the tool cannot skip executable work.
@@ -110,8 +116,9 @@ steps, files and findings. An error at exit 2 has an `error` message and an empt
 `projects` array. Files contain `activities` in document order with the relative file,
 one-based opening line, designer `idRef` (null when absent) and type. Graph nodes
 with designer IDs are also included. This is a source map. It cannot infer the
-runtime type of every custom XAML object. Findings point to the first step or
-the root if there is no executable step. For example, an entry in `findings` is
+runtime type of every custom XAML object. SUPER-001 points to the step where
+initialization was expected, the loader if it stands alone, or the container
+if there is no executable step. For example, an entry in `findings` is
 
 ```json
 {
@@ -119,7 +126,7 @@ the root if there is no executable step. For example, an entry in `findings` is
   "file": "Tests/Checkout.xaml",
   "line": 12,
   "idRef": "WriteLine_2",
-  "message": "Place Super Initialize at the first executable step."
+  "message": "Place Super Initialize first or immediately after Load Configuration in the entry sequence."
 }
 ```
 
@@ -201,7 +208,7 @@ initialized files creates no commit.
 Follow the [Automation Ops policy guide](governance.md) to merge the
 [sample rules](RuleConfig.json) into the team's Studio rules and enforce
 analysis before publishing. ST-USG-027 requires a direct M.Super.Extensions
-dependency. SUPER-001 requires initialization first. Run the same checks
+dependency. SUPER-001 checks initialization placement. Run the same checks
 after generating a project outside Studio. From the repository root with a
 test project in `Orders`, try the sample separately from the normal checks.
 

@@ -12,7 +12,7 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
 {
     private const string Recommendation =
         "Place Super Initialize first in the entry sequence, the flowchart start step or the initial state's Entry. " +
-        "Earlier activities run before monitoring attaches.";
+        "Only one Load Configuration may run immediately before it in the same Sequence.";
     private const string CodedRecommendation =
         "Review telemetry for coded entry points separately. Super Initialize observes XAML workflows.";
 
@@ -120,7 +120,7 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
             ErrorLevel = rule.ErrorLevel,
             RecommendationMessage = Recommendation,
         };
-        result.Messages.Add("Super Initialize is missing or is not the first executable activity in this entry point.");
+        result.Messages.Add("Place Super Initialize first or immediately after Load Configuration in the entry sequence.");
         return result;
     }
 
@@ -151,8 +151,8 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
             IStateMachineModel machine => machine.InitialState?.Entry,
             var root => root
         };
-        var first = Placement.First(start, activity => activity.Type, activity => activity.Children);
-        return IsSuperInitialize(first?.Type);
+        var position = Placement.Initialization(start, activity => activity.Type, activity => activity.Children);
+        return IsSuperInitialize(position.Candidate?.Type);
     }
 
     internal static bool IsSuperInitialize(string? activityType) => Placement.IsSuperInitialize(activityType);

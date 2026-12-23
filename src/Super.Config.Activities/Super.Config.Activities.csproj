@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Config.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Config.Activities-v</MinVerTagPrefix>
+    <Description>Load JSON, YAML or Config.xlsx in UiPath workflows. Read typed settings and validate configuration, assets and queues.</Description>
+    <PackageTags>UiPathActivities UiPath RPA configuration settings JSON YAML Excel schema validation</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
+    <ProjectReference Include="../Super.Json.Activities/Super.Json.Activities.csproj" />
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="YamlDotNet" />
+    <InternalsVisibleTo Include="Super.Config.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+  </ItemGroup>
+</Project>

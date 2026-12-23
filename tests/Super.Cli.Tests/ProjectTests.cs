@@ -26,6 +26,28 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public void ConfigurationPrecedesInjectionAndAnAmbiguousLoadLeavesTheProjectUntouched()
+    {
+        const string load = "<c:LoadConfiguration xmlns:c='clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities' />";
+        string source = Workflow.Replace("  <WriteLine", $"  {load}\n  <WriteLine");
+        string duplicate = source.Replace(load, load + load);
+        File.WriteAllText(Main, duplicate);
+        Assert.Contains("Load Configuration", Run(2, "inject", Folder, "--version", "2.0.0").Error);
+        Assert.Equal(Header, File.ReadAllText(Manifest));
+        Assert.Equal(duplicate, File.ReadAllText(Main));
+
+        File.WriteAllText(Main, source);
+        Assert.Contains("Main.xaml(5) SUPER-001 IdRef=Log_7", Run(1, "verify", Folder).Output);
+        Run(0, "inject", Folder, "--version", "2.0.0");
+        string result = File.ReadAllText(Main);
+        Assert.Contains(load, result);
+        Assert.True(result.IndexOf(load, StringComparison.Ordinal) < result.IndexOf("SuperInitialize_", StringComparison.Ordinal));
+        Run(0, "verify", Folder);
+        Assert.Empty(Run(0, "inject", Folder).Output);
+        Assert.Equal(result, File.ReadAllText(Main));
+    }
+
+    [Fact]
     public void ReportsEntryPointsAndTestsWithSourceLocationsAndPreservesOtherFiles()
     {
         var settings = Path.Combine(_root.CreateSubdirectory(".settings").FullName, "private.json");

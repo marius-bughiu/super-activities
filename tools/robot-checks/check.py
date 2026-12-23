@@ -19,6 +19,8 @@ CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 ACTIVITIES = "M.Super.Activities"
 AUDIT = "M.Super.Audit.Activities"
+CONFIG = "M.Super.Config.Activities"
+CONFIG_LOCK = ROOT / "src/Super.Config.Activities/packages.lock.json"
 GUARDRAILS = "M.Super.Guardrails.Activities"
 GUARDRAILS_LOCK = ROOT / "src/Super.Guardrails.Activities/packages.lock.json"
 JSON_ACTIVITIES = "M.Super.Json.Activities"
@@ -50,7 +52,7 @@ def project(output, kind, target, platform, version):
             (folder / sub / "Late.xaml").write_text(child.replace('x:Class="Late"', f'x:Class="{sub}_Late"'),
                                                     encoding="utf-8")
     package = {"Retry": ACTIVITIES, "Scope": EXTENSIONS, "Policy": EXTENSIONS,
-               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Guardrails": GUARDRAILS}.get(kind, SINK)
+               "Json": JSON_ACTIVITIES, "Audit": AUDIT, "Guardrails": GUARDRAILS, "Config": CONFIG}.get(kind, SINK)
     manifest = {
         "name": name, "description": "Super Robot compatibility check", "main": entries[0],
         "dependencies": {} if kind == "Control" else {package: f"[{version}]"},
@@ -88,7 +90,10 @@ def project(output, kind, target, platform, version):
         "x:Class": "Main",
     })
     root = ET.SubElement(main, "Sequence", DisplayName="Reference job")
-    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails"):
+    if kind == "Config":
+        main.set("xmlns:config", "clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities")
+        ET.SubElement(root, "config:LoadConfiguration", DisplayName="Load local configuration")
+    if kind in ("Probe", "Evidence", "Scope", "Policy", "Audit", "Guardrails", "Config"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
     if kind in ("Probe", "Evidence"):
@@ -103,6 +108,13 @@ def project(output, kind, target, platform, version):
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
+    elif kind == "Config":
+        ET.SubElement(root, "config:GetConfigValue", DisplayName="Read retry count",
+                      Key="Probe.RetryCount", ValueType="Integer", DefaultValue="3")
+        ET.SubElement(root, "config:GetConfigValue", DisplayName="Read enabled flag",
+                      Key="Probe.Enabled", ValueType="Boolean", DefaultValue="True")
+        ET.SubElement(root, "config:ValidateConfiguration", DisplayName="Check configuration",
+                      Schema='{}{"type":"object"}', ThrowOnInvalid="True")
     elif kind == "Guardrails":
         main.set("xmlns:guard", "clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities")
         ET.SubElement(root, "guard:ScreenPromptInjection", DisplayName="Screen ticket", Text="Review ticket details.")
@@ -228,6 +240,10 @@ def check_restore(folder, kind, hashes):
         graph = {ACTIVITIES: set()}
     elif kind == "Audit":
         graph[AUDIT] = {EXTENSIONS}
+    elif kind == "Config":
+        graph[CONFIG] = {EXTENSIONS, JSON_ACTIVITIES}
+        graph[JSON_ACTIVITIES] = set()
+        check_runtime_dependencies(assets, CONFIG_LOCK, ("YamlDotNet", "Corvus.Text.Json", "Newtonsoft.Json"))
     elif kind == "Guardrails":
         graph[GUARDRAILS] = {EXTENSIONS}
         check_runtime_dependencies(assets, GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))
@@ -245,6 +261,8 @@ def check_restore(folder, kind, hashes):
             package, version = key.split("/")
             entry = target.get(key, {})
             dependencies = entry.get("dependencies", {})
+            if package == CONFIG and "YamlDotNet" not in dependencies:
+                raise ValueError(f"Missing YamlDotNet dependency for {package} in {folder.name}")
             # Only the portable libraries prohibit third-party dependencies.
             if package not in (CORE, ABSTRACTIONS):
                 dependencies = {name: pin for name, pin in dependencies.items() if name.startswith("M.Super.")}
@@ -311,7 +329,7 @@ def main():
     if not cli:
         parser.error("Install UiPath CLI and add uip to PATH.")
     try:
-        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS))
+        hashes = package_hashes(args.feed, args.version, (*RUNTIME_PACKAGES, JSON_ACTIVITIES, AUDIT, GUARDRAILS, CONFIG))
     except FileNotFoundError as error:
         parser.error(f"Missing local package {error.filename}")
     if not args.observer.is_file():
@@ -322,7 +340,7 @@ def main():
     targets = args.target or ["net8.0", "net10.0"]
     for target in targets:
         for kind in ("Control", "Probe", "Missing", "Standalone", "Retry", "Scope", "Json", "Audit",
-                     "Guardrails", "Evidence"):
+                     "Guardrails", "Config", "Evidence"):
             folder = project(output, kind, target, args.platform, args.version)
             invoke(cli, config, folder, "restore")
             check_restore(folder, kind, hashes)

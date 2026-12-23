@@ -31,6 +31,9 @@ three Guardrails activities continue locally. Decision records are suppressed.
 These switches also remove [Super Scope](super-scope.md) interceptors. A scope with no
 registered interceptor runs every child normally. Check the inventory before relying on a policy.
 
+The global switch also prevents **Load Configuration** from installing an
+unchecked snapshot. It fails before reading files or calling Orchestrator.
+
 ## Choose a source
 
 For each requested logical key the resolver uses the first applicable source.
@@ -46,7 +49,14 @@ For each requested logical key the resolver uses the first applicable source.
 3. **Machine defaults.** Administrators can install a small JSON file on
    [Windows or Linux](machine-configuration.md). A missing file is fine.
    Invalid permissions or contents fail initialization.
-4. **Studio defaults.** Keep non-secret project defaults in
+4. **Optional file defaults.** [Load Configuration](configuration-activities.md)
+   accepts a workbook, JSON or YAML and an environment overlay. When using it,
+   provide overrides, assets and credentials at load time and leave both
+   dictionaries on the initializer unset. The loader's **Overrides** take the
+   place of workflow inputs in step 2. Prefixed assets follow overrides.
+   Named references from the merged file follow machine bindings and precede
+   project bindings. The same validated reader supplies workflows and sinks.
+5. **Studio defaults.** Keep non-secret project defaults in
    [Activity Project Settings](https://docs.uipath.com/studio/standalone/2025.10/user-guide/configuring-activity-project-settings).
    Studio selects the Debug or Run value for the current execution.
 
@@ -61,6 +71,11 @@ failure threshold together, keeping the existing extension instances. This
 doesn't recreate clients that read configuration in their constructors. A reload obtains fresh
 settings from the new host. Workflow-supplied dictionaries are not persisted by
 Super. Use job variables or a provider for values required after reload.
+
+A successful **Load Configuration** seals the workflow's selected inputs.
+Super Initialize cannot replace those inputs, even after a later lookup fails.
+Start a new run to correct a failed snapshot. The configured attach-failure
+policy still applies.
 
 ## Map keys to environment variables
 

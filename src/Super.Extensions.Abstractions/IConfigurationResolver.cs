@@ -16,6 +16,14 @@ public enum ConfigurationSource
     Machine,
     /// <summary>A non-secret project default.</summary>
     Project,
+    /// <summary>A default imported from the REFramework workbook.</summary>
+    Workbook,
+    /// <summary>A default in the selected JSON or YAML file.</summary>
+    BaseFile,
+    /// <summary>A value in the selected environment's overlay file.</summary>
+    Overlay,
+    /// <summary>An explicit Load Configuration input.</summary>
+    Override,
 }
 
 /// <summary>A resolved value with a printable origin. Treat its contents as sensitive.</summary>

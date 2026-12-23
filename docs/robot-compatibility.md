@@ -92,6 +92,14 @@ nested Super Scope containing a Delay and a Write Line. The hosted CLI checks re
 analyze and pack this workflow for each selected target without suppressing analyzer rules.
 The licensed Robot job runs a separate set of workflows.
 
+**Config** references only `M.Super.Config.Activities`. It loads a snapshot
+before Super Initialize, reads two typed defaults and applies a schema.
+The CLI checks both direct Super pins, YAML and schema assemblies and the
+resolved Newtonsoft.Json version. In Studio, bind the protected and typed
+outputs, save, reopen and run the [migration sample](../samples/reframework-config/README.md)
+against two folders. Compare workflow and sink values and verify the source
+names. Check failure reports and Robot logs with synthetic credentials only.
+
 **Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
 [all four offline activities](guardrails.md) after Super Initialize. The restore
 check compares the two parser packages with the lock file and checks that no
@@ -224,6 +232,10 @@ Use the Super Initialize activity itself. A matching display name, an initializa
 or a [Comment Out](https://docs.uipath.com/activities/other/latest/workflow/comment-out) block,
 or a disconnected flow step cannot satisfy the rule. For other root activities wrap the workflow
 in a Sequence with Super Initialize first. A direct Super Initialize root also passes.
+
+One [Load Configuration](configuration-activities.md) may run immediately
+before Super Initialize in the same entry Sequence, including inside the
+starting FlowStep or initial state's Entry. No other setup activity may intervene.
 
 The rules use the project's relative paths for the main file, additional entry points and test cases.
 They combine the Studio model with the saved [project.json](https://docs.uipath.com/studio/standalone/2026.10/user-guide/about-the-projectjson-file).

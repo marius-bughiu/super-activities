@@ -78,6 +78,17 @@ internal static class SuperAttacher
             state = context != null ? SuperExtensions.StateFor(context)
                 : resumed?.HostConfiguration ?? Service<RunConfigurationState>() ?? new RunConfigurationState();
             var resolver = state.Current;
+            if (resolver?.Layers != null)
+            {
+                settings = resolver;
+                // Do not discard a staged provider or silently change the same
+                // setting between validation and sink activation.
+                resolver.EnsureValid();
+                if (inputs?.Count > 0 || credentials?.Count > 0)
+                    throw new ConfigurationFailure("Supply overrides and credentials to Load Configuration.");
+                inputs = null;
+                credentials = null;
+            }
             // A host can receive callbacks before any workflow services are available.
             // At explicit initialization bind those services and the Robot's project.
             if (resolver == null || resolver.Failed ||

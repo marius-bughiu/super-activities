@@ -19,11 +19,29 @@ internal static class Placement
             (parts.Length == 1 || string.Equals(parts[1], "Super.Extensions", StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static T? First<T>(T? start, Func<T, string?> type, Func<T, IEnumerable<T>?> children)
-        where T : class =>
-        start != null && TypeName(type(start)) == Sequence
-            ? children(start)?.FirstOrDefault(child => !IsDisabled(type(child)))
-            : start;
+    internal static bool IsLoadConfiguration(string? type)
+    {
+        var parts = type?.Split(',', 3, StringSplitOptions.TrimEntries);
+        return parts is { Length: >= 2 } && parts[0] == "Super.Config.Activities.LoadConfiguration" &&
+            string.Equals(parts[1], "Super.Config.Activities", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Load Configuration can supply the settings that Super Initialize binds.
+    // Allow it once, in the same Sequence, without skipping any other enabled work.
+    internal static (T? Loader, T? Candidate) Initialization<T>(T? start, Func<T, string?> type,
+        Func<T, IEnumerable<T>?> children) where T : class
+    {
+        if (start == null || TypeName(type(start)) != Sequence) return (null, start);
+        T? loader = null;
+        foreach (var child in children(start) ?? [])
+        {
+            string? name = type(child);
+            if (IsDisabled(name)) continue;
+            if (loader != null || !IsLoadConfiguration(name)) return (loader, child);
+            loader = child;
+        }
+        return (loader, null);
+    }
 
     // Step over empty and disabled actions only while the path is unambiguous.
     // A decision, a cycle or a disconnected node cannot establish placement.

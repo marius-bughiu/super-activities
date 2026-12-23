@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [Load Configuration](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md)
+  supplies file and asset layers to the workflow and its extensions.
+  SUPER-001 accepts one loader immediately before Super Initialize in the entry Sequence.
+
 - [Guardrails](https://github.com/marius-bughiu/super-activities/blob/main/docs/guardrails.md)
   uses the shared settings reader and registered record sinks. Its activities
   suppress automatic capture of their arguments and child expressions.

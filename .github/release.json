@@ -8,6 +8,7 @@
     "M.Super.AppInsights.Activities": ["M.Super.Extensions"],
     "M.Super.Audit.Activities": ["M.Super.Extensions"],
     "M.Super.Guardrails.Activities": ["M.Super.Extensions"],
+    "M.Super.Config.Activities": ["M.Super.Extensions", "M.Super.Json.Activities"],
     "M.Super.Cli": []
   },
   "train": {}

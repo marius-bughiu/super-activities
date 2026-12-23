@@ -5,14 +5,15 @@ using System.Security;
 namespace Super.Extensions;
 
 /// <summary>
-/// Place first in each entry point to read project settings, select declared extensions and
+/// Place first in each entry point or immediately after Load Configuration in the same
+/// Sequence to read project settings, select declared extensions and
 /// attach a tracking dispatcher. It observes records delivered for activities it can match in
 /// this instance. The runtime can prepare the tracking participant before the first activity runs.
 /// Repeating Super Initialize keeps the original dispatcher and registry after a successful
 /// attach. After a failed attach the next call retries. Separate instances need their own dispatcher.
 /// </summary>
 [DisplayName(DefaultDisplayName)]
-[Description("Starts workflow tracking for the project's extensions. Place it first in each entry point.")]
+[Description("Starts workflow tracking for the project's extensions. Place it first or immediately after Load Configuration.")]
 public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
 {
     internal const string DefaultDisplayName = "Super Initialize";

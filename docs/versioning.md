@@ -17,6 +17,10 @@ The [Audit activities](../src/Super.Audit.Activities) use `M.Super.Audit.Activit
 and start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Check the provenance record schema and activity outputs for compatibility.
 
+The [configuration activities](configuration-activities.md) use `M.Super.Config.Activities-v`
+tags and start at `1.0` without a validation baseline. Release the matching Extensions and JSON
+packages first. Check file formats, layer precedence and typed conversions for compatibility.
+
 The [offline guardrails](guardrails.md) use `M.Super.Guardrails.Activities-v` tags and
 start at `1.0` without a validation baseline. Release the matching Extensions package first.
 Review changes to the default policy, scoring and verdicts against the evaluation results.

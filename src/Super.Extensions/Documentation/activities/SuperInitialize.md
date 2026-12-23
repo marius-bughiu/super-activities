@@ -8,6 +8,10 @@ Use the first executable position in each XAML entry point and test case.
 | Flowchart | Start step or first activity in the start step's Sequence |
 | State Machine | First activity in the initial state's Entry |
 
+If using **Load Configuration**, place that one activity immediately before
+**Super Initialize** in the same entry Sequence. Supply settings and credentials
+to the loader and leave both initializer dictionaries unset.
+
 **SUPER-001** defaults to Error for a missing, disabled or late initializer.
 A matching display name or an initializer inside a conditional branch cannot
 satisfy the rule. **SUPER-007** reports declared C# entry points at Info because

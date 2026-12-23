@@ -1,0 +1,146 @@
+#nullable enable
+Super.Config.Activities.GetConfigValue
+Super.Config.Activities.GetConfigValue.BooleanValue.get -> System.Activities.OutArgument<bool>?
+Super.Config.Activities.GetConfigValue.BooleanValue.set -> void
+Super.Config.Activities.GetConfigValue.Configuration.get -> System.Activities.InArgument<Super.Config.Activities.LoadedConfiguration!>?
+Super.Config.Activities.GetConfigValue.Configuration.set -> void
+Super.Config.Activities.GetConfigValue.DecimalValue.get -> System.Activities.OutArgument<decimal>?
+Super.Config.Activities.GetConfigValue.DecimalValue.set -> void
+Super.Config.Activities.GetConfigValue.DefaultValue.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.GetConfigValue.DefaultValue.set -> void
+Super.Config.Activities.GetConfigValue.Found.get -> System.Activities.OutArgument<bool>?
+Super.Config.Activities.GetConfigValue.Found.set -> void
+Super.Config.Activities.GetConfigValue.GetConfigValue() -> void
+Super.Config.Activities.GetConfigValue.IntegerValue.get -> System.Activities.OutArgument<int>?
+Super.Config.Activities.GetConfigValue.IntegerValue.set -> void
+Super.Config.Activities.GetConfigValue.Key.get -> System.Activities.InArgument<string!>!
+Super.Config.Activities.GetConfigValue.Key.set -> void
+Super.Config.Activities.GetConfigValue.Required.get -> System.Activities.InArgument<bool>?
+Super.Config.Activities.GetConfigValue.Required.set -> void
+Super.Config.Activities.GetConfigValue.SecretValue.get -> System.Activities.OutArgument<System.Security.SecureString!>?
+Super.Config.Activities.GetConfigValue.SecretValue.set -> void
+Super.Config.Activities.GetConfigValue.StringValue.get -> System.Activities.OutArgument<string!>?
+Super.Config.Activities.GetConfigValue.StringValue.set -> void
+Super.Config.Activities.GetConfigValue.ValueType.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.GetConfigValue.ValueType.set -> void
+Super.Config.Activities.LoadConfiguration
+Super.Config.Activities.LoadConfiguration.AssetPrefix.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.AssetPrefix.set -> void
+Super.Config.Activities.LoadConfiguration.Assets.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Config.Activities.LoadConfiguration.Assets.set -> void
+Super.Config.Activities.LoadConfiguration.AvailableQueues.get -> System.Activities.InArgument<string![]!>?
+Super.Config.Activities.LoadConfiguration.AvailableQueues.set -> void
+Super.Config.Activities.LoadConfiguration.Configuration.get -> System.Activities.OutArgument<Super.Config.Activities.LoadedConfiguration!>?
+Super.Config.Activities.LoadConfiguration.Configuration.set -> void
+Super.Config.Activities.LoadConfiguration.Credentials.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>?
+Super.Config.Activities.LoadConfiguration.Credentials.set -> void
+Super.Config.Activities.LoadConfiguration.EnvironmentName.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.EnvironmentName.set -> void
+Super.Config.Activities.LoadConfiguration.File.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.File.set -> void
+Super.Config.Activities.LoadConfiguration.FolderId.get -> System.Activities.InArgument<long>?
+Super.Config.Activities.LoadConfiguration.FolderId.set -> void
+Super.Config.Activities.LoadConfiguration.LoadConfiguration() -> void
+Super.Config.Activities.LoadConfiguration.Overrides.get -> System.Activities.InArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Config.Activities.LoadConfiguration.Overrides.set -> void
+Super.Config.Activities.LoadConfiguration.Provenance.get -> System.Activities.OutArgument<System.Collections.Generic.Dictionary<string!, string!>!>?
+Super.Config.Activities.LoadConfiguration.Provenance.set -> void
+Super.Config.Activities.LoadConfiguration.RequiredQueues.get -> System.Activities.InArgument<string![]!>?
+Super.Config.Activities.LoadConfiguration.RequiredQueues.set -> void
+Super.Config.Activities.LoadConfiguration.RobotId.get -> System.Activities.InArgument<long>?
+Super.Config.Activities.LoadConfiguration.RobotId.set -> void
+Super.Config.Activities.LoadConfiguration.Rules.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.Rules.set -> void
+Super.Config.Activities.LoadConfiguration.Scope.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.Scope.set -> void
+Super.Config.Activities.LoadConfiguration.Workbook.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.LoadConfiguration.Workbook.set -> void
+Super.Config.Activities.LoadedConfiguration
+Super.Config.Activities.ValidateConfiguration
+Super.Config.Activities.ValidateConfiguration.Configuration.get -> System.Activities.InArgument<Super.Config.Activities.LoadedConfiguration!>?
+Super.Config.Activities.ValidateConfiguration.Configuration.set -> void
+Super.Config.Activities.ValidateConfiguration.Errors.get -> System.Activities.OutArgument<string![]!>?
+Super.Config.Activities.ValidateConfiguration.Errors.set -> void
+Super.Config.Activities.ValidateConfiguration.IsValid.get -> System.Activities.OutArgument<bool>?
+Super.Config.Activities.ValidateConfiguration.IsValid.set -> void
+Super.Config.Activities.ValidateConfiguration.Rules.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.ValidateConfiguration.Rules.set -> void
+Super.Config.Activities.ValidateConfiguration.Schema.get -> System.Activities.InArgument<string!>?
+Super.Config.Activities.ValidateConfiguration.Schema.set -> void
+Super.Config.Activities.ValidateConfiguration.ThrowOnInvalid.get -> System.Activities.InArgument<bool>?
+Super.Config.Activities.ValidateConfiguration.ThrowOnInvalid.set -> void
+Super.Config.Activities.ValidateConfiguration.ValidateConfiguration() -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.BooleanValue.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.BooleanValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Configuration.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Config.Activities.LoadedConfiguration!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Configuration.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.DecimalValue.get -> System.Activities.DesignViewModels.DesignOutArgument<decimal>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.DecimalValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.DefaultValue.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.DefaultValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Found.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Found.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.GetConfigValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.IntegerValue.get -> System.Activities.DesignViewModels.DesignOutArgument<int>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.IntegerValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Key.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Required.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.Required.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.SecretValue.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Security.SecureString!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.SecretValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.StringValue.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.StringValue.set -> void
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.ValueType.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.GetConfigValueViewModel.ValueType.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.AssetPrefix.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.AssetPrefix.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Assets.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Assets.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.AvailableQueues.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.AvailableQueues.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Configuration.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.Config.Activities.LoadedConfiguration!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Configuration.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Credentials.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, System.Security.SecureString!>!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Credentials.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.EnvironmentName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.EnvironmentName.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.File.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.File.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.FolderId.get -> System.Activities.DesignViewModels.DesignInArgument<long>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.FolderId.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.LoadConfigurationViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Overrides.get -> System.Activities.DesignViewModels.DesignInArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Overrides.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Provenance.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Collections.Generic.Dictionary<string!, string!>!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Provenance.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.RequiredQueues.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.RequiredQueues.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.RobotId.get -> System.Activities.DesignViewModels.DesignInArgument<long>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.RobotId.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Rules.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Rules.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Scope.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Scope.set -> void
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Workbook.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.LoadConfigurationViewModel.Workbook.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Configuration.get -> System.Activities.DesignViewModels.DesignInArgument<Super.Config.Activities.LoadedConfiguration!>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Configuration.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Errors.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Errors.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.IsValid.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Rules.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Rules.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Schema.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.Schema.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.ThrowOnInvalid.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.ThrowOnInvalid.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.ValidateConfigurationViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Config.Activities.ValidateConfiguration.RequiredQueues.get -> System.Activities.InArgument<string![]!>?
+Super.Config.Activities.ValidateConfiguration.RequiredQueues.set -> void
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.RequiredQueues.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.Config.Activities.ViewModels.ValidateConfigurationViewModel.RequiredQueues.set -> void

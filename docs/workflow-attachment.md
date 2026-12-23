@@ -1,6 +1,7 @@
 # How Super attaches to a workflow
 
-Put **Super Initialize** first in each XAML entry point. The first attempt produces
+Put **Super Initialize** first in each XAML entry point, or immediately after
+[Load Configuration](configuration-activities.md) in the same Sequence. The first attempt produces
 one [startup diagnostic](diagnostics.md). On success, the `Super attached on` line
 includes the path, extension inventory and known sinks. A successful attachment
 can have an empty inventory. Verify event delivery separately.
