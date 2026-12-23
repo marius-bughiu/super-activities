@@ -117,8 +117,11 @@ public sealed class ValidateDataTableTests
         Assert.Equal(3, Repeated(0.00001, 0.00001m, "0.00001").Length);
         Assert.Equal(3, Repeated(0, -0.0, -0.0m).Length);
         Assert.Equal(2, Repeated(1e300, 1e300).Length);
+        Assert.Equal(2, Repeated(1e-29, 1e-29f).Length);
         // Fifteen digits would not tell these two apart.
         Assert.Empty(Repeated(1234567890123456.0, 1234567890123457.0, 1234567890123458L, 1e300));
+        // Neither would the 28 decimal places of Decimal.
+        Assert.Empty(Repeated(0, 1e-29, 2e-29, -1e-29, 1.2345678901234567E-15, 1.2345678901234565E-15, double.Epsilon));
     }
 
     [Fact]

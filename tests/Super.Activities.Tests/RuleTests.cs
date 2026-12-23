@@ -32,6 +32,13 @@ public sealed class RuleTests
         // A calculated Double or Single differs from the number that people see by less than its last digit.
         { "number ..3.3", [1.1 * 3, 3.3f, 3.3m], [3.30000000000001, 3.30001f, 3.3000000000000003m], "The value must be at most 3.3." },
         { "integer 3", [2.9999999999999996, 3.0000000000000004], [], "" },
+        // Decimal would round all of these to a limit or to a whole number.
+        { "integer", [], ["1e-29", 1e-29, 1e-40f, "1.00000000000000000000000000001", "0.99999999999999999999999999999999"], "The value must be a whole number." },
+        { "number ..0", [0, "0e-40", -0.0, "-1e-29", -1e-29, -1e-40f], ["1e-29", " +1E-29 ", 1e-29, 1e-40f, double.Epsilon], "The value must be at most 0." },
+        { "number 0..", ["1e-29", 1e-29], ["-1e-29", -1e-29], "The value must be at least 0." },
+        { "number 0.0000000000000000000000000001..0.0000000000000000000000000003", ["1e-28", "1.4e-28", 2e-28, "2.6e-28"], ["0.6e-28", 6e-29, "3.4e-28", 3.4e-28], "The value must be from 0.0000000000000000000000000001 to 0.0000000000000000000000000003." },
+        { "number -1..1", ["0.99999999999999999999999999999999", "-0.99999999999999999999999999999999"], ["1.00000000000000000000000000000001", "-1.00000000000000000000000000000001"], "The value must be from -1 to 1." },
+        { "number 10..", ["10.0000000000000000000000000000001"], ["9.9999999999999999999999999999999"], "The value must be at least 10." },
         { "date", [Noon, new DateTimeOffset(Noon, TimeSpan.FromHours(2)), DateOnly.FromDateTime(Noon), "2026-12-31", "2026-12-31T12:00:00Z", "2026-12-31 12:00", "12/31/2026"], ["31/12/2026", "2026-02-30", "10:30", "1.5", "December", 46387.0, 5], "The value must be a date such as 2026-12-31." },
         { "date 2026-01-01..2026-12-31", [new DateTime(2026, 1, 1), new DateTime(2026, 12, 31, 23, 59, 59, 999), "12/31/2026"], [new DateTime(2025, 12, 31, 23, 59, 59), new DateTime(2027, 1, 1), "2027-01-01"], "The value must be from 2026-01-01 to 2026-12-31." },
         { "date 2026-12-31", [new DateTime(2026, 12, 31), Noon], [new DateTime(2027, 1, 1)], "The value must be 2026-12-31." },
@@ -165,6 +172,8 @@ public sealed class RuleTests
     [InlineData("integer 1.5..2", "integer takes a range of whole numbers such as 1..100, 1.. or ..100.")]
     [InlineData("number 5..1", "number takes a range such as 0.5..100, 0.5.. or ..100 with a decimal point.")]
     [InlineData("number 1,5..", "number takes a range such as 0.5..100, 0.5.. or ..100 with a decimal point.")]
+    [InlineData("number 1e-29..", "number takes a range such as 0.5..100, 0.5.. or ..100 with a decimal point.")]
+    [InlineData("integer 1.00000000000000000000000000001", "integer takes a range of whole numbers such as 1..100, 1.. or ..100.")]
     [InlineData("number ..", "number takes a range such as 0.5..100, 0.5.. or ..100 with a decimal point.")]
     [InlineData("date 31.12.2026..", "date takes a range of ISO dates such as 2026-01-01..2026-12-31, 2026-01-01.. or ..2026-12-31.")]
     [InlineData("length", "length needs a number of characters such as 1..50, ..50 or 10.")]

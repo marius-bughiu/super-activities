@@ -16,21 +16,22 @@ internal sealed class ValueReader(CultureInfo culture)
     private static readonly string[] Times = ["", " H:mm", " H:mm:ss.FFFFFFF", " h:mm tt", " h:mm:ss tt"];
     private readonly Lazy<string[]> _dates = new(() => [.. DatePatterns(culture.DateTimeFormat)]);
 
-    // Bounds never depend on the culture, so a rule means the same on every Robot.
-    internal static decimal? Bound(string text) => ParseNumber(text, CultureInfo.InvariantCulture);
+    // Bounds never depend on the culture, so a rule means the same on every Robot. A rounded one would mean something else.
+    internal static (decimal Value, int Lost)? Bound(string text) =>
+        ParseNumber(text, CultureInfo.InvariantCulture) is { Lost: 0 } number ? number : null;
     internal static DateTime? DateBound(string text) => ParseDate(text, IsoDates, CultureInfo.InvariantCulture);
 
     // Excel leaves cells with spaces behind. They count as missing, like Nothing, DBNull and an empty password.
     internal static bool IsBlank(object? value) =>
         value is null or DBNull or SecureString { Length: 0 } || value is string text && string.IsNullOrWhiteSpace(text);
 
-    internal decimal? Number(object value) => value switch
+    internal (decimal Value, int Lost)? Number(object value) => value switch
     {
         string text => ParseNumber(text, culture),
-        sbyte or byte or short or ushort or int or uint or long or ulong or decimal => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
-        // Excel returns Double. NaN, infinity and numbers beyond Decimal fail this comparison. The conversion rounds
-        // to 15 or 7 digits. The error of a calculation such as 1.1 * 3, which gives 3.3000000000000003, does not count.
-        float or double when Math.Abs(Convert.ToDouble(value)) < 7.9e28 => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
+        sbyte or byte or short or ushort or int or uint or long or ulong or decimal => (Convert.ToDecimal(value, CultureInfo.InvariantCulture), 0),
+        // Excel returns Double. The error of a calculation such as 1.1 * 3, which gives 3.3000000000000003, does not count.
+        double number => ParseNumber(number.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture),
+        float number => ParseNumber(number.ToString("G7", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture),
         _ => null
     };
 
@@ -58,9 +59,21 @@ internal sealed class ValueReader(CultureInfo culture)
         _ => null
     };
 
-    // Without thousands separators, which would silently turn "1,5" into 15 in the invariant culture.
-    private static decimal? ParseNumber(string text, CultureInfo culture) =>
-        decimal.TryParse(text, NumberStyles.Float, culture, out var number) ? number : null;
+    /// <summary>
+    /// Reads a number and the sign of what Decimal rounds away after 28 digits. Comparing both keeps 1e-29 above 0
+    /// and apart from whole numbers. Null also for NaN, infinity and numbers that are too large for Decimal.
+    /// </summary>
+    internal static (decimal Value, int Lost)? ParseNumber(string text, CultureInfo culture)
+    {
+        // Without thousands separators, which would silently turn "1,5" into 15 in the invariant culture.
+        if (!decimal.TryParse(text, NumberStyles.Float, culture, out var number)) return null;
+        static string Digits(string text) => string.Concat(text.Where(static c => c is >= '0' and <= '9')).Trim('0');
+        var written = text.Split('e', 'E')[0];
+        var (digits, kept) = (Digits(written), Digits(number.ToString(CultureInfo.InvariantCulture)));
+        // Rounding 9.99 up to 10 changes the first digit. In all other cases the digits are in the order of the numbers.
+        var lost = kept == "1" && digits[0] != '1' ? -1 : Math.Sign(string.CompareOrdinal(digits, kept));
+        return (number, written.Contains('-') || written.Contains(culture.NumberFormat.NegativeSign) ? -lost : lost);
+    }
 
     private static DateTime? ParseDate(string text, string[] patterns, CultureInfo culture) =>
         DateTimeOffset.TryParseExact(text, patterns, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal,

@@ -48,8 +48,8 @@ the rules can have any case.
 
 Only `required` rejects a missing value. All other rules skip it. Write a range as
 `1..100`, `1..`, `..100` or as one exact value. Both ends belong to it. Ranges
-use a decimal point and ISO dates in every culture. A last day without a time
-includes the whole day.
+use a decimal point and ISO dates in every culture. A number can have up to 28
+decimal places there. A last day without a time includes the whole day.
 
 Write a semicolon inside a pattern as `\;`, for example `regex [A-Z]+\;[0-9]+`.
 Every other semicolon ends the pattern, also one in square brackets. In a C#

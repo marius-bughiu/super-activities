@@ -99,9 +99,10 @@ internal static class RuleParser
             : bounds?.Contains(actual) != false ? null : $"The value must be {bounds.Text}.";
     }
 
-    private static decimal? Whole(string text) => Whole(ValueReader.Bound(text));
-    private static decimal? Whole(decimal? number) => number is { } value && decimal.Truncate(value) == value ? value : null;
-    private static decimal? Count(string text) => Whole(text) is >= 0 and var count ? count : null;
+    private static (decimal Value, int Lost)? Whole(string text) => Whole(ValueReader.Bound(text));
+    private static (decimal Value, int Lost)? Whole((decimal Value, int Lost)? number) =>
+        number is { Lost: 0, Value: var value } && decimal.Truncate(value) == value ? number : null;
+    private static decimal? Count(string text) => Whole(text) is { Value: >= 0 and var count } ? count : null;
 
     // A date without a time includes the whole day.
     private static DateTime? EndOfDate(string text) =>
