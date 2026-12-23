@@ -117,6 +117,10 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.ConfigurationSource.Machine = 3 -> Super.Extensions.ConfigurationSource
 [SUPEREXP001]Super.Extensions.ConfigurationSource.Project = 4 -> Super.Extensions.ConfigurationSource
 [SUPEREXP001]Super.Extensions.ConfigurationSource.Workflow = 1 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Workbook = 5 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.BaseFile = 6 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Overlay = 7 -> Super.Extensions.ConfigurationSource
+[SUPEREXP001]Super.Extensions.ConfigurationSource.Override = 8 -> Super.Extensions.ConfigurationSource
 [SUPEREXP001]Super.Extensions.ConfigurationValue
 [SUPEREXP001]Super.Extensions.ConfigurationValue.ConfigurationValue(string! value, Super.Extensions.ConfigurationSource source) -> void
 [SUPEREXP001]Super.Extensions.ConfigurationValue.GetValue() -> string!

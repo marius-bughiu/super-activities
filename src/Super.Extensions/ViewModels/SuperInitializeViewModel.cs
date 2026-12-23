@@ -45,6 +45,7 @@ public class SuperInitializeViewModel : DesignPropertiesViewModel
             Multiline = true,
         };
         Note.Value = "Place **Super Initialize** first in each entry point, including test cases. " +
+                     "Only **Load Configuration** can precede it in the same Sequence. " +
                      "Optional job labels are visible to extensions.";
         DisplayName.DisplayName = "Display name";
         DisplayName.Tooltip = "Name of this step in the workflow and in activity telemetry.";

@@ -75,6 +75,25 @@ public static partial class SuperExtensions
     /// <summary>Read effective settings and project defaults for this workflow, including before initialization.</summary>
     public static IActivitiesSettingsReader SettingsForRun(ActivityContext context) => Configuration(context);
 
+    // Install only a fully validated snapshot, on the workflow thread. Another
+    // parallel branch may have initialized or replaced the resolver during I/O.
+    internal static void InstallConfiguration(ActivityContext context, RunConfiguration original, RunConfiguration prepared)
+    {
+        var state = StateFor(context);
+        if (!ReferenceEquals(state.Current, original) || original.Bound || original.Failed)
+            throw new ConfigurationFailure("Load settings once before initializing Super.");
+        prepared.EnsureValid();
+        if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { HostConfiguration: not null } dispatcher)
+        {
+            // A self-hosted run can receive callbacks without Super Initialize.
+            var threshold = SuperExtensionsSettings.ReadFailureThreshold(prepared);
+            var policy = CapturePolicy.Create(prepared, CapturePolicy.SelfHostedProjectDirectory(), prepared.Runtime);
+            dispatcher.ApplyConfiguration(prepared, policy, threshold);
+        }
+        state.Current = prepared;
+        state.HostOnly = false;
+    }
+
     /// <summary>Whether this run has disabled the specified extension or failed configuration checks.</summary>
     public static bool IsDisabled<T>(ActivityContext context) where T : IActivityExtension
     {

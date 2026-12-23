@@ -63,7 +63,7 @@ internal sealed record UiProject(string Folder, ProjectReport Report, List<Chang
             report.Files.Add(new(file, workflow.IsInitialized, workflow.Activities));
             if (!workflow.IsInitialized)
                 report.Findings.Add(new("SUPER-001", file, workflow.First.Line, workflow.First.IdRef,
-                    "Place Super Initialize at the first executable step."));
+                    "Place Super Initialize first or immediately after Load Configuration in the entry sequence."));
         }
 
         if (report.Files.Count == 0) return result;

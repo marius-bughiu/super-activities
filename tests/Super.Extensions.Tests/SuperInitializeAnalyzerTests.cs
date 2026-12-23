@@ -108,6 +108,54 @@ public sealed class SuperInitializeAnalyzerTests
     public void RequiresExactActivityIdentity(string type, bool expected) =>
         Assert.Equal(expected, SuperInitializeAnalyzerRule.IsSuperInitialize(type));
 
+    private static IActivityModel Model(string type) => AnalyzerProxy.For<IActivityModel>((name, _) =>
+        name == "get_Type" ? type : throw new NotSupportedException(name));
+
+    [Theory]
+    [InlineData("Super.Config.Activities.LoadConfiguration, Super.Config.Activities", true)]
+    [InlineData("Super.Config.Activities.LoadConfiguration, Super.Config.Activities, Version=1.0.0.0", true)]
+    [InlineData("Super.Config.Activities.LoadConfiguration", false)]
+    [InlineData("Super.Config.Activities.LoadConfiguration, Other", false)]
+    [InlineData("Other.LoadConfiguration, Super.Config.Activities", false)]
+    [InlineData("Super.Config.Activities.LoadConfigurationLater, Super.Config.Activities", false)]
+    public void ConfigurationExceptionRequiresTheExactActivityAndAssembly(string type, bool valid)
+    {
+        var root = Activity<Sequence>(Model(type), Activity<SuperInitialize>());
+        var rule = RegisteredRule();
+        Assert.Equal(!valid, rule.Inspect(Workflow("Main.xaml", Project("Main.xaml"), root), rule).HasErrors);
+    }
+
+    [Fact]
+    public void OnlyOneEnabledConfigurationLoadMayPrecedeInitializationInTheEntrySequence()
+    {
+        var load = Model("Super.Config.Activities.LoadConfiguration, Super.Config.Activities");
+        var disabled = Model("UiPath.Core.Activities.CommentOut");
+        var init = Activity<SuperInitialize>();
+        var rule = RegisteredRule();
+        bool Fails(IActivityModel root) =>
+            rule.Inspect(Workflow("Main.xaml", Project("Main.xaml"), root), rule).HasErrors;
+        var entry = Activity<Sequence>(disabled, load, disabled, init, Activity<WriteLine>());
+        Assert.False(Fails(entry));
+        Assert.True(Fails(Activity<Sequence>(load)));
+        Assert.True(Fails(Activity<Sequence>(load, disabled, load, init)));
+        Assert.True(Fails(Activity<Sequence>(load, Activity<WriteLine>(), init)));
+        Assert.True(Fails(Activity<Sequence>(Activity<WriteLine>(), load, init)));
+        Assert.True(Fails(Activity<Sequence>(Activity<Sequence>(load), init)));
+
+        var step = AnalyzerProxy.For<IFlowNodeModel>((name, _) => name switch
+        {
+            "get_Type" => typeof(FlowStep).FullName,
+            "get_ChildActivity" => entry,
+            _ => throw new NotSupportedException(name)
+        });
+        var state = AnalyzerProxy.For<IStateModel>((name, _) =>
+            name == "get_Entry" ? entry : throw new NotSupportedException(name));
+        Assert.False(Fails(AnalyzerProxy.For<IFlowchartModel>((name, _) =>
+            name == "get_StartNode" ? step : throw new NotSupportedException(name))));
+        Assert.False(Fails(AnalyzerProxy.For<IStateMachineModel>((name, _) =>
+            name == "get_InitialState" ? state : throw new NotSupportedException(name))));
+    }
+
     [Fact]
     public void FollowsOnlyUnambiguousEmptyOrDisabledSteps()
     {

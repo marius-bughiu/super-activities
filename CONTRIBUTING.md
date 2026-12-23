@@ -19,8 +19,11 @@ Run these commands from the repository root in PowerShell or Bash.
 ```sh
 dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603
 dotnet build -c Release --no-restore
-dotnet test -c Release --no-build
+dotnet test -c Release --no-build -m:2 -p:TestTfmsInParallel=false
 ```
+
+The test command runs up to two projects at once and tests their target
+frameworks in sequence to reduce contention in timing and shutdown tests.
 
 The activity libraries, Core and Abstractions target `net6.0`. CI tests them on .NET 8
 and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests target
@@ -48,6 +51,7 @@ fresh Windows and Linux checkouts.
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [Retry With Backoff](tests/Super.Activities.Tests) |
 | [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
+| [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Guardrails.Activities](src/Super.Guardrails.Activities) | [Offline guardrails](docs/guardrails.md) for untrusted text, prompts, model output and markup, with [workflow tests](tests/Super.Guardrails.Activities.Tests) |
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON Schema validation and its [workflow tests](tests/Super.Json.Activities.Tests) |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |

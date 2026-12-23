@@ -1,0 +1,32 @@
+{
+  "AssemblyRelativePath": "Super.Config.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.Config.Activities.LoadConfiguration",
+      "ShortName": "LoadConfiguration",
+      "DisplayNameKey": "Load Configuration",
+      "DescriptionKey": "Resolves file, workbook, asset and workflow settings through the Super configuration resolver before initialization.",
+      "CategoryKey": "Configuration",
+      "IconKey": "LoadConfiguration.svg",
+      "ViewModelType": "Super.Config.Activities.ViewModels.LoadConfigurationViewModel"
+    },
+    {
+      "FullName": "Super.Config.Activities.GetConfigValue",
+      "ShortName": "GetConfigValue",
+      "DisplayNameKey": "Get Config Value",
+      "DescriptionKey": "Reads a typed setting from the current workflow with an optional default and required flag.",
+      "CategoryKey": "Configuration",
+      "IconKey": "GetConfigValue.svg",
+      "ViewModelType": "Super.Config.Activities.ViewModels.GetConfigValueViewModel"
+    },
+    {
+      "FullName": "Super.Config.Activities.ValidateConfiguration",
+      "ShortName": "ValidateConfiguration",
+      "DisplayNameKey": "Validate Configuration",
+      "DescriptionKey": "Checks required settings, types, ranges and queue references and optionally applies a local JSON Schema.",
+      "CategoryKey": "Configuration",
+      "IconKey": "ValidateConfiguration.svg",
+      "ViewModelType": "Super.Config.Activities.ViewModels.ValidateConfigurationViewModel"
+    }
+  ]
+}

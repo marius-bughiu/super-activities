@@ -6,6 +6,10 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [M.Super.Config.Activities](docs/configuration-activities.md) loads typed
+  settings before work starts, reports the winning source and checks assets
+  and queues. Try the [REFramework migration](samples/reframework-config/README.md).
+
 - [M.Super.Guardrails.Activities](docs/guardrails.md) screens prompts, marks
   untrusted text, checks reply policies and produces plain text previews offline.
   The checks can miss harmful content. Keep independent authorization controls.

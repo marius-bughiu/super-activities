@@ -17,7 +17,7 @@ def restore_assets(folder, feed, version):
     project = json.loads((folder / "project.json").read_text())
     target = project["dotNetVersion"]
     packages = {}
-    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS}.intersection(project["dependencies"]):
+    if {check.SINK, check.EXTENSIONS, check.AUDIT, check.GUARDRAILS, check.CONFIG}.intersection(project["dependencies"]):
         packages = {"M.Super.Extensions": {"M.Super.Extensions.Core": version,
                                           "M.Super.Extensions.Abstractions": version,
                                           "System.Activities.ViewModels": "1.20251103.2"},
@@ -29,6 +29,9 @@ def restore_assets(folder, feed, version):
             packages["M.Super.Audit.Activities"] = {"M.Super.Extensions": version}
         if check.GUARDRAILS in project["dependencies"]:
             packages["M.Super.Guardrails.Activities"] = {"M.Super.Extensions": version}
+        if check.CONFIG in project["dependencies"]:
+            packages["M.Super.Config.Activities"] = {"M.Super.Extensions": version, "M.Super.Json.Activities": version}
+            packages["M.Super.Json.Activities"] = {}
     elif check.ACTIVITIES in project["dependencies"]:
         packages = {"M.Super.Activities": {}}
     elif check.JSON_ACTIVITIES in project["dependencies"]:
@@ -41,6 +44,7 @@ def restore_assets(folder, feed, version):
         resolved[key] = {"dependencies": dependencies, "runtime": {f"lib/net6.0/{package[2:]}.dll": {}}}
     for owner, lock, dependencies in (
             (check.JSON_ACTIVITIES, check.JSON_LOCK, ("Corvus.Text.Json", "Newtonsoft.Json")),
+            (check.CONFIG, check.CONFIG_LOCK, ("YamlDotNet",)),
             (check.GUARDRAILS, check.GUARDRAILS_LOCK, ("Markdig", "AngleSharp"))):
         if owner not in packages:
             continue
@@ -114,6 +118,67 @@ class RobotCheckTests(unittest.TestCase):
                                  [wf + "WriteLine", extensions + "SuperScope", wf + "WriteLine"])
                 self.assertEqual([step.tag for step in outer[1]], [wf + "Delay", wf + "WriteLine"])
                 self.assertEqual(outer[1][0].get("Duration"), "00:00:01")
+
+    def test_config_loads_before_initialization_then_reads_typed_defaults_and_validates_without_files(self):
+        config = "{clr-namespace:Super.Config.Activities;assembly=Super.Config.Activities}"
+        extensions = "{clr-namespace:Super.Extensions;assembly=Super.Extensions}"
+        for platform in ("Windows", "Portable"):
+            with self.subTest(platform=platform):
+                folder = check.project(self.root, "Config", "net8.0", platform, "2.0.0-probe.5")
+                manifest = json.loads((folder / "project.json").read_text())
+                self.assertEqual(manifest["dependencies"], {"M.Super.Config.Activities": "[2.0.0-probe.5]"})
+                main = ET.parse(folder / manifest["main"])
+                load, init, retries, enabled, validate = main.find("{*}Sequence")
+                self.assertEqual(load.tag, config + "LoadConfiguration")
+                self.assertEqual(set(load.attrib), {"DisplayName"})
+                self.assertEqual(len(load), 0)
+                self.assertEqual(init.tag, extensions + "SuperInitialize")
+                for step, key, kind, value in ((retries, "Probe.RetryCount", "Integer", "3"),
+                                               (enabled, "Probe.Enabled", "Boolean", "True")):
+                    self.assertEqual(step.tag, config + "GetConfigValue")
+                    self.assertEqual((step.get("Key"), step.get("ValueType"), step.get("DefaultValue")),
+                                     (key, kind, value))
+                self.assertEqual(validate.tag, config + "ValidateConfiguration")
+                self.assertEqual(validate.get("Schema"), '{}{"type":"object"}')
+                self.assertEqual(validate.get("ThrowOnInvalid"), "True")
+
+    def test_config_requires_both_sibling_pins_and_the_locked_yaml_and_schema_runtimes(self):
+        version = "2.0.0-probe.5"
+        folder = check.project(self.root, "Config", "net8.0", "Windows", version)
+        packages = (check.CONFIG, check.JSON_ACTIVITIES, check.EXTENSIONS, check.CORE, check.ABSTRACTIONS)
+        for package in packages:
+            (self.root / f"{package}.{version}.nupkg").write_bytes(package.encode())
+        hashes = check.package_hashes(self.root, version, packages)
+        path = restore_assets(folder, self.root, version)
+        original = path.read_text()
+        check.check_restore(folder, "Config", hashes)
+        for target in ("net8.0", "net8.0/win-x64"):
+            for package in (check.EXTENSIONS, check.JSON_ACTIVITIES, "YamlDotNet"):
+                with self.subTest(target=target, edge=package):
+                    assets = json.loads(original)
+                    deps = assets["targets"][target][f"{check.CONFIG}/{version}"]["dependencies"]
+                    if package == "YamlDotNet":
+                        del deps[package]
+                    else:
+                        deps[package] = "1.0.0"
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaisesRegex(ValueError, "M.Super.Config.Activities"):
+                        check.check_restore(folder, "Config", hashes)
+            for package in ("YamlDotNet", "Corvus.Text.Json", "Newtonsoft.Json"):
+                with self.subTest(target=target, runtime=package):
+                    assets = json.loads(original)
+                    entries = assets["targets"][target]
+                    key, = [name for name in entries if name.startswith(package + "/")]
+                    del entries[key]["runtime"]
+                    path.write_text(json.dumps(assets))
+                    with self.assertRaisesRegex(ValueError, package):
+                        check.check_restore(folder, "Config", hashes)
+        assets = json.loads(original)
+        key, = [name for name in assets["libraries"] if name.startswith("YamlDotNet/")]
+        assets["libraries"][key]["sha512"] = "stale"
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "YamlDotNet"):
+            check.check_restore(folder, "Config", hashes)
 
     def test_guardrails_uses_one_direct_package_and_four_literal_inputs_after_initialization(self):
         guard = "{clr-namespace:Super.Guardrails.Activities;assembly=Super.Guardrails.Activities}"
@@ -265,7 +330,7 @@ class RobotCheckTests(unittest.TestCase):
 
     def test_only_standalone_pack_ignores_super_001(self):
         output = self.root / "output"
-        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS):
+        for package in (*check.RUNTIME_PACKAGES, check.JSON_ACTIVITIES, check.AUDIT, check.GUARDRAILS, check.CONFIG):
             (self.root / f"{package}.2.0.0.nupkg").touch()
         observer = self.root / "probe.dll"
         observer.touch()
@@ -277,6 +342,7 @@ class RobotCheckTests(unittest.TestCase):
         schema = {}
         audit = {}
         guardrails = {}
+        config_calls = {}
         for target in check.TARGETS:
             args.extend(["--target", target])
             standalone[target] = []
@@ -285,6 +351,7 @@ class RobotCheckTests(unittest.TestCase):
             schema[target] = []
             audit[target] = []
             guardrails[target] = []
+            config_calls[target] = []
 
         def invoke(cli, config, folder, verb, *options):
             target = json.loads((folder / "project.json").read_text())["dotNetVersion"]
@@ -300,6 +367,8 @@ class RobotCheckTests(unittest.TestCase):
                     schema[target].append((verb, options))
                 if folder.name.startswith("SuperGuardrails"):
                     guardrails[target].append((verb, options))
+                if folder.name.startswith("SuperConfig"):
+                    config_calls[target].append((verb, options))
                 if folder.name.startswith("SuperAudit"):
                     audit[target].append((verb, options))
                     main = ET.parse(folder / "Main.xaml")
@@ -331,6 +400,7 @@ class RobotCheckTests(unittest.TestCase):
                 self.assertEqual(schema[target], scope[target])
                 self.assertEqual(audit[target], scope[target])
                 self.assertEqual(guardrails[target], scope[target])
+                self.assertEqual(config_calls[target], scope[target])
                 self.assertEqual(calls, [("restore", ()), ("analyze", ()),
                                          ("pack", (output.resolve() / "packages", "--ignored-rules", "SUPER-001"))])
 
@@ -349,7 +419,7 @@ class RobotCheckTests(unittest.TestCase):
             check.check_restore(folder, "Probe", hashes)
         path = restore_assets(folder, self.root, version)
         check.check_restore(folder, "Probe", hashes)
-        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails"):
+        for kind in ("Control", "Retry", "Inject", "Scope", "Json", "Audit", "Guardrails", "Config"):
             with self.assertRaises(ValueError):
                 check.check_restore(folder, kind, hashes)
         original = path.read_text()

@@ -21,6 +21,8 @@ internal sealed partial class XamlWorkflow
     private readonly XamlSource _source;
     private readonly XElement _root;
     private readonly XElement? _initial;
+    private readonly XElement? _entry;
+    private readonly XElement? _loader;
     private readonly Dictionary<string, XElement?> _nodes = new(StringComparer.Ordinal);
     private Dictionary<string, XElement?>? _namedActivities;
 
@@ -102,10 +104,12 @@ internal sealed partial class XamlWorkflow
                 start = _initial?.Name == Wf + "State" ? Action(_initial, "Entry", Entry(_initial)) : null;
             }
         }
-        var first = Placement.First(start, TypeOf,
+        var (loader, first) = Placement.Initialization(start, TypeOf,
             sequence => Content(Container(sequence, "Activities")).Select(ActivityReference));
+        _entry = start;
+        _loader = loader;
         IsInitialized = first != null && Placement.IsSuperInitialize(TypeOf(first));
-        var position = first ?? start;
+        var position = first ?? loader ?? start;
         First = Location(file, position != null && IsActivity(position) ? position : _root);
     }
 

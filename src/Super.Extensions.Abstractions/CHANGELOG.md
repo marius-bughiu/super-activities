@@ -2,6 +2,8 @@
 
 ## Initial release
 
+- `ConfigurationSource` identifies workbook, base file, overlay and override values.
+
 - `RedactionDetectors` now implements the experimental `IRedactionDetector`
   contract used by [Guardrails](https://github.com/marius-bughiu/super-activities/blob/main/docs/guardrails.md).
 - Join lifecycle observations to [job provenance](https://github.com/marius-bughiu/super-activities/blob/main/docs/job-provenance.md)

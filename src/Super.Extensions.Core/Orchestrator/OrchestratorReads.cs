@@ -78,8 +78,44 @@ public sealed partial class OrchestratorClient
         }
     }
 
+    internal async Task<IReadOnlyList<string>> AssetNamesAsync(OrchestratorFolder folder, string prefix,
+        CancellationToken cancellation)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long last = 0;
+        await ReadPagesAsync("Assets", "Id,Name", folder, 100, 100, item =>
+        {
+            long id = item.GetProperty("Id").GetInt64();
+            string? name = item.GetProperty("Name").GetString();
+            if (id <= last || name == null || !name.StartsWith(prefix, StringComparison.Ordinal) ||
+                name.Length <= prefix.Length || name.Any(char.IsControl) || !seen.Add(name))
+                throw OrchestratorException.InvalidResponse();
+            last = id;
+            names.Add(name);
+        }, cancellation, $"startswith(Name,{Literal(prefix)})", 256).ConfigureAwait(false);
+        return names;
+    }
+
+    internal async Task<bool> QueueExistsAsync(OrchestratorFolder folder, string name, CancellationToken cancellation)
+    {
+        var count = await ReadPagesAsync("QueueDefinitions", "Id,Name", folder, 2, 2, item =>
+        {
+            if (item.GetProperty("Id").GetInt64() <= 0 || item.GetProperty("Name").GetString() != name)
+                throw OrchestratorException.InvalidResponse();
+        }, cancellation, $"Name eq {Literal(name)}", 1).ConfigureAwait(false);
+        return count == 1;
+    }
+
+    private static string Literal(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 256 || value.Any(char.IsControl))
+            throw new ArgumentException("Supply an asset prefix or queue name.");
+        return "'" + value.Replace("'", "''") + "'";
+    }
+
     private async Task<long> ReadPagesAsync(string entity, string fields, OrchestratorFolder folder, int pageSize, int cap,
-        Action<JsonElement> add, CancellationToken cancellation)
+        Action<JsonElement> add, CancellationToken cancellation, string? filter = null, int maximum = int.MaxValue)
     {
         if (pageSize < 1 || pageSize > cap) throw new ArgumentOutOfRangeException(nameof(pageSize));
         long? total = null;
@@ -88,6 +124,7 @@ public sealed partial class OrchestratorClient
         {
             // Advance by the actual response length. Never follow a server-supplied URL with a bearer.
             var path = FormattableString.Invariant($"{entity}?$top={pageSize}&$skip={seen}&$count=true&$orderby=Id%20asc&$select={fields}");
+            if (filter != null) path += "&$filter=" + Uri.EscapeDataString(filter);
             using var page = await ReadAsync(path, folder, cancellation).ConfigureAwait(false);
             try
             {
@@ -95,7 +132,7 @@ public sealed partial class OrchestratorClient
                 total ??= count;
                 var items = page.RootElement.GetProperty("value");
                 int returned = items.GetArrayLength();
-                if (count != total || count > int.MaxValue || returned > pageSize ||
+                if (count != total || count > maximum || returned > pageSize ||
                     seen + returned > count || returned == 0 && count != seen)
                     throw OrchestratorException.InvalidResponse();
                 foreach (var item in items.EnumerateArray()) add(item);

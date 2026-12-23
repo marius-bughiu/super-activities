@@ -14,6 +14,7 @@ on:
       - 'M.Super.AppInsights.Activities-v*'
       - 'M.Super.Audit.Activities-v*'
       - 'M.Super.Guardrails.Activities-v*'
+      - 'M.Super.Config.Activities-v*'
       - 'M.Super.Cli-v*'
   workflow_dispatch:
     inputs:
@@ -30,6 +31,7 @@ on:
           - M.Super.AppInsights.Activities
           - M.Super.Audit.Activities
           - M.Super.Guardrails.Activities
+          - M.Super.Config.Activities
           - M.Super.Cli
           - train
       publish:
@@ -78,7 +80,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Cli'
+          packages='M\.Super\.Activities|M\.Super\.Json\.Activities|M\.Super\.Extensions\.Abstractions|M\.Super\.Extensions\.Core|M\.Super\.Extensions|M\.Super\.AppInsights\.Activities|M\.Super\.Audit\.Activities|M\.Super\.Guardrails\.Activities|M\.Super\.Config\.Activities|M\.Super\.Cli'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [[ ! "$INPUT_PACKAGE" =~ ^($packages|train)$ ]]; then
               echo "::error::Unknown package '$INPUT_PACKAGE'." >&2

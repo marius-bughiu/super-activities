@@ -4,7 +4,8 @@ Use **Get Super Status** to decide whether an extension loaded, whether its circ
 breaker opened and how much telemetry reached a sink. The activity reads local state.
 It never starts tracking, retries initialization, connects to a service or flushes a queue.
 
-1. Place **Super Initialize** first in the entry workflow.
+1. Place **Super Initialize** first in the entry workflow or immediately after
+   [Load Configuration](configuration-activities.md) in the same Sequence.
 2. Place [Get Super Status](../src/Super.Extensions/Documentation/activities/GetSuperStatus.md)
    after the work you want to inspect. Bind **Status** to a `Super.Extensions.SuperStatus`
    variable. You can also read it in a Catch after an initialization exception.

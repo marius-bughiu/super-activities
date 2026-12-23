@@ -27,6 +27,8 @@ specific extension types. The startup log identifies configuration sources.
    for the designer dependency. Install each trusted extension package as a direct
    dependency and confirm it appears in the project's `project.json`.
 2. Place **Super Initialize** first in every XAML entry point, including test cases.
+   If using [Load Configuration](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration-activities.md),
+   run it immediately before Super Initialize in the same Sequence.
    In a Flowchart, use the start step. In a State Machine, use the first activity
    in the initial state's Entry. **SUPER-001** reports missing, late or disabled
    initialization as an error by default. **SUPER-007** flags coded entry points

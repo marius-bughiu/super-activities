@@ -12,17 +12,45 @@ internal sealed partial class XamlWorkflow
         // The first successful binding seals the registry. Inserting a default
         // initializer ahead of a configured one could silently change the run.
         if (_root.DescendantsAndSelf().Any(ConfiguredInitializer))
-            throw new InvalidDataException("A later Super Initialize has settings. Move it to the first position manually.");
+            throw new InvalidDataException("A later Super Initialize has settings. Move it manually to the start, " +
+                "after any leading Load Configuration.");
+
+        // Never prepend an initializer when doing so could bind the defaults
+        // before a loader runs. Edit only the Sequence that established placement.
+        var loaders = _root.DescendantsAndSelf().Where(e => e.Name.LocalName == "LoadConfiguration" &&
+            Placement.IsLoadConfiguration(TypeOf(e)) && !InComment(e)).Take(2).ToArray();
+        if (loaders.Length != 0 || _loader != null)
+        {
+            if (loaders.Length != 1 || loaders[0] != _loader || _loader?.Parent is not { } parent ||
+                _entry == null || _entry.Name != Wf + "Sequence" || Container(_entry, "Activities") != parent ||
+                Referenced(_entry) || Referenced(_loader))
+                throw new InvalidDataException("Place one Load Configuration first and Super Initialize immediately " +
+                    "after it in the same entry Sequence. Review the workflow manually.");
+            return _source.Apply(_source.Insert(parent, Initializer(parent), _loader.ElementsAfterSelf().FirstOrDefault()));
+        }
         if (_root.Name == Wf + "Sequence") return InjectSequence(_root);
         if (_root.Name == Wf + "Flowchart") return InjectFlowchart();
         if (_root.Name == Wf + "StateMachine") return InjectState();
         throw Unsupported();
     }
 
+    // A named activity can be shared by multiple actions. Do not edit its
+    // declaration when one of those actions happens to be the entry point.
+    private bool Referenced(XElement activity)
+    {
+        if (activity.Attribute(X + "Name") is not { } name) return false;
+        return _root.Descendants(X + "Reference").Any(e =>
+                   ((string?)e.Attribute("Name") ?? e.Value).Trim() == name.Value && !InComment(e)) ||
+            _root.DescendantsAndSelf().Attributes().Any(a =>
+                ReferenceName(Markup(a.Parent!, a, "Reference")) == name.Value && !InComment(a.Parent!));
+    }
+
+    private static bool InComment(XElement element) =>
+        element.AncestorsAndSelf().Any(a => Placement.IsDisabled(TypeOf(a)));
+
     private static bool ConfiguredInitializer(XElement activity)
     {
-        if (!Placement.IsSuperInitialize(TypeOf(activity)) ||
-            activity.Ancestors().Any(a => Placement.IsDisabled(TypeOf(a)))) return false;
+        if (!Placement.IsSuperInitialize(TypeOf(activity)) || InComment(activity)) return false;
         static bool Metadata(XName name) =>
             name.Namespace == Presentation || name.Namespace == Design || name.Namespace == Compatibility;
         return activity.Attributes().Any(a => !a.IsNamespaceDeclaration && a.Name != "DisplayName" &&

@@ -32,6 +32,7 @@ Matching portable symbols are built separately for Source Link debugging.
 | **M.Super.Extensions.Core** (unreleased) | [Orchestrator API client](docs/orchestrator.md) and shared HTTP transport for .NET applications without a workflow engine | [Core tests](tests/Super.Extensions.Core.Tests) and [design decision](docs/orchestrator-client.md) |
 | **M.Super.Activities** | [Retry With Backoff](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/Documentation/activities/RetryWithBackoff.md) works without Super Initialize. [Replace the 1.0.1 Write Message sample before upgrading](https://github.com/marius-bughiu/super-activities/blob/main/src/Super.Activities/README.md) | [Workflow tests](https://github.com/marius-bughiu/super-activities/tree/main/tests/Super.Activities.Tests) and [Robot checks](https://github.com/marius-bughiu/super-activities/tree/main/tools/robot-checks/retry) |
 | **M.Super.Audit.Activities** (unreleased) | [Get Job Provenance](docs/job-provenance.md) reports package and assembly identities per workflow activation and compares them with an optional SBOM. | [Audit tests](tests/Super.Audit.Activities.Tests) |
+| **M.Super.Config.Activities** (unreleased) | [Typed configuration](docs/configuration-activities.md) loads JSON, YAML or `Config.xlsx` and checks settings, assets and queues. | [Configuration tests](tests/Super.Config.Activities.Tests) |
 | **M.Super.Guardrails.Activities** (unreleased) | [Offline guardrails](docs/guardrails.md) screen prompts, wrap untrusted text, check output policy and sanitize markup. | [Guardrails tests](tests/Super.Guardrails.Activities.Tests) |
 | **M.Super.Json.Activities** (unreleased) | [Validate JSON Schema](src/Super.Json.Activities/Documentation/activities/ValidateJsonSchema.md) checks JSON locally and reports errors by JSON Pointer. It works without Super Initialize. | [Workflow tests](tests/Super.Json.Activities.Tests) and [UiPath CLI checks](docs/robot-compatibility.md) |
 | **M.Super.Cli** (unreleased) | [`super verify` and `super inject`](docs/cli.md) check and add Super Initialize. [`super jobs`](docs/orchestrator.md) lists jobs. [`super sbom`](docs/project-sbom.md) inventories packages and DLLs. [`super sarif`](docs/sarif.md) exports analyzer findings. | [CLI tests](tests/Super.Cli.Tests), [SBOM](.github/actions/super-sbom) and [SARIF](.github/actions/super-sarif) integrations |
@@ -47,6 +48,8 @@ These instructions describe this source revision. If you use published 1.0.1 pac
    in the feed for automatic restore.
    Published 1.0.1 builds require *Include Prerelease* for their designer dependency.
 2. For automatic monitoring, place **Super Initialize** first in every XAML entry point, including test cases.
+   If using [Load Configuration](docs/configuration-activities.md), place that
+   one activity immediately before Super Initialize in the same Sequence.
    In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
    For named events alone, follow [Track Event without automatic monitoring](#track-event-without-automatic-monitoring).
 3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
@@ -135,6 +138,8 @@ See [sender lifetime and property rules](https://github.com/marius-bughiu/super-
 ### Configure each environment
 
 [Choose a source per setting](docs/configuration.md) without republishing the workflow.
+The [REFramework sample](samples/reframework-config/README.md) shows how to
+replace a workbook dictionary with typed outputs and check values at startup.
 Set `SUPER_DISABLED=true` to skip tracking, or use `SUPER_DISABLED_EXTENSIONS` for
 a list of full extension type names. Super logs the source of each selected setting.
 

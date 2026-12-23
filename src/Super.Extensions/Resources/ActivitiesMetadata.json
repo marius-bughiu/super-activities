@@ -5,7 +5,7 @@
       "FullName": "Super.Extensions.SuperInitialize",
       "ShortName": "SuperInitialize",
       "DisplayNameKey": "Super Initialize",
-      "DescriptionKey": "Starts workflow tracking for the project's extensions. Place it first in each entry point.",
+      "DescriptionKey": "Starts workflow tracking for the project's extensions. Place it first or immediately after Load Configuration.",
       "CategoryKey": "Super",
       "IconKey": "SuperInitialize.svg",
       "ViewModelType": "Super.Extensions.ViewModels.SuperInitializeViewModel"

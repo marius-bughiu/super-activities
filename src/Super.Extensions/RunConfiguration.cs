@@ -32,6 +32,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private readonly Lazy<IReadOnlyDictionary<string, string>> _machine;
     private readonly IConfigurationAssetProvider? _provider;
     private readonly IConfigurationPolicy? _policy;
+    internal ConfigurationLayers? Layers { get; private init; }
     private readonly HashSet<string> _sensitive;
     private readonly HashSet<(string Key, ConfigurationSource Source)> _reported = new();
     private readonly HashSet<string> _disabledTypes = new(StringComparer.Ordinal);
@@ -119,6 +120,18 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
+    internal RunConfiguration WithLayers(ConfigurationLayers layers, RunConfigurationState state,
+        IConfigurationAssetProvider? provider, IConfigurationPolicy? policy)
+    {
+        if (Bound || Disabled || Failed || Layers != null || !ReferenceEquals(state.Current, this))
+            throw new ConfigurationFailure("Load settings once before initializing Super.");
+        var result = new RunConfiguration(Project, Runtime, _inputs, _credentials, provider ?? _provider, policy ?? _policy,
+            _environment, () => _machine.Value, state, () => Project) { Layers = layers };
+        result.EnsureValid();
+        if (result.Disabled) throw new ConfigurationFailure("Super settings are disabled.");
+        return result;
+    }
+
     private ConfigurationValue? Switch(string name)
     {
         if (_environment(name) is { } value) return new(value, ConfigurationSource.Environment);
@@ -168,8 +181,11 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (key is null || !MachineConfiguration.ValidKey(key) ||
             (environmentVariable != null && !Regex.IsMatch(environmentVariable, @"\A[A-Z][A-Z0-9_]{0,159}\z")))
             throw new ArgumentException("Supply a logical setting key and an optional environment variable name.");
-        if (key == Connection) environmentVariable = "APPLICATIONINSIGHTS_CONNECTION_STRING";
-        if (key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
+        // A sink may explicitly pass the primary variable as its fallback.
+        // That is one selection, including when a loader already validated it.
+        if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
+        environmentVariable = StandardVariable(key) ?? environmentVariable;
+        if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
@@ -181,7 +197,10 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             ConfigurationValue? result;
             try
             {
-                result = Read(key, secret, environmentVariable);
+                var choice = Layers?.Selections.TryGetValue(key, out var selected) == true &&
+                    environmentVariable == StandardVariable(key) && (!secret || Layers.SecretKeys.Contains(key))
+                    ? selected : Select(key, secret, environmentVariable);
+                result = choice?.Source == ConfigurationSource.Asset ? ReadAsset(choice.GetValue(), secret) : choice;
                 if (result != null)
                 {
                     if ((secret || key == Connection || result.Source == ConfigurationSource.Asset ||
@@ -204,19 +223,50 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         }
     }
 
-    private ConfigurationValue? Read(string key, bool secret, string? alias)
+    private static string? StandardVariable(string key) => key switch
+    {
+        Connection => "APPLICATIONINSIGHTS_CONNECTION_STRING",
+        Orchestrator.OrchestratorTokens.PatKey => "SUPER_ORCHESTRATOR_PAT",
+        _ => null
+    };
+
+    // Choose the source on the workflow thread before asynchronous folder
+    // reads. An Asset selection contains only its name until Resolve applies
+    // the provider and policy. Never publish this intermediate selection.
+    internal string? SelectForLoad(string key)
+    {
+        try
+        {
+            var choice = Select(key, Layers!.SecretKeys.Contains(key), StandardVariable(key));
+            Layers.Selections.Add(key, choice);
+            return choice?.Source == ConfigurationSource.Asset ? choice.GetValue() : null;
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
+        {
+            Layers!.Selections[key] = null;
+            throw new ConfigurationFailure("Could not select a configuration source.");
+        }
+    }
+
+    private ConfigurationValue? Select(string key, bool secret, string? alias)
     {
         var environment = _environment(Variable(key)) ?? (alias == null ? null : _environment(alias));
-        if (environment != null) return Expand(environment, ConfigurationSource.Environment, secret);
+        if (environment != null) return Selection(environment, ConfigurationSource.Environment, secret);
         if (_credentials.TryGetValue(key, out var credential))
             return new(new NetworkCredential("", credential).Password, ConfigurationSource.Workflow);
         if (_inputs.TryGetValue(key, out var input))
-            return Expand(input, ConfigurationSource.Workflow, secret);
+            return Selection(input, ConfigurationSource.Workflow, secret);
+        if (Layers?.Overrides.TryGetValue(key, out var explicitValue) == true)
+            return Selection(explicitValue, ConfigurationSource.Override, secret);
+        if (Layers?.Bindings.TryGetValue(key, out var binding) == true)
+            return new(binding, ConfigurationSource.Asset);
 
         // A named asset is a binding, even when its reference lives in project settings.
         // Machine literals outrank project literals but never outrank an asset binding.
         _machine.Value.TryGetValue(key, out var machine);
-        if (IsReference(machine)) return Expand(machine!, ConfigurationSource.Machine, secret);
+        if (IsReference(machine)) return Selection(machine!, ConfigurationSource.Machine, secret);
+        var file = Layers?.Defaults.GetValueOrDefault(key);
+        if (file != null && IsReference(file.GetValue())) return Selection(file.GetValue(), file.Source, secret);
         string? text = null;
         var reader = Project ?? (key is SuperExtensionsSettingKeys.RedactionPolicy or
             SuperExtensionsSettingKeys.RedactionHmacKey or SuperExtensionsSettingKeys.ActivityRules or
@@ -224,9 +274,10 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             SuperExtensionsSettingKeys.SensitiveNames or SuperExtensionsSettingKeys.SensitiveTypes or
             SuperExtensionsSettingKeys.MaxValueLength ? _hostPrivacy : null);
         if (reader != null && reader.TryGetValue(key, out string setting)) text = setting;
-        if (IsReference(text)) return Expand(text!, ConfigurationSource.Project, secret);
+        if (IsReference(text)) return Selection(text!, ConfigurationSource.Project, secret);
         if (secret) return null;
         if (machine != null) return new(machine, ConfigurationSource.Machine);
+        if (file != null) return file;
         if (text != null) return new(text, ConfigurationSource.Project);
         if (reader == null) return null;
         if (reader.TryGetValue(key, out bool boolean)) return new(boolean.ToString(), ConfigurationSource.Project);
@@ -241,16 +292,37 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return null;
     }
 
-    private static bool IsReference(string? text) => text?.TrimStart().StartsWith("asset:", StringComparison.OrdinalIgnoreCase) == true;
+    internal static bool IsReference(string? text) => text?.TrimStart().StartsWith("asset:", StringComparison.OrdinalIgnoreCase) == true;
 
-    private ConfigurationValue? Expand(string text, ConfigurationSource source, bool secret)
+    internal static string AssetName(string reference) => reference.TrimStart()[6..].Trim();
+
+    private static ConfigurationValue? Selection(string text, ConfigurationSource source, bool secret)
     {
         if (!IsReference(text))
             return !secret || source == ConfigurationSource.Environment ? new(text, source) : null;
-        string name = text.TrimStart()[6..].Trim();
+        string name = AssetName(text);
         if (name.Length == 0) throw new ConfigurationFailure("An asset reference needs a name.");
+        return new(name, ConfigurationSource.Asset);
+    }
+
+    private ConfigurationValue ReadAsset(string name, bool secret)
+    {
+        if (!secret && Layers?.SecretAssets.Contains(name) == true)
+            throw new ConfigurationFailure("Declare a credential binding as Secret.");
         if (_credentials.TryGetValue(name, out var credential))
             return new(new NetworkCredential("", credential).Password, ConfigurationSource.Asset);
+        if (Layers?.Credentials.TryGetValue(name, out var supplied) == true)
+        {
+            if (!secret) throw new ConfigurationFailure("Declare a credential binding as Secret.");
+            return new(new NetworkCredential("", supplied).Password, ConfigurationSource.Asset);
+        }
+        if (Layers?.Assets.TryGetValue(name, out var asset) == true)
+        {
+            if (secret) throw new ConfigurationFailure("Supply credentials through the Credentials input.");
+            return new(asset, ConfigurationSource.Asset);
+        }
+        if (Layers?.FolderAssets.Contains(name) == true)
+            throw new ConfigurationFailure("A referenced folder asset is unavailable.");
         if (_inputs.TryGetValue(name, out var input))
         {
             if (secret) throw new ConfigurationFailure("Supply credentials through the Credentials input.");

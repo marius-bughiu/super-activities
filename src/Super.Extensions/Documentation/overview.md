@@ -11,6 +11,7 @@ interceptor it runs them in order without policy checks.
 1. Install the extension package as a direct dependency. For example,
    **M.Super.AppInsights.Activities** brings in **M.Super.Extensions**.
 2. Place **Super Initialize** first in each XAML entry point, including test cases.
+   One **Load Configuration** may precede it in the same Sequence.
 3. Configure the process environment or supply the optional **Configuration**
    and **Credentials** dictionaries on [Super Initialize](activities/SuperInitialize.md).
    Keep secrets out of the workflow definition.
