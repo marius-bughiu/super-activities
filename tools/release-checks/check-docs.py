@@ -13,6 +13,7 @@ import manifest
 SRC = Path(__file__).resolve().parents[2] / "src"
 DOCS = "content/docs/"
 TOOL = "tools/net10.0/any/"
+SEQUENCE = "{http://schemas.microsoft.com/netfx/2009/xaml/activities}Sequence"
 
 
 def check_cli(archive, metadata):
@@ -40,6 +41,16 @@ def setting_keys(project):
             for name, value in re.findall(r"public\s+const\s+string\s+(\w+)\s*=\s*([^;]+);", body):
                 if name != "Category":
                     yield json.loads(value)
+
+
+def example_steps(text):
+    sample = re.search(r"^```xml\s*\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    if not sample:
+        return []
+    root = ElementTree.fromstring(sample[1])
+    # A sequence around the activity can declare the variables that it needs.
+    steps = root if root.tag == SEQUENCE else [root]
+    return [step.tag for step in steps if step.tag != SEQUENCE + ".Variables"]
 
 
 def check(package, src=SRC):
@@ -95,10 +106,8 @@ def check(package, src=SRC):
             text = archive.read(DOCS + path).decode("utf-8-sig").strip()
             if not text:
                 raise ValueError(f"Empty {DOCS}{path}")
-            if path in examples:
-                sample = re.search(r"^```xml\s*\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
-                if not sample or ElementTree.fromstring(sample[1]).tag != examples[path]:
-                    raise ValueError(f"Expected XAML for {examples[path]} in {path}")
+            if path in examples and example_steps(text) != [examples[path]]:
+                raise ValueError(f"Expected XAML for {examples[path]} in {path}")
             if path == "settings.md":
                 keys = sorted(setting_keys(project))
                 documented = sorted(re.findall(r"`(Super\.[\w.]+)`", text))

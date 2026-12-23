@@ -20,6 +20,8 @@ Use synthetic examples. Exclude credentials, connection strings and instructions
 2. For each public activity, add `Documentation/activities/<ClassName>.md`. Include placement,
    relevant Workflow Analyzer IDs and a minimal, self-contained activity in a fenced
    `xml` block. See [Track Event](../src/Super.AppInsights.Activities/Documentation/activities/TrackEvent.md).
+   If a required input needs a variable, wrap the activity in a Sequence that declares it, as in
+   [Lock Scope](../src/Super.Coordination.Activities/Documentation/activities/LockScope.md).
    The build loads and validates the first example without executing the workflow.
 3. Register the activity and designer in `Resources/ActivitiesMetadata.json`.
    [PackageDocs](../tools/PackageDocs/ActivityCatalog.cs) checks the embedded metadata against
