@@ -82,6 +82,11 @@ to 16 Mi characters, 100,000 elements and 512 nesting levels. Ambiguous start
 nodes, unsupported roots, DTDs, links in project paths and paths outside the
 project require manual review.
 
+Dry runs show a text preview with no context lines. The preview uses terminal
+line endings and marks a changed final line without a newline. To keep the
+original encoding, byte order mark and line endings, apply edits with
+`super inject` after reviewing the preview.
+
 ## Use verification in CI
 
 | Exit | Meaning |

@@ -104,7 +104,15 @@ internal sealed record Change(SourceFile Source, string Updated)
         output.WriteLine($"+++ b/{path}");
         // Match XML line boundaries, including a lone carriage return. Never
         // pass the source's carriage returns to the preview terminal.
-        static string[] Lines(string text) => text.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+        string[] Lines(string text)
+        {
+            var lines = text.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+            // A final separator ends the preceding line. Otherwise the marker
+            // belongs to the last line and travels with it when it changes.
+            if (lines[^1].Length == 0) Array.Resize(ref lines, lines.Length - 1);
+            else lines[^1] += output.NewLine + @"\ No newline at end of file";
+            return lines;
+        }
         var before = Lines(Source.Text);
         var after = Lines(Updated);
         // A moved reference can remove lines. An empty unified diff range

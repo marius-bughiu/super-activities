@@ -104,6 +104,25 @@ public sealed class ProjectTests : IDisposable
         Assert.Contains("+" + inserted, preview.Split(Environment.NewLine));
     }
 
+    [Theory]
+    [InlineData("", 4)]
+    [InlineData("\r", 0)]
+    [InlineData("\n", 0)]
+    [InlineData("\r\n", 0)]
+    public void PreviewMarksEachChangedLineWithoutAFinalNewline(string ending, int markers)
+    {
+        const string sequence = """<Sequence xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" />""";
+        File.WriteAllText(Manifest, Header + ending);
+        File.WriteAllText(Main, sequence + ending);
+        var preview = Run(0, "inject", Folder, "--version", "2.0.0", "--dry-run").Output;
+        var lines = preview.Split(Environment.NewLine);
+        Assert.Equal(markers, lines.Count(line => line == @"\ No newline at end of file"));
+        Assert.Equal(2, lines.Count(line => line == "@@ -1,1 +1,1 @@"));
+        Run(0, "inject", Folder, "--version", "2.0.0");
+        Assert.EndsWith("}" + ending, File.ReadAllText(Manifest));
+        Assert.EndsWith("</Sequence>" + ending, File.ReadAllText(Main));
+    }
+
     [Fact]
     public void MovingAMultilineStartReferenceReportsTheCorrectEmptyRange()
     {
