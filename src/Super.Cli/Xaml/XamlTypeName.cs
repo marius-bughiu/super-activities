@@ -10,11 +10,28 @@ internal sealed record XamlTypeName(string Key, string Text)
     internal const string Activities = "http://schemas.microsoft.com/netfx/2009/xaml/activities";
     private const string Clr = "clr-namespace:";
     private const string Core = ";core";
+    /// <summary>The keys of types that this tool knows.</summary>
+    internal const string String = "{" + Clr + "System" + Core + "}String", List = "{" + Clr + "System.Collections.Generic" + Core + "}List",
+        Collection = "{" + Clr + "System.Collections.ObjectModel" + Core + "}Collection", AssemblyReference = "{" + Activities + "}AssemblyReference";
     private const int MaxNesting = 32, MaxLength = 10_000;
 
     // Windows - Legacy, Windows and cross-platform projects name another assembly for the same core types.
     private static readonly HashSet<string> CoreAssemblies =
         new(StringComparer.OrdinalIgnoreCase) { "mscorlib", "System.Private.CoreLib", "System.Runtime", "netstandard" };
+    // The types of System.Activities that have a meaning for this tool. A file can use their namespace instead of the address.
+    // A type in the wrong one does not load.
+    private static readonly Dictionary<string, HashSet<string>> Known = new(StringComparer.Ordinal)
+    {
+        [Clr + "System.Activities"] = ["Activity", "ActivityBuilder", "Variable", "InArgument", "OutArgument", "InOutArgument", "DelegateInArgument", "DelegateOutArgument",
+            "ActivityAction", "ActivityFunc", "RequiredArgumentAttribute", "OverloadGroupAttribute"],
+        [Clr + "System.Activities.Statements"] = ["Sequence", "Flowchart", "FlowStep", "FlowDecision", "FlowSwitch", "StateMachine", "State", "Transition", "Parallel", "ParallelForEach", "Pick", "PickBranch",
+            "Switch", "If", "While", "DoWhile", "ForEach", "TryCatch", "Catch", "Throw", "Rethrow", "Assign", "WriteLine", "Delay", "InvokeMethod", "InvokeAction", "InvokeDelegate", "NoPersistScope",
+            "TransactionScope", "CompensableActivity", "CancellationScope", "HandleScope", "AddToCollection", "RemoveFromCollection", "ExistsInCollection", "ClearCollection"],
+        [Clr + "System.Activities.Expressions"] = ["Literal", "TextExpression", "AssemblyReference", "InvokeFunc", "New", "NewArray", "VariableValue", "VariableReference", "DelegateArgumentValue",
+            "DelegateArgumentReference", "IndexerReference", "ValueTypeIndexerReference", "MultidimensionalArrayItemReference"],
+        [Clr + "Microsoft.VisualBasic.Activities"] = ["VisualBasic", "VisualBasicValue", "VisualBasicReference"],
+        [Clr + "Microsoft.CSharp.Activities"] = ["CSharpValue", "CSharpReference"]
+    };
     private static readonly HashSet<string> Primitives = new(StringComparer.Ordinal)
     {
         "Object", "Boolean", "Char", "String", "Decimal", "Single", "Double", "Int16", "Int32", "Int64", "TimeSpan", "Uri", "Byte"
@@ -26,8 +43,9 @@ internal sealed record XamlTypeName(string Key, string Text)
         if (!name.StartsWith(Clr, StringComparison.Ordinal)) return name;
         var parts = name.Split(";assembly=", 2);
         if (parts.Length < 2) return name;
-        if (parts[1] == "System.Activities" && parts[0] is Clr + "System.Activities" or Clr + "System.Activities.Statements" or Clr + "System.Activities.Expressions"
-            or Clr + "Microsoft.VisualBasic.Activities" or Clr + "Microsoft.CSharp.Activities") return Activities;
+        // The types for expressions moved to UiPath.Workflow. The loader finds them under both names, and Studio writes the older one.
+        if (Known.TryGetValue(parts[0], out var known) && known.Contains(local) && (parts[1] == "System.Activities" || parts[1] == "UiPath.Workflow" && parts[0].StartsWith(Clr + "Microsoft.", StringComparison.Ordinal)))
+            return Activities;
         return CoreAssemblies.Contains(parts[1]) ? parts[0] + Core : name;
     }
 

@@ -97,7 +97,7 @@ internal static class ObjectRepository
                 if (item is XamlObject target && target.Member(XamlObject.Content) is { } content)
                 {
                     content.Items.RemoveAll(entry => entry is XamlObject { Type.Text: "imageRef" } image && XamlObjectReader.IsCapture(image.Text("attrName")?.Text));
-                    if (content.Items.Count == 0) target.Remove(XamlObject.Content);
+                    target.RemoveEmpty();
                 }
                 var part = new XamlMember($"{kind}.{item.Key!.Index}", item.Key.Text);
                 item.Key = null;

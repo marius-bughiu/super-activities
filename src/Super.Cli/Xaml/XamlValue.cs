@@ -83,8 +83,5 @@ internal sealed class XamlObject(XamlTypeName type) : XamlValue
         return member;
     }
 
-    internal void Remove(string key)
-    {
-        if (_members.Remove(key, out var member)) Members.Remove(member);
-    }
+    internal void RemoveEmpty() => Members.RemoveAll(member => member.Items.Count == 0 && _members.Remove(member.Key));
 }

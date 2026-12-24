@@ -45,6 +45,8 @@ internal sealed class WorkflowTree(XamlObject source)
         "ActivityFunc", "Literal", "VisualBasicValue", "VisualBasicReference", "CSharpValue", "CSharpReference", "AssemblyReference",
         "RequiredArgumentAttribute", "OverloadGroupAttribute"
     };
+    // Types of System.Activities attach these to the workflow. A package can attach others with the same names.
+    private const string Attached = "{" + XamlTypeName.Activities + "}";
     private readonly Dictionary<XamlObject, WorkflowNode> _nodes = [];
     private readonly List<XamlReference> _references = [];
     private readonly Dictionary<XamlObject, bool> _holders = [];
@@ -88,15 +90,18 @@ internal sealed class WorkflowTree(XamlObject source)
         string? owner = Class == null ? null : $"{{clr-namespace:{(Class.LastIndexOf('.') is > 0 and var dot ? Class[..dot] : "")}}}{Class[(Class.LastIndexOf('.') + 1)..]}.";
         foreach (var member in root.Members)
         {
-            if (member.Key.EndsWith("}TextExpression.NamespacesForImplementation", StringComparison.Ordinal)) Imports.UnionWith(Strings(member.Items));
-            else if (member.Key.EndsWith("}TextExpression.ReferencesForImplementation", StringComparison.Ordinal)) References.UnionWith(Strings(member.Items));
-            else if (member.Name == "VisualBasic.Settings" && member.Items is [XamlText settings])
+            if (member.Key == Attached + "TextExpression.NamespacesForImplementation")
+                Import(member, Imports, XamlTypeName.String, item => item is XamlText { HasOwnType: false } text && text.Type?.Key == XamlTypeName.String ? text.Verbatim : null);
+            else if (member.Key == Attached + "TextExpression.ReferencesForImplementation")
+                Import(member, References, XamlTypeName.AssemblyReference, item => item is XamlObject { Type.Key: XamlTypeName.AssemblyReference, Members: [{ Key: XamlObject.Content, Items: [XamlText text] }] } ? text.Verbatim : null);
+            // An older form. The text only says that the XML namespaces are the imports. With any other text the file does not load.
+            else if (member.Key == Attached + "VisualBasic.Settings" && member.Items is [XamlText { Text: "" or "Assembly references and imported namespaces serialized as XML namespaces"
+                or "Assembly references and imported namespaces for internal implementation" } settings])
             {
-                // An older form. The text only says that the XML namespaces are the imports.
-                if (settings.Kind != TextKind.Null) Imports.UnionWith(ClrNamespaces(text));
+                if (settings.Kind != TextKind.Null) ImportNamespaces(text);
             }
             else if (owner != null && member.Key.StartsWith(owner, StringComparison.Ordinal)) defaults[member.Key[owner.Length..]] = member;
-            else if (member.Key is not ("x:Class" or "x:Members" or "Implementation")) Properties.Add(member);
+            else if (!(member.Key == "x:Class" && Class != null) && member.Key is not ("x:Members" or "Implementation")) Properties.Add(member);
         }
         var others = new XamlMember("x:Members", "x:Members");
         foreach (var item in root.Member("x:Members")?.Items ?? [])
@@ -106,13 +111,14 @@ internal sealed class WorkflowTree(XamlObject source)
                 others.Items.Add(item);
                 continue;
             }
-            string name = argument.Text("Name")?.Text ?? "";
+            string? label = argument.Text("Name")?.Verbatim;
+            string name = label ?? "";
             var type = argument.Text("Type");
             string direction = "Property", display = type?.Text ?? "", key = type?.Canonical ?? "";
             foreach (string kind in (string[])["In", "Out", "InOut"])
                 if (display.StartsWith(kind + "Argument", StringComparison.Ordinal))
                     (direction, display) = (kind, display.EndsWith(')') ? display[(kind.Length + 9)..^1] : "Object");
-            var properties = argument.Members.Where(member => member.Key is not ("Name" or "Type")).ToList();
+            var properties = Others(argument, label == null ? null : "Name", type == null ? null : "Type");
             if (defaults.Remove(name, out var value))
             {
                 var member = new XamlMember("default value", "Default"); // No member of a file has a space in its key.
@@ -132,23 +138,44 @@ internal sealed class WorkflowTree(XamlObject source)
         if (rest.Items.Count > 0) Properties.Add(rest);
     }
 
-    private static IEnumerable<string> Strings(IEnumerable<XamlValue> items) => items.SelectMany(item => item switch
-    {
-        XamlText text => [text.Source],
-        XamlObject { Type: { IsActivityType: true, Text: "AssemblyReference" } } reference => [(reference.Text(XamlObject.Content) ?? reference.Text("Assembly"))?.Text ?? ""],
-        XamlObject list when IsCollection(list) => Strings(list.Member(XamlObject.Content)?.Items ?? []),
-        XamlObject other => [$"{other.Type.Key} {string.Join(", ", Strings(other.Member(XamlObject.Content)?.Items ?? []))}"],
-        _ => Enumerable.Empty<string>()
-    });
+    /// <summary>The members of an argument or a variable except for the ones that are shown in another place.</summary>
+    private static List<XamlMember> Others(XamlObject value, string? name, string? type) => value.Members.Where(member => member.Key != name && member.Key != type).ToList();
 
-    private static IEnumerable<string> ClrNamespaces(string text)
+    /// <summary>Takes the names out of a list as Studio writes it. Everything else stays a property, because the file may not load with it.</summary>
+    private void Import(XamlMember member, SortedSet<string> names, string type, Func<XamlValue, string?> name)
+    {
+        var rest = member;
+        // It makes no difference which of the two lists it is. An empty one is not the same as none, which leaves the default imports.
+        if (member.Items is [XamlObject { Type.Key: XamlTypeName.List or XamlTypeName.Collection } list] && list.Text(XamlObject.TypeArguments)?.Canonical == type
+            && list.Member(XamlObject.Content) is { } items)
+        {
+            rest = new(member.Key, member.Name);
+            var others = new XamlObject(list.Type) { Name = list.Name, Annotation = list.Annotation, Line = list.Line, Original = list };
+            foreach (var part in list.Members)
+                foreach (var item in part.Items)
+                    if (part == items && name(item) is { } import) names.Add(import);
+                    else if (part.Key != XamlObject.TypeArguments) others.Add(part.Key, part.Name).Items.Add(item);
+            if (others.Members.Count > 0 || others.Annotation != null) rest.Items.Add(others);
+        }
+        if (rest.Items.Count > 0) Properties.Add(rest);
+    }
+
+    // An expression sees each namespace that the file declares together with an assembly, and the ones of a package behind an address.
+    private void ImportNamespaces(string text)
     {
         using var reader = System.Xml.XmlReader.Create(new StringReader(text.TrimStart('\uFEFF')),
             new() { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
         reader.MoveToContent();
         while (reader.MoveToNextAttribute())
-            if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/" && reader.Value.StartsWith("clr-namespace:", StringComparison.Ordinal))
-                yield return reader.Value["clr-namespace:".Length..].Split(';')[0];
+        {
+            if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/" || XamlObjectReader.HasNoImports(reader.Value)) continue;
+            if (!reader.Value.StartsWith("clr-namespace:", StringComparison.Ordinal)) Imports.Add(reader.Value);
+            else if (reader.Value["clr-namespace:".Length..].Split(";assembly=", 2) is [var name, var assembly])
+            {
+                Imports.Add(name);
+                References.Add(assembly);
+            }
+        }
     }
 
     private WorkflowNode Build(XamlObject root)
@@ -165,7 +192,7 @@ internal sealed class WorkflowTree(XamlObject source)
             foreach (var member in source.Members)
             {
                 if (member.Key == "DisplayName" && node.DisplayName != null) continue;
-                var rest = Split(source, member, node, member.Key == XamlObjectReader.ContentMember(source.Type) ? "" : member.Name, graph);
+                var rest = Split(source, member, node, member.Key == XamlObjectReader.ContentMember(source.Type) ? "" : Slot(member), graph);
                 if (rest.Items.Count > 0) node.Properties.Add(rest);
             }
             // The first one comes next, together with everything inside it.
@@ -188,6 +215,9 @@ internal sealed class WorkflowTree(XamlObject source)
         return Nodes[0];
     }
 
+    // Two packages can attach a property with the same name.
+    private static string Slot(XamlMember member) => member.Key.StartsWith('{') ? member.Key : member.Name;
+
     /// <summary>Moves activities, steps and variables out of a member and returns the values that remain.</summary>
     private XamlMember Split(XamlObject owner, XamlMember member, WorkflowNode node, string slot, WorkflowNode? graph)
     {
@@ -200,18 +230,20 @@ internal sealed class WorkflowTree(XamlObject source)
         // What stands in a list between activities is one of them, also without a name.
         bool activities = objects.Any(value => IsActivity(value, owner));
         // Next to a delegate or a list, and not inside. Such a file does not load.
-        string beside = objects.Any(IsWrapper) ? $"{(slot.Length == 0 ? member.Name : slot)}[]" : slot;
+        string beside = objects.Any(IsWrapper) ? $"{(slot.Length == 0 ? Slot(member) : slot)}[]" : slot;
         int index = 0;
         foreach (var item in member.Items)
         {
-            if (item is XamlReference { Target: not null } && steps) continue; // The step itself is written where another one leads to it.
+            if (item is XamlReference { Target: { } step } && steps && IsStep(step)) continue; // The step itself is written where another one leads to it.
             // A serializer writes a variable where it meets it first. This can be an expression instead of the list.
-            var variable = member.Name == "Variables" ? item as XamlObject ?? (item as XamlReference)?.Target : null;
+            var variable = member.Key == "Variables" ? item as XamlObject ?? (item as XamlReference)?.Target : null;
             if (variable is { Type: { IsActivityType: true, Text: "Variable" } })
             {
                 var type = variable.Text(XamlObject.TypeArguments);
-                node.Variables.Add(new(variable.Text("Name")?.Text ?? variable.Name ?? "", type?.Text ?? "", type?.Canonical ?? "",
-                    variable.Members.Where(property => property.Key is not ("Name" or XamlObject.TypeArguments)).ToArray(), variable.Annotation, variable.Line));
+                string? label = variable.Text("Name")?.Verbatim;
+                // No expression can use a variable that only has a label for references.
+                node.Variables.Add(new(label ?? "", type?.Text ?? "", type?.Canonical ?? "",
+                    Others(variable, label == null ? null : "Name", type == null ? null : XamlObject.TypeArguments), variable.Annotation, variable.Line));
                 continue;
             }
             if (item is not XamlObject value)
@@ -237,13 +269,13 @@ internal sealed class WorkflowTree(XamlObject source)
             {
                 // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones
                 // count for the place, or an activity could go from one to the other without a trace.
-                string name = slot.Length == 0 ? member.Name : slot, place = value.Key is { } key ? $"{name}[{key.Index}]" : index == 0 ? slot : $"{name}[{index}]";
+                string name = slot.Length == 0 ? Slot(member) : slot, place = value.Key is { } key ? $"{name}[{key.Index}]" : index == 0 ? slot : $"{name}[{index}]";
                 index++;
                 var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line, Original = value };
                 bool same = true;
                 foreach (var part in value.Members)
                 {
-                    string inner = part.Key is "Handler" or XamlObject.Content ? place : place.Length == 0 ? part.Name : $"{place}.{part.Name}";
+                    string inner = part.Key == XamlObjectReader.ContentMember(value.Type) ? place : place.Length == 0 ? Slot(part) : $"{place}.{Slot(part)}";
                     var kept = Split(value, part, node, inner, graph).Items;
                     same &= kept.SequenceEqual(part.Items);
                     if (kept.Count > 0) copy.Add(part.Key, part.Name).Items.AddRange(kept);

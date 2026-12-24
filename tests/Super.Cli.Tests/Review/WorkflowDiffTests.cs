@@ -96,23 +96,35 @@ public sealed class WorkflowDiffTests
         string[] layout = ["ViewState", "HintSize", "ViewStateManager", "Symbol", "IdRef"];
         var all = document.Root!.DescendantsAndSelf().Where(element => !element.AncestorsAndSelf().Any(ancestor => layout.Any(name => ancestor.Name.LocalName.EndsWith("." + name, StringComparison.Ordinal)))).ToArray();
         var random = new Random(all.Length);
-        foreach (var change in References(all, x).Concat(Prefixes(document.Root!, all))) yield return change;
+        XNamespace contoso = "clr-namespace:Contoso;assembly=Contoso";
+        foreach (var change in References(all, x).Concat(Prefixes(document.Root!, all)).Concat(Designer(document.Root!))) yield return change;
         foreach (var element in all)
         {
             string name = string.Join('/', element.AncestorsAndSelf().Take(3).Reverse().Select(item => item.Name.LocalName));
-            // The list type around the imports is no part of them, and an import can stand there twice.
-            bool imports = element.Parent?.Name.LocalName.StartsWith("TextExpression.", StringComparison.Ordinal) == true;
+            // A package can attach a property with a name that this tool knows from another owner.
+            string foreign = Foreign[random.Next(Foreign.Length)];
+            yield return ($"{name} with {foreign}", () => element.SetAttributeValue(contoso + foreign, "1"));
+            yield return (name + " with x:Uid", () => element.SetAttributeValue(x + "Uid", "1"));
+            if (element.Attribute("Name") is { } named && element.Name.LocalName is "Variable" or "Property" or "DelegateInArgument")
+                yield return (name + " with a label for a name", () => { named.Remove(); element.SetAttributeValue(x + "Name", element.Name.LocalName == "Property" ? null : named.Value); });
+            if (element.Attribute(x + "TypeArguments") == null) yield return (name + " with type arguments", () => element.SetAttributeValue(x + "TypeArguments", "x:String"));
             foreach (var attribute in element.Attributes().ToArray())
             {
-                if (attribute.IsNamespaceDeclaration || attribute.Name.LocalName is "Ignorable" or "Capacity" or "space" || attribute.Name == x + "Name" || imports && attribute.Name == x + "TypeArguments"
+                if (attribute.IsNamespaceDeclaration || attribute.Name.LocalName is "Ignorable" or "Capacity" or "space" || attribute.Name == x + "Name"
                     || layout.Any(layout => attribute.Name.LocalName.EndsWith("." + layout, StringComparison.Ordinal))) continue;
                 string label = $"{name}.{attribute.Name.LocalName}", value = attribute.Value;
                 yield return (label, () => attribute.Value = value.EndsWith(']') ? value[..^1] + " + 1]" : value.EndsWith(')') ? value[..^1] + "X)" : value + "X");
                 if (attribute.Name != x + "Class") yield return (label + " removed", attribute.Remove);
                 if (value.Contains("InArgument(")) yield return (label + " as output", () => attribute.Value = value.Replace("InArgument(", "OutArgument("));
                 if (value.StartsWith("{x:Type ", StringComparison.Ordinal)) yield return (label + " as member", () => attribute.Value = value.Replace("Type", "Static"));
+                if (value.StartsWith("{x:", StringComparison.Ordinal))
+                {
+                    yield return (label + " with another argument", () => attribute.Value = value[..^1] + " X}");
+                    if (value.Contains(' ')) yield return (label + " with an unknown argument", () => attribute.Value = value.Insert(value.IndexOf(' ') + 1, "X="));
+                }
                 if (attribute.Name == x + "Key" && value is "" or "{x:Null}") yield return (label + " null", () => attribute.Value = value.Length == 0 ? "{x:Null}" : "");
                 yield return (label + " as text", () => attribute.Value = "{}" + (value.StartsWith('{') ? value : $"{{{value}}}"));
+                if (attribute.Name.Namespace == XNamespace.None) yield return (label + " also as an element", () => element.AddFirst(new XElement(element.Name.Namespace + $"{element.Name.LocalName}.{attribute.Name.LocalName}", value)));
                 // A type name and markup have no white space of their own.
                 if (attribute.Name.LocalName is not ("TypeArguments" or "Type") && !value.StartsWith('{')) yield return (label + " with a space", () => attribute.Value = value + " ");
             }
@@ -120,13 +132,22 @@ public sealed class WorkflowDiffTests
 
             bool property = element.Name.LocalName.Contains('.') || element.Name == x + "Members" || element.Name == x + "Key";
             // The order of steps, arguments, variables and imports has no effect. The list of a flowchart only repeats its steps.
-            bool free = imports || parent.Name.LocalName is "Flowchart" or "StateMachine" or "Members" || parent.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal)
+            bool free = parent.Name.LocalName is "Flowchart" or "StateMachine" or "Members" || parent.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal)
                 || parent.Parent?.Name.LocalName.StartsWith("TextExpression.", StringComparison.Ordinal) == true;
             bool step = element.Name == x + "Reference" && parent.Name.LocalName is "Flowchart";
             if (!step) yield return (name + " removed", element.Remove);
-            if (!imports || property) yield return (name + " renamed", () => element.Name = element.Name.Namespace + (element.Name.LocalName + "X"));
+            yield return (name + " renamed", () => element.Name = element.Name.Namespace + (element.Name.LocalName + "X"));
             if (!element.HasElements && element.Value.Length > 0 && !step) yield return (name + " text", () => element.Value += "X");
-            if (property) continue;
+            yield return (name + " of another library", () => element.Name = contoso + element.Name.LocalName);
+            if (property)
+            {
+                yield return (name + " twice", () => element.AddAfterSelf(new XElement(element)));
+                yield return (name + " again without a value", () => element.AddAfterSelf(new XElement(element.Name)));
+                // The content then stands before and behind it.
+                if (parent.Elements().Where(other => !other.Name.LocalName.Contains('.') && other.Name != x + "Members" && other.Name != x + "Key").Skip(1).FirstOrDefault() is { } second)
+                    yield return (name + " between the content", () => { element.Remove(); second.AddBeforeSelf(element); });
+                continue;
+            }
             if (Twins.FirstOrDefault(twin => twin.One == element.Name.LocalName).Other is { } twin) yield return ($"{name} as {twin}", () => element.Name = element.Name.Namespace + twin);
             if (element.Name.Namespace == x && element.Name.LocalName is not ("String" or "Reference" or "Null" or "Property") && !element.HasElements)
             {
@@ -135,7 +156,6 @@ public sealed class WorkflowDiffTests
                 else if (parent.Name.LocalName.Contains('.') && parent.Elements().Count() == 1)
                     yield return (name + " as attribute", () => { parent.Parent!.SetAttributeValue(parent.Name.LocalName[(parent.Name.LocalName.IndexOf('.') + 1)..], element.Value); parent.Remove(); });
             }
-            yield return (name + " of another library", () => element.Name = XNamespace.Get("clr-namespace:Contoso;assembly=Contoso") + element.Name.LocalName);
             if (!free) yield return (name + " twice", () => element.AddAfterSelf(new XElement(element)));
 
             var next = element.ElementsAfterSelf().FirstOrDefault(other => !other.Name.LocalName.Contains('.'));
@@ -150,12 +170,20 @@ public sealed class WorkflowDiffTests
         }
     }
 
+    // Names of members that the comparison leaves out or treats in another way if they have the right owner.
+    private static readonly string[] Foreign =
+    [
+        "VirtualizedContainerService.HintSize", "WorkflowViewStateService.ViewState", "WorkflowViewState.IdRef", "WorkflowViewState.ViewStateManager", "Annotation.AnnotationText",
+        "DebugSymbol.Symbol", "List.Capacity", "Target.ContentHash", "TextExpression.NamespacesForImplementation", "TextExpression.ReferencesForImplementation", "VisualBasic.Settings",
+        "Activity.DisplayName", "Sequence.Variables", "Order.Id", "Ignorable", "Capacity", "IconBase64", "DisplayName", "Name", "Key", "TypeArguments", "Class"
+    ];
+
     // Elements that hold the same text and mean something else.
     private static readonly (string One, string Other)[] Twins =
     [
         ("CSharpValue", "CSharpReference"), ("CSharpReference", "CSharpValue"), ("VisualBasicValue", "VisualBasicReference"), ("VisualBasicReference", "VisualBasicValue"),
         ("InArgument", "OutArgument"), ("OutArgument", "InArgument"), ("InOutArgument", "OutArgument"), ("VariableValue", "VariableReference"), ("VariableReference", "VariableValue"),
-        ("CSharpValue", "VisualBasicValue"), ("Int32", "Int64"), ("Boolean", "String")
+        ("CSharpValue", "VisualBasicValue"), ("Int32", "Int64"), ("Boolean", "String"), ("String", "Int32"), ("AssemblyReference", "Literal")
     ];
 
     // Another object behind the same label, or another label. The list of a flowchart only repeats its steps.
@@ -169,9 +197,26 @@ public sealed class WorkflowDiffTests
             used.Add((attribute.Value[13..^1], false, name => attribute.Value = $"{{x:Reference {name}}}"));
         foreach (var (name, _, set) in used)
             foreach (var label in labels.Where(label => label.Value != name)) yield return ($"{name} leads to {label.Value}", () => set(label.Value));
+        // It can only hold steps. And a name can belong to one object only.
+        foreach (var step in all.Where(element => element.Name == x + "Reference" && element.Parent!.Name.LocalName is "Flowchart" or "StateMachine"))
+            foreach (var label in labels.Where(label => label.Parent!.Name.LocalName is not ("FlowStep" or "FlowDecision" or "FlowSwitch" or "State")))
+                yield return ($"a step leads to {label.Value}", () => step.Nodes().OfType<XText>().First().Value = label.Value);
+        foreach (var label in labels.Skip(1)) yield return ($"{label.Value} named {labels[0].Value}", () => label.Value = labels[0].Value);
         // Two variables of one list that trade their places are no change.
         foreach (var (first, second) in from first in labels from second in labels where string.CompareOrdinal(first.Value, second.Value) < 0 select (first, second))
             if (used.Any(use => !use.Free && (use.Name == first.Value || use.Name == second.Value))) yield return ($"{first.Value} and {second.Value} traded", () => (first.Value, second.Value) = (second.Value, first.Value));
+    }
+
+    // A robot has no designer. It only skips the data of a designer that this list names.
+    private static IEnumerable<(string Name, Action Change)> Designer(XElement root)
+    {
+        if (root.Attribute(XNamespace.Get("http://schemas.openxmlformats.org/markup-compatibility/2006") + "Ignorable") is not { } list) yield break;
+        string[] prefixes = list.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string prefix in prefixes)
+            if (root.GetNamespaceOfPrefix(prefix) is { } ns && ns.NamespaceName.EndsWith("/presentation", StringComparison.Ordinal)
+                && root.DescendantsAndSelf().Any(element => element.Name.Namespace == ns || element.Attributes().Any(attribute => attribute.Name.Namespace == ns)))
+                yield return ($"{prefix} not ignorable", () => list.Value = string.Join(' ', prefixes.Except([prefix])));
+        yield return ("another namespace ignorable", () => { root.SetAttributeValue(XNamespace.Xmlns + "contoso", "http://contoso"); list.Value += " contoso"; });
     }
 
     // Element names keep their namespace here, so only the types in texts change.
@@ -274,6 +319,128 @@ public sealed class WorkflowDiffTests
         var inner = Assert.Single(Diff(Workflow(scope), Workflow(scope.Replace("Message=\"m\"", "Message=\"n\""))));
         Assert.Equal(("Log", "Sequence_1, Check"), (inner.Name, string.Join(", ", inner.Container)));
         Assert.Contains($"{name} \"Check\" @", new Digest([], [new("Main.xaml", WorkflowTree.Parse(Workflow(scope)), null)]).Write(4000));
+    }
+
+    // System.Activities attaches the lists of imports and references to a workflow. A package can attach properties with the same names.
+    [Theory]
+    [InlineData("TextExpression.NamespacesForImplementation", """<l:List x:TypeArguments="x:String"><x:String>Linq</x:String></l:List>""")]
+    [InlineData("TextExpression.ReferencesForImplementation", """<l:List x:TypeArguments="AssemblyReference"><AssemblyReference>Linq</AssemblyReference></l:List>""")]
+    [InlineData("VisualBasic.Settings", Settings)]
+    public void AnAttachedPropertyOfAPackageHoldsNoImports(string name, string value)
+    {
+        string With(string prefix, string text) => Header.Replace("x:Class", """xmlns:l="clr-namespace:System.Collections.Generic;assembly=mscorlib" xmlns:c="clr-namespace:Custom;assembly=Custom" x:Class""")
+            + $"<{prefix}{name}>{text}</{prefix}{name}><Sequence /></Activity>";
+        foreach (var (before, after) in new[] { ("", "c:"), ("c:", "") })
+        {
+            var changes = Diff(With(before, value), With(after, value));
+            Assert.All(Assert.Single(changes, change => change.Item == ItemKind.Workflow).Properties, property => Assert.StartsWith(name, property.Name));
+            Assert.Contains(changes, change => change.Item is ItemKind.Import or ItemKind.Reference);
+        }
+        // A change of its value is one of the workflow too.
+        var own = Assert.Single(Diff(With("c:", value), With("c:", value.Replace("Linq", "Text").Replace("imported", "all"))));
+        Assert.Equal(ItemKind.Workflow, own.Item);
+        Assert.StartsWith(name, Assert.Single(own.Properties).Name);
+    }
+
+    private const string Settings = "Assembly references and imported namespaces serialized as XML namespaces";
+
+    // Older files have no lists. An expression then sees every namespace that the file declares together with its assembly.
+    [Fact]
+    public void TheNamespacesOfAnOlderFileAreItsImports()
+    {
+        static string With(string declaration, string settings = Settings) => Header.Replace("x:Class",
+            $"xmlns:v=\"clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities\" {declaration} v:VisualBasic.Settings=\"{settings}\" x:Class") + "<Sequence /></Activity>";
+        static string[] Changes(string before, string after) =>
+            [.. Diff(before, after).Select(change => $"{change.Kind} {change.Item} {change.Name}{string.Concat(change.Properties.Select(property => $", {property.Name}: {Source(property.Before)} -> {Source(property.After)}"))}").Order(StringComparer.Ordinal)];
+        const string data = """xmlns:d="clr-namespace:System.Data;assembly=System.Data" """, custom = """xmlns:d="http://schemas.contoso.com/orders" """;
+        Assert.Equal(["Added Import System.Data", "Added Reference System.Data"], Changes(With(""), With(data)));
+        Assert.Equal(["Added Reference System.Data.Common", "Removed Reference System.Data"], Changes(With(data), With(data.Replace("assembly=System.Data", "assembly=System.Data.Common"))));
+        // The assemblies of a package say which namespaces belong to its address.
+        Assert.Equal(["Removed Import http://schemas.contoso.com/orders"], Changes(With(custom), With("")));
+        Assert.Empty(Changes(With(data), With(data.Replace("xmlns:d", "xmlns:e"))));
+        // A file that loads can only have three texts.
+        Assert.Empty(Changes(With(data), With(data, Settings.Replace("serialized as XML namespaces", "for internal implementation"))));
+        Assert.Equal(["Changed Workflow Main, VisualBasic.Settings: Assembly references -> Assembly reference"], Changes(With(data, "Assembly references"), With(data, "Assembly reference")));
+    }
+
+    [Fact]
+    public void AnActivityThatChangesToThePropertyOfAnotherPackageMoved()
+    {
+        static string With(string prefix) => Header.Replace("x:Class", """xmlns:a="clr-namespace:One;assembly=One" xmlns:b="clr-namespace:Two;assembly=Two" x:Class""")
+            + $"<Sequence DisplayName=\"Steps\"><{prefix}:Scope.Body>{Log("Log", "LogMessage_1")}</{prefix}:Scope.Body></Sequence></Activity>";
+        var change = Assert.Single(Diff(With("a"), With("b")));
+        Assert.Equal((ChangeKind.Moved, "Log"), (change.Kind, change.Name));
+        Assert.Equal(["Steps ({clr-namespace:One;assembly=One}Scope.Body)"], change.OldContainer);
+        Assert.Equal(["Steps ({clr-namespace:Two;assembly=Two}Scope.Body)"], change.Container);
+    }
+
+    // A merge can take a property from both sides. Such a file does not load, although each value in it is the old one.
+    [Theory]
+    [InlineData("Variables", """<Sequence DisplayName="Steps">$V<Sequence.Variables />$A$B</Sequence>""")]
+    [InlineData("Variables", """<Sequence DisplayName="Steps"><Sequence.Variables />$A$B$V</Sequence>""")]
+    [InlineData("DisplayName", """<Sequence DisplayName="Steps"><Sequence.DisplayName>Steps</Sequence.DisplayName>$V$A$B</Sequence>""")]
+    [InlineData("DisplayName", """<Sequence DisplayName="Steps"><Sequence.DisplayName />$V$A$B</Sequence>""")]
+    [InlineData("Activities", """<Sequence DisplayName="Steps">$A$V$B</Sequence>""")]
+    [InlineData("Activities", """<Sequence DisplayName="Steps">$V$A<Sequence.Activities>$B</Sequence.Activities></Sequence>""")]
+    [InlineData("x:Name", """<Sequence DisplayName="Steps" x:Name="a"><x:Name />$V$A$B</Sequence>""")]
+    [InlineData(null, """<Sequence DisplayName="Steps">$A$B$V</Sequence>""")]
+    [InlineData(null, """<Sequence>$V<Sequence.Activities>$A$B</Sequence.Activities><Sequence.DisplayName>Steps</Sequence.DisplayName></Sequence>""")]
+    [InlineData(null, """<Sequence DisplayName="Steps">$V$A<!-- one -->$B<Sequence.Annotation /></Sequence>""")]
+    public void APropertyThatIsSetTwiceIsReported(string? name, string sequence)
+    {
+        static string With(string text) => Header + text.Replace("$V", """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="a" /></Sequence.Variables>""")
+            .Replace("$A", Log("One")).Replace("$B", Log("Two")) + "</Activity>";
+        string before = With("""<Sequence DisplayName="Steps">$V$A$B</Sequence>""");
+        foreach (var changes in new[] { Diff(before, With(sequence)), Diff(With(sequence), before) })
+        {
+            if (name == null) Assert.Empty(changes);
+            else
+            {
+                var property = Assert.Single(Assert.Single(changes).Properties, property => property.Name == "Set twice");
+                Assert.Equal(name, Source(property.Before ?? property.After));
+            }
+        }
+    }
+
+    // A robot has no designer. It only skips data of the designer whose prefix this list names, and does not load a file with others.
+    [Fact]
+    public void ThePrefixOfTheDesignerHasToBeIgnorable()
+    {
+        static string With(string? list, string id = "s:WorkflowViewState.IdRef=\"Sequence_1\"") => Header.Replace("x:Class",
+            $"xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:c=\"clr-namespace:Custom;assembly=Custom\" {(list == null ? "" : $"mc:Ignorable=\"{list}\"")} x:Class") + $"<Sequence {id} /></Activity>";
+        static (string Name, string Value) Change(string before, string after)
+        {
+            var property = Assert.Single(Assert.Single(Diff(before, after), change => change.Item == ItemKind.Workflow).Properties);
+            return (property.Name, Source(property.After));
+        }
+        foreach (string? list in new[] { null, "" })
+            Assert.Equal(("Not in mc:Ignorable", "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"), Change(With("s"), With(list)));
+        // A robot can skip everything of a package that the list names.
+        Assert.Equal(("mc:Ignorable", "clr-namespace:Custom;assembly=Custom"), Change(With("s"), With("s c")));
+        Assert.Empty(Diff(With("s c"), With("c  s")));
+        Assert.Empty(Diff(With("s", ""), With(null, "")));
+    }
+
+    [Fact]
+    public void ANameForTwoObjectsIsReported()
+    {
+        static string With(string second) => Header + $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" x:Name="one" Name="a" /><Variable x:TypeArguments="x:String" x:Name="{second}" Name="b" /></Sequence.Variables></Sequence></Activity>""";
+        var change = Assert.Single(Diff(With("two"), With("one")));
+        Assert.Equal((ItemKind.Variable, "b", "x:Name of another object"), (change.Item, change.Name, Assert.Single(change.Properties).Name));
+        Assert.Empty(Diff(With("two"), With("three")));
+    }
+
+    // A type has one namespace. With another one of the same assembly the file does not load.
+    [Theory]
+    [InlineData("System.Activities.Statements;assembly=System.Activities", false)]
+    [InlineData("System.Activities;assembly=System.Activities", true)]
+    [InlineData("System.Activities.Statements;assembly=UiPath.Workflow", true)]
+    [InlineData("System.Activities.Statements", true)]
+    public void AnActivityHasOneNamespace(string name, bool differs)
+    {
+        string other = Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:{name}\" x:Class") + "<o:Sequence><Delay /></o:Sequence></Activity>";
+        Assert.Equal(differs, Diff(Header + "<Sequence><Delay /></Sequence></Activity>", other).Count > 0);
+        Assert.Equal(differs, Diff(other, Header + "<Sequence><Delay /></Sequence></Activity>").Count > 0);
     }
 
     private static string Log(string name, string? id = null, string message = "m") =>
@@ -745,8 +912,11 @@ public sealed class WorkflowDiffTests
         const string prefix = """xmlns:s1="clr-namespace:System;assembly=mscorlib" xmlns:s2="clr-namespace:System;assembly=mscorlib" """;
         static string With(string activity) => Header.Replace("x:Class", prefix + "x:Class") + activity + "</Activity>";
         static string Text(string text) => With($"""<WriteLine Text="{text}" />""");
-        foreach (var (before, after) in new[] { ("s1:String", "s2:String"), ("[ a ]", "[a]"), ("a", "a "), ("{}{x:Null}", "{x:Null}"), ("{}[a]", "[a]") })
+        foreach (var (before, after) in new[] { ("s1:String", "s2:String"), ("[ a ]", "[a]"), (" [a] ", "[a]"), ("%[a]", "[a]"), ("a", "a "), ("{}{x:Null}", "{x:Null}"), ("{x:Null}", "{x:Null} ") })
             Assert.Equal("Text", Assert.Single(Assert.Single(Diff(Text(before), Text(after))).Properties).Name);
+        // The braces only escape markup.
+        Assert.Empty(Diff(Text("{}[a]"), Text("[a]")));
+        Assert.Empty(Diff(Text("{}a"), Text("a")));
 
         // These hold types.
         static string Method(string type) => With($"""<InvokeMethod MethodName="Collect" TargetType="{type}" />""");

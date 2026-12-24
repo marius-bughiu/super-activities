@@ -1,4 +1,4 @@
-<Activity x:Class="ElseIf"
+<Activity mc:Ignorable="sap2010" x:Class="ElseIf" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
   xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
   xmlns:ui="http://schemas.uipath.com/workflow/activities"

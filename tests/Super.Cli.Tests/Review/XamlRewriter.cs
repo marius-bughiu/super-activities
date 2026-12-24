@@ -53,6 +53,9 @@ internal sealed class XamlRewriter(Random random)
 
     private bool Chance(double probability = 0.5) => random.NextDouble() < probability;
 
+    // What a text in an element is for XAML.
+    private static string Trimmed(string text) => string.Join(' ', text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
     private void ViewState(XElement root)
     {
         root.Descendants().Where(element => element.Name.Namespace == Sap && element.Name.LocalName == "WorkflowViewStateService.ViewState"
@@ -66,6 +69,12 @@ internal sealed class XamlRewriter(Random random)
                         new XElement(X + "Boolean", new XAttribute(X + "Key", "IsExpanded"), Chance() ? "True" : "False"))));
         }
         if (Chance()) root.SetAttributeValue(Debug + "DebugSymbol.Symbol", "d2ZfZGVidWc=" + random.Next());
+        // As Studio does. A robot has no designer and does not load the file without it.
+        if (!root.DescendantsAndSelf().Any(element => element.Name.Namespace == Sap || element.Attributes().Any(attribute => attribute.Name.Namespace == Sap))) return;
+        if (root.GetPrefixOfNamespace(Mc) == null) root.SetAttributeValue(XNamespace.Xmlns + "mc", Mc.NamespaceName);
+        if (root.GetPrefixOfNamespace(Sap) == null) root.SetAttributeValue(XNamespace.Xmlns + "sap", Sap.NamespaceName);
+        string[] ignorable = (root.Attribute(Mc + "Ignorable")?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        root.SetAttributeValue(Mc + "Ignorable", string.Join(' ', ignorable.Union([root.GetPrefixOfNamespace(Sap)!])));
     }
 
     // A prefix also occurs inside type names, markup extensions and the list of ignorable namespaces.
@@ -121,15 +130,16 @@ internal sealed class XamlRewriter(Random random)
             foreach (var attribute in element.Attributes().Where(attribute => attribute.Name.Namespace == XNamespace.None && !attribute.IsNamespaceDeclaration).ToArray())
             {
                 string value = attribute.Value;
-                // An element cannot hold markup in braces, and it loses some white space unless xml:space keeps it.
+                // An element cannot hold markup in braces, and it loses some white space unless xml:space keeps it. A property cannot have xml:space.
                 if (value.StartsWith('{') || value.Length == 0 || !Chance()) continue;
-                bool exact = value == string.Join(' ', value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+                bool exact = value == Trimmed(value);
+                bool argument = attribute.Name.LocalName is "Message" && value.StartsWith('[');
+                if (!exact && !argument) continue;
                 var property = new XElement(element.Name.Namespace + $"{element.Name.LocalName}.{attribute.Name.LocalName}");
                 XElement target = property;
-                if (attribute.Name.LocalName is "Message" && value.StartsWith('['))
-                    property.Add(target = new XElement(Wf + "InArgument", new XAttribute(X + "TypeArguments", $"{root.GetPrefixOfNamespace(X)}:Object")));
+                if (argument) property.Add(target = new XElement(Wf + "InArgument", new XAttribute(X + "TypeArguments", $"{root.GetPrefixOfNamespace(X)}:Object")));
                 target.Add(Chance() ? new XCData(value) : new XText(value));
-                if (!exact || Chance(0.2)) target.SetAttributeValue(XNamespace.Xml + "space", "preserve");
+                if (argument && (!exact || Chance(0.2))) target.SetAttributeValue(XNamespace.Xml + "space", "preserve");
                 attribute.Remove();
                 element.AddFirst(property);
             }
@@ -211,10 +221,13 @@ internal sealed class XamlRewriter(Random random)
         {
             string name = reference.Nodes().OfType<XText>().First().Value.Trim();
             if (!reference.Ancestors().Contains(root) || root.Descendants().FirstOrDefault(element => (string?)element.Attribute(X + "Name") == name) is not { } target || !Chance()) continue;
+            // Only a reference without anything else can trade its place with the object.
+            if (reference.DescendantsAndSelf().Attributes().Any(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != X + "Key" && attribute.Name != XNamespace.Xml + "space")) continue;
             // A step can lead back to one that it is a part of. And only their places tell two equal objects apart.
             if (reference.Ancestors().Contains(target) || root.Descendants(target.Name).Count(other => Content(other) == Content(target)) > 1) continue;
             // An attribute keeps the white space that an element loses.
-            string? first = reference.Element(X + "Key") is { } key ? string.Join(' ', key.Value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)) : null, second = (string?)target.Attribute(X + "Key");
+            string? first = reference.Element(X + "Key") is { } key ? Trimmed(key.Value) : null, second = (string?)target.Attribute(X + "Key");
+            if (second != null && second != Trimmed(second)) continue;
             var definition = new XElement(target);
             definition.SetAttributeValue(X + "Key", first);
             target.ReplaceWith(new XElement(X + "Reference", name, second == null ? null : new XElement(X + "Key", second)));
