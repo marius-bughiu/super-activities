@@ -15,13 +15,15 @@ namespace Super.AppInsights.Activities.Tests;
 
 public sealed class MetadataTests
 {
-    internal static readonly string[] ShippingAssemblies =
-    [
-        "Super.Activities", "Super.Extensions", "Super.AppInsights.Activities", "Super.Audit.Activities",
-        "Super.Calendar.Activities", "Super.Config.Activities", "Super.Coordination.Activities",
-        "Super.Diagnostics.Activities", "Super.Governance.Activities", "Super.Guardrails.Activities", "Super.Http.Activities",
-        "Super.Json.Activities", "Super.OpenTelemetry.Activities", "Super.Siem.Activities",
-    ];
+    /// <summary>Every package for UiPath projects. A new one needs a project reference in this test project.</summary>
+    internal static readonly string[] ShippingAssemblies = ReadPackages();
+
+    private static string[] ReadPackages()
+    {
+        using var release = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "release.json")));
+        return [.. release.RootElement.GetProperty("packages").EnumerateObject().Select(package => package.Name[2..])
+            .Except(["Super.Extensions.Abstractions", "Super.Extensions.Core", "Super.Cli"])];
+    }
 
     [Fact]
     public async Task EveryShippingActivityHasARegistrationAndItsOwnIconAndDesignerHelp()

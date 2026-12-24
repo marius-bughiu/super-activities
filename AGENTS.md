@@ -58,7 +58,7 @@ Test [execution](tests/Super.Extensions.Tests/ExtensionFrameworkTests.cs) and
 ## Add a package
 
 Use the [package identity rules](docs/package-identity.md) and mark the ID as Existing in the
-[roadmap package map](ROADMAP.md#package-map) when the project becomes packable. Update the counts.
+[roadmap package map](ROADMAP.md#package-map) when the project becomes packable.
 Run `python3 tools/release-checks/test-package-ids.py`
 after restore to check the evaluated project names and tag prefixes.
 
@@ -75,17 +75,18 @@ after restore to check the evaluated project names and tag prefixes.
    and [feed mappings](nuget.config) as needed. [Regenerate and commit affected packages.lock.json files](CLAUDE.md#restoring-and-updating-dependencies).
 3. For activity packages, follow the [xUnit test project](tests/Super.AppInsights.Activities.Tests/Super.AppInsights.Activities.Tests.csproj)
    for both test targets and direct host dependencies. Include `System.Activities.Metadata` in the
-   test project for designer initialization. Add each assembly to the
-   [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs) with a project reference.
-   Add new activity suites to [CI](.github/workflows/ci.yml),
-   the [coverage checker](tools/coverage/check.py) and the [local example](CLAUDE.md#runtime-compatibility-and-coverage).
+   test project for designer initialization. Name the suite after the assembly, as in `Super.X.Activities.Tests`.
+   Reference the new project from the [metadata tests](tests/Super.AppInsights.Activities.Tests/MetadataTests.cs).
 4. Add the package ID and its direct sibling dependencies to [release.json](.github/release.json).
+   CI, the [coverage check](tools/coverage/check.py), the metadata tests and the
+   [UiPath CLI projects](tools/robot-checks/check.py) read the packages from this file. Add the workflow for the
+   CLI project and the package's own libraries to the last one.
    Run `python3 -B tools/release-checks/manifest.py --write` to update the workflow, then run
    [tag tests](tools/release-checks/test-tags.sh) and the [train preview](CLAUDE.md#release-trains).
    Shared targets apply the [dependency pins](CLAUDE.md#cross-package-dependency-important).
 5. Update [README packages](README.md#packages), the [project map](CONTRIBUTING.md#find-the-right-project),
    [roadmap package map](ROADMAP.md#package-map), [supported releases](SECURITY.md#supported-versions)
-   and [package and tag tables](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing
+   and [package table](CLAUDE.md#packages). Verify the [owner's existing NuGet trusted publishing
    policy](CLAUDE.md#one-time-setup-already-required-for-publishing) and [GitHub release controls](tools/release-checks/check-settings.sh).
    Use the [manual dry run](CLAUDE.md#workflows) to verify packaging without publishing.
    For libraries bundled in [the CLI](docs/cli.md), check the package list in

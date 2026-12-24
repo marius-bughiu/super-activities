@@ -1,5 +1,9 @@
-"""Merge the activity test suites' Cobertura line hits and enforce the PR coverage floor."""
+"""Merge the activity test suites' Cobertura line hits and enforce the PR coverage floor.
 
+With --suites, print the names of these suites instead.
+"""
+
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +12,14 @@ import xml.etree.ElementTree as ET
 
 
 FLOOR = "tests/coverage-floor.txt"
+RELEASE = Path(__file__).resolve().parents[2] / ".github/release.json"
+# The suites of its consumers cover Abstractions. The CLI needs .NET 10 and has a CI step of its own.
+WITHOUT_SUITE = {"M.Super.Extensions.Abstractions", "M.Super.Cli"}
+
+
+def suites(packages=None):
+    packages = packages or json.loads(RELEASE.read_text(encoding="utf-8"))["packages"]
+    return [f"{package.removeprefix('M.')}.Tests" for package in packages if package not in WITHOUT_SUITE]
 
 
 def line_counts(reports):
@@ -41,13 +53,7 @@ def check(covered, total, floor, previous):
 
 def main(directory):
     reports = []
-    for suite in ("Super.Activities.Tests", "Super.Json.Activities.Tests", "Super.Extensions.Core.Tests",
-                  "Super.Extensions.Tests", "Super.AppInsights.Activities.Tests", "Super.Audit.Activities.Tests",
-                  "Super.Calendar.Activities.Tests",
-                  "Super.Guardrails.Activities.Tests", "Super.Config.Activities.Tests",
-                  "Super.Coordination.Activities.Tests", "Super.Diagnostics.Activities.Tests",
-                  "Super.Governance.Activities.Tests", "Super.Http.Activities.Tests",
-                  "Super.OpenTelemetry.Activities.Tests", "Super.Siem.Activities.Tests"):
+    for suite in suites():
         files = list((directory / suite).glob("*/coverage.cobertura.xml"))
         if len(files) != 1:
             raise ValueError(f"Expected one fresh coverage report for {suite}, found {len(files)}")
@@ -68,4 +74,8 @@ def main(directory):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if sys.argv[1:] == ["--suites"]:
+        # Without a line end, which Git Bash on Windows would add to the last name.
+        print(*suites(), end="")
+    else:
+        main(Path(sys.argv[1]))

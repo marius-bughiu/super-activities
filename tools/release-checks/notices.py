@@ -120,18 +120,8 @@ def verify_archive(path, projects):
         # (each ships its own notices under its own release version).
         exported = [dep for dep in metadata.findall(".//{*}dependency") if runtime_reference(dep.attrib)]
         direct = {dep.attrib["id"].lower() for dep in exported if dep.attrib["id"].lower() not in projects}
-        assembly = {"m.super.json.activities": "Super.Json.Activities",
-                    "m.super.calendar.activities": "Super.Calendar.Activities",
-                    "m.super.config.activities": "Super.Config.Activities",
-                    "m.super.coordination.activities": "Super.Coordination.Activities",
-                    "m.super.diagnostics.activities": "Super.Diagnostics.Activities",
-                    "m.super.governance.activities": "Super.Governance.Activities",
-                    "m.super.guardrails.activities": "Super.Guardrails.Activities",
-                    "m.super.http.activities": "Super.Http.Activities",
-                    "m.super.opentelemetry.activities": "Super.OpenTelemetry.Activities",
-                    "m.super.siem.activities": "Super.Siem.Activities",
-                    "m.super.audit.activities": "Super.Audit.Activities"}.get(name)
-        if assembly:
+        assembly = metadata.findtext("{*}id", "").removeprefix("M.")
+        if assembly.endswith(".Activities"):
             dlls = [entry for entry in archive.namelist() if entry.lower().endswith(".dll")]
             if dlls != [f"lib/net6.0/{assembly}.dll"]:
                 raise ValueError(f"{path.name} must ship only its activity assembly, found {dlls}")
