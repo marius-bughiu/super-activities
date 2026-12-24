@@ -45,6 +45,21 @@ public sealed class TelemetryConventionTests
         }
     }
 
+    [Theory]
+    [InlineData(true, 1, null)]
+    [InlineData(true, 2, "2")]
+    [InlineData(false, 2, null)]
+    public void OnlyAVersionedEventOfAResumedPartNamesItsSegment(bool versioned, int segment, string? expected)
+    {
+        var id = Guid.NewGuid();
+        var source = new RunMetadata();
+        if (segment > 1) source.Trace.Resume(new(segment - 1, new(id.ToString("N"), "b7ad6b7169203331", 1), null));
+        var properties = new Dictionary<string, string>();
+        new AppInsightsDimensions(versioned).AddIdentity(properties, id, new RunContext(id, source, ValueRedaction.Default), automatic: true);
+        Assert.Equal(expected, properties.GetValueOrDefault(Names.RunSegment));
+        AssertDeclared(properties.Keys.Where(key => key.StartsWith(TelemetrySchema.Prefix, StringComparison.Ordinal)));
+    }
+
     internal static void AssertDeclared(IEnumerable<string> keys)
     {
         foreach (var key in keys)

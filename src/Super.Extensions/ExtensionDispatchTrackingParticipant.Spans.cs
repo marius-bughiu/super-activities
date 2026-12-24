@@ -133,7 +133,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
         var root = _root != null && EnsureMap().TryGetValue(IsCode ? CodeRootId : _root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
-        SendSpan(tree.Job(run, name, start, end, outcome, _unhandled));
+        SendSpan(tree.Job(run, name, start, end, outcome, _unhandled, _unloaded));
         foreach (var sink in _spanSinks)
             if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
     }

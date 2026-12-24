@@ -136,12 +136,19 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     {
         if (Bound || Disabled || Failed && !AwaitsLevel || Layers != null || !ReferenceEquals(state.Current, this))
             throw new ConfigurationFailure("Load settings once before initializing Super.");
-        var result = new RunConfiguration(Project, Runtime, _inputs, _credentials, provider ?? _provider, policy ?? _policy,
-            _environment, () => _machine.Value, state, () => Project) { Layers = layers };
+        var result = Copy(state, layers, provider, policy);
         result.EnsureValid();
         if (result.Disabled) throw new ConfigurationFailure("Super settings are disabled.");
         return result;
     }
+
+    /// <summary>The same sources with a failure state of their own.</summary>
+    internal RunConfiguration Copy(RunConfigurationState state) => Copy(state, Layers, null, null);
+
+    private RunConfiguration Copy(RunConfigurationState state, ConfigurationLayers? layers,
+        IConfigurationAssetProvider? provider, IConfigurationPolicy? policy) =>
+        new(Project, Runtime, _inputs, _credentials, provider ?? _provider, policy ?? _policy,
+            _environment, () => _machine.Value, state, () => Project) { Layers = layers };
 
     private ConfigurationValue? Switch(string name) => FromOperator(name, name);
 

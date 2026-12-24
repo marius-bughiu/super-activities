@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Activities.Tracking;
 using System.Runtime.CompilerServices;
 using UiPath.Activities.Api.Base;
 
@@ -81,6 +82,14 @@ public static partial class SuperExtensions
 
         var record = new AttachRecord(participant, SuperAttachPath.Reflection);
         _attached.AddOrUpdate(key, record);
+        // CoreWF reads the profile of a late participant with the next record. An idle provider lets none
+        // through, so without this one the new participant would never start.
+        if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { Declined: true })
+        {
+            var signal = new CustomTrackingRecord("Super.Attached", System.Diagnostics.Tracing.EventLevel.Verbose);
+            if (context is CodeActivityContext code) code.Track(signal);
+            else (context as NativeActivityContext)?.Track(signal);
+        }
         if (context.GetExtension<ScopeBinding>() is { } binding) binding.Fallback = participant;
         return (AttachOutcome.Attached, record);
     }
@@ -95,7 +104,7 @@ public static partial class SuperExtensions
 
     private static object AttachKey(ActivityContext context)
     {
-        if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { } registered)
+        if (context.GetExtension<ExtensionDispatchTrackingParticipant>() is { Declined: false } registered)
         {
             if (!registered.IsProvider || registered.ConfirmProvider(context.WorkflowInstanceId)) return registered;
             // A host exposed the provider but never gave it the correct instance. Silence

@@ -90,8 +90,12 @@ Existing identity fields remain unchanged. A pending fault crossing this boundar
 loses its message because Super retains no original exception to filter again.
 
 The default provider replays early records with the bound snapshot. [Reloading a workflow](workflow-attachment.md#persistence)
-keeps the workflow ID. Super takes a new job snapshot and derives the trace ID again.
+keeps the workflow ID and the trace ID. Super takes a new job snapshot.
 The first execution's input labels are absent after a reload. They are never persisted by Super.
+
+`Segment` is 1 and rises by one with each reload. `SegmentId` names the current part as a W3C span ID, and
+`PreviousSegmentId` names the part before it. Both can be stored in your own records to join the parts of a
+suspended job. See [how the ID is built](workflow-attachment.md#segments).
 
 ## Migrating from SuperRuntime
 

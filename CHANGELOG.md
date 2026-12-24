@@ -6,6 +6,12 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Suspended jobs and separate workflows](docs/workflow-attachment.md#persistence) stay connected. Each part of a
+  suspended job sends its own job span with a link to the part before it and waits briefly for its events before
+  a save. A workflow that receives a trace context in `in_TraceParent` attaches without Super Initialize if it contains
+  an activity of a package that uses Super Extensions. **Automatic attach** in Project Settings changes or turns off this rule. Try the
+  [child workflow sample](samples/child-workflow/README.md). Robot runs are
+  [not verified yet](docs/robot-compatibility.md#coverage-across-executors).
 - [Trace context](docs/trace-context.md) connects jobs with their callers. Super Initialize continues the
   trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
   to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added

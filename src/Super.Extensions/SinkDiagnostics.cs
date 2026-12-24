@@ -26,12 +26,18 @@ public sealed record SuperSinkStatus(
 
 internal sealed class SinkDiagnostics
 {
+    // Long enough for a request that is under way, short enough for a job that saves its state often.
+    private static readonly TimeSpan CheckpointLimit = TimeSpan.FromSeconds(2);
     private readonly Dictionary<string, Counters> _sinks = new(StringComparer.Ordinal);
+    private readonly HashSet<SinkPipeline> _pipelines = new();
 
-    internal Counters Register(string name)
+    /// <param name="name">The sink's diagnostic name.</param>
+    /// <param name="pipeline">The queue that is about to receive an event of this run.</param>
+    internal Counters Register(string name, SinkPipeline? pipeline = null)
     {
         lock (_sinks)
         {
+            if (pipeline != null) _pipelines.Add(pipeline);
             if (!_sinks.TryGetValue(name, out var counters))
                 _sinks.Add(name, counters = new());
             return counters;
@@ -43,6 +49,35 @@ internal sealed class SinkDiagnostics
         lock (_sinks)
             return Array.AsReadOnly(_sinks.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => pair.Value.Snapshot(pair.Key)).ToArray());
+    }
+
+    /// <summary>Ask all queues of the run to send now, without waiting. Returns how many events each has to send.</summary>
+    internal (SinkPipeline Pipeline, long Through)[] BeginFlush()
+    {
+        SinkPipeline[] pipelines;
+        lock (_sinks) pipelines = _pipelines.ToArray();
+        long start = Environment.TickCount64;
+        return Array.ConvertAll(pipelines, pipeline => (pipeline, pipeline.BeginFlush(start)));
+    }
+
+    /// <summary>
+    /// Wait until all queues of the run are empty, each for its drain timeout at most. Nothing is closed, because
+    /// a queue can belong to the host or to other runs.
+    /// </summary>
+    internal void Flush()
+    {
+        foreach (var (pipeline, _) in BeginFlush()) pipeline.Flush();
+    }
+
+    /// <summary>
+    /// Give the run's events a chance to leave before the host saves the workflow. The waits overlap. Events
+    /// that need longer stay in their queue, and the final flush reports what it cannot send.
+    /// </summary>
+    internal void Drain(TimeSpan limit)
+    {
+        if (limit > CheckpointLimit) limit = CheckpointLimit;
+        long until = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+        foreach (var (pipeline, through) in BeginFlush()) pipeline.AwaitCheckpoint(through, until);
     }
 
     internal void ResetChecks()

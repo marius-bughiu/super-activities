@@ -228,14 +228,39 @@ public sealed class WorkflowReloadTests : IDisposable
         Assert.Contains(extension.Events, e => e.Name == "After" && e.State == "Closed");
     }
 
+    [Fact]
+    public async Task ASuperInitializeAfterAFailedResumeContinuesTheTrace()
+    {
+        Probe before = new(), after = new();
+        var root = new Sequence
+        {
+            Activities = { new SuperInitialize(), before, new WaitForSignal(), new SuperInitialize(), after }
+        };
+        var id = await Suspend(root);
+        var second = Create(root, out _);
+        var finished = WatchCompletion(second);
+        var resolver = LiveExecutionHook.Resolver;
+        try
+        {
+            LiveExecutionHook.Resolver = new FaultyResolver("_instance");
+            second.Load(id, Timeout);
+        }
+        finally { LiveExecutionHook.Resolver = resolver; }
+        Assert.Equal(SuperAttachState.Failed, SuperExtensions.GetAttachStatus(id)?.State);
+        await Resume(second, finished);
+        Assert.Equal(SuperAttachState.Attached, SuperExtensions.GetAttachStatus(id)?.State);
+        var (earlier, run) = (before.Snapshot.Run!, after.Snapshot.Run!);
+        Assert.Equal((earlier.TraceId, 2, earlier.SegmentId), (run.TraceId, run.Segment, run.PreviousSegmentId));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task AResumedPartReadsTheEnvironmentAgainAndOtherwiseUsesTheJobKey(bool variable)
+    public async Task AResumedPartKeepsItsTraceWhateverTheNewHostSupplies(bool variable)
     {
         const string first = "0af7651916cd43dd8448eb211c80319c", second = "11111111111111111111111111111111";
         Probe before = new(), after = new();
-        // An input exists only while Super Initialize runs and is not persisted.
+        // An input exists only while Super Initialize runs. The saved state has the trace that came from it.
         var initialize = new SuperInitialize { TraceParent = $"00-{first}-b7ad6b7169203331-01" };
         var root = new Sequence { Activities = { initialize, before, new WaitForSignal(), after } };
         var id = await Suspend(root);
@@ -254,7 +279,13 @@ public sealed class WorkflowReloadTests : IDisposable
             await Resume(resumed, finished);
         }
         finally { Environment.SetEnvironmentVariable("TRACEPARENT", null); }
-        Assert.Equal(variable ? second : job.ToString("N"), after.Snapshot.Run!.TraceId);
+        var (earlier, run) = (before.Snapshot.Run!, after.Snapshot.Run!);
+        Assert.Equal((first, 2, earlier.SegmentId), (run.TraceId, run.Segment, run.PreviousSegmentId));
+        Assert.Equal((1, null), (earlier.Segment, earlier.PreviousSegmentId));
+        Assert.NotEqual(earlier.SegmentId, run.SegmentId);
+        Assert.Equal("b7ad6b7169203331", run.Trace.Parent?.SpanId);
+        // The job span links to a caller that arrives later. It cannot change the trace any more.
+        Assert.Equal(variable ? second : null, run.Trace.Late?.TraceId);
         Assert.DoesNotContain(robot.Messages, message => message.Contains("SUPER-D022"));
     }
 

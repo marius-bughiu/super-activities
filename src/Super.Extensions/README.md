@@ -35,6 +35,8 @@ specific extension types. The startup log identifies configuration sources.
    which need the [adapter for coded workflows](#report-coded-workflows). The [coverage rules and policy template](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
    also cover isolated calls, persistence, capture settings and handoffs. Review
    Project Settings separately when the analyzer lacks a Studio settings reader.
+   A workflow that another one starts in its own executor can [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+   if it receives the caller's trace context.
 3. Check `extension inventory` on the Robot startup line. If it lists `none`, check the
    direct dependencies and **Project Settings → Super Extensions → Allowed extension
    types**. A blank list permits all valid declarations. To restrict it, enter
@@ -61,6 +63,15 @@ using (SuperCode.Scope("Post invoices"))
 
 Extensions, sinks, settings and redaction work as in a XAML workflow. A step rethrows the original
 exception. No Studio or Robot has run this yet.
+
+## Follow suspended jobs and separate workflows
+
+A resumed workflow attaches again before its next step and continues the same trace. Each part has a number
+and an ID that follow from the job key, and a link to the part before it. A workflow in another executor
+continues the trace if you pass **Get Trace Context** to its argument `in_TraceParent`.
+[Automatic tests](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#verification) cover this with a workflow host, a store
+and separate processes. No Robot has run it yet. See the
+[open checks](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#coverage-across-executors).
 
 ## Check a step before it starts
 

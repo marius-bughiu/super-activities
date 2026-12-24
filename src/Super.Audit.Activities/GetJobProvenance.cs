@@ -24,6 +24,13 @@ public sealed class GetJobProvenance : CodeActivity, ISuppressArgumentCapture
     [Description(RecordDescription)]
     public OutArgument<string>? Record { get; set; } = new();
 
+    /// <inheritdoc />
+    protected override void CacheMetadata(CodeActivityMetadata metadata)
+    {
+        base.CacheMetadata(metadata);
+        SuperExtensions.RegisterConfiguration(metadata);
+    }
+
     /// <summary>Compares any expected inventory even when the output is unbound.</summary>
     /// <exception cref="InvalidOperationException">No job provenance collector is active.</exception>
     /// <exception cref="FormatException">The supplied inventory is invalid or unsupported.</exception>

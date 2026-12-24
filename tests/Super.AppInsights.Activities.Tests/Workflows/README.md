@@ -57,7 +57,9 @@ its events on unload without a call to `Dispose` from the test. The second host 
 and uses a different Robot, connection key and loopback receiver. Both hosts must log
 `path=Provider` and discover App Insights once. The second host must log `binding=reload`
 before the host resumes the bookmark. The callback sees its own exporter and run context.
-The workflow ID survives. The fake Robots supply no job ID, so each execution gets a fresh trace ID.
+The workflow ID survives. The fake Robots supply no job ID, so the first execution has a random trace ID.
+The second one keeps it, has the segment number 2 and names the segment ID of the first as its predecessor. From
+the second part on, versioned events also carry `run.segment`. The events here have the legacy names and do not change.
 
 With telemetry enabled, the new host sends the bookmark activity's completion, the explicit
 `Resumed` event and both enclosing completions. Its automatic events use the new

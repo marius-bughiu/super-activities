@@ -683,3 +683,10 @@ static Super.Extensions.SuperCode.Step(string! name, System.Func<System.Threadin
 static Super.Extensions.SuperCode.Step<T>(string! name, System.Func<System.Threading.Tasks.Task<T>!>! action) -> System.Threading.Tasks.Task<T>!
 static Super.Extensions.SuperCode.Step<T>(string! name, System.Func<T>! action) -> T
 static Super.Extensions.SuperCode.Track(string! name, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? properties = null) -> bool
+Super.Extensions.RunContext.Segment.get -> int
+Super.Extensions.RunContext.SegmentId.get -> string!
+Super.Extensions.RunContext.PreviousSegmentId.get -> string?
+static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.NativeActivityMetadata metadata) -> void
+const Super.Extensions.SuperExtensionsSettingKeys.AutomaticAttach = "Super.Extensions.AutomaticAttach" -> string!
+const Super.Extensions.TelemetryConventions.RunSegment = "io.github.marius_bughiu.super.run.segment" -> string!
+const Super.Extensions.TelemetryConventions.RunSuspended = "io.github.marius_bughiu.super.run.suspended" -> string!

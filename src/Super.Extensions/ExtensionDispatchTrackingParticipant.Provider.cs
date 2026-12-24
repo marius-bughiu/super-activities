@@ -18,6 +18,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
     private List<(object Record, DateTime Time)>? _early;
     private int _dropped;
     private bool _bound;
+    private bool _unloaded;
+    private TimeSpan _hostTimeout;
     private RunConfiguration? _failedBinding;
 
     internal ExtensionDispatchTrackingParticipant()
@@ -100,6 +102,35 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _captureArguments = captureArguments;
     }
 
+    internal SavedSegment? SaveSegment() => _metadata?.Trace.Save();
+
+    /// <summary>The host supplied the extensions, and no Super Initialize has bound them to a job.</summary>
+    internal bool HostOnly => HostConfiguration != null && !Initialized && Ready && Configuration?.Disabled != true;
+
+    /// <summary>Continue after the part that saved the workflow, before Super Initialize or without one.</summary>
+    internal void Continue(SavedSegment earlier)
+    {
+        if (Instance is not { } workflow) return;
+        lock (_gate)
+        {
+            _metadata ??= new();
+            _metadata.Trace.Resume(earlier);
+            _metadata.Trace.Identify(null, workflow.Id);
+            if (_run != null) ReplaceContext(new RunContext(workflow.Id, _metadata, Policy.Redaction));
+        }
+    }
+
+    /// <summary>The state is saved. Send the rest of this segment before the host continues.</summary>
+    internal void Unload(TimeSpan wait)
+    {
+        _unloaded = true;
+        SinkPipeline.RunWithin(wait, () =>
+        {
+            Configuration?.Health.Sinks.BeginFlush();
+            Dispose();
+        });
+    }
+
     public void Dispose()
     {
         _early = null;
@@ -117,6 +148,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         finally
         {
             var binding = _failedBinding ?? Configuration;
+            // The process can end after an unload. Activities such as Track Event ask for no flush at the end of a run.
+            if (_unloaded) binding?.Health.Sinks.Flush();
             binding?.Health.Finish(binding, fromDispatcher: true);
             ValueRedaction.Report(binding);
         }

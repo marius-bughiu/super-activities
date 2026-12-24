@@ -56,7 +56,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     internal RunContext ContextFor(Guid instanceId)
     {
         if (Volatile.Read(ref _run) is { } current) return current;
-        lock (_gate) return _run ??= new RunContext(instanceId, _metadata ??= new(), Policy.Redaction);
+        lock (_gate)
+        {
+            if (_run != null) return _run;
+            _metadata ??= new();
+            if (!IsCode) _metadata.Trace.Identify(null, instanceId);
+            return _run = new RunContext(instanceId, _metadata, Policy.Redaction);
+        }
     }
 
     internal static ExtensionDispatchTrackingParticipant ForHost(Activity root, bool captureArguments,
@@ -165,7 +171,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     internal void Initialize(ExtensionRegistry extensions, Guid instanceId, JobInformation job,
         IExecutorRuntime? runtime, IActivitiesSettingsReader? settings, RunLabels labels = default,
-        TraceContext? caller = null, bool useJobKey = true)
+        TraceContext? caller = null, bool useJobKey = true, SavedSegment? earlier = null)
     {
         if (Initialized) throw new InvalidOperationException("The workflow's extension registry is sealed.");
         lock (_gate)
@@ -173,7 +179,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             _metadata ??= new();
             _metadata.Job = job;
             _metadata.Labels = labels;
+            if (earlier != null) _metadata.Trace.Resume(earlier);
             _metadata.Trace.Bind(caller, useJobKey ? job.JobId : null);
+            // Several coded runs of a job can name the same workflow instance.
+            if (!IsCode) _metadata.Trace.Identify(job.JobId, instanceId);
             if (!ReferenceEquals(_settings, settings))
             {
                 ForgetPendingMessages();
@@ -262,7 +271,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     }
 
     protected override void Track(TrackingRecord record, TimeSpan timeout)
-        => TrackSafely(record, record.EventTime);
+    {
+        // Records that wait for a binding are replayed later, outside any save.
+        _hostTimeout = timeout;
+        try { TrackSafely(record, record.EventTime); }
+        finally { _hostTimeout = TimeSpan.Zero; }
+    }
 
     private void TrackSafely(object record, DateTime time)
     {
@@ -285,7 +299,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             }
             if (!Ready && record is TrackingRecord early)
             {
+                if (Declined) return;
                 Buffer(early);
+                if (_automatic != AutomaticAttach.Never && early is ActivityStateRecord { State: ActivityStates.Executing } state &&
+                    state.Activity.Id == _root?.Id) StartAutomatic(state);
                 return;
             }
             DrainProvenance();

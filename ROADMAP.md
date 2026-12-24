@@ -50,7 +50,8 @@
 `M.Super.Extensions` adds something for which no UiPath equivalent was found (December 2026): **one activity at the
 top of a workflow (Super Initialize) lets any referenced package observe every activity that runs in that workflow
 instance**, with no change to the rest of the workflow. C# code reports its steps through an
-[adapter](docs/coded-workflows.md). Extending that coverage to invoked workflows and resumed jobs is part of the roadmap.
+[adapter](docs/coded-workflows.md). A resumed job and a workflow that receives a
+[trace context](docs/trace-context.md#start-an-isolated-or-separate-workflow) attach again on their own. Runs on a Robot are not verified yet.
 
 Today this powers one sink (Application Insights). The same mechanism can carry traces, metrics, security events, audit
 evidence, run summaries and policy checks, configured through project settings, environment variables and Orchestrator

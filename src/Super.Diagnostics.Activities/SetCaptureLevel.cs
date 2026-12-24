@@ -37,6 +37,7 @@ public sealed class SetCaptureLevel : NativeActivity, ICaptureLevelScope
         base.CacheMetadata(metadata);
         if (Body?.Handler is null) metadata.AddValidationError($"'{DisplayName}' requires a Body.");
         if (!Enum.IsDefined(Level)) metadata.AddValidationError($"'{DisplayName}' requires a valid Level.");
+        SuperExtensions.RegisterConfiguration(metadata);
     }
 
     // The dispatcher reads the level from the definition. Nothing has to be restored when the body ends.

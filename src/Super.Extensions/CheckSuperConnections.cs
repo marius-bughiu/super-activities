@@ -28,7 +28,7 @@ public sealed class CheckSuperConnections : AsyncCodeActivity, ISuppressArgument
     /// <summary>Start bounded checks without keeping the activity context on the worker.</summary>
     protected override IAsyncResult BeginExecute(AsyncCodeActivityContext context, AsyncCallback callback, object state)
     {
-        var run = SuperExtensions.StateFor(context).Current;
+        var run = SuperExtensions.StateFor(context).Binding;
         var dispatcher = run == null ? null : SuperExtensions.TryDispatcherFor(context);
         var cancellation = new CancellationTokenSource();
         context.UserState = cancellation;

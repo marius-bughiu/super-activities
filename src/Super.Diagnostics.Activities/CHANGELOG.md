@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Set Capture Level** lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+  if its caller passes a trace context, like the other activities of this package.
 - Add an opt-in [flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
   that keeps recent workflow activity transitions in memory and writes on
   unhandled failure. Choose the Robot log, local JSONL files or registered

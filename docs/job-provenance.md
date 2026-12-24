@@ -95,9 +95,8 @@ collector is enabled. Portable observers can read `IRunContext.ProvenanceId`.
 A normal repeat of Super Initialize keeps the session. A successful retry after
 configuration failure can replace its header and restart the index under the
 same ID. A new dispatcher on reload gets a fresh ID. Use the workflow instance ID
-across activations. Resumed callbacks refer to the current dispatcher. Continuous
-tracking across all persistence hosts still depends on
-[reload support](https://github.com/marius-bughiu/super-activities/issues/94).
+across activations. Resumed callbacks refer to the current dispatcher. `e.Run.Segment` gives the
+order of the [parts of a suspended job](workflow-attachment.md#segments).
 
 ### Delivery and privacy
 

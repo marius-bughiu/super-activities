@@ -16,7 +16,7 @@ public static partial class SuperExtensions
             var runtime = context.GetExtension<IExecutorRuntime>();
             if (runtime?.HasFeature(ExecutorFeatureKeys.LogMessage) == true)
             {
-                var settings = StateFor(context).Current;
+                var settings = StateFor(context).Binding;
                 RuntimeScope.LogTo(runtime, settings?.Scrub(message) ?? message, level);
             }
         }
@@ -40,7 +40,7 @@ public static partial class SuperExtensions
             var state = StateFor(context);
             if (!state.Health.Allow(code)) return;
             DiagnosticLog.Write(context.GetExtension<IExecutorRuntime>(), code,
-                state.Current?.Scrub(message) ?? message, level);
+                state.Binding?.Scrub(message) ?? message, level);
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {

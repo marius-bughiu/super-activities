@@ -12,6 +12,9 @@ interceptor it runs them in order without policy checks.
    **M.Super.AppInsights.Activities** brings in **M.Super.Extensions**.
 2. Place **Super Initialize** first in each XAML entry point, including test cases.
    One **Load Configuration** may precede it in the same Sequence.
+   A workflow that runs in another executor and receives a trace context in
+   `in_TraceParent` can [attach by itself](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+   if it contains an activity of this package or of an extension package.
 3. Configure the process environment or supply the optional **Configuration**
    and **Credentials** dictionaries on [Super Initialize](activities/SuperInitialize.md).
    Keep secrets out of the workflow definition.

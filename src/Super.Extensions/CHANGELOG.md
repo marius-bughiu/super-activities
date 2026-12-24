@@ -8,6 +8,13 @@
   `in_TraceState` or the variables `TRACEPARENT` and `TRACESTATE`. New activities are **Get Trace
   Context**, **Inject Trace Context** and **Link Trace From Item**. `RunContext.TraceId` is the
   caller's trace ID if there is one. SUPER-008 accepts Inject Trace Context as evidence.
+- [Suspended jobs](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#persistence)
+  keep their trace. `RunContext` has `Segment`, `SegmentId` and `PreviousSegmentId`. The saved workflow
+  contains four plain values and no telemetry object. Sinks get up to two seconds to send before a save.
+- A workflow without Super Initialize [attaches by itself](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+  if it contains an activity that registers with Super and the caller passes a trace context in `in_TraceParent`.
+  The setting **Automatic attach** can extend this to every such workflow or turn it off. Custom
+  activities that call `RegisterConfiguration` in `CacheMetadata` take part too.
 - The setting **Trace ID from job key** is on by default. Turn it off for random trace IDs.
 - [Capture level override](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md)
   selects one level for all activities of a run. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL`, an asset

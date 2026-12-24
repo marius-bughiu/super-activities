@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Each activity lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+  if its caller passes a trace context.
 - Add [Get OAuth Token](https://github.com/marius-bughiu/super-activities/blob/main/docs/oauth.md)
   for client credentials, refresh tokens, JWT bearer and attended device code.
 - Add **Clear Token Cache** for executor memory and the optional Windows user cache.

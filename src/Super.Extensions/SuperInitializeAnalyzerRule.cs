@@ -30,11 +30,11 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
             "Keep one call at the start of the workflow, outside loops.", RedundantInitialization);
         Add<IProjectModel>("SUPER-003", TraceLevel.Warning,
             "An isolated workflow or child process has no verified initialization.",
-            "Check the target workflow or deployed process. Place Super Initialize first in each separate run.",
+            "Check the target workflow or deployed process. Place Super Initialize first in each separate run, or pass a trace context to in_TraceParent of an isolated workflow file that contains an activity of a package that uses Super Extensions, such as Super Scope.",
             AnalyzerHandoffs.HasUncoveredTarget);
         Add<IWorkflowModel>("SUPER-004", TraceLevel.Warning,
             "Workflow tracking can stop when persisted work resumes.",
-            "Verify tracking on the resuming Robot. A fresh workflow host needs a new Super Initialize call.",
+            "Super attaches again when it finds its own saved marker. Verify tracking on the resuming Robot.",
             MayResume);
         Add<IWorkflowModel>("SUPER-005", TraceLevel.Warning,
             "Argument capture has no visible allow-list or this workflow handles private data.",

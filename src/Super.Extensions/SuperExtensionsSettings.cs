@@ -38,6 +38,13 @@ public static class SuperExtensionsSettingKeys
     public const string TraceIdFromJobKey = "Super.Extensions.TraceIdFromJobKey";
 
     /// <summary>
+    /// When a workflow without Super Initialize attaches by itself. It must contain an activity of a package that
+    /// uses Super Extensions, such as Super Scope. Linked (the default) requires a trace context from the caller in the <c>in_TraceParent</c> argument. Always and Never
+    /// do not look at the caller.
+    /// </summary>
+    public const string AutomaticAttach = "Super.Extensions.AutomaticAttach";
+
+    /// <summary>
     /// Level for every activity of a run, above Set Capture Level and the activity rules. Usually set per process
     /// with SUPER_EXTENSIONS_CAPTURE_LEVEL or an asset reference. Blank keeps the workflow's own levels.
     /// </summary>
@@ -80,6 +87,19 @@ internal static class SuperExtensionsSettings
     /// </summary>
     public static int ReadFailureThreshold(IActivitiesSettingsReader? reader)
         => ReadPositiveInt(reader, SuperExtensionsSettingKeys.FailureThreshold, ExtensionFailureTracker.DefaultThreshold);
+
+    internal static bool TryParseAutomaticAttach(string text, out AutomaticAttach mode)
+    {
+        // Enum.TryParse also accepts numbers.
+        mode = AutomaticAttach.Never;
+        foreach (var value in Enum.GetValues<AutomaticAttach>())
+            if (value.ToString().Equals(text.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                mode = value;
+                return true;
+            }
+        return false;
+    }
 
     /// <summary>
     /// Null means the project has no allow-list. A supplied list must match a type's full name exactly.

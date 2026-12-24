@@ -296,13 +296,22 @@ public sealed class DeliveryTests
         Assert.DoesNotContain("private", error);
     }
 
-    [Fact]
-    public void StatusAndConnectivityNameTheSinkAndItsRealAddress()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StatusAndConnectivityNameTheSinkAndItsRealAddress(bool automatic)
     {
         using var receiver = new Receiver { Answer = _ => Receiver.Reply(405) };
         using var job = new TestJob(receiver.Address + "/otlp");
         var seen = new List<SuperStatus>();
-        job.Run(Workflow(ReadStatus(seen, status => new CheckSuperConnections { Status = status })));
+        var workflow = Workflow(ReadStatus(seen, status => new CheckSuperConnections { Status = status }));
+        if (automatic)
+        {
+            Assert.IsType<SuperInitialize>(workflow.Activities[0]);
+            workflow.Activities.RemoveAt(0);
+            job.Settings[SuperExtensionsSettingKeys.AutomaticAttach] = "Always";
+        }
+        job.Run(workflow);
 
         var status = Assert.Single(seen);
         Assert.Contains("Super.OpenTelemetry.Activities.OpenTelemetryExtension", status.Extensions);

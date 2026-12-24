@@ -12,7 +12,8 @@ These activities are part of `M.Super.Extensions`. They work after Super Initial
 without an exporter, so a process that sends no traces can still pass a context on. Install
 [M.Super.OpenTelemetry.Activities](opentelemetry.md) to send the spans.
 
-The [sample](../samples/trace-context/README.md) has a dispatcher and a performer.
+The [sample](../samples/trace-context/README.md) has a dispatcher and a performer. A second
+[sample](../samples/child-workflow/README.md) follows a job into an isolated workflow.
 
 ## Continue the caller's trace
 
@@ -67,11 +68,19 @@ a job in Orchestrator without a lookup. Set **Project Settings → Super Extensi
 to `False`, or `SUPER_EXTENSIONS_TRACE_ID_FROM_JOB_KEY=false`, to get a random ID.
 
 The job key is identical in every workflow instance of a job. Several calls of Super Initialize in
-[separate instances](opentelemetry.md#read-a-trace) and the parts of a job before and after a suspension
-therefore share one trace. Each part has its own job span. `TRACEPARENT` connects them in the same way,
-if the resumed job still has the variable. Explicit inputs and arguments are not read again after a
-resume, so the later part then uses the job key. With a random ID each part has its own trace. Direct links between the parts are
-[planned](https://github.com/marius-bughiu/super-activities/issues/94).
+[separate instances](opentelemetry.md#read-a-trace) therefore share one trace. With a random ID each instance
+has its own.
+
+### After a suspension
+
+A job that is suspended keeps its trace. Super saves the trace ID and the caller's span with the workflow,
+so the source of the ID does not matter, and a random ID stays too. Each part has its own job span with a
+link to the part before it. See [suspended jobs](opentelemetry.md#suspended-jobs).
+
+The new host can supply another context in `TRACEPARENT`. If it belongs to the same trace, it becomes the
+parent of the later part. Otherwise the job span of that part gets a second link to it. Explicit inputs and
+arguments are not read again. The trace state is not saved, so later parts have one only if `TRACEPARENT`
+and `TRACESTATE` supply it.
 
 ### When the caller becomes known too late
 
@@ -121,6 +130,38 @@ caller put into `tracestate`.
 Run **Inject Trace Context** with **Keys** set to **Job arguments** on the dictionary of arguments. If the
 activity shows the arguments of the process, bind the outputs of **Get Trace Context** to them instead.
 The job continues the same trace below your job span.
+
+### Start an isolated or separate workflow
+
+A workflow that runs in another executor does not see the caller's Super Initialize. Give it the context in
+an argument:
+
+1. Add the `String` argument `in_TraceParent` to the called workflow. Add `in_TraceState` if your callers use
+   a trace state.
+2. Run **Get Trace Context** before the call and pass its outputs to these arguments.
+3. If the called workflow is an entry point of its own process, as with **Start Job**, **Run Job** and
+   **Run Parallel Process**, place **Super Initialize** first. It reads the arguments without a binding. The Workflow
+   Analyzer reports [SUPER-001](governance.md) as an Error for an entry point without it.
+4. In a workflow file that is no entry point, Super Initialize is optional. Without it the file needs an
+   activity of a package that uses Super Extensions, such as **Super Scope**, **Get Trace Context** or
+   **Track Event**. It then [attaches by itself](workflow-attachment.md#attach-without-super-initialize) if it
+   receives a valid value. Activities such as **Retry With Backoff** and **Validate JSON Schema** do not count and
+   log no message about it. See the [list of packages](workflow-attachment.md#attach-without-super-initialize).
+
+The job span of the called workflow is then below your job span. The
+[sample](../samples/child-workflow/README.md) shows both files.
+
+| Pattern | What carries the context | What is known |
+| --- | --- | --- |
+| **Invoke Workflow File** | Arguments | UiPath describes a separate process only for **Isolated**. Whether the file gets its own workflow instance is not verified. Super Initialize in the caller can already record its activities, so test before you add another one. |
+| **Invoke Workflow File** with **Isolated** | Arguments | UiPath documents [a separate Windows process and arguments as JSON](https://docs.uipath.com/activities/other/latest/workflow/invoke-workflow-file). Whether that process inherits variables of the caller's process is unknown. |
+| **Start Job** or **Run Job** | Job arguments, or [the job's variables](#set-the-variables) | [Job arguments](https://docs.uipath.com/activities/other/latest/workflow/start-job) are documented. The new job runs in an executor that its Robot starts, so it has no variables of the caller's process. |
+| **Run Parallel Process** | Arguments | UiPath documents [input arguments and a separate job for each run](https://docs.uipath.com/activities/other/latest/workflow/begin-process), for attended processes only. Whether the variables of the caller's process arrive is unknown. |
+| Resume after a suspension | The saved workflow | UiPath documents that [another Robot can resume the job](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/working-with-long-running-workflows). Super needs neither arguments nor variables. |
+
+Do not set `TRACEPARENT` with `Environment.SetEnvironmentVariable` in a workflow. The next job in the same
+executor would read it. None of these patterns is verified on a Robot yet. The
+[checks](robot-compatibility.md#coverage-across-executors) say what to look for.
 
 ### Call other systems from C# code
 
@@ -201,7 +242,7 @@ Super passes a valid `tracestate` on as it is, so other systems can see text tha
 | Observation | What to do |
 | --- | --- |
 | `SUPER-D022` with `malformed trace context` | Check the value at the source that the message names. A job key is not a `traceparent`. |
-| `SUPER-D022` with `no effect without a successful Super Initialize` | Place Super Initialize before the step in the same workflow instance. An isolated workflow needs its own. |
+| `SUPER-D022` with `no effect without a successful Super Initialize` | Place Super Initialize before the step in the same workflow instance. An isolated workflow needs its own, or a context in `in_TraceParent`. |
 | **Injected** is false without a warning | The dictionary already has a context, or `SUPER_DISABLED` is on. Turn on **Overwrite** to replace it. |
 | **Linked** is false | The item has no `traceparent`, or this job sends no spans. |
 | No spans, and the log says that the caller does not record this trace | The value ends in `-00`. Turn on sampling in the calling system. |
@@ -224,5 +265,6 @@ Joining Super's traces with those of the platform is a
 The [context tests](../tests/Super.Extensions.Tests/TraceContextTests.cs) check the format. The
 [workflow tests](../tests/Super.OpenTelemetry.Activities.Tests/TraceContextTests.cs) run both sample
 workflows, check the headers that a local HTTP server receives and decode the exported links. They use a
-workflow host and not a Robot. Runs with real queues, job variables and Studio are
+workflow host and not a Robot. A [process test](../tests/Super.Extensions.Tests/SeparateProcessTests.cs) runs
+a child workflow in a second .NET process. Runs with real queues, job variables and Studio are
 [not verified yet](robot-compatibility.md#verify-trace-context).

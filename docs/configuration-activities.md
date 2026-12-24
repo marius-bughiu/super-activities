@@ -92,9 +92,12 @@ Use a provider or job environment for settings needed across persistence.
 In a monitored workflow Super rebinds to the new host **before** the resumed
 bookmark runs. The new reader is already bound. You cannot run the loader
 again to rebuild that snapshot or call the getters with the persisted handle.
-Carry typed non-secret values in ordinary workflow variables. If a standalone
-workflow resumes without a monitoring binding, it can load a new snapshot
-and replace the expired handle. See [the reload tests](../tests/Super.AppInsights.Activities.Tests/ConfigurationReloadTests.cs).
+Carry typed non-secret values in ordinary workflow variables. A workflow without
+Super Initialize can load a new snapshot after a resume and replace the expired
+handle, also if it [attached by itself](workflow-attachment.md#attach-without-super-initialize).
+The new snapshot then applies to activities only. Tracking keeps the settings that
+the new host supplied when the workflow was loaded, so put its redaction rules and
+exporter settings into the project or the job environment. See [the reload tests](../tests/Super.AppInsights.Activities.Tests/ConfigurationReloadTests.cs).
 
 ## Read and validate values
 

@@ -36,10 +36,10 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
     /// <summary>An activity that processes queue items whose producers are in <see cref="Links"/>.</summary>
     internal bool IsConsumer { get; init; }
 
-    /// <summary>Related spans of other traces.</summary>
+    /// <summary>Related spans of other traces, and the job span of the previous segment.</summary>
     internal IReadOnlyList<SpanLink> Links { get; init; } = [];
 
-    /// <summary>The span of the whole job. Its parent, if any, is a span of the caller. Every other span is one activity instance.</summary>
+    /// <summary>The span of the job, or of one segment of it. Its parent, if any, is a span of the caller. Every other span is one activity instance.</summary>
     internal bool IsJob { get; init; }
 
     /// <summary>A faulted activity, or a job that ended by an unhandled fault, an abort or a termination.</summary>
@@ -48,7 +48,7 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
     /// <summary>The fault that started at this activity, whether or not a handler recovered later.</summary>
     internal SpanFault? Fault { get; init; }
 
-    /// <summary>String and Boolean values under <see cref="TelemetryConventions"/> names.</summary>
+    /// <summary>String, Boolean and integer values under <see cref="TelemetryConventions"/> names.</summary>
     internal IReadOnlyList<KeyValuePair<string, object>> Attributes { get; init; } = [];
 
     /// <summary>Filtered argument values by name. Export them only if the destination opted in.</summary>

@@ -17,7 +17,11 @@ Create the dictionary first and bind it to **Target**.
 one. A dictionary with `Object` values does not get a `tracestate` that contains
 `[` or a double quote, because a queue item can refuse it. **Job arguments** adds
 `in_TraceParent` and `in_TraceState`. The started process must declare these
-`String` arguments. Its Super Initialize reads them.
+`String` arguments. Its Super Initialize reads them. Without Super Initialize the
+workflow [attaches by itself](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+if it contains an activity of a package that uses Super Extensions, such as
+**Super Scope**. Use Super Initialize in the entry point of a published process,
+because SUPER-001 requires it.
 
 If the dictionary already has one of the two names, in upper or lower case, it
 stays unchanged. Turn on **Overwrite** to replace both. **Injected** tells you

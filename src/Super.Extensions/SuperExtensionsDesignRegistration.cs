@@ -82,8 +82,18 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
         {
             Key = SuperExtensionsSettingKeys.TraceIdFromJobKey,
             Label = "Trace ID from job key",
-            Description = "By default a job that does not continue a caller's trace uses its job key without hyphens as the trace ID. Turn this off for a random ID. Then the workflow instances and the resumed runs of one job have separate traces unless a caller supplies one.",
+            Description = "By default a job that does not continue a caller's trace uses its job key without hyphens as the trace ID. Turn this off for a random ID. Then the workflow instances of one job have separate traces unless a caller supplies one.",
             DefaultValue = true,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<string>
+        {
+            Key = SuperExtensionsSettingKeys.AutomaticAttach,
+            Label = "Automatic attach",
+            Description = "When a workflow without Super Initialize attaches by itself. It must contain an activity of a package that uses Super Extensions, such as Super Scope or Track Event. Linked needs a trace context from the caller in the in_TraceParent argument. Always attaches every such workflow. Never attaches none.",
+            DefaultValue = nameof(AutomaticAttach.Linked),
+            Validate = value => SuperExtensionsSettings.TryParseAutomaticAttach(value ?? string.Empty, out _)
+                ? string.Empty : "Enter Linked, Always or Never.",
         });
 
         settings.AddSetting(category, new SingleValueEditorDescription<string>
