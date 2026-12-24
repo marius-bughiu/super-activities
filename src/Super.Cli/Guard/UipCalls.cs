@@ -39,10 +39,12 @@ internal sealed partial class UipCalls
         "[[", "set", "unset", "sleep", "tee", "for", "select", "wait", "exit", "file", "realpath", "readlink", "diff",
         "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "test-path", "out-null"
     ];
-    // These print their arguments. The others print a path, a file or nothing.
+    // These print their arguments or a path that ends like one of them. The others print what is in a file, or nothing.
+    // Get-Command returns an object, and a script mostly checks only whether there is one.
     private static readonly HashSet<string> Printers =
     [
-        "echo", "printf", "basename", "dirname", "date", "stat", "ls", "ll", "get-childitem", "gci", "dir", "write-output", "write-host"
+        "echo", "printf", "basename", "dirname", "date", "stat", "ls", "ll", "get-childitem", "gci", "dir", "write-output", "write-host",
+        "which", "whereis", "type", "realpath", "readlink", "file"
     ];
     // These read their input as data too, but options or arguments of some of them can run a program.
     private static readonly HashSet<string> Readers =
@@ -102,6 +104,11 @@ internal sealed partial class UipCalls
     // printf of zsh calculates the value of a number.
     [GeneratedRegex(@"%[-+ #0-9.]*[^-+ #0-9.sbqc%]", RegexOptions.CultureInvariant)]
     private static partial Regex Number();
+    [GeneratedRegex(@"\A(?:NR *== *[0-9]+ *)?\{ *print(?: +\$(?:[0-9]+|NF)(?: *, *\$(?:[0-9]+|NF))*)? *\}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Print();
+    // Other flags of a replacement run its result or write it to a file.
+    [GeneratedRegex(@"\A(?:(?:[0-9]+|\$)(?:,(?:[0-9]+|\$))?[pdq]|s([/|#,:@])(?:(?!\1)[^\\\n\0]|\\[^\n\0])*\1(?:(?!\1)[^\\\n\0]|\\[^\n\0])*\1[gIip0-9]*)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Replacement();
     [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
     private static partial Regex AfterDash();
     // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip. For env -S the value
@@ -230,10 +237,10 @@ internal sealed partial class UipCalls
     {
         return name switch
         {
-            "find" => Has("-printf", "-fprintf"),
             "git" => Has("--format", "--pretty"),
             "gh" => Has("--template", "--jq") || HasShort("tq"),
             "grep" or "egrep" or "fgrep" => Has("--label"),
+            "awk" or "sed" => true,
             "rg" => Has("--replace", "--context-separator", "--field-") || HasShort("r"),
             _ => false
         };
@@ -257,6 +264,9 @@ internal sealed partial class UipCalls
         // It can write into a variable that another program runs.
         "printf" => (words.Count < 2 || !words[1].StartsWith("-v", StringComparison.Ordinal)) && !(words.Any(IsCode) && words.Any(Number().IsMatch)),
         "rg" => !words.Any(word => word.StartsWith("--pre", StringComparison.Ordinal) || word.Contains(Hole)),
+        // Both can start programs, but not with a plain print or a plain replacement.
+        "awk" => words.Count is 2 or 3 && (words.Count == 2 || words[1] is ['-', 'F', _, ..] && !words[1].Contains(Hole)) && Print().IsMatch(words[^1]),
+        "sed" => words.Count > 1 && words.Skip(1).SkipLast(1).All(static word => word is "-n" or "-E" or "-r" or "-e") && Replacement().IsMatch(words[^1]),
         _ => TextCommands.Contains(name) || NameCommands.Contains(name) && !words.Any(IsCode)
     };
 
@@ -319,15 +329,16 @@ internal sealed partial class UipCalls
 
     private void InspectFind(ShellCommand command, IReadOnlyList<string> words, int depth)
     {
-        // It prints the folders where it starts.
-        foreach (string folder in words.Skip(1).TakeWhile(word => word is not ['-' or '(' or '!', ..]))
-        {
-            if (IsCode(folder)) throw new UnreadableCommandException("it is unclear what find does with uip");
-            command.Prints |= Mentions(folder);
-        }
+        if (words.Skip(1).TakeWhile(word => word is not ['-' or '(' or '!', ..]).Any(IsCode))
+            throw new UnreadableCommandException("it is unclear what find does with uip");
         for (int i = 1; i < words.Count; i++)
         {
-            if (!Runs(words[i])) continue;
+            if (!Runs(words[i]))
+            {
+                // It prints the names that it finds, the folders where it starts and the text of some options.
+                command.Prints |= Mentions(words[i]);
+                continue;
+            }
             var run = words.Skip(i + 1).TakeWhile(word => word is not (";" or "+")).Append(Hole.ToString()).ToArray();
             // An option of the same name inside is an argument of that program, unless the shell puts the end in front of it.
             if (run.Any(Runs) && run.SkipLast(1).Any(word => word.Contains(Hole)))
@@ -335,7 +346,6 @@ internal sealed partial class UipCalls
             Inspect(command, run, depth + 1, direct: false);
             i += run.Length;
         }
-        command.Prints |= PrintsOption("find", words) && words.Any(Mentions);
 
         static bool Runs(string word) => word is "-exec" or "-execdir" or "-ok" or "-okdir";
     }
@@ -388,6 +398,7 @@ internal sealed partial class UipCalls
         if (name == "command" && words.Count > 1 && words[1] is "-v" or "-V")
         {
             command.Reads = true;
+            command.Prints |= words.Any(Mentions);
             return;
         }
         int first = 1;

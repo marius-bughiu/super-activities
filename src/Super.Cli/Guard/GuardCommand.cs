@@ -25,7 +25,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>The shells that an agent can use if it does not name one. True stands for PowerShell.</summary>
-    internal bool[] Shells { get; init; } = OperatingSystem.IsWindows() ? [false, true] : [false];
+    internal IEnumerable<bool> Shells { get; init; } = OperatingSystem.IsWindows() ? [false, true] : [false];
 
     internal static int Run(string[] args, Stream input, TextWriter output, TextWriter error)
     {
@@ -85,7 +85,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
             return Finish(time, call, new(Decision.Deny, "policy", "The policy file is invalid. " + ex.Message));
         }
 
-        bool[] shells = call.PowerShell is { } known ? [known] : Shells;
+        IEnumerable<bool> shells = call.PowerShell is { } known ? [known] : Shells;
         // The process ends after the answer, also while this still runs. A shell that finds no call has nothing to record.
         var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands))
             .MaxBy(item => (item.Decision, item.Rule != "none"))!);

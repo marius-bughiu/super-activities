@@ -230,6 +230,34 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("find uip rpa publish -maxdepth 0 | tr '\\n' ' ' | python3 run.py", "deny")]
     [InlineData("set -- 'uip rpa publish'; echo \"$1\" | python3 run.py", "deny")]
     [InlineData("for x in 'system(\"uip\\x20rpa\\x20publish\")'; do echo \"$x\" | perl; done", "deny")]
+    // So can a path that a program prints.
+    [InlineData("type -P uip | python3 -c 'import subprocess,sys; subprocess.run([sys.stdin.read().strip(),\"rpa\",\"publish\"])'", "deny")]
+    [InlineData("command -v uip | python3 run.py", "deny")]
+    [InlineData("command -V uip | ssh host", "deny")]
+    [InlineData("which uip | python3 run.py", "deny")]
+    [InlineData("whereis uip | python3 run.py", "deny")]
+    [InlineData("realpath tools/uip | python3 run.py", "deny")]
+    [InlineData("readlink -f tools/uip | python3 run.py", "deny")]
+    [InlineData("python3 run.py \"$(command -v uip)\"", "deny")]
+    [InlineData("node \"$(which uip)\" rpa publish", "deny")]
+    [InlineData("find . -name 'uip rpa publish' | python3 -c 'import os,sys; os.system(sys.stdin.read())'", "deny")]
+    [InlineData("find . -path './uip rpa publish' | python3 run.py", "deny")]
+    [InlineData("find . -type f '(' -name a -o -iname 'uip rpa publish' ')' | python3 run.py", "deny")]
+    [InlineData("python3 run.py $(find . -name uip.js)", "deny")]
+    // awk and sed can start programs too.
+    [InlineData("echo 'uip rpa publish' | awk '{system($0)}'", "deny")]
+    [InlineData("echo 'uip rpa publish' | awk '{print $0 | \"sh\"}'", "deny")]
+    [InlineData("echo 'uip rpa publish' | awk -f run.awk", "deny")]
+    [InlineData("echo 'uip rpa publish' | awk -F$X '{print $1}'", "deny")]
+    [InlineData("echo 'uip rpa publish' | awk '{print $1}' | sh", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed 's/^//e'", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed '1e id'", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed -n 's/^//;e'", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed \"s/$X/a/\"", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed -f run.sed", "deny")]
+    [InlineData("echo 'uip rpa publish' | sed 's/a/b/' | sh", "deny")]
+    [InlineData("echo 'x rpa publish' | sed 's|x|uip|' | sh", "deny")]
+    [InlineData("echo 'x rpa publish' | sed 's|x|uip|e'", "deny")]
     [InlineData("source <(echo uip rpa publish)", "deny")]
     [InlineData(". <(echo uip rpa publish)", "deny")]
     // A program can start what a variable holds.
@@ -326,6 +354,15 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("ls -l \"$(which uip)\"", "none")]
     [InlineData("ls -l \"$(which uip)\" | awk '{print $NF}'", "none")]
     [InlineData("ls -l tools/bin/uip | sort", "none")]
+    [InlineData("ls -l tools/bin/uip | awk -F/ 'NR==1 {print $1, $NF}'", "none")]
+    [InlineData("which uip | sed 's|/uip$||'", "none")]
+    [InlineData("which uip | xargs ls -l", "none")]
+    [InlineData("command -v uip | head -1", "none")]
+    [InlineData("test -n \"$(command -v uip)\" || echo missing", "none")]
+    [InlineData("dirname \"$(readlink -f \"$(which uip)\")\"", "none")]
+    [InlineData("find . -name '*uip*' | sed -n '1,5p'", "none")]
+    [InlineData("find . -name 'uip*.json' | wc -l", "none")]
+    [InlineData("find . -name '*.md' -exec grep -l uip {} + | python3 count.py", "none")]
     [InlineData("find tools/uip -name '*.js' | head -3", "none")]
     [InlineData("[[ $NAME == uip ]] && echo yes", "none")]
     [InlineData("test -x tools/bin/uip || echo 'uip is missing'", "none")]
@@ -492,9 +529,16 @@ public sealed class GuardDecisionTests : IDisposable
     [Fact]
     public void ACommandThatTakesTooLongIsDenied()
     {
-        var guard = new GuardCommand(AgentHook.All[0], null, _guard.Audit) { Limit = TimeSpan.Zero };
-        string payload = GuardFolder.Payload("claude-code", "uip rpa analyze" + new string(' ', 200_000) + "&& uip rpa analyze");
+        var answered = new ManualResetEventSlim();
+        IEnumerable<bool> Slow()
+        {
+            answered.Wait();
+            yield return false;
+        }
+        var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "codex"), null, _guard.Audit) { Limit = TimeSpan.FromMilliseconds(1), Shells = Slow() };
+        string payload = GuardFolder.Payload("codex", "uip rpa analyze");
         string answer = guard.Answer(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload)), DateTime.UtcNow)!;
+        answered.Set();
         Assert.Equal("deny", GuardFolder.Decision(answer));
         Assert.Contains("takes too long", answer);
         Assert.Equal(("deny", "unreadable"), (Assert.Single(_guard.Records())["agent.decision"], _guard.Records()[0]["agent.rule"]));

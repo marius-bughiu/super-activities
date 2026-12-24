@@ -70,7 +70,9 @@ stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes
 
 Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `git commit` and `gh pr create` can mention `uip`
 without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes, but the same text in a pipe
-to `ssh`, `node` or `python3` is denied, because these programs could run it.
+to `ssh`, `node` or `python3` is denied, because these programs could run it. This also covers paths, such as those from
+`command -v uip` and `find . -name uip`. `awk` and `sed` can start programs, so only a plain `awk '{print $1}'` or
+`sed 's/a/b/'` passes.
 
 File names, numbers and conditions can mention `uip` only as a plain name. `test -x bin/uip` passes, but
 `[[ 0 -eq 'x[$(uip ...)]' ]]` is denied, because Bash runs the text inside.
