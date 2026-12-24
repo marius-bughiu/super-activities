@@ -17,8 +17,10 @@ public sealed class SinkPipeline : IDisposable
         Failed = Task.FromCanceled<IReadOnlySet<int>>(new(canceled: true));
 
     /// <summary>A batch of an IConfirmingSink without a result, or a row of batches that have theirs and wait for an earlier one.</summary>
-    private sealed class Unsettled(int count, SinkDiagnostics.Counters?[]? owners)
+    private sealed class Unsettled(long first, int count, SinkDiagnostics.Counters?[]? owners)
     {
+        /// <summary>The number of its first event.</summary>
+        internal long First => first;
         internal long Count { get; set; } = count;
         internal SinkDiagnostics.Counters?[]? Owners { get; set; } = owners;
         internal bool Done { get; set; }
@@ -80,6 +82,8 @@ public sealed class SinkPipeline : IDisposable
     // The worker has taken the first events up to _taken and knows the result of those up to _processed.
     private readonly LinkedList<Unsettled> _unsettled = new();
     private long _taken;
+    // The results of the events that a caller waits for. Events are numbered from one in the order of admission.
+    private readonly Dictionary<long, bool?> _receipts = new();
     private bool _running, _closing;
     private int _reportedDeferredDrop;
 
@@ -165,6 +169,34 @@ public sealed class SinkPipeline : IDisposable
 
     // For a producer that filters each value itself and owns the names of the event and its fields.
     internal bool TryEnqueuePrepared(SinkEvent item) => Prepare(item, filtered: true) is { } safe && AdmitPrepared(safe);
+
+    /// <summary>As <see cref="TryEnqueuePrepared"/>, and keep the result of this event for <see cref="AwaitReceipt"/>.</summary>
+    /// <returns>The number of the event, or null if the queue did not accept it.</returns>
+    internal long? TryEnqueueForReceipt(SinkEvent item)
+    {
+        if (Prepare(item, filtered: true) is not { } safe) return null;
+        lock (_gate)
+        {
+            if (!Admit(safe)) return null;
+            _receipts.Add(_accepted, null);
+            return _accepted;
+        }
+    }
+
+    /// <summary>
+    /// Wait within the time of a flush until the result of one event is known. Earlier events can still be without theirs.
+    /// </summary>
+    /// <param name="number">The result of <see cref="TryEnqueueForReceipt"/>.</param>
+    /// <param name="start">The start that <see cref="BeginFlush"/> got.</param>
+    /// <returns>Whether the sink delivered the event.</returns>
+    internal bool AwaitReceipt(long number, long start)
+    {
+        lock (_gate)
+        {
+            Wait(number, () => _receipts[number] != null, StartOfWait(start));
+            return _receipts.Remove(number, out var delivered) && delivered == true;
+        }
+    }
 
     /// <param name="item">A filtered event.</param>
     /// <param name="reserved">Whether it can use a place that other events cannot take.</param>
@@ -319,7 +351,7 @@ public sealed class SinkPipeline : IDisposable
             // This queue has answered. A late start would leave less time for the last events.
             if ((sent ? _taken : _processed) >= through) return;
             long reported = _timedOutThrough;
-            Wait(through, closing: false, StartOfWait(start), sent, half: true);
+            Wait(through, () => (sent ? _taken : _processed) >= through, StartOfWait(start), half: true);
             _timedOutThrough = reported;
         }
     }
@@ -348,8 +380,8 @@ public sealed class SinkPipeline : IDisposable
 
     private bool Drain(long start)
     {
-        BeginFlush(start);
-        return Wait(_accepted, closing: false, _flushStarted);
+        long target = BeginFlush(start);
+        return Wait(target, () => _processed >= target, _flushStarted);
     }
 
     /// <summary>Stop admission. A preceding flush of the same events shares its deadline with disposal.</summary>
@@ -363,7 +395,7 @@ public sealed class SinkPipeline : IDisposable
             BeginClose();
             start = _accepted > 0 && _accepted == _flushThrough ? _flushStarted : StartOfWait(start);
             bool alreadyTimedOut = _timedOutThrough == _accepted;
-            if (!alreadyTimedOut && Wait(_accepted, closing: true, start)) return;
+            if (!alreadyTimedOut && Wait(_accepted, IsCompleted, start)) return;
             report = !alreadyTimedOut && _processed < _accepted;
         }
         CancelOutsideCaller();
@@ -399,21 +431,23 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             report = _timedOutThrough < _accepted;
-            if (Wait(_accepted, closing: true, start)) return;
+            if (Wait(_accepted, IsCompleted, start)) return;
         }
         CancelOutsideCaller();
         if (report) _log?.Invoke("Sink shutdown timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
     }
 
+    private bool IsCompleted() => Completion.IsCompleted;
+
     // The target is a prefix of admitted records, independent of capacity and of later writers.
     // A flush marker in the bounded channel could itself be dropped when it matters most.
-    private bool Wait(long target, bool closing, long start, bool sent = false, bool half = false)
+    private bool Wait(long target, Func<bool> done, long start, bool half = false)
     {
         long began = Environment.TickCount64, now = began;
         long end = start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds);
         if (half) end = _limit?.HalfOf(this, now, end) ?? now + (end - now) / 2;
         end = Math.Min(end, _limit?.End ?? long.MaxValue);
-        while (closing ? !Completion.IsCompleted : (sent ? _taken : _processed) < target)
+        while (!done())
         {
             if (now >= end)
             {
@@ -489,16 +523,17 @@ public sealed class SinkPipeline : IDisposable
             LinkedListNode<Unsettled> entry;
             lock (_gate)
             {
+                long first = _taken + 1;
                 _taken += count;
                 Monitor.PulseAll(_gate);
                 if (_unsettled.Count == 0 && delivery.IsCompleted)
                 {
-                    Report(delivery, count, owners);
+                    Report(delivery, first, count, owners);
                     _processed += count;
                     if (_sink is IConfirmingSink) owners = null;
                     continue;
                 }
-                entry = _unsettled.AddLast(new Unsettled(count, owners));
+                entry = _unsettled.AddLast(new Unsettled(first, count, owners));
             }
             owners = null;
             delivery.ContinueWith(static (result, state) =>
@@ -525,7 +560,7 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             var batch = entry.Value;
-            Report(delivery, (int)batch.Count, batch.Owners);
+            Report(delivery, batch.First, (int)batch.Count, batch.Owners);
             batch.Owners = null;
             batch.Done = true;
             foreach (var neighbor in new[] { entry.Previous, entry.Next })
@@ -542,8 +577,10 @@ public sealed class SinkPipeline : IDisposable
     }
 
     // Count the final outcome of a batch exactly once, before releasing flush waiters. The caller holds the lock.
-    private void Report(Task<IReadOnlySet<int>> delivery, int count, SinkDiagnostics.Counters?[]? owners)
+    private void Report(Task<IReadOnlySet<int>> delivery, long first, int count, SinkDiagnostics.Counters?[]? owners)
     {
+        // Reading the exception keeps it from TaskScheduler.UnobservedTaskException. It can hold data of the sink, so nobody logs it.
+        _ = delivery.Exception;
         var missing = delivery.IsCompletedSuccessfully ? delivery.Result : null;
         int failed = missing?.Count ?? count;
         Interlocked.Add(ref _failed, failed);
@@ -553,6 +590,10 @@ public sealed class SinkPipeline : IDisposable
             owners[i]?.Complete(missing?.Contains(i) == false);
             owners[i] = null;
         }
+        if (_receipts.Count == 0) return;
+        for (int i = 0; i < count; i++)
+            if (_receipts.ContainsKey(first + i)) _receipts[first + i] = missing?.Contains(i) == false;
+        Monitor.PulseAll(_gate);
     }
 
     private Task<IReadOnlySet<int>> Export(IReadOnlyList<SinkEvent> batch)

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Super.Extensions;
 
 namespace Super.Siem.Activities;
@@ -19,6 +18,8 @@ internal sealed partial class SplunkSink
         internal HashSet<int> Missing { get; } = [];
         /// <summary>Requests without a result.</summary>
         internal int Open { get; set; } = 1;
+        /// <summary>Ends when the warnings about this batch are in the Robot log.</summary>
+        internal Task Reported { get; set; } = Task.CompletedTask;
     }
 
     /// <summary>
@@ -45,6 +46,8 @@ internal sealed partial class SplunkSink
     private sealed class Lane
     {
         internal Channel Channel { get; set; } = new();
+        /// <summary>The number of signs of a restart before its latest request.</summary>
+        internal int Breaks { get; set; }
     }
 
     /// <summary>Events of a batch on their way.</summary>
@@ -58,7 +61,7 @@ internal sealed partial class SplunkSink
     /// <param name="events">What to send again if the request gets lost.</param>
     /// <param name="channel">The channel that gave the number.</param>
     /// <param name="id">The number that Splunk gave it, or null after an unreadable answer.</param>
-    /// <param name="breaks">The number of broken connections before it was sent.</param>
+    /// <param name="breaks">The number of signs of a restart before it was sent.</param>
     /// <param name="confirmed">The number of confirmed requests until then.</param>
     private sealed class Waiting(Shipment shipment, IReadOnlyList<HecEvent> events, Channel channel, long? id, int breaks, long confirmed)
     {
@@ -97,6 +100,8 @@ internal sealed partial class SplunkSink
     // Batches without a result, and questions on their way.
     private int _batches, _questions;
     private bool _watching;
+    // How often the number of a request showed that the indexer had restarted.
+    private int _restarts;
     private long _confirmed;
     // False after no acknowledgement came for all copies of a batch. Resending every later batch would only multiply the events.
     private bool _confirms = true;
@@ -104,6 +109,11 @@ internal sealed partial class SplunkSink
     private Delivery? _probe;
 
     private int Copies => _confirms ? MaxCopies : 1;
+    /// <summary>
+    /// The signs of a restart so far. Nobody knows which indexer it was or whether it had an earlier request. The next
+    /// answer to a question shows whether that one still needs a copy.
+    /// </summary>
+    private int Breaks => http.Breaks + _restarts;
 
     /// <summary>Send the events. The inner task ends when Splunk has confirmed all of them or when the sink gives up.</summary>
     private async Task<Task<IReadOnlySet<int>>> SendAndWatchAsync(IReadOnlyList<HecEvent> events, CancellationToken stop)
@@ -138,12 +148,14 @@ internal sealed partial class SplunkSink
     }
 
     /// <summary>An attempt to send events starts.</summary>
-    private Channel Begin(Lane lane)
+    private (Channel Channel, int Breaks) Begin(Lane lane)
     {
         lock (_gate)
         {
+            // After a restart the old channel would give numbers that its earlier requests have too.
+            if (lane.Breaks != Breaks) (lane.Channel, lane.Breaks) = (new(), Breaks);
             lane.Channel.Pending = true;
-            return lane.Channel;
+            return (lane.Channel, lane.Breaks);
         }
     }
 
@@ -164,14 +176,21 @@ internal sealed partial class SplunkSink
     /// <param name="events">Those that Splunk took. They wait for their acknowledgement now.</param>
     /// <param name="channel">The channel of the request.</param>
     /// <param name="id">The number of the request, or null if the answer names none.</param>
-    /// <param name="breaks">The number of broken connections before it was sent.</param>
+    /// <param name="breaks">The number of signs of a restart before it was sent.</param>
     private void Track(Shipment shipment, IReadOnlyList<HecEvent> events, Channel channel, long? id, int breaks)
     {
         lock (_gate)
         {
             // The numbers of a channel only grow. A lower one means that the indexer forgot every earlier request.
             if (id <= channel.Last)
+            {
                 foreach (var request in _waiting.Where(request => request.Channel == channel)) request.Lost = request.Forgotten = true;
+                // It can have had the requests of other channels too. If there was a sign while this request was on its
+                // way, it was the same restart.
+                if (breaks == Breaks) _restarts++;
+                breaks = Breaks;
+                foreach (var request in _waiting) AskSoon(request.Channel);
+            }
             channel.Last = id ?? channel.Last;
             if (events.Count > 0)
             {
@@ -179,9 +198,7 @@ internal sealed partial class SplunkSink
                 _waiting.Add(new(shipment, events, channel, id, breaks, _confirmed));
                 shipment.Owner.Open++;
                 while (_waiting.Sum(static request => request.Bytes) > MaxWaitingBytes) GiveUp(_waiting[0]);
-                // The next question comes soon. Requests in a quick sequence must not put it off again and again.
-                channel.Pause = _limits.FirstPoll;
-                channel.NextPoll = Math.Min(channel.NextPoll, Environment.TickCount64 + (long)channel.Pause.TotalMilliseconds);
+                AskSoon(channel);
             }
             Settle(channel);
         }
@@ -285,6 +302,13 @@ internal sealed partial class SplunkSink
     private IEnumerable<Waiting> Open(Channel channel) =>
         _waiting.Where(request => request.Channel == channel && !request.Lost && !channel.Early.Contains(request));
 
+    /// <summary>Bring the next question forward. Requests in a quick sequence must not put it off again and again.</summary>
+    private void AskSoon(Channel channel)
+    {
+        channel.Pause = _limits.FirstPoll;
+        channel.NextPoll = Math.Min(channel.NextPoll, Environment.TickCount64 + (long)channel.Pause.TotalMilliseconds);
+    }
+
     /// <summary>The channels to ask about now, with the numbers of their requests.</summary>
     private List<(Channel, long[])> TakeQuestions()
     {
@@ -324,20 +348,18 @@ internal sealed partial class SplunkSink
         var answer = Parse(reply.Body);
         if (!reply.Accepted)
         {
-            var code = Number(answer, "code");
             // Splunk refuses to answer, so sending again cannot help.
-            if (code == AckDisabled || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) GiveUpAll(Explain(status, code));
+            if (answer?.Code == AckDisabled || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) GiveUpAll(Explain(status, answer?.Code));
             // Any other refusal can mean that the channel is gone after a restart.
             else foreach (var request in requests) request.Lost = true;
             return;
         }
-        var acks = answer?["acks"] as JsonObject;
         foreach (var request in requests)
         {
             // Splunk forgets a number as soon as it has confirmed it.
-            if (acks?[request.Id.ToString()!] is JsonValue value && value.TryGetValue(out bool done) && done) Confirm(request);
-            // The connection broke after this request, so the indexer has probably restarted and forgotten it.
-            else if (request.Breaks != http.Breaks && request.Copy < MaxCopies) request.Lost = request.Forgotten = true;
+            if (answer?.Confirmed.Contains(request.Id!.Value) == true) Confirm(request);
+            // A connection broke after this request or an indexer started again, so it has probably forgotten the request.
+            else if (request.Breaks != Breaks && request.Copy < MaxCopies) request.Lost = request.Forgotten = true;
         }
     }
 
@@ -394,7 +416,8 @@ internal sealed partial class SplunkSink
 
     private void GiveUp(Waiting request, string? problem = null)
     {
-        http.Report(problem ?? (request.Id == null ? Explain(HttpStatusCode.OK, null)
+        // The Robot log can take its time, and new events must not wait for it.
+        request.Owner.Reported = http.ReportLater(problem ?? (request.Id == null ? Explain(HttpStatusCode.OK, null)
             : "accepted security events but did not confirm in time that it indexed them. They can be missing or appear twice."));
         request.Owner.Missing.UnionWith(Positions(Remove(request)));
         Close(request.Owner);
@@ -414,6 +437,8 @@ internal sealed partial class SplunkSink
         if (--delivery.Open > 0) return;
         if (_probe == delivery) _probe = null;
         _batches--;
-        delivery.Result.TrySetResult(delivery.Missing);
+        // The result can end the run, so it comes after the warnings.
+        if (delivery.Reported.IsCompleted) delivery.Result.TrySetResult(delivery.Missing);
+        else delivery.Reported.ContinueWith(_ => delivery.Result.TrySetResult(delivery.Missing), TaskScheduler.Default);
     }
 }

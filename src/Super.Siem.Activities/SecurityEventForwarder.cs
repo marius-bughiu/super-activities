@@ -268,14 +268,13 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         internal bool Deliver(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
-            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Failed: pipeline?.FailedCount,
-                Accepted: pipeline?.TryEnqueuePrepared(item) == true)).ToArray();
+            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Number: pipeline?.TryEnqueueForReceipt(item))).ToArray();
             // Ask every destination before waiting for one, so that they all share the same time limit.
             long start = Environment.TickCount64;
-            foreach (var (pipeline, _, _) in sent) pipeline?.BeginFlush(start);
+            foreach (var (pipeline, _) in sent) pipeline?.BeginFlush(start);
             bool delivered = settings.Destinations.All(destination => destination.Confirms);
-            foreach (var (pipeline, failed, accepted) in sent)
-                delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
+            // An earlier event that is missing or not confirmed yet says nothing about this one.
+            foreach (var (pipeline, number) in sent) delivered &= number != null && pipeline!.AwaitReceipt(number.Value, start);
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
             Trace(record, item);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");

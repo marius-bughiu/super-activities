@@ -26,6 +26,8 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
     private const int MaxReplyBytes = 256 * 1024;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
+    // Problems on their way to the Robot log.
+    private Task _reports = Task.CompletedTask;
     // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
     private readonly long[] _notBefore = new long[2];
     private int _breaks;
@@ -131,8 +133,21 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     {
         bool first;
         lock (_reported) first = _reported.Add(problem);
-        if (first) log($"{name} {problem}", TraceEventType.Warning);
+        if (first) Write(problem);
     }
+
+    /// <summary>As <see cref="Report"/>, for a caller that must not wait for the Robot log.</summary>
+    /// <returns>Ends when this problem and the ones before it are in the log.</returns>
+    internal Task ReportLater(string problem)
+    {
+        lock (_reported)
+        {
+            if (_reported.Add(problem)) _reports = Task.WhenAll(_reports, Task.Run(() => Write(problem)));
+            return _reports;
+        }
+    }
+
+    private void Write(string problem) => log($"{name} {problem}", TraceEventType.Warning);
 
     private static byte[] Compress(byte[] body)
     {

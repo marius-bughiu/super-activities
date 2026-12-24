@@ -245,6 +245,34 @@ public sealed class SplunkTests : IDisposable
         Assert.Contains(_job.Messages, message => message.StartsWith("[SuperExtensions] Splunk accepted security events but did not confirm"));
     }
 
+    // Splunk never confirms the start of the run. That says nothing about the test event.
+    [Fact]
+    public void TheTestWaitsOnlyForItsOwnEvent()
+    {
+        _server.AcksForgotten = true;
+        _server.OnAccepted = () => _server.AcksForgotten = false;
+        RobotJob.Set("SPLUNK_TOKEN", HecServer.AckToken);
+        RobotJob.Set("SPLUNK_ACKNOWLEDGE", "true");
+        RobotJob.Set("FLUSH_TIMEOUT_SECONDS", "3");
+        long start = 0, end = 0;
+        Assert.Null(Run(new Probe<SuperStatus>(_status, _ =>
+        {
+            Assert.True(SpinWait.SpinUntil(() => _server.Posts.Length == 1, Limit));
+            start = Environment.TickCount64;
+        }), Test(_results), new Probe<SuperStatus>(_status, _ => end = Environment.TickCount64)));
+        Assert.Equal([true], _results);
+        Assert.InRange(end - start, 0, 2_900);
+        Assert.DoesNotContain(_job.Messages, message => message.Contains("SUPER-D009") && message.Contains("test event"));
+    }
+
+    [Fact]
+    public void AnotherEventThatSplunkRefusesDoesNotFailTheTest()
+    {
+        Assert.Null(Run(SendToSplunk(index: "unknown"), Test(_results)));
+        Assert.Equal([true, true], _results);
+        Assert.Contains("refused an index", Assert.Single(_job.Messages, message => message.StartsWith("[SuperExtensions] Splunk ")));
+    }
+
     // A workflow can name an index that the token does not allow. The operator's records must not suffer.
     [Fact]
     public void AWrongIndexInTheWorkflowCostsNoOtherRecord()

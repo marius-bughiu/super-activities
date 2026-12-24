@@ -29,9 +29,13 @@ public sealed class SplunkSinkTests : IDisposable
 
     /// <summary>A sink for a collector whose answers the test decides about.</summary>
     private SplunkSink Scripted(Func<HttpRequestMessage, string, CancellationToken, Task<HttpResponseMessage>> answer, SplunkSink.Limits limits, bool acknowledge = true,
-        double firstWaitMs = 10, TimeSpan? timeout = null) =>
+        double firstWaitMs = 10, TimeSpan? timeout = null, Action? logging = null) =>
         new(new(new Uri("http://localhost/services/collector/event"), HecServer.AckToken, new(null, "s", "s", null), false, acknowledge),
-            new SecurityHttp(new HttpClient(new Script(answer)) { Timeout = timeout ?? 4 * Limit }, "Splunk", (message, _) => _reports.Enqueue(message), firstWaitMs), limits);
+            new SecurityHttp(new HttpClient(new Script(answer)) { Timeout = timeout ?? 4 * Limit }, "Splunk", (message, _) =>
+            {
+                logging?.Invoke();
+                _reports.Enqueue(message);
+            }, firstWaitMs), limits);
 
     private sealed class Script(Func<HttpRequestMessage, string, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
@@ -286,6 +290,7 @@ public sealed class SplunkSinkTests : IDisposable
     [InlineData("""{"status":"ok"}""", false)]
     [InlineData("""{"text":"Success","code":"0"}""", false)]
     [InlineData("""{"text":"No data","code":5,"ackId":0}""", false)]
+    [InlineData("""{"code":0,"ackId":0,"\ud800":0}""", true)]
     public async Task SuccessWithoutTheCodeOfACollectorIsNoDelivery(string answer, bool unreadable)
     {
         foreach (bool acknowledge in new[] { false, true })
@@ -965,6 +970,174 @@ public sealed class SplunkSinkTests : IDisposable
         new(Sink(acknowledge: true, limits: limits ?? new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
             TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)), patient: patient), SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
 
+    // Splunk takes the events and only warns with these codes. Another copy would make its queue longer.
+    [Theory]
+    [InlineData(24, false)]
+    [InlineData(25, false)]
+    [InlineData(24, true)]
+    [InlineData(25, true)]
+    public async Task EventsThatSplunkTakesNearItsLimitAreDelivered(int code, bool acknowledge)
+    {
+        int posts = 0;
+        bool indexed = false;
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, _ => Volatile.Read(ref indexed)));
+            posts++;
+            return Task.FromResult(Reply($$"""{"text":"close to its limit","code":{{code}},"ackId":0}"""));
+        }, Quick with { Acknowledge = Limit }, acknowledge);
+        var result = await Send(sink, [Item()]);
+        if (acknowledge)
+        {
+            await Task.Delay(100);
+            Assert.False(result.IsCompleted);
+            Volatile.Write(ref indexed, true);
+        }
+        Assert.True(await result.WaitAsync(Limit));
+        Assert.Equal(1, posts);
+        Assert.StartsWith($"Splunk accepted security events but is close to its capacity limit (HTTP 200, code {code}).", Assert.Single(_reports));
+    }
+
+    // A proxy can damage an answer. One damaged answer must not cost all events that wait.
+    [Theory]
+    [InlineData("""{"acks":{"0":false},"acks":{"0":false}}""")]
+    [InlineData("""{"acks":{"0":false,"0":false}}""")]
+    [InlineData("""{"acks":{"0":true,"\ud800":true}}""")]
+    [InlineData("""{"acks":{"x":true,"-0":true,"99999999999999999999":true}}""")]
+    [InlineData("""{"acks":[0]}""")]
+    [InlineData("[0]")]
+    [InlineData("{")]
+    public async Task ADamagedAnswerToAQuestionEndsNoWait(string answer)
+    {
+        int posts = 0, questions = 0;
+        using var sink = Scripted((request, body, _) => Task.FromResult(!IsQuestion(request) ? Accepted(posts++)
+            : Interlocked.Increment(ref questions) == 1 ? Reply(answer) : Confirmed(body, _ => true)), Quick with { Acknowledge = Limit });
+        var first = await Send(sink, [Item()]);
+        var second = await Send(sink, [Item()]);
+        Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), Assert.True);
+        Assert.Equal(2, posts);
+        Assert.InRange(questions, 2, int.MaxValue);
+        Assert.Empty(_reports);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANameThatAppearsTwiceInAnAnswerIsNoError(bool acknowledge)
+    {
+        using var sink = Scripted((request, body, _) => Task.FromResult(IsQuestion(request) ? Confirmed(body, _ => true)
+            : Reply("""{"code":5,"code":0,"ackId":7,"ackId":0}""")), Quick, acknowledge);
+        Assert.True(await Export(sink, Item()));
+        Assert.Empty(_reports);
+    }
+
+    // The Robot log can stall. That is no reason to keep new events from a healthy server.
+    [Fact]
+    public async Task AStalledRobotLogHoldsUpNoNewEvents()
+    {
+        var logging = Signal();
+        using var stalled = new ManualResetEventSlim();
+        int posts = 0;
+        using var sink = Scripted((request, body, _) => Task.FromResult(IsQuestion(request) ? Confirmed(body, id => id > 0) : Accepted(posts++)),
+            Quick with { Batch = TimeSpan.FromSeconds(1), Acknowledge = Limit }, logging: () =>
+            {
+                logging.TrySetResult();
+                stalled.Wait(4 * Limit);
+            });
+        try
+        {
+            var expired = await Send(sink, [Item()]);
+            await logging.Task.WaitAsync(Limit);
+            // Without the lock, a new batch goes out and gets its acknowledgement.
+            Assert.True(await await Task.Run(() => Send(sink, [Item()])).WaitAsync(Limit));
+            // The result can end the run, so it waits for the warning.
+            Assert.False(expired.IsCompleted);
+            stalled.Set();
+            Assert.False(await expired.WaitAsync(Limit));
+            Assert.Contains("did not confirm", Assert.Single(_reports));
+        }
+        finally { stalled.Set(); }
+    }
+
+    // Copies have a channel of their own. The number of a new request shows the restart, but only on its own channel.
+    [Fact]
+    public async Task ARestartThatOneChannelShowsIsAReasonForACopyOnTheOther()
+    {
+        _server.IndexingPaused = true;
+        using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = 4 * Limit });
+        // Without a readable answer the first events go out again at once.
+        _server.Faults.Enqueue(HecServer.Answer(200, "<"));
+        var results = new List<Task<bool>> { await Send(sink, [Item()]) };
+        await Until(() => _server.Posts.Length == 2);
+        results.Add(await Send(sink, [Item()]));
+        Assert.Equal(3, _server.Posts.Select(request => request.Headers["X-Splunk-Request-Channel"]).Distinct().Count());
+        _server.Forget();
+        _server.IndexingPaused = false;
+        results.Add(await Send(sink, [Item()]));
+        Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
+        // A question on its way can take the acknowledgement of the last request, because it also asks for that number.
+        Assert.Equal(_sent, Received.Distinct().OrderBy(_sent.IndexOf));
+        Assert.All(_sent.SkipLast(1), id => Assert.Single(Received, id));
+        // On an old channel, the copies would have numbers of older requests too.
+        string[] channels = [.. _server.Posts.Select(request => request.Headers["X-Splunk-Request-Channel"])];
+        Assert.Empty(channels.Skip(4).Intersect(channels.Take(4)));
+        Assert.Empty(_reports);
+    }
+
+    // The other channel can show the same restart later. That is no reason for copies of what came after it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARestartThatBrokeAConnectionCountsOnlyOnce(bool copyOnItsWay)
+    {
+        SinkEvent first = Item(), copied = Item(), broken = Item(), later = Item();
+        var release = Signal();
+        var numbers = new ConcurrentDictionary<string, long>();
+        var posts = new ConcurrentDictionary<string, int>();
+        bool indexed = true;
+        string? channel = null;
+        int questions = 0;
+        using var sink = Scripted(async (request, body, _) =>
+        {
+            if (IsQuestion(request))
+            {
+                if (Channel(request) == Volatile.Read(ref channel)) Interlocked.Increment(ref questions);
+                return Confirmed(body, _ => Volatile.Read(ref indexed));
+            }
+            int item = _sent.FindIndex(body.Contains);
+            bool again = posts.AddOrUpdate(_sent[item], 1, (_, count) => count + 1) > 1;
+            switch (item)
+            {
+                // Without a readable answer these two go out again on the channel for copies.
+                case 0 or 1 when !again: return Reply("<");
+                case 1: await release.Task.WaitAsync(Limit); break;
+                case 2 when !again:
+                    numbers.Clear();
+                    throw new HttpRequestException("synthetic");
+                case 3: Volatile.Write(ref channel, Channel(request)); break;
+            }
+            return Accepted(numbers.AddOrUpdate(Channel(request), 0, (_, last) => last + 1));
+        }, Quick with { Acknowledge = 4 * Limit });
+        Assert.True(await Export(sink, first));
+        Volatile.Write(ref indexed, false);
+
+        if (!copyOnItsWay) release.SetResult();
+        var results = new List<Task<bool>>();
+        foreach (var item in copyOnItsWay ? new[] { copied, broken, later } : [broken, later, copied])
+        {
+            results.Add(await Send(sink, [item]));
+            if (item == copied) await Until(() => posts[_sent[1]] == 2);
+        }
+        release.TrySetResult();
+        await Task.Delay(50);
+        int asked = Volatile.Read(ref questions);
+        await Until(() => Volatile.Read(ref questions) > asked + 3);
+        Volatile.Write(ref indexed, true);
+        Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
+        Assert.Equal(1, posts[_sent[3]]);
+        Assert.Empty(_reports);
+    }
+
     // The first batch has no acknowledgement when the job ends. That must not keep the later ones from Splunk.
     [Theory]
     [InlineData(false)]
@@ -1065,6 +1238,7 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Empty(_reports);
         var third = await Send(sink, Items(100, size: 60_000), default);
         // The oldest events have arrived in Splunk. Super only stops asking about them.
+        await Until(() => !_reports.IsEmpty);
         Assert.Contains("did not confirm", Assert.Single(_reports));
         _server.ResumeIndexing();
         Assert.False(await first.WaitAsync(Limit));
@@ -1080,6 +1254,7 @@ public sealed class SplunkSinkTests : IDisposable
         _server.IndexingPaused = true;
         using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = Limit });
         var large = await Send(sink, Items(300, size: 60_000), default);
+        await Until(() => !_reports.IsEmpty);
         Assert.Contains("did not confirm", Assert.Single(_reports));
         _server.ResumeIndexing();
         Assert.False(await large.WaitAsync(Limit));

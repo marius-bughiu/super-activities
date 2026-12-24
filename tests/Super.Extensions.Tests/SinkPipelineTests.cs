@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using UiPath.Robot.Activities.Api;
 using Xunit;
@@ -150,11 +151,95 @@ public sealed class SinkPipelineTests
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
     }
 
+    // Events 1 and 3 have one result for themselves. The other batches do not matter to whoever waits for them.
+    [Fact]
+    public async Task ACallerCanWaitForTheResultOfOneEvent()
+    {
+        var sink = new Confirming(5);
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
+        var numbers = new List<long?>();
+        for (int i = 0; i < 5; i++) numbers.Add(pipeline.TryEnqueueForReceipt(new("event" + i)));
+        Assert.Equal([1, 2, 3, 4, 5], numbers.Select(number => number!.Value));
+        long start = Environment.TickCount64;
+        pipeline.BeginFlush(start);
+        Task<bool> Await(int index) => Task.Run(() => pipeline.AwaitReceipt(numbers[index]!.Value, start));
+        var results = Enumerable.Range(0, 4).Select(Await).ToArray();
+        sink.Results[1].SetResult(Confirming.All);
+        Assert.True(await results[1].WaitAsync(Guard));
+        sink.Results[2].SetException(new InvalidOperationException("synthetic"));
+        Assert.False(await results[2].WaitAsync(Guard));
+        sink.Results[3].SetResult(Confirming.None);
+        Assert.False(await results[3].WaitAsync(Guard));
+        Assert.False(results[0].IsCompleted);
+        sink.Results[0].SetResult(Confirming.All);
+        Assert.True(await results[0].WaitAsync(Guard));
+        // This time is over, so nothing waits any more.
+        Assert.False(await Task.Run(() => pipeline.AwaitReceipt(numbers[4]!.Value, start - 2 * (long)Guard.TotalMilliseconds)).WaitAsync(Guard));
+        sink.Results[4].SetResult(Confirming.All);
+        await Task.Run(pipeline.Dispose).WaitAsync(Guard);
+        await pipeline.Completion.WaitAsync(Guard);
+        Assert.Null(pipeline.TryEnqueueForReceipt(new("too late")));
+        Assert.Equal((3L, 2L), (pipeline.ExportedCount, pipeline.FailedCount));
+    }
+
+    [Fact]
+    public void EachEventOfABatchHasItsOwnResult()
+    {
+        var sink = new Confirming(1);
+        sink.Results[0].SetResult(new HashSet<int> { 1 });
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 3, BatchDelay = LongDelay, DrainTimeout = Guard });
+        long[] numbers = [.. Enumerable.Range(0, 3).Select(i => pipeline.TryEnqueueForReceipt(new("event" + i))!.Value)];
+        long start = Environment.TickCount64;
+        Assert.Equal([true, false, true], numbers.Select(number => pipeline.AwaitReceipt(number, start)));
+    }
+
+    // The runtime reports an exception that nobody read, and a host can end the process for it.
+    [Fact]
+    public async Task AFailedConfirmationLeavesNoUnobservedException()
+    {
+        const string text = "synthetic confirmation failure";
+        var unobserved = new List<string>();
+        void Observe(object? sender, UnobservedTaskExceptionEventArgs args)
+        {
+            if (args.Exception.InnerExceptions.Any(error => error.Message == text)) lock (unobserved) unobserved.Add(text);
+        }
+        TaskScheduler.UnobservedTaskException += Observe;
+        try
+        {
+            for (int i = 0; i < 3; i++) await FailAsync(late: i > 0);
+            for (int i = 0; i < 5; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.Empty(unobserved);
+        }
+        finally { TaskScheduler.UnobservedTaskException -= Observe; }
+
+        // Keep the tasks out of the frame of the test, so that nothing holds them.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static async Task FailAsync(bool late)
+        {
+            var sink = new Confirming(1);
+            if (!late) sink.Results[0].SetException(new InvalidOperationException(text));
+            using var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
+            Assert.True(pipeline.TryEnqueue(new("event")));
+            if (late)
+            {
+                Assert.True(SpinWait.SpinUntil(() => sink.Count == 1, Guard));
+                sink.Results[0].SetException(new InvalidOperationException(text));
+            }
+            Assert.True(await Task.Run(pipeline.Flush).WaitAsync(Guard));
+            Assert.Equal(1, pipeline.FailedCount);
+        }
+    }
+
     private sealed class Confirming(int results = 3) : IConfirmingSink, IDisposable
     {
         /// <summary>The missing events of a batch with one event.</summary>
         internal static readonly IReadOnlySet<int> All = new HashSet<int>(), None = new HashSet<int> { 0 };
         private int _sent;
+        internal int Count => Volatile.Read(ref _sent);
         internal TaskCompletionSource<IReadOnlySet<int>>[] Results { get; } =
             [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<IReadOnlySet<int>>())];
         internal TaskCompletionSource Sent { get; } = Signal();

@@ -1,8 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Super.Extensions;
 
 namespace Super.Siem.Activities;
@@ -24,7 +24,7 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
     // The service description of Splunk Cloud Platform limits a request to 1 MB. Splunk Enterprise accepts more.
     internal const int MaxRequestBytes = 1_000_000;
     private const int MaxRefusals = 10;
-    private const int InvalidIndex = 7, ChannelMissing = 10, AckDisabled = 14;
+    private const int InvalidIndex = 7, ChannelMissing = 10, AckDisabled = 14, QueueAlmostFull = 24, AcksAlmostFull = 25;
     private static readonly Limits Default = new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
         TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     private readonly Limits _limits = limits ?? Default;
@@ -79,27 +79,30 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                 int breaks = 0;
                 var reply = await PostAsync(settings.Endpoint, Join(part), () =>
                 {
-                    breaks = http.Breaks;
-                    channel = shipment == null ? null : Begin(shipment.Lane);
-                    return channel?.Id;
+                    if (shipment == null) return null;
+                    (channel, breaks) = Begin(shipment.Lane);
+                    return channel.Id;
                 }, limit, failed: answered => { if (channel != null) Fail(channel, answered); }).ConfigureAwait(false);
                 if (reply.Status == null) return;
                 var answer = Parse(reply.Body);
-                long? code = Number(answer, "code"), id = Number(answer, "ackId");
+                long? code = answer?.Code, id = answer?.AckId;
                 if (reply.Accepted)
                 {
+                    // With the last two codes Splunk takes the events too, but it may refuse the next ones.
+                    bool success = code is 0 or QueueAlmostFull or AcksAlmostFull;
                     // Without a readable answer nobody knows whether Splunk has the events. With acknowledgements they go out again.
-                    bool taken = shipment == null ? code == 0 : answer == null || code == 0 && id != null;
+                    bool taken = shipment == null ? success : answer == null || success && id != null;
                     if (shipment != null) Track(shipment, taken ? part : [], channel!, id, breaks);
                     if (taken) missing.ExceptWith(Positions(part));
-                    else http.Report(Explain(reply.Status.Value, code == 0 ? AckDisabled : null));
+                    else http.Report(Explain(reply.Status.Value, success ? AckDisabled : null));
+                    if (success && code != 0) http.Report(Explain(reply.Status.Value, code));
                     continue;
                 }
 
                 http.Report(Explain(reply.Status.Value, code));
                 HecEvent[] kept = [], later = [];
                 // Splunk names the first event that it cannot use, counted from zero, and keeps the ones before it.
-                if (code != InvalidIndex && Number(answer, "invalid-event-number") is { } number && number >= 0 && number < part.Count)
+                if (code != InvalidIndex && answer?.Refused is { } number && number >= 0 && number < part.Count)
                     (kept, later) = ([.. part.Take((int)number)], [.. part.Skip((int)number + 1)]);
                 if (shipment != null) Track(shipment, kept, channel!, id, breaks);
                 missing.ExceptWith(Positions(kept));
@@ -136,6 +139,8 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                 "Set Super.Siem.Splunk.Acknowledge to true or turn the option off for the token.",
             (_, AckDisabled) => "does not acknowledge events for this token. It accepted them, but nothing confirms that it indexed them. " +
                 "Turn on indexer acknowledgement for the token or set Super.Siem.Splunk.Acknowledge to false.",
+            (_, QueueAlmostFull or AcksAlmostFull) => $"accepted security events but is close to its capacity limit {answer}. " +
+                "It can refuse later ones for a while, and Super then repeats them for a limited time.",
             _ when (int)status < 300 => "sent no usable answer to security events. They can be missing. " +
                 "Check that Super.Siem.Splunk.Url leads to the HTTP Event Collector and that no proxy answers instead.",
             _ => $"refused security events {answer}. They are lost. Check Super.Siem.Splunk.Url and the version of Splunk."
@@ -153,14 +158,39 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
         return body.ToArray();
     }
 
-    private static JsonObject? Parse(byte[] body)
-    {
-        try { return JsonNode.Parse(Encoding.UTF8.GetString(body)) as JsonObject; }
-        catch (JsonException) { return null; }
-    }
+    /// <summary>What an answer says. Splunk leaves out what does not apply.</summary>
+    /// <param name="Code">A code from "Possible error codes" in the Splunk documentation.</param>
+    /// <param name="AckId">The number of the request.</param>
+    /// <param name="Refused">The position of the event that Splunk cannot use.</param>
+    /// <param name="Confirmed">The numbers of the requests that are indexed.</param>
+    private sealed record Answer(long? Code, long? AckId, long? Refused, IReadOnlySet<long> Confirmed);
 
-    private static long? Number(JsonObject? answer, string name) =>
-        answer?[name] is JsonValue value && value.TryGetValue(out long number) ? number : null;
+    /// <summary>Read the whole answer at once, so that damaged JSON causes no exception later.</summary>
+    /// <returns>Null if the answer is none of a collector.</returns>
+    private static Answer? Parse(byte[] body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(Encoding.UTF8.GetString(body));
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            var confirmed = new HashSet<long>();
+            if (root.TryGetProperty("acks", out var acks) && acks.ValueKind == JsonValueKind.Object)
+                foreach (var ack in acks.EnumerateObject())
+                {
+                    if (!long.TryParse(ack.Name, NumberStyles.None, CultureInfo.InvariantCulture, out long id)) continue;
+                    // The last one counts if a name appears twice, as for the values below.
+                    if (ack.Value.ValueKind == JsonValueKind.True) confirmed.Add(id);
+                    else confirmed.Remove(id);
+                }
+            return new(Number("code"), Number("ackId"), Number("invalid-event-number"), confirmed);
+
+            long? Number(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+                value.TryGetInt64(out long number) ? number : null;
+        }
+        // Half of an escaped character pair in a name is an InvalidOperationException.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
+    }
 
     public void Dispose() => http.Dispose();
 }

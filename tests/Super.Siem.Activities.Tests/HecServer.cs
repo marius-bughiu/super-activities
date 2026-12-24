@@ -84,6 +84,16 @@ internal sealed class HecServer : IDisposable
 
     internal void Restart() => Start(_port);
 
+    /// <summary>Start again without a broken connection, as behind a proxy that keeps accepting them.</summary>
+    internal void Forget()
+    {
+        lock (_gate)
+        {
+            _memory.Clear();
+            _channels.Clear();
+        }
+    }
+
     internal void ResumeIndexing()
     {
         lock (_gate)

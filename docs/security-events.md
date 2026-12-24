@@ -289,7 +289,8 @@ KV_MODE = json
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
 then written and flushed to disk. Splunk gets them [after a second](splunk.md#delivery). The end of the run
 waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit. Other Super extensions have limits of their own.
-**Delivered** of **Test Security Sink** is true only if every destination accepted the test event.
+**Delivered** of **Test Security Sink** is true only if every destination accepted the test event. Earlier events that got
+lost or are still on their way do not change it.
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
