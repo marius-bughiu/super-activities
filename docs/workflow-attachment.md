@@ -145,7 +145,8 @@ before it calls the store. Super uses this moment as follows:
   its queue and does not count as lost.
 - **Unload.** Super asks the sinks to send and waits only after the store has accepted the state. Then it sends
   the job span of the segment, flushes and releases the extensions. The waits overlap, each within the
-  sink's own flush timeout, and together they take at most half of the host's time for the save.
+  sink's own flush timeout, and together they take at most half of the host's time for the save. A sink that
+  has not answered gets no new time for later events.
 
 If the store rejects the write, the original workflow can continue with its existing registry. With an
 ambient transaction Super waits for its commit. Neither wait can fail the job. Reload starts fresh

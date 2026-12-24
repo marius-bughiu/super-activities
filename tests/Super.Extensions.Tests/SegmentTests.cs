@@ -253,7 +253,7 @@ public sealed class SegmentTests : IDisposable
         var clock = Stopwatch.StartNew();
         SinkPipeline.RunWithin(Timeout, () =>
         {
-            SinkPipeline.BeginFlush(pipelines);
+            foreach (var pipeline in pipelines) pipeline.BeginFlush(Environment.TickCount64);
             foreach (var pipeline in pipelines)
                 if (close) pipeline.Dispose();
                 else Assert.False(pipeline.Flush());
@@ -265,6 +265,41 @@ public sealed class SegmentTests : IDisposable
         foreach (var pipeline in pipelines) pipeline.Dispose();
     }
 
+    // An unload asks all queues of the run at its start, after the last spans and once more at its end.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALaterRequestGivesAStuckSinkNoNewTime(bool close)
+    {
+        Sink[] sinks = [new() { Block = true }, new() { Block = true }, new() { Delay = TimeSpan.FromMilliseconds(100) }];
+        var options = new SinkOptions { DrainTimeout = TimeSpan.FromSeconds(1), BatchDelay = TimeSpan.FromSeconds(30) };
+        SinkPipeline[] pipelines = [.. sinks.Select(sink => new SinkPipeline(sink, options))];
+        var run = new SinkDiagnostics();
+        void Send(string name)
+        {
+            foreach (var pipeline in pipelines) Assert.Equal(!pipeline.IsClosing, pipeline.TryEnqueue(new(name)));
+        }
+        for (int i = 0; i < pipelines.Length; i++) run.Register($"Sink {i}", pipelines[i]);
+        Send("First");
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(Timeout, () =>
+        {
+            run.BeginFlush();
+            Send("Span");
+            run.BeginFlush();
+            pipelines[0].Dispose();
+            Assert.InRange(clock.ElapsedMilliseconds, 900, 1900);
+            // The working queue keeps its own time for what comes after the others have used theirs up.
+            Send("Late");
+            if (close) SinkShutdown.Drain(pipelines[1..]);
+            else run.Flush();
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 1000, 1950);
+        Assert.Equal(["First", "Span", "Late"], sinks[2].Names);
+        foreach (var sink in sinks) sink.Release();
+        foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
     [Fact]
     public void ACheckpointDoesNotWaitForEventsOfAnotherRun()
     {
@@ -273,16 +308,40 @@ public sealed class SegmentTests : IDisposable
         for (int save = 1; save <= 2; save++)
         {
             Assert.True(pipeline.TryEnqueue(new("Mine")));
-            pipeline.BeginFlush(Environment.TickCount64);
+            long mine = pipeline.BeginFlush(Environment.TickCount64);
             Assert.True(SpinWait.SpinUntil(() => sink.Exporting, Timeout));
             Assert.True(pipeline.TryEnqueue(new("Other")));
             var clock = Stopwatch.StartNew();
-            pipeline.AwaitCheckpoint(Environment.TickCount64 + 10_000);
+            pipeline.AwaitCheckpoint(mine, Environment.TickCount64 + 10_000);
             Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
             // The second save sends the other event of the first one too. No wait was skipped.
             Assert.Equal(save, sink.Names.Count(name => name == "Mine"));
         }
         pipeline.Dispose();
+    }
+
+    // Between the request and the wait of one run, another run can save as well.
+    [Fact]
+    public void ACheckpointKeepsItsTargetWhenAnotherRunAsksForMore()
+    {
+        using var sink = new Sink { Blocked = "Other" };
+        var pipeline = new SinkPipeline(sink, new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        Assert.True(pipeline.TryEnqueue(new("Mine")));
+        long mine = pipeline.BeginFlush(Environment.TickCount64);
+        Assert.True(SpinWait.SpinUntil(() => sink.Names.Length == 1, Timeout));
+        Assert.True(pipeline.TryEnqueue(new("Other")));
+        long both = pipeline.BeginFlush(Environment.TickCount64);
+        Assert.Equal((1, 2), (mine, both));
+
+        var clock = Stopwatch.StartNew();
+        pipeline.AwaitCheckpoint(mine, Environment.TickCount64 + 10_000);
+        // The queue does not count as stalled either, so the other run waits for its own event.
+        pipeline.AwaitCheckpoint(both, Environment.TickCount64 + 500);
+        Assert.InRange(clock.ElapsedMilliseconds, 450, 5_000);
+        Assert.Equal(["Mine"], sink.Names);
+        sink.Release();
+        pipeline.Dispose();
+        Assert.Equal(["Mine", "Other"], sink.Names);
     }
 
     private static Sequence Queueing(params SinkPipeline[] pipelines) => new()
@@ -354,6 +413,7 @@ public sealed class SegmentTests : IDisposable
         private readonly ManualResetEventSlim _answer = new();
         private readonly List<string> _names = [];
         internal bool Block { get; init; }
+        internal string? Blocked { get; init; }
         internal TimeSpan Delay { get; init; }
         internal bool Exporting { get; private set; }
         internal string[] Names { get { lock (_names) return [.. _names]; } }
@@ -362,7 +422,7 @@ public sealed class SegmentTests : IDisposable
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
             Exporting = true;
-            if (Block) _answer.Wait(Timeout, CancellationToken.None);
+            if (Block || batch.Any(item => item.Name == Blocked)) _answer.Wait(Timeout, CancellationToken.None);
             if (Delay > TimeSpan.Zero) Thread.Sleep(Delay);
             lock (_names) _names.AddRange(batch.Select(static item => item.Name));
             Exporting = false;

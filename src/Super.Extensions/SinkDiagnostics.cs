@@ -51,13 +51,13 @@ internal sealed class SinkDiagnostics
                 .Select(pair => pair.Value.Snapshot(pair.Key)).ToArray());
     }
 
-    /// <summary>Ask all queues of the run to send now, without waiting.</summary>
-    internal SinkPipeline[] BeginFlush()
+    /// <summary>Ask all queues of the run to send now, without waiting. Returns how many events each has to send.</summary>
+    internal (SinkPipeline Pipeline, long Through)[] BeginFlush()
     {
         SinkPipeline[] pipelines;
         lock (_sinks) pipelines = _pipelines.ToArray();
-        SinkPipeline.BeginFlush(pipelines);
-        return pipelines;
+        long start = Environment.TickCount64;
+        return Array.ConvertAll(pipelines, pipeline => (pipeline, pipeline.BeginFlush(start)));
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ internal sealed class SinkDiagnostics
     /// </summary>
     internal void Flush()
     {
-        foreach (var pipeline in BeginFlush()) pipeline.Flush();
+        foreach (var (pipeline, _) in BeginFlush()) pipeline.Flush();
     }
 
     /// <summary>
@@ -77,7 +77,7 @@ internal sealed class SinkDiagnostics
     {
         if (limit > CheckpointLimit) limit = CheckpointLimit;
         long until = Environment.TickCount64 + (long)limit.TotalMilliseconds;
-        foreach (var pipeline in BeginFlush()) pipeline.AwaitCheckpoint(until);
+        foreach (var (pipeline, through) in BeginFlush()) pipeline.AwaitCheckpoint(through, until);
     }
 
     internal void ResetChecks()

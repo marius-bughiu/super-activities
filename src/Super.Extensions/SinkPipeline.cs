@@ -13,9 +13,23 @@ public sealed class SinkPipeline : IDisposable
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
 
-    // An unload shares one limit among all sinks that this thread flushes and disposes. After a common flush
-    // their own timeouts run from the same moment too, or several stuck sinks would add theirs up.
-    [ThreadStatic] private static long? _deadline, _flushedTogether;
+    /// <summary>One limit for all queues that a thread flushes and disposes while a host waits for it.</summary>
+    private sealed class SharedLimit(long end)
+    {
+        private readonly Dictionary<SinkPipeline, (long Start, long Through)> _requests = new(ReferenceEqualityComparer.Instance);
+        internal long End { get; } = end;
+
+        // The timeouts of stuck sinks must not add up, so a queue that is still busy with an earlier request gets no
+        // new time. One that has finished it is not stuck, and its later events do not suffer from the others.
+        internal long StartOf(SinkPipeline queue, long now)
+        {
+            if (!_requests.TryGetValue(queue, out var request) || queue._processed >= request.Through)
+                _requests[queue] = request = (now, queue._accepted);
+            return request.Start;
+        }
+    }
+
+    [ThreadStatic] private static SharedLimit? _limit;
 
     private readonly ISink _sink;
     private readonly SinkOptions _options;
@@ -195,50 +209,47 @@ public sealed class SinkPipeline : IDisposable
     /// Request immediate export of all events admitted so far. Returns false on timeout.
     /// A completed drain can include failed events. Inspect <see cref="FailedCount"/> separately.
     /// </summary>
-    public bool Flush() => Flush(_flushedTogether ?? Environment.TickCount64);
+    public bool Flush() => Flush(Environment.TickCount64);
 
     internal bool Flush(long start)
     {
         lock (_gate) return Drain(start);
     }
 
-    /// <summary>Asks several pipelines to send now. Within <see cref="RunWithin"/> the waits that follow count from here.</summary>
-    internal static void BeginFlush(IEnumerable<SinkPipeline> pipelines)
-    {
-        long start = Environment.TickCount64;
-        if (_deadline != null) _flushedTogether = start;
-        foreach (var pipeline in pipelines) pipeline.BeginFlush(start);
-    }
-
-    // Lets a caller ask several pipelines before it waits for each of them from the same start time.
-    internal void BeginFlush(long start)
+    /// <summary>
+    /// Ask for the export of all events admitted so far without waiting. A caller can ask several pipelines
+    /// before it waits for each of them from the same start time.
+    /// </summary>
+    /// <returns>The number of events admitted so far, for <see cref="AwaitCheckpoint"/>.</returns>
+    internal long BeginFlush(long start)
     {
         lock (_gate)
         {
             _flushThrough = _accepted;
-            _flushStarted = start;
+            _flushStarted = StartOfWait(start);
             Monitor.PulseAll(_gate);
+            return _accepted;
         }
     }
 
     /// <summary>
-    /// Wait until the events that the last <see cref="BeginFlush(long)"/> asked for have left, but no longer than the
-    /// given tick count. Unlike the final flush this neither reports a timeout nor uses up the time of a later one.
+    /// Wait until the events of one <see cref="BeginFlush"/> have left, but no longer than the given tick count.
+    /// Unlike the final flush this neither reports a timeout nor uses up the time of a later one.
     /// </summary>
-    internal void AwaitCheckpoint(long until)
+    /// <param name="through">The result of BeginFlush. Another run can ask a shared queue for more in the meantime.</param>
+    /// <param name="until">Tick count of the end.</param>
+    internal void AwaitCheckpoint(long through, long until)
     {
         lock (_gate)
         {
             // A sink that did not respond must not hold up every save of a long job.
             if (_processed < _stalledThrough) return;
-            // Another run can add events to a shared queue in the meantime. They wait for their batch, and this run does not.
-            long target = _flushThrough;
-            while (_processed < target && !_closing)
+            while (_processed < through && !_closing)
             {
                 long remaining = until - Environment.TickCount64;
                 if (remaining <= 0)
                 {
-                    _stalledThrough = target;
+                    _stalledThrough = Math.Max(_stalledThrough, through);
                     return;
                 }
                 Monitor.Wait(_gate, (int)remaining);
@@ -246,31 +257,37 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
-    /// <summary>Limit all waits of the action on this thread, on top of each sink's own timeout.</summary>
+    /// <summary>
+    /// Limit all waits of the action on this thread, on top of each sink's own timeout. That timeout runs once for
+    /// all requests that the sink leaves unanswered.
+    /// </summary>
     internal static void RunWithin(TimeSpan limit, Action action)
     {
-        var previous = (_deadline, _flushedTogether);
-        (_deadline, _flushedTogether) = (Environment.TickCount64 + (long)limit.TotalMilliseconds, null);
+        var previous = _limit;
+        _limit = new(Environment.TickCount64 + (long)limit.TotalMilliseconds);
         try { action(); }
-        finally { (_deadline, _flushedTogether) = previous; }
+        finally { _limit = previous; }
     }
+
+    // Call this under the lock. Outside RunWithin every request has its own time.
+    private long StartOfWait(long start) => _limit?.StartOf(this, start) ?? start;
 
     private bool Drain(long start)
     {
         BeginFlush(start);
-        return Wait(_accepted, closing: false, start);
+        return Wait(_accepted, closing: false, _flushStarted);
     }
 
     /// <summary>Stop admission. A preceding flush of the same events shares its deadline with disposal.</summary>
     public void Dispose()
     {
-        long start = _flushedTogether ?? Environment.TickCount64;
+        long start = Environment.TickCount64;
         bool report;
         lock (_gate)
         {
             if (_closing) return;
             BeginClose();
-            if (_accepted > 0 && _accepted == _flushThrough) start = _flushStarted;
+            start = _accepted > 0 && _accepted == _flushThrough ? _flushStarted : StartOfWait(start);
             bool alreadyTimedOut = _timedOutThrough == _accepted;
             if (!alreadyTimedOut && Wait(_accepted, closing: true, start)) return;
             report = !alreadyTimedOut && _processed < _accepted;
@@ -297,7 +314,7 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             report = _timedOutThrough < _accepted;
-            if (Wait(_accepted, closing: true, start)) return;
+            if (Wait(_accepted, closing: true, StartOfWait(start))) return;
         }
         CancelOutsideCaller();
         if (report) _log?.Invoke("Sink shutdown timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
@@ -311,7 +328,7 @@ public sealed class SinkPipeline : IDisposable
         {
             var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
                 (Environment.TickCount64 - start);
-            if (_deadline is { } deadline) remaining = Math.Min(remaining, deadline - Environment.TickCount64);
+            if (_limit is { } limit) remaining = Math.Min(remaining, limit.End - Environment.TickCount64);
             if (remaining <= 0)
             {
                 _timedOutThrough = Math.Max(_timedOutThrough, target);
