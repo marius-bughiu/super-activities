@@ -36,7 +36,7 @@ records each decision. The [guard guide](https://github.com/marius-bughiu/super-
 has the default policy, templates for five agents and the limits. A hook is a guardrail and no security boundary.
 
 Compare two versions with `super diff main HEAD`. It leaves out moved boxes and other layout changes and exits with 1 for a
-change and 3 if a file could not be compared. `super digest ./Orders` prints a short outline of all workflows. Both hide values
+change and 3 if it found none but could not compare a file. Add `--commits` for a checkout of somebody else's branch. `super digest ./Orders` prints a short outline of all workflows. Both hide values
 that look like a secret and read Git commits without a checkout. See the
 [comparison guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/diff.md) and the
 [outline guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/digest.md).

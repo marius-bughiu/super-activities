@@ -25,6 +25,20 @@ public sealed class ReviewFixture : IDisposable
     internal static Task<string> DiffAsync(int exit, params string[] args) => RunAsync(DiffCommand.RunAsync, exit, ["diff", .. args]);
     internal static Task<string> DigestAsync(int exit, params string[] args) => RunAsync(DigestCommand.RunAsync, exit, ["digest", .. args]);
 
+    /// <summary>Runs the program itself, for a test that needs another current folder.</summary>
+    internal static async Task<(int Exit, string Text)> ProcessAsync(string folder, params string[] args)
+    {
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", [Path.Combine(AppContext.BaseDirectory, "Super.Cli.dll"), .. args])
+        {
+            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        using var tool = Process.Start(start)!;
+        var error = tool.StandardError.ReadToEndAsync();
+        string output = await tool.StandardOutput.ReadToEndAsync();
+        await tool.WaitForExitAsync();
+        return (tool.ExitCode, output + await error);
+    }
+
     /// <summary>The JSON report. Every report that a test creates must match the published schema.</summary>
     internal static async Task<JsonElement> JsonAsync(int exit, params string[] args)
     {

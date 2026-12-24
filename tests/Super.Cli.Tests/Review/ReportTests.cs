@@ -103,6 +103,34 @@ public sealed class ReportTests : IDisposable
         Assert.Contains("Value: (hidden: password) -> (hidden: password)", reports[0]);
     }
 
+    // One edit can change what a value is assigned to and the value. The old value must stay hidden then.
+    [Theory]
+    [InlineData("password", "Kx7!rainy-Tulip", "userName", "bob-the-builder")]
+    [InlineData("userName", "bob-the-builder", "password", "Kx7!rainy-Tulip")]
+    [InlineData("password", "[&quot;Kx7!rainy-Tulip&quot;]", "userName", "[&quot;bob-the-builder&quot;]")]
+    public async Task ASecretStaysHiddenWhenItsTargetChanges(string oldTarget, string oldValue, string newTarget, string newValue)
+    {
+        static string Assign(string to, string value) => Workflow($"""
+            <Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String">[{to}]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{value}</InArgument></Assign.Value></Assign>
+            """);
+        // Multiple Assign keeps each pair in an object of its own.
+        static string Many(string to, string value) => Workflow($"""
+            <ui:MultipleAssign xmlns:ui="http://schemas.uipath.com/workflow/activities" DisplayName="Set"><ui:MultipleAssign.AssignOperations><ui:AssignOperation>
+            <ui:AssignOperation.To><OutArgument x:TypeArguments="x:String">[{to}]</OutArgument></ui:AssignOperation.To><ui:AssignOperation.Value><InArgument x:TypeArguments="x:String">{value}</InArgument></ui:AssignOperation.Value>
+            </ui:AssignOperation></ui:MultipleAssign.AssignOperations></ui:MultipleAssign>
+            """);
+        foreach (var write in new Func<string, string, string>[] { Assign, Many })
+        {
+            string a = _folder.Write("a/Main.xaml", write(oldTarget, oldValue)), b = _folder.Write("b/Main.xaml", write(newTarget, newValue));
+            foreach (string report in new[] { await DiffAsync(1, a, b), await DiffAsync(1, a, b, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString() })
+            {
+                Assert.Contains("hidden", report);
+                Assert.Contains("userName", report);
+                Assert.DoesNotContain("Tulip", report);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("Config(\"Password\").ToString")]
     [InlineData("in_Password.Length > 8")]
@@ -122,13 +150,13 @@ public sealed class ReportTests : IDisposable
         for (int i = 0; i < 60; i++) _folder.Write($"b/Broken {i}.xaml", "<");
         foreach (int size in new[] { DiffCommand.MinSize, 20_000, 60_000 })
         {
-            string report = await DiffAsync(3, a, b, "--format", format, "--max-size", size.ToString());
+            string report = await DiffAsync(1, a, b, "--format", format, "--max-size", size.ToString());
             Assert.InRange(Encoding.UTF8.GetByteCount(report), size / 3, size);
             Assert.Matches(@"\n\n\d+ more changes not shown, because the report has a size limit\. Run super diff on your machine to see all\.\n\z", report);
             Assert.Contains("Not compared", report);
         }
         // Without an option only Markdown has a limit. GitHub counts characters, which are never more than the bytes.
-        string full = await DiffAsync(3, a, b, "--format", format);
+        string full = await DiffAsync(1, a, b, "--format", format);
         Assert.Equal(format == "text", Encoding.UTF8.GetByteCount(full) > DiffCommand.DefaultMarkdownSize);
         Assert.Equal(format == "text", !full.Contains("not shown"));
     }
@@ -147,6 +175,42 @@ public sealed class ReportTests : IDisposable
         json = await JsonAsync(1, a, _folder.Write("b/Main.xaml", Workflow($"<WriteLine Text=\"{huge}\" />")));
         var value = json.GetProperty("files")[0].GetProperty("changes")[0].GetProperty("properties")[0].GetProperty("after");
         Assert.Equal((20_003, 30_000), (value.GetProperty("text").GetString()!.Length, value.GetProperty("length").GetInt32()));
+    }
+
+    [Fact]
+    public async Task ASecondDifferenceInALongValueIsNotHidden()
+    {
+        static string Code(string second, string last) => Workflow($"<WriteLine Text=\"{string.Join("&#10;", Enumerable.Range(1, 60).Select(i => i == 2 ? second : i == 50 ? last : $"line{i} = {i}"))}\" />");
+        string a = _folder.Write("a/Main.xaml", Code("line2 = 2", "line50 = 50"));
+        const string note = " (more differences behind this part, use --format json)";
+        // Only one place differs, although the value is cut.
+        string one = _folder.Write("b/Main.xaml", Code("line2 = 22", "line50 = 50"));
+        Assert.DoesNotContain(note, await DiffAsync(1, a, one));
+        string both = _folder.Write("b/Main.xaml", Code("line2 = 22", "Process.Start"));
+        Assert.Contains("...'" + note + "\n", await DiffAsync(1, a, both));
+        Assert.Contains("...`" + note + "\n", await DiffAsync(1, a, both, "--format", "markdown"));
+        Assert.Contains("Process.Start", (await JsonAsync(1, a, both)).ToString());
+        // One change that is longer than the space.
+        string long1 = _folder.Write("b/Main.xaml", Code(new string('z', 300), "line50 = 50"));
+        Assert.Contains(note, await DiffAsync(1, a, long1));
+    }
+
+    [Fact]
+    public async Task TheJsonReportShowsADifferenceAtTheEndOfAVeryLongValue()
+    {
+        static string Long(string first, string last) => Workflow($"<WriteLine Text=\"{first}{new string('x', 50_000)}{last}{new string('x', 3_000)}\" />");
+        string a = _folder.Write("a/Main.xaml", Long("A", "B"));
+        var property = await PropertyAsync(Long("A", "C"));
+        Assert.Matches(@"\A\.{3}x{5000}Bx{3000}\z", property.GetProperty("before").GetProperty("text").GetString());
+        Assert.Matches(@"\A\.{3}x{5000}Cx{3000}\z", property.GetProperty("after").GetProperty("text").GetString());
+        Assert.Equal(53_002, property.GetProperty("after").GetProperty("length").GetInt32());
+        Assert.False(property.TryGetProperty("moreDifferences", out _));
+        property = await PropertyAsync(Long("D", "C"));
+        Assert.StartsWith("Dx", property.GetProperty("after").GetProperty("text").GetString());
+        Assert.True(property.GetProperty("moreDifferences").GetBoolean());
+
+        async Task<JsonElement> PropertyAsync(string text) => (await JsonAsync(1, a, _folder.Write("b/Main.xaml", text)))
+            .GetProperty("files")[0].GetProperty("changes")[0].GetProperty("properties")[0];
     }
 
     public void Dispose() => _folder.Dispose();

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Runs the script of the super-diff action with stand-ins for super and the GitHub CLI.
+# Usage: test-action.sh [path of the real super tool, for one more check without a stand-in]
 set -euo pipefail
 
+tool=${1:-}
+[[ -z $tool ]] || tool=$(cd -- "$(dirname -- "$tool")" && pwd -P)/$(basename -- "$tool")
+samples=$(cd -- "$(dirname -- "$0")/../../samples/workflow-review" && pwd -P)
 action=$(cd -- "$(dirname -- "$0")/../../.github/actions/super-diff" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -14,9 +18,10 @@ mkdir -p "$work/bin" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 cat > "$work/bin/super" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# == 9 && $1 == diff && $2 == "$SUPER_BASE" && $3 == "$SUPER_HEAD" && $4 == --repository && $5 == . ]] || exit 2
-[[ $6 == --format && $7 == markdown && $8 == --output && ! -e $9 ]] || exit 2
-[[ ${TEST_CODE:-1} == 2 ]] || echo 'private-marker `report`' > "$9"
+[[ $# == 10 && $1 == diff && $2 == "$SUPER_BASE" && $3 == "$SUPER_HEAD" && $4 == --commits && $5 == --repository && $6 == . ]] || exit 2
+[[ $7 == --format && $8 == markdown && $9 == --output && ! -e ${10} ]] || exit 2
+[[ ${TEST_CODE:-1} == 2 ]] || echo 'private-marker `report`' > "${10}"
+[[ ${TEST_INCOMPLETE:-} != true ]] || printf '\n**Not compared**\n\n- `Bad.xaml` (second version): Invalid JSON.\n' >> "${10}"
 exit "${TEST_CODE:-1}"
 STUB
 # Answers from comments.json with the jq that the real program has built in.
@@ -59,8 +64,13 @@ own='[{"id":1,"user":{"login":"somebody"},"body":"<!-- super-diff:workflows -->\
 echo "$none" > "$work/comments.json"
 check success 'POST repos/owner/repo/issues/7/comments' no
 grep -Fxq 'changes=true' "$GITHUB_OUTPUT" && grep -q '^report=.*/report.md$' "$GITHUB_OUTPUT"
-TEST_CODE=3 check success 'POST repos/owner/repo/issues/7/comments' no
-grep -q '^::warning::super diff could not compare every file' "$work/log"
+if grep -q '^::warning::' "$work/log"; then echo 'Unexpected warning'; exit 1; fi
+# A file that could not be compared, alone and next to changes.
+for code in 3 1; do
+    TEST_INCOMPLETE=true TEST_CODE=$code check success 'POST repos/owner/repo/issues/7/comments' no
+    grep -Fxq 'changes=true' "$GITHUB_OUTPUT"
+    grep -q '^::warning::super diff could not compare every file' "$work/log"
+done
 # Without a change there is no new comment, but an old one must not stay wrong.
 TEST_CODE=0 check success - no
 grep -Fxq 'changes=false' "$GITHUB_OUTPUT"
@@ -100,4 +110,24 @@ commit commit --allow-empty -m Three
 commit merge --no-ff -m Merge feature
 check success 'PATCH repos/owner/repo/issues/comments/4' no
 [[ ! -e $GITHUB_WORKSPACE/bad ]] || exit 1
+
+if [[ -n $tool ]]; then
+    # A pull request with folders that have the names of both versions and the content of the other one.
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$tool" > "$work/bin/super"
+    mkdir "$GITHUB_WORKSPACE/Orders" "$GITHUB_WORKSPACE/HEAD" "$GITHUB_WORKSPACE/HEAD^1"
+    cp -R "$samples/before/." "$GITHUB_WORKSPACE/Orders"
+    commit add Orders
+    commit commit -m Before
+    commit switch -c shadow
+    cp -R "$samples/after/." "$GITHUB_WORKSPACE/Orders"
+    cp -R "$samples/before" "$GITHUB_WORKSPACE/HEAD/Orders"
+    cp -R "$samples/after" "$GITHUB_WORKSPACE/HEAD^1/Orders"
+    commit add .
+    commit commit -m After
+    commit switch main
+    commit merge --no-ff -m Merge shadow
+    SUPER_COMMENT=false check success - yes
+    grep -Fxq 'changes=true' "$GITHUB_OUTPUT"
+    grep -Fxq '#### `Orders/Main.xaml`' "$GITHUB_STEP_SUMMARY"
+fi
 echo 'Super diff action checks passed.'

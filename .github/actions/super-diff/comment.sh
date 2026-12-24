@@ -17,10 +17,12 @@ fi
 work=$(mktemp -d "$RUNNER_TEMP/super-diff.XXXXXXXX")
 report="$work/report.md"
 code=0
-super diff "$SUPER_BASE" "$SUPER_HEAD" --repository . --format markdown --output "$report" || code=$?
+# The pull request chooses its file names. --commits keeps a folder named HEAD from replacing the commit.
+super diff "$SUPER_BASE" "$SUPER_HEAD" --commits --repository . --format markdown --output "$report" || code=$?
 [[ $code == 0 || $code == 1 || $code == 3 ]] || fail 'super diff failed.'
-[[ $code != 3 ]] || echo '::warning::super diff could not compare every file. The report names them.'
 [[ -s $report ]] || fail 'super diff wrote no report.'
+# Text of a workflow is always inside a code span and never fills a line, so nobody can fake or hide this heading.
+if grep -Fxq '**Not compared**' "$report"; then echo '::warning::super diff could not compare every file. The report names them.'; fi
 changes=true
 [[ $code != 0 ]] || changes=false
 printf 'changes=%s\nreport=%s\n' "$changes" "$report" >> "$GITHUB_OUTPUT"

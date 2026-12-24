@@ -44,11 +44,24 @@ internal static class DiffJson
         if (change.Container.Count > 0) item["container"] = Array(change.Container, Text);
         if (change.OldContainer.Count > 0) item["oldContainer"] = Array(change.OldContainer, Text);
         if (change.Properties.Count > 0)
-            item["properties"] = Array(change.Properties, property => new JsonObject
-            {
-                ["name"] = Text(property.Name), ["before"] = Value(property, property.Before), ["after"] = Value(property, property.After)
-            });
+            item["properties"] = Array(change.Properties, Property);
         return item;
+    }
+
+    private static JsonObject Property(PropertyChange property)
+    {
+        var (before, after) = (Value(property, property.Before), Value(property, property.After));
+        // Two long texts can have the same start. Show the place where they differ, as the other formats do.
+        var (old, now, more) = SafeText.Excerpt((string?)before?["text"] ?? "", (string?)after?["text"] ?? "", MaxText);
+        foreach (var (item, text) in new[] { (before, old), (after, now) })
+            if ((string?)item?["text"] is { } full && full.Length > MaxText)
+            {
+                item["text"] = text;
+                item["length"] = full.Length;
+            }
+        var result = new JsonObject { ["name"] = Text(property.Name), ["before"] = before, ["after"] = after };
+        if (more && before?["text"] != null && after?["text"] != null) result["moreDifferences"] = true;
+        return result;
     }
 
     private static JsonObject? Value(PropertyChange property, XamlValue? value)
@@ -66,8 +79,7 @@ internal static class DiffJson
         }
         string text = value is XamlText { Kind: not TextKind.Null } content ? content.Text : value is XamlReference reference ? reference.Label : "";
         if (kind == "null" || kind == "object") return item;
-        item["text"] = text.Length > MaxText ? SafeText.Cut(text, 0, MaxText) : text;
-        if (text.Length > MaxText) item["length"] = text.Length;
+        item["text"] = text;
         return item;
     }
 

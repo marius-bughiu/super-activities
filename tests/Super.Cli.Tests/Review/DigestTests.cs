@@ -94,5 +94,13 @@ public sealed class DigestTests : IDisposable
         Assert.Contains("var text String = Reminder", digest);
     }
 
+    [Fact]
+    public async Task ABranchShowsItsConditionAboveItsActivities()
+    {
+        string digest = await DigestAsync(0, Path.Combine(AppContext.BaseDirectory, "Data", "Review", "ElseIf.xaml"));
+        Assert.Contains("\n   ElseIfs: IfElseIfBlock @19 Condition=[amount > 100]\n    Then: Sequence \"Small\" @24\n     LogMessage \"Pay without approval\" @25 ", digest);
+        Assert.Contains("\n   Else: Sequence \"Otherwise\" @31\n", digest);
+    }
+
     public void Dispose() => _folder.Dispose();
 }

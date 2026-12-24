@@ -35,6 +35,9 @@ internal sealed class NodeMatch
         Unique();
         ById(node => (node.IdRef, node.Type, node.Parent?.IdRef));
         ById(node => (node.IdRef, node.Type));
+        // A branch of an Else If has neither an ID nor a name. Its condition says more than the activities inside.
+        foreach (var node in before.Nodes)
+            if (_new.TryGetValue(node, out var match)) ByValues(node.Children, match.Children);
         // A container without a match belongs to the container of its first matched child.
         foreach (var node in before.Nodes.AsEnumerable().Reverse())
             if (!_new.ContainsKey(node) && node.Children.FirstOrDefault(_new.ContainsKey) is { } child && _new[child].Parent is { } parent
@@ -99,6 +102,23 @@ internal sealed class NodeMatch
             foreach (var node in nodes)
                 if (!matched.ContainsKey(node) && node.DisplayName is { } name && !found.TryAdd((node.Type, name, _content[node]), node))
                     found[(node.Type, name, _content[node])] = null;
+            return found;
+        }
+    }
+
+    private void ByValues(List<WorkflowNode> before, List<WorkflowNode> after)
+    {
+        var open = Group(after, _old);
+        if (open.Count == 0) return;
+        foreach (var (key, node) in Group(before, _new))
+            if (node != null && open.GetValueOrDefault(key) is { } match) Add(node, match);
+
+        Dictionary<(string, string, int), WorkflowNode?> Group(List<WorkflowNode> nodes, Dictionary<WorkflowNode, WorkflowNode> matched)
+        {
+            var found = new Dictionary<(string, string, int), WorkflowNode?>();
+            foreach (var node in nodes)
+                if (!matched.ContainsKey(node) && node is { IdRef: null, DisplayName: null, Properties.Count: > 0 } && !found.TryAdd((node.Slot, node.Type, _content[node]), node))
+                    found[(node.Slot, node.Type, _content[node])] = null;
             return found;
         }
     }

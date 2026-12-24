@@ -30,12 +30,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - name: Check the action and install the packed tool
+      - name: Install the packed tool and check the action
         run: |
-          bash tools/diff/test-action.sh
           dotnet restore src/Super.Cli --locked-mode --configfile nuget.config -warnaserror:NU1603
           dotnet pack src/Super.Cli -c Release --no-restore -o artifacts/feed -p:MinVerVersionOverride="$PROBE_VERSION"
           dotnet tool install M.Super.Cli --tool-path artifacts/tools --source artifacts/feed --version "$PROBE_VERSION"
+          bash tools/diff/test-action.sh artifacts/tools/super
           echo "$PWD/artifacts/tools" >> "$GITHUB_PATH"
       - name: Compare and outline the sample
         working-directory: samples/workflow-review

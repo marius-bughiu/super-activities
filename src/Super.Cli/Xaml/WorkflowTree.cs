@@ -4,8 +4,8 @@ internal sealed record WorkflowArgument(string Name, string Direction, string Ty
 internal sealed record WorkflowVariable(string Name, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties, string? Annotation, int Line);
 
 /// <summary>
-/// One activity, or another part of a workflow that Studio shows as a box: a case, a branch, a state, a
-/// transition or a step of a flowchart.
+/// One activity, or another part of a workflow that Studio shows as a box: a case, a branch of an Else If, a
+/// state, a transition or a step of a flowchart.
 /// </summary>
 internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, string slot)
 {
@@ -41,6 +41,7 @@ internal sealed class WorkflowTree
     };
     private readonly Dictionary<XamlObject, WorkflowNode> _nodes = [];
     private readonly List<XamlReference> _references = [];
+    private readonly Dictionary<XamlObject, bool> _holders = [];
 
     internal string? Class { get; private set; }
     internal List<WorkflowArgument> Arguments { get; } = [];
@@ -155,6 +156,7 @@ internal sealed class WorkflowTree
     {
         var rest = new XamlMember(member.Key, member.Name);
         bool steps = node.IsGraph && member.Key is "Nodes" or "States";
+        int index = 0, holders = member.Items.OfType<XamlObject>().Count(value => IsWrapper(value) && HoldsActivity(value));
         foreach (var item in member.Items)
         {
             if (item is XamlReference && steps) continue; // The step itself is written where another one leads to it.
@@ -181,20 +183,33 @@ internal sealed class WorkflowTree
                 rest.Items.Add(connection);
                 value.Key = null;
             }
-            else if (IsActivity(value, owner)) Build(value, node, slot, graph);
+            // A branch with its own condition is a node, or an activity could change the branch without a trace.
+            else if (IsActivity(value, owner) || !IsWrapper(value) && HoldsActivity(value)) Build(value, node, slot, graph);
             else
             {
-                // An ActivityAction or a settings object. Its own values stay, and its activities move up.
+                // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up.
+                string place = holders < 2 || !HoldsActivity(value) ? slot : $"{(slot.Length == 0 ? member.Name : slot)}[{value.Key?.Source ?? $"{index++}"}]";
                 var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line };
                 foreach (var part in value.Members)
                 {
-                    string inner = part.Key is "Handler" or XamlObject.Content ? slot : slot.Length == 0 ? part.Name : $"{slot}.{part.Name}";
+                    string inner = part.Key is "Handler" or XamlObject.Content ? place : place.Length == 0 ? part.Name : $"{place}.{part.Name}";
                     foreach (var left in Split(value, part, node, inner, graph) is { Items.Count: > 0 } kept ? kept.Items : []) copy.Add(part.Key, part.Name).Items.Add(left);
                 }
                 rest.Items.Add(copy);
             }
         }
         return rest;
+    }
+
+    /// <summary>An object that only carries activities for its owner. It has no meaning of its own.</summary>
+    private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || NotActivities.Contains(value.Type.Text)
+        || value.Type.Key.StartsWith("{clr-namespace:System.Collections.", StringComparison.Ordinal);
+
+    private bool HoldsActivity(XamlObject value)
+    {
+        if (_holders.TryGetValue(value, out bool known)) return known;
+        return _holders[value] = value.Members.SelectMany(member => member.Items).OfType<XamlObject>()
+            .Any(item => IsStep(item) || IsActivity(item, value) || HoldsActivity(item));
     }
 
     private static bool IsStep(XamlObject value) =>

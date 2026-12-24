@@ -19,7 +19,10 @@ super diff old/Main.xaml new/Main.xaml --format json
 
 A version is a file, a folder or a name that Git knows, such as a branch, a tag or a commit.
 
-- An existing file or folder wins over a branch with the same name. Write `refs/heads/orders` for the branch.
+- An existing file or folder is read from the disk. If Git also knows its name, the command stops with exit code 2. Write
+  `./orders` for the folder, or use `--commits`.
+- **Use `--commits` in scripts and for a checkout of somebody else's branch.** Both versions then always come from Git. Without it,
+  a file or folder in that branch could have the name of a commit.
 - `main:Orders` is the folder `Orders` in `main`. The path starts at the root of the repository.
 - A commit next to a folder or a file means the same place in that commit.
 - Commits come from the repository of the folder, or of the current folder. `--repository` names another one. The
@@ -29,15 +32,18 @@ A version is a file, a folder or a name that Git knows, such as a branch, a tag 
 | --- | --- |
 | `--format` | `text` for a terminal (default), `markdown` for GitHub or `json`. |
 | `--max-size` | The most UTF-8 bytes of a text or Markdown report, at least 4000. Markdown has a limit of 60,000 without this option. A shorter report says how many changes are missing. |
+| `--commits` | Read both versions from Git, whatever files and folders exist. |
 | `--repository` | The Git repository to read commits from. |
 | `--output` | A new file for the report. An existing file is never replaced. |
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | No change. Files that differ only in layout are counted at the end of the report. |
-| 1 | At least one change. |
+| 1 | At least one change. This wins over 3, as in [`super deps audit`](dependency-audit.md). |
 | 2 | Invalid input, or the comparison failed or was cancelled. |
-| 3 | At least one file could not be compared. The report names it. This wins over 1. |
+| 3 | No change was found, but at least one file could not be compared. |
+
+With code 1 files can be missing too. The report lists them under **Not compared**, and `complete` is `false` in the JSON.
 
 The [sample](../samples/workflow-review/README.md) has two versions of a project and the report.
 
@@ -69,8 +75,14 @@ without an entry for each. An argument or variable with a new name is **renamed*
 same and either it is the only candidate or it kept its place in the list. Otherwise the report has one removed and one
 added item.
 
-For a removed file the report only counts the activities. A file with a new path is **renamed** if exactly one new
-file has the same activities, or the same name.
+For a removed file the report only counts the activities. A workflow with a new path is **renamed** if exactly one new
+workflow has the same activities, or the same name. A project in a new folder is renamed if its workflows moved there, or if
+exactly one new project has the same `name` in `project.json`. Its `project.json`, its Object Repository and the files with the same path below the
+folder are then compared with the old ones.
+
+Text and Markdown show at most 200 characters of a value, starting shortly before the first difference. Dots mark each cut. If the two
+versions also differ behind this part, the entry says **more differences behind this part**. Use `--format json` to see
+up to 20,000 characters.
 
 ## How activities are matched
 
@@ -80,6 +92,9 @@ file has the same activities, or the same name.
    tool wrote new IDs.
 3. The `IdRef` and the type alone, for an activity with a new name.
 4. Type, display name and position inside a matched container.
+
+A branch of an **Else If** has neither an ID nor a name. It is an entry of its own and is matched by its condition first, so an
+activity that changes its branch has moved.
 
 Matching looks each activity up in a dictionary and takes O(n) for n activities. Finding the moved ones in a list
 takes O(n log n) with a longest increasing subsequence, so only the activity that left its place is reported. A
@@ -122,7 +137,8 @@ by itself. A folder that Studio wrote is [not verified](robot-compatibility.md#v
 
 [diff.schema.json](diff.schema.json) describes `--format json`. `schemaVersion` is 1. It changes if a property is
 removed or gets another meaning. New optional properties can come without a new version, so ignore unknown ones.
-A text has at most 20,000 characters. `length` then has the full length.
+A text has at most 20,000 characters. A longer one starts near the first difference, and `length` has the full length.
+`moreDifferences` is `true` if the two versions also differ behind the shown part.
 
 ```json
 {

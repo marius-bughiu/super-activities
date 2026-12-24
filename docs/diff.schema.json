@@ -9,7 +9,7 @@
     "schemaVersion": { "const": 1 },
     "base": { "type": "string", "description": "The first version as given on the command line." },
     "head": { "type": "string", "description": "The second version as given on the command line." },
-    "complete": { "type": "boolean", "description": "False if a file could not be compared. See notCompared." },
+    "complete": { "type": "boolean", "description": "False if a file could not be compared. See notCompared. The exit code is 1 with changes and 3 without." },
     "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
     "layoutOnly": { "type": "array", "items": { "type": "string" }, "description": "Files with other bytes and the same content." },
     "notCompared": {
@@ -68,7 +68,8 @@
       "properties": {
         "name": { "type": "string" },
         "before": { "$ref": "#/$defs/value" },
-        "after": { "$ref": "#/$defs/value" }
+        "after": { "$ref": "#/$defs/value" },
+        "moreDifferences": { "type": "boolean", "description": "True if the texts also differ behind the shown part." }
       }
     },
     "value": {
@@ -77,7 +78,7 @@
       "required": ["kind"],
       "properties": {
         "kind": { "enum": ["literal", "visualBasic", "csharp", "type", "markup", "null", "step", "object"] },
-        "text": { "type": "string", "description": "An expression has no brackets. At most 20,000 characters and dots." },
+        "text": { "type": "string", "description": "An expression has no brackets. At most 20,000 characters and dots. A longer text starts near the first difference." },
         "length": { "type": "integer", "minimum": 0, "description": "The full length of a text that was cut." },
         "hidden": { "type": "string", "description": "The kind of secret that the value looks like. The value has no text then." }
       },

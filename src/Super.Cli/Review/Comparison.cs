@@ -16,6 +16,8 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
     {
         if (before.Files.Count + after.Files.Count == 0) throw new InvalidDataException("No XAML workflow, project.json or Object Repository in either version.");
         var pairs = new List<(string? Old, string? New)>();
+        // The Object Repository is a folder of the project, so it moves with it.
+        var roots = Roots(before).Intersect(Roots(after), StringComparer.Ordinal).Select(root => (Old: root, New: root)).ToList();
         if (before.IsFile && after.IsFile)
         {
             var (old, now) = (before.Files.Keys.Single(), after.Files.Keys.Single());
@@ -28,21 +30,36 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
             pairs.AddRange(first.Intersect(second, StringComparer.Ordinal).Select(path => ((string?)path, (string?)path)));
             pairs.AddRange(await RenamesAsync(first.Except(second, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal),
                 second.Except(first, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal), token));
+            var gone = Roots(before).Except(Roots(after), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            var fresh = Roots(after).Except(Roots(before), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            foreach (var (old, now) in pairs)
+            {
+                if (old == null || now == null || ReviewSource.Kind(now) != FileKind.Project) continue;
+                var (from, to) = (Folder(old) + Repository, Folder(now) + Repository);
+                if (!gone.Contains(from) || !fresh.Contains(to)) continue;
+                roots.Add((from, to));
+                gone.Remove(from);
+                fresh.Remove(to);
+            }
+            roots.AddRange(gone.Concat(fresh).Select(root => (root, root)));
         }
         foreach (var (old, now) in pairs.OrderBy(pair => pair.New ?? pair.Old, StringComparer.Ordinal))
         {
             token.ThrowIfCancellationRequested();
             await FileAsync(old, now, token);
         }
-        foreach (string root in Roots(before).Union(Roots(after), StringComparer.Ordinal).Order(StringComparer.Ordinal)) await RepositoryAsync(root, token);
+        foreach (var (old, now) in roots.OrderBy(root => root.New, StringComparer.Ordinal)) await RepositoryAsync(old, now, token);
         return new(before.Label, after.Label, _files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(), _unchanged, _skipped);
 
         static List<string> Paths(ReviewSource source) => source.Files.Keys.Where(path => ReviewSource.Kind(path) != FileKind.ObjectRepository).ToList();
     }
 
+    /// <summary>The folder of a file with a slash at the end, or empty.</summary>
+    private static string Folder(string path) => path[..(path.LastIndexOf('/') + 1)];
+
     /// <summary>
-    /// Pairs a missing file with a new one if both have the same activities, or if only the folder differs. A
-    /// workflow has its name inside too, so the content of a renamed file is never completely equal.
+    /// Pairs a missing file with a new one if both have the same activities, if their project moved, or if only the
+    /// folder differs. A workflow has its name inside too, so the content of a renamed file is never completely equal.
     /// </summary>
     private async Task<List<(string?, string?)>> RenamesAsync(HashSet<string> missing, HashSet<string> fresh, CancellationToken token)
     {
@@ -58,18 +75,74 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
                     list.Add((path, content ?? (0, path.GetHashCode(StringComparison.Ordinal))));
                 }
             Pair(file => file.Content);
+            Projects();
             Pair(file => file.Path[(file.Path.LastIndexOf('/') + 1)..]);
+            Projects();
+            await NamedProjectsAsync();
+
+            void Add(string one, string other)
+            {
+                pairs.Add((one, other));
+                missing.Remove(one);
+                fresh.Remove(other);
+            }
 
             void Pair<TKey>(Func<(string Path, (int, int) Content), TKey> key) where TKey : notnull
             {
                 var candidates = now.Where(file => fresh.Contains(file.Path)).ToLookup(key);
                 foreach (var group in old.Where(file => missing.Contains(file.Path)).GroupBy(key).ToArray())
                     if (group.Take(2).ToArray() is [var one] && candidates[group.Key].Take(2).ToArray() is [var other])
+                        Add(one.Path, other.Path);
+            }
+
+            // Every project.json has the same name. The folders that the workflows left and reached say which ones belong together.
+            void Projects()
+            {
+                var (first, second) = (Manifests(missing), Manifests(fresh));
+                var moves = new HashSet<(string Old, string New)>();
+                foreach (var (one, other) in pairs)
+                    for (string folder = Folder(one!); ; folder = Folder(folder.TrimEnd('/')))
                     {
-                        pairs.Add((one.Path, other.Path));
-                        missing.Remove(one.Path);
-                        fresh.Remove(other.Path);
+                        // The nearest project counts, and the path below it must be the same.
+                        if (first.ContainsKey(folder))
+                        {
+                            string rest = one![folder.Length..];
+                            if (("/" + other).EndsWith("/" + rest, StringComparison.Ordinal) && second.ContainsKey(other![..^rest.Length])) moves.Add((folder, other[..^rest.Length]));
+                            break;
+                        }
+                        if (folder.Length == 0) break;
                     }
+                var (sources, targets) = (moves.ToLookup(move => move.Old, StringComparer.Ordinal), moves.ToLookup(move => move.New, StringComparer.Ordinal));
+                foreach (var (from, to) in moves)
+                {
+                    // A project inside another one can be paired already.
+                    if (sources[from].Count() > 1 || targets[to].Count() > 1 || !missing.Contains(first[from]) || !fresh.Contains(second[to])) continue;
+                    Add(first[from], second[to]);
+                    foreach (string path in missing.Where(path => path.StartsWith(from, StringComparison.Ordinal) && fresh.Contains(to + path[from.Length..])).ToArray())
+                        Add(path, to + path[from.Length..]);
+                }
+            }
+
+            async Task NamedProjectsAsync()
+            {
+                var (first, second) = (await NamesAsync(before, missing), await NamesAsync(after, fresh));
+                foreach (var group in first)
+                    if (group.Take(2).ToArray() is [var one] && second[group.Key].Take(2).ToArray() is [var other]) Add(one, other);
+            }
+
+            async Task<ILookup<string, string>> NamesAsync(ReviewSource source, HashSet<string> paths)
+            {
+                var names = new List<(string Name, string Path)>();
+                foreach (string path in Manifests(paths).Values)
+                    if (await SafeAsync(source, path, report: false, text => JsonValues.Read(text).Text("name")?.Text, token) is { Length: > 0 } name) names.Add((name, path));
+                return names.ToLookup(entry => entry.Name, entry => entry.Path, StringComparer.Ordinal);
+            }
+
+            static Dictionary<string, string> Manifests(HashSet<string> paths)
+            {
+                var folders = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (string path in paths.Where(path => ReviewSource.Kind(path) == FileKind.Project)) folders.TryAdd(Folder(path), path);
+                return folders;
             }
         }
         pairs.AddRange(missing.Select(path => ((string?)path, (string?)null)));
@@ -136,39 +209,46 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
     private static IEnumerable<string> Roots(ReviewSource source) => source.Files.Keys.Where(path => ReviewSource.Kind(path) == FileKind.ObjectRepository)
         .Select(path => path[..(("/" + path).IndexOf("/" + Repository, StringComparison.Ordinal) + Repository.Length)]).Distinct(StringComparer.Ordinal);
 
-    private async Task RepositoryAsync(string root, CancellationToken token)
+    // from, to: The .objects folder in each version. It has another path if the project moved.
+    private async Task RepositoryAsync(string from, string to, CancellationToken token)
     {
-        var (old, now) = (Below(before), Below(after));
+        var (old, now) = (Below(before, from), Below(after, to));
         bool same = old.Count == now.Count;
         foreach (string path in old)
-            if (same) same = after.Files.ContainsKey(path) && await SameAsync(path, path, token);
-        if (same) return;
+            if (same) same = after.Files.ContainsKey(to + path) && await SameAsync(from + path, to + path, token);
+        string label = to.TrimEnd('/');
+        if (same)
+        {
+            if (from != to) _files.Add(new(FileKind.ObjectRepository, FileStatus.Renamed, label, from.TrimEnd('/'), null, []));
+            return;
+        }
 
         int skipped = _skipped.Count;
-        var first = await ObjectsAsync(before, old);
-        var second = await ObjectsAsync(after, now);
+        var first = await ObjectsAsync(before, from, old);
+        var second = await ObjectsAsync(after, to, now);
         if (_skipped.Count > skipped) return;
-        string label = root.TrimEnd('/');
-        var status = old.Count == 0 ? FileStatus.Added : now.Count == 0 ? FileStatus.Removed : FileStatus.Changed;
+        var status = old.Count == 0 ? FileStatus.Added : now.Count == 0 ? FileStatus.Removed : from != to ? FileStatus.Renamed : FileStatus.Changed;
         var changes = now.Count == 0 ? [] : ObjectRepository.Compare(first, second);
         if (status == FileStatus.Changed && changes.Count == 0) _unchanged.Add(label);
-        else _files.Add(new(FileKind.ObjectRepository, status, label, null, status == FileStatus.Changed ? null : (now.Count == 0 ? first : second).Count, changes));
+        else _files.Add(new(FileKind.ObjectRepository, status, label, status == FileStatus.Renamed ? from.TrimEnd('/') : null,
+            status == FileStatus.Added ? second.Count : status == FileStatus.Removed ? first.Count : null, changes));
 
-        List<string> Below(ReviewSource source) => source.Files.Keys.Where(path => path.StartsWith(root, StringComparison.Ordinal)).ToList();
+        static List<string> Below(ReviewSource source, string root) =>
+            source.Files.Keys.Where(path => path.StartsWith(root, StringComparison.Ordinal)).Select(path => path[root.Length..]).ToList();
 
-        async Task<List<RepositoryObject>> ObjectsAsync(ReviewSource source, List<string> paths)
+        async Task<List<RepositoryObject>> ObjectsAsync(ReviewSource source, string root, List<string> paths)
         {
             var texts = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string path in paths)
             {
                 // Read each file alone first, so that a problem names the right one.
-                string? text = await SafeAsync(source, path, true, text =>
+                string? text = await SafeAsync(source, root + path, true, text =>
                 {
-                    if (path.EndsWith("/.metadata", StringComparison.Ordinal)) JsonValues.Read(text);
+                    if (path.EndsWith(".metadata", StringComparison.Ordinal)) JsonValues.Read(text);
                     else if (text.AsSpan().TrimStart().StartsWith("<")) XamlObjectReader.Read(text);
                     return text;
                 }, token);
-                if (text != null) texts[path[root.Length..]] = text;
+                if (text != null) texts[path] = text;
             }
             return _skipped.Count > skipped ? [] : ObjectRepository.Read(texts);
         }

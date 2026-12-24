@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Super.Cli.Review;
 
 /// <summary>One version of the files: a file, a folder or a folder in a commit.</summary>
@@ -19,12 +21,13 @@ internal sealed class ReviewSource : IDisposable
     /// Opens both versions. An existing path is a file or a folder. Anything else is a version in Git, optionally
     /// with a path behind a colon, as in main:Orders.
     /// </summary>
-    internal static async Task<(ReviewSource Before, ReviewSource After)> OpenAsync(string before, string after, string? repository, CancellationToken token)
+    // commits: Both are versions in Git, whatever files exist. The author of a checked out branch chooses its file names.
+    internal static async Task<(ReviewSource Before, ReviewSource After)> OpenAsync(string before, string after, string? repository, bool commits, CancellationToken token)
     {
-        var first = await OneAsync(before, after, repository, token);
+        var first = await OneAsync(before, after, repository, commits, token);
         try
         {
-            var second = await OneAsync(after, before, repository, token);
+            var second = await OneAsync(after, before, repository, commits, token);
             if (first.IsFile == second.IsFile || first.Files.Count == 0 || second.Files.Count == 0) return (first, second);
             second.Dispose();
             throw new InvalidDataException("Compare two files or two folders.");
@@ -56,14 +59,20 @@ internal sealed class ReviewSource : IDisposable
         return null;
     }
 
-    private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, CancellationToken token)
+    private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, bool commits, CancellationToken token)
     {
-        if (Local(operand, token) is { } local) return local;
         int colon = operand.IndexOf(':');
         string revision = colon < 0 ? operand : operand[..colon];
-        string? path = colon < 0 ? null : operand[(colon + 1)..].Replace('\\', '/').Trim('/');
-        string? partner = Directory.Exists(other) ? Path.GetFullPath(other) : File.Exists(other) ? Path.GetDirectoryName(Path.GetFullPath(other)) : null;
+        string? partner = commits ? null : Directory.Exists(other) ? Path.GetFullPath(other) : File.Exists(other) ? Path.GetDirectoryName(Path.GetFullPath(other)) : null;
         string place = repository ?? partner ?? Environment.CurrentDirectory;
+        if (!commits && (File.Exists(operand) || Directory.Exists(operand)))
+        {
+            // Git refuses such a name too. No version in Git starts with a dot or with the root of a drive.
+            if (operand[0] != '.' && !Path.IsPathRooted(operand) && await IsVersionAsync(place, revision, token))
+                throw new InvalidDataException("A version is a file or folder and also a name in Git. Write ./ in front of the path, or use --commits.");
+            return Local(operand, token)!;
+        }
+        string? path = colon < 0 ? null : operand[(colon + 1)..].Replace('\\', '/').Trim('/');
         // A commit next to a folder means the same folder in that commit. With --repository the folder can be anywhere.
         bool derived = path == null && partner != null && repository == null;
         if (derived) path = (await GitRepository.PrefixAsync(partner!, token) + (File.Exists(other) ? Path.GetFileName(other) : "")).TrimEnd('/');
@@ -84,6 +93,16 @@ internal sealed class ReviewSource : IDisposable
             result.Add(string.IsNullOrEmpty(path) ? file : file[(path.Length + 1)..], id);
         }
         return found || derived ? result : throw new InvalidDataException("The path does not exist in one of the versions.");
+    }
+
+    private static async Task<bool> IsVersionAsync(string place, string revision, CancellationToken token)
+    {
+        try
+        {
+            await GitRepository.TreeAsync(place, revision, token);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or Win32Exception) { return false; } // Two folders need no Git.
     }
 
     private void AddFolder(CancellationToken token)

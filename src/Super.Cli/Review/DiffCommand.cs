@@ -5,7 +5,7 @@ using Super.Extensions;
 
 namespace Super.Cli.Review;
 
-internal sealed record DiffCommand(string Base, string Head, string Format, int? MaxSize, string? Repository, string? Output)
+internal sealed record DiffCommand(string Base, string Head, string Format, int? MaxSize, string? Repository, bool Commits, string? Output)
 {
     // GitHub refuses a comment with more than 65,536 characters. The rest is for the marker of the action.
     internal const int DefaultMarkdownSize = 60_000;
@@ -14,24 +14,27 @@ internal sealed record DiffCommand(string Base, string Head, string Format, int?
 
     internal const string Usage = """
         super diff <base> <head> [--format text|markdown|json] [--max-size <bytes>]
-            [--repository <folder>] [--output <new file>]
+            [--commits] [--repository <folder>] [--output <new file>]
 
         Compare UiPath workflows, project.json and the Object Repository without layout changes.
         A version is a file, a folder or a Git branch, tag or commit. main:Orders is the folder Orders
         in main. A commit next to a folder means the same folder in that commit, unless --repository
-        names the repository to read.
+        names the repository to read. With --commits both versions are always read from Git, also
+        if a file or folder has the same name.
         Values that look like a secret are hidden. --max-size limits text and Markdown (default 60000 for Markdown).
-        Exit codes: 0 no changes, 1 changes, 2 invalid input or failure, 3 a file could not be compared.
+        Exit codes: 0 no changes, 1 changes, 2 invalid input or failure, 3 no changes, but a file
+        could not be compared.
         """;
 
     internal static DiffCommand Parse(string[] args)
     {
-        var (operands, values) = Arguments(args, "--format", "--max-size", "--repository", "--output");
+        bool commits = args.Count(arg => arg == "--commits") switch { 0 => false, 1 => true, _ => throw new ArgumentException() };
+        var (operands, values) = Arguments([.. args.Where(arg => arg != "--commits")], "--format", "--max-size", "--repository", "--output");
         if (operands is not [var before, var after]) throw new ArgumentException();
         string format = values.GetValueOrDefault("--format", "text");
         if (format is not ("text" or "markdown" or "json") || format == "json" && values.ContainsKey("--max-size")) throw new ArgumentException();
         return new(before, after, format, Size(values) ?? (format == "markdown" ? DefaultMarkdownSize : null),
-            values.TryGetValue("--repository", out string? root) ? Path.GetFullPath(root) : null,
+            values.TryGetValue("--repository", out string? root) ? Path.GetFullPath(root) : null, commits,
             values.TryGetValue("--output", out string? output) ? Path.GetFullPath(output) : null);
     }
 
@@ -70,7 +73,7 @@ internal sealed record DiffCommand(string Base, string Head, string Format, int?
 
         try
         {
-            var (before, after) = await ReviewSource.OpenAsync(command.Base, command.Head, command.Repository, token);
+            var (before, after) = await ReviewSource.OpenAsync(command.Base, command.Head, command.Repository, command.Commits, token);
             DiffReport report;
             using (before)
             using (after) report = await new Comparison(before, after).RunAsync(token);

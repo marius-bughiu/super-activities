@@ -56,8 +56,9 @@ internal static class SafeText
         return null;
     }
 
+    // Both names count for both values. A new name for the target must not reveal the old value.
     internal static string? Secret(PropertyChange property, XamlValue? value) =>
-        value is XamlText { Kind: not (TextKind.Type or TextKind.Null) } text ? Secret(text.Text, text.IsExpression, property.Name, property.Subject)
+        value is XamlText { Kind: not (TextKind.Type or TextKind.Null) } text ? Secret(text.Text, text.IsExpression, property.Name, property.Subject, property.OldSubject)
         : value is XamlReference reference ? Secret(reference.Label) : null;
 
     /// <summary>
@@ -80,13 +81,17 @@ internal static class SafeText
         return result.ToString();
     }
 
-    /// <summary>Shortens two texts to the place where they first differ.</summary>
-    internal static (string Before, string After) Excerpt(string before, string after, int limit)
+    /// <summary>
+    /// Shortens two texts to the place where they first differ. More is set if they also differ behind it. A
+    /// harmless edit at the start must not hide a later one.
+    /// </summary>
+    internal static (string Before, string After, bool More) Excerpt(string before, string after, int limit)
     {
-        int start = 0;
-        if (Math.Max(before.Length, after.Length) > limit)
-            start = Math.Max(0, before.AsSpan().CommonPrefixLength(after) - limit / 4);
-        return (Cut(before, start, limit), Cut(after, start, limit));
+        if (Math.Max(before.Length, after.Length) <= limit) return (before, after, false);
+        if (before == after) return (Cut(before, 0, limit), Cut(after, 0, limit), false);
+        int same = before.AsSpan().CommonPrefixLength(after), start = Math.Max(0, same - limit / 4), end = 0;
+        while (end < Math.Min(before.Length, after.Length) - same && before[^(end + 1)] == after[^(end + 1)]) end++;
+        return (Cut(before, start, limit), Cut(after, start, limit), Math.Max(before.Length, after.Length) - end > start + limit);
     }
 
     internal static string Cut(string text, int start, int limit)

@@ -31,5 +31,6 @@ internal sealed record Unreadable(string Path, bool Before, string Reason);
 internal sealed record DiffReport(string Base, string Head, IReadOnlyList<FileDiff> Files, IReadOnlyList<string> Unchanged, IReadOnlyList<Unreadable> Skipped)
 {
     internal int Changes => Files.Sum(file => Math.Max(file.Changes.Count, 1));
-    internal int ExitCode => Skipped.Count > 0 ? 3 : Files.Count > 0 ? 1 : 0;
+    // The order of super deps audit. A change stays a change if another file could not be read.
+    internal int ExitCode => Files.Count > 0 ? 1 : Skipped.Count > 0 ? 3 : 0;
 }

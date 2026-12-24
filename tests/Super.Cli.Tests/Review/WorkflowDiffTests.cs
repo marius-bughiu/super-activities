@@ -14,7 +14,7 @@ public sealed class WorkflowDiffTests
     public static TheoryData<string, string> Rewrites()
     {
         var data = new TheoryData<string, string>();
-        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "workflow-review/after/Main.xaml" })
+        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "Data/Review/ElseIf.xaml", "workflow-review/after/Main.xaml" })
             foreach (string rewrite in XamlRewriter.Names) data.Add(file, rewrite);
         return data;
     }
@@ -37,6 +37,7 @@ public sealed class WorkflowDiffTests
     {
         string[] files = Corpus();
         Assert.True(files.Length > 60, $"Only {files.Length} files.");
+        files = [.. files, Fixture("ElseIf.xaml")];
         foreach (string file in files)
         {
             string text = File.ReadAllText(file);
@@ -54,9 +55,11 @@ public sealed class WorkflowDiffTests
     [Fact]
     public void EveryChangedValueTypeAndOrderIsReported()
     {
-        foreach (string file in Corpus().Concat([Fixture("Framework.xaml"), Fixture("Flowchart.xaml")]))
+        foreach (var (file, ids) in Corpus().Concat([Fixture("Framework.xaml"), Fixture("Flowchart.xaml"), Fixture("ElseIf.xaml")]).SelectMany(file => new[] { (file, true), (file, false) }))
         {
             string text = File.ReadAllText(file);
+            // Files that no Studio wrote have no IDs.
+            if (!ids) text = System.Text.RegularExpressions.Regex.Replace(text, "sap2010:WorkflowViewState.IdRef=\"[^\"]+\"", "");
             var tree = WorkflowTree.Parse(text);
             int count = Mutations(XDocument.Parse(text)).Count();
             for (int i = 0; i < count; i++)
@@ -64,7 +67,7 @@ public sealed class WorkflowDiffTests
                 var copy = XDocument.Parse(text);
                 var (name, change) = Mutations(copy).ElementAt(i);
                 change();
-                Assert.True(WorkflowDiff.Compare(tree, WorkflowTree.Parse(copy.ToString(SaveOptions.DisableFormatting))).Count > 0, $"{file}: {name}");
+                Assert.True(WorkflowDiff.Compare(tree, WorkflowTree.Parse(copy.ToString(SaveOptions.DisableFormatting))).Count > 0, $"{file} {(ids ? "" : "without IDs")}: {name}");
             }
         }
     }
@@ -93,6 +96,11 @@ public sealed class WorkflowDiffTests
             if (element.Name.LocalName is "Sequence" && steps.Length > 1 && !XNode.DeepEquals(steps[0], steps[1]))
                 yield return ($"{element.Name.LocalName} order", () => { var first = steps[0]; first.Remove(); steps[1].AddAfterSelf(first); });
             if (element.Name.LocalName is "Sequence" && steps.Length > 0) yield return ($"{element.Name.LocalName} without a step", steps[0].Remove);
+            // The first step into each other container, also into another branch of the same activity.
+            if (element.Name.LocalName is not "Sequence" || steps.Length == 0) continue;
+            int target = 0;
+            foreach (var other in document.Descendants(element.Name).Where(other => other != element && !other.Ancestors().Contains(steps[0]) && other != steps[0]).Take(20))
+                yield return ($"{element.Name.LocalName} step to container {target++}", () => { steps[0].Remove(); other.Add(steps[0]); });
         }
     }
 
@@ -236,6 +244,66 @@ public sealed class WorkflowDiffTests
         Assert.Equal((ChangeKind.Moved, "B"), (moved.Kind, moved.Name));
     }
 
+    // The branches of an Else If have neither an ID nor a name.
+    [Fact]
+    public void AnActivityThatChangesItsBranchMoved()
+    {
+        string text = File.ReadAllText(Fixture("ElseIf.xaml"));
+        var document = XDocument.Parse(text);
+        var blocks = document.Descendants().Where(element => element.Name.LocalName == "IfElseIfBlock").ToArray();
+        Assert.Equal(2, blocks.Length);
+        XElement Then(int index) => blocks[index].Elements().Last();
+
+        // The content of both branches trades places.
+        var (large, small) = (Then(0).Elements().Single(), Then(1).Elements().Single());
+        large.Remove();
+        small.ReplaceWith(large);
+        Then(0).Add(small);
+        var changes = Diff(text, document.ToString());
+        Assert.Equal([(ChangeKind.Moved, "Small"), (ChangeKind.Moved, "Large")], changes.Select(change => (change.Kind, change.Name)));
+        Assert.Equal(["Approve", "By amount (ElseIfs)", "IfElseIfBlock (Then)"], changes[0].Container);
+
+        // Only one goes to the other branch, and the first branch stays behind without content.
+        document = XDocument.Parse(text);
+        blocks = [.. document.Descendants().Where(element => element.Name.LocalName == "IfElseIfBlock")];
+        small = Then(1).Elements().Single();
+        small.Remove();
+        Then(0).Elements().Single().ReplaceWith(small);
+        Assert.Contains(Diff(text, document.ToString()), change => (change.Kind, change.Name) == (ChangeKind.Moved, "Small"));
+
+        // A new branch in front is one addition with its condition and moves nothing.
+        document = XDocument.Parse(text);
+        var first = document.Descendants().First(element => element.Name.LocalName == "IfElseIfBlock");
+        first.AddBeforeSelf(XElement.Parse(first.ToString().Replace("1000", "5000").Replace("_1\"", "_8\"").Replace("_2\"", "_9\"").Replace("Large", "Huge").Replace("Ask the manager", "Ask the owner")));
+        changes = Diff(text, document.ToString());
+        Assert.Equal([(ChangeKind.Added, "IfElseIfBlock"), (ChangeKind.Added, "Huge"), (ChangeKind.Added, "Ask the owner")], changes.Select(change => (change.Kind, change.Name)));
+        Assert.Equal(("Condition", "[amount > 5000]"), (changes[0].Properties[0].Name, Source(changes[0].Properties[0].After)));
+
+        // Another condition is one change, and the order of the branches counts.
+        var condition = Assert.Single(Diff(text, text.Replace("1000", "2000")));
+        Assert.Equal((ChangeKind.Changed, "IfElseIfBlock", "Condition"), (condition.Kind, condition.Name, Assert.Single(condition.Properties).Name));
+        document = XDocument.Parse(text);
+        first = document.Descendants().First(element => element.Name.LocalName == "IfElseIfBlock");
+        var second = first.ElementsAfterSelf().Single();
+        first.Remove();
+        second.AddAfterSelf(first);
+        var moved = Assert.Single(Diff(text, document.ToString()));
+        Assert.Equal((ChangeKind.Moved, "IfElseIfBlock"), (moved.Kind, moved.Name));
+    }
+
+    // Lists and delegates only carry activities. With several of them the place tells them apart.
+    [Fact]
+    public void AnActivityThatChangesItsDelegateMoved()
+    {
+        static string Handlers(string first, string second) => Workflow($"""
+            <ui:Custom DisplayName="Custom"><ui:Custom.Handlers><ActivityAction>{first}</ActivityAction><ActivityAction>{second}</ActivityAction></ui:Custom.Handlers></ui:Custom>
+            """);
+        string a = Log("A", "LogMessage_1"), b = Log("B", "LogMessage_2"), c = Log("C", "LogMessage_3");
+        var change = Assert.Single(Diff(Handlers(a, Sequence("Sequence_2", b, c)), Handlers(a, Sequence("Sequence_2", c, b))));
+        Assert.Equal(ChangeKind.Moved, change.Kind);
+        Assert.Equal([ChangeKind.Moved, ChangeKind.Moved], Diff(Handlers(a, b), Handlers(b, a)).Select(item => item.Kind));
+    }
+
     [Fact]
     public void AStepOfAFlowchartReportsItsConnections()
     {
@@ -308,11 +376,12 @@ public sealed class WorkflowDiffTests
         // The deepest file that the limit allows, on a thread with a small stack.
         string deep = Header + string.Concat(Enumerable.Repeat("<Sequence>", 505)) + string.Concat(Enumerable.Repeat("</Sequence>", 505)) + "</Activity>";
         string steps = Header + "<Flowchart>" + string.Concat(Enumerable.Repeat("<FlowStep><FlowStep.Next>", 250)) + "<FlowStep />" + string.Concat(Enumerable.Repeat("</FlowStep.Next></FlowStep>", 250)) + "</Flowchart></Activity>";
+        string settings = Header + "<Sequence><ui:Custom>" + string.Concat(Enumerable.Repeat("<ui:Settings.A><ui:Settings>", 250)) + "<Sequence />" + string.Concat(Enumerable.Repeat("</ui:Settings></ui:Settings.A>", 250)) + "</ui:Custom></Sequence></Activity>";
         string type = Header + $"""<Sequence x:TypeArguments="{string.Concat(Enumerable.Repeat("x:List(", 100_000))}" /></Activity>""";
         int count = 0;
         var thread = new Thread(() =>
         {
-            foreach (string text in new[] { deep, steps, type })
+            foreach (string text in new[] { deep, steps, settings, type })
             {
                 Assert.Empty(Diff(text, text));
                 Assert.NotEmpty(new Digest([], [new("Main.xaml", WorkflowTree.Parse(text), null)]).Write(4000));
@@ -321,7 +390,7 @@ public sealed class WorkflowDiffTests
         }, 1024 * 1024);
         thread.Start();
         thread.Join();
-        Assert.Equal(3, count);
+        Assert.Equal(4, count);
     }
 
     private static string Source(XamlValue? value) => Assert.IsType<XamlText>(value).Source;

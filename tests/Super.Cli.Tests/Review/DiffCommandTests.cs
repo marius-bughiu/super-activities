@@ -50,13 +50,15 @@ public sealed class DiffCommandTests : IDisposable
     // None of these may reach git as an option.
     [InlineData("--output=stolen", "b")]
     [InlineData("a", "-b")]
+    [InlineData("a", "b", "--commits", "--commits")]
+    [InlineData("a", "b", "--format", "--commits")]
     [InlineData("a", "b", "--repository", "--upload-pack=x")]
     public async Task WrongArgumentsPrintTheUsage(params string[] args) => Assert.StartsWith("super diff <base> <head>", await DiffAsync(2, args));
 
     [Fact]
     public async Task HelpNamesTheExitCodes()
     {
-        Assert.Contains("3 a file could not be compared", await DiffAsync(0, "--help"));
+        Assert.Contains("3 no changes, but a file", await DiffAsync(0, "--help"));
         Assert.Contains("0 success", await DigestAsync(0, "-h"));
     }
 
@@ -107,6 +109,45 @@ public sealed class DiffCommandTests : IDisposable
         _folder.Git("diff", "v1", "main");
         Assert.True(File.Exists(marker));
         Assert.Equal(state, _folder.Git("rev-parse", "HEAD") + _folder.Git("symbolic-ref", "HEAD"));
+    }
+
+    // Whoever writes a branch chooses its file names. A folder must not replace the commit of the same name.
+    [Fact]
+    public async Task AFolderWithTheNameOfACommitNeverReplacesIt()
+    {
+        string root = _folder.Root;
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        Copy(Sample("before"), Path.Combine(root, "Orders"));
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "Before");
+        Copy(Sample("after"), Path.Combine(root, "Orders"));
+        foreach (string name in new[] { "HEAD", "HEAD^1", "main", "other" }) _folder.Write(name + "/project.json", "{}");
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "After");
+
+        foreach (var (before, after) in new[] { ("HEAD^1", "HEAD"), ("HEAD^1", "main") })
+        {
+            var (code, report) = await ProcessAsync(root, "diff", before, after, "--commits", "--repository", ".");
+            Assert.Equal(1, code);
+            Assert.Contains("Calculate total", report);
+            Assert.Contains("HEAD/project.json added", report);
+            Assert.Equal(1, (await ProcessAsync(root, "diff", before, after, "--commits")).Exit);
+            // Without the option nobody can tell what the user means.
+            foreach (string[] more in new string[][] { [], ["--repository", "."] })
+            {
+                (code, report) = await ProcessAsync(root, ["diff", before, after, .. more]);
+                Assert.Equal(2, code);
+                Assert.Contains("use --commits", report);
+            }
+        }
+        Assert.Equal(2, (await ProcessAsync(root, "diff", "main", "./Orders")).Exit);
+        Assert.Contains("use --commits", (await ProcessAsync(root, "diff", "main:Orders", "HEAD")).Text);
+        // An exact path stays a folder, and so does a name that Git does not know.
+        Assert.Equal(0, (await ProcessAsync(root, "diff", "./HEAD", "./main")).Exit);
+        Assert.Equal(0, (await ProcessAsync(root, "diff", "other", "./main")).Exit);
+        Assert.Equal(0, (await ProcessAsync(root, "diff", "other", Path.Combine(root, "HEAD"))).Exit);
+        // The option never reads a folder.
+        Assert.Contains("Git does not know", (await ProcessAsync(root, "diff", "other", "HEAD", "--commits")).Text);
     }
 
     [Fact]
@@ -178,13 +219,20 @@ public sealed class DiffCommandTests : IDisposable
         File.WriteAllBytes(Path.Combine(after, "Bytes.xaml"), [0xFF, 0x00, 0xC3, 0x28]);
         _folder.Write("after/.objects/AAAA/.metadata", "[]");
 
-        var report = await JsonAsync(3, before, after);
+        // The exit code reports the change, as super deps audit does. The report says that it is incomplete.
+        var report = await JsonAsync(1, before, after);
+        Assert.False(report.GetProperty("complete").GetBoolean());
         Assert.Equal(["Main.xaml"], report.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
         Assert.Equal(["head .objects/AAAA/.metadata", "base Bad.xaml", "head Bad.xaml", "head Bytes.xaml", "head project.json"],
             report.GetProperty("notCompared").EnumerateArray().Select(file => $"{file.GetProperty("version")} {file.GetProperty("path")}").OrderBy(text => text[5..], StringComparer.Ordinal));
-        string text = await DiffAsync(3, before, after);
+        string text = await DiffAsync(1, before, after);
         Assert.Contains("- 'Bad.xaml' (first version): Invalid or unsupported XML.", text);
         Assert.DoesNotContain("Secret", text);
+
+        // Without a change the code says that the answer is not certain.
+        File.Copy(Path.Combine(before, "Main.xaml"), Path.Combine(after, "Main.xaml"), overwrite: true);
+        Assert.Contains("no changes", await DiffAsync(3, before, after));
+        Assert.Contains("**Not compared**\n", await DiffAsync(3, before, after, "--format", "markdown"));
     }
 
     [Fact]
@@ -208,6 +256,70 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("#### `Main.xaml` removed, 4 activities\n", markdown);
         Assert.Contains("#### `New.xaml` added, 2 activities\n", markdown);
         Assert.Contains("#### `Shared/Post.xaml` (before: `Post.xaml`) renamed\n", markdown);
+    }
+
+    [Fact]
+    public async Task ARenamedProjectKeepsItsHistory()
+    {
+        string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b");
+        Copy(Sample("before"), Path.Combine(a, "Orders"));
+        Copy(Sample("after"), Path.Combine(b, "Finance", "Invoices"));
+        var sample = (await JsonAsync(1, Sample("before"), Sample("after"))).GetProperty("files").EnumerateArray().ToDictionary(file => file.GetProperty("path").GetString()!);
+        var report = await JsonAsync(1, a, b);
+        await CheckAsync(report);
+
+        // Another project with the same file names moved too, and a third one is new.
+        Copy(Sample("before"), Path.Combine(a, "Refunds"));
+        Copy(Sample("before"), Path.Combine(b, "Finance", "Credits"));
+        foreach (string file in new[] { "a/Refunds", "b/Finance/Credits" })
+        {
+            File.Delete(Path.Combine(_folder.Root, file, "Workflows", "PostInvoice.xaml"));
+            _folder.Write(file + "/Refund.xaml", "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\"><WriteLine Text=\"refund\" /></Sequence>");
+        }
+        _folder.Write("b/Finance/New/project.json", """{ "name": "New" }""");
+        report = await JsonAsync(1, a, b);
+        await CheckAsync(report);
+        Assert.Equal([".objects", "Main.xaml", "Refund.xaml", "project.json"], report.GetProperty("files").EnumerateArray()
+            .Where(file => file.GetProperty("path").GetString()!.StartsWith("Finance/Credits/", StringComparison.Ordinal) && file.GetProperty("status").GetString() == "renamed" && file.GetProperty("changes").GetArrayLength() == 0)
+            .Select(file => file.GetProperty("oldPath").GetString()!["Refunds/".Length..]));
+        Assert.Equal("added", Assert.Single(report.GetProperty("files").EnumerateArray(), file => file.GetProperty("path").GetString() == "Finance/New/project.json").GetProperty("status").GetString());
+
+        Task CheckAsync(JsonElement actual)
+        {
+            var files = actual.GetProperty("files").EnumerateArray().Where(file => file.GetProperty("path").GetString()!.StartsWith("Finance/Invoices/", StringComparison.Ordinal)).ToArray();
+            Assert.Equal([".objects", "Main.xaml", "Workflows/PostInvoice.xaml", "project.json"], files.Select(file => file.GetProperty("oldPath").GetString()!["Orders/".Length..]));
+            foreach (var file in files)
+            {
+                Assert.Equal("renamed", file.GetProperty("status").GetString());
+                // The dependency, the selector and the activities are the same changes as without the new folder.
+                string expected = sample.TryGetValue(file.GetProperty("oldPath").GetString()!["Orders/".Length..], out var same) ? same.GetProperty("changes").ToString() : "[]";
+                Assert.Equal(expected, file.GetProperty("changes").ToString());
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task ProjectsWithoutACommonWorkflowArePairedByTheirNameOnly()
+    {
+        _folder.Write("a/One/project.json", """{ "name": "Orders", "dependencies": { "A": "[1.0.0]" } }""");
+        _folder.Write("b/Two/project.json", """{ "name": "Orders", "dependencies": { "A": "[2.0.0]" } }""");
+        string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b");
+        Assert.Contains("Two/project.json (before: One/project.json) renamed\n- Changed dependency 'A'\n  - Version: '[1.0.0]' -> '[2.0.0]'\n", await DiffAsync(1, a, b));
+        _folder.Write("b/Two/project.json", """{ "name": "Refunds" }""");
+        string text = await DiffAsync(1, a, b);
+        Assert.Contains("One/project.json removed", text);
+        Assert.Contains("Two/project.json added", text);
+        // Both workflows left the project for different ones, so nothing says where it went.
+        const string workflow = "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\"><WriteLine Text=\"{0}\" /></Sequence>";
+        _folder.Write("a/One/A.xaml", string.Format(workflow, "a"));
+        _folder.Write("a/One/B.xaml", string.Format(workflow, "b"));
+        _folder.Write("b/Two/A.xaml", string.Format(workflow, "a"));
+        _folder.Write("b/Three/B.xaml", string.Format(workflow, "b"));
+        _folder.Write("b/Three/project.json", "{}");
+        text = await DiffAsync(1, a, b);
+        Assert.Contains("One/project.json removed", text);
+        Assert.Contains("Two/A.xaml (before: One/A.xaml) renamed", text);
     }
 
     [Fact]

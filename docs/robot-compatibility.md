@@ -957,7 +957,8 @@ build and the `super` version with each result.
    it. Move and collapse some boxes, save and run `super diff HEAD .`. Expect exit code 0 and one file that differs only in layout.
 2. **One edit.** Change the expression of one Assign, save and compare again. Expect this one change with its display name and `IdRef`.
    Then rename an argument in the **Arguments** panel, drag one activity to another place, and copy and paste another one.
-   Expect one entry for each, apart from the expressions that Studio adapted to the new name.
+   Expect one entry for each, apart from the expressions that Studio adapted to the new name. Drag an activity to another branch of an
+   **Else If** and expect it as moved.
 3. **Other values.** Change a type, an import and an annotation. Upgrade an activity package and open the project again. Record every
    entry that shows no change for the user.
 4. **Object Repository.** Commit a project with an application, two screens and some elements. Change one selector, take a new picture of another

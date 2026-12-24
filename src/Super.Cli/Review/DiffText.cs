@@ -111,19 +111,21 @@ internal sealed class DiffText(bool markdown)
     private string Property(ChangeKind kind, PropertyChange property)
     {
         var (before, after) = (Value(property, property.Before), Value(property, property.After));
+        string rest = "";
         if (before.Text is { } old && after.Text is { } now)
         {
             if (old == now) (before, after) = (Distinct(property.Before, before), Distinct(property.After, after));
             else
             {
-                var (left, right) = SafeText.Excerpt(old, now, MaxValue);
+                var (left, right, more) = SafeText.Excerpt(old, now, MaxValue);
+                if (more) rest = " (more differences behind this part, use --format json)";
                 (before, after) = (before with { Text = left }, after with { Text = right });
             }
         }
         string name = Label(property.Name) + ": ";
         if (kind == ChangeKind.Added && property.Before == null) return name + Show(after);
         if (kind == ChangeKind.Removed) return name + Show(before);
-        return $"{name}{Show(before)} {_arrow} {Show(after)}";
+        return $"{name}{Show(before)} {_arrow} {Show(after)}{rest}";
 
         string Show((string? Text, string? Note) value) => value.Text == null ? value.Note! : Code(SafeText.Cut(value.Text, 0, MaxValue + 6)) + value.Note;
     }

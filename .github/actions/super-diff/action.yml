@@ -2,10 +2,10 @@ name: Super workflow comparison
 description: Compare the UiPath workflows of a pull request and keep one comment with the result up to date.
 inputs:
   base:
-    description: First version, such as a branch, a tag or a commit. The default is the target branch of the pull request.
+    description: First Git version, such as a branch, a tag or a commit. The default is the target branch of the pull request.
     default: HEAD^1
   head:
-    description: Second version. The default is the merge commit that actions/checkout checks out for a pull request.
+    description: Second Git version. The default is the merge commit that actions/checkout checks out for a pull request.
     default: HEAD
   key:
     description: Name of the comment. Use different names if a workflow compares more than one thing.
@@ -21,7 +21,7 @@ inputs:
     default: ${{ github.token }}
 outputs:
   changes:
-    description: Whether a workflow, a project.json or an Object Repository changed.
+    description: Whether a workflow, a project.json or an Object Repository changed or could not be compared.
     value: ${{ steps.compare.outputs.changes }}
   report:
     description: Absolute path of the Markdown report on the runner.
