@@ -229,27 +229,127 @@ public sealed class RedactTests
     }
 
     [Fact]
-    public void PatternsMayCoverSeveralPartsOfAJsonText()
+    public void AMatchAcrossSeveralValuesHidesEachOfThem()
     {
         const string text = """{"customer":"C-17","mail":"ana@example.org","card":"4111111111111111"}""";
-        const string start = "{\"customer\":\"";
         // The email address must not keep the pattern from running.
-        Assert.Equal("""{[redacted],"mail":"[redacted]","card":"411111******1111"}""", Redact(text, patterns: ["\"customer\":\"[^\"]+\""]).Text);
-        Assert.Equal($$"""{{start}}[redacted]"}""", Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Text);
-        Assert.Equal(["overlap"], Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]).Findings.Select(one => one.Type));
+        Assert.Equal("""{"[redacted]":"[redacted]","mail":"[redacted]","card":"411111******1111"}""", Redact(text, patterns: ["\"customer\":\"[^\"]+\""]).Text);
+        var (redacted, findings) = Redact(text, patterns: ["C-17.*org\",\"card\":\"4111"]);
+        Assert.Equal("""{"customer":"[redacted]","[redacted]":"[redacted]","[redacted]":"[redacted]"}""", redacted);
+        // The finding goes from the customer number to the end of the card number.
+        Assert.Equal(["overlap at 13, length 55"], findings.Select(one => one.ToString()));
         Assert.Equal(["regex-1", "email", "card"], Redact(text, patterns: ["C-[0-9]+"]).Findings.Select(one => one.Type));
         Assert.Equal("[redacted]", Redact(text, patterns: ["[a-z]?"]).Text);
         // The first pattern widens the card, and the second one then touches both values.
-        var (redacted, findings) = Redact("""{"card":"4111 1111 1111 1111","mail":"ana@example.org"}""", patterns: ["\"card\":\"4111", "1111\",\"mail\":\"ana"]);
-        Assert.Equal("""{[redacted]"}""", redacted);
+        (redacted, findings) = Redact("""{"card":"4111 1111 1111 1111","mail":"ana@example.org"}""", patterns: ["\"card\":\"4111", "1111\",\"mail\":\"ana"]);
+        Assert.Equal("""{"[redacted]":"[redacted]","[redacted]":"[redacted]"}""", redacted);
         Assert.Equal(["overlap"], findings.Select(one => one.Type));
         // The same holds for JSON inside a string, at each level.
         string Wrap(string json) => JsonSerializer.Serialize(new { body = json });
         foreach (string name in new[] { "mail", "note" })
         {
-            string inner = """{"customer":"C-17","NAME":"ana@example.org"}""".Replace("NAME", name), hidden = """{[redacted],"NAME":"[redacted]"}""".Replace("NAME", name);
+            string inner = """{"customer":"C-17","NAME":"ana@example.org"}""".Replace("NAME", name);
+            string hidden = """{"[redacted]":"[redacted]","NAME":"[redacted]"}""".Replace("NAME", name);
             Assert.Equal(Wrap(Wrap(hidden)), Redact(Wrap(Wrap(inner)), patterns: ["\"customer\":\"[^\"]+\""]).Text);
         }
+    }
+
+    [Theory]
+    [InlineData("""{"ok":true}""", "true", """{"ok":"[redacted]"}""")]
+    [InlineData("""{"ok":null, "no":false}""", ":null", """{"ok":"[redacted]", "no":false}""")]
+    [InlineData("""{"card":4111111111111111}""", "(?<=:)4111", """{"card":"[redacted]"}""")]
+    [InlineData("""{"id":4711}""", "(?<=:)47", """{"id":"[redacted]11"}""")]
+    [InlineData("[1,-2.5e+3,4]", ",-2.5", """[1,"[redacted]e+3",4]""")]
+    [InlineData("""{"a":1/*b*/}""", @"1/\*b\*", """{"a":"[redacted]"/*[redacted]*/}""")]
+    [InlineData("""{"a":[1,"b"],"":""}""", "(?s).+", """{"[redacted]":["[redacted]","[redacted]"],"":""}""")]
+    // At the outer level, the text of the inner document has one more backslash.
+    [InlineData("""{"body":"{\"a\\nb\":[4711,true]}"}""", "nb", """{"body":"{\"a[redacted]\":[4711,true]}"}""")]
+    [InlineData("""{"body":"{\"a\\nb\":[4711,true]}"}""", """b\\":\[4711,tr""", """{"body":"{\"a\\n[redacted]\":[\"[redacted]\",\"[redacted]ue\"]}"}""")]
+    // Without a name or value there is nothing to hide.
+    [InlineData("""{"a":""}""", "[{}:\"]+", """{"a":""}""")]
+    public void AnExpressionKeepsJsonValid(string text, string pattern, string expected)
+    {
+        var (redacted, findings) = Redact(text, patterns: [pattern]);
+        Assert.Equal(expected, redacted);
+        Assert.Equal(redacted != text, findings.Length > 0);
+    }
+
+    // Any part of a document can be a pattern. Its text must be gone, and each level must still be JSON.
+    [Fact]
+    public void EveryPartOfADocumentCanBeHidden()
+    {
+        var random = new Random(17);
+        string Value(int depth) => random.Next(depth > 3 ? 4 : 7) switch
+        {
+            0 => random.Next(-99, 99999).ToString(), 1 => "true", 2 => "null",
+            4 => "[" + string.Join(", ", Enumerable.Range(0, random.Next(4)).Select(_ => Value(depth + 1))) + "]",
+            5 => "{" + string.Join(",", Enumerable.Range(0, random.Next(4)).Select(_ => Text(depth + 1) + ":" + Value(depth + 1))) + "}",
+            6 => JsonSerializer.Serialize("[" + Value(depth + 1) + "]"),
+            _ => Text(depth)
+        };
+        string Text(int _) => JsonSerializer.Serialize(string.Concat(Enumerable.Range(0, random.Next(6)).Select(_ => "ab \n\"\\é/{:,"[random.Next(11)])));
+        // Every level keeps its brackets, and no name or value holds the part any more. Returns the number of inner documents.
+        static int Compare(JsonElement before, JsonElement after, string part)
+        {
+            if (before.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            {
+                Assert.Equal(before.ValueKind, after.ValueKind);
+                Assert.Equal(Children(before).Count(), Children(after).Count());
+                return Children(before).Zip(Children(after), (one, other) => Compare(one, other, part)).Sum();
+            }
+            if (before.ValueKind == JsonValueKind.String) Assert.Equal(JsonValueKind.String, after.ValueKind);
+            else if (after.ValueKind != JsonValueKind.String) Assert.Equal(before.GetRawText(), after.GetRawText());
+            string text = after.ValueKind == JsonValueKind.String ? after.GetString()! : after.GetRawText();
+            if (before.ValueKind == JsonValueKind.String && Inner(before.GetString()!) is { } inner) return 1 + Compare(inner, Parse(text), part);
+            Assert.DoesNotContain(part, text.Replace("[redacted]", "\u0001"), StringComparison.Ordinal);
+            return 0;
+        }
+        static IEnumerable<JsonElement> Children(JsonElement one) => one.ValueKind == JsonValueKind.Array
+            ? one.EnumerateArray() : one.EnumerateObject().SelectMany(pair => new[] { Parse(JsonSerializer.Serialize(pair.Name)), pair.Value });
+        // A text such as "" is a document too.
+        static JsonElement? Inner(string text)
+        {
+            try { return text.Length > 1 && text[0] is '[' or '"' or '{' or '/' ? Parse(text) : null; }
+            catch (JsonException) { return null; }
+        }
+        static JsonElement Parse(string json)
+        {
+            using var document = JsonDocument.Parse(json, new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            return document.RootElement.Clone();
+        }
+        int nested = 0, changed = 0;
+        for (int i = 0; i < 3000; i++)
+        {
+            string text = "[" + Value(0) + "," + Value(0) + "]";
+            int start = random.Next(text.Length), length = random.Next(1, Math.Min(12, text.Length - start) + 1);
+            string pattern = System.Text.RegularExpressions.Regex.Escape(text.Substring(start, length));
+            string redacted = "";
+            SensitiveFinding[] findings;
+            try
+            {
+                (redacted, findings) = Redact(text, [], [pattern]);
+                nested += Compare(Parse(text), Parse(redacted), text.Substring(start, length));
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException) { throw new InvalidOperationException($"{text} with {pattern} gives {redacted}", error); }
+            Assert.All(findings, one => Assert.InRange(one.Offset + one.Length, one.Offset + 1, text.Length));
+            if (findings.Length == 0) Assert.Equal(text, redacted);
+            else changed++;
+        }
+        Assert.InRange(nested, 500, int.MaxValue);
+        Assert.InRange(changed, 1500, 3000);
+    }
+
+    // By default, .NET stops at 64 levels. The escaped quotation mark would then keep the value in the text.
+    [Theory]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(200_000)]
+    public void BracketsAroundAValueDoNotMatter(int depth)
+    {
+        string before = string.Concat(Enumerable.Repeat("[", depth)), after = string.Concat(Enumerable.Repeat("]", depth));
+        var (redacted, findings) = Redact(before + "\"CUSTOMER-\\\"123456\"" + after, patterns: ["CUSTOMER-\"[0-9]{6}"]);
+        Assert.Equal(before + "\"[redacted]\"" + after, redacted);
+        Assert.Equal($"regex-1 at {depth + 1}, length 17", Assert.Single(findings).ToString());
     }
 
     // Under the limit of telemetry, these texts came back as [redacted] whenever the computer was busy.

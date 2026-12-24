@@ -164,7 +164,10 @@ public sealed class RedactionDetectorTests
         var detectors = new RedactionDetectors(["order"]);
         Assert.Single(detectors.Find("order 17", stop.Token));
         stop.Cancel();
-        Assert.Throws<OperationCanceledException>(() => detectors.Find("order 17", stop.Token));
+        // A card number needs no expression.
+        foreach (var text in new[] { "order 17", "4111111111111111", "", new string('x', 1_000_001) })
+            Assert.Throws<OperationCanceledException>(() => detectors.Find(text, stop.Token));
+        Assert.Throws<OperationCanceledException>(() => new RedactionDetectors(null, ["card"]).Find("4111111111111111", stop.Token));
         Assert.Throws<ArgumentNullException>(() => detectors.Find(null!, stop.Token));
     }
 

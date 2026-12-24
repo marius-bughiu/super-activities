@@ -145,13 +145,14 @@ public sealed class RedactionDetectors : IRedactionDetector
     public IReadOnlyList<RedactionMatch> Find(string text) => Find(text, CancellationToken.None);
 
     /// <summary>
-    /// As <see cref="Find(string)"/>, with one limit for several texts. The token is checked before each regular
-    /// expression operation, so a search ends at most one operation later.
+    /// As <see cref="Find(string)"/>, with one limit for several texts. The token is checked at the start and before
+    /// each regular expression operation, so a search ends at most one operation later.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public IReadOnlyList<RedactionMatch> Find(string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
         if (text.Length > MaxTextLength)
             return Limit(text);
 

@@ -81,10 +81,11 @@ is still valid JSON.
 - **Property names do not count.** Telemetry hides the value of a name such as `password` or
   `orderKey`. Redact Text leaves `{"password":"hunter2"}` as it is, because in your data most of these names
   belong to ordinary values. Remove such fields with your own step.
-- **A number with a finding becomes a string**, such as `"411111******1111"`.
+- **A number with a finding becomes a string**, such as `"411111******1111"`. The same applies if a pattern
+  matches `true`, `false` or `null`.
 - **Patterns** see each value without its quotes and escapes, and then the whole text once more. For JSON inside a
-  string this happens at each level. A match across several values can remove quotes or commas, so the result
-  may no longer be valid JSON.
+  string this happens at each level. A match can cover several names and values. Each of them is then hidden by
+  itself, so the quotes and commas between them stay.
 - **Several documents in one text**, or a document that was cut off, are searched as plain text. If there
   is an escape such as `\u0040`, the result is only `[redacted]`. Pass one document at a time.
 
