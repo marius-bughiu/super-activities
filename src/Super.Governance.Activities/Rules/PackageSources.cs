@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO.Enumeration;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using UiPath.Studio.Analyzer.Models;
@@ -38,9 +40,12 @@ internal static class PackageSources
     private static bool IsApproved(string feed, RuleSettings settings, string folder)
     {
         string address = Resolve(feed, folder);
+        // One server can have a feed under /Team/ and another one under /team/. A folder on Windows has one name.
+        bool ignoreCase = !Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.IsFile;
         // A pattern that starts with a wildcard is no path of its own.
-        return settings.ApprovedFeeds.Any(approved =>
-            RuleSettings.Matches(Normal(approved), address) || RuleSettings.Matches(Resolve(approved, folder), address));
+        return settings.ApprovedFeeds.Any(approved => Matches(Normal(approved)) || Matches(Resolve(approved, folder)));
+
+        bool Matches(string pattern) => FileSystemName.MatchesSimpleExpression(pattern, address, ignoreCase);
     }
 
     // The address that NuGet uses. A relative path starts at the folder of the file, and ".." can lead out of an approved place.
@@ -48,7 +53,9 @@ internal static class PackageSources
         ? Path.GetFullPath(feed.Replace('\\', '/'), folder) : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri);
 
     // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
-    private static string Normal(string feed) => feed.Replace('\\', '/').TrimEnd('/');
+    // Uri writes the scheme and the host in lower case, but it takes no pattern with a wildcard in the host.
+    private static string Normal(string feed) =>
+        Regex.Replace(feed.Replace('\\', '/').TrimEnd('/'), @"\A[^/]+://[^/]*", static host => host.Value.ToLowerInvariant(), RegexOptions.CultureInvariant);
 
     private static List<(string Name, string Address)>? Read(FileInfo file)
     {

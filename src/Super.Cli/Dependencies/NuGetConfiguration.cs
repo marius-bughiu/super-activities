@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using NuGet.Common;
 using NuGet.Configuration;
@@ -6,7 +8,7 @@ using NuGet.Packaging.Signing;
 namespace Super.Cli.Dependencies;
 
 /// <summary>The feeds, credentials and trusted signers of a NuGet configuration, read by NuGet's own library.</summary>
-internal sealed class NuGetConfiguration
+internal sealed partial class NuGetConfiguration
 {
     private readonly string? _file;
 
@@ -37,15 +39,25 @@ internal sealed class NuGetConfiguration
     }
 
     internal static bool SameFeed(string left, string right) =>
-        string.Equals(Normal(left), Normal(right), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Normal(left), Normal(right), IsWeb(right) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) =>
-        patterns.Any(pattern => Policy.Matches(Normal(pattern), Normal(feed)));
+        patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(Normal(pattern), Normal(feed), ignoreCase: !IsWeb(feed)));
+
+    // One server can have a feed under /Team/ and another one under /team/.
+    private static bool IsWeb(string feed) => Uri.TryCreate(feed, UriKind.Absolute, out var uri) && !uri.IsFile;
 
     // The address that a request uses, because ".." can lead out of an approved place. NuGet has already resolved a relative folder.
     // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
-    private static string Normal(string feed) =>
-        (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) ? feed : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri).Replace('\\', '/').TrimEnd('/');
+    private static string Normal(string feed)
+    {
+        string text = !Uri.TryCreate(feed, UriKind.Absolute, out var uri) ? feed : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri;
+        // Uri writes the scheme and the host in lower case, but it takes no pattern with a wildcard in the host.
+        return Host().Replace(text.Replace('\\', '/').TrimEnd('/'), static host => host.Value.ToLowerInvariant());
+    }
+
+    [GeneratedRegex(@"\A[^/]+://[^/]*", RegexOptions.CultureInvariant)]
+    private static partial Regex Host();
 
     internal PackageSource? Find(string nameOrAddress) => Sources.FirstOrDefault(source =>
         source.Name.Equals(nameOrAddress, StringComparison.OrdinalIgnoreCase) || SameFeed(source.Source, nameOrAddress));

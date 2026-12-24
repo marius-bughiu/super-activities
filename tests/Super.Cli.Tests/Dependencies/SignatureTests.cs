@@ -360,6 +360,9 @@ public sealed class SignatureTests : IDisposable
         Assert.False((await Check("<owners>fabrikam</owners>")).Trusted);
         // The same certificate can sign for another feed, and the entry names only one.
         Assert.False((await Check("", "https://packages.example.com/v3/index.json")).Trusted);
+        // On one server, only the case of the path can tell two feeds apart.
+        Assert.False((await Check("", "https://api.nuget.org/V3/index.json")).Trusted);
+        Assert.True((await Check("", "HTTPS://API.NuGet.org/v3/index.json")).Trusted);
         // An entry for an author does not cover a repository signature.
         Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository))), _fixture.Root).TrustedSigners)
             .CheckAsync(file, default)).Trusted);

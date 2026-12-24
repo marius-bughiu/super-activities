@@ -213,6 +213,9 @@ the computer that runs the analysis. If several feeds in the file have the same 
 For a folder, list its full path, such as `C:\Packages\*`. A relative path starts at the project folder, in the file and in
 your list. The rule resolves `..` before it compares, so `C:\Packages\..\Other` is not in `C:\Packages`.
 
+The path of a web address is case-sensitive, because `/Team/` and `/team/` can be two feeds. The case of its host and of a
+folder does not count. If an entry starts with a wildcard, write the host in lower case, as in `*.example.com/Team/*`.
+
 The rule does not know the feed that a package came from. In `UiPath.Activities.Api` 24.10.1, the interface `IDependency`
 gives a rule only the name and the assemblies of a dependency, not its version or feed. The rule also does not see the feeds that a user, a policy or Orchestrator adds to Studio. We found no
 documentation that says whether Studio reads a `nuget.config` in the project folder. The UiPath CLI and NuGet use one that a pipeline

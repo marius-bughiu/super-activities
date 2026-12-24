@@ -250,6 +250,17 @@ public sealed class FeedTests : IDisposable
     [InlineData("https://packages.example.com/team/*", "https://packages.example.com/other/%2e%2e/team/index.json", true)]
     [InlineData("https://*.example.com/*", "https://packages.example.com:443/My Team/index.json", true)]
     [InlineData("*", "https://packages.example.com/index.json", true)]
+    // The case of a path can lead to another feed. The one of a scheme, a host or a Windows folder cannot.
+    [InlineData("https://packages.example.com/Team/index.json", "https://packages.example.com/team/index.json", false)]
+    [InlineData("https://packages.example.com/team/*", "https://packages.example.com/Team/index.json", false)]
+    [InlineData("https://packages.example.com/index.json?feed=Team", "https://packages.example.com/index.json?feed=team", false)]
+    [InlineData("HTTPS://Packages.Example.com/Team/*", "https://PACKAGES.example.com/Team/index.json", true)]
+    [InlineData("HTTPS://*.Example.com/Team/*", "https://packages.example.com/Team/index.json", true)]
+    [InlineData("HTTPS://*.Example.com/team/*", "https://packages.example.com/Team/index.json", false)]
+    [InlineData("*/Team/index.json", "https://packages.example.com/Team/index.json", true)]
+    [InlineData("*/team/index.json", "https://packages.example.com/Team/index.json", false)]
+    [InlineData(@"c:\packages\TEAM", @"C:\Packages\Team", true)]
+    [InlineData("file:///C:/packages/*", @"C:\Packages\Team", true)]
     public void AddressesAndWindowsFoldersMatchTheirPatterns(string pattern, string feed, bool matches) =>
         Assert.Equal(matches, NuGetConfiguration.MatchesFeed([pattern], feed));
 
