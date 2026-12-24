@@ -300,6 +300,27 @@ public sealed class SegmentTests : IDisposable
         foreach (var pipeline in pipelines) pipeline.Dispose();
     }
 
+    // A sink without events can still hang while it closes its connection.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheCleanupOfAllSinksSharesOneTimeout(int events)
+    {
+        var sinks = Enumerable.Range(0, 4).Select(_ => new Sink { BlockCleanup = true }).ToArray();
+        var options = new SinkOptions { DrainTimeout = TimeSpan.FromSeconds(1), BatchDelay = TimeSpan.Zero };
+        SinkPipeline[] pipelines = [.. sinks.Select(sink => new SinkPipeline(sink, options))];
+        foreach (var pipeline in pipelines)
+        {
+            for (int i = 0; i < events; i++) Assert.True(pipeline.TryEnqueue(new("Order")));
+            Assert.True(SpinWait.SpinUntil(() => pipeline.ExportedCount == events, Timeout));
+        }
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(Timeout, () => { foreach (var pipeline in pipelines) pipeline.Dispose(); });
+        Assert.InRange(clock.ElapsedMilliseconds, 900, 1900);
+        foreach (var sink in sinks) sink.Release();
+        Assert.All(pipelines, pipeline => Assert.True(pipeline.Completion.Wait(Timeout)));
+    }
+
     [Fact]
     public void ACheckpointDoesNotWaitForEventsOfAnotherRun()
     {
@@ -414,6 +435,7 @@ public sealed class SegmentTests : IDisposable
         private readonly List<string> _names = [];
         internal bool Block { get; init; }
         internal string? Blocked { get; init; }
+        internal bool BlockCleanup { get; init; }
         internal TimeSpan Delay { get; init; }
         internal bool Exporting { get; private set; }
         internal string[] Names { get { lock (_names) return [.. _names]; } }
@@ -429,6 +451,10 @@ public sealed class SegmentTests : IDisposable
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => _answer.Set();
+        public void Dispose()
+        {
+            if (BlockCleanup) _answer.Wait(Timeout);
+            else _answer.Set();
+        }
     }
 }

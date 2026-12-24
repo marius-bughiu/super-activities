@@ -14,15 +14,18 @@ public sealed class SinkPipeline : IDisposable
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
 
     /// <summary>One limit for all queues that a thread flushes and disposes while a host waits for it.</summary>
-    private sealed class SharedLimit(long end)
+    private sealed class SharedLimit(TimeSpan limit)
     {
+        private readonly long _start = Environment.TickCount64;
         private readonly Dictionary<SinkPipeline, (long Start, long Through)> _requests = new(ReferenceEqualityComparer.Instance);
-        internal long End { get; } = end;
+        internal long End => _start + (long)limit.TotalMilliseconds;
 
         // The timeouts of stuck sinks must not add up, so a queue that is still busy with an earlier request gets no
         // new time. One that has finished it is not stuck, and its later events do not suffer from the others.
         internal long StartOf(SinkPipeline queue, long now)
         {
+            // With nothing left to send, only the cleanup of the sink follows. All of them share one time for that.
+            if (queue._processed >= queue._accepted) return _start;
             if (!_requests.TryGetValue(queue, out var request) || queue._processed >= request.Through)
                 _requests[queue] = request = (now, queue._accepted);
             return request.Start;
@@ -264,7 +267,7 @@ public sealed class SinkPipeline : IDisposable
     internal static void RunWithin(TimeSpan limit, Action action)
     {
         var previous = _limit;
-        _limit = new(Environment.TickCount64 + (long)limit.TotalMilliseconds);
+        _limit = new(limit);
         try { action(); }
         finally { _limit = previous; }
     }
