@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -285,7 +286,19 @@ public sealed class SignatureTests : IDisposable
         Assert.Equal(["dependency-confusion"], (await ConfusionAsync(mode, everyone)).Findings.Select(finding => finding.Rule));
 
         await SignAsync(_fixture.Package("Sample.Copy", "1.0.0"), author: false, null, everyone, []);
-        Assert.Empty((await ConfusionAsync(mode, everyone, id: "Sample.Copy")).Findings);
+        Assert.Empty((await ConfusionAsync(mode, everyone, ids: ["Sample.Copy"])).Findings);
+    }
+
+    [Fact]
+    public async Task AnUnreadableListOfCertificatesCostsNoFindingOfAnotherPackage()
+    {
+        await SignAsync(_fixture.Package("Sample.Mirrored", "1.0.0"), author: false);
+        _fixture.Package("Sample.Copy", "1.0.0");
+        Answer(Audit.NuGetOrg, Fingerprint(_repository));
+        _fixture.Services.Reply("https://api.nuget.org/v3/test/signatures", HttpStatusCode.BadRequest);
+        var report = await ConfusionAsync("accept", Audit.NuGetOrg, ids: ["Sample.Mirrored", "Sample.Copy"]);
+        Assert.Equal(["dependency-confusion Sample.Copy"], report.Findings.Select(finding => $"{finding.Rule} {finding.Package.Id}"));
+        Assert.Equal(["Sample.Mirrored 1.0.0"], report.Gaps.Where(gap => gap.Check == "confusion").Select(gap => gap.Subject));
     }
 
     /// <summary>A public feed that has version 3.0.0 of the packages and says which certificate it signs with.</summary>
@@ -301,11 +314,11 @@ public sealed class SignatureTests : IDisposable
             _fixture.Services.Reply($"{root}flat/{id}/index.json", """{"versions":["3.0.0"]}""");
     }
 
-    /// <summary>Audits a package that came from the private feed without a restore, because NuGet cannot reach the recorded feeds.</summary>
-    private async Task<AuditReport> ConfusionAsync(string mode, string everyone, string trust = "", string id = "Sample.Mirrored")
+    /// <summary>Audits packages that came from the private feed without a restore, because NuGet cannot reach the recorded feeds.</summary>
+    private async Task<AuditReport> ConfusionAsync(string mode, string everyone, string trust = "", params string[] ids)
     {
         var set = new PackageSet(_fixture.Root, null!, null!);
-        set.Packages.Add(new(new(id, "1.0.0", null, "signed", "MIT", null, [], []) { ArchiveFile = Path.Combine(_fixture.Feed, id + ".1.0.0.nupkg") })
+        foreach (string id in ids.DefaultIfEmpty("Sample.Mirrored")) set.Packages.Add(new(new(id, "1.0.0", null, "signed", "MIT", null, [], []) { ArchiveFile = Path.Combine(_fixture.Feed, id + ".1.0.0.nupkg") })
             { Feed = _fixture.Feed });
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);
         return await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{everyone}}}"]}}"""),

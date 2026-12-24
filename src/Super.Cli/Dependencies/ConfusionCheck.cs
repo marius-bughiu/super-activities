@@ -21,6 +21,7 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
     }
 
     private readonly List<(Candidate Candidate, PackageSource Source, bool Exists)> _answers = [];
+    private readonly List<(Candidate Candidate, PackageSource Source, string Error)> _failures = [];
     private bool _nugetAnswered;
 
     internal async Task RunAsync(IReadOnlyList<AuditPackage> packages, Func<AuditPackage, Task<PackageSignature>> read, CancellationToken token)
@@ -48,34 +49,55 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
             if (unknown != null) gaps.Add(new("confusion", $"{candidate.Package.Id} {candidate.Package.Version}", unknown));
             else foreach (var (_, source, exists) in answer) Report(candidate.Package, source, exists);
         }
+        foreach (var (candidate, source, error) in _failures.Where(failure => !failure.Candidate.Public))
+            gaps.Add(new("confusion", $"{candidate.Package.Id} {candidate.Package.Version}", $"{source.Name} did not say whether it has this ID. {error}"));
     }
 
     private async Task AskAsync(PackageSource source, List<Candidate> candidates, CancellationToken token)
     {
         var feed = open(source.Source);
-        if (candidates.Any(candidate => candidate.From(source.Source).Any()))
+        var signed = candidates.Where(candidate => candidate.From(source.Source).Any()).ToArray();
+        if (signed.Length > 0)
         {
             // A mirror keeps the signature of the public feed, and only that feed can say which certificates it uses.
             // This also works where this computer does not trust an old one. The certificate alone proves nothing,
             // because a private feed on the same server can use it too.
-            var certificates = await feed.SigningCertificatesAsync(token);
-            _nugetAnswered |= NuGetConfiguration.SameFeed(source.Source, Audit.NuGetOrg);
-            foreach (var candidate in candidates)
-                candidate.Public |= candidate.From(source.Source).Any(signer => certificates.Contains(signer.Fingerprint));
+            try
+            {
+                var certificates = await feed.SigningCertificatesAsync(token);
+                _nugetAnswered |= NuGetConfiguration.SameFeed(source.Source, Audit.NuGetOrg);
+                foreach (var candidate in signed)
+                    candidate.Public |= candidate.From(source.Source).Any(signer => certificates.Contains(signer.Fingerprint));
+            }
+            catch (UnavailableException error)
+            {
+                foreach (var candidate in signed) candidate.Unknown = $"The signature names {source.Name}, which did not confirm it. {error.Message}";
+            }
         }
         foreach (var chunk in candidates.Where(candidate => !candidate.Public)
                      .GroupBy(candidate => candidate.Package.Id, StringComparer.OrdinalIgnoreCase).Chunk(8))
         {
-            var versions = await Task.WhenAll(chunk.Select(group => feed.VersionsAsync(group.Key, token)));
-            foreach (var (group, known) in chunk.Zip(versions))
+            var answers = await Task.WhenAll(chunk.Select(async group =>
+            {
+                try { return (Known: await feed.VersionsAsync(group.Key, token), Error: ""); }
+                catch (UnavailableException error) { return (Known: null, Error: error.Message); }
+            }));
+            // Without a single answer the feed is down, and the next packages would wait for the same error.
+            if (answers.All(static answer => answer.Known == null)) throw new UnavailableException(answers[0].Error);
+            foreach (var (group, (known, error)) in chunk.Zip(answers))
                 foreach (var candidate in group)
                 {
+                    if (known == null)
+                    {
+                        _failures.Add((candidate, source, error));
+                        continue;
+                    }
                     _answers.Add((candidate, source, known.Count > 0));
                     if (!known.Contains(candidate.Package.Version)) continue;
                     try { candidate.Public = await IsCopyAsync(feed, candidate.Package, token); }
-                    catch (UnavailableException error)
+                    catch (UnavailableException unavailable)
                     {
-                        candidate.Unknown = $"The package cannot be compared with the one on {source.Name}. {error.Message}";
+                        candidate.Unknown = $"The package cannot be compared with the one on {source.Name}. {unavailable.Message}";
                     }
                 }
         }

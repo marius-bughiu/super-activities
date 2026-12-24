@@ -168,6 +168,22 @@ public sealed class FeedTests : IDisposable
         return set;
     }
 
+    [Fact]
+    public async Task AFailedAnswerForOnePackageCostsNoFindingOfAnother()
+    {
+        // The audit asks for eight packages at a time. The first eight have one failure and one finding, the last ones another finding.
+        string[] ids = ["Contoso.A", .. Enumerable.Range(1, 8).Select(number => $"Contoso.B{number}"), "Contoso.C"];
+        foreach (string id in new[] { "contoso.a", "contoso.c" })
+            _fixture.Services.Reply($"https://api.nuget.org/v3-flatcontainer/{id}/index.json", """{"versions":["2.0.0"]}""");
+        _fixture.Services.Reply("https://api.nuget.org/v3-flatcontainer/contoso.b1/index.json", HttpStatusCode.BadRequest);
+        string config = _fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/>");
+        var report = await RunAsync(Set(ids.Select(id => (id, (string?)_fixture.Feed)).ToArray()), config, """{"confusion":{"available":"off"}}""");
+        Assert.Equal(["Contoso.A", "Contoso.C"], report.Findings.Where(finding => finding.Rule == "dependency-confusion").Select(finding => finding.Package.Id));
+        var gap = Assert.Single(report.Gaps, gap => gap.Check == "confusion");
+        Assert.Equal(("Contoso.B1 1.0.0", true), (gap.Subject, gap.Blocks));
+        Assert.StartsWith("nuget.org did not say whether it has this ID. ", gap.Reason);
+    }
+
     private async Task<AuditReport> RunAsync(PackageSet set, string config, string policy)
     {
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);
