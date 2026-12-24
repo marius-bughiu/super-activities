@@ -215,6 +215,7 @@ your list. The rule resolves `..` before it compares, so `C:\Packages\..\Other` 
 
 The path of a web address is case-sensitive, because `/Team/` and `/team/` can be two feeds. The case of its host and of a
 folder does not count. If an entry starts with a wildcard, write the host in lower case, as in `*.example.com/Team/*`.
+A slash at the end of a path makes no difference, but one at the end of a query such as `?feed=team/` does.
 
 The rule does not know the feed that a package came from. In `UiPath.Activities.Api` 24.10.1, the interface `IDependency`
 gives a rule only the name and the assemblies of a dependency, not its version or feed. The rule also does not see the feeds that a user, a policy or Orchestrator adds to Studio. We found no

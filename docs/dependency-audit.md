@@ -171,6 +171,7 @@ records the full path even if your configuration has a relative one.
 
 The path of a web address is case-sensitive, because `/Team/` and `/team/` can be two feeds. The case of its host and of a
 folder does not count. If an entry starts with a wildcard, write the host in lower case, as in `*.example.com/Team/*`.
+A slash at the end of a path makes no difference, but one at the end of a query such as `?feed=team/` does.
 
 The report shows the name and the host of a feed. It never shows the full address, because some feeds
 put an access key into it.

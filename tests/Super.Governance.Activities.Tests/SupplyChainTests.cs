@@ -89,6 +89,14 @@ public sealed class SupplyChainTests : IDisposable
     [InlineData("file:///C:/Packages/team", @"C:\Packages\*", true)]
     [InlineData("packages/team", "packages/*", true)]
     [InlineData("packages/team", "*", true)]
+    // A slash at the end of a path means nothing. In a query it can select another feed.
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://packages.example.com/index.json?feed=team", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team", "https://packages.example.com/index.json?feed=team/", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://*.example.com/index.json?feed=team", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://*.example.com/index.json?feed=team/", true)]
+    [InlineData("https://packages.example.com/index.json?feed=team", "https://packages.example.com/index.json/?feed=team", true)]
+    // Here the question mark is a wildcard.
+    [InlineData("https://packages.example.com/team1", "https://packages.example.com/team?/", true)]
     public void ComparesTheAddressThatNuGetUses(string feed, string approved, bool matches)
     {
         Write("nuget.config", $"""<configuration><packageSources><add key="team" value="{feed}" /></packageSources></configuration>""");

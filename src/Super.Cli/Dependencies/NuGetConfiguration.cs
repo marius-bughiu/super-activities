@@ -39,21 +39,26 @@ internal sealed partial class NuGetConfiguration
     }
 
     internal static bool SameFeed(string left, string right) =>
-        string.Equals(Normal(left), Normal(right), IsWeb(right) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        string.Equals(Normal(left, HasQuery(right)), Normal(right, HasQuery(right)), IsWeb(right) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
-    internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) =>
-        patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(Normal(pattern), Normal(feed), ignoreCase: !IsWeb(feed)));
+    // Only the feed can tell whether a question mark starts a query. In a pattern it can also stand for any character.
+    internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) => patterns.Any(pattern =>
+        FileSystemName.MatchesSimpleExpression(Normal(pattern, HasQuery(feed)), Normal(feed, HasQuery(feed)), ignoreCase: !IsWeb(feed)));
 
     // One server can have a feed under /Team/ and another one under /team/.
     private static bool IsWeb(string feed) => Uri.TryCreate(feed, UriKind.Absolute, out var uri) && !uri.IsFile;
 
+    private static bool HasQuery(string feed) => IsWeb(feed) && feed.Contains('?');
+
     // The address that a request uses, because ".." can lead out of an approved place. NuGet has already resolved a relative folder.
     // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
-    private static string Normal(string feed)
+    private static string Normal(string feed, bool query)
     {
-        string text = !Uri.TryCreate(feed, UriKind.Absolute, out var uri) ? feed : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri;
+        string text = (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) ? feed : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri).Replace('\\', '/');
+        // A slash at the end of a path means nothing. In a query it can select another feed.
+        int end = query && text.IndexOf('?') is >= 0 and var mark ? mark : text.Length;
         // Uri writes the scheme and the host in lower case, but it takes no pattern with a wildcard in the host.
-        return Host().Replace(text.Replace('\\', '/').TrimEnd('/'), static host => host.Value.ToLowerInvariant());
+        return Host().Replace(text[..end].TrimEnd('/'), static host => host.Value.ToLowerInvariant()) + text[end..];
     }
 
     [GeneratedRegex(@"\A[^/]+://[^/]*", RegexOptions.CultureInvariant)]

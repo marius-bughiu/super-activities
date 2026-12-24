@@ -39,23 +39,30 @@ internal static class PackageSources
 
     private static bool IsApproved(string feed, RuleSettings settings, string folder)
     {
-        string address = Resolve(feed, folder);
         // One server can have a feed under /Team/ and another one under /team/. A folder on Windows has one name.
         bool ignoreCase = !Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.IsFile;
+        // Only the feed can tell whether a question mark starts a query. In a pattern it can also stand for any character.
+        bool query = !ignoreCase && feed.Contains('?');
+        string address = Resolve(feed, folder, query);
         // A pattern that starts with a wildcard is no path of its own.
-        return settings.ApprovedFeeds.Any(approved => Matches(Normal(approved)) || Matches(Resolve(approved, folder)));
+        return settings.ApprovedFeeds.Any(approved => Matches(Normal(approved, query)) || Matches(Resolve(approved, folder, query)));
 
         bool Matches(string pattern) => FileSystemName.MatchesSimpleExpression(pattern, address, ignoreCase);
     }
 
     // The address that NuGet uses. A relative path starts at the folder of the file, and ".." can lead out of an approved place.
-    private static string Resolve(string feed, string folder) => Normal(!Uri.TryCreate(feed, UriKind.Absolute, out var uri)
-        ? Path.GetFullPath(feed.Replace('\\', '/'), folder) : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri);
+    private static string Resolve(string feed, string folder, bool query) => Normal(!Uri.TryCreate(feed, UriKind.Absolute, out var uri)
+        ? Path.GetFullPath(feed.Replace('\\', '/'), folder) : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri, query);
 
     // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
     // Uri writes the scheme and the host in lower case, but it takes no pattern with a wildcard in the host.
-    private static string Normal(string feed) =>
-        Regex.Replace(feed.Replace('\\', '/').TrimEnd('/'), @"\A[^/]+://[^/]*", static host => host.Value.ToLowerInvariant(), RegexOptions.CultureInvariant);
+    private static string Normal(string feed, bool query)
+    {
+        string text = feed.Replace('\\', '/');
+        // A slash at the end of a path means nothing. In a query it can select another feed.
+        int end = query && text.IndexOf('?') is >= 0 and var mark ? mark : text.Length;
+        return Regex.Replace(text[..end].TrimEnd('/'), @"\A[^/]+://[^/]*", static host => host.Value.ToLowerInvariant(), RegexOptions.CultureInvariant) + text[end..];
+    }
 
     private static List<(string Name, string Address)>? Read(FileInfo file)
     {

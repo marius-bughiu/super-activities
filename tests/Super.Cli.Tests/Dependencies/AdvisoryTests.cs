@@ -151,7 +151,7 @@ public sealed class AdvisoryTests : IDisposable
     public void ReadsOpenAndClosedRanges()
     {
         using var record = JsonDocument.Parse("""
-            {"affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["9.0"],"ranges":[
+            {"affected":[{"ranges":[{"type":"GIT","events":[{"introduced":"0"}]}]},{"package":{"name":"A","ecosystem":"NuGet"},"versions":["9.0"],"ranges":[
               {"type":"GIT","events":[{"introduced":"0"}]},
               {"type":"ECOSYSTEM","events":[{"introduced":"0"},{"last_affected":"1.5.0"},{"introduced":"3.0.0"}]}]}]}
             """);
@@ -171,7 +171,6 @@ public sealed class AdvisoryTests : IDisposable
     // The order in the file has no meaning.
     [InlineData("""[{"introduced":"0"},{"introduced":"2.0.0"},{"fixed":"1.0.0"},{"fixed":"3.0.0"}]""", "0.1.0 2.0.0")]
     [InlineData("""[{"fixed":"1.0.0"},{"introduced":"0"}]""", "0.1.0")]
-    [InlineData("[]", "")]
     public void EvaluatesTheChangesOfARangeAsTheSchemaSays(string events, string affected)
     {
         using var record = JsonDocument.Parse($$"""{"affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":{{events}}}]}]}""");
@@ -194,6 +193,18 @@ public sealed class AdvisoryTests : IDisposable
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":null}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["0.9.0"],"ranges":null}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":null}]}]}""")]
+    // Without these checks, the record would affect no version at all.
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":null,"events":[{"introduced":"0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"semver","events":[{"introduced":"0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"DATE","events":[{"introduced":"0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER"}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"ECOSYSTEM","events":[{"fixed":"2.0.0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[{},{"introduced":"2.0.0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":null},"versions":["1.0.0"]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A"},"versions":["1.0.0"]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":null,"ecosystem":"NuGet"},"versions":["1.0.0"]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":null,"versions":["1.0.0"]}]}""")]
     public async Task ADamagedArchiveIsAFailedCheck(string record)
     {
         string file = Path.Combine(_root.FullName, "osv.zip");

@@ -261,8 +261,31 @@ public sealed class FeedTests : IDisposable
     [InlineData("*/team/index.json", "https://packages.example.com/Team/index.json", false)]
     [InlineData(@"c:\packages\TEAM", @"C:\Packages\Team", true)]
     [InlineData("file:///C:/packages/*", @"C:\Packages\Team", true)]
+    // A slash at the end of a path means nothing. In a query it can select another feed.
+    [InlineData("https://packages.example.com/index.json?feed=team", "https://packages.example.com/index.json?feed=team/", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://packages.example.com/index.json?feed=team", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://packages.example.com/index.json?feed=team/", true)]
+    [InlineData("https://packages.example.com/index.json/?feed=team", "https://packages.example.com/index.json?feed=team", true)]
+    [InlineData("https://*.example.com/index.json?feed=team", "https://packages.example.com/index.json?feed=team/", false)]
+    [InlineData("https://packages.example.com/*/", "https://packages.example.com/index.json?feed=team/", true)]
+    // Here the question mark is a wildcard or a part of a name.
+    [InlineData("https://packages.example.com/team?/", "https://packages.example.com/team1", true)]
+    [InlineData("/packages/team?1/", "/packages/team?1", true)]
     public void AddressesAndWindowsFoldersMatchTheirPatterns(string pattern, string feed, bool matches) =>
         Assert.Equal(matches, NuGetConfiguration.MatchesFeed([pattern], feed));
+
+    // This compares the feed that signed a package with a trusted one.
+    [Theory]
+    [InlineData("https://packages.example.com/v3/index.json/", "https://PACKAGES.example.com/v3/index.json", true)]
+    [InlineData("https://packages.example.com/index.json/?feed=team", "https://packages.example.com/index.json?feed=team", true)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://packages.example.com/index.json?feed=team", false)]
+    [InlineData("https://packages.example.com/index.json?feed=team/", "https://packages.example.com/index.json", false)]
+    [InlineData(@"C:\Packages\Team\", "c:/packages/team", true)]
+    public void TwoAddressesNameTheSameFeed(string left, string right, bool same)
+    {
+        Assert.Equal(same, NuGetConfiguration.SameFeed(left, right));
+        Assert.Equal(same, NuGetConfiguration.SameFeed(right, left));
+    }
 
     [Fact]
     public async Task AFeedThatCapsItsPagesIsReadToTheEnd()

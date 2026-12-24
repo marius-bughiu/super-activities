@@ -307,17 +307,32 @@ internal static partial class OsvRecord
     {
         foreach (var affected in Items(record, "affected", orNull: true))
         {
-            if (Text(affected, "package", "ecosystem") != "NuGet" || Text(affected, "package", "name") is not { } name
-                || !wanted(name)) continue;
+            // An entry without a package is about source code.
+            if (!affected.TryGetProperty("package", out var package) || Required(package, "ecosystem") != "NuGet") continue;
+            string name = Required(package, "name");
+            if (!wanted(name)) continue;
             // Only here, because a damaged record about another package does not matter.
             if (IsWithdrawn(record)) yield break;
             var versions = Items(affected, "versions").Select(version => Parse(version.GetString()).ToNormalizedString())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            yield return new(name, versions, Items(affected, "ranges")
-                .Where(range => range.GetProperty("type").GetString() is "ECOSYSTEM" or "SEMVER")
-                .Select(range => new Range(Items(range, "events").SelectMany(change => change.EnumerateObject()).Select(Change)
-                    .OrderBy(change => change.Version).ToArray())).ToArray());
+            yield return new(name, versions, Items(affected, "ranges").Where(NamesVersions).Select(range => new Range(Changes(range))).ToArray());
         }
+    }
+
+    private static bool NamesVersions(JsonElement range) => Required(range, "type") switch
+    {
+        "ECOSYSTEM" or "SEMVER" => true,
+        // Commits say nothing about a version.
+        "GIT" => false,
+        _ => throw new FormatException()
+    };
+
+    private static (string Kind, NuGetVersion? Version)[] Changes(JsonElement range)
+    {
+        var events = Items(range, "events").Select(change => change.EnumerateObject().Select(Change).ToArray()).ToArray();
+        // Every range starts somewhere. A damaged one without a start would affect no version at all.
+        if (events.Any(changes => changes.Length == 0) || !events.Any(changes => changes.Any(change => change.Kind == "introduced"))) throw new FormatException();
+        return events.SelectMany(changes => changes).OrderBy(change => change.Version).ToArray();
     }
 
     private static (string Kind, NuGetVersion? Version) Change(JsonProperty change)
@@ -333,6 +348,8 @@ internal static partial class OsvRecord
     // Throws if the value is no list. The schema allows null for the lists of a record, but not for those that name versions.
     private static IEnumerable<JsonElement> Items(JsonElement parent, string name, bool orNull = false) =>
         parent.TryGetProperty(name, out var list) && !(orNull && list.ValueKind == JsonValueKind.Null) ? list.EnumerateArray() : [];
+
+    private static string Required(JsonElement parent, string name) => parent.GetProperty(name).GetString() ?? throw new FormatException();
 
     private static string? Text(JsonElement parent, string first, string second) =>
         parent.TryGetProperty(first, out var inner) && inner.ValueKind == JsonValueKind.Object
