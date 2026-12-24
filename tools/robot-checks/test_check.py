@@ -162,7 +162,9 @@ class RobotCheckTests(unittest.TestCase):
             dependencies = json.loads((project / "project.json").read_text())["dependencies"]
             self.assertEqual(dependencies, {} if kind == "Control" else {check.SINK: "[2.0.0]"})
             main = ET.parse(project / "Main.xaml")
-            self.assertEqual(len(main.findall(".//{*}SuperInitialize")), count)
+            # The first one selects what App Insights needs, so a configured job attaches without a warning.
+            self.assertEqual([node.get("AdditionalEvents") for node in main.findall(".//{*}SuperInitialize")],
+                             ["Hierarchy, Faults", None][:count])
             self.assertEqual([node.get("Text") for node in main.findall(".//{*}WriteLine")],
                              [f"Checkpoint {step}" for step in range(1, 21)])
 

@@ -12,6 +12,12 @@ for affected and patched versions.
   an activity of a package that uses Super Extensions. **Automatic attach** in Project Settings changes or turns off this rule. Try the
   [child workflow sample](samples/child-workflow/README.md). Robot runs are
   [not verified yet](docs/robot-compatibility.md#coverage-across-executors).
+- Application Insights gets each job as [one transaction](docs/app-insights-transactions.md), with a request
+  for the job and a dependency for each activity. **The custom event per activity is off by default.** Set
+  **Legacy events** while your queries still read it. Exceptions need **Activity faults** and exact nesting
+  needs **Activity hierarchy** under **Additional events** on every Super Initialize. Existing workflows log a
+  `SUPER-D010` warning until you select them. Follow the
+  [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
 - [Trace context](docs/trace-context.md) connects jobs with their callers. Super Initialize continues the
   trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
   to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added

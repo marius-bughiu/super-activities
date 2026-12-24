@@ -5,7 +5,7 @@
     <PackageId>M.Super.AppInsights.Activities</PackageId>
     <MinVerMinimumMajorMinor>2.0</MinVerMinimumMajorMinor>
     <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
-    <Description>Send observed UiPath activity completions to Azure Application Insights as custom events with activity name, state, workflow instance ID, completion time and duration when a matching start is available. Argument capture is optional. Track Event sends a named event with explicit properties.</Description>
+    <Description>Send each UiPath job to Azure Application Insights as one transaction: a request for the job, a dependency for each selected activity and an exception for each fault. Argument capture is optional. Track Event sends a named event with explicit properties in the same operation.</Description>
     <PackageTags>UiPathActivities UiPath RPA automation workflow activities ApplicationInsights AppInsights Azure monitoring telemetry observability logging diagnostics</PackageTags>
     <!-- Released independently by pushing a tag like `M.Super.AppInsights.Activities-v1.2.0`. -->
     <MinVerTagPrefix>M.Super.AppInsights.Activities-v</MinVerTagPrefix>

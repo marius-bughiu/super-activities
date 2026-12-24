@@ -15,6 +15,12 @@ internal sealed class TestIngestion : IDisposable
     internal ConcurrentQueue<string?> Authorization { get; } = new();
     internal HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
 
+    /// <summary>The envelopes of one type, such as RequestData.</summary>
+    internal JsonElement[] All(string kind) => Events
+        .Where(item => item.GetProperty("data").GetProperty("baseType").GetString() == kind).ToArray();
+
+    internal JsonElement Single(string kind) => Xunit.Assert.Single(All(kind));
+
     internal TestIngestion() => Transport = new HttpClientTransport(new Receiver(this));
 
     private sealed class Receiver(TestIngestion owner) : HttpMessageHandler

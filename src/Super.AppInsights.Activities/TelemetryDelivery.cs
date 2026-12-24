@@ -6,7 +6,7 @@ using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
-/// <summary>Adapts the existing Application Insights client to one ordered sink pipeline.</summary>
+/// <summary>Sends the spans and events of a run through one ordered sink pipeline.</summary>
 internal sealed class TelemetryDelivery : IDisposable
 {
     internal const string SinkName = "AppInsights";
@@ -30,8 +30,13 @@ internal sealed class TelemetryDelivery : IDisposable
     private readonly Action<string, TraceEventType> _log;
     private readonly IDisposable? _owned;
     private readonly IAppInsightsEventSink _client;
+    private readonly AzureMonitorEventSink? _azure;
+    private readonly AppInsightsSettings _settings;
     private readonly SinkPipeline _pipeline;
     private readonly ConditionalWeakTable<SinkEvent, Receipt>? _receipts;
+    // Queue items carry text only. What belongs to one stays reachable for as long as it is in the queue.
+    private readonly ConditionalWeakTable<SinkEvent, SpanRecord> _spans = new();
+    private readonly ConditionalWeakTable<SinkEvent, TelemetryOrigin> _origins = new();
     private readonly int _seconds;
     private int _recordFailureReported, _admissionFailureReported;
     private long _timeoutThrough, _submitted;
@@ -43,6 +48,9 @@ internal sealed class TelemetryDelivery : IDisposable
         _log = shared ? static (_, _) => { } : SuperExtensions.CaptureLogger("SUPER-D009");
         if (shared) _receipts = new();
         _client = sink;
+        _azure = sink as AzureMonitorEventSink;
+        _settings = settings;
+        SendsSpans = _azure != null && !shared && SpanActivity.Supported;
         _seconds = settings.FlushTimeoutSeconds;
         _owned = ownsSink ? (IDisposable)sink : null;
         _registration = ownsSink ? ((AzureMonitorEventSink)sink).Lifetime : new object();
@@ -52,8 +60,11 @@ internal sealed class TelemetryDelivery : IDisposable
             // A standalone sender sees only explicit calls. A run can release the
             // entire default tail at once, even while the worker is in an SDK call.
             DiagnosticName = SinkName,
-            Capacity = shared ? 512 : new SinkOptions().Capacity,
-            BatchSize = 64,
+            // With spans, the rest is room for activities that were still open and for items behind a slow request.
+            Capacity = shared ? 512 : SendsSpans ? 3 * SpanTree.MaxOpen : new SinkOptions().Capacity,
+            // The request comes last and every dependency leads to it.
+            Reserved = SendsSpans ? 64 : 0,
+            BatchSize = SendsSpans ? 512 : 64,
             DrainTimeout = TimeSpan.FromSeconds(_seconds),
             ReportShutdownTimeout = !shared,
             // The SDK handles retries and optional offline replay. Replaying a whole batch
@@ -62,20 +73,43 @@ internal sealed class TelemetryDelivery : IDisposable
         });
     }
 
+    /// <summary>False for a caller's own sink, which receives named events only.</summary>
+    internal bool SendsSpans { get; }
+
     internal long DroppedCount => _pipeline.DroppedCount;
     internal Task Completion => _pipeline.Completion;
 
     private SinkEvent Snapshot(string name, IReadOnlyDictionary<string, string>? properties, DateTime? eventTime) =>
-        new(name, properties, eventTime ?? (_client is AzureMonitorEventSink ? DateTime.UtcNow : null));
+        new(name, properties, eventTime ?? (_azure != null ? DateTime.UtcNow : null));
 
     internal void TrackActivity(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime) =>
-        CheckSubmission(_pipeline.TryEnqueue(Snapshot(name, properties, eventTime)));
+        CheckSubmission(_pipeline.Submit(Snapshot(name, properties, eventTime), Attribute(null)));
+
+    internal void TrackSpan(SpanRecord span)
+    {
+        var item = new SinkEvent("span");
+        _spans.Add(item, span);
+        _pipeline.AdmitDeferred(item, reserved: span.IsJob);
+    }
 
     internal bool TrackRecord(SinkEvent record) =>
-        CheckSubmission(_pipeline.TryEnqueueExplicit(record));
+        CheckSubmission(_pipeline.SubmitExplicit(record, null, Attribute(null)));
 
-    internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ActivityContext? context = null) =>
-        CheckSubmission(_pipeline.TryEnqueueExplicit(Snapshot(name, properties, null), context));
+    // The rules of the event also apply to its role if it belongs to no known run.
+    internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ValueRedaction redaction) =>
+        CheckSubmission(_pipeline.SubmitExplicit(Snapshot(name, properties, null), null, Attribute(null, redaction)));
+
+    internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ActivityContext context) =>
+        CheckSubmission(_pipeline.SubmitExplicit(Snapshot(name, properties, null), context, Attribute(context)));
+
+    // The mandatory queue filter can replace an event, so remember the origin of the final instance.
+    private Action<SinkEvent>? Attribute(ActivityContext? context, ValueRedaction? redaction = null)
+    {
+        if (_azure == null) return null;
+        var origin = TelemetryOrigin.Current(context) ??
+            (redaction == null ? null : new TelemetryOrigin(CloudRole.Of(_azure.Role, redaction)));
+        return origin == null ? null : item => _origins.AddOrUpdate(item, origin);
+    }
 
     private bool CheckSubmission(bool submitted)
     {
@@ -101,13 +135,17 @@ internal sealed class TelemetryDelivery : IDisposable
         public string? Warning;
     }
 
-    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties, ActivityContext? context = null)
+    internal string? TrackAndFlush(string name, IReadOnlyDictionary<string, string> properties, ActivityContext? context = null,
+        TelemetryOrigin? origin = null)
     {
         var item = Snapshot(name, properties, null);
         var receipt = new Receipt();
-        // The mandatory queue filter can replace a snapshot. The worker must find
-        // the receipt on the final event, even when it starts before this call returns.
-        return _pipeline.EnqueueAndFlush(item, prepared => _receipts!.Add(prepared, receipt), context) switch
+        // The worker must find the receipt on the final event, even when it starts before this call returns.
+        return _pipeline.EnqueueAndFlush(item, prepared =>
+        {
+            _receipts!.Add(prepared, receipt);
+            if (origin != null) _origins.AddOrUpdate(prepared, origin);
+        }, context) switch
         {
             SinkDrainResult.Rejected => QueueRejection,
             SinkDrainResult.TimedOut => TimeoutMessage,
@@ -131,7 +169,11 @@ internal sealed class TelemetryDelivery : IDisposable
             {
                 try
                 {
-                    if (item.EventTime is { } time) owner._client.TrackEvent(item.Name, item.Properties, time);
+                    if (owner._spans.TryGetValue(item, out var span))
+                        owner._azure!.TrackSpan(SpanActivity.Convert(span, owner._settings), CloudRole.Of(span.Run));
+                    else if (owner._azure != null)
+                        owner._azure.TrackEvent(item.Name, item.Properties, item.EventTime, owner._origins.TryGetValue(item, out var origin) ? origin : null);
+                    else if (item.EventTime is { } time) owner._client.TrackEvent(item.Name, item.Properties, time);
                     else owner._client.TrackEvent(item.Name, item.Properties);
                 }
                 catch (Exception)

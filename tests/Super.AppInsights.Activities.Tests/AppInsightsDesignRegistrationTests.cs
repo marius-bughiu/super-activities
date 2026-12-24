@@ -46,6 +46,20 @@ public sealed class AppInsightsDesignRegistrationTests
         Assert.False(versioned.DefaultValue);
         Assert.False(new AppInsightsSettings().UseVersionedDimensions);
 
+        foreach (var (key, label) in new[]
+        {
+            ("Super.AppInsights.LegacyEvents", "Legacy events"),
+            ("Super.AppInsights.CaptureExceptionMessages", "Capture exception messages"),
+        })
+        {
+            var option = Assert.IsType<SingleValueEditorDescription<bool>>(Assert.Single(settings.Settings, s => s.Key == key));
+            Assert.Equal((label, false), (option.Label, option.DefaultValue));
+            var on = AppInsightsSettings.FromProjectSettings(new Settings(new() { [key] = true }));
+            Assert.Equal((key.EndsWith("LegacyEvents"), key.EndsWith("Messages")), (on.LegacyEvents, on.CaptureExceptionMessages));
+        }
+        var defaults = new AppInsightsSettings();
+        Assert.False(defaults.LegacyEvents || defaults.CaptureExceptionMessages);
+
         var timeout = Assert.IsType<SingleValueEditorDescription<int>>(
             Assert.Single(settings.Settings, s => s.Key == AppInsightsSettingKeys.FlushTimeoutSeconds));
         Assert.Equal("Flush timeout (seconds)", timeout.Label);

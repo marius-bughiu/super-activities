@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,20 +9,25 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
+using OpenTelemetry.Trace;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
 
 namespace Super.AppInsights.Activities;
 
-/// <summary>Send log records as Application Insights custom events. No trace or metric providers are installed.</summary>
+/// <summary>
+/// Sends spans as Application Insights requests, dependencies and exceptions, and log records as custom events.
+/// Its providers listen to nothing in the host. One worker makes all calls.
+/// </summary>
 internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 {
     private const string EventName = "microsoft.custom_event.name";
     private readonly DeliveryDiagnostics _diagnostics = new();
-    private readonly SendingExporter _exporter;
-    private readonly BatchLogRecordExportProcessor _processor;
-    private readonly ILoggerFactory _factory;
-    private readonly ILogger _logger;
+    private readonly AzureMonitorExporterOptions _options;
+    private readonly AzureMonitorLogExporter _anchor;
+    private readonly List<Activity> _spans = [];
+    private Channel? _channel;
+    private bool _failed;
     private readonly string _slot;
     private readonly string _cacheKey;
     private readonly bool _replacePipeline;
@@ -103,7 +109,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         try
         {
             _cacheKey = IsolatedConnection(connection, _slot);
-            var options = new AzureMonitorExporterOptions
+            _options = new AzureMonitorExporterOptions
             {
                 ConnectionString = _cacheKey,
                 Credential = credential,
@@ -116,28 +122,31 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
                 DisableOfflineStorage = storage == null,
                 StorageDirectory = storage,
             };
-            AzureProfileTransport.Apply(options, transport);
-            options.AddPolicy(_diagnostics, HttpPipelinePosition.PerCall);
-            _exporter = new SendingExporter(new AzureMonitorLogExporter(options));
-            _processor = new BatchLogRecordExportProcessor(_exporter);
-            _factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o =>
-                o.AddProcessor(new EventTimeProcessor()).AddProcessor(_processor)));
-            // A nonempty category would add a CategoryName dimension to every legacy event.
-            _logger = _factory.CreateLogger(string.Empty);
+            AzureProfileTransport.Apply(_options, transport);
+            _options.AddPolicy(_diagnostics, HttpPipelinePosition.PerCall);
+            // Exporters with the same connection string share one HTTP pipeline. Hold it while the
+            // sink lives and report a configuration that Azure rejects before the first item.
+            _anchor = new AzureMonitorLogExporter(_options);
         }
         catch
         {
-            // Each successful construction step takes ownership of the previous one.
-            if (_factory != null) _factory.Dispose();
-            else if (_processor != null) _processor.Dispose();
-            else _exporter?.Dispose();
-            if (_exporter != null) ReleasePipeline();
             FreeSlots.Push(_slot);
             throw;
         }
     }
 
-    internal object Lifetime => _processor;
+    /// <summary>
+    /// The SDK reads this standard variable for every provider that it builds. A disabled provider discards log
+    /// records without an error and gives the trace exporter no role.
+    /// </summary>
+    internal static bool SdkDisabled =>
+        bool.TryParse(Environment.GetEnvironmentVariable("OTEL_SDK_DISABLED"), out bool disabled) && disabled;
+
+    /// <summary>The role of the last items, or null before the first one.</summary>
+    internal CloudRole? Role => _channel?.Role;
+
+    /// <summary>Stays reachable for as long as the SDK's batch thread can still send.</summary>
+    internal object Lifetime { get; } = new();
 
     private static string IsolatedConnection(string connection, string slot)
     {
@@ -152,14 +161,14 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     }
 
     public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties)
-        => Emit(name, properties, null);
+        => TrackEvent(name, properties, null, null);
 
     public void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime eventTime)
-        => Emit(name, properties, eventTime);
+        => TrackEvent(name, properties, eventTime, null);
 
-    private void Emit(string name, IReadOnlyDictionary<string, string> properties, DateTime? eventTime)
+    internal void TrackEvent(string name, IReadOnlyDictionary<string, string> properties, DateTime? eventTime, TelemetryOrigin? origin)
     {
-        var attributes = new EventAttributes(properties.Count + 1, eventTime);
+        var attributes = new EventAttributes(properties.Count + 2, eventTime, origin?.Trace);
         foreach (var (key, value) in properties)
         {
             // The exporter interprets these log attributes as routing, identity or event metadata.
@@ -168,24 +177,50 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
             attributes.Add(new(dimension, value));
         }
         attributes.Add(new(EventName, name));
-        _logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
+        if (origin?.Operation is { } operation) attributes.Add(new(SpanActivity.OperationName, operation));
+        ChannelFor(origin?.Role ?? _channel?.Role ?? CloudRole.Unknown)
+            .Logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
+    }
+
+    /// <summary>Keep a converted span for the next <see cref="Flush"/>.</summary>
+    internal void TrackSpan(Activity span, CloudRole role)
+    {
+        ChannelFor(role);
+        _spans.Add(span);
+    }
+
+    // The role belongs to an exporter for its whole life. A run keeps its role, except before Super Initialize
+    // has supplied the job, but a host can share one sink between runs.
+    private Channel ChannelFor(CloudRole role)
+    {
+        if (_channel?.Role == role) return _channel;
+        Drain();
+        using var flow = SuppressFlow();
+        _channel?.Dispose();
+        _channel = null;
+        return _channel = new Channel(_options, role, Lifetime);
     }
 
     // ILogger timestamps the log call. OpenTelemetry exposes its original state to synchronous
     // processors before the batch processor copies the dimensions. Keep time outside the keys
     // so a user property cannot override it or leak a timestamp into another event.
-    private sealed class EventAttributes(int capacity, DateTime? eventTime)
+    private sealed class EventAttributes(int capacity, DateTime? eventTime, TraceContext? trace)
         : List<KeyValuePair<string, object?>>(capacity)
     {
         internal DateTime? EventTime { get; } = eventTime;
+        internal TraceContext? Trace { get; } = trace;
     }
 
-    private sealed class EventTimeProcessor : BaseProcessor<LogRecord>
+    private sealed class EventContextProcessor : BaseProcessor<LogRecord>
     {
         public override void OnEnd(LogRecord record)
         {
-            if (record.Attributes is EventAttributes { EventTime: { } time })
-                record.Timestamp = time;
+            if (record.Attributes is not EventAttributes attributes) return;
+            if (attributes.EventTime is { } time) record.Timestamp = time;
+            if (attributes.Trace is not { } trace) return;
+            record.TraceId = ActivityTraceId.CreateFromString(trace.TraceId);
+            record.SpanId = ActivitySpanId.CreateFromString(trace.SpanId);
+            record.TraceFlags = (ActivityTraceFlags)(trace.Flags & TraceContext.SampledFlag);
         }
     }
 
@@ -198,13 +233,94 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 
     // Only the delivery worker may block here. The processor's boolean result alone cannot
     // distinguish an HTTP rejection from a successful send.
-    public void Flush() => _diagnostics.CheckFlush(_processor.ForceFlush() && _exporter.WaitForSend());
+    public void Flush()
+    {
+        Drain();
+        var failed = _failed;
+        _failed = false;
+        _diagnostics.CheckFlush(!failed);
+    }
+
+    private void Drain()
+    {
+        if (_channel == null) return;
+        _failed |= !_channel.Send(_spans);
+        _spans.Clear();
+    }
+
+    /// <summary>The exporters of one cloud role, which cannot change later.</summary>
+    private sealed class Channel : IDisposable
+    {
+        private readonly AzureMonitorExporterOptions _options;
+        private readonly SendingExporter _exporter;
+        private readonly BatchLogRecordExportProcessor _processor;
+        private readonly ILoggerFactory _factory;
+        // Has no sources. An exporter reads its role from its provider, but finished spans do not pass through one.
+        private TracerProvider? _holder;
+        private AzureMonitorTraceExporter? _traces;
+
+        internal CloudRole Role { get; }
+        internal ILogger Logger { get; }
+
+        internal Channel(AzureMonitorExporterOptions options, CloudRole role, object lifetime)
+        {
+            // The variable can change during a job. Report a failure rather than an export that never happened.
+            if (SdkDisabled) throw new InvalidOperationException("The OpenTelemetry SDK is disabled.");
+            _options = options;
+            Role = role;
+            var logs = new AzureMonitorLogExporter(options);
+            _exporter = new SendingExporter(logs, lifetime);
+            _processor = new BatchLogRecordExportProcessor(_exporter);
+            try
+            {
+                _factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o => o.SetResourceBuilder(role.Resource())
+                    .AddProcessor(new EventContextProcessor()).AddProcessor(_processor).AddProcessor(new LogHolder(logs))));
+            }
+            catch
+            {
+                _processor.Dispose();
+                logs.Dispose();
+                throw;
+            }
+            // A nonempty category would add a CategoryName dimension to every event.
+            Logger = _factory.CreateLogger(string.Empty);
+        }
+
+        internal bool Send(List<Activity> spans)
+        {
+            bool sent = true;
+            if (spans.Count > 0)
+            {
+                if (_holder == null && !SdkDisabled)
+                    _holder = Sdk.CreateTracerProviderBuilder().SetResourceBuilder(Role.Resource())
+                        .AddProcessor(new SimpleActivityExportProcessor(_traces = new AzureMonitorTraceExporter(_options))).Build();
+                using var quiet = SuppressInstrumentationScope.Begin();
+                sent = _traces?.Export(new Batch<Activity>(spans.ToArray(), spans.Count)) == ExportResult.Success;
+            }
+            return _processor.ForceFlush() && _exporter.WaitForSend() && sent;
+        }
+
+        public void Dispose()
+        {
+            _factory.Dispose();
+            _holder?.Dispose();
+        }
+    }
+
+    // The provider passes its resource to the exporter of each processor, but not to one inside a wrapper.
+    // It also disposes this exporter after the batch processor has sent the rest.
+    private sealed class LogHolder(AzureMonitorLogExporter exporter) : BaseExportProcessor<LogRecord>(exporter)
+    {
+        protected override void OnExport(LogRecord data) { }
+    }
 
     // OpenTelemetry 1.18 reports the queue drained as soon as the last log record has
     // been enumerated. Hold this lock through Export so Flush also observes the HTTP
     // result. Only the two background workers take it, never a workflow callback.
-    private sealed class SendingExporter(AzureMonitorLogExporter inner) : BaseExporter<LogRecord>
+    private sealed class SendingExporter(AzureMonitorLogExporter inner, object lifetime) : BaseExporter<LogRecord>
     {
+        // The SDK's thread keeps this exporter reachable, and through it the owner of the sink.
+        private readonly object _lifetime = lifetime;
         private readonly object _gate = new();
         private bool _failed;
 
@@ -227,12 +343,6 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
                 return !failed;
             }
         }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) inner.Dispose();
-            base.Dispose(disposing);
-        }
     }
 
     public void Dispose()
@@ -240,7 +350,8 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         try
         {
-            _factory.Dispose();
+            _channel?.Dispose();
+            _anchor.Dispose();
             using var flow = SuppressFlow();
             ReleasePipeline();
             FreeSlots.Push(_slot);

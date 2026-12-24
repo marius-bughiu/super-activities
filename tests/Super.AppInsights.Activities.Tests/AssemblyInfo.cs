@@ -16,6 +16,7 @@ internal static class TestEnvironment
         MachineConfiguration.Source = MachineConfiguration.EmptySource;
         Environment.SetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING", null);
         Environment.SetEnvironmentVariable(AppInsightsIdentity.SecretVariable, null);
+        Environment.SetEnvironmentVariable("OTEL_SDK_DISABLED", null);
         Environment.SetEnvironmentVariable("SUPER_DISABLED", null);
         Environment.SetEnvironmentVariable("SUPER_DIAGNOSTICS", null);
         Environment.SetEnvironmentVariable("SUPER_DISABLED_EXTENSIONS", null);

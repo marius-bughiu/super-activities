@@ -74,7 +74,7 @@ public sealed class ActivityTimingExportTests
     {
         using var receiver = new TestIngestion();
         using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
-        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), sender);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings { LegacyEvents = true }, sender);
         var target = TimeSpan.FromMilliseconds(500);
         // Timers count whole milliseconds, so the clock of the records can show a little less.
         var least = target - TimeSpan.FromMilliseconds(5);
@@ -95,8 +95,13 @@ public sealed class ActivityTimingExportTests
                 var start = Assert.Single(raw.States, s => s.State == ActivityStates.Executing);
                 var end = Assert.Single(raw.States, s => s.State == ActivityStates.Closed);
                 var elapsed = end.EventTime - start.EventTime;
-                Assert.True(receiver.Events.TryDequeue(out var envelope));
-                Assert.Empty(receiver.Events);
+                var envelope = receiver.Single("EventData");
+                // The dependency shows the same interval.
+                var dependency = receiver.Single("RemoteDependencyData");
+                Assert.Equal(start.EventTime, dependency.GetProperty("time").GetDateTime());
+                Assert.Equal(elapsed, TimeSpan.Parse(dependency.GetProperty("data").GetProperty("baseData")
+                    .GetProperty("duration").GetString()!, CultureInfo.InvariantCulture));
+                receiver.Events.Clear();
                 Assert.Equal(end.EventTime, envelope.GetProperty("time").GetDateTime());
                 var data = envelope.GetProperty("data").GetProperty("baseData");
                 Assert.Equal("Activity", data.GetProperty("name").GetString());

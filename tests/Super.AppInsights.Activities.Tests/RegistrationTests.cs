@@ -73,7 +73,7 @@ public sealed class RegistrationTests
         List<string> payload;
         try
         {
-            robot = await Task.Run(() => InvokeProject(true, LegacySettings(value))).WaitAsync(deadline.Token);
+            robot = await Task.Run(() => InvokeProject(true, LegacySettings(value, events: true))).WaitAsync(deadline.Token);
         }
         finally
         {
@@ -81,15 +81,16 @@ public sealed class RegistrationTests
             payload = await receiver;
         }
         Assert.Contains("AppInsightsActivityExtension", Inventory(robot));
-        Assert.DoesNotContain(robot.Log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
+        Assert.Empty(robot.Problems);
         Assert.DoesNotContain(robot.Log, m => m.Message.Contains(key));
+        Assert.Single(payload, line => LoopbackIngestion.Is(line, "RequestData"));
+        payload = payload.FindAll(line => LoopbackIngestion.Is(line, "EventData"));
         Assert.NotEmpty(payload);
         Assert.All(payload, line =>
         {
             using var envelope = JsonDocument.Parse(line);
             Assert.Equal(key, envelope.RootElement.GetProperty("iKey").GetString());
             var data = envelope.RootElement.GetProperty("data");
-            Assert.Equal("EventData", data.GetProperty("baseType").GetString());
             var item = data.GetProperty("baseData");
             Assert.Equal("Activity", item.GetProperty("name").GetString());
             var properties = item.GetProperty("properties");
@@ -116,8 +117,11 @@ public sealed class RegistrationTests
     }
 
     // Keep this literal independent of the current designer keys to detect a breaking rename.
-    private static Settings LegacySettings(string value) =>
-        new(new Dictionary<string, object> { ["Super.AppInsights.InstrumentationKey"] = value });
+    private static Settings LegacySettings(string value, bool events = false) => new(new Dictionary<string, object>
+    {
+        ["Super.AppInsights.InstrumentationKey"] = value,
+        ["Super.AppInsights.LegacyEvents"] = events,
+    });
 
     private static string RunProject(bool withDependency, string? allowList = null)
         => Inventory(InvokeProject(withDependency, allowList == null ? null : new Settings(new Dictionary<string, object>

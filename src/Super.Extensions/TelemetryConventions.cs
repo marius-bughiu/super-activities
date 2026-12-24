@@ -13,7 +13,8 @@ public static class TelemetrySchema
 
 /// <summary>
 /// Attribute names shared by telemetry integrations. Declaring a name does not authorize collection.
-/// Traces use the resource and span fields. Draft names describe proposed fields that no exporter sends.
+/// Traces use the resource and span fields. Draft names describe proposed fields that no exporter sends, except
+/// <see cref="QueueName"/> in Application Insights.
 /// See docs/telemetry/1.2.0.md for types, stability, sources, privacy and destination mappings.
 /// </summary>
 public static class TelemetryConventions
@@ -105,7 +106,7 @@ public static class TelemetryConventions
     /// <summary>Boolean field reporting whether the workflow handled the fault.</summary>
     public const string FaultHandled = TelemetrySchema.Prefix + "fault.handled";
 
-    /// <summary>Draft field for the queue name from an explicit transaction source.</summary>
+    /// <summary>Draft field for the queue name. Application Insights gets it instead of <see cref="MessagingDestinationName"/>.</summary>
     public const string QueueName = TelemetrySchema.Prefix + "queue.name";
     /// <summary>Draft field for the GUID identifying the queue that contains the transaction.</summary>
     public const string QueueKey = TelemetrySchema.Prefix + "queue.key";

@@ -35,6 +35,7 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         _robot = TestRobot.Create(Folder, new Settings(new Dictionary<string, object>
         {
             ["Super.AppInsights.Enabled"] = enabled,
+            ["Super.AppInsights.LegacyEvents"] = true,
             ["Super.AppInsights.EventName"] = automaticEventName,
             ["Super.AppInsights.InstrumentationKey"] = $"InstrumentationKey={_key};IngestionEndpoint=http://{_listener.LocalEndpoint}/",
             // These fixtures pin the original interleaving of explicit and automatic events.
@@ -78,17 +79,17 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         Assert.False(_deadline.IsCancellationRequested, "Timed out waiting for the workflow to flush.");
         await _deadline.CancelAsync();
         var lines = await _receiver;
-        Assert.DoesNotContain(Robot.Log, message => message.EventType == TraceEventType.Error);
-        var warnings = Robot.Log.Where(message => message.EventType == TraceEventType.Warning);
+        var problems = Robot.Problems;
         if (expectDisabledWarning)
         {
-            var warning = Assert.Single(warnings);
+            var warning = Assert.Single(problems);
+            Assert.Equal(TraceEventType.Warning, warning.EventType);
             Assert.Contains("Track Event", warning.Message);
             Assert.Contains("disabled", warning.Message, StringComparison.OrdinalIgnoreCase);
         }
-        else Assert.Empty(warnings);
+        else Assert.Empty(problems);
         var operations = new List<string>();
-        var events = lines.Select(line => Normalize(line, workflow, operations)).ToArray();
+        var events = lines.Where(line => LoopbackIngestion.Is(line, "EventData")).Select(line => Normalize(line, workflow, operations)).ToArray();
         return (events, operations.ToArray());
     }
 
@@ -100,7 +101,6 @@ internal sealed class WorkflowTestHost : IAsyncDisposable
         Assert.Equal(_key, envelope.GetProperty("iKey").GetGuid());
         Assert.NotEqual(default, envelope.GetProperty("time").GetDateTimeOffset());
         var data = envelope.GetProperty("data");
-        Assert.Equal("EventData", data.GetProperty("baseType").GetString());
         var item = data.GetProperty("baseData");
         var name = item.GetProperty("name").GetString();
         var p = item.GetProperty("properties");

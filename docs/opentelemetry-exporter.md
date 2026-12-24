@@ -41,8 +41,8 @@ so existing field numbers do not change.
 
 - [SpanTree](../src/Super.Extensions/SpanTree.cs) in Extensions turns tracking records into finished
   spans. It decides nesting, times, status and selection. It knows nothing about OTLP, so
-  [Application Insights requests and dependencies](https://github.com/marius-bughiu/super-activities/issues/8)
-  can use the same spans with the same IDs. The trace ID comes from
+  [Application Insights requests and dependencies](app-insights-transactions.md)
+  use the same spans with the same IDs. The trace ID comes from
   [RunContext](run-context.md#trace-identity-and-lifetime) when the first span leaves. A host that
   registers the exporter itself can send spans before Super Initialize knows the job. The whole trace
   then keeps the preliminary ID.

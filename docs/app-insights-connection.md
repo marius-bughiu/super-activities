@@ -1,5 +1,8 @@
 # Connect a Robot to Application Insights
 
+This page covers destinations, identities, delivery and **Track Event**. See
+[a job as one transaction](app-insights-transactions.md) for the telemetry itself.
+
 Open the Application Insights resource in the Azure portal and copy **Connection string**
 from **Overview**. Supply it to the job as `SUPER_APPINSIGHTS_CONNECTION_STRING`.
 Super also reads `APPLICATIONINSIGHTS_CONNECTION_STRING` when the Super variable is absent.
@@ -8,7 +11,7 @@ Keep argument capture off until you have reviewed the [capture rules](telemetry-
 
 ## Choose the destination per deployment
 
-The [configuration resolver](configuration.md) supplies settings for automatic events and
+The [configuration resolver](configuration.md) supplies settings for automatic telemetry and
 standalone **Track Event** calls. Environment values take precedence over workflow inputs,
 the machine file and project defaults. The Robot log identifies each source without
 printing the setting's value. Check the log at Verbose level when a deployment uses an
@@ -24,6 +27,8 @@ unexpected resource.
 - To disable all Super monitoring, set `SUPER_DISABLED=true`. To stop only this extension,
   add `Super.AppInsights.Activities.AppInsightsActivityExtension` to
   `SUPER_DISABLED_EXTENSIONS`. Both switches apply even without an initializer.
+- `OTEL_SDK_DISABLED=true` in the environment of the Robot process [turns this extension off](app-insights-transactions.md#limits)
+  too, because it uses the OpenTelemetry SDK.
 
 ## What changed since 1.0.1
 
@@ -43,7 +48,10 @@ can continue while queued work drains.
 The [package upgrade instructions](../README.md#how-super-finds-extensions) cover the separate
 change to extension registration.
 
-Automatic events now follow the [volume policy](volume-control.md). On short successful
+Each job is now [a request with dependencies and exceptions](app-insights-transactions.md). The custom event
+per activity is off unless you turn on [Legacy events](#legacy-events).
+
+Automatic telemetry now follows the [volume policy](volume-control.md). On short successful
 runs the default selection keeps the root and up to ten of the slowest other activities.
 For immediate submission including nested sequences, set `Super.Extensions.VolumePolicy`
 to `{"successPercent":100,"exclude":[]}`. Activity rules and rate limits still apply.
@@ -190,7 +198,11 @@ new TrackEvent
 The [redaction rules](telemetry-capture.md) apply to explicit properties even with automatic
 capture disabled. The default format reserves `WorkflowInstanceId` for the workflow GUID and `OperationId`
 for the [run's TraceId](run-context.md). The latter is omitted when no dispatcher exists.
-These are custom dimensions. This version does not set Azure's native `operation_Id` from them.
+After Super Initialize the event also has Azure's native `operation_Id`, `operation_ParentId` and
+`operation_Name`, so it appears in the [job's transaction](app-insights-transactions.md#fields-on-every-item).
+Every Track Event names the process as `cloud_RoleName`, the computer as `cloud_RoleInstance` and the
+process version as `application_Version`. A [caller that does not record its trace](app-insights-transactions.md#callers)
+does not stop the event.
 A Track Event step never generates a second automatic event for itself. Its named event
 bypasses automatic sampling and can arrive before earlier buffered completions.
 
@@ -220,8 +232,12 @@ before publishing. Keep the default error for workflows that depend on automatic
 
 ## Legacy events
 
-With **Use versioned dimensions** off, keep the existing [customEvents query](../README.md#quick-start).
-Each exported completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
+**Project Settings → App Insights → Legacy events** sends the custom event per activity of version 1 next to
+the [new telemetry](app-insights-transactions.md). It is off by default and lasts for version 2 only. See
+[the migration and its cost](app-insights-transactions.md#move-from-the-events-of-version-1).
+
+With **Legacy events** on and **Use versioned dimensions** off, keep the existing
+[customEvents query](../README.md#queries-on-legacy-events). Each exported completion has `ActivityName`, `ActivityId`, `ActivityType`, `ActivityInstanceId`,
 `State` and `WorkflowInstanceId`. The event name defaults to `Activity`. Its timestamp comes
 from the terminal tracking record, even on replay. The optional `DurationMs` dimension
 is a string in invariant culture and can include fractional milliseconds. Use `todouble`
@@ -247,7 +263,7 @@ all caller keys. In legacy events, Super also prefixes reserved routing and iden
 to `microsoft.*`, `ai.*`, `super.property.*`, `{OriginalFormat}`, `enduser.id`, `enduser.pseudo.id`
 and `user_agent.original`. Update queries that read those explicit properties. Azure ingestion
 limits still apply. After Super selects events, the exporter uses sampling ratio 1.0 and
-keeps logs from unsampled traces.
+keeps events from unsampled traces.
 
 ## Delivery settings by Robot
 
@@ -258,9 +274,10 @@ delivery during a run, read the `AppInsights` entry in `Status.Sinks` with
 (`SUPER-D008`) or failed batches (`SUPER-D009`). One failed batch counts every event
 in that batch as failed, even if Azure accepted some. Verify ingestion separately.
 
-The [shared delivery worker](sink-delivery.md) gathers up to 64 events per batch,
+The [shared delivery worker](sink-delivery.md) gathers up to 512 items per batch,
 allowing up to 100 ms for a partial batch to fill. A registered extension can queue
-another 4,096 events. The standalone Track Event queue holds 512.
+another 12,288 items, with 64 places kept for the request. A custom sink has 64 per batch and
+4,096 in the queue. The standalone Track Event queue holds 512.
 A full queue rejects the newest event and warns. Custom hosts can inspect
 `AppInsightsActivityExtension.DroppedEventCount`. Each batch hands events to the SDK in order,
 then checks the flush result before starting the next batch. Azure Monitor owns retry
@@ -301,6 +318,8 @@ routing switch off. Super uses one destination per workflow.
 
 Review the [exporter decision and release checks](app-insights-exporter.md) before rollout.
 
+[Transaction tests](../tests/Super.AppInsights.Activities.Tests/TransactionTests.cs) decode the requests,
+dependencies, exceptions and events of whole jobs.
 [Configuration tests](../tests/Super.AppInsights.Activities.Tests/ConfigurationTests.cs)
 cover environment precedence, credential isolation, asset failures and operational switches.
 [Registration tests](../tests/Super.AppInsights.Activities.Tests/RegistrationTests.cs) send to

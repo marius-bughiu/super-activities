@@ -9,6 +9,10 @@ expressions from automatic value capture, even when
 **Capture output arguments** is on. The expressions still run to supply the
 explicit event.
 
+After Super Initialize the event has the operation ID of the job and appears in its
+transaction. It is sent even if the caller of the job does not record its trace.
+Every event names the process, its version and the computer.
+
 Without a registered App Insights extension, Track Event reads the effective
 settings for this run and requests a flush on each call. Both paths honor
 `SUPER_DISABLED` and `SUPER_DISABLED_EXTENSIONS`. Run Super Initialize first if

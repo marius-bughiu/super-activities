@@ -9,13 +9,26 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 namespace Super.AppInsights.Activities;
 
 /// <summary>
-/// Sends an Application Insights custom event (named per <see cref="AppInsightsSettings.EventName"/>,
-/// "Activity" by default) for activity completions selected by the project's activity rules
-/// when telemetry is enabled and configured. The timestamp is the terminal record time.
-/// Duration (legacy DurationMs) requires a matching start and a valid interval.
+/// Sends each job to Application Insights as one request, the activities that the project's rules select as
+/// dependencies below it and each fault as an exception. Add <c>Hierarchy, Faults</c> under Additional events on
+/// Super Initialize for exact nesting and exceptions. With <see cref="AppInsightsSettings.LegacyEvents"/> it also
+/// sends the custom event per activity of version 1. A caller-owned sink receives only custom events.
 /// </summary>
-public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDisposable, ISinkExtension, IRunRecordSink
+public sealed class AppInsightsActivityExtension : ISpanSink, IStaticActivityFilter, IDisposable, ISinkExtension, IRunRecordSink,
+    IProtectedRecordConsumer
 {
+    bool ISpanSink.AcceptsSpans => _delivery?.SendsSpans == true && _settings.Enabled;
+
+    void ISpanSink.OnSpan(SpanRecord span) => _delivery?.TrackSpan(span);
+
+    void ISpanSink.FlushSpans() => _delivery?.Flush();
+
+    // Spans bypass the queue's own filter, and an exception's text needs its own switch.
+    bool IProtectedRecordConsumer.ProtectRecords => ((ISpanSink)this).AcceptsSpans &&
+        (_settings.CaptureArguments || _settings.CaptureExceptionMessages);
+
+    private bool SendsActivityEvents => _settings.LegacyEvents || _delivery?.SendsSpans != true;
+
     void IRunRecordSink.EnqueueRecord(SinkEvent record) => ((IRunRecordSink)this).TryEnqueueRecord(record);
 
     bool IRunRecordSink.TryEnqueueRecord(SinkEvent record) =>
@@ -31,6 +44,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     private readonly AppInsightsSettings _settings;
     private readonly TelemetryDelivery? _delivery;
     private readonly ValueRedaction? _manualRedaction;
+    private readonly bool _sdkDisabled;
 
     /// <summary>
     /// Discovery reads the connection string from <see cref="SuperExtensions.CurrentSettings"/>.
@@ -63,13 +77,27 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
 
         // A disabled exporter must not start a sender or drain previously stored data.
         if (settings.Enabled && !string.IsNullOrWhiteSpace(settings.InstrumentationKey))
-            _delivery = CreateDelivery(settings, SuperExtensions.CaptureLogger("SUPER-D020"), configuration: configuration);
+        {
+            var log = SuperExtensions.CaptureLogger("SUPER-D020");
+            if (AzureMonitorEventSink.SdkDisabled)
+            {
+                _sdkDisabled = true;
+                if (SuperExtensions.GetActivationExtension<TrackEvent.RunWarnings>()?.FirstSkip() ?? true)
+                    log(SdkDisabled, TraceEventType.Warning);
+                return;
+            }
+            _delivery = CreateDelivery(settings, log, configuration: configuration);
+            if (_delivery is { SendsSpans: false }) log(NoSpans, TraceEventType.Warning);
+        }
     }
 
     internal const string Disabled = "App Insights is disabled for this run.";
     internal const string Dormant = "App Insights is dormant. Check Connection string for this run.";
+    internal const string SdkDisabled = "App Insights is off because the environment variable OTEL_SDK_DISABLED is true.";
+    internal const string NoSpans = "App Insights cannot send requests and dependencies with the loaded version of " +
+        "System.Diagnostics.DiagnosticSource. It sends legacy events instead.";
     internal const string EmptyNameError = "Track Event requires a nonempty Event Name. No event was sent.";
-    internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery == null ? Dormant : null;
+    internal string? InactiveReason => !_settings.Enabled ? Disabled : _delivery != null ? null : _sdkDisabled ? SdkDisabled : Dormant;
     internal AppInsightsDimensions Dimensions => new(_settings.UseVersionedDimensions);
 
     internal static OutboundHttp? ResolveHttp(IActivitiesSettingsReader? configuration, Action<string, TraceEventType> log)
@@ -153,7 +181,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     [Obsolete("Use ExtensionExecutionContext.Settings and the Activity rules project setting.")]
     public string XmlNamespace => "clr-namespace:Super.AppInsights.Activities;assembly=Super.AppInsights.Activities";
 
-    /// <summary>Accepts every activity. Activity rules filter the emitted events.</summary>
+    /// <summary>Accepts every activity. Activity rules filter the telemetry.</summary>
     public bool AppliesTo(Activity activity) => true;
 
     /// <summary>No legacy properties are exposed by this extension.</summary>
@@ -175,10 +203,10 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
     /// <summary>Observes the start without sending a separate event.</summary>
     public void OnActivityStarted(ExtensionExecutionContext context)
     {
-        // One event per activity run, emitted on completion so the final state is included.
+        // Telemetry leaves on completion so that the final state is included.
     }
 
-    /// <summary>Sends the selected completion event and requests a flush at the workflow root.</summary>
+    /// <summary>Sends the legacy event, if it is on, and requests a flush at the workflow root.</summary>
     public void OnActivityClosed(ExtensionExecutionContext context)
     {
         if (_delivery is null || !_settings.Enabled)
@@ -187,7 +215,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         }
 
         // Observe root completion for flushing even if Track Event itself is the root.
-        if (context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State)
+        if (SendsActivityEvents && context.Activity.TypeName != typeof(TrackEvent).FullName && context.Settings.ShouldEmit(context.State)
             && context.Redaction.RedactEventName(_settings.EventName) is { } eventName)
         {
             _delivery.TrackActivity(eventName, ActivityProperties(context), context.EventTime);
@@ -275,7 +303,7 @@ public sealed class AppInsightsActivityExtension : IStaticActivityFilter, IDispo
         var names = Dimensions;
         var dimensions = SerializeProperties(properties, redaction, names: names);
         if (names.Versioned) (dimensions ??= new())[Names.SchemaVersion] = TelemetrySchema.Version;
-        _delivery!.TrackExplicit(safeName, dimensions);
+        _delivery!.TrackExplicit(safeName, dimensions, redaction);
     }
 
     internal void TrackFromActivity(ActivityContext context, string name, Dictionary<string, string> dimensions) =>

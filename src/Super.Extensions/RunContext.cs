@@ -17,6 +17,9 @@ public sealed class RunContext : IRunContext
 {
     private readonly JobInformation _job;
     internal bool WorkflowFileUnchanged { get; }
+    // Directories can name accounts and customers. A filtered path no longer has a usable file name.
+    internal string? WorkflowFileName => WorkflowFileUnchanged && WorkflowFilePath is { } path &&
+        path[(path.LastIndexOfAny(['/', '\\']) + 1)..] is { Length: > 0 } file ? file : null;
     internal RunTrace Trace { get; }
 
     internal RunContext(Guid workflowInstanceId, RunMetadata source, ValueRedaction policy)

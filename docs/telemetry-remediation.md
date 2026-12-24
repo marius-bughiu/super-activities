@@ -10,7 +10,8 @@ data into tickets or public reports.
 1. Identify the affected processes, package versions, execution modes, UTC time range, telemetry
    resources, workspaces and downstream exports. Include test runs and old deployments.
 2. In Studio, clear **Project Settings → App Insights → Capture arguments** in both Debug
-   and Runtime. In self-hosted code set `CaptureArguments = false`. For the
+   and Runtime. In self-hosted code set `CaptureArguments = false`. Clear
+   **Capture exception messages** on the same page. For the
    [OpenTelemetry exporter](opentelemetry.md#private-data) clear **Capture arguments** and
    **Capture exception messages**, and check the matching variables of the process. Check every
    installed extension and any host-level capture setting. Remove unneeded extensions. Review
@@ -64,7 +65,12 @@ AppEvents
 The [per-row expansion](https://learn.microsoft.com/en-us/kusto/query/mv-apply-operator) stops
 at the first match so multiple arguments on one event count once. Zero rows cannot rule out
 exposure. Check the time range, identity permissions, sampling, retention, delayed sends, other
-event names and other sinks. These queries cover automatic argument properties only.
+event names and other sinks. These queries cover automatic argument properties of custom events only.
+
+Version 2 also sends arguments with [dependencies](app-insights-transactions.md) and messages with exceptions.
+Count dependencies with the same query on `dependencies` or `AppDependencies`, without the name filter and with
+the prefix `io.github.marius_bughiu.super.activity.argument.` in place of `Arg.`. If **Capture exception messages**
+was on, review the exceptions of the same jobs.
 
 In a trace backend, look for span attributes that start with
 `io.github.marius_bughiu.super.activity.argument.` and for `exception.message` on span events.
@@ -86,10 +92,10 @@ disk queue and its other destinations. Follow the backend's own process to delet
 
 For an approved deletion, the workspace operator should follow these steps.
 
-1. Select the affected workspace and its `AppEvents` table. Check the Analytics plan and the
+1. Select the affected workspace and its `AppEvents` table, or `AppDependencies` or `AppExceptions`. Check the Analytics plan and the
    `Microsoft.OperationalInsights/workspaces/tables/deleteData/action` permission.
 2. Prepare the narrowest supported column filters for the exact resource, time window and
-   event name. The API accepts structured filters. The KQL above cannot be submitted as a filter.
+   name. The API accepts structured filters. The KQL above cannot be submitted as a filter.
    Preview **only those exact predicates** in a workspace query ending with
    `| summarize MatchingRows = count()`. Compare with the affected count and confirm the scope
    independently. Equal counts alone do not prove the same rows matched. If the filters cannot

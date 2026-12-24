@@ -21,7 +21,7 @@ Write Line and suppresses routine container events. Other activities emit only o
 ```
 
 Only allow an input like `Text` if its contents are safe to export. The rule cannot enable
-capture. **Capture arguments** must already be on for App Insights to send `Arg.Text`.
+capture. **Capture arguments** must already be on for App Insights to send the value of `Text`.
 With the example above, a Write Line named `Progress 1` can contribute `Text`. The same
 activity named `Internal notes` matches the final rule and contributes no arguments.
 
@@ -43,14 +43,14 @@ to protect data, since a later, more general rule could match instead.
 
 ## Settings
 
-| `level` | Automatic App Insights events |
+| `level` | Automatic telemetry, such as App Insights dependencies |
 | --- | --- |
 | `Inherit` or omitted | Use the volume policy's `defaultLevel`. The built-in default permits completions and eligible arguments. |
-| `Off` | Suppress individual events |
-| `Summary` | Suppress individual events, reserving this level for summary consumers. This package sends no summary. |
+| `Off` | Suppress the activity |
+| `Summary` | Suppress the activity, reserving this level for summary consumers. This package sends no summary. |
 | `Errors` | Emit only for `Faulted` records |
-| `Span` | Emit completion events without arguments |
-| `Span+Arguments` | Emit completion events with eligible listed arguments. Requires a nonempty `arguments` array. |
+| `Span` | Emit completions without arguments |
+| `Span+Arguments` | Emit completions with eligible listed arguments. Requires a nonempty `arguments` array. |
 
 A [capture level override](capture-level.md) or an enclosing **Set Capture Level** replaces the `level` of
 a rule. The other settings of the rule still apply. A machine limit can lower the result.

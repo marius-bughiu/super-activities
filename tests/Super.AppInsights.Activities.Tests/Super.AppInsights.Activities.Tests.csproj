@@ -44,6 +44,7 @@
     <Compile Include="../Super.Extensions.Tests/AnalyzerProxy.cs" Link="AnalyzerProxy.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <None Include="../../samples/opentelemetry/*" LinkBase="Sample" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/rules.json;../../docs/RuleConfig.json;../../docs/governance.md;../../docs/security-rules.md"
           Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

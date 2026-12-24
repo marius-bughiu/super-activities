@@ -15,6 +15,8 @@ The host resolves the assemblies built by this checkout.
 Super Initialize discovers the parameterless App Insights extension. The real Azure Monitor
 exporter sends synthetic data to a loopback HTTP receiver. The tests require no Azure account.
 The host checks the target key, envelope timestamps and `WorkflowInstanceId` for every event.
+It turns **Legacy events** on, because the expected files describe one event per activity.
+[TransactionTests](../TransactionTests.cs) check the requests, dependencies and exceptions.
 For automatic events it also checks the activity instance ID. Each `Step` or `Resumed step`
 line contains the configured event name, activity definition ID, display name, CLR type, state
 and either `DurationMs` or `No duration`. The host parses each reported duration using invariant

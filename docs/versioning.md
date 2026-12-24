@@ -144,7 +144,7 @@ standalone [Retry With Backoff](../tools/robot-checks/retry/README.md),
 | Package | Intentional differences from the published baseline | Migration |
 | --- | --- | --- |
 | [Extensions](../src/Super.Extensions/CHANGELOG.md) | Global registration and clearing methods, host and settings setters | Supply a registry per workflow and read the scoped run context. |
-| [App Insights](../src/Super.AppInsights.Activities/CHANGELOG.md) | Two registration methods and the classic SDK constructor | Create the extension for the run and use the new sink interface for custom delivery. |
+| [App Insights](../src/Super.AppInsights.Activities/CHANGELOG.md) | Two registration methods and the classic SDK constructor. The custom event per activity is off by default. | Create the extension for the run and use the new sink interface for custom delivery. Set [Legacy events](app-insights-transactions.md#move-from-the-events-of-version-1) until your queries use requests and dependencies. |
 | [Activities](../src/Super.Activities/CHANGELOG.md) | Write Message and its view model | Replace uses with Write Line or Log Message before upgrading. |
 
 ## Reviewing the API

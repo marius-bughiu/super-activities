@@ -30,6 +30,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     /// <summary>The context for a request or message that leaves the job.</summary>
     internal TraceContext TraceContextFor(Guid instanceId) => ContextFor(instanceId).Trace.Current(recorded: _spans != null);
 
+    /// <summary>The run and the span that telemetry outside the tree belongs to. The trace ID is final from now on.</summary>
+    internal (RunContext Run, TraceContext Trace)? Correlation =>
+        SpanRun() is { } run ? (run, run.Trace.Current(recorded: _spans != null)) : null;
+
     /// <summary>Request a link from the running activity. False if this run sends no spans.</summary>
     internal bool LinkFrom(string instance, TraceContext producer, string? queue, string? item)
     {

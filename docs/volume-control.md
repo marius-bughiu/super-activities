@@ -5,7 +5,8 @@ other activities**. It skips nested `Sequence` completions. A fault or a run las
 least 30 seconds keeps the entire eligible buffer. All destinations share one decision
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
 and can arrive before earlier buffered activities. The [OpenTelemetry exporter](opentelemetry.md#choose-activities)
-uses the same decision for its spans. [Security events](security-events.md#filters-and-sampling)
+uses the same decision for its spans, and
+[Application Insights](app-insights-transactions.md) for its dependencies. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 ## Choose a policy

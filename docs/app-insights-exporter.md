@@ -2,10 +2,11 @@
 
 **2026-12-22 · Implemented in source · Live validation and publication pending**
 
-Use the Azure Monitor OpenTelemetry **log exporter** directly for
+Use the Azure Monitor OpenTelemetry **log exporter** for custom events and its **trace exporter** for
+[requests, dependencies and exceptions](app-insights-transactions.md). Call both directly for
 [the classic SDK migration](https://github.com/marius-bughiu/super-activities/issues/103).
 Microsoft [retires the classic .NET 2.x SDK on 2027-03-31](https://learn.microsoft.com/en-us/azure/azure-monitor/app/telemetry-channels).
-Preserve the existing event schema and give each registered workflow extension its own sender.
+Preserve the schema of the custom events and give each registered workflow extension its own sender.
 A Robot operator can keep local authentication, use a managed identity or supply a service
 principal secret through the [run configuration](configuration.md).
 See the [migration guide](app-insights-connection.md).
@@ -15,7 +16,7 @@ See the [migration guide](app-insights-connection.md).
 | Route | Legacy event behavior | Deployment and trade-offs |
 | --- | --- | --- |
 | Application Insights 3.2.0 | `TelemetryClient.TrackEvent` still emits events. In the loopback test it changed the caller's dictionary and added `CategoryName`. | Familiar API, with [breaking configuration and channel changes](https://github.com/microsoft/ApplicationInsights-dotnet/blob/main/BreakingChanges.md). It still brings Azure Monitor and OpenTelemetry into the executor. A successful `FlushAsync` accompanied a 403 and a 100 ms cancellation request did not bound a stalled send. |
-| Azure Monitor exporter 1.10.0 | [Set `microsoft.custom_event.name` on a log](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events) and use an empty logger category. The loopback receiver saw EventData with the expected name and dimensions. | This is the chosen path. It exposes the credential, HTTP pipeline and retry storage directly. No collector, global logger, extra trace or metric provider is required. |
+| Azure Monitor exporter 1.10.0 | [Set `microsoft.custom_event.name` on a log](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events) and use an empty logger category. The loopback receiver saw EventData with the expected name and dimensions. | This is the chosen path. It exposes the credential, HTTP pipeline and retry storage directly. No collector, global logger or tracer is required. |
 | OTLP exporter 1.22.0 to a customer Collector | [Native ingestion](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/opentelemetry-protocol-ingestion) documents OTLP logs. We found no guarantee that a log attribute creates a `customEvents` row there. | No Azure SDK on the Robot. Operate a Collector, configure the data collection endpoint and rule and grant the Collector identity Monitoring Metrics Publisher on the rule. Direct Robot export was not verified. The Collector's [Azure Monitor exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/azuremonitorexporter#custom-events) has its own custom event option on a separate route. |
 
 The separate [OpenTelemetry trace exporter](opentelemetry.md) does not use the third route either.
@@ -53,6 +54,24 @@ For deployments requiring all traffic to follow Super's settings, disable Statsb
 before executor startup. The [pinned SDK](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/AzureMonitorTransmitter.cs#L225-L247)
 accepts either `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` or
 `APPLICATIONINSIGHTS_STATSBEAT_DISABLED=true`. These switches affect the process.
+
+## Requests, dependencies and exceptions
+
+The [span tree](../src/Super.Extensions/SpanTree.cs) of Super.Extensions decides nesting, times, outcome and
+selection. The [OpenTelemetry exporter](opentelemetry-exporter.md#how-the-parts-fit) sends the same spans with the
+same IDs. [SpanActivity](../src/Super.AppInsights.Activities/SpanActivity.cs) copies a finished span to a
+`System.Diagnostics.Activity`, the only type that the trace exporter reads. The exporter turns the kind `Server`
+into a [request and `Internal` into an `InProc` dependency](https://github.com/Azure/azure-sdk-for-net/blob/73d5a6f970a6b0903522c8965ec948be4bef609c/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Internals/TraceHelper.cs).
+An event named `exception` becomes an exception.
+
+- **No tracing of the host.** Super never starts these objects and registers no source, so no listener in the
+  executor sees them.
+- **Private members.** .NET has no public way to set a known span ID. Super sets `_spanId`, `_parentSpanId` and the
+  setter of `Kind` by reflection, and probes them once. Without them it sends the legacy events and warns. On an
+  upgrade of DiagnosticSource run [SpanActivityTests](../tests/Super.AppInsights.Activities.Tests/SpanActivityTests.cs) first.
+- **Role.** An exporter reads role, instance and version from the provider that holds it. Each process that uses a
+  sender therefore gets its own pair of providers. Only one pair is open per sender, and all share one transmitter.
+- **Metric.** The trace exporter adds one `_OTELRESOURCE_` metric per batch, without an operation.
 
 ## Completion timestamps
 
@@ -105,8 +124,8 @@ results are independent of Studio, production Robot executors and Azure.
   sender in the same loaded package. Compare the resolved HTTP profiles before reuse,
   even on a standalone cache hit. Register the destination with the new workflow.
 - Set the exporter sampling ratio to 1.0, clear its rate limit and disable trace-based log
-  filtering. Keep the legacy event format. An unsampled parent trace must still allow the
-  events selected by Super's [volume policy](volume-control.md).
+  filtering. An unsampled caller stops requests, dependencies and exceptions before they reach the exporter.
+  It must still allow [custom events](app-insights-transactions.md#callers).
 - The [OpenTelemetry batch worker](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.18.0/src/OpenTelemetry/Internal/BatchExportThreadWorker.cs)
   can report a drained queue while the last POST is pending. Serialize export completion with
   flush on the background worker and inspect the HTTP status, including 206. One timed-out
@@ -133,9 +152,10 @@ Complete these checks before publishing the migration. Record the results in
    record the actual loaded DiagnosticSource, workflow, Azure.Core and identity assembly versions
    and any load errors. Exercise both cold start and an already instrumented process. Resolve
    conflicts or explicitly narrow support before release.
-2. Use a disposable test resource and synthetic workflow. Compare the [README query](../README.md#quick-start)
-   for 1.0.1 and the new package, grouping each run by its own workflow ID. Check the same
-   activity names, states, counts and explicit Track Event dimensions.
+2. Use a disposable test resource and synthetic workflow. Compare the [README query](../README.md#queries-on-legacy-events)
+   for 1.0.1 and the new package with **Legacy events** on, grouping each run by its own workflow ID. Check the same
+   activity names, states, counts and explicit Track Event dimensions. Then run the
+   [transaction checks](robot-compatibility.md#verify-application-insights-transactions).
 3. With local authentication disabled, confirm rows from both a managed identity and a service
    principal. Test a service principal with a job environment secret and again with a credential
    supplied by the workflow. Verify the source in Verbose logs and check that no values appear.
