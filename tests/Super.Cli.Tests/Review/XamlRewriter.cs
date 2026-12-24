@@ -111,9 +111,9 @@ internal sealed class XamlRewriter(Random random)
             random.Shuffle(declarations);
             element.ReplaceAttributes(Chance() ? [.. declarations, .. others] : (object[])[.. others, .. declarations]);
         }
-        // The same declaration further inside changes nothing.
+        // The same declaration further inside changes nothing. No reader of XAML accepts it on a property.
         var repeated = root.Attributes().Where(attribute => attribute.Name.Namespace == XNamespace.Xmlns).ToArray();
-        foreach (var element in root.Descendants().Where(_ => Chance(0.1)))
+        foreach (var element in root.Descendants().Where(element => !element.Name.LocalName.Contains('.') && element.Name.Namespace != X && Chance(0.1)))
             foreach (var declaration in repeated.Where(declaration => element.Attribute(declaration.Name) == null && Chance())) element.Add(new XAttribute(declaration));
     }
 
@@ -300,9 +300,11 @@ internal sealed class XamlRewriter(Random random)
     }
 
     // The entries of a dictionary have no order, such as the cases of a Switch.
+    // Only where the property certainly is a dictionary. A list ignores the keys of its entries and keeps their order.
     private void EntryOrder(XElement root)
     {
-        foreach (var element in root.DescendantsAndSelf().ToArray())
+        foreach (var element in root.DescendantsAndSelf().Where(element => element.Name.LocalName is "Dictionary" or "Switch" or "FlowSwitch" or
+                     "InvokeWorkflowFile.Arguments" or "InvokeCode.Arguments").ToArray())
         {
             var entries = element.Elements().Where(child => child.Attribute(X + "Key") != null || child.Element(X + "Key") != null).ToArray();
             var places = entries.Select(_ => new XElement("Place")).ToArray();

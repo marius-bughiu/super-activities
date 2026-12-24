@@ -47,12 +47,17 @@ internal sealed class XamlReference(string name) : XamlValue
     internal string Label { get; set; } = name;
 }
 
-internal sealed class XamlMember(string key, string name)
+internal sealed class XamlMember(string key, string name, bool isDictionary = false)
 {
     /// <summary>Tells members of different owners apart. Equal to the name for a property of the object itself.</summary>
     internal string Key => key;
     internal string Name => name;
     internal List<XamlValue> Items { get; } = [];
+    /// <summary>
+    /// The entries have keys and no order. False for a list, where the loader ignores a key, and also for a property of a
+    /// package that this tool does not know.
+    /// </summary>
+    internal bool IsDictionary => isDictionary;
 }
 
 internal sealed class XamlObject(XamlTypeName type) : XamlValue
@@ -79,10 +84,10 @@ internal sealed class XamlObject(XamlTypeName type) : XamlValue
     /// <summary>The text of a member that holds one text, or null.</summary>
     internal XamlText? Text(string key) => Member(key) is { Items: [XamlText text] } ? text : null;
 
-    internal XamlMember Add(string key, string name)
+    internal XamlMember Add(string key, string name, bool isDictionary = false)
     {
         if (_members.TryGetValue(key, out var member)) return member;
-        _members[key] = member = new(key, name);
+        _members[key] = member = new(key, name, isDictionary || XamlObjectReader.IsDictionary(type, key));
         Members.Add(member);
         return member;
     }

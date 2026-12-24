@@ -68,6 +68,9 @@ A few details:
 - An attribute can hold [markup](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/markup-extensions-overview)
   such as `{ui:Text Key=Title}`. Its spaces, quotes and the order of its named arguments are no change. The report names the
   argument that is another one, as in `Label.Key`. Braces that no reader accepts are compared as they are.
+- The entries of a dictionary have keys and no order. The tool knows this of `Dictionary` and `SortedDictionary`, of the cases
+  of a **Switch** and of the arguments of **Invoke Workflow File** and **Invoke Code**. For any other property it reports a new
+  order of the keys, as in `Headers order`. The property can be a list, and a list ignores keys.
 - An empty property element counts like a missing one. An explicit null of a new or removed activity is not listed.
 - A merge can leave a file that no longer loads, although each value in it is an old one. **Set twice** names a property that
   comes from both sides, **x:Name of another object** a label that two objects have, and **Not in mc:Ignorable** a
@@ -150,8 +153,9 @@ Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/g
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is
 refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. A file that cannot be read,
 for example because Studio has it open, is listed under **Not compared**, and the other files are compared. Links and
-submodules are left out, and a path that is a link itself ends the command with code 2. So does a name of a workflow file
-in a commit that is not valid UTF-8, because two such names can look the same and hide a change.
+submodules are left out. A path that is a link itself, or that leads through one inside its project or below the current
+folder, ends the command with code 2. The project starts at the outermost folder with `.git` or `project.json`. So does a
+name of a workflow file in a commit that is not valid UTF-8, because two such names can look the same and hide a change.
 
 XAML is read without DTDs and external entities. A file can have 32 MiB, 16 million characters,
 512 nested elements, 100,000 elements and namespaces of 2,000 characters. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,

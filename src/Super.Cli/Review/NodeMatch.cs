@@ -84,7 +84,7 @@ internal sealed class NodeMatch
             {
                 var list = new HashCode();
                 foreach (var child in slot)
-                    if (node.IsGraph || child.Source.Key != null) unchecked { all += whole[child]; }
+                    if (node.IsGraph || child.IsEntry) unchecked { all += whole[child]; }
                     else list.Add(whole[child]);
                 unchecked { all += list.ToHashCode(); }
             }
@@ -244,8 +244,8 @@ internal sealed class NodeMatch
         }
     }
 
-    // The longest run of children that kept their order stays. Only the others moved. The entries of a dictionary, such as
-    // the cases of a Switch, have a key and no order.
+    // The longest run of children that kept their order stays. Only the others moved. A key alone does not make an activity
+    // the entry of a dictionary, because a list ignores it and runs its activities in their order.
     private void Order(WorkflowNode before)
     {
         if (before.IsGraph || After(before) is not { } after || before.Children.Count < 2) return;
@@ -253,7 +253,7 @@ internal sealed class NodeMatch
         foreach (var child in after.Children) positions[child] = positions.Count;
         foreach (var slot in before.Children.GroupBy(child => child.Slot))
         {
-            var kept = slot.Where(child => child.Source.Key == null && After(child) is { } match && match.Parent == after && match.Slot == child.Slot).ToArray();
+            var kept = slot.Where(child => !child.IsEntry && After(child) is { } match && match.Parent == after && match.Slot == child.Slot).ToArray();
             // Patience sorting: tails[n] ends the lowest run of length n + 1.
             var tails = new List<int>();
             var previous = new int[kept.Length];

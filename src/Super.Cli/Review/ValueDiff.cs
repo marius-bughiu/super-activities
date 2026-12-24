@@ -74,21 +74,26 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     {
         var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
         var names = after.Select(member => member.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var member in after) Items(Join(path, member.Name), old.GetValueOrDefault(member.Key)?.Items ?? [], member.Items, result, targets);
+        foreach (var member in after) Items(Join(path, member.Name), old.GetValueOrDefault(member.Key)?.Items ?? [], member.Items, member.IsDictionary, result, targets);
         foreach (var member in before)
-            if (!names.Contains(member.Key)) Items(Join(path, member.Name), member.Items, [], result, targets);
+            if (!names.Contains(member.Key)) Items(Join(path, member.Name), member.Items, [], member.IsDictionary, result, targets);
     }
 
     // The items of a JSON list have no property name.
     private static string Join(string path, string name) => path.Length == 0 ? name : name.Length == 0 ? path : $"{path}.{name}";
 
-    private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, List<PropertyChange> result, string[] targets)
+    private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, bool isDictionary, List<PropertyChange> result, string[] targets)
     {
         if (Keys(before) is { } old && Keys(after) is { } now && old.Count + now.Count > 0)
         {
             foreach (var (key, item) in now) Values(Named(path, key), old.GetValueOrDefault(key), item, result, targets);
             foreach (var (key, item) in old)
                 if (!now.ContainsKey(key)) Values(Named(path, key), item, null, result, targets);
+            if (isDictionary) return;
+            // Here the keys only say which entries belong together. The property can be a list, which ignores them.
+            var kept = before.Where(item => now.ContainsKey(item.Key!.Index)).ToArray();
+            var others = after.Where(item => old.ContainsKey(item.Key!.Index)).ToArray();
+            if (!kept.Select(item => item.Key!.Index).SequenceEqual(others.Select(item => item.Key!.Index))) result.Add(new(path + " order", Order(kept), Order(others)));
             return;
         }
         // One edit in a list must not report every item behind it.
@@ -102,7 +107,9 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
 
     private static string Named(string path, string key) => $"{path}[{key}]";
 
-    /// <summary>The entries of a dictionary, which have no order. Null for a list.</summary>
+    private static XamlText Order(XamlValue[] items) => new(TextKind.Literal, string.Join(", ", items.Select(item => item.Key!.Text))) { Line = items[0].Line };
+
+    /// <summary>The entries by their keys. Null if one has none or two have the same.</summary>
     private static Dictionary<string, XamlValue>? Keys(IReadOnlyList<XamlValue> items)
     {
         if (items.Count > 0 && items[0].Key == null) return null;
@@ -192,7 +199,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         if (before.Count != after.Count) return false;
         var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
         return after.All(member => old.GetValueOrDefault(member.Key) is { } other && other.Items.Count == member.Items.Count
-            && (Keys(other.Items) is { } first && Keys(member.Items) is { } second ? second.All(entry => Same(first.GetValueOrDefault(entry.Key), entry.Value))
+            && (member.IsDictionary && Keys(other.Items) is { } first && Keys(member.Items) is { } second ? second.All(entry => Same(first.GetValueOrDefault(entry.Key), entry.Value))
                 : other.Items.Zip(member.Items).All(pair => Same(pair.First, pair.Second))));
     }
 
@@ -205,7 +212,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         {
             var hash = new HashCode();
             hash.Add(member.Key);
-            if (Keys(member.Items) is { } entries) hash.Add(entries.Values.Aggregate(0, (all, item) => unchecked(all + Hash(item, known))));
+            if (member.IsDictionary && Keys(member.Items) is { } entries) hash.Add(entries.Values.Aggregate(0, (all, item) => unchecked(all + Hash(item, known))));
             else foreach (var item in member.Items) hash.Add(Hash(item, known));
             unchecked { sum += hash.ToHashCode(); } // The order of the attributes does not matter.
         }

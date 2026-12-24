@@ -453,6 +453,22 @@ public sealed class WorkflowDiffTests
         }
     }
 
+    // No reader of XAML accepts any attribute on a property, not even one that declares a namespace.
+    [Theory]
+    [InlineData("Sequence.Variables", "xml:space=\"preserve\"", "space", "preserve")]
+    [InlineData("Sequence.Variables", "xmlns:q=\"urn:q\"", "xmlns:q", "urn:q")]
+    [InlineData("Sequence.Variables", "xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\"", "xmlns", "http://schemas.microsoft.com/netfx/2009/xaml/activities")]
+    [InlineData("s:WorkflowViewState.ViewStateManager", "xmlns:q=\"urn:q\"", "xmlns:q", "urn:q")]
+    public void AnAttributeOnAPropertyIsReported(string property, string attribute, string name, string value)
+    {
+        string With(string text) => Header + $"""<Sequence><{property} {text}><Variable x:TypeArguments="x:String" Name="a" /></{property}><WriteLine Text="One" /></Sequence></Activity>""";
+        var changes = Diff(With(""), With(attribute));
+        var change = Assert.Single(Assert.Single(changes).Properties);
+        Assert.Equal((property.Split(':')[^1] + "." + name, value), (change.Name, Source(change.After)));
+        // It is no problem on an object.
+        Assert.Empty(Diff(With(""), With("").Replace("<WriteLine", $"<WriteLine {attribute}")));
+    }
+
     // A robot has no designer. It only skips data of the designer whose prefix this list names, and does not load a file with others.
     [Fact]
     public void ThePrefixOfTheDesignerHasToBeIgnorable()
@@ -470,6 +486,11 @@ public sealed class WorkflowDiffTests
         Assert.Equal(("mc:Ignorable", "clr-namespace:Custom;assembly=Custom"), Change(With("s"), With("s c")));
         Assert.Empty(Diff(With("s c"), With("c  s")));
         Assert.Empty(Diff(With("s", ""), With(null, "")));
+        // The same for an element of the designer without any attribute.
+        static string Element(string? list) => With(list, "").Replace("<Sequence  />", "<Sequence><s:Custom /></Sequence>");
+        Assert.Contains("<s:Custom />", Element(null));
+        Assert.Equal(("Not in mc:Ignorable", "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"), Change(Element("s"), Element(null)));
+        Assert.Empty(Diff(Element("s"), Element("s")));
     }
 
     [Fact]
@@ -839,15 +860,62 @@ public sealed class WorkflowDiffTests
     public void ADictionaryBehindAReferenceHasNoOrder()
     {
         static string With(string type, params string[] items) => Workflow($"""
-            <ui:Custom DisplayName="Custom"><ui:Custom.One><ui:Settings x:Name="a"><ui:Settings.{type}>{string.Concat(items)}</ui:Settings.{type}></ui:Settings></ui:Custom.One><ui:Custom.Used><x:Reference>a</x:Reference></ui:Custom.Used></ui:Custom>
-            """);
+            <ui:Custom DisplayName="Custom"><ui:Custom.One><ui:Settings x:Name="a"><ui:Settings.Values><scg:{type}>{string.Concat(items)}</scg:{type.Split(' ')[0]}></ui:Settings.Values></ui:Settings></ui:Custom.One><ui:Custom.Used><x:Reference>a</x:Reference></ui:Custom.Used></ui:Custom>
+            """).Replace("x:Class", "xmlns:scg=\"clr-namespace:System.Collections.Generic;assembly=mscorlib\" x:Class");
         const string from = """<x:String x:Key="From">a</x:String>""", to = """<x:String x:Key="To">b</x:String>""";
-        Assert.Empty(Diff(With("Headers", from, to), With("Headers", to, from)));
-        Assert.Equal(["One.Headers[\"From\"]", "One.Headers[\"To\"]", "Used"], Assert.Single(Diff(With("Headers", from, to),
-            With("Headers", from.Replace(">a<", ">b<"), to.Replace(">b<", ">a<")))).Properties.Select(property => property.Name));
+        const string headers = "Dictionary x:TypeArguments=\"x:String, x:String\"", lines = "List x:TypeArguments=\"x:String\"";
+        Assert.Empty(Diff(With(headers, from, to), With(headers, to, from)));
+        Assert.Equal(["One.Values.content[\"From\"]", "One.Values.content[\"To\"]", "Used"], Assert.Single(Diff(With(headers, from, to),
+            With(headers, from.Replace(">a<", ">b<"), to.Replace(">b<", ">a<")))).Properties.Select(property => property.Name));
         // A list has an order.
         const string first = "<x:String>a</x:String>", second = "<x:String>b</x:String>";
-        Assert.Contains("Used", Assert.Single(Diff(With("Lines", first, second), With("Lines", second, first))).Properties.Select(property => property.Name));
+        Assert.Contains("Used", Assert.Single(Diff(With(lines, first, second), With(lines, second, first))).Properties.Select(property => property.Name));
+        // It ignores keys, so they are no sign of a dictionary.
+        Assert.Equal(["One.Values.content order", "Used"], Assert.Single(Diff(With(lines, from, to), With(lines, to, from))).Properties.Select(property => property.Name));
+    }
+
+    // XAML ignores a key in a list and runs the activities in their order.
+    [Fact]
+    public void AKeyDoesNotHideANewOrderOfActivities()
+    {
+        static string Step(string key, string id) => $"""<WriteLine x:Key="{key}" s:WorkflowViewState.IdRef="{id}" Text="{key}" />""";
+        static string With(string owner, params string[] steps) => Workflow($"<{owner}>{string.Concat(steps)}</{owner.Split(' ')[0]}>");
+        string one = Step("a", "WriteLine_1"), two = Step("b", "WriteLine_2");
+        foreach (string owner in new[] { "Sequence", "Parallel", "ui:Custom" })
+        {
+            var change = Assert.Single(Diff(With(owner, one, two), With(owner, two, one)));
+            Assert.Equal((ChangeKind.Moved, "WriteLine"), (change.Kind, change.Name));
+            Assert.NotEqual(Print(With(owner, one, two)), Print(With(owner, two, one)));
+        }
+        const string cases = "Switch x:TypeArguments=\"x:String\"";
+        Assert.Empty(Diff(With(cases, one, two), With(cases, two, one)));
+        Assert.Equal(Print(With(cases, one, two)), Print(With(cases, two, one)));
+        // The same for the values of an activity.
+        static string Values(string type, params string[] items) => Workflow($"<{type}><{type}.Arguments>{string.Concat(items)}</{type}.Arguments></{type}>");
+        const string from = """<InArgument x:TypeArguments="x:String" x:Key="From" />""", to = """<InArgument x:TypeArguments="x:String" x:Key="To" />""";
+        Assert.NotEqual(Print(Values("ui:Custom", from, to)), Print(Values("ui:Custom", to, from)));
+        Assert.Equal(Print(Values("ui:InvokeCode", from, to)), Print(Values("ui:InvokeCode", to, from)));
+
+        static (int, int) Print(string text) => NodeMatch.Fingerprint(WorkflowTree.Parse(text))!.Value;
+    }
+
+    // Nobody can see here whether the property of a package is a list or a dictionary.
+    [Theory]
+    [InlineData("ui:InvokeWorkflowFile", false)]
+    [InlineData("ui:InvokeCode", false)]
+    [InlineData("core:InvokeWorkflowFile", false)]
+    [InlineData("core:InvokeCode", false)]
+    [InlineData("ui:Custom", true)]
+    [InlineData("other:InvokeCode", true)]
+    public void ANewOrderOfNamedArgumentsCountsOnlyIfItCanHaveAnEffect(string type, bool counts)
+    {
+        string With(params string[] names) => Workflow($"<{type} xmlns:core=\"clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities\" xmlns:other=\"clr-namespace:Other;assembly=Other\"><{type}.Arguments>" +
+            $"{string.Concat(names.Select(name => $"<InArgument x:TypeArguments=\"x:String\" x:Key=\"{name}\">{name}</InArgument>"))}</{type}.Arguments></{type}>");
+        var changes = Diff(With("a", "b", "c", "d"), With("a", "c", "new", "b"));
+        Assert.Equal(["Arguments[\"new\"]", "Arguments[\"d\"]", .. counts ? ["Arguments order"] : Array.Empty<string>()], Assert.Single(changes).Properties.Select(property => property.Name));
+        if (counts) Assert.Equal(("a, b, c", "a, c, b"), changes[0].Properties[^1] is var order ? (Source(order.Before), Source(order.After)) : default);
+        Assert.Empty(Diff(With("a", "b"), With("a", "b")));
+        Assert.Equal(counts ? 1 : 0, Diff(With("a", "b"), With("b", "a")).Count);
     }
 
     // Both loops have an item with the same name and type, so only the place says which one a step writes.

@@ -14,6 +14,7 @@ internal sealed record XamlTypeName(string Key, string Text)
     private const string Core = ";core";
     /// <summary>The keys of types that this tool knows.</summary>
     internal const string String = "{" + Clr + "System" + Core + "}String", List = "{" + Clr + "System.Collections.Generic" + Core + "}List",
+        Dictionary = "{" + Clr + "System.Collections.Generic" + Core + "}Dictionary", SortedDictionary = "{" + Clr + "System.Collections.Generic" + Core + "}SortedDictionary",
         Collection = "{" + Clr + "System.Collections.ObjectModel" + Core + "}Collection", AssemblyReference = "{" + Activities + "}AssemblyReference";
     private const int MaxNesting = 32, MaxLength = 10_000;
 

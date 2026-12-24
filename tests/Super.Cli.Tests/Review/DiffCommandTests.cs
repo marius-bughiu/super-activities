@@ -247,7 +247,7 @@ public sealed class DiffCommandTests : IDisposable
         string file = _folder.Write("a/Main.xaml", Steps("One")), folder = Path.GetDirectoryName(file)!, link = Path.Combine(_folder.Root, "Link.xaml"), linked = Path.Combine(_folder.Root, "linked");
         File.CreateSymbolicLink(link, _folder.Write("b/Other.xaml", Steps("Two")));
         Directory.CreateSymbolicLink(linked, folder);
-        const string reason = "The path is a symbolic link or a junction.";
+        const string reason = "The path is a symbolic link or a junction";
         Assert.Contains(reason, await DiffAsync(2, file, link));
         Assert.Contains(reason, await DiffAsync(2, link, file));
         Assert.Contains(reason, await DigestAsync(2, link));
@@ -260,6 +260,36 @@ public sealed class DiffCommandTests : IDisposable
         File.Move(link, Path.Combine(folder, "Link.xaml"));
         _folder.Write("c/Main.xaml", Steps("One"));
         Assert.Contains("no changes", await DiffAsync(0, Path.Combine(_folder.Root, "c"), folder));
+    }
+
+    // The same for a path that leads through a link in the project. The folders above it belong to the user.
+    [Theory]
+    [InlineData(".git")]
+    [InlineData("project.json")]
+    [InlineData(null)]
+    public async Task APathThroughALinkInTheProjectIsRefused(string? marker)
+    {
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+        string main = _folder.Write("work/Main.xaml", Steps("One")), work = Path.GetDirectoryName(main)!, current = Path.Combine(_folder.Root, "current");
+        _folder.Write("outside/Sub/Main.xaml", Steps("Two"));
+        _folder.Write("outside/Sub/project.json", "{}");
+        Directory.CreateSymbolicLink(Path.Combine(work, "linked"), Path.Combine(_folder.Root, "outside"));
+        Directory.CreateSymbolicLink(current, work);
+        const string reason = "leads through one";
+        string file = Path.Combine(work, "linked", "Sub", "Main.xaml");
+        if (marker != null)
+        {
+            File.WriteAllText(Path.Combine(work, marker), "{}");
+            Assert.Contains(reason, await DigestAsync(2, file));
+            Assert.Contains(reason, await DigestAsync(2, Path.GetDirectoryName(file)!));
+            Assert.Contains(reason, await DiffAsync(2, main, file));
+            Assert.Contains(reason, await DiffAsync(2, file, main));
+        }
+        // Without a project around the link, the current folder counts.
+        else Assert.Contains("Two", await DigestAsync(0, file));
+        var (exit, text) = await ProcessAsync(work, "digest", Path.Combine("linked", "Sub", "Main.xaml"));
+        Assert.Equal((2, true), (exit, text.Contains(reason)));
+        Assert.Contains("One", await DigestAsync(0, Path.Combine(current, "Main.xaml")));
     }
 
     // OneDrive marks its files like links, but they lead nowhere else. This one has a mark that no driver knows, so nobody can read it.

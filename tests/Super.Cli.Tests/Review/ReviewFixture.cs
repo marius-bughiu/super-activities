@@ -60,9 +60,11 @@ public sealed class ReviewFixture : IDisposable
 
     internal string Git(params string[] args) => GitIn(Root, args);
 
+    // Without maintenance: Git can start it in the background after a commit and move the objects of a test to another file.
     internal static string GitIn(string folder, params string[] args)
     {
-        var start = new ProcessStartInfo("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", .. args])
+        var start = new ProcessStartInfo("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false",
+            "-c", "maintenance.auto=false", "-c", "gc.auto=0", .. args])
         {
             WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true
         };

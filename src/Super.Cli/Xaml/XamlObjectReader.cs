@@ -15,7 +15,7 @@ internal sealed class XamlObjectReader
     private const string Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private static readonly XName Ignorable = XNamespace.Get(Compatibility) + "Ignorable";
     private const int MaxNamespace = 2_000, MaxTypes = 64 * 1024 * 1024, MaxMarkup = 100_000;
-    private const string UiAutomation = "http://schemas.uipath.com/workflow/activities/uix";
+    private const string UiPath = "http://schemas.uipath.com/workflow/activities", UiAutomation = UiPath + "/uix";
 
     // Attached properties with positions, sizes and expanded containers.
     private static readonly HashSet<string> Layout = new(StringComparer.Ordinal)
@@ -89,6 +89,7 @@ internal sealed class XamlObjectReader
     {
         var type = XamlTypeName.Of(element.Name.NamespaceName, element.Name.LocalName);
         Count(type.Key);
+        Expose(element.Name.NamespaceName);
         var result = new XamlObject(type) { Line = LineOf(element) };
         foreach (var attribute in element.Attributes())
         {
@@ -140,17 +141,17 @@ internal sealed class XamlObjectReader
     private void ReadMember(XamlObject owner, List<(string Key, string Name)> set, XElement element, XElement property, bool preserve)
     {
         Open(property);
+        foreach (var attribute in property.Attributes())
+        {
+            // No reader of XAML accepts one here, not even xml:space or a namespace. So the file must not look like the one that loads.
+            string key = $"{property.Name} {attribute.Name}", name = attribute.IsNamespaceDeclaration && attribute.Name != "xmlns" ? "xmlns:" + attribute.Name.LocalName : attribute.Name.LocalName;
+            Count(key);
+            owner.Add(key, $"{property.Name.LocalName}.{name}").Items.Add(new XamlText(TextKind.Literal, attribute.Value) { Line = LineOf(attribute) });
+        }
         if (IsLayout(element, property.Name))
         {
             Close(property);
             return;
-        }
-        foreach (var attribute in property.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration))
-        {
-            // No reader of XAML accepts one here, not even xml:space. So the file must not look like the one that loads.
-            string key = $"{property.Name} {attribute.Name}";
-            Count(key);
-            owner.Add(key, $"{property.Name.LocalName}.{attribute.Name.LocalName}").Items.Add(new XamlText(TextKind.Literal, attribute.Value) { Line = LineOf(attribute) });
         }
         var items = Content(property, preserve).Select(part => part.Child == null ? (object)part.Text! : Simplify(ReadObject(part.Child, preserve))).ToArray();
         AddMember(owner, set, property.Name.NamespaceName, property.Name.LocalName, items, LineOf(property), attribute: false);
@@ -265,6 +266,16 @@ internal sealed class XamlObjectReader
         // The serializer writes how much memory a list had reserved.
         return property == "Capacity" && XamlTypeName.Of(type.NamespaceName, type.LocalName).Key == XamlTypeName.List || type.NamespaceName == UiAutomation && IsCapture(property);
     }
+
+    /// <summary>Whether a property certainly holds a dictionary, whose entries have no order.</summary>
+    internal static bool IsDictionary(XamlTypeName type, string member) => member switch
+    {
+        XamlObject.Content => type.Key is XamlTypeName.Dictionary or XamlTypeName.SortedDictionary,
+        "Cases" => type is { IsActivityType: true, Text: "Switch" or "FlowSwitch" },
+        "Arguments" => type.Text is "InvokeWorkflowFile" or "InvokeCode" && (type.Key.StartsWith($"{{{UiPath}}}", StringComparison.Ordinal)
+            || type.Key.StartsWith("{clr-namespace:UiPath.Core.Activities;assembly=UiPath.", StringComparison.Ordinal)),
+        _ => false
+    };
 
     // The default member of the types in System.Activities. Content of any other type stays unnamed.
     internal static string ContentMember(XamlTypeName type) => !type.IsActivityType ? XamlObject.Content : type.Text switch

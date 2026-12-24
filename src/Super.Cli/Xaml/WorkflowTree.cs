@@ -7,7 +7,7 @@ internal sealed record WorkflowVariable(string Name, string Type, string TypeKey
 /// One activity, or another part of a workflow that Studio shows as a box: a case, a branch of an Else If, a
 /// state, a transition or a step of a flowchart.
 /// </summary>
-internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, string slot)
+internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, string slot, bool isEntry = false)
 {
     internal XamlObject Source => source;
     internal WorkflowNode? Parent => parent;
@@ -16,6 +16,8 @@ internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, stri
     /// property it also has the key or the place, except for the first one, as in Handlers[1].
     /// </summary>
     internal string Slot => slot;
+    /// <summary>An entry of a dictionary, such as a case of a Switch. It has no place among the others.</summary>
+    internal bool IsEntry => isEntry;
     internal string Type => source.Type.Text;
     internal string? IdRef => source.IdRef;
     internal int Line => source.Line;
@@ -51,7 +53,7 @@ internal sealed class WorkflowTree(XamlObject source)
     private readonly List<XamlReference> _references = [];
     private readonly Dictionary<XamlObject, bool> _holders = [];
     // The activities and steps inside the current one. They get their nodes later, or a deep file could fill the stack.
-    private readonly List<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph)> _inner = [];
+    private readonly List<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph, bool IsEntry)> _inner = [];
 
     /// <summary>The outermost object of the file.</summary>
     internal XamlObject Source => source;
@@ -191,11 +193,11 @@ internal sealed class WorkflowTree(XamlObject source)
 
     private WorkflowNode Build(XamlObject root)
     {
-        var open = new Stack<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph)>([(root, null, "", null)]);
+        var open = new Stack<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph, bool IsEntry)>([(root, null, "", null, false)]);
         while (open.TryPop(out var place))
         {
-            var (source, parent, slot, graph) = place;
-            var node = new WorkflowNode(source, parent, slot) { DisplayName = source.Text("DisplayName")?.Verbatim };
+            var (source, parent, slot, graph, isEntry) = place;
+            var node = new WorkflowNode(source, parent, slot, isEntry) { DisplayName = source.Text("DisplayName")?.Verbatim };
             _nodes.TryAdd(source, node);
             Nodes.Add(node);
             parent?.Children.Add(node);
@@ -233,7 +235,7 @@ internal sealed class WorkflowTree(XamlObject source)
     private XamlMember Split(XamlObject owner, XamlMember member, WorkflowNode node, string slot, WorkflowNode? graph)
     {
         if (member.Key == "x:Key") return member; // An object that is a key, such as an enum value.
-        var rest = new XamlMember(member.Key, member.Name);
+        var rest = new XamlMember(member.Key, member.Name, member.IsDictionary);
         bool steps = node.IsGraph && member.Key is "Nodes" or "States";
         var objects = member.Items.OfType<XamlObject>().ToArray();
         // An empty branch still has its place between the others, because its condition can keep them from running.
@@ -267,7 +269,7 @@ internal sealed class WorkflowTree(XamlObject source)
             {
                 // The file nests each step into the first one that leads to it. This depends on the order of the
                 // connections, so all steps belong to the flowchart here and a connection is a reference.
-                _inner.Add((value, graph, "", graph));
+                _inner.Add((value, graph, "", graph, false));
                 if (steps && node == graph) continue;
                 var connection = new XamlReference(value.Name ?? "") { Target = value, Key = value.Key, Line = value.Line };
                 _references.Add(connection);
@@ -275,7 +277,7 @@ internal sealed class WorkflowTree(XamlObject source)
                 value.Key = null;
             }
             // A branch with its own condition is a node, or an activity could change the branch without a trace.
-            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) _inner.Add((value, node, beside, graph));
+            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) _inner.Add((value, node, beside, graph, member.IsDictionary && value.Key != null));
             else
             {
                 // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones

@@ -47,7 +47,7 @@ internal sealed class ReviewSource : IDisposable
         {
             string file = Path.GetFullPath(operand);
             if (Kind(Path.GetFileName(file)) is null) throw new InvalidDataException("Expected a XAML file or project.json.");
-            RefuseLink(file);
+            RefuseLinks(file);
             var single = new ReviewSource(operand, Path.GetDirectoryName(file), null) { IsFile = true };
             single.Files[Path.GetFileName(file)] = null;
             return single;
@@ -55,18 +55,29 @@ internal sealed class ReviewSource : IDisposable
         if (Directory.Exists(operand))
         {
             var folder = new ReviewSource(operand, Path.GetFullPath(operand), null);
-            RefuseLink(folder._folder!);
+            RefuseLinks(folder._folder!);
             folder.AddFolder(token);
             return folder;
         }
         return null;
     }
 
-    // The author of a branch can let a link lead to any file of the computer. Folders and commits leave links out.
-    private static void RefuseLink(string path)
+    // The author of a branch can let a link lead to any file of the computer. Folders and commits leave links out. The folders above
+    // the project belong to the user, and one of them can be a link, such as /tmp on macOS.
+    private static void RefuseLinks(string path)
     {
-        if (SourceFile.IsLink(new FileInfo(Path.TrimEndingDirectorySeparator(path))))
-            throw new InvalidDataException("The path is a symbolic link or a junction. Use the path of the file or folder that it leads to.");
+        path = Path.TrimEndingDirectorySeparator(path);
+        var parts = new List<string> { path };
+        int inside = 1;
+        for (string? folder = Path.GetDirectoryName(path); folder != null; folder = Path.GetDirectoryName(folder))
+        {
+            parts.Add(folder);
+            // A link can lead into another project, so the outermost one counts.
+            if (folder.Equals(Environment.CurrentDirectory, StringComparison.OrdinalIgnoreCase) || Path.Exists(Path.Combine(folder, ".git"))
+                || File.Exists(Path.Combine(folder, "project.json"))) inside = parts.Count - 1;
+        }
+        if (parts.Take(inside).Any(part => SourceFile.IsLink(new FileInfo(part))))
+            throw new InvalidDataException("The path is a symbolic link or a junction, or leads through one. Use the path of the file or folder that it leads to.");
     }
 
     private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, bool commits, CancellationToken token)

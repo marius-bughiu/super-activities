@@ -35,7 +35,7 @@ internal static class JsonValues
             case JsonValueKind.Array:
                 // The list is a value too. Without it an empty list would be nothing, and a list with one text would be this text.
                 var list = new XamlObject(List);
-                var items = list.Add(XamlObject.Content, "").Items;
+                var items = list.Add(XamlObject.Content, "", isDictionary: true).Items;
                 foreach (var value in element.EnumerateArray().Select(Value))
                 {
                     // Entry points and test cases belong to a file. Their order has no effect.
