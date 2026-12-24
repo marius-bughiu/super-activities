@@ -43,7 +43,9 @@ status, sink labels, configuration source kinds, public redaction policy ID and
 extension inventory. The inventory includes assembly versions and SHA-256 digests
 when available. A later initialization can report recovery without duplicating
 startup. A disabled run reports the switch once and skips tracking. A reload has
-new services, its own counters and a new startup with `binding=reload`.
+new services, its own counters and a new startup with `binding=reload`. A workflow that
+[attached without Super Initialize](workflow-attachment.md#attach-without-super-initialize) has
+`binding=automatic`. One that did not attach writes nothing.
 If a workflow stores a status variable across a persistence point, that snapshot
 describes the earlier activation. Run **Get Super Status** again after resume to
 inspect the new binding.

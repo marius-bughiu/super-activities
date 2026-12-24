@@ -29,7 +29,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             if (base.TrackingProfile == null)
             {
                 _requested = _subscribed;
-                if (!Initialized && Instance != null)
+                if (!Initialized && Instance != null && IsProvider && !HasInitializer()) _requested |= PrepareAutomatic();
+                else if (!Initialized && Instance != null)
                 {
                     // CoreWF keeps just one provider per concrete type. Read the union from
                     // the validated definition so a repeated initializer cannot erase a selection.
@@ -41,7 +42,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 else if (_root?.Id is { Length: > 0 }) _ = EnsureMap();
 
                 // Internal scope and queue item tracking does not opt other listeners into these events.
-                base.TrackingProfile = BuildProfile(_requested | _forSpans |
+                base.TrackingProfile = Declined ? new() { Name = "Super.Workflow.v3.none" } : BuildProfile(_requested | _forSpans |
                     (_scopeChildren == null ? WorkflowEvents.None : WorkflowEvents.Hierarchy));
             }
             return base.TrackingProfile;

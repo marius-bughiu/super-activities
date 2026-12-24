@@ -42,6 +42,7 @@ public sealed partial class SuperScope : NativeActivity
         metadata.AddImplementationVariable(_active);
         metadata.AddImplementationVariable(_noPersist);
         metadata.AddDefaultExtensionProvider(static () => new ScopeBinding());
+        SuperExtensions.RegisterConfiguration(metadata);
     }
 
     /// <inheritdoc />
@@ -68,6 +69,8 @@ public sealed partial class SuperScope : NativeActivity
         // Recheck for every direct child, including after an initializer or a reload.
         var dispatcher = context.GetExtension<ScopeBinding>()?.Fallback
             ?? context.GetExtension<ExtensionDispatchTrackingParticipant>();
+        // This activity registers the provider itself. Without an attach there is no policy to ask.
+        if (dispatcher?.Idle == true) dispatcher = null;
         var attempt = dispatcher == null ? null : Check(context, dispatcher, child, number);
         if (attempt == null)
         {

@@ -151,6 +151,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // Every selection is known now, so the remaining spans can name their final parents.
         try { FinishSpans(outcome, time ?? _lastEvent); }
         catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
+        // Every sink starts now, so their waits below overlap.
+        if (_unloaded) Configuration?.Health.Sinks.BeginFlush();
         if (_metadata?.Volume is { } stats && (stats.Fallback || stats.Limited > 0 || stats.Discarded > 0))
             RunHealth.Warn("SUPER-D011", $"Activity volume selected {stats.Selected}, limited {stats.Limited}, " +
                 $"fallback {stats.Fallback}, overflow dropped {stats.OverflowDropped}, discarded {stats.Discarded}.",

@@ -1,0 +1,326 @@
+using System.Activities;
+using System.Activities.Statements;
+using System.Activities.Tracking;
+using Stopwatch = System.Diagnostics.Stopwatch;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Xml;
+using Super.TestFixtures;
+using UiPath.Robot.Activities.Api;
+using Xunit;
+
+namespace Super.Extensions.Tests;
+
+/// <summary>A workflow that is saved and loaded again: its trace, its saved state and the delivery before each save.</summary>
+public sealed class SegmentTests : IDisposable
+{
+    private const string Trace = "0af7651916cd43dd8448eb211c80319c";
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+    private readonly DirectoryInfo _project = Directory.CreateTempSubdirectory();
+    private readonly MemoryInstanceStore _store = new();
+
+    public SegmentTests() => File.WriteAllText(Path.Combine(_project.FullName, "project.json"),
+        """{"dependencies":{"Super.Extensions.Tests":"[1.0.0]"}}""");
+
+    public void Dispose() => _project.Delete(recursive: true);
+
+    [Fact]
+    public void TheIdOfASegmentFollowsTheDocumentedFormula()
+    {
+        var job = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+        var workflow = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+        RunTrace Segment(Guid? key, SavedSegment? saved = null)
+        {
+            var trace = new RunTrace();
+            if (saved != null) trace.Resume(saved);
+            trace.Bind(null, key);
+            trace.Identify(key, workflow);
+            return trace;
+        }
+
+        // First 16 digits of SHA-256 over "job/workflow/ordinal". Computed outside .NET.
+        var first = Segment(job);
+        Assert.Equal((1, "23498fc5d9061f30"), (first.Segment, first.SpanId));
+        var second = Segment(job, first.Save());
+        Assert.Equal((2, "8c5df29954748464", "23498fc5d9061f30"), (second.Segment, second.SpanId, second.Previous?.SpanId));
+        Assert.Equal((job.ToString("N"), first.TraceId), (first.TraceId, second.TraceId));
+        Assert.Equal("24bd9550cc82ce75", Segment(null).SpanId);
+
+        // An earlier version saved no trace. The ordinal still tells that this is not the first part.
+        var old = Segment(job, new(1, null, null));
+        Assert.Equal((2, job.ToString("N"), (TraceContext?)null), (old.Segment, old.TraceId, old.Previous));
+
+        // An ID that another system has seen stays.
+        var used = new RunTrace();
+        var sent = used.Current(recorded: true).SpanId;
+        used.Identify(job, workflow);
+        Assert.Equal(sent, used.SpanId);
+    }
+
+    [Fact]
+    public void CodedRunsOfOneInstanceDoNotShareASegmentId()
+    {
+        var id = Guid.NewGuid();
+        var seen = new List<string>();
+        for (int i = 0; i < 2; i++)
+        {
+            using var run = SuperCode.Begin("Code", workflowInstanceId: id);
+            seen.Add(run.TraceParent!);
+        }
+        Assert.Equal(2, seen.Select(static text => text[36..52]).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TheSavedStateHoldsOnlyPlainValuesOfSuper()
+    {
+        const string secret = "synthetic-credential-value";
+        var pipeline = new SinkPipeline(new Sink());
+        var root = new Sequence
+        {
+            Activities =
+            {
+                new SuperInitialize { TraceParent = $"00-{Trace}-b7ad6b7169203331-01", TraceState = "vendor=opaque" },
+                new Use(context => pipeline.TryEnqueueExplicit(new("Order", new Dictionary<string, string> { ["Id"] = "7" }), context)),
+                new WaitForSignal(),
+            }
+        };
+        var app = Create(root, new() { ["Super.AppInsights.InstrumentationKey"] = secret });
+        var id = app.Id;
+        await RunToBookmark(app);
+        await Unload(app);
+
+        var saved = XmlConvert.DecodeName(_store.Export(id))!;
+        // The store writes the type of every object, so this finds one at any depth.
+        Assert.Contains("System.Activities.Runtime.ActivityExecutor", saved);
+        Assert.DoesNotMatch(new Regex(@"(Super\.(Extensions|AppInsights|OpenTelemetry)[\w.]*|UiPath\.\w*\.?Activities\.Api[\w.]*|System\.Diagnostics\.\w+), "), 
+            saved.Replace("Super.Extensions.Tests, ", ""));
+        Assert.DoesNotContain(secret, saved);
+        Assert.DoesNotContain("vendor=opaque", saved);
+        Assert.Equal(["CallerTraceParent", "Initialized", "Segment", "TraceParent"], SavedNames(_store.Export(id)));
+    }
+
+    // Such a host tracks a workflow without Super Initialize. One that runs later finds the trace as well.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AHostWithItsOwnExtensionsContinuesTheTrace(bool initialize)
+    {
+        var parts = new List<RunContext>();
+        Use See() => new(context => parts.Add(SuperExtensions.ContextForRun(context)!));
+        var root = new Sequence
+        {
+            Activities =
+            {
+                See(), new WaitForSignal(), See(), new WaitForSignal(), initialize ? new SuperInitialize() : new Sequence(), See(),
+            }
+        };
+        Guid? id = null;
+        for (int part = 0; part < 3; part++)
+        {
+            id = await RunPart(Create(root).UseSuperExtensions(root, [new RecordingExtension()]), id);
+            if (part == 0) Assert.Equal(["Segment", "TraceParent"], SavedNames(_store.Export(id.Value)));
+        }
+        Assert.Equal([1, 2, 3], parts.Select(static run => run.Segment));
+        Assert.Single(parts.Select(static run => run.TraceId).Distinct());
+        Assert.Equal([null, parts[0].SegmentId, parts[1].SegmentId], parts.Select(static run => run.PreviousSegmentId));
+        Assert.Equal(3, parts.Select(static run => run.SegmentId).Distinct().Count());
+        Assert.Equal(initialize ? SuperAttachState.Attached : null, SuperExtensions.GetAttachStatus(id!.Value)?.State);
+    }
+
+    [Fact]
+    public async Task APartThatNobodyTracksKeepsTheTraceForTheNextOne()
+    {
+        var parts = new List<RunContext?>();
+        Use See() => new(context => parts.Add(SuperExtensions.ContextForRun(context)));
+        var root = new Sequence
+        {
+            Activities = { See(), new WaitForSignal(), See(), new WaitForSignal(), new SuperInitialize(), See() }
+        };
+        var id = await RunPart(Create(root).UseSuperExtensions(root, [new RecordingExtension()]), null);
+        // A Robot has no extensions before Super Initialize runs.
+        id = await RunPart(Create(root), id);
+        await RunPart(Create(root), id);
+        Assert.Equal([1, null, 2], parts.Select(static run => run?.Segment));
+        Assert.Equal((parts[0]!.TraceId, parts[0]!.SegmentId), (parts[2]!.TraceId, parts[2]!.PreviousSegmentId));
+    }
+
+    [Fact]
+    public async Task ATurnedOffHostSavesNothing()
+    {
+        var root = new Sequence { Activities = { new WriteMessage(), new WaitForSignal() } };
+        try
+        {
+            Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
+            var id = await RunPart(Create(root).UseSuperExtensions(root, [new RecordingExtension()]), null);
+            Assert.Empty(SavedNames(_store.Export(id)));
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
+    }
+
+    private static IEnumerable<string> SavedNames(string saved) =>
+        Regex.Matches(XmlConvert.DecodeName(saved)!, @"\{urn:super:extensions:v1\}(\w+)").Select(match => match.Groups[1].Value).Order();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASaveSendsWhatIsQueuedFirst(bool unload)
+    {
+        // Without a flush the batch would wait for half a minute.
+        var sink = new Sink();
+        var pipeline = new SinkPipeline(sink, new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        var app = Create(Queueing(pipeline));
+        await RunToBookmark(app);
+        Assert.Empty(sink.Names);
+        if (unload) await Unload(app);
+        else app.Persist(Timeout);
+        if (unload) SpinWait.SpinUntil(() => sink.Names.Length > 0, Timeout);
+        Assert.Equal(["Order"], sink.Names);
+        Assert.False(pipeline.IsClosing);
+        if (!unload) await Unload(app);
+        pipeline.Dispose();
+    }
+
+    [Fact]
+    public async Task AStuckSinkDelaysOneSaveForABoundedTimeAndFailsNone()
+    {
+        using var sink = new Sink { Block = true };
+        var pipeline = new SinkPipeline(sink, new() { DrainTimeout = TimeSpan.FromMilliseconds(300) });
+        var healthy = new Sink();
+        using var other = new SinkPipeline(healthy, new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        var app = Create(Queueing(pipeline, other));
+        await RunToBookmark(app);
+
+        var clock = Stopwatch.StartNew();
+        app.Persist(Timeout);
+        Assert.InRange(clock.ElapsedMilliseconds, 1900, 4000);
+        // One wait for all of them. The stuck one does not hold back the others.
+        Assert.Equal(["Order"], healthy.Names);
+
+        // The sink has not answered in the meantime, so the next save does not wait again.
+        clock.Restart();
+        for (int i = 0; i < 5; i++) app.Persist(Timeout);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1500);
+
+        await Unload(app);
+        Assert.Equal((1, 0), (pipeline.AcceptedCount, pipeline.DroppedCount));
+        sink.Release();
+        Assert.True(pipeline.Flush());
+        pipeline.Dispose();
+    }
+
+    [Fact]
+    public async Task ASaveWithAShortTimeoutStillReachesTheStore()
+    {
+        using var sink = new Sink { Block = true };
+        var pipeline = new SinkPipeline(sink, new() { DrainTimeout = TimeSpan.FromSeconds(30) });
+        var app = Create(Queueing(pipeline));
+        var id = app.Id;
+        await RunToBookmark(app);
+        var clock = Stopwatch.StartNew();
+        app.Persist(TimeSpan.FromSeconds(1));
+        Assert.InRange(clock.ElapsedMilliseconds, 400, 950);
+        Assert.NotEmpty(_store.Export(id));
+        await Unload(app);
+        sink.Release();
+    }
+
+    [Fact]
+    public void AnUnloadSharesOneLimitAmongItsSinks()
+    {
+        var sinks = Enumerable.Range(0, 3).Select(_ => new Sink { Block = true }).ToArray();
+        var pipelines = sinks.Select(sink => new SinkPipeline(sink, new() { DrainTimeout = TimeSpan.FromSeconds(10) })).ToArray();
+        foreach (var pipeline in pipelines) Assert.True(pipeline.TryEnqueue(new("Order")));
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(TimeSpan.FromMilliseconds(400), () =>
+        {
+            foreach (var pipeline in pipelines) Assert.False(pipeline.Flush());
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 350, 3000);
+        foreach (var sink in sinks) sink.Release();
+        // The limit ends with the action.
+        Assert.All(pipelines, pipeline => Assert.True(pipeline.Flush()));
+        foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
+    private static Sequence Queueing(params SinkPipeline[] pipelines) => new()
+    {
+        Activities =
+        {
+            new SuperInitialize(),
+            new Use(context => { foreach (var item in pipelines) Assert.True(item.TryEnqueueExplicit(new("Order"), context)); }),
+            new WaitForSignal(),
+        }
+    };
+
+    private WorkflowApplication Create(Activity root, Dictionary<string, object>? settings = null)
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var robot = (RecordingExecutorRuntime)runtime;
+        robot.JobInformation = FakeJobInformation.Create(_project.FullName);
+        settings ??= [];
+        settings[SuperExtensionsSettingKeys.AllowedExtensionTypes] = typeof(RecordingExtension).FullName!;
+        robot.Settings = new DictionarySettingsReader(settings);
+        var app = new WorkflowApplication(root) { InstanceStore = _store };
+        app.Extensions.Add(runtime);
+        return app;
+    }
+
+    // Runs until the workflow waits or ends. Each part has its own application, as on another Robot.
+    private static async Task<Guid> RunPart(WorkflowApplication app, Guid? saved)
+    {
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.PersistableIdle = _ => PersistableIdleAction.Unload;
+        app.Completed = e => { if (e.TerminationException is { } error) ended.TrySetException(error); };
+        app.Unloaded = _ => ended.TrySetResult();
+        app.Aborted = e => ended.TrySetException(e.Reason);
+        if (saved is { } id)
+        {
+            app.Load(id, Timeout);
+            Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout));
+        }
+        else app.Run(Timeout);
+        await ended.Task.WaitAsync(Timeout);
+        return app.Id;
+    }
+
+    private static async Task RunToBookmark(WorkflowApplication app)
+    {
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Idle = _ => idle.TrySetResult();
+        app.Aborted = e => idle.TrySetException(e.Reason);
+        app.Run(Timeout);
+        await idle.Task.WaitAsync(Timeout);
+    }
+
+    private static async Task Unload(WorkflowApplication app)
+    {
+        var unloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Unloaded = _ => unloaded.TrySetResult();
+        app.Aborted = e => unloaded.TrySetException(e.Reason);
+        app.Unload(Timeout);
+        await unloaded.Task.WaitAsync(Timeout);
+    }
+
+    private sealed class Use(Action<ActivityContext> action) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) => action(context);
+    }
+
+    private sealed class Sink : ISink, IDisposable
+    {
+        private readonly ManualResetEventSlim _answer = new();
+        private readonly List<string> _names = [];
+        internal bool Block { get; init; }
+        internal string[] Names { get { lock (_names) return [.. _names]; } }
+        internal void Release() => _answer.Set();
+
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+        {
+            if (Block) _answer.Wait(Timeout, CancellationToken.None);
+            lock (_names) _names.AddRange(batch.Select(static item => item.Name));
+            return ValueTask.CompletedTask;
+        }
+
+        public void Dispose() => _answer.Set();
+    }
+}

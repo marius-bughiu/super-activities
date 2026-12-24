@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Each activity lets a separate workflow [attach without Super Initialize](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
+  if its caller passes a trace context.
 - Add **Load Configuration** for REFramework workbooks, JSON and YAML files,
   environment overlays, asset references and queue checks. The activity uses
   the M.Super.Extensions resolver and reports the source of each setting.

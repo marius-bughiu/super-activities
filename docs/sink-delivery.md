@@ -71,6 +71,12 @@ submission after 60 seconds. Partial and final selections share limits of 10,000
 activities per dispatcher and 5,000 per fixed one-minute window. A selected event
 can still encounter a full destination queue.
 
+A persist record also waits for the queues of all sinks together, at most two seconds or half of the
+host's time for the save. An unload lets the sinks send while the host saves and then
+[drains them](workflow-attachment.md#delivery-before-a-save) when it releases the extensions. A
+checkpoint that runs out of time leaves the events in the queue. Your sink needs no code for this. It
+applies to every `SinkPipeline` that has received an event of the run.
+
 ## Queue and worker behavior
 
 | Setting | Default | Effect |

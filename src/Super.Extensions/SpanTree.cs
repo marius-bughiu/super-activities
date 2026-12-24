@@ -384,9 +384,10 @@ internal sealed class SpanTree
     /// <summary>
     /// The root of the job's spans, below the caller's span if there is one. An absent outcome means that no
     /// terminal workflow record arrived. An exception can reach the host without fault records, so the
-    /// dispatcher passes that fact on its own.
+    /// dispatcher passes that fact on its own. A job that was suspended has one such span for each segment.
     /// </summary>
-    internal SpanRecord Job(RunContext run, string name, DateTime start, DateTime end, RunOutcome? outcome, bool unhandled)
+    internal SpanRecord Job(RunContext run, string name, DateTime start, DateTime end, RunOutcome? outcome, bool unhandled,
+        bool suspended = false)
     {
         var attributes = new List<KeyValuePair<string, object>>(4)
         {
@@ -402,12 +403,11 @@ internal sealed class SpanTree
         bool failed = stopped || unhandled || _unhandled != null;
         if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString()));
         var trace = run.Trace.Use();
-        // The trace had already started when this caller became known. It matters more than the last queue item.
-        if (trace.Late is { } late)
-        {
-            if (IsFull(_jobLinks)) _jobLinks.RemoveAt(_jobLinks.Count - 1);
-            _jobLinks.Insert(0, new(late));
-        }
+        if (suspended || trace.Segment > 1) attributes.Add(new(Names.RunSegment, trace.Segment));
+        if (suspended) attributes.Add(new(Names.RunSuspended, true));
+        // The trace had already started when this caller became known.
+        if (trace.Late is { } late) PutFirst(late);
+        if (trace.Previous is { } previous) PutFirst(previous);
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {
             Origin = _origin ??= run,
@@ -416,6 +416,13 @@ internal sealed class SpanTree
             Failed = failed,
             Attributes = attributes,
         };
+    }
+
+    // These links matter more than the last queue item.
+    private void PutFirst(TraceContext context)
+    {
+        if (IsFull(_jobLinks)) _jobLinks.RemoveAt(_jobLinks.Count - 1);
+        _jobLinks.Insert(0, new(context));
     }
 
     // The wall clock can go backwards during a run.

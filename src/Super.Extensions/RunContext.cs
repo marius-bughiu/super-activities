@@ -33,6 +33,9 @@ public sealed class RunContext : IRunContext
         OrganizationId = Safe(source.Labels.OrganizationId);
         Trace = source.Trace;
         TraceId = Trace.TraceId;
+        Segment = Trace.Segment;
+        SegmentId = Trace.SpanId;
+        PreviousSegmentId = Trace.Previous?.SpanId;
         MachineName = Safe(source.MachineName);
         UserName = Safe(source.UserName);
         SuperVersion = TryRead(() => SuperAttacher.InformationalVersion(typeof(RunContext).Assembly));
@@ -54,6 +57,18 @@ public sealed class RunContext : IRunContext
     /// job GUID or a random trace ID.
     /// </summary>
     public string TraceId { get; }
+    /// <summary>
+    /// Position of this part of a workflow that was persisted and loaded again, starting at one.
+    /// Loading the same saved state twice gives both parts the same number.
+    /// </summary>
+    public int Segment { get; }
+    /// <summary>
+    /// 16 lowercase hex digits. A workflow derives the ID from the job key, the workflow instance ID and
+    /// <see cref="Segment"/>. A coded run has a random ID. Exported traces use it for the job span.
+    /// </summary>
+    public string SegmentId { get; }
+    /// <summary><see cref="SegmentId"/> of the part that saved the workflow, or null in the first part.</summary>
+    public string? PreviousSegmentId { get; }
     /// <summary>Nonempty job GUID reported by the executor, or null when unavailable.</summary>
     public Guid? JobId => _job.JobId;
     /// <summary>Name of the automation process running on the Robot, when available.</summary>

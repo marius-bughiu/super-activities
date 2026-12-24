@@ -1,0 +1,12 @@
+<Activity x:Class="Child"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <x:Members>
+    <x:Property Name="in_TraceParent" Type="InArgument(x:String)" />
+  </x:Members>
+  <super:SuperScope DisplayName="Check the invoice">
+    <WriteLine DisplayName="Read the totals" Text="Reading" />
+    <WriteLine DisplayName="Compare with the order" Text="Comparing" />
+  </super:SuperScope>
+</Activity>

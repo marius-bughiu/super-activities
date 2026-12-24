@@ -1,3 +1,4 @@
+using System.Globalization;
 using Super.Extensions;
 using Names = Super.Extensions.TelemetryConventions;
 
@@ -31,6 +32,7 @@ internal readonly struct AppInsightsDimensions(bool versioned)
         {
             properties[Names.SchemaVersion] = TelemetrySchema.Version;
             if (run?.JobId is { } job) properties[Names.JobKey] = job.ToString("D");
+            if (run?.Segment > 1) properties[Names.RunSegment] = run.Segment.ToString(CultureInfo.InvariantCulture);
         }
         else if (automatic) return;
 

@@ -706,7 +706,7 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
 7. **HTTP.** Call a test service with **HTTP Request** and the injected headers. Record whether the activity
    accepts the dictionary and which `traceparent` arrives.
 8. **Suspended job.** Suspend and resume a job, once with a `TRACEPARENT` variable and once without. Both parts must
-   have the same trace ID.
+   have the same trace ID. Continue with the [checks across executors](#coverage-across-executors).
 9. **Studio.** In 2024.10, 2025.10 and 2026.10 add the three activities to a Visual Basic and a C# project. Bind
    **Target** to a `Dictionary(Of String, Object)` and a `Dictionary(Of String, String)`. Check that
    Studio accepts both without a cast. Save, reopen and check the icons, tooltips, the **Keys** list and
@@ -714,6 +714,52 @@ and the [sample](../samples/trace-context/README.md). Record the Robot build and
 10. **Analyzer.** Add **Add Queue Item** and **Run Job** with and without **Inject Trace Context** on the same dictionary
     variable, with **Keys** set to **Message** for the item and **Job arguments** for the job. SUPER-008 must report only
     the ones without it. Then swap the two values of **Keys**. The rule must report all of them.
+
+## Coverage across executors
+
+**Every check below is unverified on a Robot.** The automated tests cover the same behavior with
+`WorkflowApplication`, `WorkflowInvoker`, a persistence store and separate .NET processes. They cannot show which
+process and which workflow instance a Robot uses.
+
+| Pattern | Verified without a Robot | Open on a Robot |
+| --- | --- | --- |
+| Resume after a suspension | A new process loads the saved state, attaches before the bookmark resumes, keeps the trace and links the parts | Whether UiPath's host uses the same persistence events, how much time it allows and whether the job key stays |
+| Invoke Workflow File, not isolated | Nothing | Whether the file has its own workflow instance |
+| Invoke Workflow File, isolated | A child process attaches from `in_TraceParent` given as JSON | Whether the argument arrives and which project settings apply |
+| Start Job and Run Job | The same child process test | Whether the argument arrives |
+| Run Parallel Process | The same child process test | Whether the argument arrives and which job key the child has |
+
+Use Robot 24.10 and 2026.10, a test collector, synthetic data and the
+[child workflow sample](../samples/child-workflow/README.md). Install `M.Super.OpenTelemetry.Activities` and set
+**Volume policy** to `{"successPercent":100,"exclude":[]}`. Record the Robot build, the startup lines, the job key
+and the trace with each result. Do not record values of variables.
+
+1. **Resume.** Create a long-running process with **Super Initialize**, **Track Event**, **Wait for Form Task and
+   Resume** or **Resume After Delay**, and one more step. Run it as an unattended job and turn off
+   [the setting that keeps the machine](https://docs.uipath.com/orchestrator/automation-cloud/latest/user-guide/working-with-long-running-workflows).
+   Expect one startup line with `binding=initial`, one with `binding=reload` after the resume, and two job spans in one trace.
+   The first has `run.segment` 1 and `run.suspended`. The second has `run.segment` 2, `run.outcome` and a link to the first.
+   Compute both span IDs with the [formula](workflow-attachment.md#segments) and compare. Record the job key of both parts.
+   Repeat with two suspensions, on a second Robot, with a stopped collector and with a failing step after the
+   resume. With the stopped collector the job must keep its result. Compare how long the suspension takes with and
+   without Super.
+2. **Invoke Workflow File, not isolated.** Call `Child.xaml` from `Main.xaml` without a value for `in_TraceParent`.
+   Record whether its steps appear and below which span. Then pass the value. If a second job span with
+   `binding=automatic` appears, the file has its own instance. Record whether any step appears twice. Repeat with Super
+   Initialize in both files. Then update the coverage statement in the [README](../README.md#limitations-and-support-matrix).
+3. **Invoke Workflow File, isolated.** Turn on **Isolated** and pass the value. Expect `binding=automatic`, the trace ID of the
+   caller and the tree in the sample's README. Clear the value and expect no events from the child. Set **Automatic attach**
+   to `Always` and expect a trace, then to `Never` and pass the value again and expect none. Set `TRACEPARENT` in the
+   **Environment Configuration** of the job and record whether the child process has a variable with this name.
+4. **Start Job.** Add **Super Initialize** as the first step of a copy of `Child.xaml` and publish it as its own process.
+   Without that step the analyzer must report SUPER-001. Start it with **Run Job** and with **Start Job** after
+   **Inject Trace Context** with **Job arguments**, on the same and on another machine. Expect the caller's trace ID, a job
+   span below the caller's, `binding=initial` and the job key of the new job on its resource. Repeat with `TRACEPARENT` in the
+   job's **Environment Configuration** and no argument. Then lower SUPER-001 for this test project and publish the
+   unchanged `Child.xaml`. With the argument expect `binding=automatic`. With only the variable it must send nothing.
+5. **Run Parallel Process.** On an attended Robot start both processes of the check before with **Run Parallel Process** and pass the
+   argument. End the parent first in one run. Expect the caller's trace ID in both cases. Record the
+   job key that the child reports and whether `IRunningJobInformation.IsChildExecutor` is true.
 
 ## Check capture levels
 

@@ -114,7 +114,9 @@ public sealed class WorkflowGoldenTests
         Assert.NotSame(original, resumed);
         Assert.NotNull(resumedRun);
         Assert.Equal(id, resumedRun.WorkflowInstanceId);
-        Assert.NotEqual(originalRun.TraceId, resumedRun.TraceId);
+        // Another Robot and another job key, but still the trace and the next part of the same run.
+        Assert.Equal(originalRun.TraceId, resumedRun.TraceId);
+        Assert.Equal((2, originalRun.SegmentId), (resumedRun.Segment, resumedRun.PreviousSegmentId));
         AssertProviderDiscovery(newHost, "reload");
         var (after, operations) = await newHost.Events(id, expectDisabledWarning: !enabledAfterLoad);
         if (enabledAfterLoad)

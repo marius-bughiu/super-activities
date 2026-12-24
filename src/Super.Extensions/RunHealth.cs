@@ -109,7 +109,7 @@ internal sealed class RunHealth
     }
 
     internal void Start(SuperAttachStatus attach, IExecutorRuntime? runtime, RunConfiguration? settings,
-        bool reload = false, string? failure = null, bool configurationError = false, bool initialization = true)
+        string binding = "initial", string? failure = null, bool configurationError = false, bool initialization = true)
     {
         // The existing status API has a detailed Reason. Keep exception text out of
         // typed snapshots and EventSource, including on an unsuccessful first attempt.
@@ -154,7 +154,6 @@ internal sealed class RunHealth
         // the same code as its retries and any later resolver failures.
         if (failure != null) Allow(code);
         var status = Snapshot(settings);
-        var binding = reload ? "reload" : "initial";
         string policy = status.RedactionPolicyId ?? "none";
         if (policy != RedactionSettings.Default.Id) policy = settings?.Scrub(policy) ?? policy;
         var fields = $"path={attach.Path?.ToString() ?? "unknown"} binding={binding} status={attach.State} " +

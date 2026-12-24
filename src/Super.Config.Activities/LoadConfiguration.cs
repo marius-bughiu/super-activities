@@ -8,7 +8,7 @@ namespace Super.Config.Activities;
 /// <summary>Resolves file, workbook, asset and workflow settings through the Super configuration resolver before initialization.</summary>
 [DisplayName("Load Configuration")]
 [Description("Resolves file, workbook, asset and workflow settings through the Super configuration resolver before initialization.")]
-public sealed partial class LoadConfiguration : NativeActivity, ISuppressArgumentCapture
+public sealed partial class LoadConfiguration : NativeActivity, ISuppressArgumentCapture, ILoadsConfiguration
 {
     internal const string FileDescription = "Optional base JSON or YAML file. Relative paths start in the Robot project directory.";
     internal const string EnvironmentNameDescription = "Optional environment name. With a base file, requires a matching file such as config.Test.json.";
@@ -98,7 +98,7 @@ public sealed partial class LoadConfiguration : NativeActivity, ISuppressArgumen
     protected override void CacheMetadata(NativeActivityMetadata metadata)
     {
         base.CacheMetadata(metadata);
-        metadata.AddDefaultExtensionProvider(static () => new RunConfigurationState());
+        SuperExtensions.RegisterConfiguration(metadata);
         metadata.AddImplementationVariable(_request);
         metadata.AddImplementationVariable(_noPersist);
         metadata.AddImplementationChild(_sources);

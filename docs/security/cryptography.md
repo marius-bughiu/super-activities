@@ -47,6 +47,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | HKDF | Derives both keys of a token | 256 bits | Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | HMAC-SHA-256 | Authenticates a token and gives its IV | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | SHA-256 | Hash inside that HKDF | None | None | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
+| SHA-256 | Names a [part of a suspended job](../workflow-attachment.md#segments) in traces | None | None | Platform | Robot | [RunTrace.cs](../../src/Super.Extensions/RunTrace.cs) | #94 |
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |

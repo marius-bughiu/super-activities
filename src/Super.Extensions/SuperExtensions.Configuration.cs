@@ -26,6 +26,10 @@ internal sealed class RunConfigurationState : IDisposable
             _current = value;
         }
     }
+    /// <summary>The settings of an automatic attach. Activities keep using <see cref="Current"/>.</summary>
+    internal RunConfiguration? Automatic { get; set; }
+    /// <summary>What the dispatcher uses, for status and diagnostics.</summary>
+    internal RunConfiguration? Binding => Automatic ?? Current;
     internal bool HostOnly { get; set; }
     internal IActivitiesSettingsReader? HostDefaults { get; init; }
     internal Dictionary<string, string?> ProviderAssets { get; } = new(StringComparer.Ordinal);
@@ -37,7 +41,7 @@ internal sealed class RunConfigurationState : IDisposable
 
     public void Dispose()
     {
-        Health.Finish(Current);
+        Health.Finish(Binding);
         ValueRedaction.Report(Current);
     }
 }
@@ -62,9 +66,22 @@ public static partial class SuperExtensions
         }
     }
 
-    /// <summary>Share a workflow-local resolver between activities even when Super Initialize is absent.</summary>
-    public static void RegisterConfiguration(CodeActivityMetadata metadata) =>
+    /// <summary>
+    /// Share a workflow-local resolver between activities even when Super Initialize is absent, and register
+    /// the provider that can attach by itself when the caller or the operator asks for it.
+    /// </summary>
+    public static void RegisterConfiguration(CodeActivityMetadata metadata)
+    {
         metadata.AddDefaultExtensionProvider(static () => new RunConfigurationState());
+        metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
+    }
+
+    /// <inheritdoc cref="RegisterConfiguration(CodeActivityMetadata)"/>
+    public static void RegisterConfiguration(NativeActivityMetadata metadata)
+    {
+        metadata.AddDefaultExtensionProvider(static () => new RunConfigurationState());
+        metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
+    }
 
     /// <summary>Effective settings during synchronous activation and callbacks, when available.</summary>
     [Experimental("SUPEREXP001")]
@@ -94,6 +111,7 @@ public static partial class SuperExtensions
         }
         state.Current = prepared;
         state.HostOnly = false;
+        context.GetExtension<ExtensionDispatchTrackingParticipant>()?.ConfigurationLoaded();
     }
 
     /// <summary>Whether this run has disabled the specified extension or failed configuration checks.</summary>

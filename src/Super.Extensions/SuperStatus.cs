@@ -97,7 +97,7 @@ public static partial class SuperExtensions
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
         }
-        return state?.Health.Snapshot(state.Current) ?? new();
+        return state?.Health.Snapshot(state.Binding) ?? new();
     }
 
     /// <summary>The current binding's status in a synchronous extension callback, or null outside a binding.</summary>

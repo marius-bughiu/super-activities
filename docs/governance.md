@@ -53,14 +53,18 @@ without a loop activity.
 For an [isolated Invoke Workflow File](https://docs.uipath.com/activities/other/latest/workflow/invoke-workflow-file),
 SUPER-003 checks a literal path against the project's workflows using the
 same first-step test as SUPER-001. Dynamic, missing and ambiguous targets
-require review. Ordinary in-process calls can share their caller's
-tracking. A process or job launch always needs a separate check of the
-deployed version. The analyzer never opens the target by its argument path.
+require review. The rule does not recognize a target that [attaches from its caller's trace
+context](workflow-attachment.md#attach-without-super-initialize). Review such a warning by hand.
+SUPER-001 makes no exception for a trace argument either, so each published entry point needs Super
+Initialize. Ordinary in-process calls can share their caller's tracking. A process or job launch
+always needs a separate check of the deployed version. The analyzer never opens the target by its
+argument path.
 On [long-running workflows](https://docs.uipath.com/studio/standalone/2024.10/user-guide/orchestration-process),
 SUPER-004 checks the project's persistence flag on entry points and looks
 for Persist, Resume After Delay and the Job, Queue Item, Form Task, External
 Task and App Task activities that suspend execution.
-It cannot verify attachment to a new host.
+It cannot verify attachment to a new host. Super attaches again after a resume, so no second Super
+Initialize is needed. Check the result with a [suspended test job](robot-compatibility.md#coverage-across-executors).
 
 SUPER-005 and SUPER-006 require the project settings reader from the same
 Studio analyzer service. Hosts that provide only the analyzer model can

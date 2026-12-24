@@ -41,6 +41,37 @@ public sealed class MetadataTests
     }
 
     [Fact]
+    public void EveryActivityOfAPackageThatUsesExtensionsRegistersTheProvider()
+    {
+        int found = 0;
+        foreach (var assembly in ShippingAssemblies.Select(Assembly.Load))
+        {
+            bool uses = assembly == typeof(SuperExtensions).Assembly ||
+                assembly.GetReferencedAssemblies().Any(name => name.Name == "Super.Extensions");
+            foreach (var type in assembly.GetExportedTypes().Where(t => t is { IsAbstract: false, IsGenericType: false } &&
+                t.IsAssignableTo(typeof(Activity)) && t.GetConstructor(Type.EmptyTypes) != null))
+            {
+                var activity = (Activity)Activator.CreateInstance(type)!;
+                var root = new Sequence { Activities = { activity } };
+                // A missing required input is a validation error, and the metadata is still complete.
+                _ = System.Activities.Validation.ActivityValidationServices.Validate(root);
+                Assert.True(uses == Providers(root).Contains(typeof(ExtensionDispatchTrackingParticipant)), type.FullName);
+                if (uses) found++;
+            }
+        }
+        Assert.InRange(found, 20, int.MaxValue);
+    }
+
+    // CoreWF has no public view of the extensions that a definition registers.
+    private static IEnumerable<Type> Providers(Activity root)
+    {
+        object?[] results = [null, null];
+        typeof(Activity).GetMethod("GetActivityExtensionInformation", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(root, results);
+        return results[0] is System.Collections.IDictionary map ? map.Keys.Cast<Type>() : [];
+    }
+
+    [Fact]
     public void ValidateJsonSchemaUsesTheJsonCategoryAndRegisteredDisplayName()
     {
         var type = typeof(ValidateJsonSchema);

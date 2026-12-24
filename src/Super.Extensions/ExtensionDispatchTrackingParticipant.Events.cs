@@ -147,6 +147,16 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             _tail?.PartialFlush();
             CommitSpans();
         }
+        NotifyState(record, time);
+        // CoreWF reports both states before it asks the store to save. The save has to finish in the time that is left.
+        if (record.State == WorkflowInstanceStates.Persisted)
+            Configuration?.Health.Sinks.Drain(WorkflowReload.HostShare(_hostTimeout));
+        // The last spans follow after the save, so wait there.
+        else if (record.State == WorkflowInstanceStates.Unloaded) Configuration?.Health.Sinks.BeginFlush();
+    }
+
+    private void NotifyState(WorkflowInstanceRecord record, DateTime time)
+    {
         if (!Has(WorkflowEvents.Lifecycle)) return;
         var e = new WorkflowEvent(ContextFor(record.InstanceId), time, record.RecordNumber);
         switch (record.State)

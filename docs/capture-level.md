@@ -86,7 +86,7 @@ other branches of a Parallel keep their own level. This also holds when the body
 and after a suspended workflow resumes. The scope itself is recorded at the level around it.
 
 A separate workflow instance starts without the scope. Examples are another job or an isolated
-**Invoke Workflow File**. It still reads the override and the machine limit if it runs Super Initialize.
+**Invoke Workflow File**. It still reads the override and the machine limit if Super attaches to it.
 How each Robot version runs a child file that is not isolated is [unverified](robot-compatibility.md#check-capture-levels).
 
 Do not use a level as the only protection for sensitive data. The process can override it. Mark the

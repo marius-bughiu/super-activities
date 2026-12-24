@@ -132,6 +132,8 @@ new child's parent ID without replaying the parent's earlier schedule. Depth the
 One workflow instance can start, persist, unload and later resume on a different host.
 Persistence and unload callbacks describe requests that precede the store write. A failed
 write can leave the original application running. Loading does not generate another start.
+In `OnResumed`, `e.Run.Segment`, `SegmentId` and `PreviousSegmentId` connect the new part with the
+[one that was unloaded](workflow-attachment.md#segments).
 An in-memory bookmark resumption can occur without a workflow reload.
 
 ## Faults

@@ -33,15 +33,25 @@ public sealed class SinkProcessTests
         Assert.InRange(long.Parse(elapsed["elapsed=".Length..]), 1400, 2200);
     }
 
-    private static async Task<string[]> RunChild(string mode, int expectedCode = 0)
+    private static Task<string[]> RunChild(string mode, int expectedCode = 0) => RunChild([mode], null, expectedCode);
+
+    /// <summary>Run this assembly in another process and return its output lines.</summary>
+    internal static async Task<string[]> RunChild(string[] arguments, string? input, int expectedCode = 0)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
-            ArgumentList = { typeof(SinkProcessTests).Assembly.Location, mode },
+            ArgumentList = { typeof(SinkProcessTests).Assembly.Location },
             UseShellExecute = false,
             RedirectStandardOutput = true,
+            RedirectStandardInput = input != null,
         };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
+        if (input != null)
+        {
+            await process.StandardInput.WriteAsync(input);
+            process.StandardInput.Close();
+        }
         using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
@@ -60,6 +70,7 @@ public sealed class SinkProcessTests
     // In exit mode the only pool worker stays occupied until the process actually ends.
     public static int Main(string[] args)
     {
+        if (args is ["--executor", ..]) return SeparateProcessTests.Run(args[1..]).GetAwaiter().GetResult();
         if (args is ["--multi-return" or "--multi-exit" or "--host-first"]) return RunMultipleContexts(args[0]);
         if (args is not ["--flush" or "--exit"]) return 1;
         ThreadPool.GetMinThreads(out _, out int minIo);

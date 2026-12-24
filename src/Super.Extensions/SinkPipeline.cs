@@ -13,6 +13,9 @@ public sealed class SinkPipeline : IDisposable
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
 
+    // An unload shares one limit among all sinks that this thread flushes and disposes.
+    [ThreadStatic] private static long? _deadline;
+
     private readonly ISink _sink;
     private readonly SinkOptions _options;
     private readonly string _name;
@@ -24,7 +27,7 @@ public sealed class SinkPipeline : IDisposable
     private readonly SinkShutdown _shutdown;
     private readonly Action<string, TraceEventType>? _log;
     private long _accepted, _dropped, _exported, _failed, _retries;
-    private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1;
+    private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1, _stalledThrough;
     private bool _running, _closing;
     private int _reportedDeferredDrop;
 
@@ -40,7 +43,7 @@ public sealed class SinkPipeline : IDisposable
         _name = _options.DiagnosticName ?? SinkOptions.DefaultName(sink);
         // Include activated sinks in startup diagnostics before their first submission.
         // A shared pipeline resolves its current producer again on every call.
-        CurrentCounters();
+        (RuntimeScope.Settings as RunConfiguration)?.Health.Sinks.Register(_name);
         _batchSize = Math.Min(_options.Capacity, _options.BatchSize);
         if (_options.ReportShutdownTimeout) _log = SuperExtensions.CaptureLogger("SUPER-D019");
         _channel = Channel.CreateBounded<Submission>(new BoundedChannelOptions(_options.Capacity + _options.Reserved)
@@ -112,7 +115,7 @@ public sealed class SinkPipeline : IDisposable
     }
 
     private SinkDiagnostics.Counters? CurrentCounters() =>
-        (RuntimeScope.Settings as RunConfiguration)?.Health.Sinks.Register(_name);
+        (RuntimeScope.Settings as RunConfiguration)?.Health.Sinks.Register(_name, this);
 
     // The dispatcher releases selected events under their original run's scope.
     // Selection may discard others without ever attempting a queue write.
@@ -128,7 +131,7 @@ public sealed class SinkPipeline : IDisposable
         // A shared sender can serve different bindings. Never cache the first
         // producer's policy on the worker or delay redaction until export.
         var settings = context == null ? RuntimeScope.Settings : SuperExtensions.SettingsForRun(context);
-        var counters = (settings as RunConfiguration)?.Health.Sinks.Register(_name);
+        var counters = (settings as RunConfiguration)?.Health.Sinks.Register(_name, this);
         var policy = context == null ? ValueRedaction.FromSettings(settings) : ValueRedaction.ForRun(context);
         if (settings is not RunConfiguration { Failed: true } && (filtered ? item : policy.Prepare(item)) is { } safe)
             return new Submission(safe, counters);
@@ -209,6 +212,39 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
+    /// <summary>
+    /// Wait until the events admitted so far have left, but no longer than the given tick count. Unlike the
+    /// final flush this neither reports a timeout nor uses up the time of a later one.
+    /// </summary>
+    internal void AwaitCheckpoint(long until)
+    {
+        lock (_gate)
+        {
+            // A sink that did not respond must not hold up every save of a long job.
+            if (_processed < _stalledThrough) return;
+            long target = _accepted;
+            while (_processed < target && !_closing)
+            {
+                long remaining = until - Environment.TickCount64;
+                if (remaining <= 0)
+                {
+                    _stalledThrough = target;
+                    return;
+                }
+                Monitor.Wait(_gate, (int)remaining);
+            }
+        }
+    }
+
+    /// <summary>Limit all waits of the action on this thread, on top of each sink's own timeout.</summary>
+    internal static void RunWithin(TimeSpan limit, Action action)
+    {
+        var previous = _deadline;
+        _deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+        try { action(); }
+        finally { _deadline = previous; }
+    }
+
     private bool Drain(long start)
     {
         BeginFlush(start);
@@ -265,6 +301,7 @@ public sealed class SinkPipeline : IDisposable
         {
             var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
                 (Environment.TickCount64 - start);
+            if (_deadline is { } deadline) remaining = Math.Min(remaining, deadline - Environment.TickCount64);
             if (remaining <= 0)
             {
                 _timedOutThrough = Math.Max(_timedOutThrough, target);

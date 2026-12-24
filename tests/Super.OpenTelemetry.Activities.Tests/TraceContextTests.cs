@@ -744,4 +744,43 @@ public sealed class TraceContextTests
         var link = Assert.Single(consumer.Links);
         Assert.Equal((dispatcher.TraceId, dispatcher.Id), (link.TraceId, link.SpanId));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSampleFollowsTheJobIntoAnIsolatedWorkflow(bool pass)
+    {
+        static string Sample(string file) => Path.Combine(AppContext.BaseDirectory, "ChildWorkflow", file);
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings.Remove(SuperExtensionsSettingKeys.VolumePolicy);
+        IDictionary<string, object> Execute(string file, Dictionary<string, object> inputs)
+        {
+            var workflow = ActivityXamlServices.Load(Sample(file), new ActivityXamlServicesSettings { CompileExpressions = file == "Main.xaml" });
+            workflow.DisplayName = Path.GetFileNameWithoutExtension(file);
+            var invoker = new WorkflowInvoker(workflow);
+            invoker.Extensions.Add(job.Executor);
+            return invoker.Invoke(inputs, Limit);
+        }
+
+        var outputs = Execute("Main.xaml", []);
+        int before = receiver.Spans.Length;
+        // An isolated workflow receives its arguments as JSON.
+        var arguments = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(System.Text.Json.JsonSerializer.Serialize(
+            new Dictionary<string, object> { ["in_TraceParent"] = outputs["TraceParent"] }))!;
+        Execute("Child.xaml", pass ? arguments.ToDictionary(pair => pair.Key, pair => (object)pair.Value) : []);
+
+        var spans = receiver.Spans;
+        Assert.Empty(job.Warnings);
+        if (!pass)
+        {
+            Assert.Equal(before, spans.Length);
+            return;
+        }
+        var names = spans.ToDictionary(span => span.Id,
+            span => span.Kind != 2 ? span.Name : span.ParentId == null ? "Invoices" : "Invoices, isolated");
+        Assert.Equal(SampleTests.Tree(Sample("README.md"), 1).Order(), spans.Select(span =>
+            (span.ParentId == null ? "" : names[span.ParentId], names[span.Id], span.Status == 2)).Order());
+        Assert.Single(spans.Select(span => span.TraceId).Distinct());
+    }
 }

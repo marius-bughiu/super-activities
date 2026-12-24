@@ -95,7 +95,6 @@ public sealed class SuperInitialize : CodeActivity, ISuppressArgumentCapture
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void RegisterProvider(CodeActivityMetadata metadata)
     {
-        metadata.AddDefaultExtensionProvider(static () => new ExtensionDispatchTrackingParticipant());
         SuperExtensions.RegisterConfiguration(metadata);
     }
 

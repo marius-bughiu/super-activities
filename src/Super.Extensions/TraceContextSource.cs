@@ -15,11 +15,13 @@ internal static class TraceContextSource
     internal const string ParentArgument = "in_TraceParent", StateArgument = "in_TraceState";
     internal const string DiagnosticCode = "SUPER-D022";
 
-    internal static (TraceContext? Caller, bool UseJobKey) Read(RunConfiguration settings, ActivityContext? context, TraceInputs inputs)
+    internal static (TraceContext? Caller, bool UseJobKey) Read(RunConfiguration settings, ActivityContext? context, TraceInputs inputs,
+        bool automatic = false)
     {
         var rejected = new List<string>();
         var caller = Parse(inputs.TraceParent, inputs.TraceState,
-            context == null ? "the parameters of SuperCode.Begin" : "the inputs of Super Initialize", rejected);
+            context != null ? "the inputs of Super Initialize" :
+            automatic ? "the workflow arguments" : "the parameters of SuperCode.Begin", rejected);
         if (caller == null && context != null)
             caller = Parse(Argument(context, ParentArgument), Argument(context, StateArgument), "the workflow arguments", rejected);
         caller ??= Parse(settings.EnvironmentValue(TraceContext.TraceParentVariable),
@@ -33,7 +35,7 @@ internal static class TraceContextSource
     /// <summary>The active dispatcher for a trace activity. Without one the activity does nothing, and a warning says why.</summary>
     internal static ExtensionDispatchTrackingParticipant? DispatcherFor(ActivityContext context, string activity)
     {
-        var settings = SuperExtensions.StateFor(context).Current;
+        var settings = SuperExtensions.StateFor(context).Binding;
         if (settings?.Disabled == true) return null;
         // A host can attach its dispatcher before Super Initialize. The caller is not known yet, and using the
         // trace now would keep the run from joining it.

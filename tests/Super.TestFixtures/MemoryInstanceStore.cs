@@ -7,8 +7,9 @@ using System.Xml.Linq;
 namespace Super.TestFixtures;
 
 /// <summary>
-/// In-process fixture for sequential WorkflowApplication hosts. Saves the actual serialized
-/// executor so a load cannot reuse the original host. No durable storage or owner recovery.
+/// Fixture for sequential WorkflowApplication hosts. Saves the actual serialized executor so a load
+/// cannot reuse the original host. <see cref="Export"/> and <see cref="Import"/> move a snapshot to
+/// another process. No durable storage or owner recovery.
 /// </summary>
 public sealed class MemoryInstanceStore : InstanceStore
 {
@@ -19,6 +20,12 @@ public sealed class MemoryInstanceStore : InstanceStore
 
     /// <summary>Fail one nonterminal unload before changing the saved snapshot or releasing its lock.</summary>
     public bool FailNextUnload { get; set; }
+
+    /// <summary>The XML of the last saved state, with the names of all types that it needs.</summary>
+    public string Export(Guid id) => System.Text.Encoding.UTF8.GetString(_snapshots[id]);
+
+    /// <summary>Use a state that another store exported.</summary>
+    public void Import(Guid id, string snapshot) => _snapshots[id] = System.Text.Encoding.UTF8.GetBytes(snapshot);
 
     // WorkflowApplication uses the asynchronous store API for the final unload, even
     // when the host explicitly called the synchronous Persist, Unload and Load methods.
@@ -86,28 +93,22 @@ public sealed class MemoryInstanceStore : InstanceStore
         }
     }
 
-    // CoreWF's internal executor types are determined by the workflow. Only resolve
-    // types encountered when this store wrote its own snapshots.
+    // CoreWF's internal executor types are determined by the workflow. Tests load only snapshots
+    // that a test wrote, so resolving any named type is safe here and nowhere else.
     private sealed class SavedTypes : DataContractResolver
     {
         private readonly XmlDictionary _names = new();
-        private readonly Dictionary<string, Type> _types = new();
-        private readonly Dictionary<Type, XmlDictionaryString> _ids = new();
 
         public override bool TryResolveType(Type type, Type? declaredType, DataContractResolver knownTypeResolver,
             out XmlDictionaryString? typeName, out XmlDictionaryString? typeNamespace)
         {
-            if (!_ids.TryGetValue(type, out typeName))
-            {
-                var id = $"Type{_types.Count}";
-                _types.Add(id, type);
-                _ids.Add(type, typeName = _names.Add(id));
-            }
+            typeName = _names.Add(XmlConvert.EncodeLocalName(type.AssemblyQualifiedName!));
             typeNamespace = _names.Add("urn:super:test");
             return true;
         }
 
         public override Type ResolveName(string typeName, string? typeNamespace, Type? declaredType,
-            DataContractResolver knownTypeResolver) => _types[typeName];
+            DataContractResolver knownTypeResolver) =>
+            Type.GetType(XmlConvert.DecodeName(typeName), throwOnError: true)!;
     }
 }

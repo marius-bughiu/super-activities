@@ -218,10 +218,16 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
   See [CallbackTimingTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/CallbackTimingTests.cs).
 - **Workflow boundaries.** The [in-process XAML tests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/Workflows/README.md)
   cover nested definitions and a bookmark. On CoreWF, unloading releases the old exporter.
-  A new host keeps the workflow ID and discovers extensions again before the bookmark resumes.
+  A new host keeps the workflow ID and discovers extensions again before the bookmark resumes. The next part
+  keeps the trace and is linked to the part before it.
+  A workflow with any activity of a package that uses Super Extensions attaches without its own Super Initialize if its caller passes a
+  [trace context](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md#start-an-isolated-or-separate-workflow).
   [See how the dispatcher attaches](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md).
   C# code reports its run, steps and events with the [coded workflow adapter](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md).
-  Live Robot persistence, Invoke Workflow File, isolated processes and coded workflows remain unverified.
+  Tests run these cases with a workflow host, a persistence store and separate .NET processes. **No Robot has run them.**
+  Resumed jobs, Invoke Workflow File with and without Isolated, Start Job, Run Parallel Process and coded workflows
+  [remain unverified on a Robot](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md#coverage-across-executors).
+  Whether Super Initialize in the caller covers a file that is not isolated is therefore still open.
 - **Analyzer scope.** SUPER-001 defaults to Error if Super Initialize is missing, disabled or
   runs late. The provider can replay up to 256 early tracking records without their arguments.
   A skipped initializer leaves automatic monitoring inactive. SUPER-007 reports coded entry
@@ -325,7 +331,8 @@ It skips design assemblies and never searches folders. The host resolves the ver
 If the host cannot resolve the package assembly, check the installed version and the run log.
 The [Robot compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md)
 separates CLI checks from live verification. Look for `path=Provider binding=initial` in the
-runtime fingerprint and `binding=reload` after a persisted workflow loads again.
+runtime fingerprint, `binding=reload` after a persisted workflow loads again and `binding=automatic` in a
+workflow that attached without Super Initialize.
 
 To build a portable observer or sink, reference **M.Super.Extensions.Abstractions** alone.
 See the [extension contracts and migration guide](docs/extension-contracts.md) for runtime

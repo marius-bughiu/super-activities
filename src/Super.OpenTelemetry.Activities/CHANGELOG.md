@@ -5,6 +5,8 @@
 - Continue the [trace of the job's caller](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
   and send no spans if the caller does not record it. Export the container of a queue item as
   a consumer span with a link to the job that added the item.
+- Send one job span for each part of a [suspended job](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md#suspended-jobs),
+  with the number of the part and a link to the one before it. Only the last part has an outcome.
 - Send one [trace per job](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   over OTLP/HTTP. The job is the root span and the activities that your rules select are
   the spans below it. Failed activities have the status Error. With Activity faults the
@@ -12,7 +14,7 @@
   unless one of their inputs was evaluated or failed.
 - Read the standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`
   and `OTEL_SDK_DISABLED` variables. They win over project settings.
-- Wait for unsent spans at the end of each workflow instance that runs Super Initialize,
+- Wait for unsent spans at the end of each workflow instance that Super attaches to,
   5 seconds at most by default. An unavailable collector never changes the result of the job.
 - Leave out argument values and exception messages unless you enable them. Refuse plain
   HTTP to another computer unless an operator allows it. Never send a request for a loopback

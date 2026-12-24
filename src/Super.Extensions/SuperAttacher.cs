@@ -51,11 +51,17 @@ internal static class SuperAttacher
 
     // Publishing the persistence values happens before bookmark callbacks. Bind only the new
     // workflow instance's services. A load must not fail because tracking is unavailable.
-    internal static void Resume(ExtensionDispatchTrackingParticipant dispatcher, Func<Type, object?> getExtension)
+    internal static void Resume(ExtensionDispatchTrackingParticipant dispatcher, Func<Type, object?> getExtension, SavedSegment earlier)
     {
         if (dispatcher.Instance is not { } proxy) return;
-        Bind(proxy.Id, default, resumed: dispatcher, reload: getExtension);
+        var (status, _, _) = Bind(proxy.Id, default, resumed: dispatcher, reload: getExtension, earlier: earlier);
+        if (dispatcher.Automatic && status.State != SuperAttachState.Attached) dispatcher.Decline();
     }
+
+    // The root activity of a workflow without Super Initialize is starting. Nobody asked for a failure here.
+    internal static (SuperAttachStatus Status, Exception? Error, bool FailJob) Automatic(
+        ExtensionDispatchTrackingParticipant dispatcher, Func<Type, object?> getExtension, TraceInputs trace) =>
+        Bind(dispatcher.Instance!.Id, default, resumed: dispatcher, reload: getExtension, trace: trace);
 
     // Code brings its own dispatcher and no workflow. Otherwise this is an initial attach, not a reload.
     internal static (SuperAttachStatus Status, Exception? Error, bool FailJob) Begin(
@@ -67,14 +73,16 @@ internal static class SuperAttacher
         Guid id, RunLabels labels, CodeActivityContext? context = null,
         ExtensionDispatchTrackingParticipant? resumed = null, Func<Type, object?>? reload = null,
         Dictionary<string, string>? inputs = null, Dictionary<string, SecureString>? credentials = null,
-        TraceInputs trace = default)
+        TraceInputs trace = default, SavedSegment? earlier = null)
     {
         string step = "read the Robot runtime";
         SuperAttachPath? path = resumed?.AttachPath;
-        bool reloaded = resumed is { IsCode: false };
+        bool reloaded = earlier != null, automatic = !reloaded && resumed is { IsCode: false };
+        string binding = reloaded ? "reload" : automatic ? "automatic" : "initial";
         SuperAttachStatus status;
         Exception? error = null;
         RunConfigurationState? state = null;
+        RunConfiguration? resolver = null;
         IActivitiesSettingsReader? settings = null;
         IExecutorRuntime? runtime = null;
         ExtensionRegistry? pending = null;
@@ -86,7 +94,10 @@ internal static class SuperAttacher
                 ? context.GetExtension<T>() : reload!(typeof(T)) as T;
             state = context != null ? SuperExtensions.StateFor(context)
                 : resumed?.HostConfiguration ?? Service<RunConfigurationState>() ?? new RunConfigurationState();
-            var resolver = state.Current;
+            // Activities of a workflow without Super Initialize never see the settings of its telemetry. An
+            // exporter that lacks an asset must not fail them, and they can still load their own settings.
+            bool separate = resumed?.Automatic == true;
+            resolver = separate ? state.Current?.Copy(state) : state.Current;
             if (resolver?.Layers != null)
             {
                 settings = resolver;
@@ -110,14 +121,18 @@ internal static class SuperAttacher
                     getProject: () => runtime == null ? (resumed ?? context?.GetExtension<ExtensionDispatchTrackingParticipant>())?.HostSettings
                         : runtime.HasFeature(ExecutorFeatureKeys.Settings) ? runtime.Settings : null);
 #pragma warning restore SUPEREXP001
-                state.Current = resolver;
-                state.HostOnly = false;
+                if (!separate)
+                {
+                    state.Current = resolver;
+                    state.HostOnly = false;
+                }
             }
+            if (separate) state.Automatic = resolver;
             if (resolver.Disabled)
             {
                 (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.Stop();
                 var disabled = new SuperAttachStatus(SuperAttachState.Disabled, step, Reason: "SUPER_DISABLED") { Path = path };
-                resolver.Health.Start(disabled, runtime, resolver, reload: reloaded);
+                resolver.Health.Start(disabled, runtime, resolver, binding);
                 AttachStatusStore.Set(id, disabled);
                 return (disabled, null, false);
             }
@@ -162,8 +177,8 @@ internal static class SuperAttacher
             resolver.Health.Observe(record.Dispatcher);
             if (pending != null)
             {
-                var (caller, useJobKey) = TraceContextSource.Read(resolver, context, trace);
-                record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels, caller, useJobKey);
+                var (caller, useJobKey) = TraceContextSource.Read(resolver, context, trace, automatic);
+                record.Dispatcher.Initialize(pending, id, job, runtime, settings, labels, caller, useJobKey, earlier);
                 pending = null;
             }
             if (outcome == AttachOutcome.RegisteredByHost)
@@ -212,7 +227,7 @@ internal static class SuperAttacher
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
             if (ex is ConfigurationFailure)
-                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.SuspendAfterFailure(state?.Current);
+                (resumed ?? SuperExtensions.TryDispatcherFor(context!, requireReady: false))?.SuspendAfterFailure(resolver);
             error = ex;
             var attach = ex as SuperAttachException;
             status = new SuperAttachStatus(
@@ -230,7 +245,7 @@ internal static class SuperAttacher
             }
         }
 
-        bool failJob = !reloaded && status.State == SuperAttachState.Failed &&
+        bool failJob = !reloaded && !automatic && status.State == SuperAttachState.Failed &&
             (settings is RunConfiguration configuration ? configuration.FailJob() :
                 SuperExtensionsSettings.ReadFailJobOnAttachFailure(settings));
         status = status with { Path = path };
@@ -240,13 +255,15 @@ internal static class SuperAttacher
         {
             failure = reloaded
                     ? $"could not attach to this resumed workflow. Could not {status.Step}: {status.Reason}"
+                    : automatic
+                    ? $"could not attach to this workflow without Super Initialize. Could not {status.Step}: {status.Reason}"
                     : failJob
                     ? $"could not attach to this workflow. Could not {status.Step}: {status.Reason} " +
                       $"{(resumed == null ? "Super Initialize" : "SuperCode.Begin")} throws, because Project Settings > Super Extensions > Fail the job if Super can't attach is on."
                     : $"could not attach to this workflow, so it runs without extensions. Could not {status.Step}: {status.Reason} " +
                       "To stop the job instead, turn on Project Settings > Super Extensions > Fail the job if Super can't attach.";
         }
-        (state?.Health ?? new RunHealth()).Start(status, runtime, state?.Current, reloaded,
+        (state?.Health ?? new RunHealth()).Start(status, runtime, resolver, binding,
             failure, error is ConfigurationFailure);
         return (status, error, failJob);
     }

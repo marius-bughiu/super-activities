@@ -1,0 +1,13 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions">
+  <x:Members>
+    <x:Property Name="TraceParent" Type="OutArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Process invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <super:GetTraceContext DisplayName="Read the trace context" TraceParent="[TraceParent]" />
+    <WriteLine DisplayName="Replace with Invoke Workflow File" Text="Call Child.xaml" />
+  </Sequence>
+</Activity>

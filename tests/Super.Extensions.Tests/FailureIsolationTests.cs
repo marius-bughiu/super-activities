@@ -504,6 +504,10 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.OutboundHttp].DefaultValue);
         Assert.Equal(string.Empty, strings[SuperExtensionsSettingKeys.ProxyPassword].DefaultValue);
         Assert.True(bools[SuperExtensionsSettingKeys.TraceIdFromJobKey].DefaultValue);
-        Assert.Equal(15, settings.Settings.Count);
+        var automatic = strings[SuperExtensionsSettingKeys.AutomaticAttach];
+        Assert.Equal("Linked", automatic.DefaultValue);
+        Assert.All(["Linked", "always", " Never "], value => Assert.Empty(automatic.Validate(value)));
+        Assert.All(["", "1", "Sometimes"], value => Assert.NotEmpty(automatic.Validate(value)));
+        Assert.Equal(16, settings.Settings.Count);
     }
 }

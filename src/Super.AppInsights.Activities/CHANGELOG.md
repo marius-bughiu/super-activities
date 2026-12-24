@@ -2,6 +2,8 @@
 
 ## Migration from 1.0.1
 
+- Events of a resumed job keep the operation ID of its first part. With versioned dimensions they also have
+  `run.segment`, the [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).
 - [Flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
   snapshots can be submitted as explicit events. Dormant, disabled and full
   senders report that the record was declined.

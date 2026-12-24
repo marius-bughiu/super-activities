@@ -25,6 +25,8 @@ on:
       - tests/Super.Extensions.Tests/WorkflowContractTests.cs
       - tests/Super.Extensions.Tests/WorkflowProviderTests.cs
       - tests/Super.Extensions.Tests/WorkflowReloadTests.cs
+      - tests/Super.Extensions.Tests/SegmentTests.cs
+      - tests/Super.Extensions.Tests/AutomaticAttachTests.cs
       - tests/Super.Extensions.Tests/WorkflowProfileTests.cs
       - tests/Super.Extensions.Tests/WorkflowLifecycleTests.cs
       - tests/Super.Extensions.Tests/WorkflowFaultTests.cs
@@ -87,7 +89,7 @@ jobs:
       - name: Verify registration, event delivery, reload and private contracts
         run: |
           dotnet test "$PROJECT" -f net10.0 -c Release --no-build \
-            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests|FullyQualifiedName~ActivityTimingTests|FullyQualifiedName~ActivityFilterTests|FullyQualifiedName~StartTimeCapacityTests' \
+            --filter 'FullyQualifiedName~WorkflowContractTests|FullyQualifiedName~WorkflowProviderTests|FullyQualifiedName~WorkflowReloadTests|FullyQualifiedName~SegmentTests|FullyQualifiedName~AutomaticAttachTests|FullyQualifiedName~WorkflowProfileTests|FullyQualifiedName~WorkflowLifecycleTests|FullyQualifiedName~WorkflowFaultTests|FullyQualifiedName~ActivityTimingTests|FullyQualifiedName~ActivityFilterTests|FullyQualifiedName~StartTimeCapacityTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
   activity-metadata:

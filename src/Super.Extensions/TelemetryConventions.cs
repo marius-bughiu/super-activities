@@ -70,6 +70,10 @@ public static class TelemetryConventions
     public const string TraceId = TelemetrySchema.Prefix + "trace.id";
     /// <summary>The workflow's observed terminal outcome, absent without a terminal record.</summary>
     public const string RunOutcome = TelemetrySchema.Prefix + "run.outcome";
+    /// <summary>Position of this part of a job that was suspended, starting at one. Absent if the job ran in one part.</summary>
+    public const string RunSegment = TelemetrySchema.Prefix + "run.segment";
+    /// <summary>True on the span of a part that ended because the host saved the workflow and released it.</summary>
+    public const string RunSuspended = TelemetrySchema.Prefix + "run.suspended";
 
     /// <summary>Innermost CLR activity type name without namespace, generic arguments or arity.</summary>
     public const string ActivityType = TelemetrySchema.Prefix + "activity.type";

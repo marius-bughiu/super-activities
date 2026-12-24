@@ -5,12 +5,28 @@ using System.Xml.Linq;
 
 namespace Super.Extensions;
 
-/// <summary>Remember only whether Super Initialize ran. A resumed job supplies its own services.</summary>
+/// <summary>
+/// Remember that Super was attached and the place in the trace. Only a Boolean, a number and text are saved,
+/// so the state holds no telemetry object, setting or credential. A resumed job supplies its own services.
+/// </summary>
 internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner) : PersistenceIOParticipant(false, false)
 {
-    private static readonly XName Initialized = XName.Get("Initialized", "urn:super:extensions:v1");
+    private const string Namespace = "urn:super:extensions:v1";
+    private static readonly XName Initialized = XName.Get("Initialized", Namespace);
+    private static readonly XName Segment = XName.Get("Segment", Namespace);
+    private static readonly XName Span = XName.Get("TraceParent", Namespace);
+    private static readonly XName Caller = XName.Get("CallerTraceParent", Namespace);
     private bool _previouslyBound;
+    private SavedSegment? _loaded;
+    private TimeSpan _saveTimeout = TimeSpan.MaxValue;
     internal bool Unloading { get; set; }
+
+    protected override IAsyncResult BeginOnSave(IDictionary<XName, object> readWriteValues,
+        IDictionary<XName, object> writeOnlyValues, TimeSpan timeout, AsyncCallback callback, object state)
+    {
+        _saveTimeout = timeout;
+        return base.BeginOnSave(readWriteValues, writeOnlyValues, timeout, callback, state);
+    }
 
     // WorkflowApplication tracks Unloaded before the store writes. A failed write can leave
     // this same instance running. Wait for the store and, if present, its transaction.
@@ -24,11 +40,14 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
             transaction.TransactionCompleted += (_, args) =>
             {
                 if (args.Transaction?.TransactionInformation.Status == TransactionStatus.Committed)
-                    owner.Dispose();
+                    owner.Unload(HostShare(_saveTimeout));
             };
         }
-        else owner.Dispose();
+        else owner.Unload(HostShare(_saveTimeout));
     }
+
+    // The host fails the workflow if a save takes too long. Leave the store and the host's own work half of the time.
+    internal static TimeSpan HostShare(TimeSpan timeout) => timeout / 2;
 
     protected override void Abort() => Unloading = false;
 
@@ -37,10 +56,19 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
     {
         // Avoid adding data to unrelated host workflows. Preserve a successful bind through
         // a temporary reload failure so that a later execution can try again.
-        readWriteValues = owner.Initialized || _previouslyBound
-            ? new Dictionary<XName, object> { [Initialized] = true }
-            : null!;
+        readWriteValues = null!;
         writeOnlyValues = null!;
+        bool bound = owner.Initialized || _previouslyBound;
+        // A host with its own extensions needs no Super Initialize. This part can also be one that nobody tracks.
+        var saved = owner.Initialized || !_previouslyBound && owner.HostOnly ? owner.SaveSegment() : _loaded;
+        if (!bound && saved == null) return;
+        readWriteValues = new Dictionary<XName, object>();
+        if (bound) readWriteValues[Initialized] = true;
+        if (saved is not { Span: { } span } segment) return;
+        readWriteValues[Segment] = segment.Ordinal;
+        readWriteValues[Span] = span.TraceParent;
+        // The caller's trace state can hold vendor data, so it stays out of the store.
+        if (segment.Caller is { } caller) readWriteValues[Caller] = caller.TraceParent;
     }
 
     protected override void PublishValues(IDictionary<XName, object> readWriteValues)
@@ -48,12 +76,21 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         // CoreWF publishes after SetInstance but before the host resumes a bookmark. A definition
         // can contain Super Initialize in a branch the workflow has never actually executed.
         _previouslyBound = readWriteValues.TryGetValue(Initialized, out var saved) && saved is true;
-        if (_previouslyBound && !owner.Initialized) SuperAttacher.Resume(owner, GetExtension);
+        owner.Reloaded = true;
+        bool counted = readWriteValues.TryGetValue(Segment, out var number);
+        if (!_previouslyBound && !counted || owner.Initialized) return;
+        int ordinal = number is > 0 and < int.MaxValue ? (int)number : 1;
+        _loaded = new(ordinal, Read(Span), Read(Caller));
+        if (!_previouslyBound) owner.Continue(_loaded);
+        else if (owner.MayResume()) SuperAttacher.Resume(owner, GetExtension, _loaded);
+
+        TraceContext? Read(XName name) => readWriteValues.TryGetValue(name, out var text) &&
+            TraceContext.TryParse(text as string, null, out var context, out _) ? context : null;
     }
 
     // WorkflowInstanceProxy has no public service lookup. Only the reload path needs these
     // two read-only lookups. Resume contains failures and never adopts another job's services.
-    private object? GetExtension(Type type)
+    internal object? GetExtension(Type type)
     {
         const string step = "read the resumed workflow's extensions";
         const string fieldName = "WorkflowInstanceProxy._instance";

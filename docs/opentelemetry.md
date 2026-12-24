@@ -161,10 +161,10 @@ categories below for the trace.
   the rest of a **Parallel** after a failure. If one of its inputs failed, it has a span with the status
   Error and `activity.started` set to `false`. An activity whose inputs ran before the job stopped has
   this field too.
-- **Other workflows.** The trace covers the workflow instance where Super Initialize runs. A
-  workflow that runs in its own instance needs its own Super Initialize. In the same job it then
-  adds a second job span to the same trace. A resumed job does so too.
-  [Linking them](https://github.com/marius-bughiu/super-activities/issues/94) is planned.
+- **Other workflows.** The trace covers the workflow instance that Super is attached to. A
+  workflow that runs in its own instance needs its own Super Initialize, or a
+  [trace context from its caller](trace-context.md#start-an-isolated-or-separate-workflow). In the same job
+  it then adds a second job span to the same trace.
 - **Queue items.** A container with [Link Trace From Item](trace-context.md#connect-queue-items) has a
   consumer span named after the queue. It is sent outside the limits of the volume policy.
 
@@ -174,6 +174,26 @@ The same guide shows how to pass the trace to HTTP services and other jobs and h
 If the caller does not record its trace, Super sends no spans for the job.
 Robot 2026.10 also sends [its own activity traces](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls)
 to UiPath. Super neither reads nor changes them.
+
+### Suspended jobs
+
+A long-running job can wait for hours and continue on another Robot. Each part sends its own job span for the
+time that it ran. All of them have the trace ID and the parent of the first part.
+
+| Attribute or field | Meaning |
+| --- | --- |
+| `run.segment` | Number of the part, starting at 1. Absent if the job was never suspended. |
+| `run.suspended` | `true` if the part ended because the job was suspended |
+| `run.outcome` | Only on the last part, because only that one knows how the workflow ended |
+| Link | From each part to the job span of the part before it |
+
+The names have the usual prefix `io.github.marius_bughiu.super.` An isolated or separate workflow in the same job has a
+job span with its own outcome, so do not count these spans as jobs. The conventions say how to
+[count jobs and their failures](telemetry/1.2.0.md#count-jobs). An activity that was open during the suspension appears in the first part with the state
+`Executing`. The [span IDs](workflow-attachment.md#segments) are reproducible.
+
+If an executor stops without an unload, the last saved state is loaded again. The part that stopped has sent
+no job span then, and the link of the next one leads to a span that is missing.
 
 ## Choose activities
 
@@ -205,8 +225,10 @@ span do not count toward the limits of the policy.
 - At its end a workflow waits until all spans are sent, but never longer than **Flush timeout**. With
   a collector that is down, expect the full wait and a warning. The job keeps its own result. The
   waits of several sinks, such as Application Insights, add up.
-- This wait repeats for each workflow instance that runs Super Initialize. If a job runs three of them
-  one after the other, it can wait three times. A persisted job also waits each time it unloads.
+- This wait repeats for each workflow instance that Super attaches to. If a job runs three of them
+  one after the other, it can wait three times. A persisted job also waits each time it unloads. There the
+  waits of several sinks overlap. Before a save without an unload the wait is
+  [at most two seconds](workflow-attachment.md#delivery-before-a-save).
 - Unsent spans are lost when the process ends. Nothing is stored on disk. For outages, run a
   collector near the Robots with a [persistent queue](https://opentelemetry.io/docs/collector/resiliency/).
 - A request can arrive even if its answer does not. The repeat then duplicates its spans.

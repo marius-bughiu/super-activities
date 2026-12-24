@@ -23,6 +23,8 @@ For [ordinary observation](workflow-events.md), keep using tracking callbacks.
 **Without registered interceptors, every step runs normally.** An empty scope
 does nothing. Missing packages, an allow-list, failed initialization or the
 [operations switches](configuration.md) can leave a job without a policy.
+A workflow without Super Initialize asks no interceptor, unless it has
+[attached by itself](workflow-attachment.md#attach-without-super-initialize) before the step.
 Adding this activity alone cannot enforce an organization-wide restriction.
 Keep credentials and sensitive data out of display names. An interceptor has the
 same process access as other trusted activities.
