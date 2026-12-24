@@ -23,7 +23,7 @@ internal static class DynamicCommands
         {
             foreach (var (type, names) in Inputs)
                 if (AnalyzerModels.TypeName(activity) == type && WorkflowScan.Member(activity, names) is { } input
-                    && scan.Trace(input.Model, constants: true).First().IsDynamic)
+                    && scan.Trace(activity, input.Model, constants: true).First().IsDynamic)
                     yield return new($"{input.Path} is not a literal value.", activity, input.Model);
 
             // Invoke Code always stores literal source. Look for commands that the code assembles.

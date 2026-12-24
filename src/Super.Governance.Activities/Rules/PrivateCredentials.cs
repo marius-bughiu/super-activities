@@ -19,15 +19,15 @@ internal static class PrivateCredentials
                 continue;
             if (CredentialActivities.IsCredential(activity))
                 yield return new("handles a credential and is not marked Private.", activity);
-            else if (WorkflowScan.Members(activity).FirstOrDefault(member => IsPlainCredential(scan, member, settings.Scanner)) is { Model: { } model } found)
+            else if (WorkflowScan.Members(activity).FirstOrDefault(member => IsPlainCredential(scan, activity, member, settings.Scanner)) is { Model: { } model } found)
                 yield return new($"{(model is IArgumentModel { Direction: ArgumentDirection.Out } ? "returns" : "receives")} {found.Path} " +
                     "as plain text and is not marked Private.", activity, model);
         }
     }
 
-    private static bool IsPlainCredential(WorkflowScan scan, ActivityMember member, SecretScanner names) =>
+    private static bool IsPlainCredential(WorkflowScan scan, IActivityModel activity, ActivityMember member, SecretScanner names) =>
         member.Model is IArgumentModel argument
-        && WorkflowScan.TypeName(argument.Type) == "System.String" && names.IsCredentialName(member.Name) && !IsEmpty(scan.Read(argument));
+        && WorkflowScan.TypeName(argument.Type) == "System.String" && names.IsCredentialName(member.Name) && !IsEmpty(scan.Read(activity, argument));
 
     private static bool IsEmpty(Expression value)
     {

@@ -10,7 +10,7 @@ internal static class HardcodedSecrets
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
         foreach (var (variable, activity) in scan.AllVariables)
-            foreach (string kind in Kinds(scan.ReadDefault(variable), variable.DisplayName, variable, settings.Scanner))
+            foreach (string kind in Kinds(scan.ReadDefault(activity, variable), variable.DisplayName, variable, settings.Scanner))
                 yield return new($"hardcoded {kind} in the default value of {variable.DisplayName}.", activity, variable);
 
         foreach (var activity in scan.AllActivities)
@@ -22,7 +22,7 @@ internal static class HardcodedSecrets
                 // Images of UI targets are long and never hold text.
                 if (member.Name.EndsWith("Base64", StringComparison.Ordinal))
                     continue;
-                foreach (string kind in Kinds(scan.ReadMember(activity, member.Model), scan.NameOf(member), member.Model, settings.Scanner))
+                foreach (string kind in Kinds(scan.ReadMember(activity, member.Model), scan.NameOf(activity, member), member.Model, settings.Scanner))
                     yield return new($"hardcoded {kind} in {member.Path}.", activity, member.Model);
             }
         }

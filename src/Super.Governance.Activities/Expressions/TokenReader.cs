@@ -5,8 +5,9 @@ namespace Super.Governance.Activities;
 
 internal enum TokenKind { None, Word, Text, Symbol, Comment }
 
-// Member marks a word after a dot, such as Length in text.Length.
-internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false)
+// Member marks a word after a dot, such as Length in text.Length. Type is what the last character
+// of a VB name says about it, as in Dim password$.
+internal readonly record struct Token(TokenKind Kind, string Value, bool Member = false, string? Type = null)
 {
     internal bool Is(string symbol) => Kind == TokenKind.Symbol && Value == symbol;
     internal bool IsOpen => Kind == TokenKind.Symbol && Value is "(" or "[" or "{";
@@ -198,16 +199,27 @@ internal sealed class TokenReader
             || number && _source[end] == '.' && end + 1 < _source.Length && char.IsDigit(_source[end + 1])))
             end++;
         _index = escaped && !_csharp && end < _source.Length ? end + 1 : end;
-        if (end - start > 1 || _source[start] != '_')
+        // A single underscore continues a VB line. In C# it can be a name.
+        if (!_csharp && end - start == 1 && _source[start] == '_')
         {
-            Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end]);
-            SkipTypeArguments();
-        }
-        // A single underscore continues a VB line.
-        else if (!_csharp)
             while (char.IsWhiteSpace(Peek(0)))
                 _index++;
+            return true;
+        }
+        Add(number ? TokenKind.Text : TokenKind.Word, _source[start..end], number || escaped ? null : TypeCharacter());
+        SkipTypeArguments();
         return true;
+    }
+
+    // password$ is a String in VB and count% an Integer. An ampersand joins text far more often
+    // than it marks a Long, and row!Id reads a column.
+    private string? TypeCharacter()
+    {
+        if (_csharp || IsQuote(Peek(1)) || Peek(0) == '!' && (IsWord(Peek(1)) || Peek(1) == '['))
+            return null;
+        string? type = Peek(0) switch { '$' => "String", '%' => "Integer", '@' => "Decimal", '!' => "Single", '#' => "Double", _ => null };
+        _index += type is null ? 0 : 1;
+        return type;
     }
 
     // row.Field(Of String)("Id") and row.Field<string>("Id") read like row.Field("Id").
@@ -262,8 +274,8 @@ internal sealed class TokenReader
         _index += pair?.Length ?? 1;
     }
 
-    private void Add(TokenKind kind, string value) =>
-        _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is(".")));
+    private void Add(TokenKind kind, string value, string? type = null) =>
+        _tokens.Add(new(kind, value, kind == TokenKind.Word && _tokens.Count > 0 && _tokens[^1].Is("."), type));
 
     private char Peek(int offset) => _index + offset < _source.Length ? _source[_index + offset] : '\uFFFF';
     private bool IsQuote(char c) => c == '"' || !_csharp && c is '\u201C' or '\u201D';

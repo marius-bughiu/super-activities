@@ -36,7 +36,7 @@ internal static class SqlConcatenation
             if (Joined(constants: true).Any() || Joined(constants: false).Any(literal => Value.IsMatch(literal.Text)))
                 yield return new($"{sql.Path} joins values into the text of the query, and Parameters is empty.", activity, sql.Model);
 
-            IEnumerable<Literal> Joined(bool constants) => scan.Trace(sql.Model, constants)
+            IEnumerable<Literal> Joined(bool constants) => scan.Trace(activity, sql.Model, constants)
                 .SelectMany(query => query.Literals).Where(literal => literal.Dynamic && Keyword.IsMatch(literal.Text));
         }
     }

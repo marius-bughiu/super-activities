@@ -8,7 +8,7 @@ internal static class SecureStringConversion
     {
         var credentials = new CredentialText(scan, settings.Scanner);
         foreach (var (variable, activity) in scan.Variables)
-            if (credentials.Conversions(scan.ReadDefault(variable), skipDeclared: true).Any())
+            if (credentials.Conversions(scan.ReadDefault(activity, variable), skipDeclared: true).Any())
                 yield return new($"the default value of {variable.DisplayName} reads a protected password as plain text.", activity, variable);
         foreach (var activity in scan.Activities)
         {

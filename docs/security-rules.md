@@ -117,7 +117,8 @@ SELECT * FROM Orders WHERE Customer = @customer
 ```
 
 The rule follows a query variable and copies of it through **Assign**, **Multiple Assign** and default values in the same
-workflow. An assignment that changes the query, such as `query.Trim`, ends the search.
+workflow. An assignment that changes the query, such as `query.Trim`, ends the search. Two blocks can use one name for
+variables of different types. The rule then reads the type around the activity and the values of both.
 
 - Numbers, dates, Booleans and GUIDs cannot change a query and are fine. This includes text that the expression
   converts, as in `Integer.Parse(in_Id)` or `CDate(in_Day).ToString("yyyy-MM-dd")`. A date format from a variable

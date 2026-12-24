@@ -566,6 +566,87 @@ public sealed class WorkflowRuleTests : IDisposable
         Assert.Equal(count, Count("SUPER-SEC-005", Run("""<ui:StartProcess FileName="convert.exe" Arguments="[&quot;/copies &quot; &amp; count.ToString]" />""")));
     }
 
+    // Two blocks or loops often use one name for different types.
+    [Theory]
+    [InlineData("x:String", "x:Int32", false)]
+    [InlineData("x:Int32", "x:String", false)]
+    [InlineData("x:String", "x:Int32", true)]
+    [InlineData("x:Int32", "x:String", true)]
+    public void AnActivityReadsTheNameAroundIt(string first, string second, bool loops)
+    {
+        string Block(string type)
+        {
+            string body = $"""
+                <ui:ExecuteQuery DisplayName="{type}" Sql="[&quot;SELECT 1 FROM Orders WHERE Id = &quot; &amp; item.ToString]" />
+                <ui:StartProcess DisplayName="{type}" FileName="[item.ToString]" />
+                """;
+            return loops ? $"""
+                <ui:ForEach><ui:ForEach.Body><ActivityAction x:TypeArguments="{type}">
+                  <ActivityAction.Argument><DelegateInArgument x:TypeArguments="{type}" Name="item" /></ActivityAction.Argument><Sequence>{body}</Sequence>
+                </ActivityAction></ui:ForEach.Body></ui:ForEach>
+                """ : $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="{type}" Name="item" /></Sequence.Variables>{body}</Sequence>""";
+        }
+        var workflow = Workflow(Block(first) + Block(second));
+        Assert.StartsWith("\"x:String\":", Assert.Single(Messages("SUPER-SEC-004", workflow)));
+        Assert.StartsWith("\"x:String\":", Assert.Single(Messages("SUPER-SEC-005", workflow)));
+        // The inner declaration wins over the outer one.
+        workflow = Workflow(Block("x:Int32").Replace("<ui:StartProcess", Block("x:String") + "<ui:StartProcess", StringComparison.Ordinal));
+        Assert.Equal(1, Messages("SUPER-SEC-005", workflow).Count(message => message.StartsWith("\"x:String\":", StringComparison.Ordinal)));
+        Assert.Single(Messages("SUPER-SEC-005", workflow));
+    }
+
+    [Fact]
+    public void AnActivityOutsideOfTheModelReadsEveryName()
+    {
+        var scan = new WorkflowScan(Workflow("""
+            <Sequence><Sequence.Variables><Variable x:TypeArguments="x:Int32" Name="path" /></Sequence.Variables></Sequence>
+            <WriteLine Text="[path.ToString &amp; other]" />
+            """));
+        var line = scan.Activities.Single(activity => activity.DisplayName == "WriteLine");
+        var member = WorkflowScan.Member(line, "Text")!.Value.Model;
+        foreach (var activity in new[] { line, null })
+            Assert.Equal(("System.Int32", null), (scan.Read(activity, member).TypeOf("PATH"), scan.Read(activity, member).TypeOf("other")));
+    }
+
+    // The model does not tell the variables of one state from those of another.
+    [Theory]
+    [InlineData("x:String", "x:Int32", 1)]
+    [InlineData("x:Int32", "x:String", 1)]
+    [InlineData("x:Int32", "x:Boolean", 0)]
+    public void StatesWithDifferentTypesCanHoldText(string first, string second, int count)
+    {
+        static string State(string type, string content) => $"""
+            <State><State.Variables><Variable x:TypeArguments="{type}" Name="id" /></State.Variables><State.Entry>{content}</State.Entry></State>
+            """;
+        Assert.Equal(count, Count("SUPER-SEC-005", $"""
+            <StateMachine>{State(first, """<ui:StartProcess FileName="[id.ToString]" />""")}{State(second, "<Sequence />")}</StateMachine>
+            """));
+    }
+
+    // The loop gives the name another value than the constant of the first block.
+    [Fact]
+    public void ALoopVariableIsNoConstant() => Assert.Contains(Messages("SUPER-SEC-005", Workflow("""
+        <Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="tool" Default="notepad.exe" /></Sequence.Variables></Sequence>
+        <ui:ForEach><ui:ForEach.Body><ActivityAction x:TypeArguments="x:String">
+          <ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:String" Name="tool" /></ActivityAction.Argument>
+          <ui:StartProcess DisplayName="Open" FileName="[tool]" />
+        </ActivityAction></ui:ForEach.Body></ui:ForEach>
+        """)), message => message.StartsWith("\"Open\":", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("x:String", "s:SecureString")]
+    [InlineData("s:SecureString", "x:String")]
+    public void OnlyThePlainPasswordCountsWhenBlocksShareTheName(string first, string second)
+    {
+        static string Block(string type) => $"""
+            <Sequence xmlns:s="clr-namespace:System.Security;assembly=System.Private.CoreLib">
+              <Sequence.Variables><Variable x:TypeArguments="{type}" Name="password" /></Sequence.Variables>
+              <ui:LogMessage DisplayName="{type}" Message="[password]" />
+            </Sequence>
+            """;
+        Assert.StartsWith("\"x:String\":", Assert.Single(Messages("SUPER-SEC-006", Workflow(Block(first) + Block(second)))));
+    }
+
     // Studio can use a label of the activity instead of the property name.
     [Theory]
     [InlineData("To", "Value")]

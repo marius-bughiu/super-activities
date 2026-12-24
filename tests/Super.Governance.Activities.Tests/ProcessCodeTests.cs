@@ -60,6 +60,15 @@ public sealed class ProcessCodeTests
     [InlineData("Dim copies = Read()\nProcess.Start(\"print.exe\", \"-n \" & copies)", "Start")]
     [InlineData("Dim copies As String() = Read()\nProcess.Start(\"print.exe\", copies(0))", "Start")]
     [InlineData("If ready Then\nDim copies As Integer = Read()\nElse\nDim copies As String = Read()\nProcess.Start(copies)\nEnd If", "Start")]
+    // The last character of a name can be its type.
+    [InlineData("Dim path$ = command\nProcess.Start(path$)", "Start")]
+    [InlineData("Static path$ = command\nProcess.Start(path)", "Start")]
+    [InlineData("Const tool$ = \"notepad.exe\"\nProcess.Start(tool)", null)]
+    [InlineData("Dim copies% = Read()\nProcess.Start(\"print.exe\", \"-n \" & copies%)", null)]
+    [InlineData("Dim first$ = \"a.exe\", copies% = Read(), price@ = Read()\nProcess.Start(\"print.exe\", copies & price)", null)]
+    [InlineData("Dim copies$() = Read()\nProcess.Start(\"print.exe\", copies(0))", "Start")]
+    [InlineData("Process.Start(Left$(command, 5))", "Start")]
+    [InlineData("Process.Start(\"a.exe\", row!Name)", "Start")]
     // A comment never runs.
     [InlineData("Rem Process.Start(command)", null)]
     [InlineData("Process.Start(\"a.exe\") Rem Process.Start(command)", null)]
@@ -117,6 +126,22 @@ public sealed class ProcessCodeTests
     [InlineData("var ids = from Path in files select Process.Start(Path);", "Start")]
     [InlineData("var ids = from item in items let Path = item.Name select Process.Start(Path);", "Start")]
     [InlineData("ProcessStartInfo info = new(\"cmd.exe\"); info.Arguments ??= command; Process.Start(info);", "Arguments")]
+    // A single underscore is a name if the code declares it.
+    [InlineData("string _ = command; Process.Start(_);", "Start")]
+    [InlineData("var _ = command; Process.Start(\"a.exe\", \"/c \" + _);", "Start")]
+    [InlineData("foreach (var _ in files) Process.Start(_);", "Start")]
+    [InlineData("files.ForEach(_ => Process.Start(_));", "Start")]
+    [InlineData("ProcessStartInfo _ = new(\"a.exe\"); _.Arguments = command; Process.Start(_);", "Arguments")]
+    [InlineData("const string _ = \"notepad.exe\"; Process.Start(_);", null)]
+    [InlineData("int _ = Read(); Process.Start(\"print.exe\", \"-n \" + _);", null)]
+    // Anywhere else it discards a value.
+    [InlineData("_ = Read(); Process.Start(\"a.exe\");", null)]
+    [InlineData("Process.Start(int.TryParse(\"5\", out _) ? \"a.exe\" : \"b.exe\");", null)]
+    [InlineData("Process.Start(int.TryParse(\"5\", out int _) ? \"a.exe\" : \"b.exe\");", null)]
+    [InlineData("Process.Start(int.TryParse(\"5\", out System.Int32 _) ? \"a.exe\" : \"b.exe\");", null)]
+    [InlineData("Process.Start(\"5\" is string _ ? \"a.exe\" : \"b.exe\");", null)]
+    [InlineData("Process.Start(5 switch { 1 => \"a.exe\", _ => \"b.exe\" });", null)]
+    [InlineData("Process.Start((1, 2) switch { (1, _) => \"a.exe\", (_, 2) => \"b.exe\", _ => \"c.exe\" });", null)]
     // Nothing here declares Path or DateTime.
     [InlineData("var tool = Path.Combine(\"C:\\Tools\", \"a.exe\"); Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]
     [InlineData("var folder = ready ? Path : other; Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]

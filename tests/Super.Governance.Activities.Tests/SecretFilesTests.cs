@@ -98,6 +98,18 @@ public sealed class SecretFilesTests : IDisposable
         Assert.Equal(location is null ? [] : [$"parameters.json: hardcoded password in {location}."], Messages());
     }
 
+    // Load Configuration returns a number as text, so a numeric password works without quotes.
+    [Theory]
+    [InlineData("""{ "Password": 48217596 }""", "Password")]
+    [InlineData("""{ "Orders": { "Password": [48217596] } }""", "Orders.Password[0]")]
+    [InlineData("""{ "Settings": { "name": "Password", "value": 48217596 } }""", "Settings.value")]
+    [InlineData("""{ "Password": 0, "Secret": 123, "PasswordLength": 48217596, "Order": 48217596 }""", null)]
+    public void ReadsNumericPasswords(string json, string? location)
+    {
+        Write("appsettings.json", json);
+        Assert.Equal(location is null ? [] : [$"appsettings.json: hardcoded password in {location}."], Messages());
+    }
+
     // Load Configuration accepts these forms. The value is not on the line of its key.
     [Theory]
     [InlineData("password: |\n  @@password@@\nuser: orders", "password")]

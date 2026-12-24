@@ -30,18 +30,18 @@ internal sealed class CredentialText
         foreach (var activity in scan.Activities)
             foreach (var member in WorkflowScan.Members(activity))
                 if (member.Model is IArgumentModel { Direction: ArgumentDirection.Out or ArgumentDirection.InOut } output && IsText(output.Type)
-                    && names.IsCredentialName(member.Name) && scan.Read(output).Variable is { } name)
+                    && names.IsCredentialName(member.Name) && scan.Read(activity, output).Variable is { } name)
                     _plain.Add(name);
         // Each new name leads to the assignments that read it, so a long chain of copies is followed once.
         var pending = new Queue<string>(_plain);
         var readers = new Dictionary<string, List<(string Name, Expression Value, int Index)>>(_plain.Comparer);
         foreach (var (name, value) in scan.Values)
-            if (!IsText(scan.TypeOf(name)) || _plain.Contains(name))
+            if (!IsText(value.TypeOf(name)) || _plain.Contains(name))
                 continue;
             else if (Find(value) is not null)
                 Add(name);
             else
-                foreach (int index in Enumerable.Range(0, value.Tokens.Count).Where(value.IsReference))
+                foreach (int index in Enumerable.Range(0, value.Tokens.Count).Where(index => IsPlainName(value, index)))
                 {
                     if (!readers.TryGetValue(value.Tokens[index].Value, out var places))
                         readers[value.Tokens[index].Value] = places = [];
@@ -65,7 +65,7 @@ internal sealed class CredentialText
         for (int i = 0; i < value.Tokens.Count; i++)
         {
             var token = value.Tokens[i];
-            if (value.IsReference(i) && _plain.Contains(token.Value) && !OnlyChecks(value, i, i + 1))
+            if (IsPlainName(value, i) && _plain.Contains(token.Value) && !OnlyChecks(value, i, i + 1))
                 return token.Value;
             if (token.IsOpen && value.At(i + 1) is { Kind: TokenKind.Text } key && value.At(i + 2).IsClose
                 && _names.IsCredentialName(key.Value) && IsLookup(value, i - 1) && !OnlyChecks(value, value.Start(i + 3), i + 3))
@@ -74,6 +74,9 @@ internal sealed class CredentialText
         }
         return Conversions(value).Any(range => !OnlyChecks(value, range.Start.Value, range.End.Value)) ? "a converted SecureString" : null;
     }
+
+    // Two scopes can use one name for a String and a SecureString.
+    private static bool IsPlainName(Expression value, int index) => value.IsReference(index) && value.TypeOf(value.Tokens[index].Value) != Secure;
 
     // Config("ApiToken"), row.Item("Password") and dt.Rows(0)("Password") read a credential from a
     // dictionary or a row. Any other method may only ask about the name.

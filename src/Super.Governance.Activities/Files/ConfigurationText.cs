@@ -33,7 +33,7 @@ internal static class ConfigurationText
             {
                 case ".json":
                     using (var document = JsonDocument.Parse(text, ManifestEntries.Options))
-                        ReadJson(document.RootElement, "", null, entries);
+                        ReadJson(document.RootElement, "", null, names, entries);
                     ReadJsonComments(text, entries);
                     return entries;
                 case ".xml" or ".config" or ".settings":
@@ -49,15 +49,18 @@ internal static class ConfigurationText
         return entries;
     }
 
-    private static void ReadJson(JsonElement element, string path, string? name, List<FileEntry> entries)
+    private static void ReadJson(JsonElement element, string path, string? name, SecretScanner names, List<FileEntry> entries)
     {
         if (element.ValueKind == JsonValueKind.String)
             entries.Add(new(path, name, element.GetString()!));
+        // Load Configuration reads a number as text. Only its name can say that it is a password.
+        else if (element.ValueKind == JsonValueKind.Number && names.IsCredentialName(name))
+            entries.Add(new(path, name, element.GetRawText()));
         else if (element.ValueKind == JsonValueKind.Array)
         {
             int index = 0;
             foreach (var item in element.EnumerateArray())
-                ReadJson(item, $"{path}[{index++}]", name, entries);
+                ReadJson(item, $"{path}[{index++}]", name, names, entries);
         }
         else if (element.ValueKind == JsonValueKind.Object)
         {
@@ -68,7 +71,7 @@ internal static class ConfigurationText
                 && property.Name.ToLowerInvariant() is "name" or "key").Value is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
             foreach (var property in properties)
                 ReadJson(property.Value, path.Length == 0 ? property.Name : $"{path}.{property.Name}",
-                    property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ? label ?? name ?? property.Name : property.Name, entries);
+                    property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ? label ?? name ?? property.Name : property.Name, names, entries);
         }
     }
 

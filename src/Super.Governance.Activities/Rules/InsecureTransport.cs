@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Super.Shared;
 using UiPath.Studio.Analyzer.Models;
@@ -19,7 +20,7 @@ internal static class InsecureTransport
     // Identifiers and documentation, not addresses that a process calls.
     private static readonly string[] Ignored =
     [
-        "localhost", "*.localhost", "127.*", "[::1]", "www.w3.org", "schemas.*", "xmlns.*", "tempuri.org", "purl.org", "ns.adobe.com",
+        "localhost", "*.localhost", "www.w3.org", "schemas.*", "xmlns.*", "tempuri.org", "purl.org", "ns.adobe.com",
         "example.com", "*.example.com", "example.org", "*.example.org", "example.net", "*.example.net", "*.example", "*.test", "*.invalid",
     ];
 
@@ -39,7 +40,7 @@ internal static class InsecureTransport
     internal static IEnumerable<Finding> Inspect(WorkflowScan scan, RuleSettings settings)
     {
         foreach (var (variable, activity) in scan.Variables)
-            foreach (string problem in Problems(scan.ReadDefault(variable), settings.Hosts))
+            foreach (string problem in Problems(scan.ReadDefault(activity, variable), settings.Hosts))
                 yield return new($"the default value of {variable.DisplayName} {problem}", activity, variable);
 
         foreach (var activity in scan.Activities)
@@ -52,7 +53,7 @@ internal static class InsecureTransport
             {
                 foreach (string problem in Problems(scan.ReadMember(activity, member.Model), settings.Hosts))
                     yield return new($"{member.Path} {problem}", activity, member.Model);
-                if (scan.ReadAssignment(member) is { } assignment && ReplacesValidation(assignment))
+                if (scan.ReadAssignment(activity, member) is { } assignment && ReplacesValidation(assignment))
                     yield return new($"{member.Target!.DisplayName} {Replaced}", activity, member.Target);
             }
         }
@@ -68,7 +69,7 @@ internal static class InsecureTransport
                 string host = url.Groups["host"].Value;
                 if (host.Length == 0)
                     yield return "uses http:// without encryption.";
-                else if (!Ignored.Concat(allowed).Any(pattern => RuleSettings.Matches(pattern, host)))
+                else if (!IsLoopback(host) && !Ignored.Concat(allowed).Any(pattern => RuleSettings.Matches(pattern, host)))
                     yield return $"uses http:// without encryption for {host}.";
             }
             if (TrustsServer.IsMatch(literal.Text))
@@ -79,6 +80,9 @@ internal static class InsecureTransport
         if (ReplacesValidation(value))
             yield return Replaced;
     }
+
+    // 127.orders.contoso.com is an ordinary name.
+    private static bool IsLoopback(string host) => IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
 
     private const string Replaced = "replaces certificate validation.";
 

@@ -76,7 +76,8 @@ internal sealed class Expression
             return local.Variable;
         if (_declares(token.Value) is { } text)
             return text;
-        return !Vocabulary.Known.Contains(token.Value, _csharp);
+        // Without a declaration, an underscore in C# discards a value.
+        return token.Value != "_" && !Vocabulary.Known.Contains(token.Value, _csharp);
     }
 
     // Full type name of a declared name, or null if it is unknown. The code can declare a name of the workflow again.
@@ -189,16 +190,16 @@ internal sealed class Expression
             // The end of "For Each row As DataRow In rows" names a type.
             else if (IsParameter(i) || (_csharp ? IsWord(i + 1, "in") || IsWord(i - 1, "let", "into") : IsWord(i + 1, "In") && !IsWord(i - 1, "As")))
                 Declare(name.Value, _csharp ? TypeBefore(i) : null);
-            else if (_csharp ? TypeBefore(i) is not null : IsWord(i - 1, "Dim", "Static", "Each", "From", "Using", "Let") || IsWord(i + 1, "As"))
+            else if (_csharp ? TypeBefore(i) is not null && !IsDiscard(i) : IsWord(i - 1, "Dim", "Static", "Each", "From", "Using", "Let") || IsWord(i + 1, "As"))
             {
-                Declare(name.Value, _csharp ? TypeBefore(i) : TypeAfter(i + 1));
+                Declare(name.Value, _csharp ? TypeBefore(i) : TypeAfter(i));
                 // The arguments of a call can declare a name too, as in TryRead(out string text, other).
                 if (_csharp ? At(i + 1).Is("=") || At(Enclosing(i)) is { Kind: TokenKind.None } or { Value: "{" } : !IsWord(i - 1, "Each", "From"))
                     (list, around) = (true, Enclosing(i));
             }
             else if (list && At(i - 1).Is(",") && Enclosing(i) == around
                 && (!_csharp || (At(i + 1).Is("=") || At(i + 1).Is(",") || At(i + 1).Is(";")) && !IsTypeArgument(i)))
-                Declare(name.Value, null);
+                Declare(name.Value, _csharp ? null : TypeAfter(i));
         }
     }
 
@@ -213,20 +214,26 @@ internal sealed class Expression
     }
 
     // Function(path) and Sub(path) in VB, path => and (path, text) => in C#. var (path, text) declares names as well.
+    // In a switch these are patterns.
     private bool IsParameter(int index)
     {
-        if (_csharp && At(index + 1).Is("=>"))
-            return !IsWord(index, "null", "default") && !IsWord(Enclosing(index) - 1, "switch");
         int open = Enclosing(index);
+        if (_csharp && At(index + 1).Is("=>"))
+            return !IsWord(index, "null", "default") && !IsWord(open - 1, "switch");
         return At(open).Is("(") && (At(index + 1).Is(",") || At(index + 1).Is(")")) && (_csharp
-            ? (At(After(open)).Is("=>") || IsWord(open - 1, "var")) && !IsTypeArgument(index) : IsWord(open - 1, "Function", "Sub"));
+            ? (At(After(open)).Is("=>") && !IsWord(Enclosing(open) - 1, "switch") || IsWord(open - 1, "var")) && !IsTypeArgument(index)
+            : IsWord(open - 1, "Function", "Sub"));
     }
 
-    // Last word of the type in "path As System.String", or null for an array and any other type with arguments.
-    private string? TypeAfter(int keyword)
+    // out string _, is string _ and case string _ give no name to the value. string _ = path does.
+    private bool IsDiscard(int index) => Tokens[index].Value == "_" && IsWord(Start(index) - 1, "out", "is", "case", "and", "or", "not");
+
+    // Last word of the type in "path As System.String" or the type of path$, or null for an array and any other type with arguments.
+    private string? TypeAfter(int name)
     {
+        int keyword = name + 1;
         if (!IsWord(keyword, "As"))
-            return null;
+            return At(keyword).Is("(") ? null : Tokens[name].Type;
         int last = IsWord(keyword + 1, "New") ? keyword + 2 : keyword + 1;
         while (At(last + 1).Is(".") && At(last + 2).Kind == TokenKind.Word)
             last += 2;

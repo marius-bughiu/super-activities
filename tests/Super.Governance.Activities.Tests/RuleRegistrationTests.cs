@@ -61,6 +61,21 @@ public sealed class RuleRegistrationTests
     public void AllowedHostsExtendTheLocalAddresses(string hosts, int count) => Assert.Equal(count, Messages("SUPER-SEC-003",
         Workflow("""<WriteLine Text="http://orders.contoso.com:8080/api" /><WriteLine Text="http://localhost/api" />"""), ("AllowedHosts", hosts)).Length);
 
+    // A name can start like an address of this machine.
+    [Theory]
+    [InlineData("127.0.0.1:8080", 0)]
+    [InlineData("127.8.9.10", 0)]
+    [InlineData("[::1]", 0)]
+    [InlineData("[0:0:0:0:0:0:0:1]:8080", 0)]
+    [InlineData("orders.localhost", 0)]
+    [InlineData("127.orders.contoso.com", 1)]
+    [InlineData("127.0.0.1.contoso.com", 1)]
+    [InlineData("localhost.contoso.com", 1)]
+    [InlineData("10.0.0.1", 1)]
+    [InlineData("[2001:db8::1]", 1)]
+    public void OnlyThisMachineIsLocal(string host, int count) =>
+        Assert.Equal(count, Messages("SUPER-SEC-003", Workflow($"""<WriteLine Text="http://{host}/api" />""")).Length);
+
     // Only the last @ ends the password. An address that is not valid names no host.
     [Theory]
     [InlineData("http://orders:Tulip@River4821@files.contoso.com/x", "files.contoso.com")]
@@ -198,7 +213,7 @@ public sealed class RuleRegistrationTests
         <WriteLine DisplayName="A" Text="[If(x, &quot;http://a.contoso.com&quot;, If(y, &quot;http://b.contoso.com&quot;, &quot;http://a.contoso.com&quot;))]" />
         """)).Length);
 
-    private static string[] Messages(string id, IWorkflowModel workflow, params (string, string?)[] parameters) =>
+    internal static string[] Messages(string id, IWorkflowModel workflow, params (string, string?)[] parameters) =>
         RuleRunner.Run(id, workflow, parameters).InspectionMessages.Select(message => message.Message).ToArray();
 
     internal static IWorkflowModel Workflow(string activities, string? folder = null, bool csharp = false) =>

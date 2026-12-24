@@ -8,15 +8,22 @@ namespace Super.Governance.Activities;
 internal readonly record struct ActivityMember(IMemberModel Model, string Name, string Path, IMemberModel? Target = null);
 
 // One workflow as the rules see it: active activities, declared names and the values that
-// assignments and defaults give them. Names match within the whole workflow, not per scope.
+// assignments and defaults give them. A name has the type of the declaration around the activity
+// that reads it. Its values count for the whole workflow, whichever scope they belong to.
 internal sealed class WorkflowScan
 {
+    // Names that an activity declares for itself and its children, with their types.
+    private sealed record Scope(Scope? Outer, Dictionary<string, string> Types);
+
     private const int MaxDepth = 4;
     private const string InvokeCode = "UiPath.Core.Activities.InvokeCode";
     private const string MultipleAssign = "UiPath.Core.Activities.MultipleAssign", AssignRow = "UiPath.Core.Activities.AssignOperation";
     // Property names, and the labels in UiPath's guide for Assign.
     private static readonly string[] TargetNames = ["To", "Save to", "To variable"], ValueNames = ["Value", "Value to save", "Set value"];
-    private readonly Dictionary<string, string> _types;
+    private readonly StringComparer _comparer;
+    // The last one holds every name, for an activity that the model lists outside of the declaration.
+    private readonly Scope _arguments, _declared;
+    private readonly Dictionary<IActivityModel, Scope> _scopes = new(ReferenceEqualityComparer.Instance);
     // Defaults of variables and what assignments store in them. The second lookup reads a constant
     // String variable as a literal.
     private readonly ILookup<string, Expression> _values;
@@ -38,41 +45,79 @@ internal sealed class WorkflowScan
     {
         Workflow = workflow;
         CSharp = IsCSharp(workflow.Project?.ExpressionLanguage);
-        Activities = AnalyzerModels.Active(workflow).Where(activity => !IsRow(activity)).ToArray();
-        AllActivities = AnalyzerModels.Walk(workflow, disabled: true).Select(step => step.Activity).Where(activity => !IsRow(activity)).ToArray();
-        _types = new(CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        _comparer = CSharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        _arguments = Declare(null, workflow.Arguments ?? []);
+        (Activities, AllActivities) = Walk();
 
         var arguments = (workflow.Arguments ?? []).Select(argument => (Model: (IVariableModel)argument, Activity: (IActivityModel?)workflow.Root)).ToArray();
         (IVariableModel, IActivityModel?)[] Declarations(IEnumerable<IActivityModel> activities) => arguments
             .Concat(activities.SelectMany(Declared, (activity, variable) => (Model: variable, Activity: (IActivityModel?)activity)))
             .Where(entry => !string.IsNullOrEmpty(entry.Model.DisplayName)).ToArray();
         (Variables, AllVariables) = (Declarations(Activities), Declarations(AllActivities));
-        foreach (var variable in Variables.Select(entry => entry.Model).Concat(Activities.SelectMany(activity => activity.DelegateArguments ?? [])))
-            if (!string.IsNullOrEmpty(variable.DisplayName))
-                _types.TryAdd(variable.DisplayName, TypeName(variable.Type));
+        _declared = Declare(null, Variables.Select(entry => entry.Model).Concat(Activities.SelectMany(activity => activity.DelegateArguments ?? [])));
 
         var stored = Variables.Where(entry => !string.IsNullOrEmpty(entry.Model.DefaultValue))
-            .Select(entry => (Name: entry.Model.DisplayName, Text: (string?)entry.Model.DefaultValue, Literal: entry.Model.HasLiteralExpression))
+            .Select(entry => (entry.Activity, Name: entry.Model.DisplayName, Text: (string?)entry.Model.DefaultValue, Literal: entry.Model.HasLiteralExpression))
             .Concat(Assignments()).ToArray();
         ILookup<string, Expression> Stored(bool constants) =>
-            stored.ToLookup(entry => entry.Name, entry => Read(entry.Text, entry.Literal, constants), _types.Comparer);
+            stored.ToLookup(entry => entry.Name, entry => Read(entry.Activity, entry.Text, entry.Literal, constants), _comparer);
         _values = Stored(constants: false);
         _constantValues = new(() => Stored(constants: true));
         Values = _values.SelectMany(entry => entry, (entry, value) => (entry.Key, value)).ToArray();
         // If the model hides the rows of a Multiple Assign, any variable can have a new value.
         bool hidden = Activities.Any(activity => AnalyzerModels.TypeName(activity) == MultipleAssign && Members(activity).All(member => member.Target is null));
-        _constants = new(() => Values.GroupBy(entry => entry.Name, _types.Comparer)
-            .Where(entry => !hidden && TypeOf(entry.Key) == "System.String" && !entry.Any(value => value.Value.IsDynamic))
-            .Select(entry => entry.Key).Except(External(), _types.Comparer).ToHashSet(_types.Comparer));
+        _constants = new(() => Values.Where(_ => !hidden).GroupBy(entry => entry.Name, _comparer)
+            .Where(entry => !entry.Any(value => value.Value.IsDynamic)).Select(entry => entry.Key)
+            .Intersect(Variables.Where(entry => TypeName(entry.Model.Type) == "System.String").Select(entry => entry.Model.DisplayName), _comparer)
+            .Except(External(), _comparer).ToHashSet(_comparer));
     }
 
-    // Names that a caller or the output of an activity can change.
-    private IEnumerable<string> External() => (Workflow.Arguments ?? []).Select(argument => argument.DisplayName ?? "").Concat(
-        from activity in Activities
-        where !IsAssign(activity)
-        from member in Members(activity)
-        where member.Model is IArgumentModel { Direction: ArgumentDirection.Out or ArgumentDirection.InOut }
-        select Read(member.Model).Variable ?? "");
+    // Names that a caller, a loop or the output of an activity can change.
+    private IEnumerable<string> External() => (Workflow.Arguments ?? []).Concat(Activities.SelectMany(activity => activity.DelegateArguments ?? []))
+        .Select(argument => argument.DisplayName ?? "").Concat(
+            from activity in Activities
+            where !IsAssign(activity)
+            from member in Members(activity)
+            where member.Model is IArgumentModel { Direction: ArgumentDirection.Out or ArgumentDirection.InOut }
+            select Read(activity, member.Model).Variable ?? "");
+
+    // Active activities and all of them, each with the names that it can read.
+    private (IActivityModel[] Active, IActivityModel[] All) Walk()
+    {
+        var activities = new List<(IActivityModel Activity, bool Active)>();
+        var pending = new Stack<(IActivityModel Activity, Scope Outer, bool Active)>();
+        if (Workflow.Root is { } root)
+            pending.Push((root, _arguments, true));
+        while (pending.TryPop(out var step))
+        {
+            var (activity, outer, active) = step;
+            var names = Declared(activity).Concat(activity.DelegateArguments ?? []).ToArray();
+            var scope = names.Length > 0 ? Declare(outer, names) : outer;
+            if (!_scopes.TryAdd(activity, scope))
+                continue;
+            active &= !Placement.IsDisabled(activity.Type);
+            if (!IsRow(activity))
+                activities.Add((activity, active));
+            foreach (var child in activity.Children ?? [])
+                if (child is not null)
+                    pending.Push((child, scope, active));
+        }
+        return (activities.Where(entry => entry.Active).Select(entry => entry.Activity).ToArray(), activities.Select(entry => entry.Activity).ToArray());
+    }
+
+    // The model does not say which state or Catch block declares a name. With two types it can hold
+    // anything, unless neither of them holds text.
+    private Scope Declare(Scope? outer, IEnumerable<IVariableModel> names)
+    {
+        var types = new Dictionary<string, string>(_comparer);
+        foreach (var variable in names)
+            if (!string.IsNullOrEmpty(variable.DisplayName))
+            {
+                string type = TypeName(variable.Type), other = types.GetValueOrDefault(variable.DisplayName, type);
+                types[variable.DisplayName] = type == other || !CanHoldText(type) && !CanHoldText(other) ? other : "System.Object";
+            }
+        return new(outer, types);
+    }
 
     private static IEnumerable<IVariableModel> Declared(IActivityModel activity) => (activity.Variables ?? [])
         .Concat(activity is IStateMachineModel { States: { } states }
@@ -96,20 +141,26 @@ internal sealed class WorkflowScan
             ? TypeName(type[(start + 2)..].TrimEnd(']')) : name;
     }
 
-    // Type of a variable or argument that this workflow declares, or null.
-    internal string? TypeOf(string name) => _types.GetValueOrDefault(name);
+    // Type of a variable or argument that the activity can read, or null.
+    private string? TypeOf(IActivityModel? activity, string name)
+    {
+        for (var scope = activity is null ? _arguments : _scopes.GetValueOrDefault(activity, _arguments); scope is not null; scope = scope.Outer)
+            if (scope.Types.TryGetValue(name, out string? type))
+                return type;
+        return _declared.Types.GetValueOrDefault(name);
+    }
 
-    internal Expression Read(IMemberModel member) => Read(member.DefinedExpression, member.HasLiteralExpression);
-    internal Expression ReadDefault(IVariableModel variable) => Read(variable.DefaultValue, variable.HasLiteralExpression);
+    internal Expression Read(IActivityModel? activity, IMemberModel member) => Read(activity, member.DefinedExpression, member.HasLiteralExpression);
+    internal Expression ReadDefault(IActivityModel? activity, IVariableModel variable) => Read(activity, variable.DefaultValue, variable.HasLiteralExpression);
 
     // The expression and, if it only names a variable, what the workflow stores there, also through
     // copies in other variables. With constants, a String variable that only ever holds literals does
     // not count as a reference.
-    internal IEnumerable<Expression> Trace(IMemberModel member, bool constants)
+    internal IEnumerable<Expression> Trace(IActivityModel activity, IMemberModel member, bool constants)
     {
-        var pending = new Queue<Expression>([Read(member.DefinedExpression, member.HasLiteralExpression, constants)]);
+        var pending = new Queue<Expression>([Read(activity, member.DefinedExpression, member.HasLiteralExpression, constants)]);
         // Two variables can hold copies of each other, so each name counts once.
-        var names = new HashSet<string>(_types.Comparer);
+        var names = new HashSet<string>(_comparer);
         while (pending.TryDequeue(out var value))
         {
             yield return value;
@@ -128,7 +179,7 @@ internal sealed class WorkflowScan
     {
         if (AnalyzerModels.TypeName(activity) == InvokeCode && SameName(member.DisplayName, "Code"))
             return ReadCode(activity)!;
-        return member is IArgumentModel ? Read(member) : Expression.FromLiteral(Unquote(member.DefinedExpression ?? ""));
+        return member is IArgumentModel ? Read(activity, member) : Expression.FromLiteral(Unquote(member.DefinedExpression ?? ""));
     }
 
     // Statements of Invoke Code in the language of that activity, or null for another activity.
@@ -147,28 +198,30 @@ internal sealed class WorkflowScan
     }
 
     // Studio shows a Literal<string> between quotes and does not escape its content.
-    private Expression Read(string? source, bool? literal = false, bool constants = false) =>
+    private Expression Read(IActivityModel? activity, string? source, bool? literal = false, bool constants = false) =>
         literal == true ? Expression.FromLiteral(Unquote(source ?? "")) : new(source ?? "", CSharp, name =>
-            constants && _constants.Value.Contains(name) ? false : _types.TryGetValue(name, out string? type) ? CanHoldText(type) : null, TypeOf);
+            constants && _constants.Value.Contains(name) ? false : TypeOf(activity, name) is { } type ? CanHoldText(type) : null, name => TypeOf(activity, name));
 
     internal static string Unquote(string text) =>
         text.Length > 1 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;
 
-    private IEnumerable<(string Name, string? Text, bool? Literal)> Assignments()
+    private IEnumerable<(IActivityModel? Activity, string Name, string? Text, bool? Literal)> Assignments()
     {
-        foreach (var member in Activities.Where(IsAssign).SelectMany(Members))
-            if (member.Target is { } target && Read(target).Variable is { } name)
-                yield return (name, member.Model.DefinedExpression, member.Model.HasLiteralExpression);
+        foreach (var activity in Activities.Where(IsAssign))
+            foreach (var member in Members(activity))
+                if (member.Target is { } target && Read(activity, target).Variable is { } name)
+                    yield return (activity, name, member.Model.DefinedExpression, member.Model.HasLiteralExpression);
     }
 
     // The assignment that a value belongs to, as one statement, or null for any other member. A
     // literal is text and no source.
-    internal Expression? ReadAssignment(ActivityMember member) => member.Target is { DefinedExpression: { } target } && member.Model.HasLiteralExpression != true
-        ? Read($"{target} = {member.Model.DefinedExpression}") : null;
+    internal Expression? ReadAssignment(IActivityModel activity, ActivityMember member) =>
+        member.Target is { DefinedExpression: { } target } && member.Model.HasLiteralExpression != true
+            ? Read(activity, $"{target} = {member.Model.DefinedExpression}") : null;
 
     // An assignment stores its value under the name of a variable, a property or a dictionary key.
-    internal string NameOf(ActivityMember member) => member.Target is { } target
-        ? Read(target.DefinedExpression + "=\"\"").Literals.LastOrDefault().Name ?? member.Name : member.Name;
+    internal string NameOf(IActivityModel activity, ActivityMember member) => member.Target is { } target
+        ? Read(activity, target.DefinedExpression + "=\"\"").Literals.LastOrDefault().Name ?? member.Name : member.Name;
 
     private static bool IsAssign(IActivityModel activity) => AnalyzerModels.TypeName(activity) is
         "System.Activities.Statements.Assign" or "System.Activities.Statements.Assign`1" or MultipleAssign;
