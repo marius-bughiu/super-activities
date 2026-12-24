@@ -147,8 +147,9 @@ Splunk refuses a whole request if its index is wrong, so each index has its own 
 go first. If Splunk refuses another index, only the events for that one are lost. After ten refused indexes in one batch,
 Super leaves out the rest of the batch.
 
-If Splunk cannot use one event, it names its position in the request. Super leaves this event out and sends the
-ones after it, up to ten times in a batch. Splunk's documentation does not say what happens to the events before it. In
+If Splunk cannot use one event, it names its position in the request, with code 6, 12, 13 or 15. Super leaves this event
+out and sends the ones after it, up to ten times in a batch. After any other refusal the whole request counts as lost.
+Splunk's documentation does not say what happens to the events before the refused one. In
 the published answers above, Splunk Enterprise 10.6.2 keeps them, and Super relies on that. With
 [acknowledgements](#ask-for-acknowledgements) it waits for theirs, or sends them again if Splunk gives them no number.
 The run summary and [Get Super Status](diagnostics.md) count only the events that Splunk refused or did not confirm as

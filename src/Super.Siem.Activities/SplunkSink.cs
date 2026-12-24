@@ -24,7 +24,8 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
     // The service description of Splunk Cloud Platform limits a request to 1 MB. Splunk Enterprise accepts more.
     internal const int MaxRequestBytes = 1_000_000;
     private const int MaxRefusals = 10;
-    private const int InvalidIndex = 7, ChannelMissing = 10, AckDisabled = 14, QueueAlmostFull = 24, AcksAlmostFull = 25;
+    private const int InvalidData = 6, InvalidIndex = 7, ChannelMissing = 10, EventMissing = 12, EventBlank = 13, AckDisabled = 14, InvalidFields = 15,
+        QueueAlmostFull = 24, AcksAlmostFull = 25;
     private static readonly Limits Default = new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
         TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     private readonly Limits _limits = limits ?? Default;
@@ -54,17 +55,26 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_limits.Batch);
         var missing = Positions(events);
-        await PostEventsAsync(events, missing, null, limit.Token).ConfigureAwait(false);
-        return Task.FromResult<IReadOnlySet<int>>(missing);
+        var reports = new HashSet<Task>();
+        await PostEventsAsync(events, missing, reports, null, limit.Token).ConfigureAwait(false);
+        return ResultAsync();
+
+        // The result can end the run, so it comes after the warnings. The next batch does not wait for them.
+        async Task<IReadOnlySet<int>> ResultAsync()
+        {
+            await SecurityHttp.WrittenAsync(reports, cancellationToken).ConfigureAwait(false);
+            return missing;
+        }
     }
 
     private static HashSet<int> Positions(IEnumerable<HecEvent> events) => events.Select(static item => item.Position).ToHashSet();
 
     /// <param name="events">What to send.</param>
     /// <param name="missing">The positions of the events. Each one that Splunk takes leaves the set. With a shipment, that is not the last word.</param>
+    /// <param name="reports">Gets the reports about these events.</param>
     /// <param name="shipment">Set if acknowledgements follow.</param>
     /// <param name="limit">Ends all attempts.</param>
-    private async Task PostEventsAsync(IReadOnlyList<HecEvent> events, HashSet<int> missing, Shipment? shipment, CancellationToken limit)
+    private async Task PostEventsAsync(IReadOnlyList<HecEvent> events, HashSet<int> missing, HashSet<Task> reports, Shipment? shipment, CancellationToken limit)
     {
         int refusals = 0, wrongIndexes = 0;
         // Splunk refuses a request with a wrong index, so each index has its own requests. The operator's comes first.
@@ -83,6 +93,7 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                     (channel, breaks) = Begin(shipment.Lane);
                     return channel.Id;
                 }, limit, failed: answered => { if (channel != null) Fail(channel, answered); }).ConfigureAwait(false);
+                reports.UnionWith(reply.Reports);
                 if (reply.Status == null) return;
                 var answer = Parse(reply.Body);
                 long? code = answer?.Code, id = answer?.AckId;
@@ -92,19 +103,21 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                     bool success = code is 0 or QueueAlmostFull or AcksAlmostFull;
                     // Without a readable answer nobody knows whether Splunk has the events. With acknowledgements they go out again.
                     bool taken = shipment == null ? success : answer == null || success && id != null;
-                    if (shipment != null) Track(shipment, taken ? part : [], channel!, id, breaks);
+                    if (shipment != null) Track(shipment, taken ? part : [], channel!, id, breaks, counted: true);
                     if (taken) missing.ExceptWith(Positions(part));
-                    else http.Report(Explain(reply.Status.Value, success ? AckDisabled : null));
-                    if (success && code != 0) http.Report(Explain(reply.Status.Value, code));
+                    else reports.Add(http.Report(Explain(reply.Status.Value, success ? AckDisabled : null)));
+                    if (success && code != 0) reports.Add(http.Report(Explain(reply.Status.Value, code)));
                     continue;
                 }
 
-                http.Report(Explain(reply.Status.Value, code));
+                reports.Add(http.Report(Explain(reply.Status.Value, code)));
                 HecEvent[] kept = [], later = [];
-                // Splunk names the first event that it cannot use, counted from zero, and keeps the ones before it.
-                if (code != InvalidIndex && answer?.Refused is { } number && number >= 0 && number < part.Count)
+                // With these codes Splunk names the first event that it cannot use, counted from zero, and keeps the ones before
+                // it. After any other refusal nobody knows about any event of the request.
+                bool partly = reply.Status == HttpStatusCode.BadRequest && code is InvalidData or EventMissing or EventBlank or InvalidFields;
+                if (partly && answer?.Refused is { } number && number >= 0 && number < part.Count)
                     (kept, later) = ([.. part.Take((int)number)], [.. part.Skip((int)number + 1)]);
-                if (shipment != null) Track(shipment, kept, channel!, id, breaks);
+                if (shipment != null) Track(shipment, kept, channel!, id, breaks, counted: answer == null || partly && answer.Refused != 0);
                 missing.ExceptWith(Positions(kept));
                 if (reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return;
                 if (code == InvalidIndex)

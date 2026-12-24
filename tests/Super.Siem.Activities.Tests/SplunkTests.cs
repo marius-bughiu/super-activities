@@ -265,6 +265,19 @@ public sealed class SplunkTests : IDisposable
         Assert.DoesNotContain(_job.Messages, message => message.Contains("SUPER-D009") && message.Contains("test event"));
     }
 
+    // Both events enter the queue at the same time. Splunk never confirms the one for the other index.
+    [Fact]
+    public void AnEventNextToItDoesNotDelayTheTest()
+    {
+        _server.SilentIndex = "security";
+        RobotJob.Set("SPLUNK_TOKEN", HecServer.AckToken);
+        RobotJob.Set("SPLUNK_ACKNOWLEDGE", "true");
+        RobotJob.Set("FLUSH_TIMEOUT_SECONDS", "3");
+        Assert.Null(Run(SendToSplunk(index: "security"), Test(_results)));
+        Assert.Equal([true, true], _results);
+        Assert.Equal(["main", "main", "main", "security"], _server.Indexed.Select(item => item.Index).Order());
+    }
+
     [Fact]
     public void AnotherEventThatSplunkRefusesDoesNotFailTheTest()
     {

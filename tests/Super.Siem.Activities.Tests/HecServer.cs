@@ -51,6 +51,8 @@ internal sealed class HecServer : IDisposable
     internal string? Damaged;
     /// <summary>While set, an answer that refuses an event has no acknowledgement for the ones before it.</summary>
     internal bool HideRefusedAcks;
+    /// <summary>No event for this index is ever acknowledged.</summary>
+    internal string? SilentIndex;
     /// <summary>While set, accepted events stay in memory.</summary>
     internal bool IndexingPaused;
     /// <summary>Called after each accepted request for events, before the answer.</summary>
@@ -107,7 +109,7 @@ internal sealed class HecServer : IDisposable
     private void Finish(string channel, int id, Event[] events)
     {
         _indexed.AddRange(events);
-        if (channel.Length > 0 && !AcksForgotten) _channels[channel].Ready.Add(id);
+        if (channel.Length > 0 && !AcksForgotten && events[0].Index != SilentIndex) _channels[channel].Ready.Add(id);
     }
 
     private void Start(int port)

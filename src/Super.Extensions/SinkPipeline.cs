@@ -507,6 +507,9 @@ public sealed class SinkPipeline : IDisposable
                     Monitor.Wait(_gate, (int)delay);
                 }
                 count = (int)Math.Min(_batchSize, _accepted - _taken);
+                // A caller waits for the result of such an event, so it is alone in its batch. The others could fail or keep it waiting.
+                foreach (long number in _receipts.Keys)
+                    if (number > _taken && number <= _taken + count) count = (int)Math.Max(1, number - _taken - 1);
             }
 
             var batch = new SinkEvent[count];
@@ -590,9 +593,9 @@ public sealed class SinkPipeline : IDisposable
             owners[i]?.Complete(missing?.Contains(i) == false);
             owners[i] = null;
         }
-        if (_receipts.Count == 0) return;
-        for (int i = 0; i < count; i++)
-            if (_receipts.ContainsKey(first + i)) _receipts[first + i] = missing?.Contains(i) == false;
+        // An event with a receipt is alone in its batch.
+        if (!_receipts.ContainsKey(first)) return;
+        _receipts[first] = failed == 0;
         Monitor.PulseAll(_gate);
     }
 

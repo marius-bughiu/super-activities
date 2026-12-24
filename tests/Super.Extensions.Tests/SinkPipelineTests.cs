@@ -182,15 +182,28 @@ public sealed class SinkPipelineTests
         Assert.Equal((3L, 2L), (pipeline.ExportedCount, pipeline.FailedCount));
     }
 
+    // The events next to it could fail or be without a result for longer. They still share their batches.
     [Fact]
-    public void EachEventOfABatchHasItsOwnResult()
+    public async Task AnEventWithAReceiptIsAloneInItsBatch()
     {
-        var sink = new Confirming(1);
-        sink.Results[0].SetResult(new HashSet<int> { 1 });
-        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 3, BatchDelay = LongDelay, DrainTimeout = Guard });
-        long[] numbers = [.. Enumerable.Range(0, 3).Select(i => pipeline.TryEnqueueForReceipt(new("event" + i))!.Value)];
+        var sink = new Confirming(5);
+        using var pipeline = new SinkPipeline(sink, new() { BatchSize = 10, BatchDelay = LongDelay, MaxRetries = 0, DrainTimeout = Guard });
+        var numbers = new List<long>();
+        foreach (string name in new[] { "a", "b", "TEST", "TEST", "c", "TEST", "d", "e" })
+            if (name != "TEST") Assert.True(pipeline.TryEnqueue(new(name)));
+            else numbers.Add(pipeline.TryEnqueueForReceipt(new(name))!.Value);
+        Assert.Equal([3, 4, 6], numbers);
         long start = Environment.TickCount64;
-        Assert.Equal([true, false, true], numbers.Select(number => pipeline.AwaitReceipt(number, start)));
+        pipeline.BeginFlush(start);
+        // Nothing has a result yet, and the sink takes no more than these.
+        await sink.Sent.Task.WaitAsync(Guard);
+        Assert.Equal(["a b", "TEST", "TEST", "c", "TEST", "d e"], sink.Batches);
+        sink.Results[1].SetResult(Confirming.All);
+        sink.Results[2].SetResult(Confirming.None);
+        sink.Results[4].SetResult(Confirming.All);
+        var results = await Task.Run(() => numbers.Select(number => pipeline.AwaitReceipt(number, start)).ToArray()).WaitAsync(Guard);
+        Assert.Equal([true, false, true], results);
+        foreach (int other in new[] { 0, 3 }) sink.Results[other].SetResult(Confirming.All);
     }
 
     // The runtime reports an exception that nobody read, and a host can end the process for it.
@@ -240,6 +253,8 @@ public sealed class SinkPipelineTests
         internal static readonly IReadOnlySet<int> All = new HashSet<int>(), None = new HashSet<int> { 0 };
         private int _sent;
         internal int Count => Volatile.Read(ref _sent);
+        /// <summary>The names of the events in each batch.</summary>
+        internal List<string> Batches { get; } = [];
         internal TaskCompletionSource<IReadOnlySet<int>>[] Results { get; } =
             [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<IReadOnlySet<int>>())];
         internal TaskCompletionSource Sent { get; } = Signal();
@@ -249,6 +264,7 @@ public sealed class SinkPipelineTests
 
         public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
         {
+            Batches.Add(string.Join(' ', batch.Select(static item => item.Name)));
             if (_sent == Results.Length)
             {
                 Sent.SetResult();

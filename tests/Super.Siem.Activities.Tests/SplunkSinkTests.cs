@@ -56,7 +56,7 @@ public sealed class SplunkSinkTests : IDisposable
 
     private static bool IsQuestion(HttpRequestMessage request) => request.RequestUri!.AbsolutePath.EndsWith("/ack");
     private static string Channel(HttpRequestMessage request) => request.Headers.GetValues("X-Splunk-Request-Channel").Single();
-    private static HttpResponseMessage Reply(string json) => new() { Content = new StringContent(json) };
+    private static HttpResponseMessage Reply(string json, int status = 200) => new((System.Net.HttpStatusCode)status) { Content = new StringContent(json) };
     private static HttpResponseMessage Accepted(long id) => Reply($$"""{"text":"Success","code":0,"ackId":{{id}}}""");
     private static HttpResponseMessage Busy() => new(System.Net.HttpStatusCode.ServiceUnavailable) { Headers = { RetryAfter = new(TimeSpan.FromMinutes(1)) } };
     /// <summary>Confirm these requests out of the ones in the question.</summary>
@@ -440,20 +440,45 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Single(_reports);
     }
 
+    // Only four codes say that Splunk has kept the events before the one with the number.
     [Theory]
-    [InlineData("""{"text":"no","code":6}""")]
-    [InlineData("""{"text":"no","code":6,"invalid-event-number":-1}""")]
-    [InlineData("""{"text":"no","code":6,"invalid-event-number":3}""")]
-    [InlineData("""{"text":"no","code":"x","invalid-event-number":"y"}""")]
-    [InlineData("<html>private</html>")]
-    [InlineData("[]")]
-    public async Task AnUnclearRefusalIsFinal(string answer)
+    [InlineData(400, """{"text":"no","code":6}""")]
+    [InlineData(400, """{"text":"no","code":6,"invalid-event-number":-1}""")]
+    [InlineData(400, """{"text":"no","code":6,"invalid-event-number":3}""")]
+    [InlineData(400, """{"text":"no","code":"x","invalid-event-number":"y"}""")]
+    [InlineData(400, """{"text":"no","code":"x","invalid-event-number":2}""")]
+    [InlineData(400, """{"text":"no","invalid-event-number":2}""")]
+    [InlineData(400, """{"text":"no","code":5,"invalid-event-number":2}""")]
+    [InlineData(400, """{"text":"no","code":7,"invalid-event-number":2}""")]
+    [InlineData(404, """{"text":"no","code":6,"invalid-event-number":2}""")]
+    [InlineData(400, "<html>private</html>")]
+    [InlineData(400, "[]")]
+    public async Task AnUnclearRefusalIsFinal(int status, string answer)
     {
-        _server.Faults.Enqueue(HecServer.Answer(400, answer));
+        foreach (bool acknowledge in new[] { false, true })
+        {
+            _reports.Clear();
+            int posts = _server.Posts.Length;
+            _server.Faults.Enqueue(HecServer.Answer(status, answer));
+            using var sink = Sink(acknowledge);
+            Assert.Equal([0, 1, 2], (await (await sink.SendAsync(Items(3), default)).WaitAsync(Limit)).Order());
+            Assert.Equal(posts + 1, _server.Posts.Length);
+            Assert.DoesNotContain("private", Assert.Single(_reports));
+        }
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(15)]
+    public async Task ARefusalThatNamesAnEventCostsOnlyThisOne(int code)
+    {
+        _server.Faults.Enqueue(HecServer.Answer(400, $$"""{"text":"no","code":{{code}},"invalid-event-number":1}"""));
         using var sink = Sink();
-        Assert.False(await Export(sink, Items(3)));
-        Assert.Single(_server.Posts);
-        Assert.DoesNotContain("private", Assert.Single(_reports));
+        Assert.Equal([1], await (await sink.SendAsync(Items(3), default)).WaitAsync(Limit));
+        Assert.Equal([_sent[2]], Received);
+        Assert.Contains($"(HTTP 400, code {code})", Assert.Single(_reports));
     }
 
     [Fact]
@@ -812,17 +837,25 @@ public sealed class SplunkSinkTests : IDisposable
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static WeakReference Waiting(SplunkSink sink, int index)
     {
-        var waiting = (System.Collections.IList)typeof(SplunkSink).GetField("_waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
-        return new(waiting[index]!.GetType().GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(waiting[index]));
+        var waiting = (System.Collections.IEnumerable)typeof(SplunkSink).GetField("_waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
+        object request = waiting.Cast<object>().ElementAt(index);
+        return new(request.GetType().GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(request));
     }
 
     // After a restart nobody has noticed, the next request gets the number 0 again. An acknowledgement that comes before
-    // the answer to this request can belong to either of the two, and Splunk gives it only once.
+    // the answer to this request can belong to either of the two, and Splunk gives it only once. An answer without a number
+    // does not tell which of them has it.
     [Theory]
-    [InlineData(1, 1)]
-    [InlineData(0, 2)]
-    [InlineData(null, 2)]
-    public async Task AnAcknowledgementWaitsForTheAnswerToTheNextRequest(int? number, int copies)
+    [InlineData(200, """{"text":"Success","code":0,"ackId":1}""", 1, 1)]
+    [InlineData(200, """{"text":"Success","code":0,"ackId":0}""", 2, 2)]
+    [InlineData(200, "<", 2, 2)]
+    [InlineData(0, "", 2, 2)]
+    [InlineData(200, """{"text":"Success","code":0}""", 2, 1)]
+    [InlineData(200, """{"text":"HEC is healthy","code":17}""", 2, 1)]
+    [InlineData(400, """{"text":"Invalid data format","code":6}""", 2, 1)]
+    [InlineData(400, "<", 2, 1)]
+    [InlineData(400, """{"text":"Invalid data format","code":6,"invalid-event-number":0}""", 1, 1)]
+    public async Task AnAcknowledgementWaitsForTheAnswerToTheNextRequest(int status, string answer, int oldCopies, int newCopies)
     {
         var confirmed = Signal();
         var release = Signal();
@@ -845,7 +878,7 @@ public sealed class SplunkSinkTests : IDisposable
             if (second == 0) return Accepted(0);
             next = true;
             await release.Task;
-            return number is { } id ? Accepted(id) : throw new HttpRequestException("synthetic");
+            return status > 0 ? Reply(answer, status) : throw new HttpRequestException("synthetic");
         }, Quick with { Acknowledge = 4 * Limit });
         var old = await Send(sink, [Item()], default);
         var sending = Send(sink, [Item()], default);
@@ -854,9 +887,11 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.False(old.IsCompleted);
         release.SetResult();
         Assert.True(await old.WaitAsync(Limit));
-        Assert.True(await (await sending.WaitAsync(Limit)).WaitAsync(Limit));
-        Assert.Equal((copies, copies), (first, second));
-        Assert.Empty(_reports);
+        // Splunk did not take the new event, or it said that it confirms nothing.
+        bool arrives = answer.Contains("ackId") || newCopies == 2;
+        Assert.Equal(arrives, await (await sending.WaitAsync(Limit)).WaitAsync(Limit));
+        Assert.Equal((oldCopies, newCopies), (first, second));
+        Assert.Equal(arrives ? 0 : 1, _reports.Count);
     }
 
     // The same accident, but the answer to a question from before the restart is late. It arrives when the next request
@@ -1057,6 +1092,62 @@ public sealed class SplunkSinkTests : IDisposable
             Assert.Contains("did not confirm", Assert.Single(_reports));
         }
         finally { stalled.Set(); }
+    }
+
+    // Each of these answers is worth a warning. The rest of the batch and the next one do not wait for the Robot log.
+    [Theory]
+    [InlineData(false, 200, """{"text":"Success","code":24,"ackId":0}""", 1)]
+    [InlineData(true, 200, """{"text":"Success","code":24,"ackId":0}""", 1)]
+    [InlineData(false, 400, """{"text":"Invalid data format","code":6,"invalid-event-number":0}""", 1)]
+    [InlineData(true, 400, """{"text":"Invalid data format","code":6,"invalid-event-number":0}""", 1)]
+    [InlineData(false, 503, "", 2)]
+    [InlineData(true, 503, "", 2)]
+    public async Task AWarningHoldsUpNoEvent(bool acknowledge, int status, string answer, int times)
+    {
+        using var stalled = new ManualResetEventSlim();
+        var bodies = new ConcurrentQueue<string>();
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, _ => true));
+            bodies.Enqueue(body);
+            return Task.FromResult(bodies.Count <= times ? Reply(answer, status) : Accepted(bodies.Count));
+        }, Quick with { Acknowledge = Limit }, acknowledge, logging: () => stalled.Wait(4 * Limit));
+        try
+        {
+            var first = await Task.Run(() => Send(sink, [Item(), Item()])).WaitAsync(Limit);
+            Assert.True(await (await Task.Run(() => Send(sink, [Item()])).WaitAsync(Limit)).WaitAsync(Limit));
+            Assert.Contains(_sent[1], status == 200 ? bodies.First() : bodies.ElementAt(times));
+            Assert.Contains(_sent[2], bodies.Last());
+            // The result can end the run, so it waits for the warning.
+            Assert.False(first.IsCompleted);
+            stalled.Set();
+            Assert.Equal(status != 400, await first.WaitAsync(Limit));
+            Assert.Single(_reports);
+        }
+        finally { stalled.Set(); }
+    }
+
+    // After its time, a sink must end also if the Robot log hangs for good. It keeps what it knows about the events.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARobotLogThatHangsKeepsNoSinkAlive(bool acknowledge)
+    {
+        using var stalled = new ManualResetEventSlim();
+        var pipeline = new SinkPipeline(Scripted((request, body, _) => Task.FromResult(IsQuestion(request) ? Confirmed(body, _ => true)
+            : body.Contains(_sent[1]) ? Reply("""{"text":"Incorrect index","code":7,"invalid-event-number":1}""", 400) : Accepted(0)),
+            Quick, acknowledge, logging: () => stalled.Wait(4 * Limit)), SplunkSink.Options(TimeSpan.FromMilliseconds(500)));
+        try
+        {
+            foreach (var item in new[] { Item(), Item(index: "unknown") }) Assert.True(pipeline.TryEnqueuePrepared(item));
+            await Task.Run(pipeline.Dispose).WaitAsync(Limit);
+            Assert.False(pipeline.Completion.IsCompleted);
+            await pipeline.Completion.WaitAsync(Limit);
+            Assert.Equal((1L, 1L), (pipeline.ExportedCount, pipeline.FailedCount));
+            Assert.Empty(_reports);
+        }
+        finally { stalled.Set(); }
+        await Until(() => !_reports.IsEmpty);
     }
 
     // Copies have a channel of their own. The number of a new request shows the restart, but only on its own channel.
