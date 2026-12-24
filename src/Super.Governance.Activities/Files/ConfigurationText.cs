@@ -13,28 +13,24 @@ internal readonly record struct FileEntry(string Location, string? Name, string 
 // password, so it is read line by line like the simple formats.
 internal static class ConfigurationText
 {
-    // A line can be as long as the file, so no part of it is tried twice. https://... is no pair.
+    // A line can be as long as the file, so no part of it is tried twice.
     private static readonly Regex Assignment = new(
-        @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)(?:=|:(?!//))(?>\s*)(?<value>\S.*)",
+        @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)(?<sign>[=:])(?>\s*)(?<value>\S.*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     // A YAML key whose value starts on the next line, plain or as a block after "|" or ">".
     private static readonly Regex YamlKey = new(
-        @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*\s+)*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
+        @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*(?:\s+|\z))*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    // In braces a name can be one letter, and a quoted name can have any character.
-    private const string Name = @"(?:""(?<name>[^""]{1,64})""|'(?<name>[^']{1,64})'|(?<name>[\w.-]{1,64}))(?>\s*)";
-
-    // The start of { ... } or [ ... ], alone, in a list or behind a name. YAML allows a tag or an anchor in between.
-    private static readonly Regex Braces = new(
-        @"\A(?>(?:-\s+)*)(?>(?:export\s+)?)(?:" + Name + @"[:=](?>\s*))?(?>(?:[!&]\S*\s+)*)[\[{]",
+    // &orders "text" is the value of *orders in YAML.
+    private static readonly Regex Anchor = new(
+        @"&(?<=(?:\A|[\s,\[{])&)(?<name>[^\s,\[\]{}]{1,64})[ \t]+(?>(?:!\S*[ \t]+)?)" +
+        @"(?<value>""(?>(?:[^""\\\r\n]|\\.)*)""|'(?>(?:[^'\r\n]|'')*)'|[^\s,\[\]{}#][^,\[\]{}#\r\n]*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    // One pair in braces. A list holds values such as C:\Data or https://..., so a pair in it needs ": ".
-    private static readonly Regex Pair = new(@"\A" + Name + @"[:=](?>\s*)(?<value>\S.*)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex ListPair = new(@"\A" + Name + @"(?:(?<=[""']\s*):|:(?=\s))(?>\s*)(?<value>\S.*)",
-        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    // A tag or an anchor in front of a quoted YAML value or without any value.
+    private static readonly Regex Properties = new(@"\A(?>(?:[!&]\S*(?:\s+|\z))+)(?=[""']|\z)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     internal static List<FileEntry> Read(string fileName, string text, SecretScanner names)
     {
@@ -58,7 +54,7 @@ internal static class ConfigurationText
         {
             entries.Clear();
         }
-        ReadLines(text, extension is ".yaml" or ".yml" ? names : null, extension is not (".ini" or ".properties"), entries);
+        ReadLines(text, names, extension is ".yaml" or ".yml", extension is not (".ini" or ".properties"), entries);
         return entries;
     }
 
@@ -168,18 +164,22 @@ internal static class ConfigurationText
         void Add(string name, string value) => entries.Add(new(name, name, value));
     }
 
-    // yaml finds the credential names of a YAML file and is null for any other format. Comments can
-    // follow a value in YAML, TOML and .env files, and braces can hold several values. In the older
-    // formats all of this belongs to the value.
-    private static void ReadLines(string text, SecretScanner? yaml, bool comments, List<FileEntry> entries)
+    // Comments can follow a value in YAML, TOML and .env files, and brackets can hold several values. In the older formats
+    // all of this belongs to the value. anchors has the values of a YAML file and is null for any other format.
+    private static void ReadLines(string text, SecretScanner names, bool yaml, bool comments, List<FileEntry> entries)
     {
+        Dictionary<string, string>? anchors = yaml ? new(StringComparer.Ordinal) : null;
+        if (anchors is not null)
+            foreach (Match anchor in Anchor.Matches(text))
+                anchors[anchor.Groups["name"].Value] = anchor.Groups["value"].Value.Trim().Trim('"', '\'');
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
-            if (yaml is null || !ReadYamlText(lines, ref i, yaml, entries))
-                ReadLine(lines, i, comments, entries);
+            if (anchors is null || !ReadYamlText(lines, ref i, names, anchors, entries))
+                ReadLine(lines, ref i, names, anchors, comments, entries);
     }
 
-    private static void ReadLine(string[] lines, int index, bool comments, List<FileEntry> entries)
+    private static void ReadLine(string[] lines, ref int index, SecretScanner names, Dictionary<string, string>? anchors, bool comments,
+        List<FileEntry> entries)
     {
         string line = lines[index].Trim();
         if (line.Length == 0)
@@ -187,9 +187,9 @@ internal static class ConfigurationText
         // A private key spans lines.
         if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
             entries.Add(new($"line {index + 1}", null, string.Join('\n', lines, index, Math.Min(100, lines.Length - index))));
-        else if (comments && ReadBraces(line, $"line {index + 1}", entries))
+        else if (comments && CollectionReader.Read(lines, ref index, names, anchors, entries))
             return;
-        else if (Assignment.Match(line) is { Success: true } match)
+        else if (Pair(line, names) is { } match)
         {
             string name = match.Groups["name"].Value, value = match.Groups["value"].Value;
             if (comments && Comment(value) is >= 0 and var comment)
@@ -197,72 +197,27 @@ internal static class ConfigurationText
                 entries.Add(new(name, null, value[comment..]));
                 value = value[..comment].TrimEnd();
             }
-            entries.Add(new(name, name, value.TrimEnd(',').Trim('"', '\'')));
+            entries.Add(new(name, name, Scalar(value.TrimEnd(','), anchors)));
         }
         else
             entries.Add(new($"line {index + 1}", null, line));
     }
 
-    // Reads { user: robot, password: Tulip } in YAML, { user = "robot" } in TOML and JSON on one line. Each pair gets
-    // an entry of its own, and the name in front of a list names its values. A quoted value that goes on in
-    // the next line leaves the whole line to the caller. name is the key around the text, if it has one.
-    private static bool ReadBraces(string line, string location, List<FileEntry> entries, string? name = null)
-    {
-        if (!Braces.IsMatch(line))
-            return false;
-        int count = entries.Count, start = 0;
-        var outer = new Stack<(bool List, string? Name)>();
-        (bool List, string? Name) inside = (false, name);
-        char previous = '\0';
-        for (int i = 0; i <= line.Length; i++)
-        {
-            char c = i < line.Length ? line[i] : '\0';
-            bool comment = c == '#' && i > 0 && char.IsWhiteSpace(line[i - 1]);
-            // Inside a word, as in it's, the sign is no quotation mark.
-            if (c is '"' or '\'' && previous is '\0' or ':' or '=')
-            {
-                int end = QuoteEnd(line, i);
-                if (end < 0)
-                {
-                    entries.RemoveRange(count, entries.Count - count);
-                    return false;
-                }
-                (i, previous) = (end - 1, c);
-            }
-            else if (c is '{' or '[' or '}' or ']' or ',' or '\0' || comment)
-            {
-                string part = line[start..i].Trim();
-                if (c is '{' or '[')
-                {
-                    outer.Push(inside);
-                    inside = (c == '[', c == '{' ? null : Braces.Match(part + " [").Groups["name"] is { Success: true } list ? list.Value : inside.Name);
-                }
-                else if ((inside.List ? ListPair : Pair).Match(part) is { Success: true } pair)
-                    entries.Add(new(pair.Groups["name"].Value, pair.Groups["name"].Value, pair.Groups["value"].Value.Trim('"', '\'')));
-                else if (part.Length > 0)
-                    entries.Add(new(inside.Name ?? location, inside.Name, part.Trim('"', '\'')));
-                if (c is '}' or ']' && outer.TryPop(out var around))
-                    inside = around;
-                (start, previous) = (i + 1, '\0');
-                if (comment)
-                {
-                    entries.Add(new(location, null, line[i..]));
-                    break;
-                }
-            }
-            else if (!char.IsWhiteSpace(c))
-                previous = c;
-        }
-        return true;
-    }
+    // The name and the value of a line, or null. The part before "://" in an address is no name.
+    private static Match? Pair(string line, SecretScanner names) => Assignment.Match(line) is { Success: true } match
+        && !CollectionReader.IsAddress(line, match.Groups["sign"].Index, match.Groups["name"].Value, names) ? match : null;
+
+    private static string Scalar(string value, Dictionary<string, string>? anchors) =>
+        (anchors is null ? value : CollectionReader.Resolve(Properties.Replace(value, ""), anchors)).Trim('"', '\'');
 
     // Reads the indented text below a credential name as its value and moves to the last line of it.
     // A block under any other key can be a script, and its lines say more one by one. Lines with
     // names of their own stay separate too, because they are nested keys or an embedded file.
-    private static bool ReadYamlText(string[] lines, ref int index, SecretScanner names, List<FileEntry> entries)
+    private static bool ReadYamlText(string[] lines, ref int index, SecretScanner names, Dictionary<string, string> anchors, List<FileEntry> entries)
     {
         if (YamlKey.Match(lines[index]) is not { Success: true } key || !names.IsCredentialName(key.Groups["name"].Value))
             return false;
+        string name = key.Groups["name"].Value;
         bool block = key.Groups["block"].Success;
         var text = new List<string>();
         var comments = new List<int> { index };
@@ -270,6 +225,12 @@ internal static class ConfigurationText
         for (int i = index + 1; i < lines.Length; i++)
         {
             string line = lines[i].Trim();
+            bool below = CollectionReader.Indent(lines[i]) > key.Groups["indent"].Length;
+            if (!block && text.Count == 0 && below && CollectionReader.Read(lines, ref i, names, anchors, entries, name))
+            {
+                AddComments(index = i);
+                return true;
+            }
             // "#" is part of a block and starts a comment anywhere else.
             if (!block && Comment(line) is >= 0 and var comment)
             {
@@ -278,49 +239,39 @@ internal static class ConfigurationText
             }
             if (line.Length == 0)
                 continue;
-            if (lines[i].Length - lines[i].TrimStart().Length <= key.Groups["indent"].Length)
+            if (!below)
                 break;
             // One line without spaces, such as Tulip=River, is a value that only looks like a pair.
             if (YamlKey.IsMatch(lines[i]) || !block && line.StartsWith("- ", StringComparison.Ordinal)
-                || Assignment.IsMatch(line) && (text.Count > 0 || line.Any(char.IsWhiteSpace))
-                || text.Count == 1 && Assignment.IsMatch(text[0]))
+                || Pair(line, names) is not null && (text.Count > 0 || line.Any(char.IsWhiteSpace))
+                || text.Count == 1 && Pair(text[0], names) is not null)
                 return false;
             text.Add(line);
             last = i;
         }
         if (text.Count == 0)
             return false;
-        string name = key.Groups["name"].Value;
-        if (block || !ReadBraces(string.Join(' ', text), name, entries, name))
-            entries.Add(new(name, name, string.Join('\n', text).Trim('"', '\'')));
-        // An old credential can still stand in a comment. Later lines are read after this value.
-        foreach (int i in comments)
-            if (i <= last && lines[i].IndexOf('#') is >= 0 and var start)
-                entries.Add(new($"line {i + 1}", null, lines[i][start..].TrimEnd()));
-        index = last;
+        string value = string.Join('\n', text);
+        entries.Add(new(name, name, block ? value.Trim('"', '\'') : Scalar(value, anchors)));
+        AddComments(index = last);
         return true;
+
+        // An old credential can still stand in a comment. Later lines are read after this value.
+        void AddComments(int through)
+        {
+            foreach (int i in comments)
+                if (i <= through && lines[i].IndexOf('#') is >= 0 and var start)
+                    entries.Add(new($"line {i + 1}", null, lines[i][start..].TrimEnd()));
+        }
     }
 
     // Start of the comment behind a value, or -1. A quoted value can contain the sign.
     private static int Comment(string value)
     {
-        int from = value.Length > 0 && value[0] is '"' or '\'' ? Math.Max(0, QuoteEnd(value, 0)) : 0;
+        int from = value.Length > 0 && value[0] is '"' or '\'' ? Math.Max(0, CollectionReader.QuoteEnd(value, value[0], 1)) : 0;
         for (int i = value.IndexOf('#', from); i >= 0; i = value.IndexOf('#', i + 1))
             if (i == 0 || char.IsWhiteSpace(value[i - 1]))
                 return i;
-        return -1;
-    }
-
-    // Position behind the closing quotation mark, or -1. A backslash escapes the next character in "...", and ''
-    // is an apostrophe in '...'.
-    private static int QuoteEnd(string text, int start)
-    {
-        char quote = text[start];
-        for (int i = start + 1; i < text.Length; i++)
-            if (quote == '"' && text[i] == '\\' || quote == '\'' && text[i] == quote && i + 1 < text.Length && text[i + 1] == quote)
-                i++;
-            else if (text[i] == quote)
-                return i + 1;
         return -1;
     }
 }

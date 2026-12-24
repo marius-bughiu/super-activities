@@ -184,10 +184,73 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a.yaml", "db: {password: null, user: @@password@@}", null)]
     [InlineData("a.yaml", "password: {{ orders_password }}", null)]
     [InlineData("a.yaml", "password: {region: [@@password@@]}", null)]
+    // Quotation marks around a name, behind an anchor and without an end.
+    [InlineData("a.yaml", "- \"db,password\": [@@password@@]", "db,password")]
+    [InlineData("a.yaml", "db: {greeting: &label \"a # b\", password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {greeting: !!str &label 'a, {b', password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {greeting: 'tis, password: \"@@password@@\"}", "password")]
+    [InlineData("a.yaml", "db: {database password: @@password@@}", "database password")]
+    [InlineData("a.yaml", "orders db: {password: @@password@@}", "password")]
+    // A collection ends at its bracket or where the indentation does, not at the end of the line.
+    [InlineData("a.yaml", "db: {password: @@password@@, greeting: \"hello\n  world\"}", "password")]
+    [InlineData("a.yaml", "db: {greeting: \"hello\n\n  world # 1\", password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {password: \"a\r\n  @@password@@\"}\r\n", "password")]
+    [InlineData("a.yaml", "db: {password:\n  @@password@@}", "password")]
+    [InlineData("a.yaml", "- db: {\n    user: orders, password: @@password@@\n  }\n  user: orders", "password")]
+    [InlineData("a.yaml", "db: {user: orders,\n# until May\n  password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db:\n  {user: orders,\n  password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {user: orders\npassword: @@password@@", "password")]
+    [InlineData("a.yaml", "db: ['a,\npassword: @@password@@", "password")]
+    [InlineData("a.yaml", "run: |\n  db = {\n    user = orders\n    password = @@password@@\n  }\n", "password")]
+    [InlineData("a.toml", "password = [\n  \"\", # until May\n  \"@@password@@\",\n]\n[orders]\n", "password")]
+    [InlineData("a.env", "DB={\nPASSWORD=@@password@@", "PASSWORD")]
+    // These stand for a value.
+    [InlineData("a.yaml", "db: {password: orders${PASSWORD}, user: a}", null)]
+    [InlineData("a.yaml", "db: {password: settings[0], user: a}", null)]
     public void NamesEachValueInBraces(string file, string text, string? location)
     {
         Write(file, Synthetic.Fill(text));
         Assert.Equal(location is null ? [] : [$"{file}: hardcoded password in {location}."], Messages());
+    }
+
+    // *name stands for the text behind &name. The name itself is no credential.
+    [Theory]
+    [InlineData("a: &orders \"\"\npassword: [*orders]", null)]
+    [InlineData("a: &orders \"\"\npassword: *orders", null)]
+    [InlineData("a: &orders \"\"\npassword:\n  *orders", null)]
+    [InlineData("a: &orders {b: c}\ndb: {password: *orders}", null)]
+    [InlineData("db: {password: *orders, user: a}", null)]
+    [InlineData("password: &orders \"\"", null)]
+    [InlineData("password: &orders\nuser: a", null)]
+    [InlineData("password: [\"*@@password@@\"]", "password")]
+    [InlineData("password: '*@@password@@'", "password")]
+    [InlineData("password: &orders\n  @@password@@", "password")]
+    [InlineData("a: &orders @@password@@ # until May\npassword: *orders", "password")]
+    [InlineData("a: &orders !!str \"@@password@@\"\ndb: {password: *orders}", "password")]
+    [InlineData("a: [&orders 'a, @@password@@']\npassword:\n  - x\n  - password: *orders", "password")]
+    public void FollowsAnAliasInYaml(string yaml, string? location)
+    {
+        Write("settings.yaml", Synthetic.Fill(yaml));
+        Assert.Equal(location is null ? [] : [$"settings.yaml: hardcoded password in {location}."], Messages());
+    }
+
+    [Theory]
+    [InlineData("a.env", "PASSWORD=*@@password@@", "PASSWORD")]
+    [InlineData("a.properties", "password://@@password@@", "password")]
+    [InlineData("a.ini", "password: //@@password@@", "password")]
+    [InlineData("a.env", "DB={password://@@password@@}", "password")]
+    public void KeepsSignsOfAValue(string file, string text, string location)
+    {
+        Write(file, Synthetic.Fill(text));
+        Assert.Equal([$"{file}: hardcoded password in {location}."], Messages());
+    }
+
+    [Fact]
+    public void ReportsAPrivateKeyInBraces()
+    {
+        string key = $"-----BEGIN PRIVATE KEY-----\n  {Synthetic.Text(64)}\n  -----END PRIVATE KEY-----";
+        Write("a.yaml", $"db: {{user: orders,\n  key: \"{key}\",\n  password: {Password}}}");
+        Assert.Equal(["a.yaml: hardcoded password in password.", "a.yaml: hardcoded private key in line 2."], Messages());
     }
 
     // The part before "://" is not the name of the value, also outside braces.
@@ -195,6 +258,7 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a.yaml", "db: [\"@@url@@\"]", "db")]
     [InlineData("a.yaml", "db: [ @@url@@, b ]", "db")]
     [InlineData("a.yaml", "db: {url: @@url@@}", "url")]
+    [InlineData("a.yaml", "db: {@@url@@}", "line 1")]
     [InlineData("a.yaml", "db:\n  - \"@@url@@\"", "line 2")]
     [InlineData("a.yaml", "db:\n  - @@url@@", "line 2")]
     [InlineData("a.toml", "db = [\"@@url@@\"]", "db")]
@@ -208,7 +272,8 @@ public sealed class SecretFilesTests : IDisposable
     // Each token gives one finding, wherever it is on the line.
     [Theory]
     [InlineData("db: {token: @@github@@}", "token")]
-    [InlineData("db: {token: '@@github@@}", "db")] // The value goes on in the next line.
+    [InlineData("db: {token: '@@github@@}", "token")]
+    [InlineData("db: {token: '@@github@@\n  '}", "token")]
     [InlineData("db: {token: ''} # @@github@@", "line 1")]
     [InlineData("[@@github@@]", "line 1")]
     public void ATokenInBracesGivesOneFinding(string yaml, string location)
@@ -255,8 +320,10 @@ public sealed class SecretFilesTests : IDisposable
         Write("c.yaml", text);
         Write("d.yaml", $"password:{new string(' ', 250_000)}x\n{new string(' ', 250_000)}\npassword: |\n  {Password}\n");
         Write("e.yaml", string.Concat(Enumerable.Repeat("password:\n# a\n# b\n", 80_000)));
-        foreach (var (name, piece) in new[] { ("g", "{"), ("h", "[a: "), ("i", "'"), ("j", "{a: '"), ("k", "\"\","), ("l", " #") })
+        foreach (var (name, piece) in new[] { ("g", "{"), ("h", "[a: "), ("i", "'"), ("j", "{a: '"), ("k", "\"\","), ("l", " #"), ("m", "&a "), ("n", "!a,"), ("o", "&a \""), ("p", "a a:"), ("q", "\\'") })
             Write(name + ".yaml", "db: {" + string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length)));
+        Write("r.yaml", string.Concat(Enumerable.Range(0, 1400).Select(depth => $"{new string(' ', depth)}a: {{'}}\n")));
+        Write("s.yaml", string.Concat(Enumerable.Repeat("a: {\n\n", 150_000)));
         Write("f.yaml", $"password: {new string('#', 250_000)}\npassword: '{string.Concat(Enumerable.Repeat("a#", 125_000))}\n");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(["d.yaml: hardcoded password in password."], Messages());
