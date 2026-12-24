@@ -101,7 +101,10 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
         var lines = new List<string> { $"Project {Digest.Quote(Text(root, "name") ?? "")} ({string.Join(", ", facts.Select(Digest.Plain))}), main {Digest.Plain(Text(root, "main") ?? "not set")}" };
         if (Text(root, "description") is { Length: > 0 } description) lines.Add("Description: " + Digest.Plain(description));
         if (Property(root, "dependencies") is { ValueKind: JsonValueKind.Object } packages && packages.EnumerateObject().ToArray() is { Length: > 0 } list)
-            lines.Add("Dependencies: " + string.Join(", ", list.Select(package => Digest.Plain($"{package.Name} {package.Value}"))));
+            lines.Add("Dependencies: " + string.Join(", ", list.Select(package => Dependency(package.Name, package.Value.ToString()))));
         return lines;
+
+        static string Dependency(string name, string version) => !ProjectDiff.IsVersion(version) && SafeText.Secret(version, names: name) is { } secret
+            ? $"{Digest.Plain(name)} (hidden: {secret})" : Digest.Plain($"{name} {version}");
     }
 }

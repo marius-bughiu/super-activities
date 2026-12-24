@@ -104,6 +104,31 @@ public sealed class ReportTests : IDisposable
         Assert.Contains("Value: (hidden: password) -> (hidden: password)", reports[0]);
     }
 
+    // The name of a dependency says what a text in the wrong place is. A version is no secret, whatever the package is called.
+    [Fact]
+    public async Task TheNameOfADependencyHidesAnythingButAVersion()
+    {
+        const string secret = "Kx7" + "!rainy-Tulip", vault = "Azure.Security.KeyVault.Secrets";
+        static string With(string password, string version) => $$"""{ "dependencies": { "Password": "{{password}}", "{{vault}}": "{{version}}", "Contoso.Token": "{{version}}" } }""";
+        _folder.Write("a/project.json", With("[1.0.0]", "[4.6.0]"));
+        _folder.Write("b/project.json", With(secret, "4.7.0-beta.1"));
+        _folder.Write("c/project.json", With("12345678", "[4.7,5.0)"));
+        string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b"), c = Path.Combine(_folder.Root, "c");
+        foreach (string report in new[] { await DiffAsync(1, a, b), await DiffAsync(1, a, b, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), await DigestAsync(0, b) })
+        {
+            Assert.DoesNotContain(secret, report);
+            Assert.Contains("hidden", report);
+            Assert.Contains("4.7.0-beta.1", report);
+        }
+        Assert.Contains("[4.6.0]", await DiffAsync(1, a, b));
+        foreach (string report in new[] { await DiffAsync(1, a, c), await DigestAsync(0, c) })
+        {
+            Assert.DoesNotContain("12345678", report);
+            Assert.Contains("[4.7,5.0)", report);
+        }
+        Assert.DoesNotContain("hidden", await DigestAsync(0, a));
+    }
+
     // Anybody can write a file in which an identifier is a secret. Names of types, members, keys and objects come from the file too.
     [Fact]
     public async Task ASecretInTheNameOfATypeIsHidden()
