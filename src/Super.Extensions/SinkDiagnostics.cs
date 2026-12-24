@@ -81,8 +81,8 @@ internal sealed class SinkDiagnostics
     }
 
     /// <summary>
-    /// Wait until the queues of the run are empty, so that the counters are final. The waits overlap. Each sink
-    /// has its own drain timeout, and a wait that follows gets only the rest of it.
+    /// Wait until the events of the run have left its queues, so that the counters are final. The waits overlap.
+    /// Each sink has its own drain timeout, and a wait that follows gets only the rest of it.
     /// </summary>
     internal void Settle()
     {
@@ -93,7 +93,7 @@ internal sealed class SinkDiagnostics
         void Wait()
         {
             long start = Environment.TickCount64;
-            foreach (var (pipeline, _) in BeginFlush()) pipeline.Settle(start);
+            foreach (var (pipeline, through) in BeginFlush()) pipeline.Settle(through, start);
         }
     }
 

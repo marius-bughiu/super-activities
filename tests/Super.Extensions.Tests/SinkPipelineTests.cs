@@ -391,8 +391,7 @@ public sealed class SinkPipelineTests
             for (int i = 0; i < 2; i++)
             {
                 long start = Environment.TickCount64;
-                pipeline.BeginFlush(start);
-                pipeline.Settle(start);
+                pipeline.Settle(pipeline.BeginFlush(start), start);
             }
             Assert.Empty(((RecordingExecutorRuntime)runtime).Messages);
             if (together) SinkShutdown.Drain([pipeline]);

@@ -97,7 +97,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             !(IsCode && error is AggregateException))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.
-            try { message = Policy.Redaction.TryWrite(error.Message); }
+            // Look for known credentials in the whole message. The length limit can leave only a part of one.
+            try
+            {
+                string text = error.Message ?? string.Empty;
+                message = Policy.Redaction.TryWrite(Configuration?.Scrub(text, credentialsOnly: true) ?? text);
+            }
             catch (Exception) { }
         }
         var info = new ExceptionInfo(type.FullName ?? type.Name, message);

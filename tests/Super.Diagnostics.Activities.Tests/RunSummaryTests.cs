@@ -495,6 +495,18 @@ public sealed class RunSummaryTests : IDisposable
     }
 
     [Fact]
+    public void ACredentialThatIsLongerThanAMessageIsNotCut()
+    {
+        // The limit would leave a beginning that no later check recognizes.
+        var credential = "early-canary" + new string('x', 4000);
+        Run(new Sequence { Activities = { new Learn(credential), Recover(new Fail(new InvalidOperationException("Failed " + credential))) } },
+            new(true, Messages: true));
+        Assert.DoesNotContain("early-canary", Assert.Single(_sink.Records));
+        var group = Assert.Single(Summary().GetProperty("exceptions"u8).GetProperty("groups"u8).EnumerateArray());
+        Assert.Equal("Configuration details withheld.", group.GetProperty("message"u8).GetString());
+    }
+
+    [Fact]
     public void AHostInstanceUsesTheSettingsOfEachRun()
     {
         var shared = new RunSummaryExtension();
@@ -549,6 +561,32 @@ public sealed class RunSummaryTests : IDisposable
         Assert.Equal(2, summary.GetProperty("slowest"u8).GetArrayLength());
         var exceptions = summary.GetProperty("exceptions"u8);
         Assert.Equal((faults ? 1 : 0, faults), (Number(exceptions, "handled"), exceptions.GetProperty("observed"u8).GetBoolean()));
+        Assert.True(summary.GetProperty("gaps"u8).GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("false", "true", false)]
+    [InlineData("false", "true", true)]
+    [InlineData("true", "false", true)]
+    public void LoadedSettingsCountWithoutSuperInitialize(string host, string loaded, bool faults)
+    {
+        const string Enabled = "Super.Diagnostics.RunSummary.Enabled";
+        var root = new Sequence
+        {
+            Activities = { Work("Before"), new Load(new() { [Enabled] = loaded }), Work("One"), Recover(new Fail(new IOException())) }
+        };
+        IActivityExtension other = faults ? new FaultListener() : new EndStatus();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [other, new RunSummaryExtension(), _sink],
+            projectSettings: new DictionarySettingsReader(new() { [Enabled] = host })).Invoke(Limit);
+        if (loaded == "false")
+        {
+            Assert.Empty(_sink.Records);
+            return;
+        }
+        var summary = Summary();
+        var exceptions = summary.GetProperty("exceptions"u8);
+        Assert.Equal((faults ? 1 : 0, faults), (Number(exceptions, "handled"), exceptions.GetProperty("observed"u8).GetBoolean()));
+        Assert.DoesNotContain("Before", summary.GetProperty("slowest"u8).EnumerateArray().Select(Name));
         Assert.True(summary.GetProperty("gaps"u8).GetBoolean());
     }
 
@@ -654,7 +692,7 @@ public sealed class RunSummaryTests : IDisposable
             try { run.Step("Read file", Read); }
             catch (IOException) { }
             using (run.Scope("Orders"))
-                await Task.WhenAll(Enumerable.Range(0, 4).Select(i => run.Step($"Order {i}", () => Task.Delay(5 + 40 * i))));
+                await Task.WhenAll(Enumerable.Range(0, 4).Select(i => run.Step($"Order {i}", () => Task.Delay(5 + 100 * i))));
             run.Complete();
         }
         var summary = Summary();
@@ -662,8 +700,9 @@ public sealed class RunSummaryTests : IDisposable
         Assert.Equal((7, 6, 1), (Number(counts, "executed"), Number(counts, "closed"), Number(counts, "faulted")));
         Assert.Equal(1, Number(summary.GetProperty("exceptions"u8), "handled"));
         var slowest = summary.GetProperty("slowest"u8).EnumerateArray().Select(Name).ToArray();
-        // The run and the scope group steps. A step counts even if it runs others.
-        Assert.Equal(["Order 3", "Order 2", "Order 1"], slowest.Take(3));
+        // The run and the scope group steps. A step counts even if it runs others. The exception of the first
+        // step can take longer than an order on a busy computer.
+        Assert.Equal(["Order 3", "Order 2", "Order 1"], slowest.Where(name => name != "Read file").Take(3));
         Assert.DoesNotContain("Main", slowest);
         Assert.DoesNotContain("Orders", slowest);
         Assert.Equal("Closed", summary.GetProperty("outcome"u8).GetString());
@@ -846,6 +885,17 @@ public sealed class RunSummaryTests : IDisposable
     {
         protected override void Execute(CodeActivityContext context) =>
             ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(credential);
+    }
+
+    /// <summary>Installs settings as Load Configuration does.</summary>
+    private sealed class Load(Dictionary<string, string> values) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context)
+        {
+            var original = (RunConfiguration)SuperExtensions.SettingsForRun(context);
+            SuperExtensions.InstallConfiguration(context, original,
+                new(original.Project, original.Runtime, values, state: SuperExtensions.StateFor(context)));
+        }
     }
 
     private sealed class RawRecords : TrackingParticipant

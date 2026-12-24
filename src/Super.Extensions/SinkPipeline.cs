@@ -274,15 +274,19 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wait for the events admitted so far. This reports no timeout, because the last events of the run follow.
-    /// Whoever closes the sink reports what it could not send.
+    /// Wait for the events of one <see cref="BeginFlush"/>. This reports no timeout, because the last events of the
+    /// run follow. Whoever closes the sink reports what it could not send.
     /// </summary>
-    internal void Settle(long start)
+    /// <param name="through">The result of BeginFlush. Another run can add events to a shared queue in the meantime.</param>
+    /// <param name="start">When the flush began.</param>
+    internal void Settle(long through, long start)
     {
         lock (_gate)
         {
+            // This queue has answered. A late start would leave less time for the last events.
+            if (_processed >= through) return;
             long reported = _timedOutThrough;
-            Wait(_accepted, closing: false, StartOfWait(start));
+            Wait(through, closing: false, StartOfWait(start));
             _timedOutThrough = reported;
         }
     }

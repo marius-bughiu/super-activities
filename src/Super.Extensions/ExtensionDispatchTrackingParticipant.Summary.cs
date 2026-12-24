@@ -30,6 +30,23 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
 
     /// <summary>
+    /// Follow settings that arrive without a new registry, for example from Load Configuration in a self-hosted
+    /// workflow. Its caller has no scope for them.
+    /// </summary>
+    private void BindSummary()
+    {
+        using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this);
+        _summarizer = SummarySource(Extensions);
+        _subscribed = WorkflowEvents.None;
+        for (int i = 0; i < _listeners.Count; i++)
+        {
+            var (listener, kinds) = _listeners[i];
+            if (listener is IRunSummarySource) _listeners[i] = (listener, kinds = Subscription(listener));
+            _subscribed |= kinds;
+        }
+    }
+
+    /// <summary>
     /// What the summary source has counted. It lives here, because one extension can serve several runs and a new
     /// binding must not lose what the run counted before it.
     /// </summary>

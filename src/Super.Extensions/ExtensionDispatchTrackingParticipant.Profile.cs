@@ -78,28 +78,32 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 _subscribed |= existing;
                 continue;
             }
-            var kinds = WorkflowEvents.None;
-            try { kinds = listener.Subscriptions & WorkflowEvents.All; }
-            catch (Exception ex)
-            {
-                ExceptionGuard.ThrowIfFatal(ex);
-                RunHealth.Warn("SUPER-D010", $"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
-                    "Optional events are disabled for this extension.", TraceEventType.Warning);
-            }
-            var collected = listener is ISpanSink or IRunSummarySource ? _requested | _forSpans : _requested;
-            var missing = kinds & ~collected;
-            if (base.TrackingProfile != null && missing != WorkflowEvents.None)
-            {
-                // The summary is on by default and says itself that it has no exception types.
-                if (listener is not IRunSummarySource)
-                    RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
-                        (IsProvider ? "Select these additional events on Super Initialize." :
-                            "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
-                kinds &= collected;
-            }
+            var kinds = Subscription(listener);
             _listeners.Add((listener, kinds));
             _subscribed |= kinds;
         }
+    }
+
+    /// <summary>What the extension asks for, without the events that a running workflow does not collect.</summary>
+    private WorkflowEvents Subscription(IWorkflowEventExtension listener)
+    {
+        var kinds = WorkflowEvents.None;
+        try { kinds = listener.Subscriptions & WorkflowEvents.All; }
+        catch (Exception ex)
+        {
+            ExceptionGuard.ThrowIfFatal(ex);
+            RunHealth.Warn("SUPER-D010", $"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
+                "Optional events are disabled for this extension.", TraceEventType.Warning);
+        }
+        var collected = listener is ISpanSink or IRunSummarySource ? _requested | _forSpans : _requested;
+        var missing = kinds & ~collected;
+        if (base.TrackingProfile == null || missing == WorkflowEvents.None) return kinds;
+        // The summary is on by default and says itself that it has no exception types.
+        if (listener is not IRunSummarySource)
+            RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
+                (IsProvider ? "Select these additional events on Super Initialize." :
+                    "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
+        return kinds & collected;
     }
 
     private static TrackingProfile BuildProfile(WorkflowEvents kinds)

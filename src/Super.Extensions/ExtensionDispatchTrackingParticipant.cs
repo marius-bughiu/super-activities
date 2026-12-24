@@ -137,7 +137,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             Policy = policy;
         }
         Failures.Threshold = threshold;
-        _summarizer = SummarySource(Extensions);
+        BindSummary();
         _matches = null;
         _suspended = false;
     }
