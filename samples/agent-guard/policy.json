@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/agent-guard/policy.schema.json",
+  "version": 1,
+  "classes": {
+    "local": "allow",
+    "read": "allow",
+    "credentialRead": "deny",
+    "tenantWrite": "ask",
+    "publish": "ask",
+    "destructive": "deny",
+    "control": "ask"
+  },
+  "unknown": "deny",
+  "commands": {
+    "or jobs start": "ask"
+  },
+  "tenants": [
+    "Development"
+  ],
+  "folders": [
+    "Shared/Agents"
+  ]
+}

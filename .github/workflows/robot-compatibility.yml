@@ -47,6 +47,9 @@ jobs:
         run: |
           npm ci --prefix tools/robot-checks --ignore-scripts --no-fund --no-audit
           node -p "require('path').resolve('tools/robot-checks/node_modules/.bin')" >> "$GITHUB_PATH"
+      - name: Compare the command table of super guard with the installed help
+        if: runner.os == 'Linux'
+        run: python -B tools/guard/check_commands.py --installed
       - name: Pack local activity packages
         run: |
           dotnet restore --locked-mode --configfile nuget.config -warnaserror:NU1603

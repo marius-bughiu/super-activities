@@ -99,6 +99,22 @@ To retire the log, turn the setting off and wait for running jobs. Then run the 
 clears the log and removes the registration. Delete the archives and the empty log file yourself. If
 Windows still uses the file, restart the machine first.
 
+## Agent audit files
+
+[`super guard`](../agent-guard.md#audit-records) adds one record for each decision about a `uip` command of a coding agent.
+
+| Question | Operator guidance |
+| --- | --- |
+| Location | The folder in `--audit`. Without it, `Super/agent-audit` in the local data folder of the user. |
+| Identity | The account that runs the agent creates and appends to the files. **The agent can change or delete them too.** Forward them to a store that it cannot write if you need evidence. |
+| Protection | Plaintext UTF-8. On Windows files inherit directory permissions. New Unix directories request mode 0700 and new files have mode 0600. Existing permissions are unchanged. The guard refuses a file that is a link. |
+| Contents | One [versioned record](../telemetry/security/1.2.0.md#agent-commands) per line with machine, user, agent, session, folder, Git commit and a `uip` command with hidden values |
+| Names | `super-agent-<UTC date>.jsonl` |
+| Size | About 1 KiB per record, and up to 8 KiB for a long command. There is no limit per file. |
+| Retention | None. Delete old files with your own schedule. |
+
+If a record cannot be written, the guard denies the command.
+
 ## OAuth token cache
 
 The [HTTP activities](../oauth.md) normally use memory only. **Use Windows

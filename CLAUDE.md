@@ -111,6 +111,9 @@ an isolated project with `dotnet list package --deprecated`.
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
   locally after editing the dispatcher. Timing alerts are advisory on shared runners.
+- **`.github/workflows/uip-commands.yml`** compares the [command table of `super guard`](docs/agent-guard.md#change-the-command-table)
+  with UiPath's published catalog every Monday, on demand and on changes to the table. The UiPath project
+  checks also compare it with the help of the installed CLI. A command without a class fails the job.
 - **`.github/workflows/release.yml`** runs on the package tags above.
   1. `resolve` checks the tag or manual choice before checkout. A push of a reserved tag stops here.
   2. `test` calls the CI workflow at the same commit. Every matrix leg must pass.
@@ -299,8 +302,8 @@ also select prereleases. [NuGet version ordering](https://learn.microsoft.com/en
 puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes under the dependency's
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
-`src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. Abstractions
-and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
+`src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. The CLI also
+includes `src/Shared/Secrets/*.cs`. Abstractions includes `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
 `src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
 The CLI includes both bundled project directories.

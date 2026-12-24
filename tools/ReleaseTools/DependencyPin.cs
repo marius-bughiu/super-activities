@@ -51,16 +51,17 @@ internal static class DependencyPin
             var path = "src/" + id["M.".Length..];
             // Keep in sync with release.py. PackAsTool ships its referenced project outputs too.
             const string shared = ":(glob)src/Shared/*.cs", analyzer = ":(glob)src/Shared/Analyzer/*.cs",
-                redaction = ":(glob)src/Shared/Redaction/*.cs", formats = "src/Shared/Secrets/SecretFormats.cs";
+                redaction = ":(glob)src/Shared/Redaction/*.cs", secrets = ":(glob)src/Shared/Secrets/*.cs",
+                formats = "src/Shared/Secrets/SecretFormats.cs";
             string[] inputs = id switch
             {
                 "M.Super.Extensions" => [path, shared, analyzer, redaction],
                 "M.Super.Extensions.Abstractions" => [path, formats],
                 "M.Super.DataProtection.Activities" => [path, redaction],
-                "M.Super.Governance.Activities" => [path, shared, analyzer, ":(glob)src/Shared/Secrets/*.cs"],
+                "M.Super.Governance.Activities" => [path, shared, analyzer, secrets],
                 "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
                 "M.Super.Activities" or "M.Super.Json.Activities" => [path, ":(glob)src/Shared/Business/*.cs"],
-                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", formats],
+                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", secrets],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))

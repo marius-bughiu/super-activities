@@ -1,0 +1,404 @@
+using System.Text.RegularExpressions;
+
+namespace Super.Cli.Guard;
+
+/// <summary>The arguments of one call of the UiPath CLI. Bare means that nothing surrounds the plain name uip.</summary>
+internal sealed record UipCall(string[] Arguments, bool Bare, IReadOnlyList<string> Assignments);
+
+/// <summary>Finds the calls of the UiPath CLI in one command line, also behind wrappers and nested shells.</summary>
+internal sealed partial class UipCalls
+{
+    private const char Hole = ShellScript.Hole;
+    private const int MaxDepth = 16;
+    // Reading a longer line could outlast the timeout of the hook, after which some agents run the command.
+    private const int MaxText = 256 * 1024;
+
+    private static readonly HashSet<string> Shells = ["sh", "bash", "zsh", "dash", "ksh", "ash"];
+    private static readonly HashSet<string> PowerShells = ["pwsh", "powershell"];
+    private static readonly HashSet<string> PackageRunners = ["npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun"];
+    private static readonly HashSet<string> Wrappers =
+    [
+        "env", "sudo", "doas", "command", "builtin", "exec", "nohup", "time", "nice", "ionice", "timeout", "gtimeout",
+        "stdbuf", "setsid", "caffeinate", "xargs", "node", "watch", "winpty", "start", "return", ".", "source"
+    ];
+    // These run text that they receive.
+    private static readonly HashSet<string> Evaluators =
+    [
+        "eval", "iex", "invoke-expression", "icm", "invoke-command", "start-process", "saps", "start-job", "sajb"
+    ];
+    // These treat their arguments as data, so a search for uip or a message about it passes.
+    private static readonly HashSet<string> Inert =
+    [
+        "echo", "printf", "cat", "ls", "ll", "cd", "pushd", "pwd", "mkdir", "touch", "grep", "egrep", "fgrep", "rg", "head",
+        "tail", "wc", "which", "whereis", "type", "true", "false", "test", "[", "[[", "set", "unset", "sleep", "tee",
+        "for", "select", "wait", "exit", "file", "stat", "basename", "dirname", "realpath", "readlink", "date", "diff",
+        "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "select-string", "sls",
+        "test-path", "write-output", "write-host", "out-null", "get-help"
+    ];
+    // These print their arguments. The others print a path, a file or nothing.
+    private static readonly HashSet<string> Printers = ["echo", "printf", "basename", "dirname", "date", "write-output"];
+    // These read their input as data too, but options or arguments of some of them can run a program.
+    private static readonly HashSet<string> Readers =
+    [
+        "read", "jq", "yq", "sort", "uniq", "cut", "tr", "column", "fold", "nl", "paste", "comm", "cmp", "base64", "md5sum", "shasum",
+        "sha256sum", "pbcopy", "xclip", "clip", "set-clipboard", "out-file", "set-content", "add-content", "tee-object", "out-string",
+        "sort-object", "select-object", "measure-object", "format-table", "format-list", "convertfrom-json", "convertto-json"
+    ];
+    private static readonly HashSet<string> InertGit =
+        ["add", "blame", "branch", "checkout", "commit", "diff", "log", "mv", "restore", "rm", "show", "status", "switch", "tag"];
+    private static readonly HashSet<string> InertGitHub = ["pr", "issue", "release", "search"];
+    private static readonly HashSet<string> InertPackageManager =
+    [
+        "add", "audit", "ci", "config", "i", "info", "install", "list", "ls", "outdated", "pack", "remove", "show", "uninstall",
+        "update", "view", "why"
+    ];
+    // Options of package managers that take the next word as their value.
+    private static readonly HashSet<string> PackageManagerValues =
+    [
+        "-p", "--package", "-w", "--workspace", "--prefix", "-C", "--dir", "--cwd", "-F", "--filter", "--registry", "--cache",
+        "--loglevel", "--userconfig"
+    ];
+
+    private readonly List<UipCall> _calls = [];
+
+    /// <summary>True when the line holds nothing but bare calls of uip.</summary>
+    internal bool OnlyCalls { get; private set; } = true;
+    internal IReadOnlyList<UipCall> Calls => _calls;
+
+    /// <summary>
+    /// Whether the text names the UiPath CLI. Quotes and escape characters inside the name do not hide it.
+    /// Text that a variable or an encoding builds at run time is out of reach.
+    /// </summary>
+    internal static bool Mentions(string text)
+    {
+        if (Named(text)) return true;
+        if (text.AsSpan().IndexOfAny("\"'\\`^\u2018\u2019\u201a\u201b\u201c\u201d\u201e") < 0) return false;
+        // A backslash escapes a character in one shell and separates folders in another.
+        string plain = Quotes().Replace(text, "");
+        return Named(plain) || Named(plain.Replace("\\", "", StringComparison.Ordinal));
+
+        // A dash joins words, as in my-uip. In ${X-uip} it starts a default value.
+        static bool Named(string text) => text.Contains("uip", StringComparison.OrdinalIgnoreCase) &&
+            (Name().IsMatch(text) || text.Contains("${", StringComparison.Ordinal) && AfterDash().IsMatch(text));
+    }
+
+    [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
+    private static partial Regex AfterDash();
+    [GeneratedRegex(@"(?i)(?<![\w-])uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Name();
+    [GeneratedRegex("\\\\\\r?\\n|[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
+    private static partial Regex Quotes();
+    [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z|[/\\]?@uipath[/\\]cli[/\\].*\.[cm]?js\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Package();
+
+    internal static UipCalls Find(string text, bool powerShell)
+    {
+        if (text.Length > MaxText) throw new UnreadableCommandException("it is longer than 256 Ki characters");
+        var result = new UipCalls();
+        result.ReadCommands(text, powerShell, 0);
+        return result;
+    }
+
+    // Returns whether the text can print a mention of uip.
+    private bool ReadCommands(string text, bool powerShell, int depth)
+    {
+        if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
+        var commands = ShellScript.Read(text, powerShell);
+        foreach (var command in commands)
+        {
+            // Many programs start what a variable names, such as an editor or a pager.
+            if (command.Assignments.Any(NamesUip)) throw new UnreadableCommandException("a variable names uip");
+            Inspect(command, command.Words, depth, direct: true);
+            for (var stage = command.Stage; stage != null; stage = stage.Outer)
+            {
+                stage.Pipeline.Last = Math.Max(stage.Pipeline.Last, stage.Index);
+                if (!command.Reads) stage.Pipeline.LastUnknown = Math.Max(stage.Pipeline.LastUnknown, stage.Index);
+            }
+        }
+        // A command stands behind the substitutions inside it, so one pass follows the text to its last user.
+        foreach (var command in commands.Where(command => command.Prints)) FollowText(command);
+        return commands.Any(command => command.Prints);
+    }
+
+    // Text that names uip may only reach commands that treat it as data.
+    private static void FollowText(ShellCommand command)
+    {
+        // A value has to end in a pipe. In a variable or a method call nobody knows what happens to it.
+        bool unclear = command.Assigned || command.Expression && (command.Words.Count > 1 || command.Stage.Pipeline.Last <= command.Stage.Index);
+        for (var stage = command.Stage; stage != null; stage = stage.Outer) unclear |= stage.Pipeline.LastUnknown > stage.Index;
+        if (command.User is { } user)
+        {
+            unclear |= !(user.Reads || user.Expression);
+            user.Prints = true;
+        }
+        if (unclear) throw new UnreadableCommandException("it passes text about uip to something that could run it");
+    }
+
+    // A variable may be called uip. What it holds counts, except in PATH, which only lists folders.
+    private static bool NamesUip(string word)
+    {
+        int equals = word.IndexOf('=');
+        string name = equals > 0 ? word[..equals].TrimEnd('+') : "";
+        if (name.Length == 0 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')) return Mentions(word);
+        return name != "PATH" && Mentions(word[(equals + 1)..]);
+    }
+
+    private void Inspect(ShellCommand command, IReadOnlyList<string> words, int depth, bool direct)
+    {
+        if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
+        if (words.Count == 0)
+        {
+            OnlyCalls = false;
+            RefuseMention(command, words, "a group of commands");
+            return;
+        }
+        if (command.Expression)
+        {
+            OnlyCalls = false;
+            command.Prints = words.Any(Mentions);
+            return;
+        }
+
+        string? name = BaseName(words[0]);
+        if (IsUip(words[0]))
+        {
+            bool bare = direct && depth == 0 && words[0] == "uip" && command is { Redirected: false, Assignments.Count: 0 };
+            OnlyCalls &= bare;
+            command.Reads = true;
+            _calls.Add(new(words.Skip(1).ToArray(), bare, command.Assignments));
+            return;
+        }
+
+        OnlyCalls = false;
+        if (name == null) throw new UnreadableCommandException("the shell builds a command name at run time");
+        if (Shells.Contains(name)) InspectShell(command, words, depth);
+        else if (PowerShells.Contains(name)) InspectPowerShell(command, words, depth);
+        else if (name == "cmd") InspectCmd(command, words, depth);
+        else if (Evaluators.Contains(name))
+        {
+            string text = string.Join(' ', words.Skip(1));
+            if (name != "eval" || text.Contains(Hole)) throw new UnreadableCommandException($"{name} can run any text");
+            command.Prints |= ReadCommands(text, powerShell: false, depth + 1);
+        }
+        else if (name == "find") InspectFind(command, words, depth);
+        else if (PackageRunners.Contains(name)) InspectPackageRunner(command, words, name, depth);
+        else if (Wrappers.Contains(name)) InspectWrapped(command, words, name, depth);
+        else if (IsInert(name, words))
+        {
+            command.Reads = true;
+            command.Prints |= command.Input is { } input && Mentions(input) || words.Any(Mentions) &&
+                (Printers.Contains(name) || name == "git" && words.Any(word => word.StartsWith("--format", StringComparison.Ordinal) ||
+                    word.StartsWith("--pretty", StringComparison.Ordinal)));
+        }
+        else
+        {
+            if (name == "export" ? words.Any(NamesUip) : words.Any(Mentions))
+                throw new UnreadableCommandException($"it is unclear what {name} does with uip");
+            RefuseMention(command, [], name);
+            command.Reads = Readers.Contains(name);
+        }
+    }
+
+    private static void RefuseMention(ShellCommand command, IEnumerable<string> words, string name)
+    {
+        if (words.Any(Mentions) || command.Input is { } input && Mentions(input))
+            throw new UnreadableCommandException($"it is unclear what {name} does with uip");
+    }
+
+    private static bool IsInert(string name, IReadOnlyList<string> words) => name switch
+    {
+        // Git runs programs from settings, aliases and a few other subcommands.
+        "git" => words.Count > 1 && InertGit.Contains(words[1]),
+        "gh" => words.Count > 1 && InertGitHub.Contains(words[1]),
+        // It can write into a variable that another program runs.
+        "printf" => words.Count < 2 || !words[1].StartsWith("-v", StringComparison.Ordinal),
+        // The commands of a loop can run a value with more than one word.
+        "for" or "select" => !words.Any(word => word.Contains(' ') && Mentions(word)),
+        "rg" => !words.Any(word => word.StartsWith("--pre", StringComparison.Ordinal) || word.Contains(Hole)),
+        _ => Inert.Contains(name)
+    };
+
+    private void InspectShell(ShellCommand command, IReadOnlyList<string> words, int depth)
+    {
+        for (int i = 1; i < words.Count; i++)
+        {
+            string word = words[i];
+            if (word.StartsWith("--", StringComparison.Ordinal)) continue;
+            // -c can share its dash with other flags, as in -lc.
+            if (word.Length > 1 && word[0] is '-' or '+')
+            {
+                if (word.Contains('s')) break;
+                if (!word.Contains('c')) continue;
+                if (i + 1 >= words.Count || words[i + 1].Contains(Hole)) break;
+                command.Prints |= ReadCommands(words[i + 1], powerShell: false, depth + 1);
+                RefuseMention(command, words.Skip(i + 2), "a shell argument");
+                return;
+            }
+            if (word.Contains(Hole)) break;
+            RefuseMention(command, words.Skip(i), "a script");
+            return;
+        }
+        throw new UnreadableCommandException("a shell can run any text");
+    }
+
+    private void InspectPowerShell(ShellCommand command, IReadOnlyList<string> words, int depth)
+    {
+        for (int i = 1; i < words.Count; i++)
+        {
+            string word = words[i].ToLowerInvariant();
+            if (word is "-command" or "-c")
+            {
+                string text = string.Join(' ', words.Skip(i + 1));
+                if (text.Length == 0 || text == "-" || text.Contains(Hole)) break;
+                command.Prints |= ReadCommands(text, powerShell: true, depth + 1);
+                RefuseMention(command, [], "a shell");
+                return;
+            }
+            if (word is "-file" or "-f" && i + 1 < words.Count && !words[i + 1].Contains(Hole))
+            {
+                RefuseMention(command, words.Skip(i + 1), "a script");
+                return;
+            }
+            if (word is not ("-noprofile" or "-nologo" or "-noninteractive" or "-nop")) break;
+        }
+        throw new UnreadableCommandException("a shell can run any text");
+    }
+
+    private void InspectCmd(ShellCommand command, IReadOnlyList<string> words, int depth)
+    {
+        string text = string.Join(' ', words.Skip(2));
+        // cmd.exe has its own rules for these characters.
+        if (words.Count < 3 || words[1].ToLowerInvariant() is not ("/c" or "/k") || text.Contains(Hole) || text.AsSpan().IndexOfAny("^%\"!") >= 0)
+            throw new UnreadableCommandException("cmd can run any text");
+        // A backslash is part of a path there.
+        command.Prints |= ReadCommands(text.Replace('\\', '/'), powerShell: false, depth + 1);
+        RefuseMention(command, [], "a shell");
+    }
+
+    private void InspectFind(ShellCommand command, IReadOnlyList<string> words, int depth)
+    {
+        for (int i = 1; i < words.Count; i++)
+        {
+            if (words[i] is not ("-exec" or "-execdir" or "-ok" or "-okdir")) continue;
+            var run = words.Skip(i + 1).TakeWhile(word => word is not (";" or "+")).Append(Hole.ToString()).ToArray();
+            Inspect(command, run, depth + 1, direct: false);
+        }
+    }
+
+    private void InspectPackageRunner(ShellCommand command, IReadOnlyList<string> words, string name, int depth)
+    {
+        bool direct = name is "npx" or "bunx" or "pnpx";
+        if (!direct)
+        {
+            // Behind another option the word could be the value of that option.
+            string? first = words.Skip(1).SkipWhile(word => word is "-g" or "--global" or "-s" or "--silent").FirstOrDefault();
+            if (first != null && InertPackageManager.Contains(first)) return;
+            if (words.Skip(1).FirstOrDefault(word => !word.StartsWith('-')) is "run" or "run-script")
+            {
+                RefuseMention(command, words, name);
+                return;
+            }
+        }
+
+        // Only an option of the runner itself holds a script. The same option behind the program belongs to the program.
+        bool started = direct;
+        for (int i = 1; i < words.Count - 1 && words[i] != "--"; i++)
+        {
+            string word = words[i];
+            if (word is "-c" or "--call" or "--shell-mode")
+            {
+                // npm takes one word. The others pass the whole rest to a shell.
+                bool npm = name is "npx" or "npm";
+                string text = npm ? words[i + 1] : string.Join(' ', words.Skip(i + 1));
+                if (text.Contains(Hole)) throw new UnreadableCommandException("a shell can run any text");
+                command.Prints |= ReadCommands(text, powerShell: false, depth + 1);
+                RefuseSkipped(words, i, name);
+                RefuseMention(command, npm ? words.Skip(i + 2) : [], name);
+                return;
+            }
+            if (PackageManagerValues.Contains(word)) i++;
+            else if (!word.StartsWith('-'))
+            {
+                if (started || word is not ("exec" or "x" or "dlx")) break;
+                started = true;
+            }
+        }
+        InspectWrapped(command, words, name, depth);
+    }
+
+    // Take the first word that looks like a command. Options of a wrapper can have a value, so
+    // look further when that word is unknown or could be such a value.
+    private void InspectWrapped(ShellCommand command, IReadOnlyList<string> words, string name, int depth)
+    {
+        if (name == "command" && words.Count > 1 && words[1] is "-v" or "-V")
+        {
+            command.Reads = true;
+            return;
+        }
+        int first = 1;
+        while (first < words.Count && (words[first].StartsWith('-') || words[first].Contains('=') || IsDuration(words[first]))) first++;
+        bool value = first < words.Count && words[first - 1].StartsWith('-');
+        for (int i = first; i < words.Count; i++)
+        {
+            if (IsPackageOption(words, i)) continue;
+            string? candidate = BaseName(words[i]);
+            if (candidate == null && i == first) throw new UnreadableCommandException("the shell builds a command name at run time");
+            bool certain = i == first && !value && candidate != null;
+            bool known = IsUip(words[i]) || candidate != null && (Shells.Contains(candidate) || PowerShells.Contains(candidate) ||
+                Evaluators.Contains(candidate) || Wrappers.Contains(candidate) || PackageRunners.Contains(candidate) || candidate == "cmd") ||
+                certain && candidate == "find";
+            if (!known && !(certain && IsInert(candidate!, words.Skip(i).ToArray()))) continue;
+            RefuseSkipped(words, i, name);
+            var run = words.Skip(i).ToArray();
+            if (name == "xargs")
+            {
+                if (known && !IsUip(words[i])) break;
+                run = Append(words.Take(i).ToArray(), run);
+            }
+            Inspect(command, run, depth + 1, direct: false);
+            return;
+        }
+        if (name == "xargs") throw new UnreadableCommandException("xargs can run any text");
+        if (words.Take(first).Skip(1).Any(NamesUip)) throw new UnreadableCommandException($"it is unclear what {name} does with uip");
+        RefuseMention(command, words.Skip(first), name);
+    }
+
+    private static bool IsPackageOption(IReadOnlyList<string> words, int index) =>
+        words[index - 1] is "-p" or "--package" && Package().IsMatch(words[index]) ||
+        words[index].StartsWith("--package=", StringComparison.Ordinal) && Package().IsMatch(words[index]["--package=".Length..]);
+
+    // The words between a wrapper and its command set variables and options.
+    private static void RefuseSkipped(IReadOnlyList<string> words, int end, string name)
+    {
+        for (int i = 1; i < end; i++)
+            if (NamesUip(words[i]) && !IsPackageOption(words, i)) throw new UnreadableCommandException($"it is unclear what {name} does with uip");
+    }
+
+    // xargs puts words that it reads from another program at the end, or in place of a marker.
+    private static string[] Append(string[] options, string[] run)
+    {
+        string? marker = null;
+        for (int i = 0; i < options.Length; i++)
+        {
+            if (options[i].StartsWith("-I", StringComparison.Ordinal) || options[i].StartsWith("-J", StringComparison.Ordinal))
+                marker = options[i].Length > 2 ? options[i][2..] : i + 1 < options.Length ? options[i + 1] : "{}";
+            else if (options[i].StartsWith("-i", StringComparison.Ordinal)) marker = options[i].Length > 2 ? options[i][2..] : "{}";
+            else if (options[i].StartsWith("--replace", StringComparison.Ordinal)) marker = options[i].Length > 10 ? options[i][10..] : "{}";
+        }
+        string hole = Hole.ToString();
+        return string.IsNullOrEmpty(marker) ? [.. run, hole] : [.. run.Select(word => word.Replace(marker, hole, StringComparison.Ordinal))];
+    }
+
+    private static bool IsDuration(string word) => word.Length > 0 && char.IsAsciiDigit(word[0]) && word.All(c => char.IsAsciiDigit(c) || "smhd.".Contains(c));
+
+    private static bool IsUip(string word) => BaseName(word) == "uip" || Package().IsMatch(word);
+
+    // The program without folder and extension, or null when the shell completes the name at run time.
+    private static string? BaseName(string word)
+    {
+        string name = word[(word.AsSpan().LastIndexOfAny('/', '\\') + 1)..].ToLowerInvariant();
+        foreach (string extension in (ReadOnlySpan<string>)[".exe", ".cmd", ".bat", ".ps1"])
+            if (name.EndsWith(extension, StringComparison.Ordinal)) name = name[..^4];
+        return name.Contains(Hole) || name.Length == 0 && word.Length > 0 ? null : name;
+    }
+}

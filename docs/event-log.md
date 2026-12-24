@@ -98,7 +98,8 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | 201 | `test` | Information | Always |
 
 Set `SUPER_SIEM_EVENT_LOG_ALL_EVENTS=true` to write all events. Event 1 is the entry that
-the script writes when it creates the log.
+the script writes when it creates the log. The record format also has `agent.command`, which
+[`super guard`](agent-guard.md) writes to its own files and never to this log.
 
 To find jobs that failed, look for the IDs 102 and 103 or for the level Error. ID 102 is a run with
 an unhandled exception. ID 103 is a run that its host aborted or that **Terminate Workflow** ended.

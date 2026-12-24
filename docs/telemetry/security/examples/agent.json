@@ -8,9 +8,13 @@
   "io.github.marius_bughiu.super.schema.version": "1.2.0",
   "host.name": "DEV-07",
   "user.name": "developer",
-  "io.github.marius_bughiu.super.agent.name": "example-agent",
+  "io.github.marius_bughiu.super.agent.name": "claude-code",
   "io.github.marius_bughiu.super.agent.session.id": "session-01",
-  "io.github.marius_bughiu.super.agent.command": "git status",
-  "io.github.marius_bughiu.super.agent.decision": "allow",
-  "io.github.marius_bughiu.super.agent.rule": "read-only-git"
+  "io.github.marius_bughiu.super.agent.tool_call.id": "call-07",
+  "io.github.marius_bughiu.super.agent.cwd": "/work/orders",
+  "io.github.marius_bughiu.super.agent.git.commit": "3f1c0a9be2d47586a1c3e5f708192a3b4c5d6e7f",
+  "io.github.marius_bughiu.super.agent.command": "uip rpa publish --folder-path Finance --description ***",
+  "io.github.marius_bughiu.super.agent.command_class": "publish",
+  "io.github.marius_bughiu.super.agent.decision": "ask",
+  "io.github.marius_bughiu.super.agent.rule": "class: publish"
 }

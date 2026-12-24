@@ -17,6 +17,7 @@ internal static class Program
         super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
         super sarif --help   Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0.
         super deps --help    Audit the packages of an automation or a feed against a policy.
+        super guard --help   Check the uip commands of a coding agent from its hook.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
@@ -25,6 +26,7 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        if (args is ["guard", ..]) return Guard.GuardCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
         if (args is not ["jobs" or "sbom" or "sarif" or "deps", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)

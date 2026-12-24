@@ -1,0 +1,150 @@
+namespace Super.Cli.Guard;
+
+/// <summary>A command line that this tool cannot read with certainty.</summary>
+internal sealed class UnreadableCommandException(string reason) : Exception(reason);
+
+/// <summary>
+/// One simple command. A word holds <see cref="ShellScript.Hole"/> where the shell inserts text at run time.
+/// </summary>
+internal sealed class ShellCommand
+{
+    internal List<string> Words { get; } = [];
+    internal List<string> Assignments { get; } = [];
+    /// <summary>Text of a here-document or here-string.</summary>
+    internal string? Input { get; set; }
+    /// <summary>Reads or writes a file or a stream.</summary>
+    internal bool Redirected { get; set; }
+    /// <summary>A PowerShell value, such as $items or 'text'. It starts no program.</summary>
+    internal bool Expression { get; set; }
+    /// <summary>The output becomes the value of a variable.</summary>
+    internal bool Assigned { get; set; }
+    /// <summary>Where the command stands in its pipeline and in the pipelines of the groups around it.</summary>
+    internal PipeStage Stage { get; set; } = null!;
+    /// <summary>The command that receives the output through a substitution.</summary>
+    internal ShellCommand? User { get; set; }
+    /// <summary>Set by <see cref="UipCalls"/>: the command only reads its input as data.</summary>
+    internal bool Reads { get; set; }
+    /// <summary>Set by <see cref="UipCalls"/>: the command can print text that names uip.</summary>
+    internal bool Prints { get; set; }
+
+    internal bool IsEmpty => Words.Count == 0 && Assignments.Count == 0 && Input == null && !Redirected;
+}
+
+/// <summary>The commands that pipes connect. UipCalls notes the last stage, and the last one that can do anything with its input.</summary>
+internal sealed class Pipeline
+{
+    internal int Last { get; set; } = -1;
+    internal int LastUnknown { get; set; } = -1;
+}
+
+/// <summary>A position in a pipeline. Outer is the position of the group that holds it.</summary>
+internal sealed record PipeStage(PipeStage? Outer, Pipeline Pipeline, int Index);
+
+/// <summary>
+/// Reads the commands of one shell line, also those inside substitutions. Every construct that a reader
+/// does not know ends in <see cref="UnreadableCommandException"/>, because a guess could hide a command.
+/// </summary>
+internal abstract class ShellScript(string text, int depth)
+{
+    internal const char Hole = '\0';
+    private const int MaxDepth = 16;
+
+    protected string Source { get; } = text;
+    protected int Position { get; set; }
+    protected List<ShellCommand> Commands { get; private init; } = [];
+    protected PipeStage Stage { get; set; } = new(null, new(), 0);
+    /// <summary>The command that the reader works on.</summary>
+    protected ShellCommand Reading { get; set; } = new();
+
+    internal static List<ShellCommand> Read(string text, bool powerShell, int depth = 0)
+    {
+        if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
+        ShellScript script = powerShell ? new PowerShellScript(text, depth) : new BashScript(text, depth);
+        script.ReadList(null);
+        return script.Commands;
+    }
+
+    /// <summary>Read commands up to the closing character, or to the end of the text.</summary>
+    protected abstract void ReadList(char? close);
+
+    protected char Current => Peek(0);
+    protected char Peek(int offset) => Position + offset < Source.Length ? Source[Position + offset] : '\uffff';
+    protected bool AtEnd => Position >= Source.Length;
+    protected bool At(string value) => string.CompareOrdinal(Source, Position, value, 0, value.Length) == 0;
+
+    /// <summary>Read a substitution in place. Its commands join this script and the current command gets their output.</summary>
+    protected void ReadNested(char close)
+    {
+        int first = Commands.Count;
+        ReadList(close, null);
+        SetUser(first);
+    }
+
+    /// <summary>Read a group in place. Its commands share the input and output of the group.</summary>
+    protected void ReadGroup(char close) => ReadList(close, Stage);
+
+    private void ReadList(char close, PipeStage? outer)
+    {
+        var (stage, reading, level) = (Stage, Reading, depth);
+        Enter();
+        Stage = new(outer, new(), 0);
+        ReadList(close);
+        (Stage, Reading, depth) = (stage, reading, level);
+    }
+
+    private void SetUser(int first)
+    {
+        for (int i = first; i < Commands.Count; i++) Commands[i].User ??= Reading;
+    }
+
+    protected void Add(ShellCommand command)
+    {
+        command.Stage = Stage;
+        Commands.Add(command);
+    }
+
+    protected void NextPipeline() => Stage = new(Stage.Outer, new(), 0);
+    protected void NextStage() => Stage = Stage with { Index = Stage.Index + 1 };
+
+    /// <summary>Start a group that a word opens, such as { or while.</summary>
+    protected void OpenGroup()
+    {
+        Enter();
+        Stage = new(Stage, new(), 0);
+    }
+
+    protected void CloseGroup()
+    {
+        if (Stage.Outer == null) return;
+        Stage = Stage.Outer;
+        Leave();
+    }
+
+    /// <summary>Count each nested construct. A stack overflow would end the process without an answer.</summary>
+    protected void Enter()
+    {
+        if (++depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
+    }
+
+    protected void Leave() => depth--;
+
+    protected void ReadText(string nested, bool powerShell)
+    {
+        int first = Commands.Count;
+        Commands.AddRange(Read(nested, powerShell, depth + 1));
+        SetUser(first);
+    }
+
+    protected int Find(char value)
+    {
+        int end = Source.IndexOf(value, Position);
+        return end >= 0 ? end : throw new UnreadableCommandException("a quote or bracket is not closed");
+    }
+
+    protected void SkipLine()
+    {
+        while (!AtEnd && Current != '\n') Position++;
+    }
+
+    protected static bool IsName(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
+}

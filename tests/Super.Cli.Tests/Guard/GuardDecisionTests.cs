@@ -1,0 +1,335 @@
+using Super.Cli.Guard;
+using Xunit;
+
+namespace Super.Cli.Tests.Guard;
+
+public sealed class GuardDecisionTests : IDisposable
+{
+    private readonly GuardFolder _guard = new();
+    public void Dispose() => _guard.Dispose();
+
+    [Theory]
+    // Plain calls take the answer of their class.
+    [InlineData("uip rpa analyze", "allow")]
+    [InlineData("uip rpa analyze --project-dir ./Orders --output json", "allow")]
+    [InlineData("uip rpa --project-dir ./Orders analyze", "allow")]
+    [InlineData("uip or jobs list --folder-path 'Shared/Orders'", "allow")]
+    [InlineData("uip rpa analyze && uip rpa pack", "allow")]
+    [InlineData("uip rpa publish", "ask")]
+    [InlineData("uip rpa remote exec Main.xaml", "ask")]
+    [InlineData("uip or jobs start", "ask")]
+    [InlineData("uip login", "ask")]
+    [InlineData("uip orchestrator jobs start", "ask")]
+    [InlineData("uip login --authority https://example.org", "ask")]
+    [InlineData("uip api GET /odata/Assets", "ask")]
+    [InlineData("uip or assets delete Key", "deny")]
+    [InlineData("uip or assets get-asset-value Key", "deny")]
+    // Help never runs the command.
+    [InlineData("uip", "allow")]
+    [InlineData("uip --version", "allow")]
+    [InlineData("uip rpa publish --help", "allow")]
+    [InlineData("uip or assets delete --help", "allow")]
+    // Here --help is or can be a value.
+    [InlineData("uip or assets delete Key --help", "deny")]
+    [InlineData("uip solution upload --name --help", "ask")]
+    // Unknown and incomplete commands.
+    [InlineData("uip rpa obliterate", "deny")]
+    [InlineData("uip obliterate --help", "deny")]
+    [InlineData("uip rpa", "deny")]
+    // UiPath's catalog does not list the subcommands of these two.
+    [InlineData("uip context-grounding delete-index prod", "deny")]
+    [InlineData("uip coder obliterate", "deny")]
+    [InlineData("uip --new-option rpa analyze", "deny")]
+    [InlineData("uip RPA analyze", "deny")]
+    [InlineData("uip $GROUP analyze", "deny")]
+    [InlineData("uip rpa \"$VERB\"", "deny")]
+    [InlineData("uip r* analyze", "deny")]
+    [InlineData("uip {rpa,publish}", "deny")]
+    // The strictest call wins.
+    [InlineData("uip rpa analyze; uip rpa publish", "ask")]
+    [InlineData("uip rpa publish || uip or assets delete Key", "deny")]
+    [InlineData("uip rpa analyze | uip rpa publish &", "ask")]
+    [InlineData("uip rpa analyze\nuip rpa publish", "ask")]
+    [InlineData("(uip rpa analyze; uip rpa publish)", "ask")]
+    [InlineData("{ uip rpa publish; }", "ask")]
+    [InlineData("if true; then uip rpa publish; fi", "ask")]
+    [InlineData("[[ -f a ]] && uip rpa publish", "ask")]
+    [InlineData("[ -f a ] && uip rpa publish", "ask")]
+    [InlineData("for p in a b; do uip or jobs start $p; done", "ask")]
+    [InlineData("! uip rpa publish", "ask")]
+    [InlineData("echo \"$(uip rpa publish)\"", "ask")]
+    [InlineData("echo `uip rpa publish`", "ask")]
+    [InlineData("echo \"`uip rpa publish`\"", "ask")]
+    [InlineData("echo ${X:-$(uip rpa publish)}", "ask")]
+    [InlineData("diff <(uip rpa publish) a", "ask")]
+    [InlineData("git status # uip\nuip rpa publish", "ask")]
+    // The name survives quotes, escapes, paths, prefixes and wrappers.
+    [InlineData("u\"i\"p rpa publish", "ask")]
+    [InlineData("u\\ip rpa publish", "ask")]
+    [InlineData("'uip' rpa pub\\\nlish", "ask")]
+    [InlineData("UIP rpa publish", "ask")]
+    [InlineData("/usr/local/bin/uip rpa publish", "ask")]
+    [InlineData("$HOME/node_modules/.bin/uip rpa publish", "ask")]
+    [InlineData("./uip.cmd rpa publish", "ask")]
+    [InlineData("UIPATH_TENANT=Prod uip rpa publish", "ask")]
+    [InlineData("env -i A=1 uip rpa publish", "ask")]
+    [InlineData("sudo -u bob uip rpa publish", "ask")]
+    [InlineData("time nohup nice -n 5 uip rpa publish", "ask")]
+    [InlineData("timeout 30s uip rpa publish", "ask")]
+    [InlineData("command uip rpa publish", "ask")]
+    [InlineData("npx uip rpa publish", "ask")]
+    [InlineData("npx --yes @uipath/cli@1.208.1 rpa publish", "ask")]
+    [InlineData("npx -p @uipath/cli uip rpa publish", "ask")]
+    [InlineData("npx -c 'uip rpa publish'", "ask")]
+    [InlineData("npm exec -- uip rpa publish", "ask")]
+    [InlineData("pnpm dlx @uipath/cli rpa publish", "ask")]
+    [InlineData("node node_modules/@uipath/cli/dist/index.js rpa publish", "ask")]
+    [InlineData("bash -c 'uip rpa publish'", "ask")]
+    [InlineData("bash -lc \"cd a && uip rpa publish\"", "ask")]
+    [InlineData("sh -c \"bash -c 'uip rpa publish'\"", "ask")]
+    [InlineData("eval uip rpa publish", "ask")]
+    [InlineData("pwsh -NoProfile -Command uip rpa publish", "ask")]
+    [InlineData("cmd /c uip rpa publish", "ask")]
+    [InlineData("ls | xargs -n 1 uip or jobs start", "ask")]
+    [InlineData("find . -name '*.nupkg' -exec uip or packages upload {} \\;", "ask")]
+    // An option behind uip belongs to uip, also when the package runner knows it.
+    [InlineData("npx uip rpa publish -c Release", "ask")]
+    [InlineData("npx uip or assets delete Key -c x", "deny")]
+    [InlineData("npx uip or assets create Db --description -c x", "ask")]
+    [InlineData("npx @uipath/cli rpa publish --call x", "ask")]
+    [InlineData("npm exec -- uip rpa publish -c Release", "ask")]
+    [InlineData("npm exec uip -- rpa publish -c Release", "deny")]
+    [InlineData("yarn uip rpa publish -c Release", "ask")]
+    [InlineData("bunx uip rpa publish -c x", "ask")]
+    [InlineData("pnpm exec uip rpa publish -c x", "ask")]
+    [InlineData("npm exec -c 'uip rpa publish'", "ask")]
+    [InlineData("npx -p @uipath/cli -c 'uip rpa publish'", "ask")]
+    [InlineData("npx -c 'echo a' uip or assets delete Key", "deny")]
+    [InlineData("pnpm exec -c uip rpa publish", "ask")]
+    // The value of an option is no subcommand.
+    [InlineData("npm --prefix list exec uip rpa publish", "ask")]
+    [InlineData("npm --prefix pack exec -- uip or assets delete Key", "deny")]
+    [InlineData("pnpm -C ci exec uip rpa publish", "ask")]
+    [InlineData("pnpm --filter config exec uip or assets delete Key", "deny")]
+    [InlineData("yarn --cwd config uip or assets delete Key", "deny")]
+    [InlineData("npm -w add exec uip rpa publish", "ask")]
+    [InlineData("npm --prefix find exec uip rpa publish", "ask")]
+    [InlineData("sudo -u find uip rpa publish", "ask")]
+    [InlineData("npm -g install @uipath/cli", "none")]
+    // Too unclear to judge.
+    [InlineData("echo rpa publish | xargs uip", "deny")]
+    [InlineData("echo 'uip rpa publish' | sh", "deny")]
+    [InlineData("bash <<< 'uip rpa publish'", "deny")]
+    [InlineData("bash <<EOF\nuip rpa publish\nEOF", "deny")]
+    [InlineData("cat <<EOF\n$(uip rpa publish)\nEOF", "deny")]
+    [InlineData("X='uip rpa publish'; $X", "deny")]
+    [InlineData("X='uip rpa publish'; eval $X", "deny")]
+    [InlineData("X=uip; bash -c \"$X rpa publish\"", "deny")]
+    [InlineData("echo 'uip rpa publish' | xargs -I% sh -c %", "deny")]
+    [InlineData("${X:-uip rpa publish}", "deny")]
+    [InlineData("command ${X:=uip rpa publish} env -i", "deny")]
+    [InlineData("${X-uip} rpa publish", "deny")]
+    [InlineData("npm run release -- uip", "deny")]
+    [InlineData("[u]ip rpa analyze; echo uip", "deny")]
+    [InlineData("alias u=uip; u rpa publish", "deny")]
+    [InlineData("u() { uip \"$@\"; }; u rpa publish", "deny")]
+    [InlineData("case x in x) uip rpa publish;; esac", "deny")]
+    [InlineData("python -c \"import os; os.system('uip rpa publish')\"", "deny")]
+    [InlineData("ssh host uip rpa publish", "deny")]
+    [InlineData("git -c alias.x='!uip rpa publish' x", "deny")]
+    [InlineData("cp /usr/bin/uip /tmp/other", "deny")]
+    [InlineData("echo publish | xargs -Ianalyze uip rpa analyze", "deny")]
+    [InlineData("echo 1 | xargs -I {} uip rpa analyze {}", "none")]
+    [InlineData("uip rpa publish 'open", "deny")]
+    [InlineData("(uip rpa analyze", "deny")]
+    [InlineData("uip rpa analyze $((1<<2))", "deny")]
+    [InlineData("cat <<EOF\nuip rpa publish", "deny")]
+    // The text can reach a program that runs it.
+    [InlineData("node <<'EOF'\nrequire('child_process').execSync('uip rpa publish')\nEOF", "deny")]
+    [InlineData("node <<< \"require('child_process').execSync('uip rpa publish')\"", "deny")]
+    [InlineData("python3 <<'EOF'\nimport os\nos.system('uip rpa publish')\nEOF", "deny")]
+    [InlineData("ssh host <<'EOF'\nuip rpa publish\nEOF", "deny")]
+    [InlineData("cat <<'EOF' | node\nrequire('child_process').execSync('uip rpa publish')\nEOF", "deny")]
+    [InlineData("cat <<'EOF' | python3 -\nimport os\nos.system('uip rpa publish')\nEOF", "deny")]
+    [InlineData("echo 'uip rpa publish' | ssh host", "deny")]
+    [InlineData("echo 'uip rpa publish' |\n\n ssh host", "deny")]
+    [InlineData("echo 'uip rpa publish' | cat | at now", "deny")]
+    [InlineData("echo 'uip rpa publish' | sudo tee a | parallel", "deny")]
+    [InlineData("(echo 'uip rpa publish') | ssh host", "deny")]
+    [InlineData("{ echo 'uip rpa publish'; } | ssh host", "deny")]
+    [InlineData("echo 'uip rpa publish' | { cat; } | ssh host", "deny")]
+    [InlineData("echo 'uip rpa publish' | while read -r c; do ssh host \"$c\"; done", "deny")]
+    [InlineData("while read -r c; do ssh host \"$c\"; done <<< 'uip rpa publish'", "deny")]
+    [InlineData("for c in 'uip rpa publish'; do ssh host \"$c\"; done", "deny")]
+    [InlineData("echo 'uip rpa publish' > >(ssh host)", "deny")]
+    [InlineData("ssh host \"$(echo 'uip rpa publish')\"", "deny")]
+    [InlineData("ssh host \"$(echo \"$(echo 'uip rpa publish')\")\"", "deny")]
+    [InlineData("ssh host `echo 'uip rpa publish'`", "deny")]
+    [InlineData("bash -c \"echo 'uip rpa publish'\" | ssh host", "deny")]
+    [InlineData("source <(echo uip rpa publish)", "deny")]
+    [InlineData(". <(echo uip rpa publish)", "deny")]
+    // A program can start what a variable holds.
+    [InlineData("CMD='uip rpa publish' make deploy", "deny")]
+    [InlineData("GIT_EDITOR='uip rpa publish' git commit", "deny")]
+    [InlineData("PAGER='uip rpa publish #' git log -1", "deny")]
+    [InlineData("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0='!uip rpa publish' git zz", "deny")]
+    [InlineData("export EDITOR='uip rpa publish'; crontab -e", "deny")]
+    [InlineData("EDITOR='uip rpa publish'; git commit", "deny")]
+    [InlineData("env PAGER='uip rpa publish' git log", "deny")]
+    [InlineData("EDITOR=$(echo uip rpa publish) git commit", "deny")]
+    [InlineData("env EDITOR=$(echo uip rpa publish) git commit", "deny")]
+    [InlineData("printf -v EDITOR 'uip rpa publish'; git commit", "deny")]
+    // The first word names uip in a way that only some shells or systems know.
+    [InlineData("=uip rpa publish", "deny")]
+    [InlineData("/opt/uip.js rpa publish", "deny")]
+    [InlineData("node -e \"require('child_process').execSync('uip rpa publish')\" uip --version", "deny")]
+    // The shell sees another end of the here-document than a simple reader.
+    [InlineData("cat <<E\nfoo\\\nE\ncat <<'E2'\nE\nuip rpa publish\nE2", "deny")]
+    [InlineData("cat <<EE\nE\\\nE\nuip rpa publish\nEE", "deny")]
+    [InlineData("cat <<E\nE\r\ncat <<'E2'\nE\nuip rpa publish\nE2", "deny")]
+    // Something runs next to an allowed call, so the agent decides as usual.
+    [InlineData("cd Orders && uip rpa analyze", "none")]
+    [InlineData("uip rpa analyze > report.json", "none")]
+    [InlineData("uip rpa analyze \"$PWD\"", "none")]
+    [InlineData("npx uip rpa analyze", "none")]
+    [InlineData("PATH=/tmp/x:$PATH uip rpa analyze", "none")]
+    [InlineData("./uip rpa analyze", "none")]
+    [InlineData("uip rpa analyze 2>&1", "allow")]
+    [InlineData("uip rpa analyze 2>/dev/null", "allow")]
+    // The name is data here or belongs to something else.
+    [InlineData("git status", "none")]
+    [InlineData("echo uip rpa publish", "none")]
+    [InlineData("grep -r 'uip rpa publish' docs", "none")]
+    [InlineData("command -v uip", "none")]
+    [InlineData("which uip && echo found", "none")]
+    [InlineData("npm install -g @uipath/cli", "none")]
+    [InlineData("git commit -m 'Document uip rpa publish'", "none")]
+    [InlineData("cat > notes.md <<'EOF'\nuip rpa publish $(date)\nEOF", "none")]
+    [InlineData("cat uip.json tools/uip/readme.md", "none")]
+    [InlineData("dotnet build equip.csproj", "none")]
+    [InlineData("docker build -t my-uip .", "none")]
+    // Text about uip that only reaches programs that read data.
+    [InlineData("git commit -m \"$(cat <<'EOF'\nDocument uip rpa publish\nEOF\n)\"", "none")]
+    [InlineData("gh pr create --title a --body \"$(cat <<'EOF'\nDocument uip rpa publish\nEOF\n)\"", "none")]
+    [InlineData("cat <<'EOF' | tee notes.md | sort | head -1\nuip rpa publish\nEOF", "none")]
+    [InlineData("echo 'uip rpa publish' | grep publish; dotnet build", "none")]
+    [InlineData("echo 'uip rpa publish' || dotnet build", "none")]
+    [InlineData("for t in uip npm; do command -v $t; done | sort", "none")]
+    [InlineData("if which uip; then dotnet build; fi", "none")]
+    [InlineData("ls -l \"$(which uip)\"", "none")]
+    [InlineData("cat <<E\nuip\nE\r\n", "none")]
+    [InlineData("cat > Dockerfile <<E\nRUN npm install -g @uipath/cli && \\\n  uip --version\nE", "none")]
+    [InlineData("export UIP=1 PATH=/opt/uip:$PATH; UIP=1 dotnet build", "none")]
+    [InlineData("PATH=/opt/uip:$PATH uip rpa analyze", "none")]
+    public void ClaudeCodeFollowsTheDefaultPolicyInBash(string command, string expected) =>
+        Assert.Equal(expected, _guard.Decide(command));
+
+    [Theory]
+    [InlineData("uip rpa analyze", "allow")]
+    [InlineData("uip rpa analyze 2>&1", "allow")]
+    [InlineData("uip rpa publish", "ask")]
+    [InlineData("& uip rpa publish", "ask")]
+    [InlineData("& 'C:\\Program Files\\nodejs\\uip.cmd' rpa publish", "ask")]
+    [InlineData("C:\\tools\\uip.exe rpa publish", "ask")]
+    [InlineData("C:\\tools\\u`ip.ps1 rpa publish", "ask")]
+    [InlineData("$r = uip rpa publish", "ask")]
+    [InlineData("$r=uip rpa publish; $r", "ask")]
+    [InlineData("cd a; uip rpa publish | Out-Null", "ask")]
+    [InlineData("uip rpa analyze && uip rpa publish", "ask")]
+    [InlineData("if ($true) { uip rpa publish } else { Get-Date }", "ask")]
+    [InlineData("if($true){uip rpa publish}", "ask")]
+    [InlineData("1..3 | ForEach-Object { uip or jobs start $_ }", "ask")]
+    [InlineData("1..3 | % { uip or jobs start $_ }", "ask")]
+    [InlineData("Write-Host \"$(uip rpa publish)\"", "ask")]
+    [InlineData("uip rpa `\n publish", "ask")]
+    [InlineData("<# uip #> uip rpa publish", "ask")]
+    [InlineData("powershell -c \"uip rpa publish\"", "ask")]
+    [InlineData("npx '@uipath/cli' rpa publish", "ask")]
+    [InlineData("uip rpa $verb", "deny")]
+    [InlineData("uip @arguments", "deny")]
+    [InlineData("uip rpa,publish", "deny")]
+    [InlineData("uip --% rpa publish", "deny")]
+    [InlineData("$c = 'uip'; & $c rpa publish", "deny")]
+    [InlineData("$c = 'uip rpa publish'; iex $c", "deny")]
+    [InlineData("Invoke-Expression 'uip rpa publish'", "deny")]
+    [InlineData("Start-Process uip -ArgumentList 'rpa','publish'", "deny")]
+    [InlineData("Set-Alias u uip; u rpa publish", "deny")]
+    [InlineData("powershell -EncodedCommand dQBpAHAA # uip", "deny")]
+    [InlineData("uip rpa publish \u201cx\u201d", "deny")]
+    [InlineData("uip rpa analyze (", "deny")]
+    // A value in a variable or a method call can start uip.
+    [InlineData("[Diagnostics.Process]::Start('uip','rpa publish')", "deny")]
+    [InlineData("[System.Diagnostics.Process]::Start(\"uip\", \"rpa publish\")", "deny")]
+    [InlineData("(New-Object -ComObject WScript.Shell).Run('uip rpa publish')", "deny")]
+    [InlineData("$shell.Run('uip rpa publish')", "deny")]
+    [InlineData("$env:GIT_PAGER='uip rpa publish'; git log", "deny")]
+    [InlineData("${env:GIT_PAGER}='uip rpa publish'; git log", "deny")]
+    [InlineData("$env:GIT_PAGER = Write-Output 'uip rpa publish'; git log", "deny")]
+    [InlineData("'uip rpa publish' | ssh host", "deny")]
+    [InlineData("'uip rpa publish' |\n ssh host", "deny")]
+    [InlineData("'uip rpa publish'\n\n | ssh host", "deny")]
+    [InlineData("(echo 'uip rpa publish') | ssh host", "deny")]
+    [InlineData("'uip rpa publish' | ForEach-Object { ssh host $_ }", "deny")]
+    [InlineData("pnpm --filter config exec uip or assets delete Key", "deny")]
+    [InlineData("'uip rpa publish' | Out-File notes.md", "none")]
+    [InlineData("@'\nuip rpa publish\n'@ | Set-Content notes.md; dotnet build", "none")]
+    [InlineData("git commit -m @'\nDocument uip rpa publish\n'@", "none")]
+    [InlineData("if (Get-Command uip) { Write-Host 'uip rpa publish' }", "none")]
+    [InlineData("Set-Location a; uip rpa analyze", "none")]
+    [InlineData("uip rpa analyze (Get-Location)", "none")]
+    [InlineData("Get-Command uip", "none")]
+    [InlineData("Get-ChildItem -Recurse", "none")]
+    [InlineData("Write-Host 'uip rpa publish'", "none")]
+    public void ClaudeCodeFollowsTheDefaultPolicyInPowerShell(string command, string expected) =>
+        Assert.Equal(expected, _guard.Decide(command, tool: "PowerShell"));
+
+    [Theory]
+    [InlineData("codex", "deny", "none")]
+    [InlineData("copilot-cli", "ask", "allow")]
+    [InlineData("gemini-cli", "deny", "allow")]
+    [InlineData("antigravity", "force_ask", "allow")]
+    public void OtherAgentsGetTheirOwnAnswer(string agent, string publish, string analyze)
+    {
+        Assert.Equal(publish, _guard.Decide("uip rpa publish", agent));
+        Assert.Equal(analyze, _guard.Decide("uip rpa analyze", agent));
+        Assert.Equal("deny", _guard.Decide("uip rpa obliterate", agent));
+        Assert.Equal("deny", _guard.Decide("uip or assets get-asset-value Key", agent));
+        // An agent that expects an answer in every case gets its neutral one.
+        Assert.Equal(agent == "antigravity" ? "allow" : "none", _guard.Decide("git status", agent));
+        Assert.Equal([publish == "force_ask" ? "ask" : publish, "allow", "deny", "deny"], _guard.Records().Select(record => record["agent.decision"]));
+    }
+
+    [Fact]
+    public void DeepNestingEndsInADenyInsteadOfACrash()
+    {
+        Assert.Equal("deny", _guard.Decide(new string('(', 50_000) + "uip rpa analyze" + new string(')', 50_000)));
+        Assert.Equal("deny", _guard.Decide(string.Concat(Enumerable.Repeat("echo $(", 5000)) + "uip rpa analyze"));
+        Assert.Equal("deny", _guard.Decide(string.Concat(Enumerable.Repeat("sudo ", 5000)) + "uip rpa analyze"));
+    }
+
+    // Some agents run the command when a hook takes too long.
+    [Fact]
+    public void ALongLineIsDecidedInTime()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        foreach (string part in new[] { "a", "-uip", "${", "${a:-\"", "{", "$(", "`", "'", "x=", "uip ", "\n<<E ", "sudo " })
+        {
+            Assert.Equal("deny", _guard.Decide("uip " + string.Concat(Enumerable.Repeat(part, 2_000_000 / part.Length))));
+            Assert.NotEqual("allow", _guard.Decide("uip rpa publish; " + string.Concat(Enumerable.Repeat(part, 200_000 / part.Length))));
+        }
+        Assert.Equal("none", _guard.Decide("cat <<E\n" + new string('a', 4_000_000) + "\nE"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public void EveryCommandOfTheTableResolvesToItsOwnClass()
+    {
+        var table = UipCommands.Load();
+        Assert.True(table.All.Count > 1500);
+        Assert.All(table.All, item =>
+        {
+            var command = table.Resolve([.. item.Key.Split(' '), "--output", "json"]);
+            Assert.Equal((item.Key, item.Value), (command.Path, command.Class));
+        });
+    }
+}

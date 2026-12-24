@@ -1,0 +1,194 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+using Super.Cli.Guard;
+using Xunit;
+
+namespace Super.Cli.Tests.Guard;
+
+public sealed class GuardAuditTests : IDisposable
+{
+    // Synthetic values in the format of a GitHub token and a JSON web token.
+    private const string Token = "ghp_x7Kq2mVb9TzR4wLn8YcJ5sHd3fGa6pEu1oXi";
+    private const string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0NzExIn0.c2lnbmF0dXJlLXZhbHVlLTEyMw";
+
+    private readonly GuardFolder _guard = new();
+    public void Dispose() => _guard.Dispose();
+
+    [Fact]
+    public void EachDecisionAboutUipWritesOneRecordOfThePublishedSchema()
+    {
+        foreach (string command in new[] { "uip rpa analyze", "uip rpa publish", "uip rpa obliterate", "cd a && uip rpa analyze", "ssh host uip" })
+            _guard.Decide(command);
+        _guard.Decide("git status");
+        _guard.Decide("echo uip");
+        var records = _guard.Records();
+        Assert.Equal([
+            ("uip rpa analyze", "allow", "class: local", "local"),
+            ("uip rpa publish", "ask", "class: publish", "publish"),
+            ("uip rpa obliterate", "deny", "unknown", null),
+            ("uip rpa analyze", "none", "class: local", "local"),
+            ("(not readable)", "deny", "unreadable", null)
+        ], records.Select(record => (record["agent.command"], record["agent.decision"], record["agent.rule"], record.GetValueOrDefault("agent.command_class"))));
+        Assert.All(records, record =>
+        {
+            Assert.Equal(("agent.command", "Reported", "claude-code", "session-1", "call-1"), (record["security.event"],
+                record["security.outcome"], record["agent.name"], record["agent.session.id"], record["agent.tool_call.id"]));
+            Assert.Equal(Path.GetTempPath(), record["agent.cwd"]);
+        });
+        Assert.Equal(records.Count, records.Select(record => record["security.id"]).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("uip or assets create ApiKey " + Token)]
+    [InlineData("uip or assets create ApiKey plain-value-4821")]
+    [InlineData("uip or assets update 5b1c5d3e-94a1-4d0c-9d0f-3c1c2f0a7a11 4821482148")]
+    [InlineData("uip login --client-secret " + Token)]
+    [InlineData("uip login --client-secret plain-value-4821")]
+    [InlineData("uip login --client-secret=plain-value-4821")]
+    [InlineData("uip login --client-secret -plain-value-4821")]
+    [InlineData("uip login --client-secret --plain-value-x4821")]
+    [InlineData("uip login --brand-new-secret plain-value-4821")]
+    [InlineData("uip login -pplain-value-4821")]
+    [InlineData("uip login 'plain-value-4821 with words'")]
+    [InlineData("uip or jobs list --folder-path " + Token)]
+    [InlineData("uip or jobs list --folder-path=" + Jwt)]
+    [InlineData("uip rpa analyze " + Jwt)]
+    [InlineData("uip rpa plain-value-4821")]
+    [InlineData("uip " + Token + " analyze")]
+    [InlineData("uip api GET /x --header 'Authorization: Bearer " + Jwt + "'")]
+    [InlineData("TOKEN=" + Token + " uip rpa publish")]
+    [InlineData("curl -H 'Authorization: Bearer " + Token + "' x | uip rpa publish")]
+    [InlineData("ssh host uip login --client-secret plain-value-4821")]
+    public void SecretsStayOutOfTheRecordAndTheAnswer(string command)
+    {
+        string answer = _guard.Send(GuardFolder.Payload("claude-code", command));
+        string text = answer + string.Concat(Directory.GetFiles(_guard.Audit).Select(File.ReadAllText));
+        // A random ID can hold these digits by chance.
+        text = text.Replace(Assert.Single(_guard.Records())["security.id"], "");
+        foreach (string secret in new[] { Token, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
+    }
+
+    [Fact]
+    public void ARecordShowsHarmlessArguments()
+    {
+        _guard.Decide("uip or jobs start 5b1c5d3e-94a1-4d0c-9d0f-3c1c2f0a7a11 --folder-path 'Shared/Orders' --input-arguments '{}' --yes --tenant=Dev");
+        Assert.Equal("uip or jobs start 5b1c5d3e-94a1-4d0c-9d0f-3c1c2f0a7a11 --folder-path Shared/Orders --input-arguments *** --yes --tenant=Dev",
+            Assert.Single(_guard.Records())["agent.command"]);
+    }
+
+    [Fact]
+    public void ALongCommandKeepsTheRecordValid()
+    {
+        _guard.Decide(string.Join(" && ", Enumerable.Repeat("uip or jobs list --folder-path Shared/Orders", 2000)));
+        Assert.Equal(4096, Assert.Single(_guard.Records())["agent.command"].Length);
+    }
+
+    [Fact]
+    public void TheRecordNamesTheCheckedOutCommit()
+    {
+        const string first = "0123456789abcdef0123456789abcdef01234567", second = "89abcdef0123456789abcdef0123456789abcdef";
+        string project = Path.Combine(_guard.Root, "repo", "src"), git = Path.Combine(_guard.Root, "repo", ".git");
+        Directory.CreateDirectory(project);
+        Directory.CreateDirectory(Path.Combine(git, "refs", "heads", "team"));
+        string? Read() => GitHead.Read(project);
+
+        File.WriteAllText(Path.Combine(git, "HEAD"), first + "\n");
+        Assert.Equal(first, Read());
+        File.WriteAllText(Path.Combine(git, "HEAD"), "ref: refs/heads/team/main\n");
+        Assert.Null(Read());
+        File.WriteAllText(Path.Combine(git, "packed-refs"), $"# pack-refs\n{first} refs/heads/main\n{second} refs/heads/team/main\n");
+        Assert.Equal(second, Read());
+        File.WriteAllText(Path.Combine(git, "refs", "heads", "team", "main"), first + "\n");
+        Assert.Equal(first, Read());
+
+        // A linked worktree keeps HEAD in a folder of its own and shares the branches.
+        string linked = Path.Combine(_guard.Root, "linked"), data = Path.Combine(git, "worktrees", "linked");
+        Directory.CreateDirectory(linked);
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(linked, ".git"), $"gitdir: {data}\n");
+        File.WriteAllText(Path.Combine(data, "HEAD"), "ref: refs/heads/team/main\n");
+        File.WriteAllText(Path.Combine(data, "commondir"), "../..\n");
+        Assert.Equal(first, GitHead.Read(linked));
+
+        _guard.Send(GuardFolder.Payload("codex", "uip rpa analyze", folder: linked), "codex");
+        Assert.Equal(first, Assert.Single(_guard.Records())["agent.git.commit"]);
+        File.WriteAllText(Path.Combine(data, "HEAD"), "ref: ../../secret\n");
+        Assert.Null(GitHead.Read(linked));
+    }
+
+    [Fact]
+    public void WithoutARecordTheCommandIsDenied()
+    {
+        File.WriteAllText(_guard.Audit, "not a folder");
+        string answer = _guard.Send(GuardFolder.Payload("claude-code", "uip rpa analyze"));
+        Assert.Equal("deny", GuardFolder.Decision(answer));
+        Assert.Contains("audit record", answer);
+        Assert.Equal("none", _guard.Decide("git status"));
+    }
+
+    [Fact]
+    public void TheFileIsPrivateAndNeverALink()
+    {
+        _guard.Decide("uip rpa analyze");
+        string file = Assert.Single(Directory.GetFiles(_guard.Audit));
+        Assert.Equal($"super-agent-{DateTime.UtcNow:yyyy-MM-dd}.jsonl", Path.GetFileName(file));
+        if (OperatingSystem.IsWindows()) return;
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(_guard.Audit));
+
+        string target = Path.Combine(_guard.Root, "other.txt");
+        File.Move(file, target);
+        File.CreateSymbolicLink(file, target);
+        long length = new FileInfo(target).Length;
+        Assert.Equal("deny", _guard.Decide("uip rpa analyze"));
+        Assert.Equal(length, new FileInfo(target).Length);
+    }
+
+    [Fact]
+    public void ALineThatACrashCutOffDoesNotDamageTheNextOne()
+    {
+        string path = AuditFile.Append(_guard.Audit, DateTime.UtcNow, "{}");
+        File.AppendAllText(path, "{\"torn");
+        AuditFile.Append(_guard.Audit, DateTime.UtcNow, "{\"next\":1}");
+        Assert.Equal(["{}", "{\"torn", "{\"next\":1}"], File.ReadAllLines(path));
+    }
+
+    [Fact]
+    public async Task SeveralProcessesCanWriteAtTheSameTime()
+    {
+        const int processes = 8;
+        string payload = GuardFolder.Payload("claude-code", "uip rpa publish");
+        await Task.WhenAll(Enumerable.Range(0, processes).Select(_ => GuardProcess.Run(payload, "--agent", "claude-code", "--audit", _guard.Audit)));
+        Assert.Equal(processes, _guard.Records().Count);
+    }
+}
+
+/// <summary>Starts the real command, as an agent does.</summary>
+internal static class GuardProcess
+{
+    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args)
+    {
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false)
+        };
+        foreach (string arg in (string[])[typeof(Program).Assembly.Location, "guard", .. args]) start.ArgumentList.Add(arg);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var process = Process.Start(start)!;
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
+            var error = process.StandardError.ReadToEndAsync(limit.Token);
+            await process.StandardInput.WriteAsync(payload.AsMemory(), limit.Token);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(limit.Token);
+            return (process.ExitCode, await output, await error);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
+}
