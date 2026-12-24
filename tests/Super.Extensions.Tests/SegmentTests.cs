@@ -365,6 +365,36 @@ public sealed class SegmentTests : IDisposable
         Assert.Equal(["Mine", "Other"], sink.Names);
     }
 
+    [Fact]
+    public void AStuckSinkLeavesAnUnloadTimeForTheLastEventsOfTheOthers()
+    {
+        var stuck = new Sink { Block = true };
+        var healthy = new Sink();
+        var options = new SinkOptions { BatchDelay = TimeSpan.FromSeconds(30), DrainTimeout = TimeSpan.FromSeconds(30) };
+        SinkPipeline[] pipelines = [new(stuck, options), new(healthy, options)];
+        var run = new SinkDiagnostics();
+        foreach (var pipeline in pipelines)
+        {
+            run.Register("Sink", pipeline);
+            Assert.True(pipeline.TryEnqueue(new("Step")));
+        }
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(TimeSpan.FromSeconds(3), () =>
+        {
+            // The run summary needs final counters and follows this wait.
+            run.Settle();
+            Assert.InRange(clock.ElapsedMilliseconds, 1400, 2500);
+            Assert.Equal(["Step"], healthy.Names);
+            foreach (var pipeline in pipelines) Assert.True(pipeline.TryEnqueue(new("Summary")));
+            run.BeginFlush();
+            foreach (var pipeline in pipelines) pipeline.Flush();
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 2900, 6000);
+        Assert.Equal(["Step", "Summary"], healthy.Names);
+        stuck.Release();
+        foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
     private static Sequence Queueing(params SinkPipeline[] pipelines) => new()
     {
         Activities =

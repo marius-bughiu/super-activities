@@ -1,6 +1,8 @@
 using System.Activities;
 using System.Activities.Statements;
 using System.Diagnostics;
+using System.Text.Json;
+using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -249,7 +251,7 @@ public sealed class SpanActivityTests
                 },
             };
             var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var app = new WorkflowApplication(root) { InstanceStore = store }.UseSuperExtensions(root, [extension],
+            var app = new WorkflowApplication(root) { InstanceStore = store }.UseSuperExtensions(root, [extension, new RunSummaryExtension()],
                 projectSettings: new Settings(new() { [SuperExtensionsSettingKeys.VolumePolicy] = """{"successPercent":100,"exclude":[]}""" }));
             app.PersistableIdle = _ => PersistableIdleAction.Unload;
             app.Unloaded = _ => ended.TrySetResult();
@@ -278,8 +280,17 @@ public sealed class SpanActivityTests
             Assert.Contains(requests[part - 1].Id, requests[part]["_MS.links"]);
             Assert.Contains(requests[0].Operation!, requests[part]["_MS.links"]);
         }
-        var paid = Assert.Single(receiver.All("EventData").Select(item => Received.Parse(item.GetRawText())));
+        var events = receiver.All("EventData").Select(item => Received.Parse(item.GetRawText())).ToLookup(static item => item.Name);
+        var paid = Assert.Single(events["Paid"]);
         Assert.Equal((requests[0].Operation, requests[2].Id, "3"), (paid.Operation, paid.Parent, paid[Names.RunSegment]));
+
+        // The summary counts each part on its own. The request has the counts and leaves the document to the event.
+        var summaries = events[TelemetrySchema.Prefix + "job.summary"].Select(item => JsonDocument.Parse(item["Record"]!).RootElement).ToArray();
+        Assert.Equal([(1, true), (2, true), (3, false)],
+            summaries.Select(item => (item.GetProperty("segment").GetInt32(), item.GetProperty("suspended").GetBoolean())));
+        Assert.Equal(summaries.Select(item => item.GetProperty("activities").GetProperty("executed").GetRawText()),
+            requests.Select(item => item[Names.RunActivitiesExecuted]));
+        Assert.All(requests, item => Assert.Null(item[Names.RunSummary]));
     }
 
     [Fact]

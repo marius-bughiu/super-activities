@@ -45,7 +45,7 @@ public sealed class EncoderTests
         var span = Decode(Span() with
         {
             Failed = true,
-            Attributes = [new("text", "value"), new("blank", ""), new("yes", true), new("no", false)],
+            Attributes = [new("text", "value"), new("blank", ""), new("yes", true), new("no", false), new("part", 2), new("count", 5_000_000_000)],
             Fault = new("System.IO.IOException", FaultKind.System, Start.AddTicks(1), false, "Disk full"),
             Arguments = new Dictionary<string, object?> { ["Path"] = "C:\\in", ["Count"] = 3, ["Missing"] = null },
         }, ("SUPER_OPENTELEMETRY_CAPTURE_ARGUMENTS", "true"), ("SUPER_OPENTELEMETRY_CAPTURE_EXCEPTION_MESSAGES", "true"));
@@ -60,7 +60,7 @@ public sealed class EncoderTests
         Assert.Equal(1767323045_123456800ul, span.End);
         // Sampled with a random trace ID, and a parent in the same process.
         Assert.Equal(0x103u, span.Flags);
-        Assert.Equal(new() { ["text"] = "value", ["blank"] = "", ["yes"] = true, ["no"] = false, [Names.ArgumentPrefix + "Path"] = "C:\\in" },
+        Assert.Equal(new() { ["text"] = "value", ["blank"] = "", ["yes"] = true, ["no"] = false, ["part"] = 2L, ["count"] = 5_000_000_000, [Names.ArgumentPrefix + "Path"] = "C:\\in" },
             span.Attributes);
         Assert.Equal((2, "Disk full"), (span.Status, span.StatusMessage));
         var fault = Assert.Single(span.Events);

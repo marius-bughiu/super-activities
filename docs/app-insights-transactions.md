@@ -46,6 +46,8 @@ no exception type. Super logs one `SUPER-D010` warning in both cases.
 - A canceled job or activity is not a failure. Its `resultCode` is `Canceled`.
 - The container of a [queue item](trace-context.md) is a dependency with a link to the job that added the
   item. It is not a request, so the number of requests stays the number of runs.
+- With **M.Super.Diagnostics.Activities** in the project, the request also has the counts of the
+  [run summary](run-summary.md), and one more custom event has the whole summary.
 - `timestamp` is the start of the job or activity. For the job this is the first workflow
   record that Super received, so the time that the Robot needed to start is missing.
 - An [isolated workflow or a separate job](trace-context.md#start-an-isolated-or-separate-workflow) sends its own

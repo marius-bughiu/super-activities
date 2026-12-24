@@ -51,7 +51,7 @@ public sealed partial class FlightRecorderExtension : IWorkflowEventExtension, I
 
     /// <inheritdoc />
     public bool AppliesTo(Activity activity) =>
-        _settings.Enabled && activity is not (GetFlightRecorder or FlushFlightRecorder or SaveFailureSnapshot);
+        _settings.Enabled && activity is not (GetFlightRecorder or FlushFlightRecorder or SaveFailureSnapshot or GetRunSummary);
 
     /// <inheritdoc />
     public void OnActivityStarted(ExtensionExecutionContext context) => Observe(context);

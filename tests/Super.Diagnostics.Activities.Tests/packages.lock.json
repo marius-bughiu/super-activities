@@ -263,6 +263,15 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "super.testfixtures": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "super.uipathstandin": {
+        "type": "Project"
+      },
       "System.Activities.ViewModels": {
         "type": "CentralTransitive",
         "requested": "[1.20251103.2, )",
@@ -563,6 +572,15 @@
           "System.Activities.ViewModels": "[1.20251103.2, )",
           "System.Text.Json": "[10.0.16, )"
         }
+      },
+      "super.testfixtures": {
+        "type": "Project",
+        "dependencies": {
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "super.uipathstandin": {
+        "type": "Project"
       },
       "System.Activities.ViewModels": {
         "type": "CentralTransitive",

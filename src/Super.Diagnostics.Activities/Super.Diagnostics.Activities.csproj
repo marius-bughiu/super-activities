@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Diagnostics.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Diagnostics.Activities-v</MinVerTagPrefix>
-    <Description>A flight recorder for UiPath workflows. Keep recent activity transitions in memory and write them on failure. Change the capture level for a part of a workflow.</Description>
+    <Description>A flight recorder for UiPath workflows. Keep recent activity transitions in memory and write them on failure. Send a summary of each run. Change the capture level for a part of a workflow.</Description>
     <PackageTags>UiPathActivities UiPath RPA diagnostics flight recorder workflow failure tracking</PackageTags>
   </PropertyGroup>
   <ItemGroup>

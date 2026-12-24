@@ -289,6 +289,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
                 _persistence.Unloading = instance.State == WorkflowInstanceStates.Unloaded;
             if (_stopped || _suspended || Configuration?.Failed == true)
             {
+                _paused = true;
                 DiscardVolume();
                 Timings.LoseStarts();
                 // Disposal runs extension code and needs the same containment as callbacks.
@@ -468,7 +469,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         {
             Timings.Clear();
             EndProvenance();
-            if (_tail == null && _flushes == null && _spans == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
+            if (_tail == null && _flushes == null && _spans == null && _summarizer == null && !Has(WorkflowEvents.Lifecycle | WorkflowEvents.Faults))
                 Extensions.ReleaseOwned();
         }
     }

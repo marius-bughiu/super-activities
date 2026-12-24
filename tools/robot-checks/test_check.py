@@ -664,6 +664,7 @@ class RobotCheckTests(unittest.TestCase):
                 if folder.name.startswith("SuperDiagnostics"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertIsNotNone(main.find(".//{*}GetFlightRecorder"))
+                    self.assertIsNotNone(main.find(".//{*}GetRunSummary"))
                     self.assertIsNotNone(main.find(".//{*}FlushFlightRecorder"))
                     self.assertIsNotNone(main.find(".//{*}SaveFailureSnapshot"))
                     level = main.find(".//{*}SetCaptureLevel")

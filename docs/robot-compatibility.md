@@ -153,7 +153,8 @@ The licensed Robot job runs a separate set of workflows.
 **Diagnostics** references only `M.Super.Diagnostics.Activities`. It requests
 the lifecycle and fault events on Super Initialize, then reads and flushes
 the [flight recorder](flight-recorder.md). It also includes
-[Save Failure Snapshot](failure-snapshot.md) and a [Set Capture Level](capture-level.md) scope.
+[Save Failure Snapshot](failure-snapshot.md), [Get Run Summary](run-summary.md) and a
+[Set Capture Level](capture-level.md) scope.
 The fixture itself enables no target.
 
 **Http** (`SuperHttp{platform}{major}`) references only `M.Super.Http.Activities`.
@@ -837,6 +838,28 @@ with a failure. Use Robot 24.10 and 2026.10. Record the Robot and Studio build w
    entries of the scope activity itself, they must be equal.
 7. **Studio.** In 2024.10, 2025.10 and 2026.10 drop the scope, add steps to its body, choose each **Level**, save and
    reopen. Check the icon, both tooltips and **Capture level override** in Project Settings.
+
+## Check the run summary
+
+**Every check below is unverified.** The automated tests of the [run summary](run-summary.md) use a workflow host with a
+Robot API double and stand-ins for the UiPath activities. Use Robot 24.10 and 2026.10 with a test destination in
+Application Insights or an OpenTelemetry collector. Record the Robot and Studio build with each result.
+
+1. **Counts.** Run the [sample](../samples/run-summary/README.md) with the volume policy
+   `{"successPercent":100,"exclude":[]}`. Expect one `job.summary` record. Compare `closed`, `faulted` and `canceled`
+   with the activity events by state. Repeat with `{"successPercent":0,"slowest":0}` and expect the same counts.
+2. **Transactions.** Process one test queue item for each result with the REFramework: successful, business exception and
+   application exception. Expect 1 in `successful`, `failedBusiness` and `failedApplication`. With System activities
+   25.10 or later bind **Status** to a variable and expect `unknown`.
+3. **Retries.** Let a UiPath **Retry Scope** fail twice and then succeed. Expect `retried` to be 2.
+4. **Health.** Use two destinations and block one of them in the firewall. Compare `failed` and `dropped` in the record at
+   the other one with the **Super run summary** in the Robot log. The end of the job must take one drain timeout of the
+   blocked destination and not two.
+5. **Suspended job.** Suspend and resume a job with a persistence activity.
+   Expect two records with the segments 1 and 2. Only the first has `suspended` set to `true`.
+6. **Coded workflow.** Run the [coded sample](../samples/coded-workflow/README.md) and compare the steps with the record.
+7. **Studio.** In 2024.10, 2025.10 and 2026.10 add **Get Run Summary**, bind the four outputs, save and reopen. Check the
+   icon, the note and the tooltips.
 
 ## Verify coded workflows
 

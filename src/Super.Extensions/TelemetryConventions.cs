@@ -75,6 +75,32 @@ public static class TelemetryConventions
     public const string RunSegment = TelemetrySchema.Prefix + "run.segment";
     /// <summary>True on the span of a part that ended because the host saved the workflow and released it.</summary>
     public const string RunSuspended = TelemetrySchema.Prefix + "run.suspended";
+    /// <summary>JSON document of the run summary, the same text as in the summary record.</summary>
+    public const string RunSummary = TelemetrySchema.Prefix + "run.summary";
+    /// <summary>Activities that started in this part of the run, whatever the volume policy selected.</summary>
+    public const string RunActivitiesExecuted = TelemetrySchema.Prefix + "run.activities.executed";
+    /// <summary>Started activities that ended Faulted.</summary>
+    public const string RunActivitiesFaulted = TelemetrySchema.Prefix + "run.activities.faulted";
+    /// <summary>Started activities that ended Canceled.</summary>
+    public const string RunActivitiesCanceled = TelemetrySchema.Prefix + "run.activities.canceled";
+    /// <summary>Attempts after the first one in Retry Scope and Retry With Backoff.</summary>
+    public const string RunActivitiesRetried = TelemetrySchema.Prefix + "run.activities.retried";
+    /// <summary>Exceptions that a handler in the workflow recovered from. Absent if the run did not record faults.</summary>
+    public const string RunExceptionsHandled = TelemetrySchema.Prefix + "run.exceptions.handled";
+    /// <summary>Exceptions that no handler recovered from. Absent if the run did not record faults.</summary>
+    public const string RunExceptionsUnhandled = TelemetrySchema.Prefix + "run.exceptions.unhandled";
+    /// <summary>Queue transactions set to Successful. Absent if no transaction was observed.</summary>
+    public const string RunTransactionsSuccessful = TelemetrySchema.Prefix + "run.transactions.successful";
+    /// <summary>Queue transactions set to Failed with a business error. Absent if no transaction was observed.</summary>
+    public const string RunTransactionsFailedBusiness = TelemetrySchema.Prefix + "run.transactions.failed_business";
+    /// <summary>Queue transactions set to Failed with an application error. Absent if no transaction was observed.</summary>
+    public const string RunTransactionsFailedApplication = TelemetrySchema.Prefix + "run.transactions.failed_application";
+    /// <summary>Queue transactions whose status only an expression knows. Absent if no transaction was observed.</summary>
+    public const string RunTransactionsUnknown = TelemetrySchema.Prefix + "run.transactions.unknown";
+    /// <summary>Events that the run's sinks rejected before the summary was sent.</summary>
+    public const string RunSinksDropped = TelemetrySchema.Prefix + "run.sinks.dropped";
+    /// <summary>Events that the run's sinks failed to deliver before the summary was sent.</summary>
+    public const string RunSinksFailed = TelemetrySchema.Prefix + "run.sinks.failed";
 
     /// <summary>Innermost CLR activity type name without namespace, generic arguments or arity.</summary>
     public const string ActivityType = TelemetrySchema.Prefix + "activity.type";

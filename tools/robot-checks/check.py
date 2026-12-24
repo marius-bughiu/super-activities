@@ -228,6 +228,7 @@ def project(output, kind, target, platform, version):
     elif kind == "Diagnostics":
         main.set("xmlns:diag", "clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities")
         ET.SubElement(root, "diag:GetFlightRecorder", DisplayName="Read recent transitions")
+        ET.SubElement(root, "diag:GetRunSummary", DisplayName="Read the counts so far")
         ET.SubElement(root, "diag:FlushFlightRecorder", DisplayName="Publish recent transitions")
         ET.SubElement(root, "diag:SaveFailureSnapshot", DisplayName="Save failure details")
         level = ET.SubElement(root, "diag:SetCaptureLevel", DisplayName="Record failures only", Level="Errors")

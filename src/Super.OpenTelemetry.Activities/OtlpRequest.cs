@@ -69,7 +69,7 @@ internal static class OtlpRequest
         writer.Text(1, key);
         int start = writer.Begin(2);
         if (value is bool flag) writer.Varint(2, flag ? 1u : 0u);
-        else if (value is int number) writer.Varint(3, (ulong)number);
+        else if (value is int or long) writer.Varint(3, (ulong)Convert.ToInt64(value));
         else writer.Text(1, (string)value);
         writer.End(start);
         writer.End(attribute);

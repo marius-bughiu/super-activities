@@ -9,11 +9,16 @@ internal static class RecorderDesigner
         string setup = "Set `SUPER_FLIGHT_RECORDER=true` before the job starts.")
     {
         DescribeName(displayName);
+        ShowNote(note, setup + " On **Super Initialize**, " +
+            "select **Run lifecycle** (Lifecycle) and **Activity faults** (Faults) under **Additional events**.");
+    }
+
+    internal static void ShowNote(DesignProperty<string> note, string text)
+    {
         note.OrderIndex = 0;
         note.IsVisible = true;
         note.Widget = new TextBlockWidget { Level = TextBlockWidgetLevel.Info, Multiline = true };
-        note.Value = setup + " On **Super Initialize**, " +
-                     "select **Run lifecycle** (Lifecycle) and **Activity faults** (Faults) under **Additional events**.";
+        note.Value = text;
     }
 
     internal static void DescribeName(DesignProperty displayName)

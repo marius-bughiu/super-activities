@@ -10,6 +10,9 @@ namespace Super.Extensions;
 internal interface IBindingCleanup
 {
     void Release(RunContext binding);
+
+    /// <summary>Send what is still held back. The run counts its deliveries next.</summary>
+    void Finish(RunContext binding) { }
 }
 
 internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowInstanceExtension, IDisposable
@@ -131,18 +134,22 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         });
     }
 
-    public void Dispose()
+    public void Dispose() => SinkPipeline.ShareTimeouts(ReleaseRun);
+
+    private void ReleaseRun()
     {
         _early = null;
         using var scope = new RuntimeScope(_runtime, _settings);
         EndProvenance();
-        CompleteVolume();
+        FinishActivities();
+        FinishDelivery();
         _metadata = null;
         Timings.Clear();
         _matches = null;
         _positions = null;
         _faults = null;
         _handling = null;
+        SummaryState = null;
         RetireBinding();
         try { Extensions.ReleaseOwned(); }
         finally

@@ -109,7 +109,11 @@ internal static class SpanActivity
         if (span.Run.JobId is { } job) result[Names.JobKey] = job.ToString("D");
         // The exporter consumes the standard name of the queue without sending it.
         foreach (var (key, value) in span.Attributes)
+        {
+            // The custom event of the run summary has the document. A copy would cost up to 16 KB for each job.
+            if (key == Names.RunSummary) continue;
             result[key == Names.MessagingDestinationName ? Names.QueueName : key] = value is bool flag ? flag ? "true" : "false" : value;
+        }
         return result;
     }
 

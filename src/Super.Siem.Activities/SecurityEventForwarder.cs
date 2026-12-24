@@ -105,6 +105,12 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         session.Dispose();
     }
 
+    // Without lifecycle events and on an unload there is no completion event.
+    void IBindingCleanup.Finish(RunContext binding)
+    {
+        if (_sessions.TryGetValue(binding, out var session)) session.Settle();
+    }
+
     internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties) =>
         Report(context, "business", (sender, session, record) =>
         {

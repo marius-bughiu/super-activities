@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/run-summary/1.0.0.schema.json",
+  "title": "Super run summary",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type", "schemaVersion", "available", "partial", "gaps", "truncated", "workflowInstanceId",
+    "jobId", "traceId", "processName", "segment", "suspended", "outcome", "startTime", "endTime",
+    "durationMs", "activities", "slowest", "exceptions", "transactions", "health"
+  ],
+  "properties": {
+    "type": { "const": "io.github.marius_bughiu.super.job.summary" },
+    "schemaVersion": { "const": "1.0.0" },
+    "available": {
+      "type": "boolean",
+      "description": "False if the run collects no summary. All counts are zero then."
+    },
+    "partial": { "type": "boolean", "description": "True until this part of the run has ended." },
+    "gaps": { "type": "boolean", "description": "True if records were lost, so that counts can be too low." },
+    "truncated": {
+      "type": "boolean",
+      "description": "True if a list was shortened to keep the text within 8192 characters."
+    },
+    "workflowInstanceId": { "$ref": "#/$defs/guid" },
+    "jobId": { "anyOf": [{ "$ref": "#/$defs/guid" }, { "type": "null" }]},
+    "traceId": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{32}$", "maxLength": 32}, { "type": "null" }]},
+    "processName": { "anyOf": [{ "type": "string", "maxLength": 128}, { "type": "null" }]},
+    "segment": { "type": "integer", "minimum": 1, "description": "Part of a suspended job, starting at one." },
+    "suspended": { "type": "boolean", "description": "True if the workflow continues in a later segment." },
+    "outcome": {
+      "enum": ["Closed", "Canceled", "Terminated", "Aborted", "Faulted", null],
+      "description": "Null while the run continues, after a suspension and if the host reported no end."
+    },
+    "startTime": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]},
+    "endTime": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]},
+    "durationMs": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Time between the first and the last record of this segment."
+    },
+    "activities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executed", "closed", "faulted", "canceled", "notStarted", "retried", "hidden"],
+      "properties": {
+        "executed": { "type": "integer", "minimum": 0, "description": "Activities that started." },
+        "closed": { "type": "integer", "minimum": 0, "description": "Activities that ended Closed." },
+        "faulted": { "type": "integer", "minimum": 0, "description": "Started activities that ended Faulted." },
+        "canceled": { "type": "integer", "minimum": 0, "description": "Started activities that ended Canceled." },
+        "notStarted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Activities that were scheduled and ended without a start."
+        },
+        "retried": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Attempts after the first one of Retry Scope and Retry With Backoff."
+        },
+        "hidden": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Started activities whose capture level keeps them out of the slowest list."
+        }
+      }
+    },
+    "slowest": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/step" }},
+    "exceptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed", "handled", "unhandled", "undecided", "withheld", "other", "groups"],
+      "properties": {
+        "observed": {
+          "type": "boolean",
+          "description": "False if the run did not record faults. The counts are zero then."
+        },
+        "handled": { "type": "integer", "minimum": 0},
+        "unhandled": { "type": "integer", "minimum": 0},
+        "undecided": { "type": "integer", "minimum": 0, "description": "Faults whose handling was not known yet." },
+        "withheld": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Faults that an activity rule keeps out of the groups."
+        },
+        "other": { "type": "integer", "minimum": 0, "description": "Faults beyond the limit of ten groups." },
+        "groups": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/exceptionGroup" }}
+      }
+    },
+    "transactions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["successful", "failedBusiness", "failedApplication", "unknown"],
+      "properties": {
+        "successful": { "type": "integer", "minimum": 0},
+        "failedBusiness": { "type": "integer", "minimum": 0},
+        "failedApplication": { "type": "integer", "minimum": 0},
+        "unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Set Transaction Status activities whose status is not a constant."
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "description": "The counters of Get Super Status when the summary was made.",
+      "additionalProperties": false,
+      "required": ["extensionErrors", "dispatcherErrors", "unmappedActivities", "volume", "sinks"],
+      "properties": {
+        "extensionErrors": { "type": "integer", "minimum": 0},
+        "dispatcherErrors": { "type": "integer", "minimum": 0},
+        "unmappedActivities": { "type": "integer", "minimum": 0},
+        "volume": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["selected", "filtered", "sampledOut", "limited", "overflowDropped", "discarded"],
+          "properties": {
+            "selected": { "type": "integer", "minimum": 0},
+            "filtered": { "type": "integer", "minimum": 0},
+            "sampledOut": { "type": "integer", "minimum": 0},
+            "limited": { "type": "integer", "minimum": 0},
+            "overflowDropped": { "type": "integer", "minimum": 0},
+            "discarded": { "type": "integer", "minimum": 0}
+          }
+        },
+        "sinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "accepted", "exported", "dropped", "failed", "pending"],
+            "properties": {
+              "name": { "type": "string" },
+              "accepted": { "type": "integer", "minimum": 0},
+              "exported": { "type": "integer", "minimum": 0},
+              "dropped": { "type": "integer", "minimum": 0},
+              "failed": { "type": "integer", "minimum": 0},
+              "pending": { "type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "activityType", "instanceId", "state", "startTime", "durationMs"],
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 128},
+        "activityType": { "type": "string", "maxLength": 128},
+        "instanceId": { "type": "string", "minLength": 1},
+        "state": { "enum": ["Closed", "Faulted", "Canceled"]},
+        "startTime": { "type": "string", "format": "date-time" },
+        "durationMs": { "type": "number", "minimum": 0}
+      }
+    },
+    "exceptionGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exceptionType", "kind", "displayName", "handled", "unhandled", "message"],
+      "properties": {
+        "exceptionType": { "type": "string", "maxLength": 128},
+        "kind": { "enum": ["System", "Business"]},
+        "displayName": { "type": "string", "maxLength": 128},
+        "handled": { "type": "integer", "minimum": 0},
+        "unhandled": { "type": "integer", "minimum": 0},
+        "message": { "anyOf": [{ "type": "string", "maxLength": 256}, { "type": "null" }]}
+      }
+    }
+  }
+}

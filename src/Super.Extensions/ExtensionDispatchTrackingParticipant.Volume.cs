@@ -135,13 +135,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     }
 
     // Without an outcome the run left this host early, for example on an unload or an abort.
-    private void CompleteVolume(RunOutcome? outcome = null, DateTime? time = null)
+    private void FinishActivities(RunOutcome? outcome = null, DateTime? time = null)
     {
-        if (_tail == null && _flushes == null && _spans == null) return;
+        if (_tail == null && _flushes == null && _spans == null && _summarizer == null) return;
         if (_stopped || _suspended || Configuration?.Failed == true)
         {
             DiscardVolume();
             _spans = null;
+            _summarizer = null;
         }
         List<(ActivityGroup Group, bool Root)>? unfinished = null;
         try { unfinished = Unfinished(); }
@@ -151,13 +152,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // Every selection is known now, so the remaining spans can name their final parents.
         try { FinishSpans(outcome, time ?? _lastEvent); }
         catch (Exception ex) { Failures.RecordDispatcherFailure("span tree", ex); }
-        // Every sink starts now, so their waits below overlap.
-        if (_unloaded) Configuration?.Health.Sinks.BeginFlush();
         if (_metadata?.Volume is { } stats && (stats.Fallback || stats.Limited > 0 || stats.Discarded > 0))
             RunHealth.Warn("SUPER-D011", $"Activity volume selected {stats.Selected}, limited {stats.Limited}, " +
                 $"fallback {stats.Fallback}, overflow dropped {stats.OverflowDropped}, discarded {stats.Discarded}.",
                 TraceEventType.Warning);
+    }
 
+    /// <summary>Send the job span and the summary, then flush. Does nothing the second time.</summary>
+    private void FinishDelivery(RunOutcome? outcome = null)
+    {
+        SendSummary(outcome);
+        // Every sink starts now, so their waits below overlap.
+        if (_unloaded) Configuration?.Health.Sinks.BeginFlush();
         var actions = _flushes;
         _flushes = null;
         if (actions == null) return;

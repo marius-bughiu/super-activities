@@ -57,6 +57,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         ProtectingRecords = CapturingFailures || registry.Any(extension =>
             extension is IProtectedRecordConsumer { ProtectRecords: true });
         SubscribeSpans(registry);
+        _summarizer = registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
         // A newly discovered observer can precede a host listener. Rebuild in registry
         // order without re-reading user subscription getters during initialization.
         Dictionary<IWorkflowEventExtension, WorkflowEvents>? previous = null;
@@ -84,13 +85,15 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 RunHealth.Warn("SUPER-D010", $"Cannot read workflow event subscriptions for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
                     "Optional events are disabled for this extension.", TraceEventType.Warning);
             }
-            var collected = listener is ISpanSink ? _requested | _forSpans : _requested;
+            var collected = listener is ISpanSink or IRunSummarySource ? _requested | _forSpans : _requested;
             var missing = kinds & ~collected;
             if (base.TrackingProfile != null && missing != WorkflowEvents.None)
             {
-                RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
-                    (IsProvider ? "Select these additional events on Super Initialize." :
-                        "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
+                // The summary is on by default and says itself that it has no exception types.
+                if (listener is not IRunSummarySource)
+                    RunHealth.Warn("SUPER-D010", $"The workflow profile lacks {missing} for {ExtensionDiscovery.ImplementationType(listener).FullName}. " +
+                        (IsProvider ? "Select these additional events on Super Initialize." :
+                            "Register the extension with UseSuperExtensions before execution."), TraceEventType.Warning);
                 kinds &= collected;
             }
             _listeners.Add((listener, kinds));

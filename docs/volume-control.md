@@ -9,6 +9,8 @@ uses the same decision for its spans, and
 [Application Insights](app-insights-transactions.md) for its dependencies. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
+The [run summary](run-summary.md) counts every activity, whatever this policy selects.
+
 ## Choose a policy
 
 Open **Project Settings → Super Extensions → Volume policy** and set the JSON in each

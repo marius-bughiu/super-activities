@@ -29,6 +29,15 @@
       "ViewModelType": "Super.Diagnostics.Activities.ViewModels.SaveFailureSnapshotViewModel"
     },
     {
+      "FullName": "Super.Diagnostics.Activities.GetRunSummary",
+      "ShortName": "GetRunSummary",
+      "DisplayNameKey": "Get Run Summary",
+      "DescriptionKey": "Reads what this run has done so far, such as activity counts, slowest activities, exceptions, transactions and delivery counters.",
+      "CategoryKey": "Diagnostics",
+      "IconKey": "GetRunSummary.svg",
+      "ViewModelType": "Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel"
+    },
+    {
       "FullName": "Super.Diagnostics.Activities.SetCaptureLevel",
       "ShortName": "SetCaptureLevel",
       "DisplayNameKey": "Set Capture Level",

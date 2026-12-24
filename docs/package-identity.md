@@ -145,6 +145,7 @@ and [**Save Failure Snapshot**](failure-snapshot.md)
 in Windows and cross-platform projects. Compare the [recording](flight-recorder.md) after
 an explicit flush and after a failure. Check the destination and the data it contains.
 Check [**Set Capture Level**](capture-level.md) with a step inside and a step after the scope.
+Compare [**Get Run Summary**](run-summary.md) at the end of a workflow with the record that a sink receives.
 
 `M.Super.Governance.Activities` has no activities and no feature label. Verify that Studio
 lists its [eight rules](security-rules.md) with their parameters, that a finding opens the

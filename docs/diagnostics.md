@@ -25,6 +25,9 @@ values, exception messages and references to the executor. The attach reason rem
 available through the existing `GetAttachStatus` API for troubleshooting. Review
 diagnostics before sharing them outside your organization.
 
+The [run summary](run-summary.md) of M.Super.Diagnostics.Activities sends the same counters to your sinks at
+the end of a run, together with the activities, exceptions and transactions of the job.
+
 ## Check connectivity on demand
 
 Run [Check Super Connections](../src/Super.Extensions/Documentation/activities/CheckSuperConnections.md)
