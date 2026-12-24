@@ -281,8 +281,8 @@ UiPath documents no format for the secret of an external application. The rules 
 
 ## Results on public samples
 
-On 2026-12-23 we ran the rules on ten public UiPath repositories with 120 projects and 781 different workflows.
-They gave 267 findings. We reviewed the findings and **judged 8 of them false, or 3.0%**. SUPER-SEC-007 gave 213 of the findings.
+On 2026-12-24 we ran the rules on ten public UiPath repositories with 120 projects and 781 different workflows.
+They gave 265 findings. We reviewed the findings and **judged 8 of them false, or 3.0%**. SUPER-SEC-007 gave 211 of the findings.
 Without it the share was 8 of 54, or 14.8%.
 
 A finding counts as false if a reviewer would close it without a change: the value is a placeholder, or the process
@@ -296,13 +296,13 @@ makes it itself and nobody else can change it.
 | 004 | 7 | 0 | |
 | 005 | 20 | 6 | Opens a help page, a mail draft, an output folder or a test log |
 | 006 | 4 | 0 | |
-| 007 | 213 | 0 | Reviewed by activity type |
+| 007 | 211 | 0 | Reviewed by activity type |
 | 008 | 0 | 0 | |
 
 | Repository at the tested commit | License | Projects | Workflows | 001 | 002 | 003 | 004 | 005 | 006 | 007 | 008 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [UiPath-Services/Attended_Framework](https://github.com/UiPath-Services/Attended_Framework/tree/80453de0ef09a494a69a9ccca05f5b596b179c27) | None stated | 1 | 14 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 0 |
-| [UiPath-Services/OrchestratorManager](https://github.com/UiPath-Services/OrchestratorManager/tree/873b0ab5eaa031d3b11b7118fb830e8c5853cbc5) | Apache-2.0 | 1 | 222 | 0 | 0 | 2 | 0 | 0 | 0 | 40 | 0 |
+| [UiPath-Services/OrchestratorManager](https://github.com/UiPath-Services/OrchestratorManager/tree/873b0ab5eaa031d3b11b7118fb830e8c5853cbc5) | Apache-2.0 | 1 | 222 | 0 | 0 | 2 | 0 | 0 | 0 | 38 | 0 |
 | [UiPath-Services/Prebuilts_AddBookmarksToPdf](https://github.com/UiPath-Services/Prebuilts_AddBookmarksToPdf/tree/97bfa143df3468bc0eaca6aa87dc5601dfa328e7) | MIT | 1 | 19 | 0 | 0 | 0 | 0 | 2 | 0 | 5 | 0 |
 | [UiPath-Services/ReusableComponents-Samples](https://github.com/UiPath-Services/ReusableComponents-Samples/tree/7463d07c32f53e188778cf8d2827f698b9cb2872) | None stated | 1 | 12 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [UiPath-Services/StudioTemplates](https://github.com/UiPath-Services/StudioTemplates/tree/1fb525b50478a3bd08f409de3648fdb579249cb5) | Per folder, UiPath agreement | 19 | 281 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -316,7 +316,8 @@ makes it itself and nobody else can change it.
 workflows are test data with deliberate mistakes. It has 276 projects and 321 workflows. The rules gave 15 findings there: 3 for
 001, 3 for 004, 2 for 006 and 7 for 007. We judged all of them correct.
 
-We repeated the run on 2026-12-24 after changes to the rules. It gave the same findings.
+An earlier version of the rules gave two more findings for SUPER-SEC-007. Both were false, because the workflow passes
+`String.Empty` as the password. Our review by activity type had missed that, so it can have missed other cases.
 
 Read these numbers with care.
 
