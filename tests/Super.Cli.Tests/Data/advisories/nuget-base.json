@@ -1,0 +1,51 @@
+{
+  "system.text.json": [
+    {
+      "url": "https://github.com/advisories/GHSA-hh2w-p6rv-4g7w",
+      "severity": 2,
+      "versions": "[7.0.0, 8.0.4)"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-8g4q-xg66-9fp4",
+      "severity": 2,
+      "versions": "[8.0.0, 8.0.4]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-8g4q-xg66-9fp4",
+      "severity": 2,
+      "versions": "[6.0.0, 6.0.9]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-cpw3-h88j-9f6x",
+      "severity": 1,
+      "versions": "[11.0.0-preview.1.26104.118, 11.0.0-rc.3.26522.148]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-jhxf-6qff-p2jg",
+      "severity": 2,
+      "versions": "[10.0.0, 10.0.15]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-jhxf-6qff-p2jg",
+      "severity": 2,
+      "versions": "[11.0.0, 11.0.0]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-mr7c-36pq-2g89",
+      "severity": 2,
+      "versions": "[10.0.0, 10.0.15]"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-mr7c-36pq-2g89",
+      "severity": 2,
+      "versions": "[11.0.0, 11.0.0]"
+    }
+  ],
+  "newtonsoft.json": [
+    {
+      "url": "https://github.com/advisories/GHSA-5crp-9r3c-p9vr",
+      "severity": 2,
+      "versions": "(, 13.0.1)"
+    }
+  ]
+}

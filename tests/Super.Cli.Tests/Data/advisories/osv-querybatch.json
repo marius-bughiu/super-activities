@@ -1,0 +1,38 @@
+{
+  "results": [
+    {
+      "vulns": [
+        {
+          "id": "GHSA-8g4q-xg66-9fp4",
+          "modified": "2024-10-24T16:37:32.380910Z"
+        }
+      ]
+    },
+    {
+      "vulns": [
+        {
+          "id": "GHSA-8g4q-xg66-9fp4",
+          "modified": "2024-10-24T16:37:32.380910Z"
+        },
+        {
+          "id": "GHSA-cpw3-h88j-9f6x",
+          "modified": "2026-11-10T23:30:09.407044Z"
+        },
+        {
+          "id": "GHSA-hh2w-p6rv-4g7w",
+          "modified": "2026-09-10T03:50:17.096698Z"
+        },
+        {
+          "id": "GHSA-jhxf-6qff-p2jg",
+          "modified": "2026-12-10T02:00:23.558854Z"
+        },
+        {
+          "id": "GHSA-mr7c-36pq-2g89",
+          "modified": "2026-12-11T00:30:14.784803Z"
+        }
+      ]
+    },
+    {},
+    {}
+  ]
+}

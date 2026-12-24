@@ -1,15 +1,29 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using NuGet.Versioning;
 
 namespace Super.Cli.Sbom;
 
 // Restore only a generated dependency list. Never build, evaluate the workflow
 // project, load its assemblies, or run build targets from a previous restore.
-internal sealed class NuGetRestore(string directory, SbomCommand options, Func<Stream, string> sha1)
+internal sealed partial class NuGetRestore(string directory, SbomCommand options, Func<Stream, string> sha1)
 {
     private readonly string _cache = options.Cache ?? Path.Combine(directory, "packages");
     private readonly string? _config = options.Offline == null ? options.ConfigFile : Path.Combine(directory, "offline.config");
+
+    // The only part of NuGet's output that is safe to repeat. The rest can contain a path, an address or a credential.
+    [GeneratedRegex(@"\berror (NU30[0-9]{2}): .*?'([A-Za-z0-9_][A-Za-z0-9_.-]{0,99}) ([0-9][A-Za-z0-9.-]{0,99})'", RegexOptions.CultureInvariant)]
+    private static partial Regex SignatureError();
+
+    /// <summary>A message if this line says that NuGet refused a package because of its signature, or null.</summary>
+    internal static string? SignatureProblem(string line) => SignatureError().Match(line) is { Success: true } error
+        ? $"NuGet refused {error.Groups[2]} {error.Groups[3]} because of its signature ({error.Groups[1]}). "
+            + "Do not install this file. Download the package again from its original feed."
+        : null;
+
+    private string? _refused;
 
     internal async Task<Inventory> ResolveAsync(Automation project, CancellationToken token)
     {
@@ -39,7 +53,7 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
             Import("Sdk.targets"));
         input.Save(Path.Combine(directory, "Inventory.csproj"));
         if (!await RunAsync(["restore", "Inventory.csproj", "--packages", _cache, "--no-http-cache", "-v:q"], token))
-            throw new InvalidDataException("NuGet restore failed. Check the .NET SDK, runtime, version ranges, package sources and access.");
+            throw new InvalidDataException(_refused ?? "NuGet restore failed. Check the .NET SDK, runtime, version ranges, package sources and access.");
 
         using var assets = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "obj", "project.assets.json"), token));
         return await InventoryAsync(project, assets.RootElement, token);
@@ -60,7 +74,12 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
             var id = parts[0].ToLowerInvariant();
             var version = parts[1].ToLowerInvariant();
             var file = LocatePackage(assets, id, version);
-            var package = await InspectAsync(file, token);
+            InventoryPackage package;
+            try { package = await InspectAsync(file, token); }
+            catch (InvalidDataException) when (options.ForAudit)
+            {
+                package = new(parts[0], parts[1], null, "unreadable", null, null, [], []) { Unreadable = true, ArchiveFile = file };
+            }
             if (!package.Name.Equals(id, StringComparison.OrdinalIgnoreCase) ||
                 !Normalize(package.Version).Equals(version, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Package identity does not match the restore graph.");
@@ -136,15 +155,9 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
     // NuGet removes metadata, expands short versions and strips a zero revision.
     internal static string Normalize(string version)
     {
-        if (!VersionText(version)) throw new InvalidDataException("Invalid package version.");
-        string[] pair = version.Split('+', 2)[0].Split('-', 2);
-        var parts = pair[0].Split('.').ToList();
-        if (parts.Count > 4 || parts.Any(x => !int.TryParse(x, out _)))
+        if (!VersionText(version) || !NuGetVersion.TryParse(version, out var number))
             throw new InvalidDataException("Invalid package version.");
-        while (parts.Count < 3) parts.Add("0");
-        var numbers = parts.Select(int.Parse).ToList();
-        if (numbers.Count == 4 && numbers[3] == 0) numbers.RemoveAt(3);
-        return string.Join('.', numbers) + (pair.Length > 1 ? "-" + pair[1] : "");
+        return number.ToNormalizedString();
     }
 
     private async Task<bool> RunAsync(string[] args, CancellationToken token)
@@ -171,11 +184,14 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
                 start.Environment.Remove(key);
         if (options.Offline != null)
             start.Environment["NUGET_CERT_REVOCATION_MODE"] = "offline";
+        // NuGet stops at the first changed package, but the audit checks and reports all of them itself.
+        // Windows ignores this setting.
+        if (options.ForAudit) start.Environment["DOTNET_NUGET_SIGNATURE_VERIFICATION"] = "false";
 
         using var process = Process.Start(start) ?? throw new InvalidDataException("Cannot start the .NET SDK.");
         process.StandardInput.Close();
         // Suppress both streams. Even a restore error can echo a feed credential.
-        var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        var stdout = ReadAsync(process.StandardOutput);
         var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
         try { await process.WaitForExitAsync(token); }
         catch (OperationCanceledException)
@@ -186,5 +202,10 @@ internal sealed class NuGetRestore(string directory, SbomCommand options, Func<S
         }
         finally { await Task.WhenAll(stdout, stderr); }
         return process.ExitCode == 0;
+
+        async Task ReadAsync(StreamReader reader)
+        {
+            while (await reader.ReadLineAsync(CancellationToken.None) is { } line) _refused ??= SignatureProblem(line);
+        }
     }
 }

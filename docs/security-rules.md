@@ -1,6 +1,6 @@
 # Find credentials and unsafe calls before publishing
 
-**M.Super.Governance.Activities** adds eight rules to Workflow Analyzer in Studio and in the
+**M.Super.Governance.Activities** adds ten rules to Workflow Analyzer in Studio and in the
 UiPath CLI. They read Visual Basic and C# workflows. The package has no activities and no
 dependencies, and it changes nothing at run time. We have [not verified](#limits) the rules in Studio yet.
 
@@ -14,6 +14,8 @@ dependencies, and it changes nothing at run time. We have [not verified](#limits
 | [SUPER-SEC-006](#super-sec-006) | Warning | A credential written to a log. |
 | [SUPER-SEC-007](#super-sec-007) | Info | A credential activity that is not marked **Private**. |
 | [SUPER-SEC-008](#super-sec-008) | Info | A protected credential converted to plain text. |
+| [SUPER-SUP-001](#super-sup-001) | Warning | A package feed in `nuget.config` that your policy does not approve. |
+| [SUPER-SUP-002](#super-sup-002) | Warning | A prerelease dependency in a project that your policy marks as production. |
 
 ## Start with one project
 
@@ -200,17 +202,39 @@ variable or argument that an activity converts to String. This rule adds the cas
 A value that the workflow or the code declares as String was never protected, so it gives no finding here.
 Some APIs accept only text. Convert the value in the call itself and keep no copy in a variable.
 
+## SUPER-SUP-001
+
+This rule needs the whole project and the parameter `ApprovedFeeds`. It reads `nuget.config` in the project folder and
+reports each enabled feed whose address is not in your list. Without a list it reports nothing. A finding shows
+the name of the feed and its host, never the full address, because some feeds put an access key into it.
+
+The rule does not know the feed that a package came from. In `UiPath.Activities.Api` 24.10.1, the interface `IDependency`
+gives a rule only the name and the assemblies of a dependency, not its version or feed. The rule also does not see the feeds that a user, a policy or Orchestrator adds to Studio. We found no
+documentation that says whether Studio reads a `nuget.config` in the project folder. The UiPath CLI and NuGet use one that a pipeline
+passes to them. To check the real feed of every package, use [`super deps audit`](dependency-audit.md#feeds).
+
+## SUPER-SUP-002
+
+This rule needs the whole project and the parameter `ProductionProjects`. It reads the direct dependencies in
+`project.json` and reports a version with a prerelease label, such as `[1.2.0-beta.1]` or `1.0.0-*`. Studio does not
+record whether a project is for production. List the names of the projects in the parameter, or enter `*` in a
+policy that applies only to production teams. Without the parameter it reports nothing.
+
+[`super deps audit`](dependency-audit.md) also covers the dependencies of dependencies.
+
 ## Parameters
 
 Set these in **Workflow Analyzer Settings** in Studio, in Automation Ops or in
 [RuleConfig.json](RuleConfig.json). Enter text without quotes. A blank or invalid value uses the default.
 So does a list without a usable name.
 
-| Parameter | Rules | Default | Value |
+| Parameter | Rules (`SUPER-SEC-` unless shown) | Default | Value |
 | --- | --- | --- | --- |
 | `SensitiveNames` | 001, 002, 006, 007 | `password, passwd, pwd, passphrase, secret, token, apikey, accesskey, accountkey, privatekey, secretkey, subscriptionkey` | Endings of names, separated by commas. Your list replaces the default. Case, spaces and punctuation do not count, so `apikey` also matches **X-Api-Key**. A name needs three characters, or two in a script without capital letters such as Chinese. Shorter names are ignored. |
 | `EntropyThreshold` | 001, 002 | `3.5` | Bits per character for a token or key without a known format, above 0 and up to 8. Hexadecimal text uses half a bit less. |
 | `AllowedHosts` | 003 | blank | Hosts that may use `http://`, such as `intranet, *.corp.contoso.com`. |
+| `ApprovedFeeds` | SUP-001 | blank | Addresses of feeds, such as `https://api.nuget.org/v3/index.json, https://packages.contoso.com/*`. |
+| `ProductionProjects` | SUP-002 | blank | Names of projects, such as `Orders, Billing.*`. Use `*` for all. |
 | `Suppressions` | all | blank | See below. |
 
 ### Suppress a finding

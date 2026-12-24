@@ -8,6 +8,9 @@ namespace Super.Cli.Sbom;
 internal sealed record SbomCommand(string Target, BomFormat Format, string? Output, DateTimeOffset Timestamp,
     string? ConfigFile, string? Offline, string? Cache, string? Runtime, bool VerifySignatures)
 {
+    // An audit reports a package that is damaged or changed and goes on. An inventory has to be complete.
+    internal bool ForAudit { get; init; }
+
     internal const string Usage = """
         super sbom <folder|project.json|.nupkg>
             [--format cyclonedx-1.6|cyclonedx-1.7|spdx-2.3] [--output <new file>]

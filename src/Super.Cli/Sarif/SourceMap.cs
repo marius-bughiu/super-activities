@@ -23,6 +23,9 @@ internal sealed class SourceMap
         CheckPath(Path.Combine(_project, "project.json"));
     }
 
+    /// <summary>The project.json of the project, relative to the repository and escaped.</summary>
+    internal string Manifest => CheckPath(Path.Combine(_project, "project.json"));
+
     internal SourceLocation Locate(AnalyzerFinding finding)
     {
         // 1.208 reports the project directory for some project rules and

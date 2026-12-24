@@ -19,9 +19,11 @@ SETTINGS = "Data/settings.json"
 IDREF = "{http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation}WorkflowViewState.IdRef"
 # "<activity>": <problem> for a workflow, <path>: <problem> for the project.
 SUBJECT = re.compile(r'"?(.+?)"?: ')
-# One finding remains when a policy raises every rule to Error with these parameters.
+# One activity and the two project rules remain when a policy raises every rule to Error with these parameters.
 REMAINING = "SUPER-SEC-003 current switch"
-ENFORCED = {"SUPER-SEC-003": {"AllowedHosts": "*.contoso.com", "Suppressions": "Main.xaml|SUPER-SEC-003 older switch"}}
+ENFORCED = {"SUPER-SEC-003": {"AllowedHosts": "*.contoso.com", "Suppressions": "Main.xaml|SUPER-SEC-003 older switch"},
+            "SUPER-SUP-001": {"ApprovedFeeds": "https://packages.contoso.com/*"}, "SUPER-SUP-002": {"ProductionProjects": "*"}}
+RULES = ("SUPER-SEC-", "SUPER-SUP-")
 
 
 def text(length, alphabet=string.ascii_uppercase + string.ascii_lowercase + string.digits):
@@ -38,6 +40,7 @@ def project(output, platform, language, version):
     folder = check.project(output, "Rules" + language, "net8.0", platform, version)
     shutil.copytree(FIXTURES / language, folder, dirs_exist_ok=True)
     shutil.copytree(FIXTURES / "Data", folder / "Data")
+    (folder / "Data/feeds.config").rename(folder / "nuget.config")
     if platform == "Portable":
         (folder / "Desktop.xaml").unlink()  # Invoke PowerShell, Multiple Assign and Private need Windows.
     for path in (*folder.glob("*.xaml"), folder / SETTINGS):
@@ -63,12 +66,12 @@ def sources(output, feed):
 
 
 def write_policy(path, parameters=None):
-    """Adapt the documented sample. With parameters, every security rule blocks and is suppressed unless listed."""
+    """Adapt the documented sample. With parameters, every rule of the package blocks and is suppressed unless listed."""
     policy = json.loads(inject.POLICY.read_text(encoding="utf-8"))
     for rule in policy["Rules"]:
         if rule["Id"] == "ST-USG-027":
             rule["Parameters"] = [{"Name": "RequiredPackages", "Value": check.GOVERNANCE}]
-        elif parameters is not None and rule["Id"].startswith("SUPER-SEC-"):
+        elif parameters is not None and rule["Id"].startswith(RULES):
             rule["ErrorLevel"] = "Error"
             values = parameters.get(rule["Id"], {"Suppressions": "*"})
             for parameter in rule["Parameters"]:
@@ -90,6 +93,15 @@ def expected(folder, levels):
     for path, name, designer in activities(folder):
         if (code := name.split(" ")[0]) in levels:
             findings.append((levels[code], code, path, name, designer))
+    return findings
+
+
+def packages(folder, levels):
+    """SUPER-SUP-001 and 002 stay quiet until a policy sets their parameters."""
+    findings = [(levels["SUPER-SUP-001"], "SUPER-SUP-001", "", "nuget.config", "")]
+    # The package under test is the only one that can be a prerelease.
+    if "-" in json.loads((folder / "project.json").read_text(encoding="utf-8"))["dependencies"][check.GOVERNANCE]:
+        findings.append((levels["SUPER-SUP-002"], "SUPER-SUP-002", "", "project.json", ""))
     return findings
 
 
@@ -130,9 +142,10 @@ def analyze(cli, config, output, folder):
     problems = []
     for case, parameters in (("sample", None), ("enforced", ENFORCED)):
         policy = output / f"{folder.name}-{case}-policy.json"
-        wanted = expected(folder, write_policy(policy, parameters))
+        levels = write_policy(policy, parameters)
+        wanted = expected(folder, levels)
         if parameters:
-            wanted = [finding for finding in wanted if finding[3] == REMAINING]
+            wanted = [finding for finding in wanted if finding[3] == REMAINING] + packages(folder, levels)
         findings = inject.run_policy(cli, config, folder, case, blocked=bool(parameters), policy=policy)
         problems += compare(f"{folder.name} {case}", wanted, reported(findings, folder))
     return problems
@@ -158,7 +171,7 @@ def main():
         check.invoke(cli, config, folder, "restore")
         check.check_restore(folder, "Governance", hashes)
         problems += analyze(cli, config, output, folder)
-        print(f"{folder.name} analyzed with the sample policy and with every security rule at Error")
+        print(f"{folder.name} analyzed with the sample policy and with every rule at Error")
     problems += leaks(output)
     if problems:
         raise SystemExit("\n".join(problems))

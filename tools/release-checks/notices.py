@@ -115,7 +115,7 @@ def verify_archive(path, projects):
         if metadata is None:
             raise ValueError(f"Missing package metadata in {path.name}")
         name = metadata.findtext("{*}id", "").lower()
-        public, expected = projects[name]
+        public, expected = projects[name][:2]
         if archive.namelist().count(NOTICES) != 1 or archive.read(NOTICES) != expected:
             raise ValueError(f"{path.name} must contain exactly the checked {NOTICES} at its root")
         # Compare actual exported dependency IDs, excluding sibling projects
@@ -162,6 +162,11 @@ def verify_archive(path, projects):
             alternatives = {"jsonschema.net", "newtonsoft.json.schema", "corvus.json.validator"}
             if "newtonsoft.json" not in direct or direct & alternatives:
                 raise ValueError(f"{path.name} must ship Newtonsoft.Json and only the Corvus.Text.Json evaluator")
+        if name == "m.super.cli":
+            # A tool ships its dependencies instead of declaring them, so each needs its row in the notices.
+            shipped = {Path(entry).stem.lower() for entry in archive.namelist() if entry.lower().endswith(".dll")}
+            public = {key.split("/")[0].lower() for key in projects[name][2]}
+            direct |= {library for library in shipped if not library.startswith("super.")}
         if direct != public:
             raise ValueError(f"{path.name} dependency mismatch {sorted(direct ^ public)}")
 
@@ -182,7 +187,7 @@ def check(root, *, write=False, packages=None):
             notice.write_bytes(text.encode("utf-8"))
         if not notice.is_file() or notice.read_text(encoding="utf-8") != text:
             raise ValueError(f"Run python tools/release-checks/notices.py --write after restore to refresh {notice}")
-        projects[name.lower()] = (public, notice.read_bytes())
+        projects[name.lower()] = (public, notice.read_bytes(), resolved)
         print(f"Checked {name} ({len(resolved)} third-party packages)")
     if not projects:
         raise ValueError("No package projects found")

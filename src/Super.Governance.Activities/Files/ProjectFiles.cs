@@ -24,7 +24,9 @@ internal static class ProjectFiles
         { ".local", ".git", ".objects", ".screenshots", ".tmh", ".nuget", ".vs", "node_modules", "bin", "obj" };
 
     // ExcludedLoggedData holds the reserved words that keep an activity out of Verbose logs.
-    internal sealed record Manifest(bool IsPortable, IReadOnlyList<string> ExcludedLoggedData);
+    // Dependencies has the version range of each package.
+    internal sealed record Manifest(string Name, bool IsPortable, IReadOnlyList<string> ExcludedLoggedData,
+        IReadOnlyList<KeyValuePair<string, string>> Dependencies);
 
     internal static string? Folder(IProjectSummary? project)
     {
@@ -45,9 +47,12 @@ internal static class ProjectFiles
                 return null;
             using var document = JsonDocument.Parse(stream, ManifestEntries.Options);
             var excluded = ManifestEntries.Property(ManifestEntries.Property(document.RootElement, "runtimeOptions"), "excludedLoggedData");
-            return new(ManifestEntries.Text(document.RootElement, "targetFramework") == "Portable", excluded.ValueKind == JsonValueKind.Array
+            var dependencies = ManifestEntries.Property(document.RootElement, "dependencies");
+            return new(ManifestEntries.Text(document.RootElement, "name") ?? "", ManifestEntries.Text(document.RootElement, "targetFramework") == "Portable", excluded.ValueKind == JsonValueKind.Array
                 ? excluded.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToArray()
-                : ["Private:*", "*password*"]);
+                : ["Private:*", "*password*"],
+                dependencies.ValueKind == JsonValueKind.Object ? dependencies.EnumerateObject().Where(item => item.Value.ValueKind == JsonValueKind.String)
+                    .Select(item => KeyValuePair.Create(item.Name, item.Value.GetString()!)).ToArray() : []);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {

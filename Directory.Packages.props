@@ -32,7 +32,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'PackageDocs'">
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Super.Json.Activities' or '$(MSBuildProjectName)' == 'Super.Cli.Tests'">
     <!-- Pin the reviewed evaluator and its diagnostic format. See docs/json-schema-engine.md. -->
     <PackageVersion Include="Corvus.Text.Json" Version="[5.8.15]" />
   </ItemGroup>
@@ -45,6 +45,8 @@
     <PackageVersion Include="System.Activities.Metadata" Version="6.0.0-20240517.13" />
     <PackageVersion Include="MinVer" Version="5.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
+    <!-- Keep these two on one version. The CLI ships NuGet.Packaging. -->
+    <PackageVersion Include="NuGet.Packaging" Version="7.6.0" />
     <PackageVersion Include="NuGet.Versioning" Version="7.6.0" />
     <PackageVersion Include="CycloneDX.Core" Version="11.0.0" />
     <PackageVersion Include="SkiaSharp" Version="2.88.8" />

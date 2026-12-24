@@ -171,6 +171,36 @@
       ]
     },
     {
+      "Id": "SUPER-SUP-001",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "ApprovedFeeds",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SUP-002",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "ProductionProjects",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
       "Id": "ST-USG-027",
       "IsEnabled": true,
       "ErrorLevel": "Error",

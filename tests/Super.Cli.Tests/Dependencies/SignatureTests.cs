@@ -1,0 +1,255 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using NuGet.Common;
+using NuGet.Packaging.Signing;
+using Super.Cli.Dependencies;
+using Xunit;
+using HashAlgorithmName = NuGet.Common.HashAlgorithmName;
+
+namespace Super.Cli.Tests.Dependencies;
+
+public sealed class SignatureTests : IDisposable
+{
+    private readonly AuditFixture _fixture = new();
+    private readonly X509Certificate2 _author = Certificate(DateTimeOffset.UtcNow.AddYears(1));
+    private readonly X509Certificate2 _repository = Certificate(DateTimeOffset.UtcNow.AddYears(1));
+
+    public void Dispose()
+    {
+        _author.Dispose();
+        _repository.Dispose();
+        _fixture.Dispose();
+    }
+
+    private static X509Certificate2 Certificate(DateTimeOffset end)
+    {
+        using var key = RSA.Create(3072);
+        var request = new CertificateRequest("CN=Super test signer", key, System.Security.Cryptography.HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.3")], critical: true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, critical: true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+        using var certificate = request.CreateSelfSigned(end.AddYears(-2), end);
+        // Windows cannot sign with a key that only exists in memory.
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
+    }
+
+    private async Task<string> SignAsync(string file, bool author = true, X509Certificate2? certificate = null, params string[] owners)
+    {
+        string signed = file + ".signed";
+        SignPackageRequest request = author
+            ? new AuthorSignPackageRequest(new X509Certificate2(certificate ?? _author), HashAlgorithmName.SHA256)
+            : new RepositorySignPackageRequest(new X509Certificate2(certificate ?? _repository), HashAlgorithmName.SHA256, HashAlgorithmName.SHA256,
+                new Uri(Audit.NuGetOrg), owners);
+        using (request)
+        using (var options = SigningOptions.CreateFromFilePaths(file, signed, overwrite: true, new X509SignatureProvider(null), NullLogger.Instance))
+            await SigningUtility.SignAsync(options, request, default);
+        File.Move(signed, file, overwrite: true);
+        return file;
+    }
+
+    private static string Fingerprint(X509Certificate2 certificate) => certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
+
+    private static string Trust(string certificate, bool untrustedRoot = true) => $"""
+        <config><add key="signatureValidationMode" value="require" /></config>
+        <trustedSigners><author name="company">
+          <certificate fingerprint="{certificate}" hashAlgorithm="SHA256" allowUntrustedRoot="{(untrustedRoot ? "true" : "false")}" />
+        </author></trustedSigners>
+        """;
+
+    [Fact]
+    public async Task RequiredSignaturesRejectAnUnsignedPackageAndAcceptATrustedSigner()
+    {
+        await SignAsync(_fixture.Package("Sample.Signed", "1.0.0"));
+        _fixture.Package("Sample.Unsigned", "1.0.0");
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"), ("Sample.Unsigned", "[1.0.0]"));
+        // The mode comes from the configuration of NuGet, which would stop the restore itself.
+        var (code, report, output) = await _fixture.AuditAsync(config: _fixture.Config(more: Trust(Fingerprint(_author))));
+        Assert.Equal(1, code);
+        Assert.Equal(["unsigned-package Sample.Unsigned"], AuditFixture.Rules(report));
+        Assert.Contains("trusted signer", output);
+
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"));
+        Assert.Equal(0, (await _fixture.AuditAsync(config: _fixture.Config(more: Trust(Fingerprint(_author))))).Code);
+        // The policy can require it too, and it can turn the check off.
+        _fixture.AddProject(("Sample.Unsigned", "[1.0.0]"));
+        Assert.Equal(1, (await _fixture.AuditAsync("""{"signatures":{"mode":"require"}}""")).Code);
+        Assert.Equal(0, (await _fixture.AuditAsync("""{"signatures":{"mode":"accept"}}""", _fixture.Config(more: Trust(Fingerprint(_author))))).Code);
+        (code, report, _) = await _fixture.AuditAsync("""{"signatures":{"mode":"off"}}""", _fixture.Config(more: Trust(Fingerprint(_author))));
+        Assert.Equal(0, code);
+        Assert.Equal("not checked", report.GetProperty("packages")[0].GetProperty("signature").GetString());
+    }
+
+    [Fact]
+    public async Task AnotherSignerAnUntrustedRootAndAChangedArchiveAreNotTrusted()
+    {
+        string file = await SignAsync(_fixture.Package("Sample.Signed", "1.0.0"));
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"));
+        var (code, report, output) = await _fixture.AuditAsync(config: _fixture.Config(more: Trust(Fingerprint(_repository))));
+        Assert.Equal(1, code);
+        Assert.Equal(["untrusted-signer Sample.Signed"], AuditFixture.Rules(report));
+        Assert.Contains(Fingerprint(_author).ToLowerInvariant(), output);
+        // The fingerprint is right, but nobody vouches for a certificate that signed itself.
+        (_, report, output) = await _fixture.AuditAsync(config: _fixture.Config(more: Trust(Fingerprint(_author), untrustedRoot: false)));
+        Assert.Equal(["untrusted-signer Sample.Signed"], AuditFixture.Rules(report));
+        Assert.Contains("does not trust the issuer", output);
+
+        using (var archive = ZipFile.Open(file, ZipArchiveMode.Update))
+        using (var writer = new StreamWriter(archive.CreateEntry("tools/added.txt").Open())) writer.Write("changed");
+        var signature = await new SignatureCheck([]).CheckAsync(file, default);
+        Assert.Equal(SignatureState.Invalid, signature.State);
+        var scan = await _fixture.RunAsync("audit", "--feed", _fixture.Feed, "--configfile", _fixture.Config());
+        Assert.Equal(1, scan.Code);
+        Assert.Contains("critical  invalid-signature", scan.Output);
+    }
+
+    // Linux verifies signatures during a restore by default, and macOS does with this variable.
+    [Fact]
+    public async Task AChangedPackageInAProjectIsAFindingEvenIfNuGetVerifies()
+    {
+        string file = await SignAsync(_fixture.Package("Sample.Signed", "1.0.0"));
+        using (var archive = ZipFile.Open(file, ZipArchiveMode.Update))
+        using (var writer = new StreamWriter(archive.CreateEntry("tools/added.txt").Open())) writer.Write("changed");
+        _fixture.Package("System.Text.Json", "8.0.4");
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"), ("System.Text.Json", "[8.0.4]"));
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        string policy = _fixture.Write("policy.json", """{"advisories":{"osv":false,"nuget":[]}}""");
+        foreach (string arg in (string[])[typeof(Program).Assembly.Location, "deps", "audit", _fixture.Project, "--configfile", _fixture.Config(), "--policy", policy])
+            start.ArgumentList.Add(arg);
+        start.Environment["DOTNET_NUGET_SIGNATURE_VERIFICATION"] = "true";
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        string error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        // Windows always verifies, so the restore stops there. The message still names the package.
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(2, process.ExitCode);
+            Assert.Contains("NuGet refused Sample.Signed 1.0.0 because of its signature (NU3008)", error);
+            return;
+        }
+        Assert.Equal((1, ""), (process.ExitCode, error));
+        Assert.Contains("critical  invalid-signature", await output);
+    }
+
+    [Fact]
+    public void TheMessageOfARefusedPackageRepeatsNoAddress()
+    {
+        // The text of NuGet 7 with the path and the address of a feed.
+        const string line = "/work/key-sentinel/Inventory.csproj : error NU3008: Package 'xunit.abstractions 2.0.3' from source "
+            + "'https://packages.example.com/key-sentinel/': The package integrity check failed.";
+        string message = Sbom.NuGetRestore.SignatureProblem(line)!;
+        Assert.StartsWith("NuGet refused xunit.abstractions 2.0.3 because of its signature (NU3008).", message);
+        Assert.DoesNotContain("sentinel", message);
+        Assert.Null(Sbom.NuGetRestore.SignatureProblem(line.Replace("NU3008", "NU1101")));
+        Assert.Null(Sbom.NuGetRestore.SignatureProblem("error NU3008: Package '\u001b[2J 1.0.0'"));
+    }
+
+    [Theory]
+    [InlineData("accept")]
+    [InlineData("off")]
+    public async Task AMirroredPackageIsPublicIfTheFeedNamesTheCertificate(string mode)
+    {
+        // Nobody trusts this certificate, like an old one of nuget.org on macOS.
+        await SignAsync(_fixture.Package("Sample.Mirrored", "1.0.0"), author: false);
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        AuditFixture.PackageIn(everyone, "Sample.Mirrored", "2.0.0");
+        _fixture.AddProject(("Sample.Mirrored", "[1.0.0]"));
+
+        var (code, report) = await MirrorAsync(Fingerprint(_repository));
+        Assert.Equal((0, 0), (code, AuditFixture.Rules(report).Length));
+        // The signature claims to be from nuget.org. If no feed can confirm that, the audit does not guess.
+        (code, report) = await MirrorAsync(null);
+        Assert.Equal(3, code);
+        Assert.Empty(AuditFixture.Rules(report));
+        Assert.Equal(["confusion Sample.Mirrored 1.0.0"], AuditFixture.Blocking(report));
+
+        // nuget.org answers and does not know the certificate, so the signature is somebody else's.
+        const string root = "https://api.nuget.org/";
+        _fixture.Services.Reply(Audit.NuGetOrg, $$"""
+            {"resources":[{"@id":"{{root}}flat/","@type":"PackageBaseAddress/3.0.0"},{"@id":"{{root}}signatures","@type":"RepositorySignatures/4.7.0"},
+            {"@id":"{{root}}v3/vulnerabilities/index.json","@type":"VulnerabilityInfo/6.7.0"}]}
+            """);
+        _fixture.Services.Reply(root + "signatures", """{"signingCertificates":[{"fingerprints":{"2.16.840.1.101.3.4.2.1":"00"}}]}""");
+        _fixture.Services.Reply(root + "flat/sample.mirrored/index.json", """{"versions":["3.0.0"]}""");
+        var set = new PackageSet(_fixture.Root, null!, null!);
+        set.Packages.Add(new(new("Sample.Mirrored", "1.0.0", null, "signed", "MIT", null, [], [])
+            { ArchiveFile = Path.Combine(_fixture.Feed, "Sample.Mirrored.1.0.0.nupkg") }) { Feed = _fixture.Feed });
+        using var client = new HttpClient(_fixture.Services, disposeHandler: false);
+        var direct = await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"}}"""),
+            new NuGetConfiguration(_fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/>"), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+            .RunAsync("test", true, set, default);
+        Assert.Equal(["dependency-confusion"], direct.Findings.Select(finding => finding.Rule));
+
+        async Task<(int, System.Text.Json.JsonElement)> MirrorAsync(string? certificate)
+        {
+            using var open = new FeedServer(everyone) { Certificate = certificate };
+            string config = _fixture.Config($"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' />");
+            var result = await _fixture.AuditAsync($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""", config);
+            return (result.Code, result.Report);
+        }
+    }
+
+    [Fact]
+    public async Task ACopyWithAnotherSignatureHasTheSameContent()
+    {
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        string file = _fixture.Package("Sample.Copy", "1.0.0");
+        string other = Path.Combine(everyone, Path.GetFileName(file));
+        File.Copy(file, other);
+        await SignAsync(file);
+        _fixture.AddProject(("Sample.Copy", "[1.0.0]"));
+        using var open = new FeedServer(everyone);
+        string config = _fixture.Config(more: "<packageSourceMapping><packageSource key='private'><package pattern='*'/></packageSource></packageSourceMapping>",
+            sources: $"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' />");
+        string policy = $$$"""{"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""";
+        var (code, report, _) = await _fixture.AuditAsync(policy, config);
+        Assert.Equal((0, 0), (code, AuditFixture.Rules(report).Length));
+        File.Delete(other);
+        AuditFixture.PackageIn(everyone, "Sample.Copy", "1.0.0", license: "");
+        Assert.Equal(["dependency-confusion Sample.Copy"], AuditFixture.Rules((await _fixture.AuditAsync(policy, config)).Report));
+    }
+
+    [Fact]
+    public async Task ChecksOwnersAndExpiryOfARepositorySignature()
+    {
+        string file = await SignAsync(_fixture.Package("Sample.Repository", "1.0.0"), author: false, owners: ["contoso"]);
+        async Task<PackageSignature> Check(string owners)
+        {
+            string config = _fixture.Config(more: $"""
+                <trustedSigners><repository name="nuget.org" serviceIndex="{Audit.NuGetOrg}">
+                  <certificate fingerprint="{Fingerprint(_repository)}" hashAlgorithm="SHA256" allowUntrustedRoot="true" />{owners}
+                </repository></trustedSigners>
+                """);
+            return await new SignatureCheck(new NuGetConfiguration(config, _fixture.Root).TrustedSigners).CheckAsync(file, default);
+        }
+        Assert.True((await Check("")).Trusted);
+        Assert.True((await Check("<owners>fabrikam;contoso</owners>")).Trusted);
+        Assert.False((await Check("<owners>fabrikam</owners>")).Trusted);
+        // An entry for an author does not cover a repository signature.
+        Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository))), _fixture.Root).TrustedSigners)
+            .CheckAsync(file, default)).Trusted);
+
+        using var expired = Certificate(DateTimeOffset.UtcNow.AddSeconds(3));
+        file = await SignAsync(_fixture.Package("Sample.Expired", "1.0.0"), certificate: expired);
+        var signers = new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(expired))), _fixture.Root).TrustedSigners;
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        var signature = await new SignatureCheck(signers).CheckAsync(file, default);
+        Assert.False(signature.Trusted);
+        Assert.Contains("expired", signature.Signers[0].Problem);
+    }
+
+    [Fact]
+    public async Task ReadsADamagedArchiveAsInvalidAndHonorsCancellation()
+    {
+        string file = Path.Combine(_fixture.Feed, "damaged.nupkg");
+        File.WriteAllText(file, "no archive");
+        Assert.Equal(SignatureState.Invalid, (await new SignatureCheck([]).CheckAsync(file, default)).State);
+        file = _fixture.Package("Sample.Fake", "1.0.0", files: [(".signature.p7s", new byte[100])]);
+        Assert.Equal(SignatureState.Invalid, (await new SignatureCheck([]).CheckAsync(file, default)).State);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SignatureCheck([]).CheckAsync(file, new CancellationToken(true)));
+    }
+}

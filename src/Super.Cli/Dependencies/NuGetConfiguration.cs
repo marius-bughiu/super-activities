@@ -1,0 +1,100 @@
+using System.Xml.Linq;
+using NuGet.Common;
+using NuGet.Configuration;
+using NuGet.Packaging.Signing;
+
+namespace Super.Cli.Dependencies;
+
+/// <summary>The feeds, credentials and trusted signers of a NuGet configuration, read by NuGet's own library.</summary>
+internal sealed class NuGetConfiguration
+{
+    private readonly string? _file;
+
+    internal IReadOnlyList<PackageSource> Sources { get; }
+    internal PackageSourceMapping Mapping { get; }
+    internal SignatureValidationMode SignatureMode { get; }
+    internal IReadOnlyList<TrustedSignerItem> TrustedSigners { get; }
+
+    // file: An explicit configuration, or null for the settings of this user and machine.
+    // directory: An empty folder. NuGet also looks for a configuration in its parents.
+    internal NuGetConfiguration(string? file, string directory)
+    {
+        _file = file;
+        try
+        {
+            var settings = file == null ? Settings.LoadDefaultSettings(directory)
+                : Settings.LoadSpecificSettings(Path.GetDirectoryName(file)!, Path.GetFileName(file));
+            Sources = new PackageSourceProvider(settings).LoadPackageSources().Where(source => source.IsEnabled).ToArray();
+            Mapping = PackageSourceMapping.GetPackageSourceMapping(settings);
+            SignatureMode = SettingsUtility.GetSignatureValidationMode(settings);
+            TrustedSigners = new TrustedSignersProvider(settings).GetTrustedSigners();
+        }
+        catch (NuGetConfigurationException)
+        {
+            // The text of this exception contains the path and parts of the file.
+            throw new InvalidDataException("Cannot read the NuGet configuration.");
+        }
+    }
+
+    internal static bool SameFeed(string left, string right) =>
+        string.Equals(left.TrimEnd('/', '\\'), right.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
+
+    internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) =>
+        patterns.Any(pattern => Policy.Matches(pattern.TrimEnd('/', '\\'), feed.TrimEnd('/', '\\')));
+
+    internal PackageSource? Find(string nameOrAddress) => Sources.FirstOrDefault(source =>
+        source.Name.Equals(nameOrAddress, StringComparison.OrdinalIgnoreCase) || SameFeed(source.Source, nameOrAddress));
+
+    /// <summary>Names a feed for people. The address stays out, because some feeds put an access key into it.</summary>
+    internal string Describe(string feed)
+    {
+        string place = Uri.TryCreate(feed, UriKind.Absolute, out var address) && !address.IsFile ? address.IdnHost : "local folder";
+        return Find(feed) is { } source ? $"{source.Name} ({place})" : place;
+    }
+
+    internal FeedCredential? Credential(string feed)
+    {
+        if (Find(feed) is not { Credentials: { } credentials } source || source.TrySourceAsUri is not { } address) return null;
+        try { return new(address, credentials.Username, credentials.Password ?? ""); }
+        catch (Exception error) when (error is NuGetConfigurationException or NotSupportedException or FormatException)
+        {
+            throw new UnavailableException($"The password of the feed {source.Name} cannot be read on this computer.");
+        }
+    }
+
+    /// <summary>
+    /// NuGet stops a restore at the first package without a trusted signature. The audit checks signatures itself
+    /// and reports all of them, so it restores with a copy of the configuration that does not require them.
+    /// </summary>
+    /// <returns>The configuration to pass on, or null for the default one.</returns>
+    internal string? ForRestore(string directory)
+    {
+        if (SignatureMode != SignatureValidationMode.Require && TrustedSigners.Count == 0) return _file;
+        if (_file == null)
+        {
+            // NuGet merges this file with the settings of the user, and the closest file wins.
+            new XElement("configuration", AcceptAll(), new XElement("trustedSigners", new XElement("clear")))
+                .Save(Path.Combine(directory, "nuget.config"));
+            return null;
+        }
+        XElement root;
+        try { root = XElement.Load(_file); }
+        catch (System.Xml.XmlException) { throw new InvalidDataException("Cannot read the NuGet configuration."); }
+        root.Elements("trustedSigners").Remove();
+        var values = root.Elements("config").Elements("add")
+            .Where(item => string.Equals((string?)item.Attribute("key"), "signatureValidationMode", StringComparison.OrdinalIgnoreCase));
+        values.Remove();
+        root.Add(AcceptAll());
+        // A relative folder counts from the file that names it.
+        foreach (var item in root.Elements().Where(section => section.Name.LocalName is "packageSources" or "fallbackPackageFolders").Elements("add"))
+            if (item.Attribute("value") is { } value && !value.Value.Contains('%') && !value.Value.Contains("://")
+                && !Path.IsPathFullyQualified(value.Value))
+                value.Value = Path.GetFullPath(value.Value, Path.GetDirectoryName(_file)!);
+        string copy = Path.Combine(directory, "restore.config");
+        root.Save(copy);
+        return copy;
+
+        static XElement AcceptAll() => new("config",
+            new XElement("add", new XAttribute("key", "signatureValidationMode"), new XAttribute("value", "accept")));
+    }
+}

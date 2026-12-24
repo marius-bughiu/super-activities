@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/dependency-policy.schema.json",
+  "failOn": "high",
+  "advisories": {
+    "osv": true,
+    "nuget": ["https://api.nuget.org/v3/index.json"],
+    "privateIds": [],
+    "unknownSeverity": "high",
+    "withoutData": "report",
+    "maxSnapshotAgeDays": 30
+  },
+  "licenses": {
+    "allow": [],
+    "deny": [],
+    "denied": "high",
+    "missing": "info"
+  },
+  "signatures": {
+    "mode": "configuration",
+    "invalid": "critical",
+    "untrusted": "high"
+  },
+  "versions": {
+    "prerelease": "medium",
+    "floating": "medium"
+  },
+  "feeds": {
+    "approved": [],
+    "unapproved": "high"
+  },
+  "confusion": {
+    "publicFeeds": [
+      "https://api.nuget.org/v3/index.json",
+      "https://pkgs.uipath.com/official/index.json",
+      "https://pkgs.dev.azure.com/uipath/Public.Feeds/*"
+    ],
+    "exists": "high",
+    "available": "low",
+    "reservedIds": ["UiPath.*"]
+  },
+  "typosquats": {
+    "similar": "high",
+    "knownIds": []
+  },
+  "accepted": []
+}

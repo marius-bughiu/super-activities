@@ -158,6 +158,7 @@ public sealed class SymbolsTests : IDisposable
         var path = Create(toolAssembly: "Super.Cli", original: source);
         foreach (var name in new[] { "Super.Extensions.Core", "Super.Extensions.Abstractions" })
             Create(toolAssembly: name, original: source, appendTo: path);
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update)) zip.CreateEntry("tools/net10.0/any/Library.dll");
         int verified = 0;
         Symbols.Verify(path, Commit, _ => { verified++; return source; });
         Assert.Equal(3, verified);

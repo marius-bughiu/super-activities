@@ -124,6 +124,10 @@ class NoticeTests(unittest.TestCase):
             for name in ("Super.Cli", "Super.Extensions.Core", "Super.Extensions.Abstractions"):
                 archive.writestr(f"tools/net10.0/any/{name}.dll", "test")
         self.verify(packages=self.root)
+        with ZipFile(self.root / "Tool.nupkg", "a") as archive:
+            archive.writestr("tools/net10.0/any/Some.Library.dll", "test")
+        with self.assertRaisesRegex(ValueError, "some.library"):
+            self.verify(packages=self.root)
 
     def test_wrong_identity_and_missing_license_fail(self):
         self.manifest("Api", "")

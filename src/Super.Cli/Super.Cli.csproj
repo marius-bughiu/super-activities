@@ -7,12 +7,18 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, export analyzer findings to SARIF, list Orchestrator jobs and inventory automation packages and DLLs as CycloneDX or SPDX.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, export analyzer findings to SARIF, list Orchestrator jobs, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit vulnerabilities</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />
     <ProjectReference Include="../Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- NuGet's own configuration, version, license and signature formats. See docs/dependency-audit.md. -->
+    <PackageReference Include="NuGet.Packaging" />
+    <!-- NuGet.Packaging asks for a version with known vulnerabilities. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <EmbeddedResource Include="Dependencies/default-policy.json" LogicalName="default-policy.json" />
+    <EmbeddedResource Include="Dependencies/known-ids.txt" LogicalName="known-ids.txt" />
   </ItemGroup>
 </Project>

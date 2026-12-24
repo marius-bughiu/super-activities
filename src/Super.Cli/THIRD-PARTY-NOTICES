@@ -1,5 +1,17 @@
 Third-party notices for M.Super.Cli
 
-No third-party NuGet runtime dependencies were resolved for net10.0.
+Public NuGet runtime dependencies resolved for net10.0, including transitive
+packages and framework placeholders. The consumer may resolve different versions.
+See each dependency package for its own license and additional notices.
+
+Package | Version | Declared license or location | Attribution
+Newtonsoft.Json | 13.0.3 | MIT | Copyright © James Newton-King 2008
+NuGet.Common | 7.6.0 | Apache-2.0 | © Microsoft Corporation. All rights reserved.
+NuGet.Configuration | 7.6.0 | Apache-2.0 | © Microsoft Corporation. All rights reserved.
+NuGet.Frameworks | 7.6.0 | Apache-2.0 | © Microsoft Corporation. All rights reserved.
+NuGet.Packaging | 7.6.0 | Apache-2.0 | © Microsoft Corporation. All rights reserved.
+NuGet.Versioning | 7.6.0 | Apache-2.0 | © Microsoft Corporation. All rights reserved.
+System.Security.Cryptography.Pkcs | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved.
+System.Security.Cryptography.ProtectedData | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
 
 Host-provided references, build tools and sibling projects are excluded.

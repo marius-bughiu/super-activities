@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/dependency-policy.schema.json",
+  "title": "Policy of super deps audit",
+  "description": "A policy names only what it changes. super deps policy prints the defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "failOn": {
+      "$ref": "#/$defs/severity",
+      "description": "The lowest severity that ends the audit with exit code 1."
+    },
+    "advisories": {
+      "type": "object",
+      "description": "Known vulnerabilities and malicious packages.",
+      "additionalProperties": false,
+      "properties": {
+        "osv": {
+          "type": "boolean",
+          "description": "Ask api.osv.dev about each package ID and version."
+        },
+        "nuget": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Service indexes of NuGet feeds that publish vulnerability data."
+        },
+        "privateIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "ID patterns that are never sent to OSV."
+        },
+        "unknownSeverity": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of an advisory that has none."
+        },
+        "withoutData": {
+          "enum": [
+            "report",
+            "incomplete"
+          ],
+          "description": "Whether an ID without any advisory data makes the audit incomplete."
+        },
+        "maxSnapshotAgeDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "description": "An older snapshot makes the audit incomplete."
+        }
+      }
+    },
+    "licenses": {
+      "type": "object",
+      "description": "Declared SPDX license expressions.",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "If not empty, only these licenses are permitted."
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Licenses that are not permitted."
+        },
+        "denied": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a license that the lists do not permit."
+        },
+        "missing": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a package without a license expression."
+        }
+      }
+    },
+    "signatures": {
+      "type": "object",
+      "description": "Package signatures and trusted signers.",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "configuration",
+            "accept",
+            "require",
+            "off"
+          ],
+          "description": "configuration follows signatureValidationMode of NuGet. require accepts only trustedSigners."
+        },
+        "invalid": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a damaged or changed package."
+        },
+        "untrusted": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of an unsigned package or an unknown signer if signatures are required."
+        }
+      }
+    },
+    "versions": {
+      "type": "object",
+      "description": "Resolved and requested versions.",
+      "additionalProperties": false,
+      "properties": {
+        "prerelease": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a prerelease version."
+        },
+        "floating": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a floating version in project.json."
+        }
+      }
+    },
+    "feeds": {
+      "type": "object",
+      "description": "Where packages may come from.",
+      "additionalProperties": false,
+      "properties": {
+        "approved": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Address patterns of approved feeds. Empty turns the check off."
+        },
+        "unapproved": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of a package from another feed."
+        }
+      }
+    },
+    "confusion": {
+      "type": "object",
+      "description": "IDs of private packages on public feeds.",
+      "additionalProperties": false,
+      "properties": {
+        "publicFeeds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Address patterns of feeds that anyone can read."
+        },
+        "exists": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity if a public feed has the ID of a private package."
+        },
+        "available": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity if nobody uses the ID on nuget.org."
+        },
+        "reservedIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "ID patterns that only one owner can publish on nuget.org."
+        }
+      }
+    },
+    "typosquats": {
+      "type": "object",
+      "description": "IDs that resemble a known one.",
+      "additionalProperties": false,
+      "properties": {
+        "similar": {
+          "$ref": "#/$defs/severity",
+          "description": "Severity of an ID that resembles a known one."
+        },
+        "knownIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "More known IDs, for example of your own packages."
+        }
+      }
+    },
+    "accepted": {
+      "type": "array",
+      "description": "Reviewed findings. They stay in the report and do not fail the audit.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "package",
+          "reason"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Advisory ID, CVE or name of a check. * and ? are wildcards."
+          },
+          "package": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Package ID. * and ? are wildcards."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day, in UTC."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "off"
+      ]
+    }
+  }
+}

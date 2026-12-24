@@ -1,0 +1,312 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Super.Cli.Dependencies;
+using Xunit;
+
+namespace Super.Cli.Tests.Dependencies;
+
+public sealed class FeedTests : IDisposable
+{
+    private const string Password = "feed-secret-sentinel";
+    private const string Address = "https://packages.example.com/v3/index.json";
+    private readonly AuditFixture _fixture = new();
+    public void Dispose() => _fixture.Dispose();
+
+    private static string Credentials(string source) => $"""
+        <packageSourceCredentials><{source}><add key="Username" value="reader"/><add key="ClearTextPassword" value="{Password}"/></{source}></packageSourceCredentials>
+        """;
+
+    [Fact]
+    public async Task APrivatePackageWhoseIdIsAlsoPublicIsADependencyConfusionRisk()
+    {
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        AuditFixture.PackageIn(everyone, "Contoso.Shared", "99.0.0");
+        AuditFixture.PackageIn(everyone, "Sample.Public", "1.0.0");
+        // A file that only processes have does not hide the private library.
+        _fixture.Package("Contoso.Shared", "1.0.0", files: ("content/project.json", "{}"u8.ToArray()));
+        _fixture.Package("Contoso.Internal", "1.0.0");
+        using var closed = new FeedServer(_fixture.Feed, "reader", Password);
+        using var open = new FeedServer(everyone);
+        _fixture.AddProject(("Contoso.Shared", "[1.0.0]"), ("Contoso.Internal", "[1.0.0]"), ("Sample.Public", "[1.0.0]"));
+        string config = _fixture.Write("feeds.config", $"""
+            <configuration>
+              <packageSources><clear />
+                <add key="company" value="{closed.Index}" allowInsecureConnections="true" />
+                <add key="everyone" value="{open.Index}" allowInsecureConnections="true" />
+              </packageSources>
+              {Credentials("company")}
+            </configuration>
+            """);
+        var (code, report, output) = await _fixture.AuditAsync($$$"""{"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""", config);
+        Assert.Equal(1, code);
+        Assert.Equal(["dependency-confusion Contoso.Shared"], AuditFixture.Rules(report));
+        Assert.Contains("came from company (localhost), but everyone also has this ID", output);
+        Assert.DoesNotContain(Password, output + report);
+        Assert.DoesNotContain(closed.Index, output + report);
+        // The public feed learns the two IDs but never the credential.
+        Assert.Contains(_fixture.Services.Requests, request => request.Address.AbsoluteUri.EndsWith("contoso.shared/index.json", StringComparison.Ordinal));
+        Assert.All(_fixture.Services.Requests, request => Assert.Null(request.Authorization));
+
+        // Mapping is mentioned, but it does not remove the finding.
+        string mapped = File.ReadAllText(config).Replace("</configuration>", """
+            <packageSourceMapping><packageSource key="company"><package pattern="Contoso.*"/></packageSource>
+            <packageSource key="everyone"><package pattern="*"/></packageSource></packageSourceMapping></configuration>
+            """);
+        (code, _, output) = await _fixture.AuditAsync($$$"""{"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""", _fixture.Write("mapped.config", mapped));
+        Assert.Equal(1, code);
+        Assert.Contains("Package source mapping keeps this ID away", output);
+    }
+
+    // The result must not depend on which file name comes first.
+    [Theory]
+    [InlineData("Aaa.Process", "Zzz.Process")]
+    [InlineData("Zzz.Process", "Aaa.Process")]
+    public async Task ALibraryInTheFeedIsStillADependencyOfTheProcessesThere(string pinned, string floating)
+    {
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        AuditFixture.PackageIn(everyone, "Contoso.Shared", "99.0.0");
+        _fixture.Package("Contoso.Shared", "1.0.0");
+        _fixture.Process(pinned, ("Contoso.Shared", "[1.0.0]"));
+        _fixture.Process(floating, ("Contoso.Shared", "1.*"));
+        using var open = new FeedServer(everyone);
+        string config = _fixture.Config($"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' />");
+        var (code, report) = await _fixture.ScanAsync(_fixture.Feed, config, $$$"""
+            {"confusion":{"publicFeeds":["{{{open.Index}}}"]},"feeds":{"approved":["{{{open.Index}}}"]}}
+            """);
+        Assert.Equal(1, code);
+        Assert.Equal(["dependency-confusion Contoso.Shared", "unapproved-feed Contoso.Shared", "floating-version Contoso.Shared"], AuditFixture.Rules(report));
+        Assert.Equal(floating + ".1.0.0.nupkg", report.GetProperty("findings")[2].GetProperty("origin").GetString());
+        Assert.Equal(3, report.GetProperty("packages").GetArrayLength());
+        Assert.Equal(["1.*", "[1.0.0]"], report.GetProperty("packages").EnumerateArray().Single(package => package.GetProperty("id").GetString() == "Contoso.Shared")
+            .GetProperty("requested").EnumerateArray().Select(range => range.GetString()).Order(StringComparer.Ordinal));
+        Assert.Empty(AuditFixture.Blocking(report));
+    }
+
+    [Theory]
+    [InlineData("accept")]
+    [InlineData("off")]
+    public async Task ACopyOfAPublicPackageIsNotPrivate(string signatures)
+    {
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        foreach (string id in new[] { "Sample.Copy", "Sample.Changed", "Sample.Broken" }) _fixture.Package(id, "1.0.0");
+        File.Copy(Path.Combine(_fixture.Feed, "Sample.Copy.1.0.0.nupkg"), Path.Combine(everyone, "Sample.Copy.1.0.0.nupkg"));
+        AuditFixture.PackageIn(everyone, "Sample.Changed", "1.0.0", license: "");
+        AuditFixture.PackageIn(everyone, "Sample.Broken", "1.0.0");
+        _fixture.AddProject(("Sample.Copy", "[1.0.0]"), ("Sample.Changed", "[1.0.0]"), ("Sample.Broken", "[1.0.0]"));
+        using var open = new FeedServer(everyone) { Broken = "Sample.Broken" };
+        // A folder in publicFeeds is not asked, because it has no address.
+        string config = _fixture.Config($"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' /><add key='copies' value='{everyone}' />");
+        // NuGet can take the packages from any of the feeds, so pin the private one.
+        File.WriteAllText(config, File.ReadAllText(config).Replace("</configuration>", """
+            <packageSourceMapping><packageSource key="private"><package pattern="*"/></packageSource></packageSourceMapping></configuration>
+            """));
+        var (code, report, output) = await _fixture.AuditAsync($$$"""
+            {"signatures":{"mode":"{{{signatures}}}"},"confusion":{"publicFeeds":["{{{open.Index}}}",{{{JsonSerializer.Serialize(everyone)}}}]}}
+            """, config);
+        Assert.Equal(1, code);
+        Assert.Equal(["dependency-confusion Sample.Changed"], AuditFixture.Rules(report));
+        Assert.Equal(["confusion Sample.Broken 1.0.0"], AuditFixture.Blocking(report));
+        Assert.Contains("cannot be compared with the one on everyone", output);
+
+        // The user can name the folder with the copies as public.
+        (code, report, _) = await _fixture.AuditAsync($$$"""
+            {"confusion":{"publicFeeds":["{{{open.Index}}}",{{{JsonSerializer.Serialize(_fixture.Feed)}}}]}}
+            """, config);
+        Assert.Equal(0, code);
+        Assert.Empty(AuditFixture.Rules(report));
+    }
+
+    [Fact]
+    public async Task AFreeIdOnNuGetOrgIsReportedUnlessThePrefixIsReserved()
+    {
+        string config = _fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/><add key='down' value='https://packages.example.com/public'/>");
+        _fixture.Services.Reply("https://api.nuget.org/v3-flatcontainer/contoso.taken/index.json", """{"versions":["2.0.0"]}""");
+        var set = Set(("Contoso.Taken", _fixture.Feed), ("Contoso.Free", _fixture.Feed), ("UiPath.Reserved", _fixture.Feed),
+            ("Sample.Public", Audit.NuGetOrg), ("Sample.Unknown", null));
+        var report = await RunAsync(set, config, """
+            {"confusion":{"publicFeeds":["https://api.nuget.org/v3/index.json","https://packages.example.com/public"]}}
+            """);
+        Assert.Equal(["dependency-confusion Contoso.Taken High", "available-public-id Contoso.Free Low"],
+            report.Findings.Where(finding => finding.Rule is not "unknown-license").Select(finding => $"{finding.Rule} {finding.Package.Id} {finding.Severity}"));
+        // A feed that does not answer, and a package without a recorded source, are not checked.
+        Assert.Equal(["down", "Sample.Unknown 1.0.0"], report.Gaps.Where(gap => gap.Check == "confusion").Select(gap => gap.Subject));
+        Assert.DoesNotContain(_fixture.Services.Requests, request => request.Address.AbsoluteUri.Contains("sample.public", StringComparison.Ordinal));
+
+        _fixture.Services.Requests.Clear();
+        report = await RunAsync(set, config, """{"advisories":{"osv":false,"nuget":[]},"confusion":{"exists":"off","available":"off"}}""");
+        Assert.Empty(_fixture.Services.Requests);
+        Assert.Contains(report.Gaps, gap => gap is { Check: "advisories", Blocks: true });
+    }
+
+    private PackageSet Set(params (string Id, string? Feed)[] packages)
+    {
+        var set = new PackageSet(_fixture.Root, null!, null!);
+        foreach (var (id, feed) in packages)
+            set.Packages.Add(new(new(id, "1.0.0", null, "unsigned", "MIT", null, [], []) { ArchiveFile = _fixture.Package(id, "1.0.0") })
+                { Feed = feed, Path = [id], Origin = "project.json" });
+        return set;
+    }
+
+    private async Task<AuditReport> RunAsync(PackageSet set, string config, string policy)
+    {
+        using var client = new HttpClient(_fixture.Services, disposeHandler: false);
+        return await new Audit(Policy.Parse(policy), new NuGetConfiguration(config, _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+            .RunAsync("test", true, set, default);
+    }
+
+    [Fact]
+    public async Task ScansARemoteFeedWithItsCredentialAndReportsWhatItCannotDownload()
+    {
+        _fixture.Package("System.Text.Json", "8.0.4");
+        _fixture.Package("Sample.Other", "1.0.0");
+        using var server = new FeedServer(_fixture.Feed, "reader", Password);
+        string config = _fixture.Write("remote.config", $"""
+            <configuration><packageSources><clear /><add key="tenant" value="{server.Index}" allowInsecureConnections="true" /></packageSources>
+            {Credentials("tenant")}</configuration>
+            """);
+        var (code, output, error) = await _fixture.RunAsync("audit", "--feed", "tenant", "--configfile", config);
+        Assert.Equal((1, ""), (code, error));
+        Assert.Contains("GHSA-8g4q-xg66-9fp4", output);
+        Assert.Contains("2 packages", output);
+        Assert.Equal(0, server.Denied);
+        Assert.DoesNotContain(Password, output);
+        Assert.All(_fixture.Services.Requests.Where(request => !request.Address.IsLoopback), request => Assert.Null(request.Authorization));
+
+        (code, output, error) = await _fixture.RunAsync("audit", "--feed", "tenant", "--configfile",
+            _fixture.Write("wrong.config", File.ReadAllText(config).Replace(Password, "wrong-sentinel")));
+        Assert.Equal((2, "", "localhost answered HTTP 401."), (code, output, error.Trim()));
+    }
+
+    [Fact]
+    public async Task AFeedThatCapsItsPagesIsReadToTheEnd()
+    {
+        foreach (int i in Enumerable.Range(0, 6)) _fixture.Package("Sample.Other" + i, "1.0.0");
+        _fixture.Package("System.Text.Json", "8.0.4");
+        using var server = new FeedServer(_fixture.Feed) { Cap = 3 };
+        string config = _fixture.Config($"<add key='tenant' value='{server.Index}' allowInsecureConnections='true' />");
+        var (code, report) = await _fixture.ScanAsync("tenant", config);
+        Assert.Equal(1, code);
+        Assert.Equal(7, report.GetProperty("packages").GetArrayLength());
+        Assert.Equal(["GHSA-8g4q-xg66-9fp4 System.Text.Json"], AuditFixture.Rules(report));
+        Assert.Empty(AuditFixture.Blocking(report));
+
+        // A server that promises more than it lists leaves a gap.
+        _fixture.Services.Reply(Address, """{"resources":[{"@id":"https://packages.example.com/search","@type":"SearchQueryService"}]}""");
+        foreach (string skip in new[] { "0", "1" })
+            _fixture.Services.Reply($"https://packages.example.com/search?q=&skip={skip}&take=100&prerelease=true&semVerLevel=2.0.0",
+                """{"totalHits":2,"data":[{"id":"Sample","version":"1.0.0"}]}""");
+        var (packages, more) = await new NuGetFeed(Reader(), Address, null).ListAsync(default);
+        Assert.Single(packages);
+        Assert.True(more);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""{"versions":[7]}""")]
+    public async Task AnUnexpectedListOfVersionsIsNotAFreeId(string answer)
+    {
+        _fixture.Services.Reply(Address, """{"resources":[{"@id":"https://packages.example.com/flat","@type":"PackageBaseAddress/3.0.0"}]}""");
+        _fixture.Services.Reply("https://packages.example.com/flat/sample/index.json", answer);
+        await Unavailable("unexpected answer", () => new NuGetFeed(Reader(), Address, null).VersionsAsync("Sample", default));
+        Assert.Empty(await new NuGetFeed(Reader(), Address, null).VersionsAsync("Missing", default));
+    }
+
+    [Fact]
+    public async Task ACredentialOnlyGoesToItsOwnFeed()
+    {
+        var credential = new FeedCredential(new Uri(Address), "reader", Password);
+        Assert.DoesNotContain(Password, credential.ToString());
+        _fixture.Services.Route("https://packages.example.com/file", (_, _) => Redirect("https://cdn.example.net/file"));
+        _fixture.Services.Reply("https://cdn.example.net/file", "{}");
+        Assert.NotNull(await Reader().JsonAsync(new Uri("https://packages.example.com/file"), credential, default));
+        Assert.Equal(["Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("reader:" + Password)), null],
+            _fixture.Services.Requests.Select(request => request.Authorization));
+
+        _fixture.Services.Route("https://packages.example.com/plain", (_, _) => Redirect("http://cdn.example.net/file"));
+        await Unavailable("does not use https", () => Reader().JsonAsync(new Uri("https://packages.example.com/plain"), credential, default));
+        _fixture.Services.Route("https://packages.example.com/loop", (_, _) => Redirect("/loop"));
+        await Unavailable("redirected", () => Reader().JsonAsync(new Uri("https://packages.example.com/loop"), credential, default));
+        await Unavailable("contains a credential", () => Reader().JsonAsync(new Uri($"https://reader:{Password}@packages.example.com/"), null, default));
+
+        static HttpResponseMessage Redirect(string location) =>
+            new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
+    }
+
+    [Fact]
+    public async Task ReadsAreBoundedAndRetriedAndStopWhenCancelled()
+    {
+        var address = new Uri("https://packages.example.com/data");
+        int calls = 0;
+        _fixture.Services.Route(address.AbsoluteUri, (_, _) => ++calls < 3 ? new(HttpStatusCode.TooManyRequests)
+            { Headers = { RetryAfter = new(TimeSpan.Zero) } } : RecordedServices.Json("""{"ok":true}"""));
+        Assert.True((await Reader().JsonAsync(address, null, default))!.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(3, calls);
+
+        // 2 GiB of zeros in a small answer.
+        _fixture.Services.Route(address.AbsoluteUri, (_, _) => new(HttpStatusCode.OK) { Content = Compressed(new byte[1024 * 1024]) });
+        await Unavailable("more data than expected", () => Reader().DownloadAsync(address, null, new MemoryStream(), 1024, default));
+        _fixture.Services.Reply(address.AbsoluteUri, new string('[', 100) + new string(']', 100));
+        await Unavailable("valid JSON", () => Reader().JsonAsync(address, null, default));
+        _fixture.Services.Route(address.AbsoluteUri, (_, _) => throw new HttpRequestException("reader:" + Password));
+        await Unavailable("cannot be reached", () => Reader().JsonAsync(address, null, default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Reader().JsonAsync(address, null, new CancellationToken(true)));
+
+        static HttpContent Compressed(byte[] data)
+        {
+            using var stream = new MemoryStream();
+            using (var zip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest)) zip.Write(data);
+            return new ByteArrayContent(stream.ToArray()) { Headers = { ContentEncoding = { "gzip" } } };
+        }
+    }
+
+    [Fact]
+    public async Task AFeedCannotNameAFileOutsideTheWorkspace()
+    {
+        _fixture.Services.Reply(Address, """
+            {"resources":[{"@id":"https://packages.example.com/search?key=1","@type":"SearchQueryService/3.5.0"},{"@id":"https://packages.example.com/flat","@type":"PackageBaseAddress/3.0.0"}]}
+            """);
+        const string search = "https://packages.example.com/search?key=1&q=&skip=0&take=100&prerelease=true&semVerLevel=2.0.0";
+        foreach (string item in new[] { """{"id":"../../escape","version":"1.0.0"}""", """{"id":"Sample","version":"../1.0.0"}""", """{"id":"Sample"}""", "7" })
+        {
+            _fixture.Services.Reply(search, $$"""{"data":[{{item}}]}""");
+            await Unavailable("unexpected answer", () => new NuGetFeed(Reader(), Address, null).ListAsync(default));
+        }
+        _fixture.Services.Reply(search, """{"data":[{"id":"Sample","version":"1.0"}]}""");
+        _fixture.Services.Reply(search.Replace("skip=0", "skip=1"), """{"totalHits":1,"data":[]}""");
+        var (packages, more) = await new NuGetFeed(Reader(), Address, null).ListAsync(default);
+        Assert.Equal(("Sample", "1.0.0"), Assert.Single(packages));
+        Assert.False(more);
+        await Unavailable("does not have this package", () => new NuGetFeed(Reader(), Address, null)
+            .DownloadAsync("Sample", "1.0.0", Path.Combine(_fixture.Root, "sample.nupkg"), default));
+        await Unavailable("not a NuGet V3 feed", () => new NuGetFeed(Reader(), "https://packages.example.com/nuget", null).ListAsync(default));
+    }
+
+    [Fact]
+    public void TheConfigurationKeepsAddressesAndPasswordsOutOfReports()
+    {
+        string file = _fixture.Config("<add key='tenant' value='https://packages.example.com/key-sentinel/index.json'/>", Credentials("tenant"));
+        var configuration = new NuGetConfiguration(file, _fixture.Root);
+        Assert.Equal("tenant (packages.example.com)", configuration.Describe("https://packages.example.com/key-sentinel/index.json/"));
+        Assert.Equal("other.example.com", configuration.Describe("https://other.example.com/key-sentinel"));
+        Assert.Equal("private (local folder)", configuration.Describe(_fixture.Feed));
+        Assert.Equal(Password, configuration.Credential("tenant")!.Password);
+        Assert.Null(configuration.Credential("private"));
+
+        // An encrypted password belongs to one Windows user.
+        if (OperatingSystem.IsWindows()) return;
+        string encrypted = File.ReadAllText(file).Replace("ClearTextPassword", "Password").Replace(Password, "AQAAANCMnd8");
+        var error = Assert.Throws<UnavailableException>(() => new NuGetConfiguration(_fixture.Write("encrypted.config", encrypted), _fixture.Root).Credential("tenant"));
+        Assert.DoesNotContain("AQAAANCMnd8", error.Message);
+    }
+
+    private WebReader Reader() => new(new HttpClient(_fixture.Services, disposeHandler: false));
+
+    private static async Task Unavailable(string message, Func<Task> action)
+    {
+        var error = await Assert.ThrowsAsync<UnavailableException>(action);
+        Assert.Contains(message, error.Message);
+        Assert.DoesNotContain("sentinel", error.ToString());
+    }
+}

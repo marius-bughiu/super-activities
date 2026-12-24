@@ -9,6 +9,8 @@ import unittest
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+import manifest
+
 
 check = runpy.run_path(str(Path(__file__).with_name("check-docs.py")))["check"]
 ROOT = Path(__file__).resolve().parents[2]
@@ -208,7 +210,8 @@ class PackageDocsTests(unittest.TestCase):
                                  f'<packageTypes><packageType name="{kind}"/></packageTypes>'
                                  f'<dependencies>{dependency}</dependencies></metadata></package>')
                 for name in ("Super.Cli.dll", "Super.Cli.deps.json", "Super.Cli.runtimeconfig.json",
-                             "Super.Extensions.Core.dll", "Super.Extensions.Abstractions.dll"):
+                             "Super.Extensions.Core.dll", "Super.Extensions.Abstractions.dll",
+                             *manifest.CLI_LIBRARIES):
                     if name != missing:
                         archive.writestr(folder + name, "test")
                 archive.writestr(folder + "DotnetToolSettings.xml",
@@ -223,6 +226,7 @@ class PackageDocsTests(unittest.TestCase):
                         {"runner": "other"}, {"extra": "content/docs/overview.md"},
                         {"extra": folder + "Host.dll"}, {"dependency": '<dependency id="SomeRuntime"/>'},
                         {"missing": "Super.Extensions.Core.dll"}, {"missing": "Super.Extensions.Abstractions.dll"},
+                        {"missing": "NuGet.Packaging.dll"}, {"extra": folder + "NuGet.Protocol.dll"},
                         {"missing": "Super.Cli.dll"}, {"missing": "Super.Cli.deps.json"},
                         {"missing": "Super.Cli.runtimeconfig.json"}]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):

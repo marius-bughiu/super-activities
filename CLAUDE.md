@@ -29,7 +29,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
+| `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions and the NuGet client libraries. |
 
 ## Versioning (MinVer)
 
@@ -283,8 +283,10 @@ source check. Preview Abstractions, Core, Extensions and App Insights together f
 
 [release.json](.github/release.json) lists each package and its direct NuGet dependencies on siblings.
 The CLI references Core at build time. Its tool archive includes Core and Abstractions under
-`tools/net10.0/any/`, so the CLI has no NuGet dependency pins. Check both bundled libraries
-when reviewing a CLI release. Each DLL has its own symbols, XML documentation and SBOM hash.
+`tools/net10.0/any/`, so the CLI has no NuGet dependency pins. The archive also holds Microsoft's
+NuGet client libraries and `System.Security.Cryptography.Pkcs` for the [dependency audit](docs/dependency-audit.md).
+[manifest.py](tools/release-checks/manifest.py) lists every library it may contain. Check that list and both Super
+libraries when reviewing a CLI release. Each Super DLL has its own symbols, XML documentation and SBOM hash.
 Run `python3 -B tools/release-checks/manifest.py --write` after changing this graph. GitHub reads
 filters and options before checkout, so the generator keeps literal tag filters, manual choices
 and the first-step allow-list in sync. CI checks the graph against project references and tag

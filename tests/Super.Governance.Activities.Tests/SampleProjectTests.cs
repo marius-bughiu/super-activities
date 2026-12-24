@@ -10,7 +10,8 @@ namespace Super.Governance.Activities.Tests;
 // this on public UiPath projects, and docs/security-rules.md publishes the result.
 public sealed class SampleProjectTests
 {
-    private static readonly string[] Ids = RuleRunner.Rules().Select(rule => rule.Id).ToArray();
+    // The rules for feeds and versions are silent until a policy sets their parameters.
+    private static readonly string[] Ids = RuleRunner.Rules().Select(rule => rule.Id).Where(id => id.StartsWith("SUPER-SEC-", StringComparison.Ordinal)).ToArray();
 
     [Fact]
     public void WritesOneRowPerRepositoryAndOneLinePerFinding()

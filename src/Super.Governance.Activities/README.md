@@ -3,7 +3,7 @@
 # M.Super.Governance.Activities
 
 Find credentials and unsafe calls in a UiPath project before you publish it. This package
-adds eight rules to Workflow Analyzer in Studio and in the UiPath CLI. It has no activities
+adds ten rules to Workflow Analyzer in Studio and in the UiPath CLI. It has no activities
 and no dependencies, and it changes nothing at run time.
 
 | Rule | Default | What it reports |
@@ -16,6 +16,8 @@ and no dependencies, and it changes nothing at run time.
 | SUPER-SEC-006 | Warning | A credential written to a log. |
 | SUPER-SEC-007 | Info | A credential activity that is not marked **Private**. |
 | SUPER-SEC-008 | Info | A protected credential converted to plain text. |
+| SUPER-SUP-001 | Warning | A package feed in `nuget.config` that your policy does not approve. |
+| SUPER-SUP-002 | Warning | A prerelease dependency in a project that your policy marks as production. |
 
 ## Check a project
 
@@ -26,6 +28,8 @@ and no dependencies, and it changes nothing at run time.
    Read the new one from an Orchestrator asset.
 4. Approve an exception with the **Suppressions** parameter of the rule, for example
    `Tests/*` or `Main.xaml|Call test service`.
+
+SUPER-SUP-001 and SUPER-SUP-002 report nothing until you set `ApprovedFeeds` and `ProductionProjects`.
 
 To block publishing, set a rule to **Error** in an Automation Ops policy. The
 [policy guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)

@@ -13,6 +13,9 @@ internal static class PackageArchive
 {
     private const int MaxManifestBytes = 32 * 1024 * 1024;
     private const int MaxAssemblyBytes = 512 * 1024 * 1024;
+    private const int MaxEntries = 100_000;
+    // Assemblies compress well. A small archive must not keep the tool busy for hours.
+    private const long MaxTotalBytes = 4L * 1024 * 1024 * 1024;
 
     // Only SPDX supplies a SHA-1 function. Other formats never compute one.
     internal static InventoryPackage Read(string file, IReadOnlyList<string> dependencies,
@@ -32,12 +35,14 @@ internal static class PackageArchive
             if (string.IsNullOrEmpty(value)) value = null;
             bool signed = archive.Entries.Any(e => e.FullName.Equals(".signature.p7s", StringComparison.OrdinalIgnoreCase));
             var files = new List<AssemblyFile>();
+            long total = 0;
             foreach (var entry in archive.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                          .OrderBy(EntryPath, StringComparer.Ordinal))
             {
                 var path = EntryPath(entry);
                 ValidatePath(path);
                 if (files.Count > 0 && files[^1].Path == path) throw new InvalidDataException();
+                if ((total += entry.Length) > MaxTotalBytes) throw new InvalidDataException();
                 files.Add(Assembly(entry, path, sha1));
             }
 
@@ -45,6 +50,8 @@ internal static class PackageArchive
                 type == "expression" ? value : null, type == "file" ? value : null,
                 files, dependencies.Order(StringComparer.Ordinal).ToArray())
             {
+                ArchiveFile = file,
+                IsAutomation = archive.Entries.Any(IsProject),
                 Verification = sha1 != null && files.Count > 0 ? Verification(archive, files, sha1) : null
             };
         });
@@ -77,9 +84,7 @@ internal static class PackageArchive
     internal static Automation ReadProject(string file, string? runtime = null) =>
         Inspect(file, hash: false, (archive, metadata, _) =>
         {
-            var entry = archive.Entries.Single(e =>
-                EntryPath(e).Equals("content/project.json", StringComparison.OrdinalIgnoreCase) ||
-                EntryPath(e).Equals("project.json", StringComparison.OrdinalIgnoreCase));
+            var entry = archive.Entries.Single(IsProject);
             using var reader = new StreamReader(new MemoryStream(Bytes(entry, MaxManifestBytes)), new UTF8Encoding(false, true));
 
             var libraries = archive.Entries.Select(EntryPath)
@@ -99,6 +104,7 @@ internal static class PackageArchive
             string? digest = hash ? Convert.ToHexStringLower(SHA256.HashData(stream)) : null;
             stream.Position = 0;
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+            if (archive.Entries.Count > MaxEntries) throw new InvalidDataException();
             var manifest = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)
                                                       && !EntryPath(e).Contains('/'));
             using var reader = XmlReader.Create(new MemoryStream(Bytes(manifest, MaxManifestBytes)), new XmlReaderSettings
@@ -120,6 +126,8 @@ internal static class PackageArchive
                 : "Expected a UiPath archive with a NuGet manifest and one project.json.");
         }
     }
+
+    private static bool IsProject(ZipArchiveEntry entry) => EntryPath(entry).ToLowerInvariant() is "content/project.json" or "project.json";
 
     private static string EntryPath(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
 
@@ -145,21 +153,25 @@ internal static class PackageArchive
         var image = Bytes(entry, MaxAssemblyBytes);
         string name = Path.GetFileName(path);
         string? version = null;
+        var capabilities = Capabilities.None;
         try
         {
             using var pe = new PEReader(new MemoryStream(image, writable: false));
-            if (pe.HasMetadata && pe.GetMetadataReader() is { IsAssembly: true } metadata)
+            if (!pe.HasMetadata) capabilities = Capabilities.Native;
+            else if (pe.GetMetadataReader() is { IsAssembly: true } metadata)
             {
                 var definition = metadata.GetAssemblyDefinition();
                 name = metadata.GetString(definition.Name);
                 version = definition.Version.ToString();
+                capabilities = AssemblyCapabilities.Read(metadata);
             }
         }
         catch (BadImageFormatException)
         {
             // Non-PE payloads with a DLL extension still belong in the inventory.
+            capabilities = Capabilities.Unreadable;
         }
         return new(path, name, version, Convert.ToHexStringLower(SHA256.HashData(image)),
-            sha1?.Invoke(new MemoryStream(image, writable: false)));
+            sha1?.Invoke(new MemoryStream(image, writable: false))) { Capabilities = capabilities };
     }
 }
