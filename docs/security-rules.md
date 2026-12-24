@@ -64,8 +64,8 @@ This rule needs the whole project. It reads `project.json` and files with these 
 A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
 a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
 In YAML, a value can also start on the line below a credential name, plain or after `|` or `>`, and `*orders` stands for the
-text behind `&orders`. The rule reads each value in `{ user: orders, password: ... }`, on one line or on several, and the
-same in TOML and `.env` files. In a list such as `password: [ ... ]`, each value has the name of the list.
+text behind the last `&orders` above it. The rule reads each value in `{ user: orders, password: ... }`, on one line or on
+several, and the same in TOML and `.env` files. In a list such as `password: [ ... ]`, each value has the name of the list.
 
 The rule also reads comments, because an old credential in a comment still ships with the package. It finds entries of JSON
 and XML that somebody commented out. In a comment of any other file, only a [recognized format](#recognized-formats) gives a finding.
@@ -76,8 +76,9 @@ Store the name of an asset in the file, as [Load Configuration](configuration-ac
   `bin` and `obj`. It does not follow links and never writes.
 - It does not read C# files, scripts or other workbooks.
 - It reads up to 2 MiB of each text file. It reads damaged JSON or XML line by line.
-- Files other than JSON and XML are read line by line. A text that spans lines loses its name outside of YAML and braces, for
-  example between `"""` in TOML. Then only a [recognized format](#recognized-formats) gives a finding.
+- Files other than JSON and XML are read line by line. A text that spans lines keeps its name only in YAML, between braces, and
+  between `"""` or `'''` in TOML. In other places only a [recognized format](#recognized-formats) gives a finding. The same
+  holds for `*orders` in YAML if the text is not on the line of `&orders`.
 - A locked file and a workbook that is damaged, incomplete or over 2 MiB give a finding that says "was not checked".
   A file that takes too long gives a similar finding. The rule then goes on with the next file.
 - It stops after 500 of these files, 32 MiB, 2,000 folders, or 10,000 files and folders of any kind. It names the place where it

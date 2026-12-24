@@ -23,15 +23,6 @@ internal static class ConfigurationText
         @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*(?:\s+|\z))*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    // &orders "text" is the value of *orders in YAML.
-    private static readonly Regex Anchor = new(
-        @"&(?<=(?:\A|[\s,\[{])&)(?<name>[^\s,\[\]{}]{1,64})[ \t]+(?>(?:!\S*[ \t]+)?)" +
-        @"(?<value>""(?>(?:[^""\\\r\n]|\\.)*)""|'(?>(?:[^'\r\n]|'')*)'|[^\s,\[\]{}#][^,\[\]{}#\r\n]*)",
-        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-
-    // A tag or an anchor in front of a quoted YAML value or without any value.
-    private static readonly Regex Properties = new(@"\A(?>(?:[!&]\S*(?:\s+|\z))+)(?=[""']|\z)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-
     internal static List<FileEntry> Read(string fileName, string text, SecretScanner names)
     {
         var entries = new List<FileEntry>();
@@ -54,7 +45,13 @@ internal static class ConfigurationText
         {
             entries.Clear();
         }
-        ReadLines(text, names, extension is ".yaml" or ".yml", extension is not (".ini" or ".properties"), entries);
+        ReadLines(text, extension switch
+        {
+            ".yaml" or ".yml" => LineFormat.Yaml,
+            ".toml" => LineFormat.Toml,
+            ".ini" or ".properties" => LineFormat.Plain,
+            _ => LineFormat.Common
+        }, names, entries);
         return entries;
     }
 
@@ -164,22 +161,20 @@ internal static class ConfigurationText
         void Add(string name, string value) => entries.Add(new(name, name, value));
     }
 
-    // Comments can follow a value in YAML, TOML and .env files, and brackets can hold several values. In the older formats
-    // all of this belongs to the value. anchors has the values of a YAML file and is null for any other format.
-    private static void ReadLines(string text, SecretScanner names, bool yaml, bool comments, List<FileEntry> entries)
+    private static void ReadLines(string text, LineFormat format, SecretScanner names, List<FileEntry> entries)
     {
-        Dictionary<string, string>? anchors = yaml ? new(StringComparer.Ordinal) : null;
-        if (anchors is not null)
-            foreach (Match anchor in Anchor.Matches(text))
-                anchors[anchor.Groups["name"].Value] = anchor.Groups["value"].Value.Trim().Trim('"', '\'');
+        var anchors = format == LineFormat.Yaml ? new YamlAnchors() : null;
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
+        {
+            anchors?.MoveTo(lines[i]);
             if (anchors is null || !ReadYamlText(lines, ref i, names, anchors, entries))
-                ReadLine(lines, ref i, names, anchors, comments, entries);
+                ReadLine(lines, ref i, format, names, anchors, entries);
+        }
     }
 
-    private static void ReadLine(string[] lines, ref int index, SecretScanner names, Dictionary<string, string>? anchors, bool comments,
-        List<FileEntry> entries)
+    // anchors is null in a format other than YAML.
+    private static void ReadLine(string[] lines, ref int index, LineFormat format, SecretScanner names, YamlAnchors? anchors, List<FileEntry> entries)
     {
         string line = lines[index].Trim();
         if (line.Length == 0)
@@ -187,12 +182,21 @@ internal static class ConfigurationText
         // A private key spans lines.
         if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
             entries.Add(new($"line {index + 1}", null, string.Join('\n', lines, index, Math.Min(100, lines.Length - index))));
-        else if (comments && CollectionReader.Read(lines, ref index, names, anchors, entries))
+        else if (format != LineFormat.Plain && CollectionReader.Read(lines, ref index, format, names, anchors, entries))
             return;
         else if (Pair(line, names) is { } match)
         {
             string name = match.Groups["name"].Value, value = match.Groups["value"].Value;
-            if (comments && Comment(value) is >= 0 and var comment)
+            int at = CollectionReader.Indent(lines[index]) + match.Groups["value"].Index;
+            // Under any other name the text can be a script, and its lines say more one by one.
+            if (format == LineFormat.Toml && names.IsCredentialName(name) && CollectionReader.ReadLongText(lines, ref index, ref at) is { } text)
+            {
+                entries.Add(new(name, name, text));
+                value = lines[index][at..].Trim();
+            }
+            else if (format == LineFormat.Yaml)
+                value = value[YamlAnchors.SkipProperties(value, 0, out _)..];
+            if (format != LineFormat.Plain && Comment(value) is >= 0 and var comment)
             {
                 entries.Add(new(name, null, value[comment..]));
                 value = value[..comment].TrimEnd();
@@ -207,13 +211,12 @@ internal static class ConfigurationText
     private static Match? Pair(string line, SecretScanner names) => Assignment.Match(line) is { Success: true } match
         && !CollectionReader.IsAddress(line, match.Groups["sign"].Index, match.Groups["name"].Value, names) ? match : null;
 
-    private static string Scalar(string value, Dictionary<string, string>? anchors) =>
-        (anchors is null ? value : CollectionReader.Resolve(Properties.Replace(value, ""), anchors)).Trim('"', '\'');
+    private static string Scalar(string value, YamlAnchors? anchors) => (anchors?.Resolve(value) ?? value).Trim('"', '\'');
 
     // Reads the indented text below a credential name as its value and moves to the last line of it.
     // A block under any other key can be a script, and its lines say more one by one. Lines with
     // names of their own stay separate too, because they are nested keys or an embedded file.
-    private static bool ReadYamlText(string[] lines, ref int index, SecretScanner names, Dictionary<string, string> anchors, List<FileEntry> entries)
+    private static bool ReadYamlText(string[] lines, ref int index, SecretScanner names, YamlAnchors anchors, List<FileEntry> entries)
     {
         if (YamlKey.Match(lines[index]) is not { Success: true } key || !names.IsCredentialName(key.Groups["name"].Value))
             return false;
@@ -226,11 +229,13 @@ internal static class ConfigurationText
         {
             string line = lines[i].Trim();
             bool below = CollectionReader.Indent(lines[i]) > key.Groups["indent"].Length;
-            if (!block && text.Count == 0 && below && CollectionReader.Read(lines, ref i, names, anchors, entries, name))
+            if (!block && text.Count == 0 && below && CollectionReader.Read(lines, ref i, LineFormat.Yaml, names, anchors, entries, name))
             {
                 AddComments(index = i);
                 return true;
             }
+            if (!block && text.Count == 0)
+                line = line[YamlAnchors.SkipProperties(line, 0, out _)..];
             // "#" is part of a block and starts a comment anywhere else.
             if (!block && Comment(line) is >= 0 and var comment)
             {
@@ -266,7 +271,7 @@ internal static class ConfigurationText
     }
 
     // Start of the comment behind a value, or -1. A quoted value can contain the sign.
-    private static int Comment(string value)
+    internal static int Comment(string value)
     {
         int from = value.Length > 0 && value[0] is '"' or '\'' ? Math.Max(0, CollectionReader.QuoteEnd(value, value[0], 1)) : 0;
         for (int i = value.IndexOf('#', from); i >= 0; i = value.IndexOf('#', i + 1))

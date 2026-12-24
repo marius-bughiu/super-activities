@@ -204,6 +204,27 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a.yaml", "run: |\n  db = {\n    user = orders\n    password = @@password@@\n  }\n", "password")]
     [InlineData("a.toml", "password = [\n  \"\", # until May\n  \"@@password@@\",\n]\n[orders]\n", "password")]
     [InlineData("a.env", "DB={\nPASSWORD=@@password@@", "PASSWORD")]
+    // Indentation means nothing in TOML. A list without its last bracket ends at the next statement.
+    [InlineData("a.toml", "password = [\n\"@@password@@\"\n]", "password")]
+    [InlineData("a.toml", "password = [ # until May\n\"a=b\",\n# old\n'@@password@@',\n]\nuser = \"orders\"", "password")]
+    [InlineData("a.toml", "db = { password = [\n[\n\"@@password@@\"]] }", "password")]
+    [InlineData("a.toml", "password = [\n\"a\",\nuser = \"@@password@@\"", null)]
+    [InlineData("a.toml", "password = [\n\"a\",\n\"my user\" . name = \"@@password@@\"", null)]
+    [InlineData("a.toml", "password = [\n\"a\",\n[[orders]] # until May\nuser = \"@@password@@\"", null)]
+    [InlineData("a.toml", "password = [\n[true],\n[\"@@password@@\"]\n]", "password")]
+    [InlineData("a.yaml", "password: [\n\"@@password@@\"\n]", null)] // This is not valid.
+    // Text between three quotation marks can have several lines.
+    [InlineData("a.toml", "db = { password = \"\"\"@@password@@\"\"\" }", "password")]
+    [InlineData("a.toml", "db = { user = '''a, {b''', password = '''@@password@@''' }", "password")]
+    [InlineData("a.toml", "password = [\"\"\"\n@@password@@\"\"\", \"\"]", "password")]
+    [InlineData("a.toml", "password = \"\"\"@@password@@\"\"\" # until May", "password")]
+    [InlineData("a.toml", "  password = \"\"\"\r\n@@password@@\r\n\"\"\"\r\nuser = \"orders\"", "password")]
+    [InlineData("a.toml", "password = '''\n@@password@@'''", "password")]
+    [InlineData("a.toml", "password = \"\"\"\na \\\"\"\" @@password@@\"\"\"", "password")]
+    [InlineData("a.toml", "password = \"\"\"\"@@password@@\"\"\"\"\"\nuser = \"orders\"", "password")]
+    [InlineData("a.toml", "password = \"\"\"\"\"\"\nuser = \"@@password@@\"", null)]
+    [InlineData("a.toml", "password = \"\"\"\nuser = \"orders\"", null)]
+    [InlineData("a.toml", "notes = \"\"\"\npassword = @@password@@\n\"\"\"", "password")]
     // These stand for a value.
     [InlineData("a.yaml", "db: {password: orders${PASSWORD}, user: a}", null)]
     [InlineData("a.yaml", "db: {password: settings[0], user: a}", null)]
@@ -228,6 +249,37 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a: &orders @@password@@ # until May\npassword: *orders", "password")]
     [InlineData("a: &orders !!str \"@@password@@\"\ndb: {password: *orders}", "password")]
     [InlineData("a: [&orders 'a, @@password@@']\npassword:\n  - x\n  - password: *orders", "password")]
+    [InlineData("- &orders @@password@@\n- password: *orders", "password")]
+    [InlineData("\"a: b\" : &orders @@password@@\npassword: *orders", "password")]
+    [InlineData("db: {&orders user: a, password: *orders}", "password")] // The password is "user".
+    // The last anchor above counts.
+    [InlineData("a: &orders @@password@@\npassword: *orders\nb: &orders \"\"", "password")]
+    [InlineData("a: &orders @@password@@\nb: &orders\npassword: *orders", null)]
+    [InlineData("a: &orders @@password@@\nb: &orders {c: d}\npassword: *orders", null)]
+    [InlineData("a: &orders @@password@@\nb: [&orders {c: d}]\npassword: *orders", null)]
+    [InlineData("a: &orders @@password@@\n---\npassword: *orders", null)]
+    [InlineData("password: *orders\na: &orders @@password@@", null)]
+    // In a comment or a text the same characters are no anchor.
+    [InlineData("a: &orders @@password@@\n# old: &orders \"\"\npassword: *orders", "password")]
+    [InlineData("a: &orders @@password@@ # was &orders \"\"\npassword: *orders", "password")]
+    [InlineData("a: &orders @@password@@\nb: \"see\n  c: &orders x\"\npassword: *orders", "password")]
+    [InlineData("a: &orders @@password@@\nb: 'see: &orders x'\npassword: *orders", "password")]
+    [InlineData("- a: &orders @@password@@\n  run: |\n    a: &orders x\n\n    b\n  password: *orders", "password")]
+    [InlineData("- a: &orders @@password@@\n- |\n  &orders x\n- password: *orders", "password")]
+    [InlineData("a: b\ndata: |\n  a: &orders @@password@@\n  password: *orders", "password")]
+    // An anchor says nothing about the value.
+    [InlineData("db: {password: &orders null}", null)]
+    [InlineData("db: {password: &orders , user: a}", null)]
+    [InlineData("db: {password: &orders}", null)]
+    [InlineData("password: &orders null", null)]
+    [InlineData("password: !!str &orders ${PASSWORD} # until May", null)]
+    [InlineData("password: &orders ~ # until May", null)]
+    [InlineData("password: &orders @@password@@", "password")]
+    [InlineData("db: {password: &orders @@password@@}", "password")]
+    [InlineData("password: &orders \"a #@@password@@\"", "password")]
+    [InlineData("password:\n  &orders \"a #@@password@@\"", "password")]
+    [InlineData("password: !<tag:yaml.org,2002:str> \"\"", null)]
+    [InlineData("db: {user: !<tag:yaml.org,2002:str> \"a, b\", password: !<tag:yaml.org,2002:str> '@@password@@'}", "password")]
     public void FollowsAnAliasInYaml(string yaml, string? location)
     {
         Write("settings.yaml", Synthetic.Fill(yaml));
@@ -320,8 +372,16 @@ public sealed class SecretFilesTests : IDisposable
         Write("c.yaml", text);
         Write("d.yaml", $"password:{new string(' ', 250_000)}x\n{new string(' ', 250_000)}\npassword: |\n  {Password}\n");
         Write("e.yaml", string.Concat(Enumerable.Repeat("password:\n# a\n# b\n", 80_000)));
-        foreach (var (name, piece) in new[] { ("g", "{"), ("h", "[a: "), ("i", "'"), ("j", "{a: '"), ("k", "\"\","), ("l", " #"), ("m", "&a "), ("n", "!a,"), ("o", "&a \""), ("p", "a a:"), ("q", "\\'") })
-            Write(name + ".yaml", "db: {" + string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length)));
+        foreach (var (name, piece) in new[] { ("g", "{"), ("h", "[a: "), ("i", "'"), ("j", "{a: '"), ("k", "\"\","), ("l", " #"), ("m", "&a "), ("n", "!a,"), ("o", "&a \""), ("p", "a a:"), ("q", "\\'"), ("t", "!< "), ("u", "!<a> "), ("v", "'''") })
+        {
+            string line = string.Concat(Enumerable.Repeat(piece, 200_000 / piece.Length));
+            Write(name + ".yaml", $"db: {{{line}\n- a: {line}\n{line}");
+            Write(name + ".toml", $"db = [{line}\na = {line}\n{line}");
+        }
+        foreach (var (name, line) in new[] { ("w", "a = ["), ("x", "a = \"\"\""), ("y", "password = '''"), ("z", "[\"\"\"\\") })
+            Write(name + ".toml", string.Concat(Enumerable.Repeat(line + "\n", 100_000)));
+        Write("w.yaml", string.Concat(Enumerable.Repeat("- a: |\n    &a b\n", 60_000)));
+        Write("x.yaml", string.Concat(Enumerable.Range(0, 1400).Select(depth => $"{new string(' ', depth)}- a: &b {new string('-', 100)}\n")));
         Write("r.yaml", string.Concat(Enumerable.Range(0, 1400).Select(depth => $"{new string(' ', depth)}a: {{'}}\n")));
         Write("s.yaml", string.Concat(Enumerable.Repeat("a: {\n\n", 150_000)));
         Write("f.yaml", $"password: {new string('#', 250_000)}\npassword: '{string.Concat(Enumerable.Repeat("a#", 125_000))}\n");
