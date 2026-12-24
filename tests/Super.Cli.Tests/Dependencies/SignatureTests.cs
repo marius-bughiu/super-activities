@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using NuGet.Common;
+using NuGet.Configuration;
 using NuGet.Packaging.Signing;
 using Super.Cli.Dependencies;
 using Xunit;
@@ -138,6 +139,29 @@ public sealed class SignatureTests : IDisposable
         var scan = await _fixture.RunAsync("audit", "--feed", _fixture.Feed, "--configfile", _fixture.Config());
         Assert.Equal(1, scan.Code);
         Assert.Contains("critical  invalid-signature", scan.Output);
+    }
+
+    // NuGet warns with NU3040 and takes the strictest entry, whatever comes first and whom the entry is for.
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task TheStrictestEntryOfACertificateCounts(bool first, bool second, bool trusted)
+    {
+        string author = await SignAsync(_fixture.Package("Sample.Signed", "1.0.0"));
+        string repository = await SignAsync(_fixture.Package("Sample.Mirrored", "1.0.0"), author: false);
+        CertificateItem Entry(X509Certificate2 certificate, bool untrustedRoot) => new(Fingerprint(certificate), HashAlgorithmName.SHA256, untrustedRoot);
+        TrustedSignerItem[][] lists =
+        [
+            [new AuthorItem("a", Entry(_author, first)), new AuthorItem("b", Entry(_author, second))],
+            [new AuthorItem("a", Entry(_author, first), Entry(_author, second))],
+            [new AuthorItem("a", Entry(_author, first)), new RepositoryItem("b", "https://example.org/v3/index.json", Entry(_author, second))]
+        ];
+        foreach (var list in lists) Assert.Equal(trusted, (await new SignatureCheck(list).CheckAsync(author, default)).Trusted);
+        var feeds = new[] { new RepositoryItem("a", Audit.NuGetOrg, Entry(_repository, first)), new("b", "https://example.org/v3/index.json", Entry(_repository, second)) };
+        Assert.Equal(trusted, (await new SignatureCheck(feeds).CheckAsync(repository, default)).Trusted);
+        // An entry for another feed alone does not cover the package.
+        Assert.False((await new SignatureCheck(feeds[1..]).CheckAsync(repository, default)).Trusted);
     }
 
     // Linux verifies signatures during a restore by default, and macOS does with this variable.

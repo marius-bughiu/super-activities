@@ -67,14 +67,15 @@ internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted)
 
     private PackageSigner Signer(Signature signature, IRepositorySignature? repository, X509Certificate2Collection certificates)
     {
-        var item = trusted.SelectMany(signer => signer.Certificates, (signer, certificate) => (Signer: signer, Certificate: certificate))
-            .Where(entry => entry.Signer is RepositoryItem == repository is not null
-                && Fingerprint(signature, entry.Certificate.HashAlgorithm).Equals(entry.Certificate.Fingerprint, StringComparison.OrdinalIgnoreCase)
-                && (entry.Signer is not RepositoryItem item || Covers(item, repository!)))
-            .Select(entry => entry.Certificate).FirstOrDefault();
+        var entries = trusted.SelectMany(signer => signer.Certificates, (signer, certificate) => (Signer: signer, Certificate: certificate))
+            .Where(entry => Fingerprint(signature, entry.Certificate.HashAlgorithm).Equals(entry.Certificate.Fingerprint, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        bool listed = entries.Any(entry => entry.Signer is RepositoryItem == repository is not null
+            && (entry.Signer is not RepositoryItem item || Covers(item, repository!)));
+        // NuGet takes the strictest value of all entries with this certificate, also of another signer.
+        bool allowUntrustedRoot = listed && entries.All(entry => entry.Certificate.AllowUntrustedRoot);
         return new(repository == null ? "author" : "repository", Fingerprint(signature, HashAlgorithmName.SHA256).ToLowerInvariant(),
-            repository?.V3ServiceIndexUrl, item != null,
-            Problem(signature.SignerInfo, certificates, item is { AllowUntrustedRoot: true }));
+            repository?.V3ServiceIndexUrl, listed, Problem(signature.SignerInfo, certificates, allowUntrustedRoot));
     }
 
     // NuGet compares the owners and not the address. Two feeds can share a certificate, and the entry names only one.

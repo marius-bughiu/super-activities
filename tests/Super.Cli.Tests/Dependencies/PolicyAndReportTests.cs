@@ -1,6 +1,8 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Corvus.Text.Json.RuntimeEvaluator;
 using Super.Cli.Dependencies;
 using Super.Cli.Sarif;
@@ -31,6 +33,12 @@ public sealed class PolicyAndReportTests
     [InlineData("")]
     [InlineData("[]")]
     [InlineData("""{"failOn":"severe"}""")]
+    [InlineData("""{"failOn":"low,high"}""")]
+    [InlineData("""{"failOn":"High"}""")]
+    [InlineData("""{"failOn":" high"}""")]
+    [InlineData("""{"failOn":"4"}""")]
+    [InlineData("""{"failOn":""}""")]
+    [InlineData("""{"signatures":{"mode":"accept,require"}}""")]
     [InlineData("""{"failOn":4}""")]
     [InlineData("""{"failOn":null}""")]
     [InlineData("""{"unknown":1}""")]
@@ -45,6 +53,28 @@ public sealed class PolicyAndReportTests
     [InlineData("""{"accepted":[{"rule":"A","package":"A","reason":" "}]}""")]
     [InlineData("""{"accepted":[{"rule":"A","package":"A"}]}""")]
     public void AMistakeNeverWeakensThePolicySilently(string text) => Assert.Throws<InvalidDataException>(() => Policy.Parse(text));
+
+    // Two names in one value once turned the check off.
+    [Fact]
+    public void EverySettingWithNamesTakesExactlyOne()
+    {
+        int settings = 0;
+        foreach (var (name, value) in JsonNode.Parse(Policy.DefaultText)!.AsObject())
+        {
+            if (value is JsonObject group)
+                foreach (var (inner, text) in group.Where(item => item.Value is JsonValue && item.Value.GetValueKind() == JsonValueKind.String))
+                    Refused($"{name}.{inner}", new JsonObject { [name] = new JsonObject { [inner] = $"{text},{text}" } });
+            else if (value?.GetValueKind() == JsonValueKind.String && name != "$schema") Refused(name, new JsonObject { [name] = $"{value},{value}" });
+        }
+        Assert.Equal(typeof(Policy).Assembly.GetTypes().Where(type => type.Namespace == typeof(Policy).Namespace && type.Name.EndsWith("Policy"))
+            .SelectMany(type => type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)).Count(property => property.PropertyType.IsEnum), settings);
+
+        void Refused(string path, JsonObject policy)
+        {
+            settings++;
+            Assert.Contains(path, Assert.Throws<InvalidDataException>(() => Policy.Parse(policy.ToJsonString())).Message);
+        }
+    }
 
     [Fact]
     public void ThePublishedSchemaAcceptsTheDefaultAndNamesEverySetting()

@@ -43,8 +43,20 @@ internal sealed record Policy([property: JsonPropertyName("$schema")] string? Sc
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+        Converters = { new NameConverter<Severity>(), new NameConverter<MissingData>(), new NameConverter<SignatureMode>() }
     };
+
+    // JsonStringEnumConverter also takes a list of names. It would read "low,high" as another severity or as off.
+    private sealed class NameConverter<T> : JsonConverter<T> where T : struct, Enum
+    {
+        private static readonly Dictionary<string, T> Names =
+            Enum.GetValues<T>().ToDictionary(value => JsonNamingPolicy.CamelCase.ConvertName(value.ToString()), StringComparer.Ordinal);
+
+        public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && Names.TryGetValue(reader.GetString()!, out var value) ? value : throw new JsonException();
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
 
     internal static string DefaultText { get; } = Resource("default-policy.json");
 

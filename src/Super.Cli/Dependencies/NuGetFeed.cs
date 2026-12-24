@@ -27,10 +27,14 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
         {
             var resources = new Dictionary<string, Uri>(StringComparer.Ordinal);
             foreach (var resource in document.RootElement.GetProperty("resources").EnumerateArray())
-                // A feed can list several mirrors of a resource. The first one is as good as the others.
-                if (resource.GetProperty("@type").GetString() is { } type
-                    && Uri.TryCreate(resource.GetProperty("@id").GetString(), UriKind.Absolute, out var target))
-                    resources.TryAdd(type, target);
+            {
+                if (!Uri.TryCreate(resource.GetProperty("@id").GetString(), UriKind.Absolute, out var target)) continue;
+                // One entry can have several types.
+                var types = resource.GetProperty("@type");
+                foreach (var type in types.ValueKind == JsonValueKind.Array ? types.EnumerateArray().ToArray() : [types])
+                    // A feed can list several mirrors of a resource. The first one is as good as the others.
+                    if (type.GetString() is { } name) resources.TryAdd(name, target);
+            }
             return resources;
         }
         catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException) { throw NoV3(); }

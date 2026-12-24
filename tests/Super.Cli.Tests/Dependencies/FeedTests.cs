@@ -253,6 +253,28 @@ public sealed class FeedTests : IDisposable
         Assert.True(more);
     }
 
+    // The NuGet client reads both forms.
+    [Fact]
+    public async Task AResourceCanHaveSeveralTypes()
+    {
+        _fixture.Services.Reply(Address, """
+            {"resources":[{"@id":"https://packages.example.com/flat","@type":["PackageBaseAddress/3.0.0","PackageBaseAddress/Versioned"]},
+            {"@id":"https://packages.example.com/other","@type":"PackageBaseAddress/3.0.0"},
+            {"@id":"https://packages.example.com/search","@type":["SearchQueryService","SearchQueryService/3.5.0"]},{"@id":"https://packages.example.com/x","@type":[]}]}
+            """);
+        _fixture.Services.Reply("https://packages.example.com/flat/sample/index.json", """{"versions":["1.0.0"]}""");
+        var feed = new NuGetFeed(Reader(), Address, null);
+        Assert.Equal(["1.0.0"], await feed.VersionsAsync("Sample", default));
+        Assert.Equal("https://packages.example.com/flat", (await feed.ResourceAsync("PackageBaseAddress/Versioned", default))?.AbsoluteUri);
+        foreach (string type in new[] { "SearchQueryService", "SearchQueryService/3.5.0" })
+            Assert.Equal("https://packages.example.com/search", (await feed.ResourceAsync(type, default))?.AbsoluteUri);
+        foreach (string wrong in new[] { "[7]", "7", "{}", """[["SearchQueryService"]]""" })
+        {
+            _fixture.Services.Reply(Address, $$"""{"resources":[{"@id":"https://packages.example.com/search","@type":{{wrong}}}]}""");
+            await Unavailable("not a NuGet V3 feed", () => new NuGetFeed(Reader(), Address, null).ResourceAsync("SearchQueryService", default));
+        }
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("[]")]
