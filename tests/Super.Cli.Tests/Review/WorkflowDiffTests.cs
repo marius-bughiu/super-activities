@@ -15,7 +15,7 @@ public sealed class WorkflowDiffTests
     public static TheoryData<string, string> Rewrites()
     {
         var data = new TheoryData<string, string>();
-        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "Data/Review/ElseIf.xaml", "workflow-review/after/Main.xaml" })
+        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "Data/Review/ElseIf.xaml", "Data/Review/References.xaml", "workflow-review/after/Main.xaml" })
             foreach (string rewrite in XamlRewriter.Names) data.Add(file, rewrite);
         return data;
     }
@@ -38,7 +38,7 @@ public sealed class WorkflowDiffTests
     {
         string[] files = Corpus();
         Assert.True(files.Length > 60, $"Only {files.Length} files.");
-        files = [.. files, Fixture("ElseIf.xaml")];
+        files = [.. files, Fixture("ElseIf.xaml"), Fixture("References.xaml")];
         foreach (string file in files)
         {
             string text = File.ReadAllText(file);
@@ -56,7 +56,8 @@ public sealed class WorkflowDiffTests
     [Fact]
     public async Task EveryChangeThatARunCanNoticeIsReported()
     {
-        var files = Corpus().Concat([Fixture("Framework.xaml"), Fixture("Flowchart.xaml"), Fixture("ElseIf.xaml")]);
+        string[] fixtures = [Fixture("Framework.xaml"), Fixture("Flowchart.xaml"), Fixture("ElseIf.xaml"), Fixture("References.xaml")];
+        var files = Corpus().Concat(fixtures);
         var hidden = new ConcurrentBag<string>();
         int compared = 0;
         await System.Threading.Tasks.Parallel.ForEachAsync(from file in files from ids in new[] { true, false } select (File: file, Ids: ids), (item, _) =>
@@ -68,7 +69,7 @@ public sealed class WorkflowDiffTests
             // All of them take minutes. The seed keeps the choice the same.
             var random = new Random(7);
             int count = Mutations(XDocument.Parse(text)).Count();
-            foreach (int i in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(200))
+            foreach (int i in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(item.File == Fixture("References.xaml") ? count : 200))
             {
                 var copy = XDocument.Parse(text);
                 var (name, change) = Mutations(copy).ElementAt(i);
@@ -89,6 +90,7 @@ public sealed class WorkflowDiffTests
         string[] layout = ["ViewState", "HintSize", "ViewStateManager", "Symbol", "IdRef"];
         var all = document.Root!.DescendantsAndSelf().Where(element => !element.AncestorsAndSelf().Any(ancestor => layout.Any(name => ancestor.Name.LocalName.EndsWith("." + name, StringComparison.Ordinal)))).ToArray();
         var random = new Random(all.Length);
+        foreach (var change in References(all, x).Concat(Prefixes(document.Root!, all))) yield return change;
         foreach (var element in all)
         {
             string name = string.Join('/', element.AncestorsAndSelf().Take(3).Reverse().Select(item => item.Name.LocalName));
@@ -101,6 +103,9 @@ public sealed class WorkflowDiffTests
                 string label = $"{name}.{attribute.Name.LocalName}", value = attribute.Value;
                 yield return (label, () => attribute.Value = value.EndsWith(']') ? value[..^1] + " + 1]" : value.EndsWith(')') ? value[..^1] + "X)" : value + "X");
                 if (attribute.Name != x + "Class") yield return (label + " removed", attribute.Remove);
+                if (value.Contains("InArgument(")) yield return (label + " as output", () => attribute.Value = value.Replace("InArgument(", "OutArgument("));
+                if (value.StartsWith("{x:Type ", StringComparison.Ordinal)) yield return (label + " as member", () => attribute.Value = value.Replace("Type", "Static"));
+                if (attribute.Name == x + "Key" && value is "" or "{x:Null}") yield return (label + " null", () => attribute.Value = value.Length == 0 ? "{x:Null}" : "");
                 yield return (label + " as text", () => attribute.Value = "{}" + (value.StartsWith('{') ? value : $"{{{value}}}"));
                 // A type name and markup have no white space of their own.
                 if (attribute.Name.LocalName is not ("TypeArguments" or "Type") && !value.StartsWith('{')) yield return (label + " with a space", () => attribute.Value = value + " ");
@@ -116,6 +121,14 @@ public sealed class WorkflowDiffTests
             if (!imports || property) yield return (name + " renamed", () => element.Name = element.Name.Namespace + (element.Name.LocalName + "X"));
             if (!element.HasElements && element.Value.Length > 0 && !step) yield return (name + " text", () => element.Value += "X");
             if (property) continue;
+            if (Twins.FirstOrDefault(twin => twin.One == element.Name.LocalName).Other is { } twin) yield return ($"{name} as {twin}", () => element.Name = element.Name.Namespace + twin);
+            if (element.Name.Namespace == x && element.Name.LocalName is not ("String" or "Reference" or "Null" or "Property") && !element.HasElements)
+            {
+                // The same characters without the type. A key stays an element.
+                if (parent.Name == x + "Key") yield return (name + " as text", () => parent.Value = element.Value);
+                else if (parent.Name.LocalName.Contains('.') && parent.Elements().Count() == 1)
+                    yield return (name + " as attribute", () => { parent.Parent!.SetAttributeValue(parent.Name.LocalName[(parent.Name.LocalName.IndexOf('.') + 1)..], element.Value); parent.Remove(); });
+            }
             yield return (name + " of another library", () => element.Name = XNamespace.Get("clr-namespace:Contoso;assembly=Contoso") + element.Name.LocalName);
             if (!free) yield return (name + " twice", () => element.AddAfterSelf(new XElement(element)));
 
@@ -127,6 +140,41 @@ public sealed class WorkflowDiffTests
             foreach (var target in all.Where(target => target != parent && target.HasElements && !target.AncestorsAndSelf().Contains(element) && !target.AncestorsAndSelf().Any(ancestor =>
                 ancestor.Name == x + "Members" || ancestor.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal) || ancestor.Name.LocalName.StartsWith("TextExpression.", StringComparison.Ordinal))).OrderBy(_ => random.Next()).Take(4))
                 yield return ($"{name} to {target.Parent?.Name.LocalName}/{target.Name.LocalName}", () => { element.Remove(); target.Add(element); });
+        }
+    }
+
+    // Elements that hold the same text and mean something else.
+    private static readonly (string One, string Other)[] Twins =
+    [
+        ("CSharpValue", "CSharpReference"), ("CSharpReference", "CSharpValue"), ("VisualBasicValue", "VisualBasicReference"), ("VisualBasicReference", "VisualBasicValue"),
+        ("InArgument", "OutArgument"), ("OutArgument", "InArgument"), ("InOutArgument", "OutArgument"), ("VariableValue", "VariableReference"), ("VariableReference", "VariableValue"),
+        ("CSharpValue", "VisualBasicValue"), ("Int32", "Int64"), ("Boolean", "String")
+    ];
+
+    // Another object behind the same label, or another label. The list of a flowchart only repeats its steps.
+    private static IEnumerable<(string Name, Action Change)> References(XElement[] all, XNamespace x)
+    {
+        var labels = all.Select(element => element.Attribute(x + "Name")).OfType<XAttribute>().ToArray();
+        var used = new List<(string Name, bool Free, Action<string> Set)>();
+        foreach (var element in all.Where(element => element.Name == x + "Reference" && element.Parent!.Name.LocalName is not ("Flowchart" or "StateMachine")))
+            used.Add((element.Nodes().OfType<XText>().First().Value, element.Parent!.Name.LocalName.EndsWith(".Variables", StringComparison.Ordinal), name => element.Nodes().OfType<XText>().First().Value = name));
+        foreach (var attribute in all.Attributes().Where(attribute => attribute.Value.StartsWith("{x:Reference ", StringComparison.Ordinal)))
+            used.Add((attribute.Value[13..^1], false, name => attribute.Value = $"{{x:Reference {name}}}"));
+        foreach (var (name, _, set) in used)
+            foreach (var label in labels.Where(label => label.Value != name)) yield return ($"{name} leads to {label.Value}", () => set(label.Value));
+        // Two variables of one list that trade their places are no change.
+        foreach (var (first, second) in from first in labels from second in labels where string.CompareOrdinal(first.Value, second.Value) < 0 select (first, second))
+            if (used.Any(use => !use.Free && (use.Name == first.Value || use.Name == second.Value))) yield return ($"{first.Value} and {second.Value} traded", () => (first.Value, second.Value) = (second.Value, first.Value));
+    }
+
+    // Element names keep their namespace here, so only the types in texts change.
+    private static IEnumerable<(string Name, Action Change)> Prefixes(XElement root, XElement[] all)
+    {
+        foreach (var declaration in root.Attributes().Where(attribute => attribute.IsNamespaceDeclaration && attribute.Name.Namespace == XNamespace.Xmlns))
+        {
+            string prefix = declaration.Name.LocalName;
+            if (all.Attributes().Any(attribute => !attribute.IsNamespaceDeclaration && System.Text.RegularExpressions.Regex.IsMatch(attribute.Value, $@"^([\w:]+\()?{prefix}:\w[\w:(), ]*$")))
+                yield return ($"{prefix} for another library", () => declaration.Value = "clr-namespace:Contoso;assembly=Contoso");
         }
     }
 
@@ -406,6 +454,46 @@ public sealed class WorkflowDiffTests
         Assert.Empty(Diff(With("x:Name=\"a\" ", ""), With("x:Name=\"a\" ", "")));
     }
 
+    // A serializer numbers the names again and defines a shared object where it meets it first.
+    [Fact]
+    public void AReferenceLeadsToTheSameObjectUnderAnyName()
+    {
+        static string With(string content) => Workflow($"""<ui:Custom DisplayName="Custom">{content}</ui:Custom>""");
+        static string Part(string name, string content) => $"<ui:Custom.{name}>{content}</ui:Custom.{name}>";
+        static string Settings(string label, string name = "Main") => $"""<ui:Settings x:Name="{label}" Name="{name}"><ui:Settings.More><ui:Rule Name="First" /><ui:Rule Name="Second" /></ui:Settings.More></ui:Settings>""";
+        const string a = "<x:Reference>a</x:Reference>", b = "<x:Reference>b</x:Reference>";
+        string one = With(Part("One", Settings("a")) + Part("Two", Settings("b", "Other")) + Part("Used", a));
+        Assert.Empty(Diff(one, With(Part("One", Settings("b")) + Part("Two", Settings("a", "Other")) + Part("Used", b))));
+        Assert.Empty(Diff(one, With(Part("One", a) + Part("Two", Settings("b", "Other")) + Part("Used", Settings("a")))));
+        Assert.Empty(Diff(one, With(Part("One", Settings("a")) + Part("Two", Settings("b", "Other")) + """<ui:Custom.Used><x:Reference Name="a" /></ui:Custom.Used>""")));
+        // An object with the same content in a new place is still the only one like it.
+        var moved = Assert.Single(Diff(one, With(Part("Three", Settings("a")) + Part("Two", Settings("b", "Other")) + Part("Used", a))));
+        Assert.DoesNotContain(moved.Properties, property => property.Name == "Used");
+
+        static string Name(string property, string content) => Assert.Single(Assert.Single(Diff(content.Split('|')[0], content.Split('|')[1])).Properties, change => change.Name == property).Name;
+        Name("Used", one + "|" + With(Part("One", Settings("a")) + Part("Two", Settings("b", "Other")) + Part("Used", b)));
+        // Two objects with the same content are two objects. Only their places tell them apart.
+        string two = With(Part("One", Settings("a")) + Part("Two", Settings("b")) + Part("Used", a));
+        Assert.Empty(Diff(two, With(Part("One", Settings("b")) + Part("Two", Settings("a")) + Part("Used", b))));
+        Name("Used", two + "|" + With(Part("One", Settings("a")) + Part("Two", Settings("b")) + Part("Used", b)));
+        Name("Used", one + "|" + With(Part("One", Settings("a")) + Part("Two", Settings("b", "Other")) + Part("Used", Settings("c"))));
+        // An unknown label is all that the file says.
+        string unknown = With(Part("Used", a));
+        Assert.Empty(Diff(unknown, unknown));
+        Name("Used", unknown + "|" + With(Part("Used", b)));
+        Name("Used", one + "|" + one.Replace(a, "<x:Reference>c</x:Reference>"));
+    }
+
+    // Both loops have an item with the same name and type, so only the place says which one a step writes.
+    [Fact]
+    public void AReferenceToTheItemOfAnotherLoopIsAChange()
+    {
+        string text = File.ReadAllText(Fixture("References.xaml"));
+        string other = text.Replace("Argument=\"{x:Reference __ReferenceID1}\"", "Argument=\"{x:Reference X}\"").Replace("Argument=\"{x:Reference __ReferenceID0}\"", "Argument=\"{x:Reference __ReferenceID1}\"").Replace("{x:Reference X}", "{x:Reference __ReferenceID0}");
+        Assert.NotEqual(text, other);
+        Assert.Equal(["Each line", "Each word"], Diff(text, other).Select(change => change.Name).Order());
+    }
+
     [Fact]
     public void AStepOfAFlowchartReportsItsConnections()
     {
@@ -444,6 +532,86 @@ public sealed class WorkflowDiffTests
         Assert.Contains("'name' (text) -> 'name' (C# expression)", text);
         Assert.Empty(Diff(Value("[name]"), Value("""<v:VisualBasicValue x:TypeArguments="x:String" ExpressionText="name" xmlns:v="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities" />""")));
         Assert.Empty(Diff(Value(code), Value("""<CSharpValue x:TypeArguments="x:String">name</CSharpValue>""")));
+    }
+
+    // An output needs a place to write to, and the same characters can also be a value. Such a file does not load.
+    [Theory]
+    [InlineData("CSharpValue", "CSharpReference")]
+    [InlineData("VisualBasicValue", "VisualBasicReference")]
+    public void AValueIsNoReference(string value, string reference)
+    {
+        static string Argument(string argument, string expression) => Workflow($"""<Assign DisplayName="Set"><Assign.To><{argument} x:TypeArguments="x:Int32"><{expression} x:TypeArguments="x:Int32" ExpressionText="total" /></{argument}></Assign.To></Assign>""");
+        static string Bare(string expression) => Workflow($"""<ui:Custom DisplayName="Set"><ui:Custom.To><{expression} x:TypeArguments="x:Int32" ExpressionText="total" /></ui:Custom.To></ui:Custom>""");
+        var pairs = new[] { "InArgument", "OutArgument", "InOutArgument" }.Select(argument => (Argument(argument, value), Argument(argument, reference))).Append((Bare(value), Bare(reference)));
+        foreach (var (first, second) in pairs)
+            foreach (var (before, after) in new[] { (first, second), (second, first) })
+                Assert.Equal("To type", Assert.Single(Assert.Single(Diff(before, after)).Properties).Name);
+        Assert.NotEmpty(Diff(Bare(value), Bare(value).Replace("x:Int32", "x:Int64")));
+
+        // Brackets in an attribute are the Visual Basic expression that fits.
+        if (value[0] == 'C') return;
+        string attribute = Workflow("""<Assign DisplayName="Set" To="[total]" />""");
+        Assert.Empty(Diff(attribute, Argument("OutArgument", reference)));
+        Assert.NotEmpty(Diff(attribute, Argument("OutArgument", value)));
+        Assert.Empty(Diff(attribute, Argument("InArgument", value)));
+        Assert.NotEmpty(Diff(attribute, Argument("InArgument", reference)));
+        attribute = Workflow("""<ui:Custom DisplayName="Set" To="[total]" />""");
+        Assert.Empty(Diff(attribute, Bare(value)));
+        Assert.NotEmpty(Diff(attribute, Bare(reference)));
+    }
+
+    // Studio writes the number 5 as an element for a property that takes any object, and the text 5 as an attribute.
+    [Fact]
+    public void ANumberIsNoText()
+    {
+        static string With(string attribute, string element = "") => Workflow($"""<Sequence><ui:Custom DisplayName="Custom" {attribute}>{element}</ui:Custom></Sequence>""");
+        static string Any(string type) => With("", $"<ui:Custom.Any><x:{type}>5</x:{type}></ui:Custom.Any>");
+        string[] texts = [With("Any=\"5\""), Any("Int32"), Any("Int64"), Any("Double")];
+        foreach (string before in texts)
+            foreach (string after in texts)
+                Assert.Equal(before == after ? [] : ["Any type"], Diff(before, after).SelectMany(change => change.Properties).Select(property => property.Name));
+        Assert.Empty(Diff(texts[0], Any("String")));
+        Assert.Empty(Diff(With("Any=\"\""), With("", "<ui:Custom.Any><x:String></x:String></ui:Custom.Any>")));
+        Assert.NotEmpty(Diff(With("Any=\"\""), With("", "<ui:Custom.Any><x:Int32 /></ui:Custom.Any>")));
+        // A literal in an argument has the type of the argument.
+        static string In(string content) => With("", $"""<ui:Custom.In><InArgument x:TypeArguments="x:Int32">{content}</InArgument></ui:Custom.In>""");
+        Assert.Empty(Diff(With("In=\"5\""), In("5")));
+        Assert.Empty(Diff(In("5"), In("""<Literal x:TypeArguments="x:Int32" Value="5" />""")));
+        Assert.NotEmpty(Diff(In("5"), In("""<Literal x:TypeArguments="x:Int64" Value="5" />""")));
+        Assert.NotEmpty(Diff(In("5"), In("<x:Int32>5</x:Int32>")));
+        // A member has the value of a field and not its name.
+        Assert.Equal("Kind", Assert.Single(Assert.Single(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("Kind=\"{x:Type ui:Level.Info}\""))).Properties).Name);
+        Assert.Empty(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("", "<ui:Custom.Kind><x:Static Member=\"ui:Level.Info\" /></ui:Custom.Kind>")));
+    }
+
+    [Theory]
+    [InlineData("Key type", "<x:Key><x:Int32>1</x:Int32></x:Key>", "<x:Key><x:String>1</x:String></x:Key>")]
+    [InlineData("Key", "<x:Key><x:Null /></x:Key>", "<x:Key><x:String></x:String></x:Key>")]
+    [InlineData("x:Key.content", "<x:Key><ui:Level>Info</ui:Level></x:Key>", "<x:Key><ui:Level>Warn</ui:Level></x:Key>")]
+    public void AKeyHasAType(string property, string before, string after)
+    {
+        static string Case(string key) => Workflow($"""<Switch x:TypeArguments="x:Object" DisplayName="Kind"><WriteLine DisplayName="One">{key}</WriteLine></Switch>""");
+        Assert.Equal(property, Assert.Single(Assert.Single(Diff(Case(before), Case(after))).Properties).Name);
+        // Both can stand in one list.
+        string both = Case(before).Replace("</Switch>", $"""<WriteLine DisplayName="Two">{after}</WriteLine></Switch>""");
+        Assert.Equal(["One", "Two"], Diff(both, both.Replace(before, "-").Replace(after, before).Replace("-", after)).Select(change => change.Name).Order());
+        // The same keys in a dictionary of values.
+        static string Map(string first, string second) => Workflow($"""<Sequence><ui:Custom DisplayName="Custom"><ui:Custom.Map><x:String>a{first}</x:String><x:String>b{second}</x:String></ui:Custom.Map></ui:Custom></Sequence>""");
+        Assert.NotEmpty(Diff(Map(before, after), Map(after, before)));
+    }
+
+    // Only the activity knows that such a text is the name of a type.
+    [Fact]
+    public void APrefixForAnotherNamespaceIsAChange()
+    {
+        static string With(string library, string text) => Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:Orders;assembly={library}\" x:Class") + $"""<Sequence><ui:Custom DisplayName="Custom" Kind="{text}" /></Sequence></Activity>""";
+        foreach (string text in new[] { "o:Order", "x:String, o:Order", "x:List(o:Order)", "{}{o:Order}" })
+        {
+            var change = Assert.Single(Assert.Single(Diff(With("A", text), With("B", text))).Properties);
+            Assert.Equal(("Kind namespace", "clr-namespace:Orders;assembly=A", "clr-namespace:Orders;assembly=B"), (change.Name, Source(change.Before), Source(change.After)));
+        }
+        // These are no names.
+        foreach (string text in new[] { "Order", "in:Order", "o: Order", "o:1", ":Order", "[o:Order]" }) Assert.Empty(Diff(With("A", text), With("B", text)));
     }
 
     // Only the type of a property says whether a prefix or white space means something.
@@ -507,6 +675,10 @@ public sealed class WorkflowDiffTests
         string steps = Header + "<Flowchart>" + string.Concat(Enumerable.Repeat("<FlowStep><FlowStep.Next>", 250)) + "<FlowStep />" + string.Concat(Enumerable.Repeat("</FlowStep.Next></FlowStep>", 250)) + "</Flowchart></Activity>";
         string settings = Header + "<Sequence><ui:Custom>" + string.Concat(Enumerable.Repeat("<ui:Settings.A><ui:Settings>", 250)) + "<Sequence />" + string.Concat(Enumerable.Repeat("</ui:Settings></ui:Settings.A>", 250)) + "</ui:Custom></Sequence></Activity>";
         string type = Header + $"""<Sequence x:TypeArguments="{string.Concat(Enumerable.Repeat("x:List(", 100_000))}" /></Activity>""";
+        // A name in the file is short, and its namespace is long.
+        string space = new('n', 1_900), Name = string.Join(", ", Enumerable.Repeat("o:T", 1_900));
+        Assert.Throws<InvalidDataException>(() => WorkflowTree.Parse(Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:{space}\" x:Class") + "<Sequence>" + string.Concat(Enumerable.Repeat($"<Sequence x:TypeArguments=\"{Name}\" />", 40)) + "</Sequence></Activity>"));
+        Assert.Throws<InvalidDataException>(() => WorkflowTree.Parse($"<a xmlns=\"{space}{space}\" />"));
         int count = 0;
         var thread = new Thread(() =>
         {

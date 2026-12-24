@@ -10,7 +10,7 @@ internal sealed record XamlTypeName(string Key, string Text)
     internal const string Activities = "http://schemas.microsoft.com/netfx/2009/xaml/activities";
     private const string Clr = "clr-namespace:";
     private const string Core = ";core";
-    private const int MaxNesting = 32;
+    private const int MaxNesting = 32, MaxLength = 10_000;
 
     // Windows - Legacy, Windows and cross-platform projects name another assembly for the same core types.
     private static readonly HashSet<string> CoreAssemblies =
@@ -40,6 +40,7 @@ internal sealed record XamlTypeName(string Key, string Text)
     /// <summary>Reads a list such as "x:String, scg:List(x:Int32)". Returns null for any other text.</summary>
     internal static IReadOnlyList<XamlTypeName>? Parse(string text, Func<string, string?> prefixes)
     {
+        if (text.Length > MaxLength) return null;
         int position = 0;
         var list = List(0);
         return position == text.Length ? list : null;

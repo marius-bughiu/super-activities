@@ -64,8 +64,11 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
         var entries = new List<string>();
         if (!source.IsFile)
         {
-            byte[] manifest = !source.Files.ContainsKey("project.json") ? throw new InvalidDataException("Expected a XAML file or a folder with a project.json.")
-                : await source.ReadAsync("project.json", token) ?? throw new InvalidDataException("project.json is larger than 32 MiB.");
+            if (!source.Files.ContainsKey("project.json")) throw new InvalidDataException("Expected a XAML file or a folder with a project.json.");
+            byte[]? manifest;
+            try { manifest = await source.ReadAsync("project.json", token); }
+            catch (InvalidDataException) { throw new InvalidDataException("project.json cannot be opened. Check its permissions and whether another program locks it."); }
+            if (manifest == null) throw new InvalidDataException("project.json is larger than 32 MiB.");
             using var document = JsonDocument.Parse(SourceFile.Decode("project.json", manifest).Text, ManifestEntries.Options);
             project = Describe(document.RootElement);
             entries.Add(Relative(Text(document.RootElement, "main")));

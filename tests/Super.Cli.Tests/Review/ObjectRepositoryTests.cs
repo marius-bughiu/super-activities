@@ -140,7 +140,10 @@ public sealed class ObjectRepositoryTests : IDisposable
             Check(path + " removed", copy => copy.Remove(path));
             foreach (string part in new[] { "\"Nb", "\"Nd", "Element", "App", "\"b\"", "\"d\"", "\"t\"", "[\"t\"]", "Description", "Selector", "=\"b\"", "=\"3\"", "Version=\"1\"", "Rule Name=\"a\"", "x:Key=\"Target\"", "x:Key=\"Other\"", "<Rule Name=\"a\" />", "Plain" })
                 if (text.Contains(part)) Check($"{path} {part}", copy => copy[path] = text.Replace(part, part switch { "[\"t\"]" => "\"t\"", "<Rule Name=\"a\" />" => "", _ => part.Insert(part.LastIndexOfAny([.. "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"]), "X") }));
-            if (text.StartsWith("<Target ")) Check(path + " another type", copy => copy[path] = text.Replace("<Target", "<Other").Replace("</Target", "</Other"));
+            if (!text.StartsWith("<Target ")) continue;
+            Check(path + " another type", copy => copy[path] = text.Replace("<Target", "<Other").Replace("</Target", "</Other"));
+            // The same name in another library.
+            Check(path + " another namespace", copy => copy[path] = text.Replace("<Target ", "<t:Target xmlns:t=\"clr-namespace:Contoso;assembly=Contoso\" ").Replace("<Target.Data>", "<t:Target.Data>").Replace("</Target", "</t:Target"));
         }
         foreach (string folder in new[] { "Shop/1", "Shop/2", "Shop/3", "Bank/1", "Shop" })
         {
@@ -190,6 +193,25 @@ public sealed class ObjectRepositoryTests : IDisposable
         Assert.Contains("TargetAnchorable.FullSelectorArgument: '<webctrl id='a' />' -> '<webctrl id='b' />'", await CompareAsync(1));
         _folder.Write("b/.objects/A/.data/ObjectSelectionName/.content", "Post button");
         Assert.Contains("ObjectSelectionName: (not set) -> 'Post button'", await CompareAsync(1));
+    }
+
+    [Fact]
+    public async Task TheTypeOfADescriptorIsReportedIfItSaysMoreThanItsName()
+    {
+        foreach (string version in new[] { "a", "b" })
+        {
+            Add(version, "A", "1", "Button", "Element");
+            Target(version, "A", "&lt;webctrl /&gt;", "1");
+        }
+        string path = Path.Combine(_folder.Root, "b", ".objects", "A", ".data", "ObjectRepositoryTargetData", ".content");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("xmlns=\"http://schemas.uipath.com/workflow/activities/uix\"", "xmlns=\"clr-namespace:Contoso;assembly=Contoso\""));
+        Assert.Contains("  - ObjectRepositoryTargetData type: '{http://schemas.uipath.com/workflow/activities/uix}ObjectRepositoryTargetData' -> '{clr-namespace:Contoso;assembly=Contoso}ObjectRepositoryTargetData'", await ChangesAsync());
+        // The type of a new descriptor repeats its name.
+        Directory.Delete(Path.Combine(_folder.Root, "a", ".objects", "A", ".data"), recursive: true);
+        Target("b", "A", "&lt;webctrl /&gt;", "1");
+        Assert.Equal("- Changed Element 'Button'\n  - TargetAnchorable.FullSelectorArgument: (not set) -> '<webctrl />'", await ChangesAsync());
+        File.WriteAllText(path, File.ReadAllText(path).Replace("ObjectRepositoryTargetData", "Other"));
+        Assert.Contains("\n  - ObjectRepositoryTargetData type: (not set) -> 'Other'", await ChangesAsync());
     }
 
     [Fact]

@@ -24,6 +24,8 @@ internal sealed class RepositoryObject(string id, string folder, string type, st
 /// </summary>
 internal static class ObjectRepository
 {
+    // No member of a file has a space in its name.
+    private const string TypeSuffix = " type";
     // Bookkeeping that changes with every save, or that follows from the place of the object.
     private static readonly HashSet<string> Bookkeeping = new(StringComparer.Ordinal)
     {
@@ -77,12 +79,9 @@ internal static class ObjectRepository
             yield break;
         }
         var root = XamlObjectReader.Read(text);
-        if (root.Type.Text != kind)
-        {
-            var type = new XamlMember(kind + " type", kind + " type");
-            type.Items.Add(new XamlText(TextKind.Type, root.Type.Text, canonical: root.Type.Key));
-            yield return type;
-        }
+        var type = new XamlMember(kind + TypeSuffix, kind + TypeSuffix);
+        type.Items.Add(new XamlText(TextKind.Type, root.Type.Text, canonical: root.Type.Key));
+        yield return type;
         foreach (var member in root.Members)
         {
             if (member.Key == "Reference") continue;
@@ -100,7 +99,7 @@ internal static class ObjectRepository
                     content.Items.RemoveAll(entry => entry is XamlObject { Type.Text: "imageRef" } image && XamlObjectReader.IsCapture(image.Text("attrName")?.Text));
                     if (content.Items.Count == 0) target.Remove(XamlObject.Content);
                 }
-                var part = new XamlMember($"{kind}.{item.Key!.Canonical}", item.Key.Text);
+                var part = new XamlMember($"{kind}.{item.Key!.Index}", item.Key.Text);
                 item.Key = null;
                 part.Items.Add(item);
                 yield return part;
@@ -118,7 +117,6 @@ internal static class ObjectRepository
     internal static List<ItemChange> Compare(IReadOnlyList<RepositoryObject> before, IReadOnlyList<RepositoryObject> after)
     {
         var changes = new List<ItemChange>();
-        var values = new ValueDiff(static (first, second) => first.Name == second.Name);
         var (old, matched) = (new Dictionary<RepositoryObject, RepositoryObject>(), new HashSet<RepositoryObject>());
         // A copied folder repeats the ID of each object in it. The one in the same folder is the original, then the one with
         // the same content. Every object has one partner at most, so a missing or an additional copy stays visible.
@@ -131,7 +129,7 @@ internal static class ObjectRepository
         foreach (var item in after)
         {
             var match = old.GetValueOrDefault(item);
-            var properties = values.Compare(match?.Properties ?? [], item.Properties);
+            var properties = Compared(match?.Properties ?? [], item.Properties);
             bool moved = match != null && (match.Parent != null || item.Parent != null) && (item.Parent == null || match.Parent == null || old.GetValueOrDefault(item.Parent) != match.Parent);
             bool renamed = match != null && match.Name != item.Name;
             if (match != null && match.Type != item.Type) properties.Insert(0, new("Type", ValueDiff.Text(match.Type), ValueDiff.Text(item.Type)));
@@ -143,8 +141,19 @@ internal static class ObjectRepository
         }
         foreach (var item in before)
             if (!matched.Contains(item))
-                changes.Add(new(ChangeKind.Removed, ItemKind.Object, item.Name) { Type = item.Type, Container = item.Container, Properties = values.Compare(item.Properties, []) });
+                changes.Add(new(ChangeKind.Removed, ItemKind.Object, item.Name) { Type = item.Type, Container = item.Container, Properties = Compared(item.Properties, []) });
         return changes;
+
+        // A new or removed descriptor normally has the type that its name says.
+        static List<PropertyChange> Compared(IReadOnlyList<XamlMember> old, IReadOnlyList<XamlMember> now)
+        {
+            ObjectIndex? one = null, other = null;
+            var result = new ValueDiff((first, second) => first.Target is { } target && second.Target is { } current
+                ? ObjectIndex.Same(one ??= new(old, static _ => false), target, other ??= new(now, static _ => false), current, static (_, _) => null)
+                : first.Target == second.Target && first.Name == second.Name).Compare(old, now);
+            result.RemoveAll(change => (change.Before == null || change.After == null) && (change.Before ?? change.After) is XamlText { Kind: TextKind.Type } type && change.Name == type.Text + TypeSuffix);
+            return result;
+        }
 
         void Pair<TKey>(Func<RepositoryObject, TKey> key) where TKey : notnull
         {

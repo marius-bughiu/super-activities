@@ -1,0 +1,136 @@
+<Activity mc:Ignorable="sap2010" x:Class="Order" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:fab="clr-namespace:Fabrikam.Activities;assembly=Fabrikam.Activities" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Order" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Sequence.Variables>
+      <x:Reference>__ReferenceID4</x:Reference>
+      <x:Reference>__ReferenceID5</x:Reference>
+    </Sequence.Variables>
+    <ForEach x:TypeArguments="x:String" DisplayName="Each line" sap2010:WorkflowViewState.IdRef="ForEach`1_1">
+      <ForEach.Values>
+        <InArgument x:TypeArguments="scg:IEnumerable(x:String)">
+          <CSharpValue x:TypeArguments="scg:IEnumerable(x:String)">lines</CSharpValue>
+        </InArgument>
+      </ForEach.Values>
+      <ActivityAction x:TypeArguments="x:String" Argument="{x:Reference __ReferenceID1}">
+        <ForEach x:TypeArguments="x:String" DisplayName="Each word" sap2010:WorkflowViewState.IdRef="ForEach`1_2">
+          <ForEach.Values>
+            <InArgument x:TypeArguments="scg:IEnumerable(x:String)">
+              <CSharpValue x:TypeArguments="scg:IEnumerable(x:String)">words</CSharpValue>
+            </InArgument>
+          </ForEach.Values>
+          <ActivityAction x:TypeArguments="x:String" Argument="{x:Reference __ReferenceID0}">
+            <Sequence DisplayName="Write" sap2010:WorkflowViewState.IdRef="Sequence_2">
+              <WriteLine DisplayName="Line" sap2010:WorkflowViewState.IdRef="WriteLine_1">
+                <InArgument x:TypeArguments="x:String">
+                  <DelegateArgumentValue x:TypeArguments="x:String">
+                    <DelegateInArgument x:TypeArguments="x:String" x:Name="__ReferenceID1" Name="item" />
+                  </DelegateArgumentValue>
+                </InArgument>
+              </WriteLine>
+              <WriteLine DisplayName="Word" sap2010:WorkflowViewState.IdRef="WriteLine_2">
+                <InArgument x:TypeArguments="x:String">
+                  <DelegateArgumentValue x:TypeArguments="x:String">
+                    <DelegateInArgument x:TypeArguments="x:String" x:Name="__ReferenceID0" Name="item" />
+                  </DelegateArgumentValue>
+                </InArgument>
+              </WriteLine>
+            </Sequence>
+          </ActivityAction>
+        </ForEach>
+      </ActivityAction>
+    </ForEach>
+    <Assign x:TypeArguments="x:Int32" DisplayName="Add" sap2010:WorkflowViewState.IdRef="Assign`1_1">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:Int32">
+          <VariableReference x:TypeArguments="x:Int32">
+            <VariableReference.Variable>
+              <Variable x:TypeArguments="x:Int32" x:Name="__ReferenceID4" Default="5" Name="total" />
+            </VariableReference.Variable>
+          </VariableReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:Int32">
+          <VariableValue x:TypeArguments="x:Int32">
+            <VariableValue.Variable>
+              <Variable x:TypeArguments="x:Int32" x:Name="__ReferenceID5" Default="5" Name="rest" />
+            </VariableValue.Variable>
+          </VariableValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign x:TypeArguments="x:Int32" DisplayName="Count" sap2010:WorkflowViewState.IdRef="Assign`1_2">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:Int32">
+          <CSharpReference x:TypeArguments="x:Int32">total</CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:Int32">
+          <CSharpValue x:TypeArguments="x:Int32">total + 1</CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <fab:PostOrder Count="{x:Null}" In="{x:Null}" Loose="{x:Null}" Out="{x:Null}" Text="{x:Null}" DisplayName="Post" Kind="fab:Settings" Number="5" sap2010:WorkflowViewState.IdRef="PostOrder_1">
+      <fab:PostOrder.Any>
+        <fab:Settings x:Name="__ReferenceID2" Name="Main" Retries="3" />
+      </fab:PostOrder.Any>
+      <fab:PostOrder.Args>
+        <InArgument x:TypeArguments="x:Int32" x:Key="in_Total">
+          <CSharpValue x:TypeArguments="x:Int32">total</CSharpValue>
+        </InArgument>
+        <OutArgument x:TypeArguments="x:Int32" x:Key="out_Total">
+          <CSharpReference x:TypeArguments="x:Int32">total</CSharpReference>
+        </OutArgument>
+      </fab:PostOrder.Args>
+      <fab:PostOrder.Code>
+        <CSharpValue x:TypeArguments="x:Boolean">total &gt; 5</CSharpValue>
+      </fab:PostOrder.Code>
+      <fab:PostOrder.Items>
+        <x:Int32>5</x:Int32>
+        <x:String>5</x:String>
+        <x:Null />
+      </fab:PostOrder.Items>
+      <fab:PostOrder.Map>
+        <x:Reference>__ReferenceID2<x:Key>first</x:Key></x:Reference>
+        <x:Reference>__ReferenceID3<x:Key>second</x:Key></x:Reference>
+        <x:Int32 x:Key="limit">5</x:Int32>
+        <x:String x:Key="name">5</x:String>
+      </fab:PostOrder.Map>
+      <fab:PostOrder.More>
+        <fab:Settings x:Name="__ReferenceID3" Name="Main" Retries="3" />
+      </fab:PostOrder.More>
+    </fab:PostOrder>
+    <fab:PostOrder Code="{x:Null}" Count="{x:Null}" Loose="{x:Null}" DisplayName="Check" In="5" Kind="x:String" More="5" Number="0" Text="[total]" sap2010:WorkflowViewState.IdRef="PostOrder_2">
+      <fab:PostOrder.Any>
+        <x:Int32>5</x:Int32>
+      </fab:PostOrder.Any>
+      <fab:PostOrder.Out>
+        <OutArgument x:TypeArguments="x:Int32">
+          <CSharpReference x:TypeArguments="x:Int32">total</CSharpReference>
+        </OutArgument>
+      </fab:PostOrder.Out>
+    </fab:PostOrder>
+    <Switch x:TypeArguments="x:Object" DisplayName="By code" sap2010:WorkflowViewState.IdRef="Switch`1_1">
+      <WriteLine DisplayName="Number" sap2010:WorkflowViewState.IdRef="WriteLine_3">
+        <x:Key>
+          <x:Int32>1</x:Int32>
+        </x:Key>
+      </WriteLine>
+      <WriteLine DisplayName="Text" sap2010:WorkflowViewState.IdRef="WriteLine_4">
+        <x:Key>
+          <x:String>1</x:String>
+        </x:Key>
+      </WriteLine>
+      <WriteLine DisplayName="Warning" sap2010:WorkflowViewState.IdRef="WriteLine_5">
+        <x:Key>
+          <fab:Level>Warn</fab:Level>
+        </x:Key>
+      </WriteLine>
+    </Switch>
+    <Switch x:TypeArguments="x:String" DisplayName="By name" sap2010:WorkflowViewState.IdRef="Switch`1_2">
+      <WriteLine x:Key="mail" DisplayName="Mail" sap2010:WorkflowViewState.IdRef="WriteLine_6" />
+      <WriteLine x:Key="" DisplayName="Empty" sap2010:WorkflowViewState.IdRef="WriteLine_7" />
+      <WriteLine x:Key="{x:Null}" DisplayName="Nothing" sap2010:WorkflowViewState.IdRef="WriteLine_8" />
+    </Switch>
+  </Sequence>
+</Activity>

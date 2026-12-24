@@ -5,6 +5,7 @@ namespace Super.Cli.Review;
 /// <summary>One version of the files: a file, a folder or a folder in a commit.</summary>
 internal sealed class ReviewSource : IDisposable
 {
+    internal const string Unreadable = "The file cannot be opened. Check its permissions and whether another program locks it.";
     private const int MaxFiles = 20_000;
     private readonly string? _folder;
     private readonly GitRepository.Objects? _objects;
@@ -145,7 +146,9 @@ internal sealed class ReviewSource : IDisposable
     {
         if (_objects != null) return await _objects.ReadAsync(Files[path]!, SourceFile.MaxBytes, token);
         string full = Path.Combine(_folder!, path);
-        return new FileInfo(full).Length > SourceFile.MaxBytes ? null : await File.ReadAllBytesAsync(full, token);
+        try { return new FileInfo(full).Length > SourceFile.MaxBytes ? null : await File.ReadAllBytesAsync(full, token); }
+        // The original message contains the path. The caller goes on with the other files.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidDataException(Unreadable); }
     }
 
     public void Dispose() => _objects?.Dispose();

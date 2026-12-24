@@ -34,7 +34,7 @@ internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, stri
 /// The activities, arguments and variables of one XAML file. It holds everything that the file says except the
 /// layout, and depends on no command and no installed package. Unknown activity types are ordinary nodes.
 /// </summary>
-internal sealed class WorkflowTree
+internal sealed class WorkflowTree(XamlObject source)
 {
     private static readonly HashSet<string> NotActivities = new(StringComparer.Ordinal)
     {
@@ -46,6 +46,8 @@ internal sealed class WorkflowTree
     private readonly List<XamlReference> _references = [];
     private readonly Dictionary<XamlObject, bool> _holders = [];
 
+    /// <summary>The outermost object of the file.</summary>
+    internal XamlObject Source => source;
     internal string? Class { get; private set; }
     internal List<WorkflowArgument> Arguments { get; } = [];
     /// <summary>The namespaces that expressions can use without a prefix, and the assemblies that they can use.</summary>
@@ -58,16 +60,18 @@ internal sealed class WorkflowTree
     /// <summary>All nodes in document order. A parent comes before its children.</summary>
     internal List<WorkflowNode> Nodes { get; } = [];
 
-    internal WorkflowNode? Find(XamlReference reference) => reference.Target is { } target ? _nodes.GetValueOrDefault(target) : null;
+    /// <summary>The activity or step of an object, or null for any other object.</summary>
+    internal WorkflowNode? Find(XamlObject value) => _nodes.GetValueOrDefault(value);
 
     internal static WorkflowTree Parse(string text)
     {
-        var tree = new WorkflowTree();
         var root = XamlObjectReader.Read(text);
+        var tree = new WorkflowTree(root);
         if (root.Type is not { IsActivityType: true, Text: "Activity" }) tree.Root = tree.Build(root, null, "", null);
         else tree.ReadWorkflow(root, text);
+        // A number such as __ReferenceID0 says nothing to a reader. A variable has a name.
         foreach (var reference in tree._references)
-            if (tree.Find(reference) is { } target) reference.Label = target.Label;
+            if (reference.Target is { } target) reference.Label = tree.Find(target)?.Label ?? target.Text("Name")?.Text ?? target.Type.Text;
         return tree;
     }
 
@@ -174,6 +178,7 @@ internal sealed class WorkflowTree
     /// <summary>Moves activities, steps and variables out of a member and returns the values that remain.</summary>
     private XamlMember Split(XamlObject owner, XamlMember member, WorkflowNode node, string slot, WorkflowNode? graph)
     {
+        if (member.Key == "x:Key") return member; // An object that is a key, such as an enum value.
         var rest = new XamlMember(member.Key, member.Name);
         bool steps = node.IsGraph && member.Key is "Nodes" or "States";
         var objects = member.Items.OfType<XamlObject>().ToArray();
@@ -187,19 +192,22 @@ internal sealed class WorkflowTree
         foreach (var item in member.Items)
         {
             if (item is XamlReference { Target: not null } && steps) continue; // The step itself is written where another one leads to it.
+            // A serializer writes a variable where it meets it first. This can be an expression instead of the list.
+            var variable = member.Name == "Variables" ? item as XamlObject ?? (item as XamlReference)?.Target : null;
+            if (variable is { Type: { IsActivityType: true, Text: "Variable" } })
+            {
+                var type = variable.Text(XamlObject.TypeArguments);
+                node.Variables.Add(new(variable.Text("Name")?.Text ?? variable.Name ?? "", type?.Text ?? "", type?.Canonical ?? "",
+                    variable.Members.Where(property => property.Key is not ("Name" or XamlObject.TypeArguments)).ToArray(), variable.Annotation, variable.Line));
+                continue;
+            }
             if (item is not XamlObject value)
             {
                 if (item is XamlReference reference) _references.Add(reference);
                 rest.Items.Add(item);
                 continue;
             }
-            if (member.Name == "Variables" && value.Type is { IsActivityType: true, Text: "Variable" })
-            {
-                var type = value.Text(XamlObject.TypeArguments);
-                node.Variables.Add(new(value.Text("Name")?.Text ?? value.Name ?? "", type?.Text ?? "", type?.Canonical ?? "",
-                    value.Members.Where(property => property.Key is not ("Name" or XamlObject.TypeArguments)).ToArray(), value.Annotation, value.Line));
-            }
-            else if (IsStep(value) && graph != null)
+            if (IsStep(value) && graph != null)
             {
                 // The file nests each step into the first one that leads to it. This depends on the order of the
                 // connections, so all steps belong to the flowchart here and a connection is a reference.
@@ -216,7 +224,7 @@ internal sealed class WorkflowTree
             {
                 // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones
                 // count for the place, or an activity could go from one to the other without a trace.
-                string name = slot.Length == 0 ? member.Name : slot, place = value.Key is { } key ? $"{name}[{key.Source}]" : index == 0 ? slot : $"{name}[{index}]";
+                string name = slot.Length == 0 ? member.Name : slot, place = value.Key is { } key ? $"{name}[{key.Index}]" : index == 0 ? slot : $"{name}[{index}]";
                 index++;
                 var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line };
                 foreach (var part in value.Members)

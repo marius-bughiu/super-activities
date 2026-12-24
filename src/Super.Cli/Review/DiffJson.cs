@@ -76,7 +76,7 @@ internal static class DiffJson
         string kind = value is XamlText known ? known.Kind switch
         {
             TextKind.VisualBasic => "visualBasic", TextKind.CSharp => "csharp", var other => Camel(other)
-        } : value is XamlReference ? "step" : "object";
+        } : value is XamlReference ? "reference" : "object";
         var item = new JsonObject { ["kind"] = kind };
         if (SafeText.Secret(property, value) is { } secret)
         {

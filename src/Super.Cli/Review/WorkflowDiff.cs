@@ -5,7 +5,7 @@ namespace Super.Cli.Review;
 /// <summary>Compares two versions of one workflow.</summary>
 internal static class WorkflowDiff
 {
-    private static readonly WorkflowTree Empty = new();
+    private static readonly WorkflowTree Empty = new(new(XamlTypeName.Of(XamlTypeName.Activities, "Activity")));
 
     // before: Null for a new file. All its activities are then additions.
     internal static List<ItemChange> Compare(WorkflowTree? before, WorkflowTree after)
@@ -49,7 +49,7 @@ internal static class WorkflowDiff
                     properties.Insert(0, new("Type", new XamlText(TextKind.Type, old.Type, canonical: old.Source.Type.Key), new XamlText(TextKind.Type, node.Type, canonical: node.Source.Type.Key)));
             }
             // The value of a case in a Switch.
-            if (old?.Source.Key?.Canonical != node.Source.Key?.Canonical) properties.Insert(0, new("Key", old?.Source.Key, node.Source.Key));
+            properties.InsertRange(0, values.Compare("Key", old?.Source.Key, node.Source.Key));
             if (old?.Source.Annotation != node.Source.Annotation) properties.Add(new("Annotation", ValueDiff.Text(old?.Source.Annotation), ValueDiff.Text(node.Source.Annotation)));
             bool moved = old != null && match.IsMoved(old, node);
             if (old == null || moved || properties.Count > 0)

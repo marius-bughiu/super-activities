@@ -11,23 +11,32 @@ internal abstract class XamlValue
 }
 
 // text: The text as the file has it. An expression has no brackets.
-// type: The declared type, or null where the file leaves it to the property.
+// type: The type of the element around the text, or null where the file leaves it to the property.
 // canonical: What to compare, if the text alone does not say it. A prefix can stand for another namespace.
 internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = null, string? canonical = null) : XamlValue
 {
     internal TextKind Kind => kind;
     internal string Text => text;
     internal XamlTypeName? Type => type;
+    /// <summary>An attribute with the same text cannot mean this type, such as a number for a property that takes any object.</summary>
+    internal bool HasOwnType { get; init; }
+    /// <summary>
+    /// The namespaces of the prefixes in the text. It can be the name of a type, as in Kind="local:Order", and only the type
+    /// of the property says so. The same text is then another type if the prefix stands for another namespace.
+    /// </summary>
+    internal IReadOnlyList<string> Namespaces { get; init; } = [];
     internal string Canonical => canonical ?? Source;
+    /// <summary>The text as a key in a path, such as "mail", null or Int32 "1". Two different keys have two names.</summary>
+    internal string Index => Verbatim is { } plain ? $"{(HasOwnType ? type!.Text + " " : "")}\"{plain}\"" : kind == TextKind.Null ? "null" : Canonical;
     internal bool IsExpression => kind is TextKind.VisualBasic or TextKind.CSharp;
     /// <summary>The same text in the notation of a workflow file. Only a Visual Basic expression has brackets.</summary>
     internal string Source => kind switch { TextKind.VisualBasic => $"[{text}]", TextKind.Null => "", _ => text };
     /// <summary>The value of a property that takes a text, where brackets are part of it. Null for null, a type or markup.</summary>
     internal string? Verbatim => kind is TextKind.Literal or TextKind.VisualBasic ? Canonical : null;
-    internal XamlText WithType(XamlTypeName? other) => new(kind, text, other, canonical) { Key = Key, Line = Line };
+    internal XamlText WithType(XamlTypeName? other, bool own = false) => new(kind, text, other, canonical) { Key = Key, Line = Line, HasOwnType = own, Namespaces = Namespaces };
 }
 
-/// <summary>An x:Reference. Its name is only a label in the file, so the target counts.</summary>
+/// <summary>An x:Reference to an activity, a step or another object. Its name is only a label in the file, so the target counts.</summary>
 internal sealed class XamlReference(string name) : XamlValue
 {
     internal string Name { get; } = name;

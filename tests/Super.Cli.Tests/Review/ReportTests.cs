@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Super.Cli.Review;
+using Super.Cli.Xaml;
 using Xunit;
 using static Super.Cli.Tests.Review.ReviewFixture;
 
@@ -102,6 +103,73 @@ public sealed class ReportTests : IDisposable
         // The change itself is still visible.
         Assert.Contains("Value: (hidden: password) -> (hidden: password)", reports[0]);
     }
+
+    // Anybody can write a file in which an identifier is a secret. Names of types, members, keys and objects come from the file too.
+    [Fact]
+    public async Task ASecretInTheNameOfATypeIsHidden()
+    {
+        string aws = "AKIA" + "QYLPMN5HHHFPZAM2", token = "ghp_" + "9aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA";
+        foreach (string secret in new[] { aws, token })
+        {
+            _folder.Write("a/Main.xaml", File("""<Sequence DisplayName="Root"><ui:Custom DisplayName="C" Kind="{x:Type ui:Order}" /></Sequence>"""));
+            string[] parts =
+            [
+                $"""<ui:Custom DisplayName="C" Kind="{Braces($"x:Type ui:{secret}")}" />""",
+                $"""<ui:Custom DisplayName="C" Kind="{Braces($"x:Static ui:Level.{secret}")}" />""",
+                $"""<ui:Custom DisplayName="C" Kind="ui:{secret}" />""",
+                $"""<ui:Custom DisplayName="C" x:TypeArguments="ui:{secret}" Kind="{Braces("x:Type ui:Order")}" />""",
+                $"""<ui:Custom DisplayName="C" Kind="{Braces($"ui:{secret} a")}" />""",
+                $"""<ui:Custom DisplayName="C"><ui:Custom.Kind><ui:{secret} Value="1" /></ui:Custom.Kind></ui:Custom>""",
+                $"""<ui:Custom DisplayName="C"><ui:Custom.Map><x:String x:Key="{secret}">1</x:String></ui:Custom.Map></ui:Custom>""",
+                $"""<ui:Custom DisplayName="C"><ui:Custom.Code><VisualBasicValue x:TypeArguments="ui:{secret}" ExpressionText="1" /></ui:Custom.Code></ui:Custom>""",
+                $"""<ui:Custom DisplayName="C" {secret}="1" />""",
+                $"""<ui:{secret} />""",
+                $"""<ui:{secret} DisplayName="C" />""",
+                $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="ui:{secret}" Name="v" /></Sequence.Variables></Sequence>""",
+                $"""<ui:Custom DisplayName="C"><ui:Custom.One><x:Reference>{secret}</x:Reference></ui:Custom.One></ui:Custom>""",
+                $"""<ui:Custom DisplayName="C"><ui:Custom.One><ui:Settings x:Name="{secret}" /></ui:Custom.One><ui:Custom.Two><x:Reference>{secret}</x:Reference></ui:Custom.Two></ui:Custom>"""
+            ];
+            foreach (string part in parts)
+            {
+                _folder.Write("b/Main.xaml", File($"""<Sequence DisplayName="Root">{part}</Sequence>"""));
+                await CheckAsync(part, secret);
+            }
+            _folder.Write("b/Main.xaml", File($"""<x:Members><x:Property Name="in_Order" Type="InArgument(ui:{secret})" /></x:Members><Sequence DisplayName="Root" />"""));
+            await CheckAsync("argument", secret);
+            _folder.Write("b/Main.xaml", File("<Sequence />", $"xmlns:o=\"clr-namespace:Orders;assembly={secret}\"").Replace("<Sequence />", """<Sequence DisplayName="Root"><o:Custom DisplayName="C" Kind="o:Order" /></Sequence>"""));
+            await CheckAsync("assembly", secret, digest: false);
+            foreach (string part in new[] { "Type", "Id", "Description", "Name" })
+            {
+                _folder.Write("b/.objects/A/.metadata", $$"""{ "{{part}}": "{{secret}}" }""");
+                await CheckAsync("object " + part, secret, digest: false);
+            }
+            foreach (string kind in new[] { "Data", secret })
+            {
+                _folder.Write($"b/.objects/A/.data/{kind}/.content", $"<{secret} xmlns=\"ui\" />");
+                await CheckAsync("descriptor " + kind, secret, digest: false);
+            }
+            Directory.Delete(Path.Combine(_folder.Root, "b", ".objects"), recursive: true);
+        }
+
+        static string File(string content, string attributes = "") => Workflow(content, "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\" " + attributes);
+        static string Braces(string text) => "{" + text + "}";
+        async Task CheckAsync(string name, string secret, bool digest = true)
+        {
+            string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b");
+            string[] reports = [await DiffAsync(1, a, b), await DiffAsync(1, b, a), await DiffAsync(1, a, b, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), (await JsonAsync(1, b, a)).ToString()];
+            if (digest) reports = [.. reports, await DigestAsync(0, Path.Combine(b, "Main.xaml"))];
+            foreach (string report in reports) Assert.False(report.Contains(secret[..12]), $"{name}\n{report}");
+        }
+    }
+
+    // Names of types from UiPath packages and from .NET. A report without them would say nothing.
+    [Theory]
+    [InlineData("IEnumerable(Dictionary(String, Object))")]
+    [InlineData("OutArgument(SecureString) with CSharpValue(PasswordCredential)")]
+    [InlineData("{clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities}GetRobotCredential")]
+    [InlineData("{http://schemas.uipath.com/workflow/activities}OrchestratorAPIHttpMethods.GET")]
+    [InlineData("SAPSelectMenuItemClassicWindowsX")]
+    public void TheNameOfATypeStaysVisible(string name) => Assert.Null(SafeText.Secret(new("Password", null, null), new XamlText(TextKind.Type, name)));
 
     // One edit can change what a value is assigned to and the value. The old value must stay hidden then.
     [Theory]
@@ -205,7 +273,7 @@ public sealed class ReportTests : IDisposable
             </Flowchart>
             """);
         (a, b) = (_folder.Write("a/Main.xaml", Flow(1)), _folder.Write("b/Main.xaml", Flow(2)));
-        Assert.Contains("StartNode: 'Log' (step in line 2) -> 'Log' (step in line 3)", await DiffAsync(1, a, b));
+        Assert.Contains("StartNode: 'Log' (line 2) -> 'Log' (line 3)", await DiffAsync(1, a, b));
         property = await PropertyAsync(a, b);
         Assert.Equal(["Log 2 ", "Log 3 "], new[] { "before", "after" }.Select(side => $"{property.GetProperty(side).GetProperty("text")} {property.GetProperty(side).GetProperty("line")} "));
 

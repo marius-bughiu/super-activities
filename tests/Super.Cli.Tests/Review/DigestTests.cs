@@ -84,6 +84,23 @@ public sealed class DigestTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileThatCannotBeOpenedIsReported()
+    {
+        const string sequence = "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" DisplayName=\"Steps\" />";
+        string project = _folder.Write("project.json", """{ "name": "Shop", "main": "Main.xaml" }"""), locked = _folder.Write("Locked.xaml", sequence);
+        _folder.Write("Main.xaml", sequence);
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            string digest = await DigestAsync(3, _folder.Root);
+            Assert.Contains("\n Sequence \"Steps\" @1\n", digest);
+            Assert.EndsWith("\nLocked.xaml: not readable. The file cannot be opened. Check its permissions and whether another program locks it.\n", digest);
+            Assert.DoesNotContain(_folder.Root, digest);
+        }
+        using (new FileStream(project, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Contains("project.json cannot be opened. Check its permissions", await DigestAsync(2, _folder.Root));
+    }
+
+    [Fact]
     public async Task AFlowchartShowsItsConnections()
     {
         string digest = await DigestAsync(0, Path.Combine(AppContext.BaseDirectory, "Data", "Review", "Flowchart.xaml"));

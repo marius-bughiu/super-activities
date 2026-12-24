@@ -13,6 +13,7 @@ internal sealed class XamlObjectReader
     private const string Presentation = "http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation";
     private const string Presentation2010 = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation";
     private const string Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private const int MaxNamespace = 2_000, MaxTypes = 64 * 1024 * 1024;
     private const string UiAutomation = "http://schemas.uipath.com/workflow/activities/uix";
 
     // Attached properties with positions, sizes, expanded containers and the line table of the debugger.
@@ -29,8 +30,10 @@ internal sealed class XamlObjectReader
 
     // The prefixes in scope. Asking LINQ to XML for each name would search all ancestors again.
     private readonly Dictionary<string, Stack<string>> _prefixes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _namespaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XamlObject> _names = new(StringComparer.Ordinal);
     private readonly List<XamlReference> _references = [];
+    private long _types;
 
     internal static XamlObject Read(string text)
     {
@@ -52,7 +55,9 @@ internal sealed class XamlObjectReader
         Open(element);
         if (element.Attribute(XNamespace.Xml + "space") is { } space) preserve = space.Value == "preserve";
 
-        var result = new XamlObject(XamlTypeName.Of(element.Name.NamespaceName, element.Name.LocalName)) { Line = LineOf(element) };
+        var type = XamlTypeName.Of(element.Name.NamespaceName, element.Name.LocalName);
+        Count(type.Key);
+        var result = new XamlObject(type) { Line = LineOf(element) };
         foreach (var attribute in element.Attributes())
         {
             if (attribute.IsNamespaceDeclaration || attribute.Name.Namespace == XNamespace.Xml && attribute.Name.LocalName == "space") continue;
@@ -77,6 +82,8 @@ internal sealed class XamlObjectReader
     {
         foreach (var attribute in element.Attributes().Where(attribute => attribute.IsNamespaceDeclaration))
         {
+            // It becomes a part of the name of each type.
+            if (attribute.Value.Length > MaxNamespace) throw new InvalidDataException("A namespace has more than 2,000 characters.");
             if (!_prefixes.TryGetValue(Prefix(attribute), out var scope)) _prefixes[Prefix(attribute)] = scope = new();
             scope.Push(attribute.Value);
         }
@@ -128,7 +135,8 @@ internal sealed class XamlObjectReader
         string local = name.LocalName, ns = name.NamespaceName;
         if (ns == XamlTypeName.Xaml)
         {
-            if (local == "Key" && items is [var item]) owner.Key = (item is string key ? Parse(key) : item) as XamlText;
+            // Any other object can be a key too. It then stays a member.
+            if (local == "Key" && items is [var item] && (item is string key ? Parse(key) : item) is XamlText index) owner.Key = index;
             else if (local == "Name" && items is [string label]) owner.Name = label;
             else if (local == "TypeArguments" && items is [string types])
                 owner.Add(XamlObject.TypeArguments, "TypeArguments").Items.Add(TypeText(types, line) ?? new XamlText(TextKind.Literal, types) { Line = line });
@@ -213,14 +221,14 @@ internal sealed class XamlObjectReader
     private XamlValue ParseAttribute(string text, int line)
     {
         if (!text.StartsWith('{')) return ParseContent(text, line);
-        if (text.StartsWith("{}", StringComparison.Ordinal)) return new XamlText(TextKind.Literal, text[2..]) { Line = line };
+        if (text.StartsWith("{}", StringComparison.Ordinal)) return new XamlText(TextKind.Literal, text[2..]) { Line = line, Namespaces = Namespaces(text) };
         string inner = text.Trim();
-        if (!inner.EndsWith('}')) return new XamlText(TextKind.Literal, text) { Line = line };
+        if (!inner.EndsWith('}')) return new XamlText(TextKind.Literal, text) { Line = line, Namespaces = Namespaces(text) };
         var parts = inner[1..^1].Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || XamlTypeName.Parse(parts[0], Namespace) is not [var type]) return new XamlText(TextKind.Markup, inner) { Line = line };
         string argument = parts.Length == 1 ? "" : parts[1].Trim();
         if (type.IsXaml && Markup(type.Text, argument, line) is { } known) return known;
-        return new XamlText(TextKind.Markup, inner, canonical: $"{type.Key} {argument}") { Line = line };
+        return new XamlText(TextKind.Markup, inner, canonical: $"{type.Key} {argument}") { Line = line, Namespaces = Namespaces(argument) };
     }
 
     // argument: Either the value alone or Name = value.
@@ -235,7 +243,7 @@ internal sealed class XamlObjectReader
             case "Reference": return Reference(argument, line);
             case "Type" or "TypeExtension": return TypeText(argument, line);
             // The member is written behind the type, as in {x:Static ui:Level.Info}.
-            case "Static" or "StaticExtension": return TypeText(argument, line);
+            case "Static" or "StaticExtension": return TypeText(argument, line) is { } member ? Static(member) : null;
             default: return null;
         }
     }
@@ -247,17 +255,47 @@ internal sealed class XamlObjectReader
         return reference;
     }
 
-    private XamlText? TypeText(string text, int line) => XamlTypeName.Parse(text, Namespace) is { } types
-        ? new XamlText(TextKind.Type, string.Join(", ", types.Select(type => type.Text)), canonical: string.Join(",", types.Select(type => type.Key))) { Line = line }
-        : null;
+    private XamlText? TypeText(string text, int line)
+    {
+        if (XamlTypeName.Parse(text, Namespace) is not { } types) return null;
+        string canonical = string.Join(",", types.Select(type => type.Key));
+        Count(canonical);
+        return new(TextKind.Type, string.Join(", ", types.Select(type => type.Text)), canonical: canonical) { Line = line };
+    }
+
+    // Each type has its full namespace here. A small file can name a long one very often.
+    private void Count(string type)
+    {
+        if ((_types += type.Length) > MaxTypes) throw new InvalidDataException("The namespaces of all types together have more than 64 million characters.");
+    }
+
+    // The value of a member, and not the type with the same name.
+    private static XamlText Static(XamlText member) => new(TextKind.Type, member.Text, canonical: "x:Static " + member.Canonical) { Line = member.Line };
 
     // Studio stores a Visual Basic expression in brackets. A property that takes a text can have brackets in it too, and
     // only the type of the property tells the two apart. So all white space counts.
-    private static XamlText ParseContent(string text, int line)
+    private XamlText ParseContent(string text, int line)
     {
         var trimmed = text.AsSpan().Trim();
         return trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[^1] == ']'
-            ? new XamlText(TextKind.VisualBasic, trimmed[1..^1].ToString(), canonical: text) { Line = line } : new XamlText(TextKind.Literal, text) { Line = line };
+            ? new XamlText(TextKind.VisualBasic, trimmed[1..^1].ToString(), canonical: text) { Line = line } : new XamlText(TextKind.Literal, text) { Line = line, Namespaces = Namespaces(text) };
+    }
+
+    private IReadOnlyList<string> Namespaces(string text)
+    {
+        List<string> result = [];
+        HashSet<string>? known = null;
+        for (int colon = text.IndexOf(':'); colon >= 0; colon = text.IndexOf(':', colon + 1))
+        {
+            int start = colon;
+            while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.' or '-')) start--;
+            if (start == colon || colon + 1 == text.Length || !char.IsLetter(text[colon + 1]) && text[colon + 1] != '_') continue;
+            string prefix = text[start..colon];
+            if (Namespace(prefix) is not { } ns || !(known ??= new(StringComparer.Ordinal)).Add(prefix)) continue;
+            if (!_namespaces.TryGetValue(ns, out string? name)) _namespaces[ns] = name = XamlTypeName.Namespace(ns, "");
+            result.Add(name);
+        }
+        return result;
     }
 
     /// <summary>Turns objects that only wrap one text into this text, because an attribute can hold the same.</summary>
@@ -279,39 +317,50 @@ internal sealed class XamlObjectReader
             {
                 "Null" or "NullExtension" => new XamlText(TextKind.Null, "") { Line = value.Line },
                 "Reference" => Reference((value.Text("Name") ?? value.Text(XamlObject.Content))?.Text ?? "", value.Line),
-                "Type" or "TypeExtension" or "Static" or "StaticExtension" when value.Members is [{ Items: [XamlText { Kind: TextKind.Type } name] }] => name.WithType(null),
+                "Type" or "TypeExtension" when value.Members is [{ Items: [XamlText { Kind: TextKind.Type } name] }] => name.WithType(null),
+                "Static" or "StaticExtension" when value.Members is [{ Items: [XamlText { Kind: TextKind.Type } member] }] => Static(member),
                 _ => null
             };
         }
         var arguments = value.Text(XamlObject.TypeArguments);
         var others = value.Members.Where(member => member.Key != XamlObject.TypeArguments).ToArray();
-        if (type.IsPrimitive && others is [{ Key: XamlObject.Content, Items: [XamlText content] }]) return Literal(content, type);
+        // An attribute is a text. Only a property with this very type turns it into a number.
+        if (type.IsPrimitive && others is [] or [{ Key: XamlObject.Content, Items: [XamlText] }])
+            return Literal(others is [{ Items: [XamlText content] }] ? content : new(TextKind.Literal, "") { Line = value.Line }, type, own: type.Text != "String");
         if (!type.IsActivityType) return null;
         if (type.Text is "VisualBasicValue" or "VisualBasicReference" or "CSharpValue" or "CSharpReference")
         {
             // Without its type argument it does not load.
-            if (arguments == null || others is not ([] or [{ Items: [XamlText] }])) return null;
+            if (arguments == null || others is not ([] or [{ Key: XamlObject.Content or "ExpressionText", Items: [XamlText] }])) return null;
             var code = others is [{ Items: [XamlText { } source] }] ? source : null;
-            return new XamlText(type.Text[0] == 'V' ? TextKind.VisualBasic : TextKind.CSharp, code?.Canonical ?? "", Argument()) { Line = value.Line };
+            // A reference is a place to write to. Outside of an output argument no attribute means one.
+            return new XamlText(type.Text[0] == 'V' ? TextKind.VisualBasic : TextKind.CSharp, code?.Canonical ?? "", type.With([Argument()!]))
+            {
+                Line = value.Line, HasOwnType = type.Text.EndsWith("Reference", StringComparison.Ordinal)
+            };
         }
-        if (type.Text == "Literal" && arguments != null && others is [{ Key: "Value", Items: [XamlText literal] }]) return Literal(literal, Argument());
+        if (type.Text == "Literal" && arguments != null && others is [{ Key: "Value", Items: [XamlText literal] }]) return Literal(literal, type.With([Argument()!]), own: false);
         if (Arguments.Contains(type.Text))
         {
             var full = Argument() is { } argument ? type.With([argument]) : type;
-            if (others.Length == 0) return new XamlText(TextKind.Null, "", full) { Line = value.Line };
+            // Without its type argument it does not load.
+            bool open = arguments == null;
+            if (others.Length == 0) return new XamlText(TextKind.Null, "", full) { Line = value.Line, HasOwnType = open };
             if (others is [{ Key: "Expression", Items: [XamlText inner] }])
             {
-                // The expression repeats the type. A file where the two differ does not load, but it is not equal either.
-                bool repeated = inner.Type == null || Argument() is not { } own || inner.Type.Key == own.Key;
-                return inner.WithType(repeated ? full : full.With([inner.Type!]));
+                // The expression repeats the type, and an output holds a reference. A file where the two differ does not load, but
+                // it is not equal either.
+                string[] fitting = type.Text == "InArgument" ? ["Literal", "VisualBasicValue", "CSharpValue"] : ["VisualBasicReference", "CSharpReference"];
+                bool fits = inner.Type == null || Argument() is { } own && fitting.Any(name => XamlTypeName.Of(XamlTypeName.Activities, name).With([own]).Key == inner.Type.Key);
+                return inner.WithType(fits ? full : new($"{full.Key}({inner.Type!.Key})", $"{full.Text} with {inner.Type.Text}"), own: open || !fits);
             }
         }
         return null;
 
         XamlTypeName? Argument() => arguments == null ? null : new(arguments.Canonical, arguments.Text);
         // Brackets are only text here.
-        static XamlText Literal(XamlText text, XamlTypeName? type) => text.Kind == TextKind.VisualBasic
-            ? new(TextKind.Literal, text.Canonical, type) { Line = text.Line } : text.WithType(type);
+        static XamlText Literal(XamlText text, XamlTypeName type, bool own) => text.Kind == TextKind.VisualBasic
+            ? new(TextKind.Literal, text.Canonical, type) { Line = text.Line, HasOwnType = own, Namespaces = text.Namespaces } : text.WithType(type, own);
     }
 
     private static int LineOf(IXmlLineInfo source) => source.LineNumber;

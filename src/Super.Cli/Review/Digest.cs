@@ -101,7 +101,7 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
             var (shown, step) = node is { Type: "FlowStep", Children: [var action] } ? (action, node) : (node, null);
             text.Append(' ', level);
             if (node.Slot.Length > 0) text.Append(Plain(node.Slot)).Append(": ");
-            if (node.Source.Key is { } key) text.Append(Plain(key.Source)).Append(": ");
+            if (node.Source.Key is { } key) text.Append(Plain(key.HasOwnType || key.Source.Length == 0 ? key.Index : key.Source)).Append(": ");
             text.Append(Plain(shown.Type));
             if (shown.Source.Text(XamlObject.TypeArguments) is { } types) text.Append('(').Append(Plain(types.Text)).Append(')');
             if (shown.DisplayName is { } name) text.Append(' ').Append(Quote(name));

@@ -21,7 +21,7 @@ internal sealed class XamlRewriter(Random random)
     internal static readonly string[] Names =
     [
         nameof(ViewState), nameof(Prefixes), nameof(NamespaceOrder), nameof(AttributeOrder), nameof(ElementSyntax), nameof(AttributeSyntax),
-        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(MemberOrder), nameof(Quotes)
+        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(Quotes)
     ];
 
     internal string Rewrite(string text, params string[] names)
@@ -41,6 +41,7 @@ internal sealed class XamlRewriter(Random random)
                 case nameof(WhiteSpace): WhiteSpace(root); break;
                 case nameof(Comments): Comments(root); break;
                 case nameof(References): References(root); break;
+                case nameof(Definitions): Definitions(root); break;
                 case nameof(MemberOrder): MemberOrder(root); break;
                 case nameof(Quotes): quotes = true; break;
                 default: throw new ArgumentException(name);
@@ -69,10 +70,14 @@ internal sealed class XamlRewriter(Random random)
     private void Prefixes(XElement root)
     {
         var names = new Dictionary<string, string>();
+        // Only the activity itself knows that its property holds a type, as in Kind="local:Order".
+        var kept = root.Descendants().Attributes("Kind").Select(kind => kind.Value).Concat(root.Descendants().Where(element => element.Name.LocalName.EndsWith(".Kind", StringComparison.Ordinal))
+            .Select(element => element.Value)).Select(kind => kind.Trim().Split(':')[0]).ToHashSet();
         foreach (var element in root.DescendantsAndSelf().ToArray())
             foreach (var declaration in element.Attributes().Where(attribute => attribute.IsNamespaceDeclaration && attribute.Name.Namespace == XNamespace.Xmlns).ToArray())
             {
                 string old = declaration.Name.LocalName;
+                if (kept.Contains(old)) continue;
                 if (!names.TryGetValue(old, out string? now)) names[old] = now = $"n{names.Count}{(char)('a' + random.Next(26))}";
                 declaration.Remove();
                 element.Add(new XAttribute(XNamespace.Xmlns + now, declaration.Value));
@@ -187,6 +192,34 @@ internal sealed class XamlRewriter(Random random)
         foreach (var attribute in root.DescendantsAndSelf().Attributes())
             attribute.Value = Regex.Replace(attribute.Value, @"^\{(\w+):Reference (\w+)\}$", match =>
                 $"{{{match.Groups[1].Value}:Reference {(Chance() ? "Name=" : "")}{names.GetValueOrDefault(match.Groups[2].Value, match.Groups[2].Value)}}}");
+    }
+
+    // A serializer defines an object where it meets it first. A new activity in front of it can move the definition.
+    private void Definitions(XElement root)
+    {
+        foreach (var attribute in root.Descendants().Attributes().Where(attribute => Regex.IsMatch(attribute.Value, @"^\{\w+:Reference \w+\}$")).ToArray())
+        {
+            if (!Chance()) continue;
+            attribute.Parent!.AddFirst(new XElement(attribute.Parent.Name.Namespace + $"{attribute.Parent.Name.LocalName}.{attribute.Name.LocalName}", new XElement(X + "Reference", attribute.Value.Split(' ')[1].TrimEnd('}'))));
+            attribute.Remove();
+        }
+        foreach (var reference in root.Descendants(X + "Reference").ToArray())
+        {
+            string name = reference.Nodes().OfType<XText>().First().Value.Trim();
+            if (!reference.Ancestors().Contains(root) || root.Descendants().FirstOrDefault(element => (string?)element.Attribute(X + "Name") == name) is not { } target || !Chance()) continue;
+            // A step can lead back to one that it is a part of. And only their places tell two equal objects apart.
+            if (reference.Ancestors().Contains(target) || root.Descendants(target.Name).Count(other => Content(other) == Content(target)) > 1) continue;
+            string? first = (string?)reference.Element(X + "Key"), second = (string?)target.Attribute(X + "Key");
+            var definition = new XElement(target);
+            definition.SetAttributeValue(X + "Key", first);
+            target.ReplaceWith(new XElement(X + "Reference", name, second == null ? null : new XElement(X + "Key", second)));
+            reference.ReplaceWith(definition);
+        }
+
+        // Another rewrite can have changed how the file spells one of them.
+        static string Content(XElement element) => string.Join('\n', element.DescendantsAndSelf().Attributes()
+            .Where(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != X + "Name" && attribute.Name != X + "Key").Select(attribute => attribute.Value)
+            .Concat(element.DescendantNodes().OfType<XText>().Select(text => text.Value.Trim())).Where(value => value.Length > 0).Order(StringComparer.Ordinal));
     }
 
     // The order of properties, arguments and variables has no meaning. The order of activities has one.

@@ -11,6 +11,8 @@ public sealed class DiffCommandTests : IDisposable
 {
     private readonly ReviewFixture _folder = new();
 
+    private static string Steps(string name) => $"<Sequence DisplayName=\"{name}\" xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" />";
+
     [Fact]
     public async Task TheSampleReportsEachChangeAndMatchesTheGuide()
     {
@@ -234,6 +236,66 @@ public sealed class DiffCommandTests : IDisposable
         File.Copy(Path.Combine(before, "Main.xaml"), Path.Combine(after, "Main.xaml"), overwrite: true);
         Assert.Contains("no changes", await DiffAsync(3, before, after));
         Assert.Contains("**Not compared**\n", await DiffAsync(3, before, after, "--format", "markdown"));
+    }
+
+    // Another program can lock a file, or the user may not read it.
+    [Fact]
+    public async Task AFileThatCannotBeOpenedDoesNotHideTheOthers()
+    {
+        string before = Path.Combine(_folder.Root, "before"), after = Path.Combine(_folder.Root, "after");
+        Copy(Sample("before"), before);
+        Copy(Sample("after"), after);
+        foreach (string version in new[] { "before", "after" })
+        {
+            _folder.Write(version + "/Locked.xaml", Steps("Same"));
+            _folder.Write(version + "/Other/project.json", "{ \"name\": \"Other\" }");
+            _folder.Write(version + "/.objects/A/.metadata", "{ \"Name\": \"Shop\", \"Id\": \"1\" }");
+        }
+        foreach (var (locked, other) in new[] { (after, "head"), (before, "base") })
+        {
+            using var workflow = Lock(locked, "Locked.xaml");
+            using var project = Lock(locked, "Other/project.json");
+            using var metadata = Lock(locked, ".objects/A/.metadata");
+            var report = await JsonAsync(1, before, after);
+            Assert.False(report.GetProperty("complete").GetBoolean());
+            Assert.Equal(["Main.xaml", "project.json"], report.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()).Order(StringComparer.Ordinal));
+            var missing = report.GetProperty("notCompared").EnumerateArray().ToArray();
+            Assert.Equal([$"{other} .objects/A/.metadata", $"{other} Locked.xaml", $"{other} Other/project.json"],
+                missing.Select(file => $"{file.GetProperty("version")} {file.GetProperty("path")}").Order(StringComparer.Ordinal));
+            Assert.All(missing, file => Assert.Equal("The file cannot be opened. Check its permissions and whether another program locks it.", file.GetProperty("reason").GetString()));
+            string text = await DiffAsync(1, before, after);
+            Assert.DoesNotContain(_folder.Root, text[text.IndexOf('\n')..]);
+            // One file is the whole input here.
+            Assert.Contains("cannot be opened", await DiffAsync(3, Path.Combine(before, "Locked.xaml"), Path.Combine(after, "Locked.xaml")));
+        }
+
+        static FileStream Lock(string version, string path) => new(Path.Combine(version, path), FileMode.Open, FileAccess.Read, FileShare.None);
+    }
+
+    // Git ends when it cannot read an object, and the next file needs a new process.
+    [Fact]
+    public async Task ADamagedObjectOfGitDoesNotHideTheOthers()
+    {
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        Copy(Sample("before"), _folder.Root);
+        _folder.Write("A.xaml", Steps("One"));
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "Before");
+        _folder.Git("tag", "one");
+        Copy(Sample("after"), _folder.Root);
+        _folder.Write("A.xaml", Steps("Two"));
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "After");
+        string id = _folder.Git("rev-parse", "HEAD:A.xaml"), path = Path.Combine(_folder.Root, ".git", "objects", id[..2], id[2..]);
+        File.SetAttributes(path, FileAttributes.Normal);
+        // The start of the object still has its kind and size.
+        byte[] content = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, content[..(content.Length / 2)]);
+        var report = await JsonAsync(1, "one", "HEAD", "--repository", _folder.Root);
+        Assert.Equal([".objects", "Main.xaml", "project.json"], report.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()).Order(StringComparer.Ordinal));
+        var missing = Assert.Single(report.GetProperty("notCompared").EnumerateArray());
+        Assert.Equal(("head", "A.xaml", "Git stopped before it returned the file. Check the repository with git fsck."),
+            (missing.GetProperty("version").GetString(), missing.GetProperty("path").GetString(), missing.GetProperty("reason").GetString()));
     }
 
     [Fact]

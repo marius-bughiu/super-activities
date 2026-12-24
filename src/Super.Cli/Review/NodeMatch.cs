@@ -13,6 +13,7 @@ internal sealed class NodeMatch
     private readonly Dictionary<WorkflowNode, WorkflowNode> _new = [], _old = [];
     private readonly Dictionary<WorkflowNode, int> _content = [];
     private readonly HashSet<WorkflowNode> _reordered = [];
+    private ObjectIndex? _oldObjects, _newObjects;
 
     internal NodeMatch(WorkflowTree before, WorkflowTree after)
     {
@@ -21,7 +22,7 @@ internal sealed class NodeMatch
         foreach (var node in before.Nodes.Concat(after.Nodes).Reverse())
         {
             var action = node.Type == "FlowStep" ? node.Children.FirstOrDefault() : null;
-            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Canonical, string.Join('\n', node.Variables.Select(variable => variable.Name)),
+            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name)),
                 action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
         }
 
@@ -54,12 +55,17 @@ internal sealed class NodeMatch
 
     internal bool Same(XamlReference before, XamlReference after)
     {
-        var (old, now) = (_before.Find(before), _after.Find(after));
-        if (old != null || now != null) return old != null && now != null && After(old) == now;
-        // Not an activity. The label can move to another object.
-        return before.Name == after.Name && Content(before.Target) == Content(after.Target);
+        if (before.Target is not { } first || after.Target is not { } second) return before.Target == after.Target && before.Name == after.Name;
+        return Same(first, second) ?? ObjectIndex.Same(_oldObjects ??= Index(_before), first, _newObjects ??= Index(_after), second, Same);
 
-        static (string?, int) Content(XamlObject? target) => target == null ? default : (target.Type.Key, ValueDiff.Hash(target.Members));
+        static ObjectIndex Index(WorkflowTree tree) => new(tree.Source.Members, value => tree.Find(value) != null);
+    }
+
+    // Null if neither of them is an activity or a step.
+    private bool? Same(XamlObject before, XamlObject after)
+    {
+        var (old, now) = (_before.Find(before), _after.Find(after));
+        return old == null && now == null ? null : old != null && now != null && After(old) == now;
     }
 
     /// <summary>Whether a matched activity has another parent, another branch or another place in its list.</summary>

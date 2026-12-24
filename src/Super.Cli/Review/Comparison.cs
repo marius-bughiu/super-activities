@@ -210,7 +210,9 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
     private async Task<bool> SameAsync(string old, string now, CancellationToken token)
     {
         if (before.Files[old] is { } id && id == after.Files[now]) return true;
-        return await before.ReadAsync(old, token) is { } first && await after.ReadAsync(now, token) is { } second && first.AsSpan().SequenceEqual(second);
+        try { return await before.ReadAsync(old, token) is { } first && await after.ReadAsync(now, token) is { } second && first.AsSpan().SequenceEqual(second); }
+        // The caller reads both files again and reports the reason for the one that fails.
+        catch (InvalidDataException) { return false; }
     }
 
     private static IEnumerable<string> Roots(ReviewSource source) => source.Files.Keys.Where(path => ReviewSource.Kind(path) == FileKind.ObjectRepository)

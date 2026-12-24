@@ -92,6 +92,9 @@ internal static class GitRepository
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
     }
 
+    /// <summary>A clone can leave out the content of files. Then most of them are missing, so this ends the whole command.</summary>
+    internal sealed class IncompleteCloneException() : Exception("Git has no content for a file. Fetch the complete commit.");
+
     /// <summary>Reads objects through one git cat-file. This applies no filter and no text conversion.</summary>
     internal sealed class Objects(string folder) : IDisposable
     {
@@ -115,7 +118,7 @@ internal static class GitRepository
                     if (header.Append((char)one[0]).Length > 200) throw new InvalidDataException("Git returned an unexpected answer.");
                 }
                 if (header.ToString().Split(' ') is not [_, "blob", var length] || !long.TryParse(length, out long size))
-                    throw new InvalidDataException("Git has no content for a file. Fetch the complete commit.");
+                    throw new IncompleteCloneException();
                 if (size > limit)
                 {
                     // The next answer would start behind this content.
@@ -130,7 +133,9 @@ internal static class GitRepository
             catch (Exception ex) when (ex is IOException or ObjectDisposedException)
             {
                 token.ThrowIfCancellationRequested();
-                throw new InvalidDataException("Git stopped before it returned a file.");
+                // Git ends at a damaged object. The next file gets a new process.
+                Dispose();
+                throw new InvalidDataException("Git stopped before it returned the file. Check the repository with git fsck.");
             }
         }
 

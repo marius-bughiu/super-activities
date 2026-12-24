@@ -150,8 +150,8 @@ internal sealed class DiffText(bool markdown)
         {
             TextKind.CSharp => " (C# expression)", TextKind.VisualBasic => " (Visual Basic expression)", TextKind.Markup => " (markup)", _ => " (text)"
         }),
-        XamlReference { Target: { } step } => (shown.Text, string.Create(CultureInfo.InvariantCulture, $" (step in line {step.Line})")),
-        XamlReference => (shown.Text, " (step)"),
+        XamlReference { Target: { } target } => (shown.Text, string.Create(CultureInfo.InvariantCulture, $" (line {target.Line})")),
+        XamlReference => (shown.Text, " (not in the file)"),
         _ => shown
     };
 
@@ -162,6 +162,6 @@ internal sealed class DiffText(bool markdown)
     private string Code(string text) => markdown ? SafeText.CodeSpan(text) : $"'{SafeText.Visible(text)}'";
     private string Strong(string text) => markdown ? $"**{text}**" : text;
     private string Bullet(int level) => new string(' ', (level - 1) * 2) + "- ";
-    // Type names are identifiers. Anything else is untrusted text like the rest.
-    private string Word(string text) => text.Length < 40 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ') ? text : Label(text);
+    // A type name needs no quotes. But any file can name a type, and an identifier can be a secret too.
+    private string Word(string text) => text.Length < 40 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ') && SafeText.Secret(text) == null ? text : Label(text);
 }

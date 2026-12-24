@@ -98,6 +98,7 @@ internal sealed record DiffCommand(string Base, string Head, string Format, int?
     internal static string Message(Exception ex) => ex switch
     {
         OperationCanceledException => "Cancelled.",
+        GitRepository.IncompleteCloneException => ex.Message,
         Win32Exception => "Git is required to compare commits. Put it in a folder of the PATH environment variable.",
         _ => Comparison.Problem(ex) ?? "Cannot read the input or write the report. Check the paths and permissions. Use a new output file."
     };

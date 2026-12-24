@@ -59,10 +59,16 @@ internal static class SafeText
     /// <summary>The text, or a note instead of it if it looks like a secret.</summary>
     internal static string Whole(string text) => Secret(text) is { } secret ? $"(hidden: {secret})" : text;
 
-    // Both names count for both values. A new name for the target must not reveal the old value.
-    internal static string? Secret(PropertyChange property, XamlValue? value) =>
-        value is XamlText { Kind: not (TextKind.Type or TextKind.Null) } text ? Secret(text.Text, text.IsExpression, property.Name, property.Subject, property.OldSubject)
-        : value is XamlReference reference ? Secret(reference.Label) : null;
+    // Both names count for both values. A new name for the target must not reveal the old value. The name of a type is no value,
+    // so the name of its property says nothing about it.
+    internal static string? Secret(PropertyChange property, XamlValue? value) => value switch
+    {
+        XamlText { Kind: TextKind.Null } => null,
+        XamlText { Kind: TextKind.Type } type => Secret(type.Text),
+        XamlText text => Secret(text.Text, text.IsExpression, property.Name, property.Subject, property.OldSubject),
+        XamlReference reference => Secret(reference.Label),
+        _ => null
+    };
 
     /// <summary>
     /// The text on one line with each invisible character as its code. Escape sequences, line breaks and marks

@@ -63,14 +63,19 @@ A few details:
 
 - White space inside an attribute counts, because XAML keeps it.
 - In the name of a type a prefix stands for its namespace, so another prefix is no change. In any other text, such as
-  the message of a Write Line, it is part of the text.
+  the message of a Write Line, it is part of the text. The report cannot tell the two apart for the property of a custom
+  activity. If its text has a prefix that now stands for another namespace, both namespaces are listed.
 - An empty property element counts like a missing one. An explicit null of a new or removed activity is not listed.
 - In `project.json` the kind of a value counts too. `["Private:*"]` is a list and not the same as `"Private:*"`.
   Dependencies, entry points and test cases have names, so their order has no effect.
 - `mscorlib`, `System.Private.CoreLib`, `System.Runtime` and `netstandard` name the same core types. Migrating a project
   to Windows therefore does not report each type.
 - A reader cannot see from an attribute which type the property has. The element form states it. Such a pair is
-  equal, because the property has only one type.
+  equal, because the property has only one type. A number such as `<x:Int32>5</x:Int32>` is the exception. Studio writes it for a
+  property that takes any object, where the attribute `5` is a text.
+- A reference, such as the next step of a flowchart or the variable of a **Variable Value**, changes if it leads to another
+  object. Two objects with the same content are told apart by their place in the file. Studio writes an object at its
+  first use and refers to it later. Which of the two places has the object itself is no change.
 - A UI Automation target also stores pictures and coordinates for the designer. `DesignTimeRectangle`,
   `DesignTimeScaleFactor`, `InformativeScreenshot`, `IconBase64` and `ContentHash` are left out. UiPath does not
   document them. The selectors count.
@@ -125,11 +130,12 @@ workflow is private.
 
 Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is
-refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. Links and
+refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. A file that cannot be read,
+for example because Studio has it open, is listed under **Not compared**, and the other files are compared. Links and
 submodules are left out.
 
 XAML is read without DTDs and external entities. A file can have 32 MiB, 16 million characters,
-512 nested elements and 100,000 elements. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,
+512 nested elements, 100,000 elements and namespaces of 2,000 characters. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,
 `.settings`, `.nuget`, `node_modules`, `bin` and `obj` are skipped.
 
 ## Object Repository
@@ -150,7 +156,7 @@ removed or gets another meaning. New optional properties can come without a new 
 A text has at most 20,000 characters. A longer one starts near the first difference, and `length` has the full length.
 `moreDifferences` is `true` if the two versions also differ behind the shown part. For a type, `canonical` has the name with its
 namespace, because `System.Version` and `Contoso.Version` have the same `text`. In `{clr-namespace:System;core}Version` the word
-`core` stands for the core library of .NET. For a step of a flowchart or a state machine, `line` and `idRef` say which one it is.
+`core` stands for the core library of .NET. For a `reference`, such as the next step of a flowchart, `line` and `idRef` say what it leads to.
 
 ```json
 {
