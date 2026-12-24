@@ -260,13 +260,18 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         }
         else if (c == '\'' && !quoted)
         {
-            // $'..' can spell any character with an escape sequence.
+            // Only Bash and zsh drop the dollar sign. An escape sequence can spell any character.
+            word.Append(Hole);
             for (Position++; Current != '\''; Position++)
             {
                 if (AtEnd) throw new UnreadableCommandException("a quote or bracket is not closed");
+                // A plain sh ends the text here and reads the rest as commands.
+                if (At("\\'")) throw new UnreadableCommandException("it escapes a quote in $'..'");
+                word.Append(Current == '\\' ? Hole : Current);
                 if (Current == '\\') Position++;
             }
             Position++;
+            return;
         }
         else if (c == '"' && !quoted)
         {

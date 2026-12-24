@@ -112,8 +112,9 @@ internal sealed partial class UipCalls
     [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
     private static partial Regex AfterDash();
     // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip. For env -S the value
-    // can start with an option again. The shell can complete the letters at run time.
-    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z\0]{1,8}){1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    // can start with an option again. The shell can complete the letters at run time. The n in 'cd x\nuip rpa publish' is
+    // part of an escape sequence, which printf or the next program reads as the end of the line.
+    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z\0]{1,8}){1,8})|(?<=[\\`](?:[abefnrtv]|c.|x[0-9a-f]{1,2}|u[0-9a-f]{1,8}|[0-7]{1,4})))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[$]?[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
@@ -213,6 +214,7 @@ internal sealed partial class UipCalls
             string text = string.Join(' ', words.Skip(1));
             if (name != "eval" || text.Contains(Hole)) throw new UnreadableCommandException($"{name} can run any text");
             command.Prints |= ReadCommands(text, powerShell: false, depth + 1);
+            RefuseMention(command, [], name);
         }
         else if (name == "find") InspectFind(command, words, depth);
         else if (PackageRunners.Contains(name)) InspectPackageRunner(command, words, name, depth);
