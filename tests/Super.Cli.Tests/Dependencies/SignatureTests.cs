@@ -1,6 +1,8 @@
+using System.Formats.Asn1;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using NuGet.Common;
@@ -9,6 +11,7 @@ using NuGet.Packaging.Signing;
 using Super.Cli.Dependencies;
 using Xunit;
 using HashAlgorithmName = NuGet.Common.HashAlgorithmName;
+using TimestampInfo = System.Security.Cryptography.Pkcs.Rfc3161TimestampTokenInfo;
 
 namespace Super.Cli.Tests.Dependencies;
 
@@ -41,7 +44,7 @@ public sealed class SignatureTests : IDisposable
         SignAsync(file, author, certificate, Audit.NuGetOrg, owners);
 
     // feed: The address that a repository signature names
-    private async Task<string> SignAsync(string file, bool author, X509Certificate2? certificate, string feed, string[] owners)
+    private async Task<string> SignAsync(string file, bool author, X509Certificate2? certificate, string feed, string[] owners, ITimestampProvider? time = null)
     {
         string signed = file + ".signed";
         SignPackageRequest request = author
@@ -49,7 +52,7 @@ public sealed class SignatureTests : IDisposable
             : new RepositorySignPackageRequest(new X509Certificate2(certificate ?? _repository), HashAlgorithmName.SHA256, HashAlgorithmName.SHA256,
                 new Uri(feed), owners);
         using (request)
-        using (var options = SigningOptions.CreateFromFilePaths(file, signed, overwrite: true, new X509SignatureProvider(null), NullLogger.Instance))
+        using (var options = SigningOptions.CreateFromFilePaths(file, signed, overwrite: true, new X509SignatureProvider(time), NullLogger.Instance))
             await SigningUtility.SignAsync(options, request, default);
         File.Move(signed, file, overwrite: true);
         return file;
@@ -361,13 +364,101 @@ public sealed class SignatureTests : IDisposable
         Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository))), _fixture.Root).TrustedSigners)
             .CheckAsync(file, default)).Trusted);
 
-        using var expired = Certificate(DateTimeOffset.UtcNow.AddSeconds(3));
-        file = await SignAsync(_fixture.Package("Sample.Expired", "1.0.0"), certificate: expired);
-        var signers = new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(expired))), _fixture.Root).TrustedSigners;
-        await Task.Delay(TimeSpan.FromSeconds(4));
-        var signature = await new SignatureCheck(signers).CheckAsync(file, default);
+        var signature = await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Repository(Audit.NuGetOrg)), _fixture.Root).TrustedSigners,
+            DateTimeOffset.UtcNow.AddYears(2)).CheckAsync(file, default);
         Assert.False(signature.Trusted);
         Assert.Contains("expired", signature.Signers[0].Problem);
+    }
+
+    // The certificate of the author ends in one year, and the check runs a year later. Only a timestamp can show that the
+    // signature is older than that.
+    [Fact]
+    public async Task OnlyATrustedTimestampOfTheSignatureItselfKeepsAnExpiredCertificateValid()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var authority = new TimestampAuthority();
+        using var stranger = new TimestampAuthority();
+        using var web = new TimestampAuthority(purpose: "1.3.6.1.5.5.7.3.1");
+        var roots = new X509Certificate2Collection { authority.Root, web.Root };
+        int packages = 0;
+        Assert.True(await Trusted(signature => authority.Confirm(signature, now)));
+        // Nobody trusts this authority, and the certificate of the other one is for web servers.
+        Assert.False(await Trusted(signature => stranger.Confirm(signature, now)));
+        Assert.False(await Trusted(signature => web.Confirm(signature, now)));
+        // The certificate had already ended, or the one of the authority did not exist yet.
+        Assert.False(await Trusted(signature => authority.Confirm(signature, now.AddMonths(18))));
+        Assert.False(await Trusted(signature => authority.Confirm(signature, now.AddYears(-3))));
+        // A timestamp of something else, and one that is not a timestamp.
+        Assert.False(await Trusted(_ => authority.Confirm([1, 2, 3], now)));
+        Assert.False(await Trusted(_ => [0x30, 0]));
+
+        async Task<bool> Trusted(Func<byte[], byte[]> confirm)
+        {
+            string file = await SignAsync(_fixture.Package("Sample.Old", $"1.0.{++packages}"), true, null, "", [], new Timestamps(confirm));
+            var signers = new[] { new AuthorItem("company", new CertificateItem(Fingerprint(_author), HashAlgorithmName.SHA256, allowUntrustedRoot: true)) };
+            // The certificate is still valid today, whoever confirms the time.
+            Assert.True((await new SignatureCheck(signers, now, new()).CheckAsync(file, default)).Trusted);
+            var signature = await new SignatureCheck(signers, now.AddYears(2), roots).CheckAsync(file, default);
+            Assert.Equal(SignatureState.Signed, signature.State);
+            Assert.Equal(!signature.Trusted, Assert.Single(signature.Signers).Problem?.Contains("no trusted timestamp") == true);
+            return signature.Trusted;
+        }
+    }
+
+    /// <summary>Adds an answer to the signature of a package, as the time server of an author does.</summary>
+    private sealed class Timestamps(Func<byte[], byte[]> confirm) : ITimestampProvider
+    {
+        public Task<PrimarySignature> TimestampSignatureAsync(PrimarySignature signature, TimestampRequest request, ILogger logger, CancellationToken token)
+        {
+            var message = new SignedCms();
+            message.Decode(signature.GetBytes());
+            message.SignerInfos[0].AddUnsignedAttribute(new(new Oid("1.2.840.113549.1.9.16.2.14"), confirm(message.SignerInfos[0].GetSignature())));
+            return Task.FromResult(PrimarySignature.Load(message.Encode()));
+        }
+    }
+
+    private sealed class TimestampAuthority : IDisposable
+    {
+        private readonly X509Certificate2 _signer;
+        internal X509Certificate2 Root { get; }
+
+        internal TimestampAuthority(string purpose = "1.3.6.1.5.5.7.3.8")
+        {
+            var (start, end) = (DateTimeOffset.UtcNow.AddYears(-1), DateTimeOffset.UtcNow.AddYears(5));
+            using var rootKey = RSA.Create(3072);
+            var request = new CertificateRequest("CN=Super test root", rootKey, System.Security.Cryptography.HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, critical: true));
+            using var root = request.CreateSelfSigned(start, end);
+            Root = X509CertificateLoader.LoadCertificate(root.RawData);
+            using var key = RSA.Create(3072);
+            request = new("CN=Super test clock", key, System.Security.Cryptography.HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(purpose)], critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, critical: true));
+            using var issued = request.Create(root, start, end, [1, 2, 3, 4]);
+            using var signer = issued.CopyWithPrivateKey(key);
+            _signer = X509CertificateLoader.LoadPkcs12(signer.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
+        }
+
+        /// <summary>A timestamp token of RFC 3161 for this data.</summary>
+        internal byte[] Confirm(byte[] data, DateTimeOffset time)
+        {
+            var info = new TimestampInfo(new Oid("1.2.3.4"), new Oid("2.16.840.1.101.3.4.2.1"), SHA256.HashData(data), new byte[] { 1 }, time);
+            var message = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()));
+            var signer = new CmsSigner(_signer) { DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"), IncludeOption = X509IncludeOption.EndCertOnly };
+            // The token names its certificate, so that nobody can put another one in its place.
+            var writer = new AsnWriter(AsnEncodingRules.DER);
+            using (writer.PushSequence()) using (writer.PushSequence()) using (writer.PushSequence()) writer.WriteOctetString(SHA256.HashData(_signer.RawData));
+            signer.SignedAttributes.Add(new AsnEncodedData(new Oid("1.2.840.113549.1.9.16.2.47"), writer.Encode()));
+            message.ComputeSignature(signer);
+            return message.Encode();
+        }
+
+        public void Dispose()
+        {
+            _signer.Dispose();
+            Root.Dispose();
+        }
     }
 
     [Fact]

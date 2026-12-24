@@ -27,7 +27,10 @@ internal sealed record PackageSignature(SignatureState State, IReadOnlyList<Pack
 /// Checks a package the way NuGet does before the Robot installs it: the content matches the signature, and the
 /// certificate is in trustedSigners. It never uses the network, so it does not ask whether a certificate was revoked.
 /// </summary>
-internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted)
+/// <param name="trusted">The signers of the NuGet configuration.</param>
+/// <param name="now">When the certificates must be valid. The default is the current time.</param>
+/// <param name="timeRoots">Who may vouch for a timestamp authority. The default is the list that NuGet uses.</param>
+internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted, DateTimeOffset? now = null, X509Certificate2Collection? timeRoots = null)
 {
     private const string CodeSigning = "1.3.6.1.5.5.7.3.3";
     private const string TimeStamping = "1.3.6.1.5.5.7.3.8";
@@ -86,10 +89,10 @@ internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted)
     private static string Fingerprint(Signature signature, HashAlgorithmName algorithm) =>
         signature.GetSigningCertificateFingerprint(algorithm);
 
-    private static string? Problem(SignerInfo signer, X509Certificate2Collection certificates, bool allowUntrustedRoot)
+    private string? Problem(SignerInfo signer, X509Certificate2Collection certificates, bool allowUntrustedRoot)
     {
         if (signer.Certificate is not { } certificate) return "the certificate is missing";
-        var flags = Chain(certificate, certificates, CodeSigning, SignedAt(signer) ?? DateTimeOffset.UtcNow, CodeRoots.Value);
+        var flags = Chain(certificate, certificates, CodeSigning, SignedAt(signer) ?? now ?? DateTimeOffset.UtcNow, CodeRoots.Value);
         if (allowUntrustedRoot) flags &= ~(X509ChainStatusFlags.UntrustedRoot | X509ChainStatusFlags.PartialChain);
         return flags switch
         {
@@ -102,13 +105,13 @@ internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted)
     }
 
     // A signature stays valid after its certificate expires if a trusted timestamp proves that it is older.
-    private static DateTimeOffset? SignedAt(SignerInfo signer)
+    private DateTimeOffset? SignedAt(SignerInfo signer)
     {
         foreach (var attribute in signer.UnsignedAttributes)
             if (attribute.Oid.Value == TimestampToken && attribute.Values.Count > 0
                 && Rfc3161TimestampToken.TryDecode(attribute.Values[0].RawData, out var token, out _)
                 && token.VerifySignatureForSignerInfo(signer, out var certificate)
-                && Chain(certificate, token.AsSignedCms().Certificates, TimeStamping, token.TokenInfo.Timestamp, TimeRoots.Value) == X509ChainStatusFlags.NoError)
+                && Chain(certificate, token.AsSignedCms().Certificates, TimeStamping, token.TokenInfo.Timestamp, timeRoots ?? TimeRoots.Value) == X509ChainStatusFlags.NoError)
                 return token.TokenInfo.Timestamp;
         return null;
     }
