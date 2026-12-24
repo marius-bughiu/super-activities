@@ -9,7 +9,8 @@ const { after, test } = require('node:test');
 
 const action = path.resolve(__dirname, '../../.github/actions/super-sbom');
 const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'super sbom ')));
-after(() => fs.rmSync(root, { recursive: true, force: true }));
+// Windows can hold the copied program for a moment after it has ended.
+after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 const tools = path.join(root, 'trusted tools');
 fs.mkdirSync(tools);
 
