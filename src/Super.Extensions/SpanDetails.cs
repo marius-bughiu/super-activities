@@ -55,15 +55,14 @@ internal sealed class SpanDetails
         _changed.UnionWith(request.Changed);
         bool complete = true;
         foreach (var pair in request.Attributes) complete &= Set(pair);
-        if (request.Event is not { } item) return complete;
-        int size = Size(item);
-        if (_events.Count == MaxEvents || Characters + size > MaxCharacters) return false;
-        Characters += size;
-        _events.Add(item);
+        if (request.Event != null) complete &= Append(request.Event);
+        // Keep none of a value that another one replaced or that a limit kept out.
+        if (_changed.Count > 0) _changed.IntersectWith(Texts());
         return complete;
     }
 
-    /// <summary>Whether <see cref="Name"/> can have a part of a credential that nobody recognizes.</summary>
+    /// <summary>Texts of this span that can have a part of a credential that nobody recognizes.</summary>
+    internal IReadOnlyCollection<string> Changed => _changed;
     internal bool HasChangedName => Name != null && _changed.Contains(Name);
 
     /// <summary>
@@ -92,6 +91,29 @@ internal sealed class SpanDetails
             string text = Convert.ToString(pair.Value, CultureInfo.InvariantCulture)!, safe = Check(text);
             return safe == text ? pair : new(pair.Key, safe);
         }
+    }
+
+    private IEnumerable<string> Texts()
+    {
+        if (Name != null) yield return Name;
+        foreach (var pair in _attributes)
+            if (pair.Value is string text) yield return text;
+        foreach (var item in _events)
+        {
+            yield return item.Name;
+            if (item.Exception?.Message is { } message) yield return message;
+            foreach (var pair in item.Attributes)
+                if (pair.Value is string text) yield return text;
+        }
+    }
+
+    private bool Append(SpanEvent item)
+    {
+        int size = Size(item);
+        if (_events.Count == MaxEvents || Characters + size > MaxCharacters) return false;
+        Characters += size;
+        _events.Add(item);
+        return true;
     }
 
     // The last value of a name wins, as in the OpenTelemetry API.

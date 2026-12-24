@@ -1359,4 +1359,32 @@ public sealed class SpanTreeTests
         void ISpanSink.FlushSpans() { }
         public bool AppliesTo(Activity activity) => false;
     }
+
+    // A Start Span can stay open for hours and repeat a request, so the limits must also hold for what it remembers.
+    [Fact]
+    public void ASpanRemembersNoTextThatItNoLongerHas()
+    {
+        var details = new SpanDetails();
+        for (int i = 0; i < 1000; i++) Assert.True(details.Add(Request("name" + i, "state", "value" + i)));
+        Assert.Equal(["name999", "value999"], details.Changed.Order());
+        // The same text in another place stays.
+        Assert.True(details.Add(Request("name999", "other", "value999")));
+        Assert.True(details.Add(new(null, SpanKind.Internal, [new("state", 7L)])));
+        Assert.Equal(["name999", "value999"], details.Changed.Order());
+
+        string large = new('a', 100_000);
+        SpanEvent Event(string value) => new("event", DateTime.UnixEpoch, [new("text", value)], new("System.Exception", default, DateTime.UnixEpoch, Message: value + "!"));
+        Assert.False(details.Add(new(null, SpanKind.Internal, [], Event(large)) { Changed = [large, large + "!"] }));
+        Assert.True(details.Add(new(null, SpanKind.Internal, [], Event("small")) { Changed = ["event", "small", "small!"] }));
+        Assert.Equal(["event", "name999", "small", "small!", "value999"], details.Changed.Order());
+
+        details.Protect(1, text => text);
+        Assert.Empty(details.Changed);
+        Assert.Equal(ValueRedaction.RedactedValue, details.Name);
+        Assert.Equal([7L, ValueRedaction.RedactedValue], details.Attributes.Select(pair => pair.Value));
+        var item = Assert.Single(details.Events);
+        Assert.Equal((ValueRedaction.RedactedValue, ValueRedaction.RedactedValue), (item.Name, item.Exception!.Message));
+
+        static SpanRequest Request(string name, string key, string value) => new(name, SpanKind.Internal, [new(key, value)]) { Changed = [name, value] };
+    }
 }
