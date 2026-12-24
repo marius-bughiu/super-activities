@@ -462,7 +462,7 @@ public sealed partial class ValueRedaction
     /// request body, has its names checked. Other text is sent as it is.
     /// </summary>
     private static string ScrubResolvedValue(string text) =>
-        RuntimeScope.Dispatcher is { ProtectingRecords: true, Configuration: { } settings } owner
+        RuntimeScope.Protects && RuntimeScope.Dispatcher is { Configuration: { } settings } owner
             ? settings.Scrub(text, credentialsOnly: !owner.CapturingFailures) : text;
 
     private string RenderText(string text)

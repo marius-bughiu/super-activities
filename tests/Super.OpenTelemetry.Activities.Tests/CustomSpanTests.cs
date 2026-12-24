@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Text;
 using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
@@ -460,6 +461,35 @@ public sealed class CustomSpanTests
         Assert.Equal(new() { ["card"] = masked }, paid.Attributes);
     }
 
+    // Cut to its first part, partly replaced by a rule or escaped in a document, it is not recognizable any more.
+    [Theory]
+    [InlineData("long", false)]
+    [InlineData("long", true)]
+    [InlineData("rule", false)]
+    [InlineData("document", false)]
+    public void NoPartOfACredentialLeavesWithACustomSpan(string form, bool messages)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address) { Settings = { [Keys.CaptureExceptionMessages] = messages ? "true" : "false" } };
+        var credential = form switch
+        {
+            "long" => "part-" + new string('x', 4000),
+            "rule" => "part-one jane.doe@example.com part-two",
+            _ => "part-\"one\"\\part-two",
+        };
+        object value = form == "document" ? new { Reply = credential } : "Sent " + credential;
+        var error = new InvalidOperationException("Failed " + credential);
+        var step = Span("Work", Set("note", value), new AddSpanEvent { EventName = "Got " + credential, Attributes = Rows(("reply", value)) },
+            Catch<Exception>(new Fail(error), problem => Keep(problem)));
+        job.Run(Workflow(new Learn(credential), step, Span("Got " + credential)));
+
+        Assert.All(receiver.Requests, request => Assert.DoesNotContain("part-", Encoding.UTF8.GetString(request.Body)));
+        var span = One(receiver, "Work");
+        Assert.Contains("Configuration details withheld.", span.Attributes["note"].ToString());
+        Assert.Equal(2, span.Events.Length);
+        One(receiver, "Configuration details withheld.");
+    }
+
     [Fact]
     public void AnAllowListAndDropModeApply()
     {
@@ -617,6 +647,12 @@ public sealed class CustomSpanTests
     }
 
     /// <summary>Runs test code with the value of an exception variable.</summary>
+    private sealed class Learn(string credential) : CodeActivity
+    {
+        protected override void Execute(CodeActivityContext context) =>
+            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(credential);
+    }
+
     private sealed class Note(Action<Exception> action) : CodeActivity
     {
         internal Note(DelegateInArgument<Exception> error, Action<Exception> action) : this(action) => Error = new InArgument<Exception>(error);

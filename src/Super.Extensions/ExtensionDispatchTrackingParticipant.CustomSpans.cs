@@ -19,7 +19,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     internal void RequestSpan(Activity activity, string instance, SpanInput input)
     {
         if (_spans == null || !Ready || !EnsureMap().TryGetValue(activity.Id, out var definition)) return;
-        using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this);
+        // Names and values that need no argument capture still must not contain a resolved credential. Only the whole
+        // text shows one. The rules can replace a part of it, and the length limit can cut it.
+        using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this, protects: true);
         try
         {
             // The level of a container applies to its span. A step has none, so its level applies to the request.
@@ -42,7 +44,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             // An aggregate repeats the messages of its inner exceptions, which can come from a private step.
             if (!hidden && error is not AggregateException && !redaction.IsSensitiveType(type) && !redaction.IsSensitiveName("ExceptionMessage"))
             {
-                try { message = redaction.TryWrite(error.Message) is { } text ? Scrub(text) : null; }
+                try { message = redaction.TryWrite(error.Message); }
                 catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
             }
             var fault = new SpanFault(type.FullName ?? type.Name, KindOf(type), DateTime.UtcNow, Message: message);
@@ -50,14 +52,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 input.Failed ? fault.Type : null, input.OnRoot) { Origin = identity };
         }
 
-        var attributes = hidden ? [] : CustomAttributes.Filter(input.Attributes, redaction, Scrub);
+        var attributes = hidden ? [] : CustomAttributes.Filter(input.Attributes, redaction);
         var label = hidden || string.IsNullOrWhiteSpace(input.Name) ? null : redaction.RedactEventName(input.Name);
-        if (label != null) label = Scrub(label);
         if (!input.IsEvent) return new(label, input.Kind, attributes, OnRoot: input.OnRoot);
         return label == null ? null : new(null, default, [], new(label, DateTime.UtcNow, attributes), OnRoot: input.OnRoot);
-
-        // Names and values that need no argument capture still must not contain a resolved credential.
-        string Scrub(string text) => Configuration?.Scrub(text, credentialsOnly: true) ?? text;
     }
 
     // The workflow asked for this span by name, so only an unreadable policy or the activity rules can hide it.

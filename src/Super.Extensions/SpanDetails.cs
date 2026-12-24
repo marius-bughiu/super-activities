@@ -89,8 +89,7 @@ internal static class CustomAttributes
     /// Filter the values like the properties of Track Event. A number or a Boolean keeps its type unless the
     /// policy changed its text. An empty value has no attribute.
     /// </summary>
-    internal static KeyValuePair<string, object>[] Filter(IReadOnlyList<KeyValuePair<string, object?>> values,
-        ValueRedaction redaction, Func<string, string> scrub)
+    internal static KeyValuePair<string, object>[] Filter(IReadOnlyList<KeyValuePair<string, object?>> values, ValueRedaction redaction)
     {
         var typed = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var (key, value) in values)
@@ -98,10 +97,9 @@ internal static class CustomAttributes
         return redaction.SerializeProperties(typed).Select(pair =>
         {
             var given = typed[pair.Key];
-            var text = scrub(pair.Value);
             // Only numbers and Booleans become text again here. ToString of any other object can fail.
             return new KeyValuePair<string, object>(pair.Key,
-                Typed(given) is { } value && text == Convert.ToString(given, CultureInfo.InvariantCulture) ? value : text);
+                Typed(given) is { } value && pair.Value == Convert.ToString(given, CultureInfo.InvariantCulture) ? value : pair.Value);
         }).ToArray();
     }
 
