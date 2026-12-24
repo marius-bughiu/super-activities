@@ -40,22 +40,22 @@ internal static class IndicatorText
     /// <summary>Restores the live form of every defanged indicator. Other brackets stay as they are.</summary>
     internal static string Refang(string text, PublicSuffixList suffixes)
     {
-        var (source, indicators) = Find(text, suffixes, includeUncertain: true);
+        var (source, indicators) = Find(text, suffixes, includeUncertain: true, SourceText.MaxDefanged);
         return Replace(source, indicators.Where(static found => found.Indicator.IsDefanged), (_, i) => !source.IsDefanged(i) ? null
             : source.Raw(i) is ['[', >= '\u0080', ']'] raw ? raw[1].ToString() // A full-width dot stays one.
             : source[i].ToString());
     }
 
     // A cell with nothing but setup.zip is a domain. In a sentence it is a file.
-    private static (SourceText, List<Found>) Find(string text, PublicSuffixList suffixes, bool includeUncertain)
+    private static (SourceText, List<Found>) Find(string text, PublicSuffixList suffixes, bool includeUncertain, int maxSource = SourceText.MaxSource)
     {
-        var source = new SourceText(text);
+        var source = new SourceText(text, maxSource);
         if (!text.Any(char.IsWhiteSpace))
         {
             if (IndicatorScanner.ReadWhole(source, suffixes) is { } whole)
                 return (source, [whole]);
             // The attempt has marked characters as used.
-            source = new SourceText(text);
+            source = new SourceText(text, maxSource);
         }
         return (source, IndicatorScanner.Scan(source, suffixes, includeUncertain));
     }

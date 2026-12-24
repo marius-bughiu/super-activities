@@ -16,7 +16,7 @@ uses the network. Run the [sample](../samples/ioc-report/README.md) for a first 
 | `IPv4` | `203.0.113.5`, `203[.]0[.]113[.]0/24`, `0313.0.0161.5` | Four decimal numbers. A range starts with its first address. |
 | `IPv6` | `2001:DB8::5`, `[2001:db8::5]:443`, `fe80::1%eth0` | [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952) without zone |
 | `Domain` | `login.example.com`, `bücher.example` | Lower case and Punycode |
-| `Url` | `hxxps://login[.]example/a`, `evil[.]example/a` | Lower-case scheme and host, no default port, no `.` or `..` |
+| `Url` | `hxxps://login[.]example/a`, `evil[.]example/a` | Lower-case scheme and host, no default port, no `.` or `..`, a user name escaped as in browsers |
 | `Email` | `ops@example.com`, `ops[at]example[.]com` | Lower case |
 | `Md5`, `Sha1`, `Sha256` | 32, 40 or 64 hexadecimal digits | Lower case |
 | `Cve` | `CVE-2026-31337` | Upper case |
@@ -41,7 +41,7 @@ become a plain hyphen everywhere. Look for the hint `HiddenCharacters`.
 
 | Hint | Meaning |
 | --- | --- |
-| `NonPublicHost` | Private, reserved, documentation or multicast address in the [IANA registries](https://www.iana.org/assignments/iana-ipv4-special-registry), a reserved name such as `.local` or `.example`, or a name without a dot |
+| `NonPublicHost` | Private, reserved, documentation or multicast address in the [IANA registries](https://www.iana.org/assignments/iana-ipv4-special-registry), a reserved name such as `.local` or `.example`, or a name without a dot. A range has the hint only if none of its addresses is public. |
 | `UnlistedSuffix` | The domain ending is not in the Public Suffix List |
 | `LikelyFileName` | `setup.zip` or a name behind a folder |
 | `LikelyVersion` | Four numbers behind a word such as `version`, in `Chrome/120.0.0.0`, or in `Server 11.2.0.4 and earlier` at the end of a clause |
@@ -81,6 +81,8 @@ Measure it on some of your own texts before you rely on it.
 | `https://a.example,ops@example.com` | One URL with the host `example.com`, as in browsers. Attackers hide the real host like this. Put spaces between the entries of a list. |
 | `https://a.example/?u=https://b.example/` | One URL. The address inside it is not listed on its own. |
 | `https://example.com/❤` + space | Reported without the heart. Posts often put an emoji directly behind a URL. In the middle, as in `/a❤b`, it stays. |
+| `user=ana@example.com` | Reported as `ana@example.com`, because logs and queries put a key in front. `$`, `/`, `{` and other signs that RFC 5322 also allows end the user name too. **Classify Indicator** reads the whole text as the address. |
+| `bounce+ana=example.com@list.example` | One address, like those that start with `SRS0=` or `prvs=`. Mail servers use them to receive errors. The address of the reader inside it is not listed on its own. |
 | `first..last@example.com` | Only the domain is reported. Two dots in a row are not valid in front of the at sign. |
 | `Server.corp` | Left out, because `corp` is not a public ending. **Classify Indicator** accepts it. |
 
@@ -94,10 +96,10 @@ Attackers write the mails and pages that you analyze. The activities assume that
 - The search needs no regular expressions. Its time grows with the length of the text only, whatever the
   text contains. [Tests](../tests/Super.SecOps.Activities.Tests/ExtractionTests.cs) run it on a million brackets,
   dots, colons and similar characters.
-- **Extract IOCs**, **Defang Indicators** and **Refang Indicators** accept 4,000,000 characters. The characters of
-  a defanged form such as `[.]` count as one, so **Refang Indicators** can read everything that **Defang
-  Indicators** writes. **Parse STIX Bundle** accepts 50,000,000. Errors name the length or position and never
-  quote the text.
+- **Extract IOCs**, **Defang Indicators** and **Refang Indicators** accept 4,000,000 characters, and invisible
+  ones count. The characters of a defanged form such as `[.]` count as one, so **Refang Indicators** can read
+  everything that **Defang Indicators** writes. **Parse STIX Bundle** accepts 50,000,000. Errors name the length
+  or position and never quote the text.
 - `Value` and `Normalized` are still the attacker's text. Defang them before you show them. Do not
   build a command line, a SQL statement or a spreadsheet formula from them.
 

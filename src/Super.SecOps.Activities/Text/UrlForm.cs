@@ -7,6 +7,9 @@ namespace Super.SecOps.Activities;
 internal static class UrlForm
 {
     private const string Hex = "0123456789ABCDEF";
+    // Characters with a meaning that stay as they are. Browsers escape more of them in front of the at sign.
+    private const string UserInfo = "!$&'()*+,";
+    private const string Path = UserInfo + ";=:@/";
 
     // Schemes that point to a server. An empty path means / for those with a default path.
     private static readonly Dictionary<string, (string Port, bool HasPath)> Schemes = new(StringComparer.Ordinal)
@@ -37,8 +40,13 @@ internal static class UrlForm
     internal static string Normalize(string scheme, string userInfo, string host, string port, string rest)
     {
         var url = new StringBuilder(scheme).Append("://");
-        if (userInfo.Length != 0)
-            Encode(url, userInfo, "").Append('@');
+        // As in browsers, the first colon starts the password, and only one at sign is left.
+        int colon = userInfo.IndexOf(':');
+        Encode(url, colon < 0 ? userInfo : userInfo[..colon], UserInfo);
+        if (colon >= 0 && colon != userInfo.Length - 1)
+            Encode(url.Append(':'), userInfo[(colon + 1)..], UserInfo);
+        if (userInfo.Length != 0 && userInfo != ":")
+            url.Append('@');
         url.Append(host);
         // Port 080 is port 80. Port 0 is not the default port, although no server listens there.
         if (port.Length != 0)
@@ -49,12 +57,12 @@ internal static class UrlForm
         int pathEnd = rest.AsSpan().IndexOfAny('?', '#');
         string path = (pathEnd < 0 ? rest : rest[..pathEnd]).Replace('\\', '/');
         string tail = pathEnd < 0 ? "" : rest[pathEnd..];
-        path = RemoveDotSegments(Encode(new StringBuilder(), path, "/").ToString());
+        path = RemoveDotSegments(Encode(new StringBuilder(), path, Path).ToString());
         url.Append(path.Length == 0 && Schemes[scheme].HasPath ? "/" : path);
         int fragment = tail.IndexOf('#');
-        Encode(url, fragment < 0 ? tail : tail[..fragment], "/?");
+        Encode(url, fragment < 0 ? tail : tail[..fragment], Path + "?");
         if (fragment >= 0)
-            Encode(url.Append('#'), tail[(fragment + 1)..], "/?");
+            Encode(url.Append('#'), tail[(fragment + 1)..], Path + "?");
         return url.ToString();
     }
 
@@ -106,7 +114,7 @@ internal static class UrlForm
                     output.Append('%').Append(Hex[value >> 4]).Append(Hex[value & 15]);
                 i += 2;
             }
-            else if (IsUnreserved(c) || c is '!' or '$' or '&' or '\'' or '(' or ')' or '*' or '+' or ',' or ';' or '=' or ':' or '@' || allowed.Contains(c))
+            else if (IsUnreserved(c) || allowed.Contains(c))
             {
                 output.Append(c);
             }

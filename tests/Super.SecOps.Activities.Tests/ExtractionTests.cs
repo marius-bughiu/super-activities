@@ -114,6 +114,13 @@ public sealed class ExtractionTests
     [InlineData("http:////example.com/a", "http://example.com/a")]
     [InlineData("http://ex%61mple.com/", "http://example.com/")]
     [InlineData("http://user:pass@example.com/", "http://user:pass@example.com/")]
+    [InlineData("http://user@name@example.com/x", "http://user%40name@example.com/x")]
+    [InlineData("http://user%40name@example.com/x", "http://user%40name@example.com/x")]
+    [InlineData("http://a=b:c:d;e%3A@example.com/", "http://a%3Db:c%3Ad%3Be%3A@example.com/")]
+    [InlineData("http://a%3Ab@example.com/", "http://a%3Ab@example.com/")]
+    [InlineData("http://user:@example.com/", "http://user@example.com/")]
+    [InlineData("http://:@example.com/", "http://example.com/")]
+    [InlineData("http://@example.com/a@b:c;d=e?f@g#h@i", "http://example.com/a@b:c;d=e?f@g#h@i")]
     [InlineData("http://example.com@evil.example/", "http://example.com@evil.example/")]
     [InlineData("http://intranet/start", "http://intranet/start")]
     [InlineData("h**p://example.com", "http://example.com/")]
@@ -134,7 +141,7 @@ public sealed class ExtractionTests
     [InlineData("http://evil.example:/x", "http://evil.example/x")]
     [InlineData("evil[.]example:8080/x", "http://evil.example:8080/x")]
     // The user part ends at the last at sign in front of the path. Browsers open evil.com.
-    [InlineData("See https://paypal.com;login@evil.com/x now", "https://paypal.com;login@evil.com/x")]
+    [InlineData("See https://paypal.com;login@evil.com/x now", "https://paypal.com%3Blogin@evil.com/x")]
     [InlineData("https://paypal.com,login@evil.com/x", "https://paypal.com,login@evil.com/x")]
     [InlineData("https://paypal.com(x)@evil.com/x", "https://paypal.com(x)@evil.com/x")]
     [InlineData("https://paypal.com)@evil.com/x", "https://paypal.com)@evil.com/x")]
@@ -292,7 +299,48 @@ public sealed class ExtractionTests
     [InlineData("o'brien@example.com", "o'brien@example.com")]
     [InlineData("It said...ana@example.com", "ana@example.com")]
     [InlineData("It said....'ana'@example.com", "ana'@example.com")]
+    // The address of a bounce contains the one of the reader.
+    [InlineData("bounce+ana=example.com@list.example.com", "bounce+ana=example.com@list.example.com")]
+    [InlineData("Return-Path: <bounces-123-ana=EXAMPLE.com@list.example.com>", "bounces-123-ana=example.com@list.example.com")]
+    [InlineData("smtp.mailfrom=news-bounces+ana.lopez=example.co.uk@list.example.com;", "news-bounces+ana.lopez=example.co.uk@list.example.com")]
+    [InlineData("bounce+ana=example[.]com[@]list[.]example[.]com", "bounce+ana=example.com@list.example.com")]
+    [InlineData("from='SRS0=a+/1=CD=example.com=ana@relay.example.com'", "srs0=a+/1=cd=example.com=ana@relay.example.com")]
+    [InlineData("smtp.mailfrom=prvs=1234567890=ana@example.com", "prvs=1234567890=ana@example.com")]
+    // In logs and queries it stands behind a key.
+    [InlineData("user=ana@example.com", "ana@example.com")]
+    [InlineData("user=jin.kim@example.com", "jin.kim@example.com")]
+    [InlineData("name=Ana+Lopez&email=wei.li@example.com", "wei.li@example.com")]
+    [InlineData("bounce+1=ana@example.com", "ana@example.com")]
+    [InlineData("x=srs0=ana@example.com", "srs0=ana@example.com")]
+    [InlineData("|ana@example.com|", "ana@example.com")]
     public void EmailAddresses(string text, string expected) => Assert.Equal("Email:" + expected, Show(text));
+
+    [Fact]
+    public void ALongUserNameIsNoEmailAddress()
+    {
+        // The first one has 64 characters in front of the at sign.
+        string name = new('a', 45);
+        Assert.Equal($"Email:bounce+{name}=example.com@list.example.com", Show($"bounce+{name}=example.com@list.example.com"));
+        Assert.Equal("Domain:example.com Domain:list.example.com", Show($"bounce+a{name}=example.com@list.example.com"));
+        Assert.Equal("Domain:example.com Domain:list.example.com", Show($"SRS0={name}=example.com=ana@list.example.com"));
+    }
+
+    /// <summary>RFC 5322 allows these signs in a user name. In running text they usually separate values.</summary>
+    [Theory]
+    [InlineData("user=ana@example.com", "user=ana@example.com")]
+    [InlineData("a$b/c^d`e{f|g}@Example.com", "a$b/c^d`e{f|g}@example.com")]
+    [InlineData("HOST01$@example.com", "host01$@example.com")]
+    [InlineData("example.com/a?u=ana@example.com", "http://example.com/a?u=ana@example.com")]
+    [InlineData("*@example.com", null)]
+    [InlineData("a*@example.com", null)]
+    [InlineData("login?u=ana@example.com", null)]
+    [InlineData("'ana@example.com", null)]
+    [InlineData("a=b@example.com.", null)]
+    [InlineData("a=b@example.com;c=d@example.com", null)]
+    [InlineData("a=b @example.com", null)]
+    [InlineData("a==@localhost", null)]
+    public void ATextOfItsOwnCanHaveEverySignInTheUserName(string text, string? expected) =>
+        Assert.Equal(expected, IndicatorScanner.Classify(text, PublicSuffixList.Bundled)?.Normalized);
 
     /// <summary>RFC 5322 has no such names. The host is still worth a look.</summary>
     [Theory]
@@ -325,6 +373,16 @@ public sealed class ExtractionTests
     [InlineData("http://10.0.0.1/", true)]
     [InlineData("http://example.com/", false)]
     [InlineData("server.local", true)]
+    // Two addresses of the first block and some networks of the last one are reachable.
+    [InlineData("192.0.0.0/24", false)]
+    [InlineData("192.0.0.8/30", false)]
+    [InlineData("192.0.0.9", false)]
+    [InlineData("192.0.0.8", true)]
+    [InlineData("192.0.0.128/25", true)]
+    [InlineData("2001::/23", false)]
+    [InlineData("2001:20::/27", false)]
+    [InlineData("2001:20::/29", false)]
+    [InlineData("2001:10::/28", true)]
     public void NonPublicHostsAreMarked(string text, bool expected) =>
         Assert.Equal(expected, Assert.Single(Find(text)).Hints.HasFlag(NonPublicHost));
 
@@ -398,21 +456,39 @@ public sealed class ExtractionTests
         var error = Assert.Throws<ArgumentException>(() => Find(new string('q', SourceText.MaxLength + 1)));
         Assert.Contains("4000001", error.Message);
         Assert.DoesNotContain("qq", error.Message);
-        Assert.Contains("8000001", Assert.Throws<ArgumentException>(() => Find(new string('\u200B', SourceText.MaxSource + 1))).Message);
+        Assert.Contains("4000001", Assert.Throws<ArgumentException>(() => Find(new string('\u200B', SourceText.MaxLength + 1))).Message);
+        Assert.Contains("8000001", Assert.Throws<ArgumentException>(() => Find(string.Concat(Enumerable.Repeat("a[.]", SourceText.MaxLength / 2)) + "a")).Message);
     }
 
-    /// <summary>No other indicator grows as much as the second one.</summary>
     [Theory]
     [InlineData("1.1.1.1 ", 7_000_000)]
     [InlineData("::1 ", 8_000_000)]
+    [InlineData("::1 \u200B", 7_200_000)]
+    [InlineData("\U0001D7CF:\U0001D7CF:\U0001D7CF:\U0001D7CF:\U0001D7CF:\U0001D7CF:\U0001D7CF:\U0001D7CF ", 6_333_324)] // Bold digits have two characters.
     public void RefangReadsTheLongestTextThatDefangWrites(string piece, int length)
     {
-        string text = string.Concat(Enumerable.Repeat(piece, SourceText.MaxLength / piece.Length));
+        string text = string.Concat(Enumerable.Repeat(piece, SourceText.MaxLength / piece.Length)).PadRight(SourceText.MaxLength);
         string safe = IndicatorText.Defang(text, PublicSuffixList.Bundled, includeUncertain: false);
-        Assert.Equal((SourceText.MaxLength, length), (text.Length, safe.Length));
+        Assert.Equal(length, safe.Length);
         // Without the values, because a failure would print them.
         Assert.True(text == IndicatorText.Refang(safe, PublicSuffixList.Bundled));
         Assert.Equal(SourceText.MaxLength / piece.Length, Find(safe).Count());
+        Assert.Throws<ArgumentException>(() => IndicatorText.Refang(safe + "a", PublicSuffixList.Bundled));
+    }
+
+    /// <summary>Nothing grows more than the host of a URL inside another one, because it does not have to be valid.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("a[ dot ]com ")]
+    public void RefangReadsALongRunOfDots(string known)
+    {
+        const string start = "http://a.com/http://a";
+        string text = string.Concat(Enumerable.Repeat(known, 500_000));
+        text += start + new string('.', SourceText.MaxLength - 500_000 * known.Replace("[ dot ]", ".").Length - start.Length - 1) + "a";
+        string safe = IndicatorText.Defang(text, PublicSuffixList.Bundled, includeUncertain: false);
+        Assert.InRange(safe.Length, known.Length == 0 ? 11_999_900 : 8_000_001, SourceText.MaxDefanged);
+        string live = IndicatorText.Refang(safe, PublicSuffixList.Bundled);
+        Assert.True(live == text.Replace("[ dot ]", "."));
         Assert.Throws<ArgumentException>(() => IndicatorText.Refang(safe + "a", PublicSuffixList.Bundled));
     }
 

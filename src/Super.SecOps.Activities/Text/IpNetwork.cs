@@ -105,7 +105,7 @@ internal readonly record struct IpNetwork(ulong High, ulong Low, int Prefix)
         get
         {
             var network = this;
-            return !Reachable.Any(block => block.Contains(network)) && NonPublic.Any(block => block.Contains(network));
+            return NonPublic.Any(block => block.Contains(network)) && !Reachable.Any(block => block.Contains(network) || network.Contains(block));
         }
     }
 

@@ -35,7 +35,13 @@ internal sealed partial class IndicatorScanner
             int start = at;
             while (at - start < MaxLocalPart && start > 0 && IsLocalPart(_text[start - 1]) && !_text.IsTaken(start - 1))
                 start--;
-            bool cut = IsLocalPart(_text[start - 1]), half = _text.IsLetterPair(start - 2);
+            bool cut = IsLocalPart(_text[start - 1]);
+            if (_text[start - 1] == '=')
+            {
+                start = SkipEquals(start, at);
+                cut = at - start > MaxLocalPart;
+            }
+            bool half = _text.IsLetterPair(start - 2);
             // The dots in "it said...ana@example.com" belong to the text in front.
             int prose = _text.Slice(start, at).LastIndexOf("...", StringComparison.Ordinal);
             if (prose >= 0)
@@ -59,7 +65,55 @@ internal sealed partial class IndicatorScanner
         }
     }
 
+    // RFC 5322 also allows $ * / = ? ^ ` { | and }. In running text they are more often between two values.
     private static bool IsLocalPart(char c) => SourceText.IsNameCharacter(c) || c is '+' or '%' or '\'' or '&' or '#' or '!' or '~';
+
+    // Tags of the Sender Rewriting Scheme and of Bounce Address Tag Validation.
+    private static readonly string[] SenderTags = ["srs0", "srs1", "prvs", "msprvs1", "btv1"];
+
+    /// <summary>
+    /// Mail servers put the address of a reader into the one that receives errors, as in bounce+ana=example.com@list.example
+    /// and SRS0=x1=CD=example.com=ana@relay.example. The text behind the last equals sign alone would be an address
+    /// that does not exist. In user=ana@example.com it is the address.
+    /// </summary>
+    private int SkipEquals(int last, int at)
+    {
+        int start = last;
+        while (at - start < 2 * MaxLocalPart && start > 0 && (IsLocalPart(_text[start - 1]) || _text[start - 1] is '=' or '/') && !_text.IsTaken(start - 1))
+            start--;
+        for (int i = start; i < last; i++)
+            if (!SourceText.IsNameCharacter(_text[i - 1])
+                && Array.Exists(SenderTags, tag => Follows(i, tag) && _text[i + tag.Length] is '=' or '+' or '-'))
+                return i;
+
+        int first = last - 1;
+        while (first > start && (SourceText.IsNameCharacter(_text[first - 1]) || _text[first - 1] == '+'))
+            first--;
+        string front = _text.Slice(first, last - 1);
+        // The name in user=jin.kim@example.com also looks like a domain. The word in front makes the difference.
+        bool sender = front.Contains('+') || front.Contains("bounce", StringComparison.OrdinalIgnoreCase)
+            || (front.Contains('-') && front.Any(Ascii.IsDigit));
+        return sender && TryDomain(last, at, email: false, out _, out _) ? first : last;
+    }
+
+    /// <summary>
+    /// Reads a text of its own as an address with every character that RFC 5322 allows. Lists write *@example.com for
+    /// all users, and a question mark starts a query.
+    /// </summary>
+    private bool TryMailbox()
+    {
+        int at = _text.Length - 1;
+        while (at > 0 && _text[at] != '@')
+            at--;
+        if (at is < 1 or > MaxLocalPart || _text[0] == '-' || !SourceText.IsNameCharacter(_text[0]))
+            return false;
+        string user = _text.Slice(0, at);
+        if (user.Contains('*') || user.Contains('?') || !IsMailbox(user) || TrimEnd(at + 1, CutUnspacedText(at + 1, _text.Length)) != _text.Length
+            || !TryDomain(at + 1, _text.Length, email: true, out string domain, out var hints))
+            return false;
+        _found.Clear();
+        return Add(IndicatorType.Email, 0, _text.Length, user.ToLowerInvariant() + "@" + domain, hints, 0, at, _text.Length);
+    }
 
     /// <summary>Checks a name with at least two labels. An unknown suffix needs brackets, an email address or a text of its own.</summary>
     private bool TryDomain(int start, int end, bool email, out string ascii, out IndicatorHints hints)

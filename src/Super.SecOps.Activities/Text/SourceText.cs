@@ -9,10 +9,11 @@ namespace Super.SecOps.Activities;
 /// </summary>
 internal sealed class SourceText
 {
-    // The scanner needs about 17 bytes per character while it runs.
+    // The scanner needs about 17 bytes per character while it runs. A defanged form such as [dot] counts as one character.
     internal const int MaxLength = 4_000_000;
-    // Defang writes ::1 and a space with twice as many characters and never more. Refang has to read its output.
     internal const int MaxSource = 2 * MaxLength;
+    // Defang writes [.] for a dot, so it adds at most two to each character that counts. Refang has to read its output.
+    internal const int MaxDefanged = MaxSource + 2 * MaxLength;
     private const int MaxLabel = 63;
 
     [Flags]
@@ -22,16 +23,20 @@ internal sealed class SourceText
     private readonly int[] _starts;
     private readonly int[] _ends;
     private readonly Marks[] _marks;
+    private int _uncounted; // Characters of defanged forms after the first one.
 
-    internal SourceText(string source)
+    internal SourceText(string source, int maxSource = MaxSource)
     {
         Source = source;
-        if (source.Length > MaxSource)
+        if (source.Length > maxSource)
             throw TooLong();
         var (clean, origin) = Clean(source);
         int size = Math.Min(clean.Length, MaxLength);
         (_chars, _starts, _ends, _marks) = (new char[size], new int[size], new int[size], new Marks[size]);
         Refang(clean, origin);
+        // Invisible characters count too, because Defang writes them again.
+        if (source.Length - _uncounted > MaxLength)
+            throw TooLong();
     }
 
     private ArgumentException TooLong() => new($"The text has {Source.Length} characters. The limit is {MaxLength}. Split it first.");
@@ -208,6 +213,7 @@ internal sealed class SourceText
             if (Length == _chars.Length)
                 throw TooLong();
             (_chars[Length], _marks[Length]) = (value, marks);
+            _uncounted += marks == 0 ? 0 : end - start - 1;
             // A bold letter has two characters in the source and one here.
             bool pair = char.IsHighSurrogate(Source[origin[end - 1]]) && !char.IsSurrogate(text[end - 1]);
             (_starts[Length], _ends[Length++]) = (origin[start], origin[end - 1] + (pair ? 2 : 1));
@@ -222,6 +228,7 @@ internal sealed class SourceText
             {
                 _marks[Length - 1] |= Marks.Strong;
                 _ends[Length - 1] = origin[i++] + 1;
+                _uncounted++;
             }
             else if (c is '[' or '(' or '{')
             {
@@ -262,6 +269,7 @@ internal sealed class SourceText
                         // The first character stands for the whole token in the source.
                         Emit(next, end - 1, end, Marks.Strong);
                         _starts[Length - 1] = _ends[Length - 1];
+                        _uncounted--;
                     }
                     i = end;
                 }

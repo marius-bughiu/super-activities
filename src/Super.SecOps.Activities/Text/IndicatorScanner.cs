@@ -38,8 +38,9 @@ internal sealed partial class IndicatorScanner
     internal static Found? ReadWhole(SourceText text, PublicSuffixList suffixes)
     {
         bool words = text.Source.Any(char.IsWhiteSpace);
-        var found = new IndicatorScanner(text, suffixes, includeUncertain: true, whole: !words).Run();
-        return found.Count == 1 && found[0].Start == 0 && found[0].End == text.Length ? found[0] : null;
+        var scanner = new IndicatorScanner(text, suffixes, includeUncertain: true, whole: !words);
+        var found = scanner.Run();
+        return (found.Count == 1 && found[0].Start == 0 && found[0].End == text.Length) || (!words && scanner.TryMailbox()) ? found[0] : null;
     }
 
     private List<Found> Run()
