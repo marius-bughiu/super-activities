@@ -31,6 +31,16 @@ public sealed partial class OutboundHttp
         return Bindings.GetValue(run, static r => FromSettings(OutboundSettings.Read(r)));
     }
 
+    /// <summary>
+    /// As <see cref="Resolve"/>, for one of several destinations of a sink. Settings that cannot be read, such as a missing
+    /// asset, end only this call. The configuration of the run stays valid for the others.
+    /// </summary>
+    internal static OutboundHttp ResolveOptional(RunConfiguration run)
+    {
+        if (!run.AwaitsLevel) run.EnsureValid();
+        return Bindings.GetValue(run, static r => FromSettings(OutboundSettings.Read(r, optional: true)));
+    }
+
     internal static OutboundHttp FromSettings(HttpProfileSettings settings, X509Certificate2? clientCertificate = null) =>
         Facades.GetValue(HttpProfile.Load(settings, clientCertificate), static profile => new OutboundHttp(profile));
 

@@ -38,7 +38,7 @@ public sealed partial class OutboundHttp
     // extension callback offers a route for one check, committed on success.
     internal sealed class Registration
     {
-        internal (string Name, OutboundHttp Transport, Uri Endpoint)? Destination;
+        internal List<(string Name, OutboundHttp Transport, Uri Endpoint)> Destinations { get; } = [];
     }
 
     private sealed record Destination(OutboundHttp Transport, Uri Endpoint);
@@ -55,7 +55,7 @@ public sealed partial class OutboundHttp
         if (settings is not RunConfiguration run || run.Disabled || run.Failed) return;
         if (RuntimeScope.Registration is { } registration)
         {
-            if (ReferenceEquals(RuntimeScope.Settings, run)) registration.Destination = (name, this, endpoint);
+            if (ReferenceEquals(RuntimeScope.Settings, run)) registration.Destinations.Add((name, this, endpoint));
             return;
         }
         var probes = Standalone.GetOrCreateValue(run);
@@ -159,4 +159,13 @@ public sealed partial class OutboundHttp
         return secure && error is HttpRequestException { InnerException: IOException }
             ? ConnectivityStage.Tls : ConnectivityStage.Http;
     }
+}
+
+/// <summary>
+/// An extension with several HTTP destinations. It registers each one under the name of its own pipeline,
+/// where <see cref="ISinkExtension"/> allows a single name.
+/// </summary>
+internal interface IConnectivitySource
+{
+    void RegisterConnectivity(RunConfiguration settings);
 }

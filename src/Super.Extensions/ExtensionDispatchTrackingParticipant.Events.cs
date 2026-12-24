@@ -151,8 +151,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             FinishFaults(record.RecordNumber, time);
             FinishActivities(outcome, time);
             // An extension can send its last events in this callback, and the summary counts them. So only
-            // wait for the activities here. Without a summary they can leave for good.
-            if (_summarizer != null) Configuration?.Health.Sinks.Settle();
+            // wait for the activities here, and not for their confirmations. That would use up the time for the last
+            // events. Without a summary they can leave for good.
+            if (_summarizer != null) Configuration?.Health.Sinks.Settle(sent: true);
             else FinishDelivery(outcome);
             if (Has(WorkflowEvents.Lifecycle))
             {

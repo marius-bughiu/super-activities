@@ -124,7 +124,7 @@ internal sealed partial class SecurityRecord
     {
         using var scope = PolicyScope();
         // A partly masked label would no longer name the event.
-        if (Discloses(label) || Policy.Redact(label) != label) return false;
+        if (!Allows(label)) return false;
         _fields[Label] = label;
         if (properties.Count is 0 or > 256 || allowed.Count == 0) return true;
         // Judge the whole set. An entry that is not allowed can still name what Value holds.
@@ -138,6 +138,13 @@ internal sealed partial class SecurityRecord
         foreach (var (name, value) in Policy.WriteProperties(selected, Policy.Format))
             if (value.Length <= MaxValueLength && !Discloses(value)) _fields[PropertyPrefix + name] = value;
         return true;
+    }
+
+    /// <summary>Whether a workflow's own text can leave the job unchanged.</summary>
+    internal bool Allows(string text)
+    {
+        using var scope = PolicyScope();
+        return !Discloses(text) && Policy.Redact(text) == text;
     }
 
     /// <summary>The finished event, or null if it is too large.</summary>

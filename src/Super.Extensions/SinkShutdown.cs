@@ -97,11 +97,16 @@ internal sealed class SinkShutdown
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
     }
 
-    internal static void Drain(SinkPipeline[] clients)
+    /// <param name="ends">Whether the time for the last warnings is also for the sinks themselves, which can write some before they end.</param>
+    internal static void Drain(SinkPipeline[] clients, bool ends = false)
     {
         long start = Environment.TickCount64;
-        // All workers get their close request before any wait. Deadlines share the same origin.
-        foreach (var client in clients) client.BeginClose();
-        foreach (var client in clients.OrderBy(client => client.DrainTimeout)) client.FinishShutdown(start);
+        // All workers get their close request before any wait. Deadlines share the same origin. A wait for one sink runs
+        // during the time of the others, so it must not count against them.
+        var closing = Array.ConvertAll(clients, client => (Client: client, Start: client.BeginClose(start)));
+        // A warning that hangs must not keep the next sink from learning that its time is over, so they all come last.
+        var warnings = new List<Task>();
+        foreach (var (client, began) in closing.OrderBy(item => item.Client.DrainTimeout)) warnings.Add(client.FinishShutdown(began));
+        SinkPipeline.AwaitLog(ends ? warnings.Concat(clients.Select(client => client.Completion)) : warnings);
     }
 }

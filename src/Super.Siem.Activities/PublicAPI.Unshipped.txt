@@ -18,6 +18,18 @@ Super.Siem.Activities.SendSecurityEvent.EventName.set -> void
 Super.Siem.Activities.SendSecurityEvent.EventProperties.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
 Super.Siem.Activities.SendSecurityEvent.EventProperties.set -> void
 Super.Siem.Activities.SendSecurityEvent.SendSecurityEvent() -> void
+Super.Siem.Activities.SendSplunkEvent
+Super.Siem.Activities.SendSplunkEvent.Accepted.get -> System.Activities.OutArgument<bool>?
+Super.Siem.Activities.SendSplunkEvent.Accepted.set -> void
+Super.Siem.Activities.SendSplunkEvent.EventName.get -> System.Activities.InArgument<string!>!
+Super.Siem.Activities.SendSplunkEvent.EventName.set -> void
+Super.Siem.Activities.SendSplunkEvent.EventProperties.get -> System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!
+Super.Siem.Activities.SendSplunkEvent.EventProperties.set -> void
+Super.Siem.Activities.SendSplunkEvent.Index.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.SendSplunkEvent.Index.set -> void
+Super.Siem.Activities.SendSplunkEvent.SendSplunkEvent() -> void
+Super.Siem.Activities.SendSplunkEvent.SourceType.get -> System.Activities.InArgument<string!>?
+Super.Siem.Activities.SendSplunkEvent.SourceType.set -> void
 Super.Siem.Activities.SiemDesignRegistration
 Super.Siem.Activities.SiemDesignRegistration.Initialize(UiPath.Studio.Activities.Api.IWorkflowDesignApi! api) -> void
 Super.Siem.Activities.SiemDesignRegistration.SiemDesignRegistration() -> void
@@ -36,6 +48,20 @@ Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.EventProperties.set 
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.Note.set -> void
 Super.Siem.Activities.ViewModels.SendSecurityEventViewModel.SendSecurityEventViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Accepted.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Accepted.set -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.EventName.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.EventName.set -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.EventProperties.get -> System.Activities.DesignViewModels.DesignProperty<System.Collections.Generic.Dictionary<string!, System.Activities.InArgument!>!>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.EventProperties.set -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Index.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Index.set -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.Note.set -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.SendSplunkEventViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.SourceType.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.Siem.Activities.ViewModels.SendSplunkEventViewModel.SourceType.set -> void
 Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel
 Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Delivered.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
 Super.Siem.Activities.ViewModels.TestSecuritySinkViewModel.Delivered.set -> void

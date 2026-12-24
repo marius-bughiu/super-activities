@@ -35,7 +35,7 @@ administrator, and the [limits](#limits) matter when you design a detection.
 
 The Robot log confirms the setup. The run summary `SUPER-D016` lists the
 destination `SecurityFile` with its counters. The [other destinations](#choose-the-destinations) are
-named `SecurityEventLog` and `SecurityOutput`.
+named `SecurityEventLog`, `SecurityOutput` and `SecuritySplunk`.
 
 ## What is recorded
 
@@ -178,10 +178,10 @@ Some versions of Orchestrator can [set variables for a process](configuration.md
 They win over the machine file. Treat the right to edit them like the right to change every
 setting in this guide.
 
-Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map
-and the property list, a Super setting that refers to a missing asset stops all Super extensions for
-the run and logs `SUPER-D004`. Set `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to
-[fail such a job](configuration.md).
+Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map,
+the property list and the settings for Splunk, a Super setting that refers to a missing asset stops
+all Super extensions for the run and logs `SUPER-D004`. Set
+`SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
 Compare the jobs in Orchestrator with the records to find the others.
 
 A project's sensitive names still hide inputs and business properties with these names. The
@@ -209,20 +209,21 @@ It is false if every destination takes only runs and tests.
 
 ## Choose the destinations
 
-Turn on one or more of these. They all get the same records and work independently, so a full disk or a
-missing event log does not stop the others.
+Turn on one or more of these. They all get the same records and work independently, so a full disk, a
+missing event log or an outage of Splunk does not stop the others.
 
 | Destination | Turn it on with | Events |
 | --- | --- | --- |
 | [Files](#read-the-files) | `SUPER_SIEM_FILE_DIRECTORY` | All |
 | [Windows event log and ETW](event-log.md) | `SUPER_SIEM_EVENT_LOG_ENABLED=true` and a script for the administrator | Runs and tests, or all |
 | [Standard output on Linux](event-log.md#write-to-standard-output-on-linux) | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED=true` | Runs and tests, or all |
+| [Splunk HTTP Event Collector](splunk.md) | `SUPER_SIEM_SPLUNK_URL` and `SUPER_SIEM_SPLUNK_TOKEN` | All |
 | Other Super extensions, such as [App Insights](app-insights-connection.md) | `SUPER_SIEM_REGISTERED_SINKS=true` | All |
 
 ## Settings
 
-Set the first ten keys in the environment or in the machine file. Workflows, assets and
-projects cannot set or hide them. A project can also set the last two.
+Set all keys except the last two in the environment or in the machine file. Workflows, assets and
+projects cannot set or hide them. An asset can hold only the value of `Splunk.Token`. A project can also set the last two.
 Add `Super.Siem.` to each key. Changes apply to the next job.
 
 | Key | Environment variable | Default | Meaning |
@@ -235,14 +236,25 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `EventLog.AllEvents` | `SUPER_SIEM_EVENT_LOG_ALL_EVENTS` | `false` | Write actions, business events and [AI records](ai-audit-records.md) there too, not only runs and tests |
 | `StandardOutput.Enabled` | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED` | `false` | Write to [standard output](event-log.md#write-to-standard-output-on-linux) on Linux |
 | `StandardOutput.AllEvents` | `SUPER_SIEM_STANDARD_OUTPUT_ALL_EVENTS` | `false` | Write actions, business events and [AI records](ai-audit-records.md) there too, not only runs and tests |
+| `Splunk.Url` | `SUPER_SIEM_SPLUNK_URL` | None | Address of the [HTTP Event Collector](splunk.md) |
+| `Splunk.Token` | `SUPER_SIEM_SPLUNK_TOKEN` | None | Its token, or `asset:Name`. The machine file accepts only `asset:Name`. |
+| `Splunk.Index` | `SUPER_SIEM_SPLUNK_INDEX` | Index of the token | Lowercase name of the index |
+| `Splunk.SourceType` | `SUPER_SIEM_SPLUNK_SOURCE_TYPE` | `super:security` | Source type of the events |
+| `Splunk.Source` | `SUPER_SIEM_SPLUNK_SOURCE` | `M.Super.Siem.Activities` | Source of the events |
+| `Splunk.Host` | `SUPER_SIEM_SPLUNK_HOST` | Machine name | Host of the events |
+| `Splunk.Compress` | `SUPER_SIEM_SPLUNK_COMPRESS` | `false` | Compress requests with gzip |
+| `Splunk.Acknowledge` | `SUPER_SIEM_SPLUNK_ACKNOWLEDGE` | `false` | [Ask whether the events are indexed](splunk.md#ask-for-acknowledgements) and send missing ones again |
+| `FlushTimeoutSeconds` | `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS` | `5` | Time for all destinations together at the end of a run, 1 to 60 |
 | `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them |
 | `CaptureInputs` | `SUPER_SIEM_CAPTURE_INPUTS` | `false` | [Record selected inputs](#record-selected-inputs) |
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for one of the first ten keys turns the forwarder off for the run. A map or
+An invalid value for a `Splunk.` key turns off Splunk alone for the run. So does a mistake or a missing asset
+in the [outbound HTTP settings](outbound-http.md), unless another extension needs these settings too. Any other
+key except the last two turns the whole forwarder off. A map or
 property list that is invalid or refers to a missing asset falls back to its default, and recording
-continues. Both cases log `SUPER-D014` without the value.
+continues. All cases log `SUPER-D014` without the value.
 
 ## Read the files
 
@@ -276,14 +288,17 @@ KV_MODE = json
 ## Delivery and failures
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
-then written and flushed to disk. The end of the run waits up to two seconds for the last ones, for
-the files, the event log and standard output together. Other Super extensions have limits of their own.
-**Delivered** of **Test Security Sink** is true only if every destination accepted the test event.
+then written and flushed to disk. Splunk gets them [after a second](splunk.md#delivery). The end of the run
+waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit.
+Super then cancels what is left and gives the destinations up to one more second to log what they lost. Other Super
+extensions have limits of their own.
+**Delivered** of **Test Security Sink** is true only if every destination accepted the test event. Other events that got
+lost or still wait for a confirmation do not change it.
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `SUPER-D008` | No destination accepted an event | Check the queue counters in the run summary. |
-| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. |
+| `SUPER-D009` | Writing or the delivery test failed | Check that the folder exists or can be created, its permissions and free space. Check whether the [event log](event-log.md#if-the-log-is-not-registered) is registered and accepts events. For Splunk see [its messages](splunk.md#if-nothing-arrives). |
 | `SUPER-D010` | **Super Initialize** did not request the additional events | Select both events. Without them the run records and exception types are missing. |
 | `SUPER-D014` | A setting or an event name is invalid, a destination is not available on this machine, an event was withheld or cleanup was incomplete | The message says which one. Compare the settings with the table above. |
 

@@ -10,6 +10,12 @@
   or on Linux to standard output. Without further settings these destinations take only the
   start and end of each run and test events. `tools/Register-SuperEventLog.ps1` registers the
   log, changes its size and removes it. A machine without the log keeps the files and ETW.
+- Send the events to the [Splunk HTTP Event Collector](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md)
+  of Splunk Enterprise or Splunk Cloud. The operator sets the address, token, index, source type, source and host.
+  Gzip and indexer acknowledgement are optional. **Send Splunk Event** sends a business event to
+  Splunk alone and can choose its index and source type. **Check Super Connections** checks the route.
+- `Super.Siem.FlushTimeoutSeconds` sets the time that all destinations have together at the end of a run. The
+  default is five seconds.
 - Add **Send Security Event** for named business events and **Test Security Sink**
   to check that every destination works.
 - Write the [AI audit records](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)

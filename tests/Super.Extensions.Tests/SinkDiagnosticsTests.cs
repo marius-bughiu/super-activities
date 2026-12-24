@@ -79,6 +79,27 @@ public sealed class SinkDiagnosticsTests
     }
 
     [Fact]
+    public void EachRunCountsItsOwnEventsOfASharedBatchThatArrivedInPart()
+    {
+        var left = new RunConfiguration();
+        var right = new RunConfiguration();
+        using var pipeline = new SinkPipeline(new Partial(1, 2, 4), new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        foreach (var run in new[] { left, left, right, left, right, right, right })
+            using (new RuntimeScope(null, run)) Assert.True(pipeline.TryEnqueue(new("step")));
+        Assert.True(pipeline.Flush());
+        Assert.Equal((4L, 3L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(new SuperSinkStatus(nameof(Partial), 3, 2, 0, 1), Assert.Single(left.Health.Sinks.Snapshot()));
+        Assert.Equal(new SuperSinkStatus(nameof(Partial), 4, 2, 0, 2), Assert.Single(right.Health.Sinks.Snapshot()));
+    }
+
+    private sealed class Partial(params int[] missing) : IConfirmingSink
+    {
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) =>
+            new(Task.FromResult<IReadOnlySet<int>>(missing.ToHashSet()));
+    }
+
+    [Fact]
     public async Task DropsAndPendingBelongToTheirProducersEvenWhenAnotherJobsBatchIsBlocked()
     {
         var left = new RunConfiguration();

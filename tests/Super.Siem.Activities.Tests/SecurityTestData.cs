@@ -23,7 +23,8 @@ internal static class SecurityTestData
     internal static readonly string Guide = File.ReadAllText(Path.Combine(Root, "security-events.md")).ReplaceLineEndings("\n");
     internal static readonly string[] Settings = ["Enabled", "File.Directory", "File.MaxFiles", "File.RetentionDays",
         "EventLog.Enabled", "EventLog.AllEvents", "StandardOutput.Enabled", "StandardOutput.AllEvents",
-        "RegisteredSinks", "CaptureInputs", "ActivityMap", "Properties"];
+        "Splunk.Url", "Splunk.Token", "Splunk.Index", "Splunk.SourceType", "Splunk.Source", "Splunk.Host", "Splunk.Compress", "Splunk.Acknowledge",
+        "FlushTimeoutSeconds", "RegisteredSinks", "CaptureInputs", "ActivityMap", "Properties"];
     private static readonly JsonObject Declared = JsonNode.Parse(Schema)!["properties"]!.AsObject();
     private static readonly DateTime Created = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
 

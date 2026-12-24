@@ -1,7 +1,7 @@
 # Test against real services
 
-Some tests need a real server, such as the OpenTelemetry Collector. The `integration` job in
-[ci.yml](../../.github/workflows/ci.yml) runs them on Linux for every pull request and release. If a
+Some tests need a real server, such as the OpenTelemetry Collector or Splunk. The `integration` job in
+[ci.yml](../../.github/workflows/ci.yml) runs those for the collector on Linux for every pull request and release. If a
 service cannot be downloaded or started, the job fails and also stops a release. A normal test run
 reports these tests as skipped.
 
@@ -26,6 +26,32 @@ Services listen on the loopback interface only and get unused ports for each run
 The [test](../../tests/Super.OpenTelemetry.Activities.Tests/CollectorTests.cs) compares that file with
 the activities that the workflow runtime recorded.
 
+## Splunk Enterprise
+
+The `splunk` job sends security events to Splunk Enterprise in its official container. It compares the index,
+source type, host and time, and it restarts Splunk while events wait for an acknowledgement.
+
+The container starts only with a yes to the [Splunk General Terms](https://www.splunk.com/en_us/legal/splunk-general-terms.html).
+Only the owner of the repository can decide that. To turn the job on, read the terms and create the repository
+variable `SUPER_SPLUNK_LICENSE` with the value `accepted` under **Settings → Secrets and variables → Actions → Variables**.
+Without it the job is skipped, and the `integration` job says in its summary that Splunk was not tested.
+With it, a failure also stops a release.
+
+Nobody has run this job yet, so its script and tests are unverified. The image has almost 2 GB and is for 64-bit
+Intel. To run it locally with Docker, accept the terms in the same way:
+
+```sh
+export SUPER_SPLUNK_LICENSE=   # accepted, after you have read the terms
+dotnet build tests/Super.Siem.Activities.Tests -f net10.0 -c Release
+bash tools/integration/run.sh splunk \
+  dotnet test tests/Super.Siem.Activities.Tests -f net10.0 -c Release --no-build \
+  --filter FullyQualifiedName~SplunkServerTests \
+  -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+```
+
+The [script](splunk/service.sh) creates a password and a token for each run and opens the ports on the
+loopback interface only. The container is removed at the end.
+
 ## Add a service
 
 1. Create a folder for the service with a `service.sh`. Follow the [collector](otel-collector/service.sh).
@@ -34,7 +60,8 @@ the activities that the workflow runtime recorded.
 2. For a binary, set `url` and `sha256` to an exact release. The verified file is `$download`.
    For a container, leave both out and pin the image by digest in `start`.
 3. Define `start` and `ready`. Finish `start` with `exec`, so the runner can stop the process.
-   Return success from `ready` only when the service accepts requests.
+   Return success from `ready` only when the service accepts requests. A service that needs more than a
+   minute can set `limit` to a number of seconds.
 4. Export the variable that the tests need. Mark each test with
    [IntegrationFact](../../tests/Super.OpenTelemetry.Activities.Tests/IntegrationFactAttribute.cs)
    and the name of the variable. Link the file into another test project if necessary.

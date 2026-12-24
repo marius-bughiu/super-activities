@@ -9,6 +9,7 @@
     <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <Compile Include="../Super.AppInsights.Activities.Tests/StubSettingsService.cs" Link="StubSettingsService.cs" />
+    <Compile Include="../Super.OpenTelemetry.Activities.Tests/IntegrationFactAttribute.cs" Link="IntegrationFactAttribute.cs" />
     <Compile Include="../Super.TestFixtures/KeepTrying.cs" Link="KeepTrying.cs" />
     <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -33,6 +34,7 @@
     <None Include="../../samples/event-log/*" Link="siem/event-log/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.Siem.Activities/tools/*.ps1"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/splunk.md" Link="siem/splunk.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/siem/packages.json" Link="siem/packages.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -3,8 +3,8 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Siem.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Siem.Activities-v</MinVerTagPrefix>
-    <Description>Classify UiPath workflow activity and send filtered security events to local JSON Lines files, the Windows event log, ETW, standard output or registered sinks.</Description>
-    <PackageTags>UiPathActivities UiPath RPA SIEM EDR security audit logging JSONL EventLog ETW</PackageTags>
+    <Description>Classify UiPath workflow activity and send filtered security events to local JSON Lines files, the Windows event log, ETW, standard output, the Splunk HTTP Event Collector or registered sinks.</Description>
+    <PackageTags>UiPathActivities UiPath RPA SIEM EDR security audit logging JSONL EventLog ETW Splunk HEC</PackageTags>
     <!-- An administrator runs the script by hand. NuGet warns that it will not run it during installation. -->
     <NoWarn>$(NoWarn);NU5111</NoWarn>
   </PropertyGroup>

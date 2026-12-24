@@ -153,15 +153,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!Ready || run.Disabled || run.Failed) return;
         foreach (var extension in Extensions)
         {
-            if (ExtensionDiscovery.Unwrap(extension) is not ISinkExtension sink || Skip(extension)) continue;
+            var instance = ExtensionDiscovery.Unwrap(extension);
+            if (instance is not (ISinkExtension or IConnectivitySource) || Skip(extension)) continue;
             var registration = new OutboundHttp.Registration();
             using var scope = new RuntimeScope(run.Runtime, run, registration: registration);
             try
             {
-                if (sink.SinkName is not { } name || !SinkOptions.ValidName(name)) continue;
-                sink.RegisterConnectivity(run);
-                if (registration.Destination is { } route && route.Name == name)
-                    include(name, route.Transport, route.Endpoint);
+                string? only = null;
+                if (instance is IConnectivitySource source) source.RegisterConnectivity(run);
+                else if (instance is ISinkExtension { SinkName: { } name } sink && SinkOptions.ValidName(name))
+                {
+                    only = name;
+                    sink.RegisterConnectivity(run);
+                }
+                foreach (var route in registration.Destinations)
+                    if (only == null || route.Name == only) include(route.Name, route.Transport, route.Endpoint);
             }
             catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
             {

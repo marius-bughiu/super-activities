@@ -17,6 +17,7 @@ Track Event. Install both updated packages before enabling a custom profile.
 The [OpenTelemetry exporter](opentelemetry.md#choose-the-address) uses it for traces with
 two rules of its own. It connects to a loopback address without any proxy, whatever the mode.
 It refuses plain HTTP to another computer unless an operator allows it.
+The [Splunk destination](splunk.md) for security events also uses it. It refuses plain HTTP to another computer.
 [Azure Monitor has separate internal clients](app-insights-connection.md).
 For deployments that prohibit independent SDK traffic, set
 `APPLICATIONINSIGHTS_SDKSTATS_DISABLED_ALL=true` before starting the process.

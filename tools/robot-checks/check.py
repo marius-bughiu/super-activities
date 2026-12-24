@@ -237,6 +237,8 @@ def project(output, kind, target, platform, version):
     elif kind == "Siem":
         main.set("xmlns:siem", "clr-namespace:Super.Siem.Activities;assembly=Super.Siem.Activities")
         ET.SubElement(root, "siem:SendSecurityEvent", DisplayName="Report approval", EventName="AccessApproved")
+        ET.SubElement(root, "siem:SendSplunkEvent", DisplayName="Report approval to Splunk", EventName="AccessApproved",
+                      Index="rpa_business", SourceType="contoso:access")
         ET.SubElement(root, "siem:TestSecuritySink", DisplayName="Check destinations")
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
