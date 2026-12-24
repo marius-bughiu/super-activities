@@ -27,7 +27,8 @@ A record needs at least one destination that is turned on:
   `IRunRecordSink`.
 
 A record goes once to each destination that takes AI records, with the same `security.id`. The settings
-**Activity rules** and **Volume policy** do not remove it.
+**Activity rules** and **Volume policy** do not remove it. If a rule hides the step with the level `Off` or `Summary`,
+the record has its type and IDs, but not its name.
 
 Check the setup with a real record. **Test Security Sink** can report success although the event log or the
 output takes no AI records. A destination that only ETW listeners read never counts as accepted.

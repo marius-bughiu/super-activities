@@ -33,11 +33,14 @@ public static partial class SuperExtensions
     /// Write one audit record of an AI call that an extension saw in one of its callbacks. The record names the
     /// activity of the callback.
     /// </summary>
-    /// <returns>True when a sink accepted the record. False outside a callback.</returns>
+    /// <returns>True when a sink accepted the record. False outside a callback of the run that <paramref name="context"/> describes.</returns>
     public static bool TryRecordAiCall(ExtensionExecutionContext context, AiCall call)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(call);
-        return RuntimeScope.Dispatcher?.TryRecordAiCall(context.Run.WorkflowInstanceId, context.Activity, call) == true;
+        if (RuntimeScope.Dispatcher is not { } dispatcher) return false;
+        if (dispatcher.Owns(context)) return dispatcher.TryRecordAiCall(context.Run.WorkflowInstanceId, context.Activity, call);
+        RunHealth.Warn("SUPER-D014", "No AI record was written. An extension passed the context of another run.");
+        return false;
     }
 }

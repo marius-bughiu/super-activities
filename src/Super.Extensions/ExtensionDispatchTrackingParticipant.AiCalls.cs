@@ -35,8 +35,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private SecurityRecord Describe(RunContext run, ActivityInfo step, AiCall call)
     {
         var record = new SecurityRecord(this, run, DateTime.UtcNow, SecurityRecord.AiCallKind, SecurityRecord.EnvelopeOutcome(call.Outcome));
-        var definition = EnsureMap().TryGetValue(step.Id, out var found) ? found.Activity : null;
-        record.Activity(step, definition == null ? step.TypeName : SecurityActivityMap.TypeName(definition.GetType()), duration: null);
+        bool known = EnsureMap().TryGetValue(step.Id, out var found);
+        var definition = known ? found.Activity : null;
+        // An audit record stays when the activity rules hide its step, but without the step's name.
+        record.Activity(step, definition == null ? step.TypeName : SecurityActivityMap.TypeName(definition.GetType()), duration: null,
+            named: !known || !IsHidden(found));
         record.Location(PathTo(step.Id), definition == null ? null : ActivityIdentity.IdRef(definition));
         record.Describe(call, previews: definition != null && AllowsPreviews() &&
             !Policy.HidesText(definition) && !InExcludedContainer(definition));
@@ -55,7 +58,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         foreach (var extension in Extensions)
         {
             if (ExtensionDiscovery.Unwrap(extension) is not ISecurityRecordSink sink || Skip(extension)) continue;
-            try { accepted |= sink.TryOffer(run, record); }
+            try
+            {
+                accepted |= sink.TryOffer(run, record);
+                Failures.RecordSuccess(extension, nameof(ISecurityRecordSink));
+            }
             catch (Exception ex) { Failures.RecordFailure(extension, nameof(ISecurityRecordSink), null, ex); }
         }
         accepted |= TryPublishRecord(item);
@@ -64,16 +71,21 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         return accepted;
     }
 
-    // The display names from the root to the step. A step that the activity rules hide keeps its name private.
+    /// <summary>Whether the context belongs to this run. An extension can keep one and use it in a later run.</summary>
+    internal bool Owns(ExtensionExecutionContext context) => ReferenceEquals(Volatile.Read(ref _run), context.Run);
+
+    // The display names from the root to the step, without those that the activity rules hide.
     private List<string> PathTo(string id)
     {
         var names = new List<string>();
         var map = EnsureMap();
         for (string? at = id; at != null && names.Count < 64 && map.TryGetValue(at, out var definition); at = definition.ParentId)
-            if (at == id || SettingsFor(definition).ShouldEmit(ActivityStates.Faulted)) names.Add(definition.Activity.DisplayName);
+            if (!IsHidden(definition)) names.Add(definition.Activity.DisplayName);
         names.Reverse();
         return names;
     }
+
+    private bool IsHidden(in Definition item) => !SettingsFor(item).ShouldEmit(ActivityStates.Faulted);
 
     private bool AllowsPreviews()
     {

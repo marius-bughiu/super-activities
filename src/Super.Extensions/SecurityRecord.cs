@@ -99,11 +99,11 @@ internal sealed partial class SecurityRecord
     /// <summary>The spelling of a label, or of the last part of a field name. Log stores read a dot as nesting.</summary>
     internal static bool ValidName([NotNullWhen(true)] string? name) => name != null && Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z");
 
-    internal void Activity(ActivityInfo info, string clrType, TimeSpan? duration)
+    internal void Activity(ActivityInfo info, string clrType, TimeSpan? duration, bool named = true)
     {
         Text(ActivityId, info.Id);
         Text(ActivityInstanceId, info.InstanceId);
-        Text(ActivityDisplayName, info.Name);
+        if (named) Text(ActivityDisplayName, info.Name);
         Text(ActivityClrType, clrType);
         if (duration is { } elapsed) _fields[ActivityDurationMs] = elapsed.TotalMilliseconds;
     }

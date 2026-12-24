@@ -252,6 +252,39 @@ public sealed class AiCallTests
         Assert.Equal("Main > Ask " + Hash("dana@example.org"), path);
     }
 
+    // The record is evidence, so a rule cannot remove it. The name of the step can still be private.
+    [Theory]
+    [InlineData("Off", null, "Main")]
+    [InlineData("Summary", null, "Main")]
+    [InlineData("Errors", "Ask Contoso", "Main > Ask Contoso")]
+    public void ARuleThatHidesTheStepKeepsTheRecordWithoutItsName(string level, string? name, string path)
+    {
+        var step = new CallStep(Chat()) { DisplayName = "Ask Contoso" };
+        var record = Assert.Single(Run(step, With(SuperExtensionsSettingKeys.ActivityRules,
+            $$"""[{"displayName":"Ask Contoso","level":"{{level}}"}]""")).Records);
+        Assert.Equal((name, path), (Text(record, ActivityDisplayName), Text(record, SecurityRecord.ActivityPath)));
+        Assert.Equal(name != null, record.GetRawText().Contains("Contoso"));
+        Assert.EndsWith(nameof(CallStep), Text(record, ActivityClrType));
+        Assert.NotNull(Text(record, ActivityInstanceId));
+    }
+
+    [Fact]
+    public void AForwarderThatRecoversBetweenTwoFailuresStaysInUse()
+    {
+        var forwarder = new Forwarder(failing: [1, 3, 5]);
+        var steps = new Sequence();
+        for (int i = 0; i < 6; i++) steps.Activities.Add(new CallStep(Chat()));
+        Run(steps, With(SuperExtensionsSettingKeys.FailureThreshold, "2"), forwarder);
+        Assert.Equal(6, forwarder.Offers);
+
+        // Two failures in a row still turn it off for the rest of the run.
+        forwarder = new Forwarder(failing: [1, 2]);
+        steps = new Sequence();
+        for (int i = 0; i < 6; i++) steps.Activities.Add(new CallStep(Chat()));
+        Run(steps, With(SuperExtensionsSettingKeys.FailureThreshold, "2"), forwarder);
+        Assert.Equal(2, forwarder.Offers);
+    }
+
     // The call already happened. Whatever is wrong with its record, the step returns the answer.
     [Fact]
     public void AProblemWithTheRecordNeverReachesTheCall()
@@ -317,6 +350,13 @@ public sealed class AiCallTests
         var record = Assert.Single(sink.Records);
         Assert.Equal(("Call the model", "Main > Call the model"), (Text(record, ActivityDisplayName), Text(record, SecurityRecord.ActivityPath)));
         Assert.False(SuperExtensions.TryRecordAiCall(observer.Seen!, Chat()));
+
+        // A host can use one extension for several runs. A context that it kept must not mix two of them.
+        sink = new Sink();
+        var later = new Observer { Kept = observer.Seen };
+        var log = Run(new WriteLine { DisplayName = "Another run" }, null, sink, later).Log;
+        Assert.Empty(sink.Records);
+        Assert.Contains(log, line => line.Contains("the context of another run"));
     }
 
     /// <summary>Project settings and the assets behind them, as a Robot supplies both.</summary>
@@ -402,8 +442,22 @@ public sealed class AiCallTests
         }
     }
 
+    /// <summary>Takes records like the security event forwarder, but some offers throw.</summary>
+    private sealed class Forwarder(int[] failing) : IActivityExtension, ISecurityRecordSink
+    {
+        internal int Offers { get; private set; }
+        public string Name => nameof(Forwarder);
+        public bool AppliesTo(Activity activity) => false;
+        public void OnActivityStarted(ExtensionExecutionContext context) { }
+        public void OnActivityClosed(ExtensionExecutionContext context) { }
+
+        public bool TryOffer(RunContext run, SecurityRecord record) =>
+            failing.Contains(++Offers) ? throw new IOException("The disk is busy.") : false;
+    }
+
     private sealed class Observer : IActivityExtension
     {
+        internal ExtensionExecutionContext? Kept { get; init; }
         internal ExtensionExecutionContext? Seen { get; private set; }
         public string Name => nameof(Observer);
         public bool AppliesTo(Activity activity) => activity is WriteLine;
@@ -412,7 +466,7 @@ public sealed class AiCallTests
         public void OnActivityClosed(ExtensionExecutionContext context)
         {
             Seen = context;
-            Assert.True(SuperExtensions.TryRecordAiCall(context, Chat()));
+            Assert.Equal(Kept == null, SuperExtensions.TryRecordAiCall(Kept ?? context, Chat()));
         }
     }
 }
