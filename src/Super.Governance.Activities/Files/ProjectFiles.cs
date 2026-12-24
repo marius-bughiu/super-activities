@@ -41,6 +41,8 @@ internal static class ProjectFiles
         try
         {
             using var stream = File.OpenRead(Path.Combine(folder, "project.json"));
+            if (stream.Length > MaxBytes)
+                return null;
             using var document = JsonDocument.Parse(stream, ManifestEntries.Options);
             var excluded = ManifestEntries.Property(ManifestEntries.Property(document.RootElement, "runtimeOptions"), "excludedLoggedData");
             return new(ManifestEntries.Text(document.RootElement, "targetFramework") == "Portable", excluded.ValueKind == JsonValueKind.Array

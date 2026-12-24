@@ -23,6 +23,11 @@ internal static class ConfigurationText
         @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*\s+)*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
+    // The start of { ... } or [ ... ], alone, in a list or behind a name.
+    private static readonly Regex Braces = new(
+        @"\A(?>(?:-\s+)*)(?:[""']?[\w.-]{2,64}[""']?(?>\s*)[:=](?>\s*))?[\[{]",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
     internal static List<FileEntry> Read(string fileName, string text, SecretScanner names)
     {
         var entries = new List<FileEntry>();
@@ -156,7 +161,8 @@ internal static class ConfigurationText
     }
 
     // yaml finds the credential names of a YAML file and is null for any other format. Comments can
-    // follow a value in YAML, TOML and .env files. In the older formats "#" belongs to the value.
+    // follow a value in YAML, TOML and .env files, and braces can hold several values. In the older
+    // formats all of this belongs to the value.
     private static void ReadLines(string text, SecretScanner? yaml, bool comments, List<FileEntry> entries)
     {
         string[] lines = text.Split('\n');
@@ -173,6 +179,8 @@ internal static class ConfigurationText
         // A private key spans lines.
         if (line.Contains("-----BEGIN ", StringComparison.Ordinal))
             entries.Add(new($"line {index + 1}", null, string.Join('\n', lines, index, Math.Min(100, lines.Length - index))));
+        else if (comments && ReadBraces(line, $"line {index + 1}", entries))
+            return;
         else if (Assignment.Match(line) is { Success: true } match)
         {
             string name = match.Groups["name"].Value, value = match.Groups["value"].Value;
@@ -185,6 +193,61 @@ internal static class ConfigurationText
         }
         else
             entries.Add(new($"line {index + 1}", null, line));
+    }
+
+    // Reads { user: robot, password: Tulip } in YAML, { user = "robot" } in TOML and JSON on one line. Each pair gets
+    // an entry of its own, and the name in front of a list names its values. A quoted value that goes on in
+    // the next line leaves the whole line to the caller.
+    private static bool ReadBraces(string line, string location, List<FileEntry> entries)
+    {
+        if (!Braces.IsMatch(line))
+            return false;
+        int count = entries.Count, start = 0;
+        var outer = new Stack<string?>();
+        string? list = null;
+        char quote = '\0', previous = '\0';
+        for (int i = 0; i <= line.Length; i++)
+        {
+            char c = i < line.Length ? line[i] : '\0';
+            bool comment = c == '#' && i > 0 && char.IsWhiteSpace(line[i - 1]);
+            if (quote != '\0' && i < line.Length)
+            {
+                if (c == '\\' && quote == '"')
+                    i++;
+                else if (c == quote)
+                    (quote, previous) = ('\0', c);
+            }
+            // Inside a word, as in it's, the sign is no quotation mark.
+            else if (c is '"' or '\'' && previous is '\0' or ':' or '=')
+                quote = c;
+            else if (c is '{' or '[' or '}' or ']' or ',' or '\0' || comment)
+            {
+                string part = line[start..i].Trim();
+                if (c is '{' or '[')
+                {
+                    outer.Push(list);
+                    list = c == '{' ? null : part.Length > 1 && part[^1] is ':' or '=' ? part[..^1].TrimStart('-', ' ').Trim(' ', '"', '\'') : list;
+                }
+                else if (Assignment.Match(part) is { Success: true } pair)
+                    entries.Add(new(pair.Groups["name"].Value, pair.Groups["name"].Value, pair.Groups["value"].Value.Trim('"', '\'')));
+                else if (part.Length > 0)
+                    entries.Add(new(list ?? location, list, part.Trim('"', '\'')));
+                if (c is '}' or ']')
+                    outer.TryPop(out list);
+                (start, previous) = (i + 1, '\0');
+                if (comment)
+                {
+                    entries.Add(new(location, null, line[i..]));
+                    break;
+                }
+            }
+            else if (!char.IsWhiteSpace(c))
+                previous = c;
+        }
+        if (quote == '\0')
+            return true;
+        entries.RemoveRange(count, entries.Count - count);
+        return false;
     }
 
     // Reads the indented text below a credential name as its value and moves to the last line of it.

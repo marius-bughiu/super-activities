@@ -532,6 +532,15 @@ public sealed class WorkflowRuleTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0, 1)]
+    [InlineData(ProjectFiles.MaxBytes, 0)]
+    public void AnOversizedProjectFileIsNotRead(int spaces, int count)
+    {
+        File.WriteAllText(Path.Combine(_folder, "project.json"), """{ "targetFramework": "Windows" }""" + new string(' ', spaces));
+        Assert.Equal(count, Count("SUPER-SEC-007", """<ui:HttpClient Password="[in_Password]" />""", _folder));
+    }
+
+    [Theory]
     [InlineData("in_Password", 1)]
     [InlineData("null", 0)]
     [InlineData("string.Empty", 0)]

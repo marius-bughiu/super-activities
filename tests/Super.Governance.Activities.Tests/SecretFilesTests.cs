@@ -150,6 +150,40 @@ public sealed class SecretFilesTests : IDisposable
         Assert.Equal(location is null ? [] : [$"settings.yaml: hardcoded password in {location}."], Messages());
     }
 
+    // One line can hold several pairs. The location is the name next to the value.
+    [Theory]
+    [InlineData("a.yaml", "db: {user: orders, password: @@password@@}", "password")]
+    [InlineData("a.yaml", "- { user: orders, password: \"@@password@@\" } # until May", "password")]
+    [InlineData("a.yaml", "db: {smtp: {port: 25, 'password': '@@password@@'}, user: orders}", "password")]
+    [InlineData("a.yaml", "db: {greeting: it's, password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {greeting: \"a, {b\", password: @@password@@", "password")]
+    [InlineData("a.yaml", "password: [null, @@password@@]", "password")]
+    [InlineData("a.yaml", "- password: [[@@password@@]]", "password")]
+    [InlineData("a.toml", "db = { user = \"orders\", password = \"@@password@@\" }", "password")]
+    [InlineData("a.env", "DB={\"user\":\"orders\",\"password\":\"@@password@@\"}", "password")]
+    [InlineData("a.json", "{ \"db\": { \"password\": \"@@password@@\" },\n broken", "password")]
+    [InlineData("a.yaml", "db: {password: \"${PASSWORD}\", user: orders}", null)]
+    [InlineData("a.yaml", "db: {password: null, user: @@password@@}", null)]
+    [InlineData("a.yaml", "password: {{ orders_password }}", null)]
+    [InlineData("a.yaml", "password: {region: [@@password@@]}", null)]
+    public void NamesEachValueInBraces(string file, string text, string? location)
+    {
+        Write(file, Synthetic.Fill(text));
+        Assert.Equal(location is null ? [] : [$"{file}: hardcoded password in {location}."], Messages());
+    }
+
+    // Each token gives one finding, wherever it is on the line.
+    [Theory]
+    [InlineData("db: {token: @@github@@}", "token")]
+    [InlineData("db: {token: '@@github@@}", "db")] // The value goes on in the next line.
+    [InlineData("db: {token: ''} # @@github@@", "line 1")]
+    [InlineData("[@@github@@]", "line 1")]
+    public void ATokenInBracesGivesOneFinding(string yaml, string location)
+    {
+        Write("settings.yaml", Synthetic.Fill(yaml));
+        Assert.Equal([$"settings.yaml: hardcoded GitHub token in {location}."], Messages());
+    }
+
     // The older formats have no comment behind a value.
     [Theory]
     [InlineData(".env.local", "DB_PASSWORD= # set in Orchestrator", false)]
@@ -188,6 +222,8 @@ public sealed class SecretFilesTests : IDisposable
         Write("c.yaml", text);
         Write("d.yaml", $"password:{new string(' ', 250_000)}x\n{new string(' ', 250_000)}\npassword: |\n  {Password}\n");
         Write("e.yaml", string.Concat(Enumerable.Repeat("password:\n# a\n# b\n", 80_000)));
+        foreach (var (name, piece) in new[] { ("g", "{"), ("h", "[a: "), ("i", "'"), ("j", "{a: '"), ("k", "\"\","), ("l", " #") })
+            Write(name + ".yaml", "db: {" + string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length)));
         Write("f.yaml", $"password: {new string('#', 250_000)}\npassword: '{string.Concat(Enumerable.Repeat("a#", 125_000))}\n");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(["d.yaml: hardcoded password in password."], Messages());
