@@ -162,8 +162,8 @@ with a local test endpoint and synthetic credentials. Check cache reuse and expi
 confirm that logs omit tokens and document the token type expected by HTTP Request.
 
 For `M.Super.OpenTelemetry.Activities`, verify the [live checks](robot-compatibility.md#verify-opentelemetry-traces)
-with a test collector. The package has project settings and no activities, so the output rule
-above does not apply. Name the data that leaves the Robot in the listing.
+with a test collector. The [activities](custom-spans.md) have no outputs, so the output rule above does
+not apply. Name the data that leaves the Robot in the listing.
 
 For `M.Super.Siem.Activities`, run the [sample process](../samples/security-events/README.md)
 with a private test folder and synthetic values. Confirm that nothing is written before the

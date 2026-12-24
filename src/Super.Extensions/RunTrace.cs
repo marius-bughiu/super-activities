@@ -104,4 +104,8 @@ internal sealed class RunTrace
 /// <param name="Ordinal">Position of the segment that saved the workflow.</param>
 /// <param name="Span">Its span. Null in a workflow that an earlier version of Super saved.</param>
 /// <param name="Caller">The caller's span that the job continues.</param>
-internal sealed record SavedSegment(int Ordinal, TraceContext? Span, TraceContext? Caller);
+internal sealed record SavedSegment(int Ordinal, TraceContext? Span, TraceContext? Caller)
+{
+    /// <summary>Filtered names of the spans that the workflow asked for and that were open.</summary>
+    internal string? SpanNames { get; init; }
+}

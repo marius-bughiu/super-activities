@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add your own spans with [Start Span, Add Span Attributes, Add Span Event and Record Exception](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md).
+  They work with every destination for spans, also with Application Insights alone. A failed body gives the span the
+  status Error and the exception continues unchanged. Stack traces are never sent. A workflow that contains one of
+  them records Activity hierarchy and Activity faults for its trace without a selection.
 - The job span has the [run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-summary.md) if the project
   also has M.Super.Diagnostics.Activities. Its counts are integer attributes.
 - Continue the [trace of the job's caller](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)

@@ -11,6 +11,9 @@
 - **Faults become exceptions only if you select Activity faults** under **Additional events** on Super
   Initialize. Select **Activity hierarchy** too for exact nesting. Existing workflows have neither, so each
   job logs a `SUPER-D010` warning until you change them.
+- [Custom spans](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md#application-insights) of M.Super.OpenTelemetry.Activities become dependencies, custom
+  events and exceptions. A workflow that contains one of these activities, or Link Trace From Item, records faults
+  and hierarchy for the whole job without a selection, so all its exceptions arrive.
 - A suspended job sends one request for each part, with the operation ID of the first and a link to the part before.
   All but the last have the result code `Unfinished`. `run.segment` is the
   [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).

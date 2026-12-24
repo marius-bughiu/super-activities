@@ -52,21 +52,30 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private void ApplyLink(string instance, SpanTree.Node? node)
     {
         if (_links != null && _links.Remove(instance, out var link))
-            _spans?.Link(node, link, item => SettingsFor(item).ShouldEmit(ActivityStates.Closed));
+            _spans?.Link(node, link, Shown);
     }
 
     // What an open activity could still become. Its duration and state are unknown.
     private bool MayExport(Definition item) =>
-        SettingsFor(item).ShouldEmit(ActivityStates.Closed) &&
-        Policy.Volume.Allows(item.Activity.GetType().FullName ?? string.Empty, ReferenceEquals(item.Activity, _root),
+        Shown(item) && item.Activity is not ISpanStep &&
+        SelectsSpan(item.Activity, item.Activity.GetType().FullName ?? string.Empty, ReferenceEquals(item.Activity, _root),
             item.Depth, TimeSpan.MaxValue, faulted: false);
+
+    private bool Shown(Definition item) => SettingsFor(item).ShouldEmit(ActivityStates.Closed);
 
     private void EndSpan(ActivityStateRecord record, DateTime time, Definition definition, TimeSpan? duration,
         bool neverRan, ActivitySettings settings, string name, IReadOnlyDictionary<string, object?>? arguments)
     {
         var node = _spans!.Observe(record.Activity, time);
         ApplyLink(record.Activity.InstanceId, node);
+        bool step = definition.Activity is ISpanStep;
+        if (step) _spans.Apply(record.Activity.InstanceId, node, Shown);
         if (node == null) return;
+        if (step && record.State != ActivityStates.Faulted)
+        {
+            _spans.Close(node, null, awaitFault: false);
+            return;
+        }
         var run = ContextFor(record.InstanceId);
         // The runtime reports a default value for an input that it did not evaluate.
         var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan);
@@ -77,7 +86,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         node.Skipped = neverRan && !node.Kept;
         bool failed = neverRan && record.State == ActivityStates.Faulted && !_unhandled;
         bool eligible = (!neverRan || failed) && Eligible(item);
-        if (eligible) Offer(item, Buffering ? Charge(ending) : 0, node);
+        if (eligible) Offer(item, Buffering ? Charge(ending) + 2L * (_spans.Details(node)?.Characters ?? 0) : 0, node);
         // The step above can release earlier children. They may still name this activity as an open parent.
         _spans.Commit(run);
         _spans.Close(node, eligible || neverRan || node.Kept ? ending : null,
@@ -114,7 +123,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         List<(ActivityGroup, bool)>? result = null;
         foreach (var node in tree.Open())
             if (node is { Kept: false, Start: not null, Definition: { } item } && !Timings.NotStarted(node.Instance) && MayExport(item))
-                (result ??= new()).Add((new() { Span = node }, ReferenceEquals(item.Activity, _root)));
+                (result ??= new()).Add((new() { Span = node }, ReferenceEquals(item.Activity, _root) || item.Activity is ISpanScope));
         if (result != null) Tail(run);
         return result;
     }

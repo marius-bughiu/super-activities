@@ -14,6 +14,12 @@
         "resolved": "5.0.0",
         "contentHash": "ybkgpQMtt0Fo91l5rYtE3TZtD+Nmy5Ko091xvfXXOosQdMi30XO2EZ2+ShZt89gdu7RMmJqZaJ+e1q6d+6+KNw=="
       },
+      "System.Activities.ViewModels": {
+        "type": "Direct",
+        "requested": "[1.20251103.2, )",
+        "resolved": "1.20251103.2",
+        "contentHash": "6F7OIIM/wpYGUDMdUXvQ/CU1gVgPX47vJZddFY0MJ51wD0v4mfwf0gXmnnvVP1LqhbsSb/PnvkMskH+FcRuXdw=="
+      },
       "UiPath.Activities.Api": {
         "type": "Direct",
         "requested": "[24.10.1, )",
@@ -42,12 +48,6 @@
         "dependencies": {
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
-      },
-      "System.Activities.ViewModels": {
-        "type": "CentralTransitive",
-        "requested": "[1.20251103.2, )",
-        "resolved": "1.20251103.2",
-        "contentHash": "6F7OIIM/wpYGUDMdUXvQ/CU1gVgPX47vJZddFY0MJ51wD0v4mfwf0gXmnnvVP1LqhbsSb/PnvkMskH+FcRuXdw=="
       }
     }
   }

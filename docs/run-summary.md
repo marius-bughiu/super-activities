@@ -102,7 +102,9 @@ it. Up to ten groups name the exception type and the activity. Later groups coun
 hides the source, the exception counts in `withheld`. A fault is `undecided` while it still travels to a
 handler.
 
-These numbers need **Activity faults** on Super Initialize. Without it `observed` is `false` and the counts
+These numbers need **Activity faults** on Super Initialize, or an activity for
+[custom spans](custom-spans.md#faults-and-nesting-without-a-selection) or
+[Link Trace From Item](trace-context.md#connect-queue-items) in the workflow. Otherwise `observed` is `false` and the counts
 are zero. `activities.faulted` is correct in both cases.
 
 ## Transactions

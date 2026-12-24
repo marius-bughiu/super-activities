@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Text.RegularExpressions;
 using Super.Extensions;
 using Super.TestFixtures;
 using Xunit;
@@ -84,6 +85,69 @@ public sealed class SuspendedJobTests
         Assert.Equal(2, segments.Length);
         Assert.Equal(SpanTree.MaxLinks, segments[1].Links.Length);
         Assert.Equal((job.Id.ToString("N"), segments[0].Id), (segments[1].Links[0].TraceId, segments[1].Links[0].SpanId));
+    }
+
+    private const string SavedNames = """\{"(\d+)":\{"Name":"[^"]+","Kind":\d\}\}""";
+
+    [Fact]
+    public async Task AnOpenStartSpanEndsWithEachPartAndKeepsItsNameAndKind()
+    {
+        const string card = "4111111111111111", name = "Approve 411111******1111";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        // The new host must not need the rest of the trace, and the name is not in the definition.
+        Activity Definition() => Workflow(new StartSpan
+        {
+            Name = new InArgument<string>(_ => "Approve " + card),
+            Kind = SpanKind.Producer,
+            Attributes = new() { ["request"] = new InArgument<int>(7) },
+            Activities =
+            {
+                Work("First"), new AddSpanEvent { EventName = "Asked" }, new WaitForSignal { DisplayName = "Wait" },
+                new AddSpanAttributes { Attributes = new() { ["answer"] = new InArgument<string>("yes") } }, Work("Second"),
+            }
+        });
+
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        // The workflow keeps its own input as it was. Super adds the filtered name.
+        Assert.Contains(name, Regex.Match(store.Export(id), SavedNames).Value);
+        await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+
+        var spans = receiver.Spans;
+        var parts = spans.Where(span => span.Name == name).ToArray();
+        Assert.Equal(["Executing", "Closed"], parts.Select(span => span.Attributes[Names.ActivityState]));
+        Assert.All(parts, span => Assert.Equal((4, 0), (span.Kind, span.Status)));
+        Assert.Equal(parts.Select(span => span.Id), new[] { "First", "Second" }.Select(step => Assert.Single(spans, span => span.Name == step).ParentId));
+        // Attributes and events belong to the part in which the workflow added them.
+        Assert.Equal((7L, "yes"), (parts[0].Attributes["request"], parts[1].Attributes["answer"]));
+        Assert.Equal([1, 0], parts.Select(span => span.Events.Length));
+        Assert.DoesNotContain("answer", parts[0].Attributes.Keys);
+        Assert.DoesNotContain("request", parts[1].Attributes.Keys);
+        Assert.Empty(job.Warnings);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("""{"$1":null}""")]
+    [InlineData("""{"$1":{"Name":null,"Kind":0}}""")]
+    [InlineData("""{"$1":{"Name":"Approve","Kind":9}}""")]
+    public async Task UnreadableSavedNamesLeaveTheDisplayName(string saved)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        static Activity Definition() => Workflow(new StartSpan
+        {
+            Name = "Approve", Activities = { new WaitForSignal { DisplayName = "Wait" } }
+        });
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        // The expression keeps the ID of the instance.
+        store.Import(id, Regex.Replace(store.Export(id), SavedNames, saved));
+        await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+        Assert.Equal(["Approve", "Start Span"], receiver.Spans.Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan")
+            .Select(span => span.Name));
     }
 
     [Fact]

@@ -32,7 +32,7 @@ A few rules hold at every level:
 - The level covers the [flight recorder](flight-recorder.md), the [failure snapshot](failure-snapshot.md)
   and the automatic telemetry of all sinks. These are App Insights, [OpenTelemetry](opentelemetry.md)
   and [security events](security-events.md). Explicit events ignore it, such as **Track Event**
-  and **Send Security Event**.
+  and **Send Security Event**. A [custom span](custom-spans.md#what-always-holds) and its attributes follow it.
 - The counts of the [run summary](run-summary.md#what-off-means) include every activity at any level. The names of
   activities at `Off` and `Summary` stay out of it.
 - `Off` and `Summary` also remove a failed activity from the recorder and the snapshot. Choose

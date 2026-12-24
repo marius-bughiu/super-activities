@@ -6,7 +6,8 @@ least 30 seconds keeps the entire eligible buffer. All destinations share one de
 per activity. [Explicit Track Event calls](app-insights-connection.md) bypass this policy
 and can arrive before earlier buffered activities. The [OpenTelemetry exporter](opentelemetry.md#choose-activities)
 uses the same decision for its spans, and
-[Application Insights](app-insights-transactions.md) for its dependencies. [Security events](security-events.md#filters-and-sampling)
+[Application Insights](app-insights-transactions.md) for its dependencies. A [Start Span](custom-spans.md)
+is sent even if the type, depth, duration or sampling rules leave it out, but it counts towards the limits. [Security events](security-events.md#filters-and-sampling)
 honor the levels and the type and depth filters. They skip the sampling, the minimum duration and the limits.
 
 The [run summary](run-summary.md) counts every activity, whatever this policy selects.

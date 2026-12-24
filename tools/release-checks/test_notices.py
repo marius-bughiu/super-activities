@@ -327,15 +327,16 @@ class NoticeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             self.verify_activity_dependencies("SecOps", approved, approved, "Super.Json.Activities")
 
-    def test_opentelemetry_has_no_dependency_besides_extensions(self):
-        approved = {"M.Super.Extensions"}
+    def test_opentelemetry_depends_on_extensions_and_the_designer_library_only(self):
+        designer = {"System.Activities.ViewModels"}
+        approved = {"M.Super.Extensions"} | designer
 
         def verify(dependencies, extra=None):
-            self.verify_activity_dependencies("OpenTelemetry", set(), dependencies, extra)
+            self.verify_activity_dependencies("OpenTelemetry", designer, dependencies, extra)
 
         verify(approved)
         with self.assertRaisesRegex(ValueError, "OpenTelemetry dependency"):
-            verify(set())
+            verify(designer)
         for extra in ("OpenTelemetry", "OpenTelemetry.Exporter.OpenTelemetryProtocol", "Google.Protobuf",
                       "System.Diagnostics.DiagnosticSource"):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "OpenTelemetry dependency"):

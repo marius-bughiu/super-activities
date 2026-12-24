@@ -77,7 +77,7 @@ public sealed class EncoderTests
     [Fact]
     public void AJobSpanIsAServerSpanWithoutParentOrStatus()
     {
-        var span = Decode(Span("Orders", parent: null) with { IsJob = true });
+        var span = Decode(Span("Orders", parent: null) with { IsJob = true, Kind = SpanKind.Server });
         Assert.Null(span.ParentId);
         Assert.Equal(2, span.Kind);
         Assert.False(span.HasStatus);

@@ -6,6 +6,9 @@ for affected and patched versions.
 
 ## Unreleased
 
+- [Start Span, Add Span Attributes, Add Span Event and Record Exception](docs/custom-spans.md) add your own
+  spans, values and events to the trace of a job. They are in M.Super.OpenTelemetry.Activities and also work with
+  Application Insights. Try the [sample](samples/custom-spans/README.md).
 - [Suspended jobs and separate workflows](docs/workflow-attachment.md#persistence) stay connected. Each part of a
   suspended job sends its own job span with a link to the part before it and waits briefly for its events before
   a save. A workflow that receives a trace context in `in_TraceParent` attaches without Super Initialize if it contains

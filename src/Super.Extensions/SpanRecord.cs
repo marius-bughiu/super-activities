@@ -33,6 +33,12 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
     /// <summary>The same for all spans of the run. See <see cref="RunTrace"/> for its origin.</summary>
     internal string TraceId => Run.TraceId;
 
+    /// <summary>What the span describes. The job is a server and an ordinary activity is internal.</summary>
+    internal SpanKind Kind { get; init; }
+
+    /// <summary>What the workflow recorded on this span, in this order.</summary>
+    internal IReadOnlyList<SpanEvent> Events { get; init; } = [];
+
     /// <summary>An activity that processes queue items whose producers are in <see cref="Links"/>.</summary>
     internal bool IsConsumer { get; init; }
 
@@ -42,13 +48,19 @@ internal sealed record SpanRecord(RunContext Run, string SpanId, string? ParentS
     /// <summary>The span of the job, or of one segment of it. Its parent, if any, is a span of the caller. Every other span is one activity instance.</summary>
     internal bool IsJob { get; init; }
 
-    /// <summary>A faulted activity, or a job that ended by an unhandled fault, an abort or a termination.</summary>
+    /// <summary>
+    /// A faulted activity, a job that ended by an unhandled fault, an abort or a termination, or a span that the
+    /// workflow marked as failed.
+    /// </summary>
     internal bool Failed { get; init; }
 
     /// <summary>The fault that started at this activity, whether or not a handler recovered later.</summary>
     internal SpanFault? Fault { get; init; }
 
-    /// <summary>String, Boolean and integer values under <see cref="TelemetryConventions"/> names.</summary>
+    /// <summary>
+    /// String, Boolean, integer and floating-point values. Super uses <see cref="TelemetryConventions"/> names. The
+    /// others come from the workflow.
+    /// </summary>
     internal IReadOnlyList<KeyValuePair<string, object>> Attributes { get; init; } = [];
 
     /// <summary>Filtered argument values by name. Export them only if the destination opted in.</summary>

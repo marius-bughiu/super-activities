@@ -6,8 +6,6 @@ namespace Super.OpenTelemetry.Activities;
 /// <summary>Writes one finished span as an OTLP Span message.</summary>
 internal sealed class SpanEncoder(OtlpSettings settings)
 {
-    // Never cast System.Diagnostics.ActivityKind. Its numbers differ.
-    private const uint InternalKind = 1, ServerKind = 2, ConsumerKind = 5;
     private const uint ErrorStatus = 2;
     // The low byte holds the W3C flags. These say whether the parent or the linked span is in another process.
     private const uint HasIsRemote = 0x100, IsRemote = 0x200;
@@ -20,8 +18,8 @@ internal sealed class SpanEncoder(OtlpSettings settings)
         if (span.Run.Trace.Parent?.TraceState is { } state) writer.Text(3, state);
         if (span.ParentSpanId != null) writer.Bytes(4, Convert.FromHexString(span.ParentSpanId));
         writer.Text(5, span.Name);
-        // Backends show a server span as the operation that they list and chart.
-        writer.Varint(6, span.IsJob ? ServerKind : span.IsConsumer ? ConsumerKind : InternalKind);
+        // The protocol starts at one, because zero means that a sender does not know the kind.
+        writer.Varint(6, (ulong)span.Kind + 1);
         writer.Fixed64(7, OtlpRequest.Nanoseconds(span.Start));
         writer.Fixed64(8, OtlpRequest.Nanoseconds(span.End));
         foreach (var (key, value) in span.Attributes) OtlpRequest.Attribute(writer, 9, key, value);
@@ -32,14 +30,11 @@ internal sealed class SpanEncoder(OtlpSettings settings)
         }
 
         var message = settings.Messages ? span.Fault?.Message : null;
-        if (span is { Failed: true, Fault: { } fault } && settings.ExceptionEvents)
+        if (span is { Failed: true, Fault: { } fault }) Exception(writer, fault, []);
+        foreach (var item in span.Events)
         {
-            int start = writer.Begin(11);
-            writer.Fixed64(1, OtlpRequest.Nanoseconds(fault.Time));
-            writer.Text(2, "exception");
-            OtlpRequest.Attribute(writer, 3, Names.ExceptionType, fault.Type);
-            if (message != null) OtlpRequest.Attribute(writer, 3, Names.ExceptionMessage, message);
-            writer.End(start);
+            if (item.Exception is { } recorded) Exception(writer, recorded, item.Attributes);
+            else Event(writer, item.Time, item.Name, item.Attributes);
         }
         foreach (var link in span.Links)
         {
@@ -61,5 +56,23 @@ internal sealed class SpanEncoder(OtlpSettings settings)
         }
         bool remote = span.IsJob && span.ParentSpanId != null;
         writer.Fixed32(16, HasIsRemote | (remote ? IsRemote : 0) | span.Run.Trace.Flags);
+    }
+
+    // The operator can move all exceptions from spans to logs.
+    private void Exception(ProtoWriter writer, SpanFault fault, IEnumerable<KeyValuePair<string, object>> attributes)
+    {
+        if (!settings.ExceptionEvents) return;
+        var own = new List<KeyValuePair<string, object>> { new(Names.ExceptionType, fault.Type) };
+        if (settings.Messages && fault.Message != null) own.Add(new(Names.ExceptionMessage, fault.Message));
+        Event(writer, fault.Time, "exception", own.Concat(attributes));
+    }
+
+    private static void Event(ProtoWriter writer, DateTime time, string name, IEnumerable<KeyValuePair<string, object>> attributes)
+    {
+        int start = writer.Begin(11);
+        writer.Fixed64(1, OtlpRequest.Nanoseconds(time));
+        writer.Text(2, name);
+        foreach (var (key, value) in attributes) OtlpRequest.Attribute(writer, 3, key, value);
+        writer.End(start);
     }
 }

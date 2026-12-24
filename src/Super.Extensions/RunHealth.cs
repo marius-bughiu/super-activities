@@ -9,7 +9,7 @@ internal sealed class RunHealth
 {
     private WeakReference<ExtensionDispatchTrackingParticipant>? _dispatcher;
     private SuperAttachStatus? _attach;
-    private int _started, _finished, _levelFailed;
+    private int _started, _finished, _levelFailed, _spanWarning;
     private long _unmapped;
     private readonly Dictionary<string, int> _warnings = new(StringComparer.Ordinal);
 
@@ -31,6 +31,8 @@ internal sealed class RunHealth
         int log = runtime == null ? 1 : 2;
         return (Interlocked.Or(ref _levelFailed, log) & log) == 0;
     }
+
+    internal bool FirstSpanWarning() => Interlocked.Exchange(ref _spanWarning, 1) == 0;
 
     internal bool Allow(string code)
     {

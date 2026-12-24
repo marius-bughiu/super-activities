@@ -142,3 +142,4 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D020` | Application Insights activation or explicit event configuration issue, or a diagnostics library that cannot carry [requests and dependencies](app-insights-transactions.md#limits) | Check the connection, authentication mode, enabled setting, `OTEL_SDK_DISABLED` and event name. |
 | `SUPER-D021` | OpenTelemetry activation or setting issue | Correct the [setting](opentelemetry.md#if-no-trace-arrives) that the message names. |
 | `SUPER-D022` | Trace context missing, malformed or not recorded by the caller | See [If the parts are not connected](trace-context.md#if-the-parts-are-not-connected). |
+| `SUPER-D026` | An activity for [custom spans](custom-spans.md) ran without a destination for spans, or a span reached its limit of attributes or events | Check the exporter or the connection. Add fewer attributes and events to one span. |

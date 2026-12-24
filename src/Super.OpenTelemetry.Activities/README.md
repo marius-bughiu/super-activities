@@ -54,6 +54,20 @@ Each workflow instance that runs Super Initialize waits at its end for unsent sp
 most by default. An unavailable collector never changes the result of the job. Spans that are still
 unsent are lost.
 
+## Add your own spans
+
+Four activities add what only your workflow knows. They also work with M.Super.AppInsights.Activities alone.
+
+- **Start Span** runs its steps within one named span, such as `Process invoice`. If a step fails, the span has
+  the status Error and the exception continues unchanged.
+- **Add Span Attributes** adds values, such as `invoice.id`, to the current span or to the job.
+- **Add Span Event** marks a moment in the current span.
+- **Record Exception** notes a caught exception with its type. The message needs **Capture exception
+  messages**, and the stack trace is never sent.
+
+Names and values pass the redaction policy. See the [guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md) and the
+[sample](https://github.com/marius-bughiu/super-activities/tree/main/samples/custom-spans).
+
 ## Connect several jobs
 
 A job continues the trace in its `TRACEPARENT` variable or in its `in_TraceParent` argument. Use
