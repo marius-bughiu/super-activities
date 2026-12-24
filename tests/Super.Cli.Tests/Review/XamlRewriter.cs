@@ -21,7 +21,7 @@ internal sealed class XamlRewriter(Random random)
     internal static readonly string[] Names =
     [
         nameof(ViewState), nameof(Prefixes), nameof(NamespaceOrder), nameof(AttributeOrder), nameof(ElementSyntax), nameof(AttributeSyntax),
-        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(Ids), nameof(Quotes)
+        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(EntryOrder), nameof(Ids), nameof(Quotes)
     ];
 
     internal string Rewrite(string text, params string[] names)
@@ -43,6 +43,7 @@ internal sealed class XamlRewriter(Random random)
                 case nameof(References): References(root); break;
                 case nameof(Definitions): Definitions(root); break;
                 case nameof(MemberOrder): MemberOrder(root); break;
+                case nameof(EntryOrder): EntryOrder(root); break;
                 case nameof(Ids): Ids(root); break;
                 case nameof(Quotes): quotes = true; break;
                 default: throw new ArgumentException(name);
@@ -212,7 +213,8 @@ internal sealed class XamlRewriter(Random random)
             if (!reference.Ancestors().Contains(root) || root.Descendants().FirstOrDefault(element => (string?)element.Attribute(X + "Name") == name) is not { } target || !Chance()) continue;
             // A step can lead back to one that it is a part of. And only their places tell two equal objects apart.
             if (reference.Ancestors().Contains(target) || root.Descendants(target.Name).Count(other => Content(other) == Content(target)) > 1) continue;
-            string? first = (string?)reference.Element(X + "Key"), second = (string?)target.Attribute(X + "Key");
+            // An attribute keeps the white space that an element loses.
+            string? first = reference.Element(X + "Key") is { } key ? string.Join(' ', key.Value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)) : null, second = (string?)target.Attribute(X + "Key");
             var definition = new XElement(target);
             definition.SetAttributeValue(X + "Key", first);
             target.ReplaceWith(new XElement(X + "Reference", name, second == null ? null : new XElement(X + "Key", second)));
@@ -236,6 +238,19 @@ internal sealed class XamlRewriter(Random random)
             foreach (var member in members) member.Remove();
             random.Shuffle(members);
             element.AddFirst(members);
+        }
+    }
+
+    // The entries of a dictionary have no order, such as the cases of a Switch.
+    private void EntryOrder(XElement root)
+    {
+        foreach (var element in root.DescendantsAndSelf().ToArray())
+        {
+            var entries = element.Elements().Where(child => child.Attribute(X + "Key") != null || child.Element(X + "Key") != null).ToArray();
+            var places = entries.Select(_ => new XElement("Place")).ToArray();
+            foreach (var (entry, place) in entries.Zip(places)) entry.ReplaceWith(place);
+            random.Shuffle(entries);
+            foreach (var (entry, place) in entries.Zip(places)) place.ReplaceWith(entry);
         }
     }
 

@@ -147,7 +147,7 @@ internal static class ObjectRepository
         // A new or removed descriptor normally has the type that its name says.
         static List<PropertyChange> Compared(IReadOnlyList<XamlMember> old, IReadOnlyList<XamlMember> now)
         {
-            var objects = new ObjectMatch(old, now, static _ => false, static (_, _) => null);
+            var objects = new ObjectMatch(new(old, static _ => false), new(now, static _ => false), static (_, _) => null);
             var result = new ValueDiff(objects.Same, objects.Resembles).Compare(old, now);
             result.RemoveAll(change => (change.Before == null || change.After == null) && (change.Before ?? change.After) is XamlText { Kind: TextKind.Type } type && change.Name == type.Text + TypeSuffix);
             return result;

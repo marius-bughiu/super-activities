@@ -56,7 +56,7 @@ The [sample](../samples/workflow-review/README.md) has two versions of a project
 | Order and prefixes of XML namespaces, order of attributes | Variables with their type and default value |
 | A property as an attribute or as an element | Types, also with the same name in another namespace |
 | [White space that XAML ignores](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/white-space-processing), comments, line endings, a byte order mark and the encoding | Display names and annotations |
-| Order of arguments, variables, imports and of the steps of a flowchart or a state machine in the file | Order of activities, and the connections of a flowchart or a state machine |
+| Order of arguments, variables, imports, dictionary entries and of the steps of a flowchart or a state machine in the file | Order of activities, and the connections of a flowchart or a state machine |
 | Reserved list capacity and the symbol table of the debugger | Imported namespaces and assembly references |
 
 A few details:
@@ -103,7 +103,7 @@ up to 20,000 characters.
 2. A type and display name with the same content that occurs once in each version. This finds activities after a
    tool wrote new IDs.
 3. The `IdRef` and the type alone, for an activity with a new name.
-4. Type, display name and position inside a matched container.
+4. Type, display name and position inside a matched container. The position of a case is its value.
 
 A tool can also give an activity the ID that another one had. If an unchanged activity stands in its old place with such an ID,
 the IDs of its type do not count, and only steps 2 and 4 match the activities of this type.
@@ -135,7 +135,8 @@ Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/g
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is
 refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. A file that cannot be read,
 for example because Studio has it open, is listed under **Not compared**, and the other files are compared. Links and
-submodules are left out.
+submodules are left out. The name of each workflow file in a commit must be valid UTF-8. Another name ends the command with
+code 2, because two such names can look the same and hide a change.
 
 XAML is read without DTDs and external entities. A file can have 32 MiB, 16 million characters,
 512 nested elements, 100,000 elements and namespaces of 2,000 characters. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,

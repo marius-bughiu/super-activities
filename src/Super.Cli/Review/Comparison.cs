@@ -159,7 +159,8 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
         static (int, int)? Content(WorkflowTree tree)
         {
             var hash = new HashCode();
-            foreach (var node in tree.Nodes) hash.Add(HashCode.Combine(node.Type, node.DisplayName, node.Slot, ValueDiff.Hash(node.Properties)));
+            var objects = new ObjectIndex(tree.Source.Members, value => tree.Find(value) != null);
+            foreach (var node in tree.Nodes) hash.Add(HashCode.Combine(node.Type, node.DisplayName, node.Slot, ValueDiff.Hash(node.Properties, objects.Shared)));
             return tree.Nodes.Count < 2 ? null : (tree.Nodes.Count, hash.ToHashCode());
         }
     }

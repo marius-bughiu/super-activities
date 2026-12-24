@@ -174,6 +174,32 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("No XAML workflow", await DiffAsync(2, Directory.CreateDirectory(Path.Combine(_folder.Root, "x")).FullName, Directory.CreateDirectory(Path.Combine(_folder.Root, "y")).FullName));
     }
 
+    // As text, two names that differ in a byte outside UTF-8 look the same, and one file would hide the other.
+    [Fact]
+    public async Task AFileNameThatIsNoTextStopsTheComparison()
+    {
+        _folder.Git("init", "--template=");
+        string one = File.ReadAllText(Path.Combine(Sample("before"), "Main.xaml")), two = File.ReadAllText(Path.Combine(Sample("after"), "Main.xaml"));
+        byte[] first = [0x80, .. ".xaml"u8], second = [0x81, .. ".xaml"u8], picture = [0x80, .. ".png"u8], name = [.. "Überweisung.xaml"u8], main = [.. "Main.xaml"u8];
+        string both = Tree((first, one), (second, one));
+        Assert.Contains("not valid UTF-8", await Compare(2, both, Tree((first, two), (second, one))));
+        Assert.Contains("not valid UTF-8", await Compare(2, both, Tree((main, one))));
+        Assert.Contains("occurs twice", await Compare(2, Tree((main, one)), Tree((main, two), (main, one))));
+        Assert.Contains("occurs twice", await Compare(2, Tree((main, one)) + ":Main.xaml", Tree((main, one), (main, two)) + ":Main.xaml"));
+        // Other files do not matter, and neither does the language of a name.
+        Assert.Contains("Überweisung.xaml", await Compare(1, Tree((picture, "a"), (name, one)), Tree((picture, "b"), (name, two))));
+
+        Task<string> Compare(int exit, string before, string after) => DiffAsync(exit, before, after, "--repository", _folder.Root);
+
+        // A file system can refuse such names, so this writes the tree itself.
+        string Tree(params (byte[] Name, string Content)[] files)
+        {
+            byte[] content = [.. files.SelectMany(file => (byte[])[.. "100644 "u8, .. file.Name, 0, .. Convert.FromHexString(_folder.Git("hash-object", "-w", _folder.Write("blob", file.Content)))])];
+            File.WriteAllBytes(Path.Combine(_folder.Root, "tree"), content);
+            return _folder.Git("hash-object", "-t", "tree", "-w", "--literally", "tree");
+        }
+    }
+
     [Fact]
     public async Task ALinkInACommitIsNoFile()
     {

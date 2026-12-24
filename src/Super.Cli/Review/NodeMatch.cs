@@ -19,18 +19,28 @@ internal sealed class NodeMatch
     internal NodeMatch(WorkflowTree before, WorkflowTree after)
     {
         (_before, _after) = (before, after);
-        _objects = new(before.Source.Members, after.Source.Members, value => (before.Find(value) ?? after.Find(value)) != null, Same);
+        ObjectIndex first = new(before.Source.Members, value => before.Find(value) != null), second = new(after.Source.Members, value => after.Find(value) != null);
+        _objects = new(first, second, Same);
         // Children come first here. A step of a flowchart is nothing but its activity.
         var whole = new Dictionary<WorkflowNode, int>();
-        foreach (var node in before.Nodes.Concat(after.Nodes).Reverse())
+        foreach (var (node, shared) in before.Nodes.Select(node => (node, first.Shared)).Concat(after.Nodes.Select(node => (node, second.Shared))).Reverse())
         {
             var action = node.Type == "FlowStep" ? node.Children.FirstOrDefault() : null;
-            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal)),
+            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties, shared), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal)),
                 action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
             var hash = new HashCode();
             hash.Add((node.Type, node.DisplayName, node.Slot, _content[node]));
-            if (node.IsGraph) hash.Add(node.Children.Aggregate(0, (sum, child) => unchecked(sum + whole[child])));
-            else foreach (var child in node.Children) hash.Add(whole[child]);
+            // Only the activities of one list have an order. The branches of an If have none, and neither have steps and cases.
+            int all = 0;
+            foreach (var slot in node.Children.GroupBy(child => child.Slot))
+            {
+                var list = new HashCode();
+                foreach (var child in slot)
+                    if (node.IsGraph || child.Source.Key != null) unchecked { all += whole[child]; }
+                    else list.Add(whole[child]);
+                unchecked { all += list.ToHashCode(); }
+            }
+            hash.Add(all);
             whole[node] = hash.ToHashCode();
         }
         FindNewNumbers(whole);
@@ -88,36 +98,51 @@ internal sealed class NodeMatch
     {
         if (_before.Root is not { } old || _after.Root is not { } root) return;
         var owners = _before.Nodes.Where(node => node.IdRef != null).ToLookup(node => node.IdRef!, StringComparer.Ordinal);
-        var seen = new HashSet<WorkflowNode>();
+        // Another connection can lead to the right one, so an activity counts twice: next to an equal one and next to another one.
+        var seen = new HashSet<(WorkflowNode, bool)>();
+        var places = new Dictionary<WorkflowNode, Dictionary<(string Name, string? Key, int Connection), WorkflowNode[]>>();
         var open = new Stack<(WorkflowNode Before, WorkflowNode After)>([(old, root)]);
         while (open.TryPop(out var pair))
         {
             var (before, after) = pair;
-            if (!seen.Add(before)) continue;
+            bool same = Same(before, after);
+            if (!seen.Add((before, same))) continue;
             // The neighbor of a deleted activity can be equal to it. It is no sign of new numbers then.
-            if (Same(before, after) && before.IdRef != null && after.IdRef != null && before.IdRef != after.IdRef
+            if (same && before.IdRef != null && after.IdRef != null && before.IdRef != after.IdRef
                 && owners[after.IdRef].Any(owner => !Same(owner, before) || before.Parent is { } box && after.Parent is { } other && Same(box, other))) _renumbered.Add(after.Type);
-            // The place of a step is the connection that leads to it.
-            foreach (var member in before.Properties)
-                if (after.Properties.Find(other => other.Key == member.Key) is { } other && other.Items.Count == member.Items.Count)
-                    foreach (var (first, second) in member.Items.Zip(other.Items))
-                        if (first is XamlReference { Target: { } from } && second is XamlReference { Target: { } to } && _before.Find(from) is { } step && _after.Find(to) is { } next) open.Push((step, next));
-            if (!before.IsGraph) Children(before.Children, after.Children);
+            var others = Places(_after, after);
+            foreach (var (place, inner) in Places(_before, before))
+                if (!others.TryGetValue(place, out var match)) continue;
+                else if (place.Connection < 0) Children(inner, match);
+                else open.Push((inner[0], match[0]));
         }
 
         bool Same(WorkflowNode one, WorkflowNode other) => whole[one] == whole[other];
 
-        void Children(List<WorkflowNode> first, List<WorkflowNode> second)
+        // The place of a step is the connection that leads to it, and the place of a case is its value. The others have a list for each branch.
+        Dictionary<(string Name, string? Key, int Connection), WorkflowNode[]> Places(WorkflowTree tree, WorkflowNode node)
         {
-            int start = 0, end = 0, shorter = Math.Min(first.Count, second.Count);
+            if (places.TryGetValue(node, out var known)) return known;
+            var found = places[node] = [];
+            foreach (var member in node.Properties)
+                for (int i = 0; i < member.Items.Count; i++)
+                    if (member.Items[i] is XamlReference { Target: { } target } link && tree.Find(target) is { } step) found[(member.Key, link.Key?.Index, link.Key == null ? i : 0)] = [step];
+            if (!node.IsGraph)
+                foreach (var list in node.Children.GroupBy(child => (child.Slot, child.Source.Key?.Index))) found[(list.Key.Slot, list.Key.Index, -1)] = [.. list];
+            return found;
+        }
+
+        void Children(WorkflowNode[] first, WorkflowNode[] second)
+        {
+            int start = 0, end = 0, shorter = Math.Min(first.Length, second.Length);
             while (start < shorter && Same(first[start], second[start])) start++;
             while (end < shorter - start && Same(first[^(end + 1)], second[^(end + 1)])) end++;
             for (int i = 0; i < start; i++) open.Push((first[i], second[i]));
             for (int i = 1; i <= end; i++) open.Push((first[^i], second[^i]));
-            if (first.Count != second.Count) return;
+            if (first.Length != second.Length) return;
             // Something changed inside these.
-            for (int i = start; i < first.Count - end; i++)
-                if ((first[i].Slot, first[i].Type, first[i].DisplayName) == (second[i].Slot, second[i].Type, second[i].DisplayName)) open.Push((first[i], second[i]));
+            for (int i = start; i < first.Length - end; i++)
+                if ((first[i].Type, first[i].DisplayName) == (second[i].Type, second[i].DisplayName)) open.Push((first[i], second[i]));
         }
     }
 
@@ -190,6 +215,7 @@ internal sealed class NodeMatch
             if (!_new.TryGetValue(node, out var match) || node.Children.All(_new.ContainsKey) || match.Children.All(_old.ContainsKey)) continue;
             Pair(node.Children, match.Children, child => (child.Slot, child.Type, child.DisplayName, _content[child]));
             Pair(node.Children.Where(child => child.DisplayName != null), match.Children, child => (child.Slot, child.Type, child.DisplayName));
+            Pair(node.Children.Where(child => child.Source.Key != null), match.Children, child => (child.Slot, child.Type, child.Source.Key?.Index), sameIds: true);
             Pair(node.Children, match.Children, child => (child.Slot, child.Type), sameIds: true);
         }
     }

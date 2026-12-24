@@ -132,5 +132,25 @@
       <WriteLine x:Key="" DisplayName="Empty" sap2010:WorkflowViewState.IdRef="WriteLine_7" />
       <WriteLine x:Key="{x:Null}" DisplayName="Nothing" sap2010:WorkflowViewState.IdRef="WriteLine_8" />
     </Switch>
+    <fab:Send DisplayName="Send" Text="first" sap2010:WorkflowViewState.IdRef="Send_1">
+      <fab:Send.Settings>
+        <fab:Settings x:Name="__ReferenceID6" Name="Mail" Retries="2">
+          <fab:Settings.Backup>
+            <fab:Settings Main="{x:Reference __ReferenceID6}" x:Name="__ReferenceID7" Name="Letter" Retries="1" />
+          </fab:Settings.Backup>
+          <fab:Settings.Headers>
+            <x:String x:Key="From">robot</x:String>
+            <x:String x:Key="To">team</x:String>
+            <x:Reference>__ReferenceID2<x:Key>Next</x:Key></x:Reference>
+          </fab:Settings.Headers>
+        </fab:Settings>
+      </fab:Send.Settings>
+    </fab:Send>
+    <fab:Send DisplayName="Send" Text="second" sap2010:WorkflowViewState.IdRef="Send_2">
+      <fab:Send.Settings>
+        <x:Reference>__ReferenceID6</x:Reference>
+      </fab:Send.Settings>
+    </fab:Send>
+    <fab:Send DisplayName="Send" Settings="{x:Reference __ReferenceID7}" Text="second" sap2010:WorkflowViewState.IdRef="Send_3" />
   </Sequence>
 </Activity>

@@ -66,8 +66,10 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
 
     private static string Named(string path, string key) => $"{path}[{key}]";
 
+    /// <summary>The entries of a dictionary, which have no order. Null for a list.</summary>
     private static Dictionary<string, XamlValue>? Keys(IReadOnlyList<XamlValue> items)
     {
+        if (items.Count > 0 && items[0].Key == null) return null;
         var keys = new Dictionary<string, XamlValue>(StringComparer.Ordinal);
         foreach (var item in items)
             if (item.Key == null || !keys.TryAdd(item.Key.Index, item)) return null;
@@ -154,11 +156,12 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         if (before.Count != after.Count) return false;
         var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
         return after.All(member => old.GetValueOrDefault(member.Key) is { } other && other.Items.Count == member.Items.Count
-            && other.Items.Zip(member.Items).All(pair => Same(pair.First, pair.Second)));
+            && (Keys(other.Items) is { } first && Keys(member.Items) is { } second ? second.All(entry => Same(first.GetValueOrDefault(entry.Key), entry.Value))
+                : other.Items.Zip(member.Items).All(pair => Same(pair.First, pair.Second))));
     }
 
     /// <summary>Equal for equal values. It leaves out the types of texts, which one side may not know.</summary>
-    // known: The hashes of objects, for a definition as for a reference. Without them, all references are equal.
+    // known: The hashes of objects, for a definition as for a reference. All other references are equal.
     internal static int Hash(IEnumerable<XamlMember> members, IReadOnlyDictionary<XamlObject, int>? known = null)
     {
         int sum = 0;
@@ -166,7 +169,8 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         {
             var hash = new HashCode();
             hash.Add(member.Key);
-            foreach (var item in member.Items) hash.Add(Hash(item, known));
+            if (Keys(member.Items) is { } entries) hash.Add(entries.Values.Aggregate(0, (all, item) => unchecked(all + Hash(item, known))));
+            else foreach (var item in member.Items) hash.Add(Hash(item, known));
             unchecked { sum += hash.ToHashCode(); } // The order of the attributes does not matter.
         }
         return sum;
@@ -175,7 +179,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     private static int Hash(XamlValue value, IReadOnlyDictionary<XamlObject, int>? known) => HashCode.Combine(value.Key?.Index, value switch
     {
         XamlText text => HashCode.Combine(text.Kind, text.Canonical),
-        XamlObject item => HashCode.Combine(item.Type.Key, known != null && known.TryGetValue(item, out int hash) ? hash : Hash(item.Members, known)),
+        XamlObject item => HashCode.Combine(item.Type.Key, known != null && known.TryGetValue(item.Original, out int hash) ? hash : Hash(item.Members, known)),
         XamlReference { Target: { } target } when known != null && known.TryGetValue(target, out int hash) => HashCode.Combine(target.Type.Key, hash),
         _ => 0
     });

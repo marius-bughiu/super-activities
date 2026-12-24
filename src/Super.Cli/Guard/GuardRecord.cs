@@ -104,9 +104,10 @@ internal static class GuardRecord
     // The unknown word is the reason for the decision. Some tokens have only small letters.
     private static bool IsWord(string word) => word.Length is > 0 and <= 32 && word[0] != '-' && word.All(c => c is >= 'a' and <= 'z' or '-') && IsHarmless(word);
 
-    // Keys and paths of project files.
+    // Keys and paths of project files. A secret can also end like one, as in -phunter.cs or Password=hunter.cs.
     private static bool IsReference(string word) => Guid.TryParse(word, out _) || word == "." ||
-        word.Length <= MaxText && ProjectFiles.Any(extension => word.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && IsHarmless(word);
+        word.Length <= MaxText && !word.StartsWith('-') && !word.Contains('=') && !word.Contains("://", StringComparison.Ordinal)
+        && ProjectFiles.Any(extension => word.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && IsHarmless(word);
 
     /// <summary>Whether a word of the command or the policy can stand in a record or an answer.</summary>
     internal static bool IsHarmless(string text) =>

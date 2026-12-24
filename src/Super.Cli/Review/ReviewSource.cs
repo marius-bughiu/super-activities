@@ -80,18 +80,18 @@ internal sealed class ReviewSource : IDisposable
         string tree = await GitRepository.TreeAsync(place, revision, token);
         var result = new ReviewSource(operand, null, new GitRepository.Objects(place));
         bool found = string.IsNullOrEmpty(path);
-        foreach (var (file, id) in await GitRepository.FilesAsync(place, tree, token))
+        foreach (var (file, exact, id) in await GitRepository.FilesAsync(place, tree, token))
         {
             if (file == path)
             {
                 if (Kind(file) is null) throw new InvalidDataException("Expected a XAML file or project.json.");
                 (result.IsFile, found) = (true, true);
-                result.Files[file[(file.LastIndexOf('/') + 1)..]] = id;
-                break;
+                result.Add(file[(file.LastIndexOf('/') + 1)..], id, exact);
+                continue;
             }
             if (!string.IsNullOrEmpty(path) && !file.StartsWith(path + "/", StringComparison.Ordinal)) continue;
             found = true;
-            result.Add(string.IsNullOrEmpty(path) ? file : file[(path.Length + 1)..], id);
+            result.Add(string.IsNullOrEmpty(path) ? file : file[(path.Length + 1)..], id, exact);
         }
         return found || derived ? result : throw new InvalidDataException("The path does not exist in one of the versions.");
     }
@@ -122,11 +122,12 @@ internal sealed class ReviewSource : IDisposable
         }
     }
 
-    private void Add(string path, string? id)
+    // exact: Whether the path has all bytes of the name. A file that takes the place of another one would hide its changes.
+    private void Add(string path, string? id, bool exact = true)
     {
         if (Kind(path) is null || path.Split('/').SkipLast(1).Any(IsSkipped)) return;
         if (Files.Count == MaxFiles) throw new InvalidDataException("More than 20,000 workflow files. Choose a smaller folder.");
-        Files[path] = id;
+        if (!exact || !Files.TryAdd(path, id)) throw new InvalidDataException("The name of a workflow file is not valid UTF-8 or occurs twice, so a change could stay hidden. Rename the file.");
     }
 
     // The same folders that super verify leaves out.

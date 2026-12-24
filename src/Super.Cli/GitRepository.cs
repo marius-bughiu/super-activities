@@ -54,15 +54,21 @@ internal static class GitRepository
         (await RunAsync(Read(folder, "rev-parse", "--show-prefix"), "The folder is in no Git repository.", token)).TrimEnd('\r', '\n');
 
     /// <summary>The ordinary files of a tree. Links and submodules are left out.</summary>
-    internal static async Task<List<(string Path, string Id)>> FilesAsync(string folder, string tree, CancellationToken token)
+    /// <returns>Exact is false for a name with bytes that are no UTF-8. Several such names can have the same path here.</returns>
+    internal static async Task<List<(string Path, bool Exact, string Id)>> FilesAsync(string folder, string tree, CancellationToken token)
     {
-        string list = await RunAsync(Read(folder, "ls-tree", "-r", "-z", "--full-tree", tree), "Git cannot list the files of one version.", token);
-        var files = new List<(string, string)>();
+        var start = Read(folder, "ls-tree", "-r", "-z", "--full-tree", tree);
+        // One character for each byte.
+        start.StandardOutputEncoding = Encoding.Latin1;
+        string list = await RunAsync(start, "Git cannot list the files of one version.", token);
+        var files = new List<(string, bool, string)>();
         foreach (string entry in list.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
             int tab = entry.IndexOf('\t');
             if (tab < 0 || entry[..tab].Split(' ') is not ["100644" or "100755", "blob", var id]) continue;
-            files.Add((entry[(tab + 1)..], id));
+            byte[] name = Encoding.Latin1.GetBytes(entry[(tab + 1)..]);
+            string path = Encoding.UTF8.GetString(name);
+            files.Add((path, name.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(path)), id));
         }
         return files;
     }

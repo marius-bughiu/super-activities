@@ -137,7 +137,8 @@ public sealed class WorkflowDiffTests
 
             var next = element.ElementsAfterSelf().FirstOrDefault(other => !other.Name.LocalName.Contains('.'));
             if (next != null && element.Attribute(x + "Key") is { } key && next.Attribute(x + "Key") is { } other) yield return (name + " key", () => (key.Value, other.Value) = (other.Value, key.Value));
-            else if (next != null && !free && element.Element(x + "Key") == null && !XNode.DeepEquals(element, next)) yield return (name + " order", () => { element.Remove(); next.AddAfterSelf(element); });
+            // An entry of a dictionary has no place.
+            else if (next != null && !free && element.Attribute(x + "Key") == null && element.Element(x + "Key") == null && !XNode.DeepEquals(element, next)) yield return (name + " order", () => { element.Remove(); next.AddAfterSelf(element); });
             if (free || element.Name.LocalName is "InArgument") continue;
             // Into another container, also into another branch of the same activity, or next to a delegate instead of inside.
             foreach (var target in all.Where(target => target != parent && target.HasElements && !target.AncestorsAndSelf().Contains(element) && !target.AncestorsAndSelf().Any(ancestor =>
@@ -548,6 +549,34 @@ public sealed class WorkflowDiffTests
         Assert.Contains("Two.Next.Value type", Assert.Single(Diff(With(Circle(number), To("a")), With(To("a"), Circle(text)))).Properties.Select(property => property.Name));
     }
 
+    // A tool numbered both steps again, and the serializer now defines their settings in the other one.
+    [Fact]
+    public void ADefinitionThatMovesDoesNotHideNewNumbers()
+    {
+        const string definition = """<ui:Settings x:Name="a" Value="1" />""", reference = "<x:Reference>a</x:Reference>";
+        static string Step(int id, string text, string settings) =>
+            $"""<ui:Custom DisplayName="Step" Text="{text}" s:WorkflowViewState.IdRef="Custom_{id}"><ui:Custom.Settings>{settings}</ui:Custom.Settings></ui:Custom>""";
+        string before = Workflow(Sequence("Sequence_1", Step(1, "a", definition), Step(2, "b", reference)));
+        Assert.Empty(Diff(before, Workflow(Sequence("Sequence_1", Step(2, "a", reference), Step(1, "b", definition)))));
+        // They really trade their places here.
+        Assert.Equal(ChangeKind.Moved, Assert.Single(Diff(before, Workflow(Sequence("Sequence_1", Step(2, "b", definition), Step(1, "a", reference))))).Kind);
+    }
+
+    [Fact]
+    public void ADictionaryBehindAReferenceHasNoOrder()
+    {
+        static string With(string type, params string[] items) => Workflow($"""
+            <ui:Custom DisplayName="Custom"><ui:Custom.One><ui:Settings x:Name="a"><ui:Settings.{type}>{string.Concat(items)}</ui:Settings.{type}></ui:Settings></ui:Custom.One><ui:Custom.Used><x:Reference>a</x:Reference></ui:Custom.Used></ui:Custom>
+            """);
+        const string from = """<x:String x:Key="From">a</x:String>""", to = """<x:String x:Key="To">b</x:String>""";
+        Assert.Empty(Diff(With("Headers", from, to), With("Headers", to, from)));
+        Assert.Equal(["One.Headers[\"From\"]", "One.Headers[\"To\"]", "Used"], Assert.Single(Diff(With("Headers", from, to),
+            With("Headers", from.Replace(">a<", ">b<"), to.Replace(">b<", ">a<")))).Properties.Select(property => property.Name));
+        // A list has an order.
+        const string first = "<x:String>a</x:String>", second = "<x:String>b</x:String>";
+        Assert.Contains("Used", Assert.Single(Diff(With("Lines", first, second), With("Lines", second, first))).Properties.Select(property => property.Name));
+    }
+
     // Both loops have an item with the same name and type, so only the place says which one a step writes.
     [Fact]
     public void AReferenceToTheItemOfAnotherLoopIsAChange()
@@ -584,6 +613,10 @@ public sealed class WorkflowDiffTests
         Assert.Empty(Diff(Cases(mail + letter), Cases(letter + mail)));
         var traded = Diff(Cases(mail + letter), Cases(mail.Replace("\"mail\"", "\"letter\"") + letter.Replace("\"letter\"", "\"mail\"")));
         Assert.Equal([("Mail", "mail", "letter"), ("Letter", "letter", "mail")], traded.Select(change => (change.Name, Source(change.Properties[0].Before), Source(change.Properties[0].After))));
+        // Without a name and an ID, only the value tells two cases apart.
+        static string Case(string key, string text) => $"""<WriteLine x:Key="{key}" Text="{text}" />""";
+        Assert.Equal([("a", "c"), ("b", "d")], Diff(Cases(Case("mail", "a") + Case("letter", "b")), Cases(Case("letter", "d") + Case("mail", "c")))
+            .Select(change => Assert.Single(change.Properties)).Select(text => (Source(text.Before), Source(text.After))).Order());
     }
 
     [Fact]

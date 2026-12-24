@@ -6,15 +6,14 @@ namespace Super.Cli.Review;
 /// Whether two references lead to the same object, such as a variable, the item of a loop or shared settings. The objects
 /// have the same content, also behind their own references, and the same place or no other object like them.
 /// </summary>
-// isNode: Whether an object is an activity or a step. sameNode: Compares two of them. Null if neither object is one.
-internal sealed class ObjectMatch(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, Func<XamlObject, bool> isNode, Func<XamlObject, XamlObject, bool?> sameNode)
+// sameNode: Compares two activities or steps. Null if neither object is one.
+internal sealed class ObjectMatch(ObjectIndex before, ObjectIndex after, Func<XamlObject, XamlObject, bool?> sameNode)
 {
     private readonly Dictionary<(XamlObject, XamlObject), bool> _known = [];
-    private ObjectIndex? _before, _after;
 
     /// <summary>Whether only a type, an annotation or an object behind a reference can differ.</summary>
     internal bool Resembles(XamlObject first, XamlObject second) =>
-        sameNode(first, second) == null && ObjectIndex.Resembles(_before ??= new(before, isNode), first, _after ??= new(after, isNode), second, sameNode);
+        sameNode(first, second) == null && ObjectIndex.Resembles(before, first, after, second, sameNode);
 
     internal bool Same(XamlReference first, XamlReference second) => Same(first, second, (one, other) =>
         _known.TryGetValue((one, other), out bool known) ? known : Compare(one, other));
