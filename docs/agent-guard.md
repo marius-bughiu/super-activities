@@ -74,8 +74,11 @@ stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes
 Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `Get-Command`, `git commit` and `gh pr create`
 can mention `uip` without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes,
 but the same text in a pipe to `ssh`, `node` or `python3` is denied, because these programs could run it. This also covers
-paths, such as those from `command -v uip`, `Get-Command uip` and `find . -name uip`. `awk` and `sed` can start programs,
-so only a plain `awk '{print $1}'` or `sed 's/a/b/'` passes.
+paths, such as those from `command -v uip`, `Get-Command uip` and `find . -name uip`, and the name of a file, as in
+`wc -l uip`. `awk` and `sed` can start programs, so only a plain `awk '{print $1}'` or `sed 's/a/b/'` passes.
+
+`cmd.exe` reads quotes, comments and variables differently from Bash. If a line mentions `uip`, the text after `cmd /c` can
+hold only plain words, paths and separators such as `&&`. Everything else is denied.
 
 File names, numbers and conditions can mention `uip` only as a plain name. `test -x bin/uip` passes, but
 `[[ 0 -eq 'x[$(uip ...)]' ]]` is denied, because Bash runs the text inside.

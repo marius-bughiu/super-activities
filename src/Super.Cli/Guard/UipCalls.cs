@@ -81,12 +81,14 @@ internal sealed partial class UipCalls
         "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "test-path", "out-null",
         "get-item", "gi", "split-path", "resolve-path", "where", "where-object", "?"
     ];
-    // These print their arguments or a path that ends like one of them. The others print what is in a file, or nothing.
-    private static readonly HashSet<string> Printers =
+    // These only check something. The others can repeat an argument, at least in an error message.
+    private static readonly HashSet<string> Checks = ["true", "false", "test", "[", "[[", "test-path"];
+    // Options of grep and rg that take the next word as their value.
+    private static readonly HashSet<string> SearchValues =
     [
-        "echo", "printf", "basename", "dirname", "date", "stat", "ls", "ll", "get-childitem", "gci", "dir", "write-output", "write-host",
-        "write-error", "write-warning", "write-information", "write-verbose", "write-debug", "throw", "which", "whereis", "where", "type",
-        "realpath", "readlink", "file", "get-command", "gcm", "get-item", "gi", "split-path", "resolve-path"
+        "--after-context", "--before-context", "--context", "--devices", "--directories", "--encoding", "--exclude", "--exclude-dir",
+        "--exclude-from", "--file", "--glob", "--iglob", "--include", "--max-columns", "--max-count", "--max-depth", "--regexp", "--sort",
+        "--sortr", "--threads", "--type", "--type-not"
     ];
     // These read their input as data too, but options or arguments of some of them can run a program.
     private static readonly HashSet<string> Readers =
@@ -175,6 +177,11 @@ internal sealed partial class UipCalls
     private static partial Regex Operator();
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*=", RegexOptions.CultureInvariant)]
     private static partial Regex Assignment();
+    [GeneratedRegex(@"\A(?:-[A-Za-z]*[mSG]|--(?:message|grep|author))\z", RegexOptions.CultureInvariant)]
+    private static partial Regex GitText();
+    // Only these characters mean the same to cmd.exe and to Bash. Quotes, comments and variables do not. In uip=x, cmd.exe calls uip.
+    [GeneratedRegex(@"(?i)\A(?!.*\buip=)[\w\s./\\:@+&|<>~*?=,-]*\z", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex CmdText();
     [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Package();
     [GeneratedRegex(@"(?i)@uipath[/\\]cli[/\\]", RegexOptions.CultureInvariant)]
@@ -291,8 +298,7 @@ internal sealed partial class UipCalls
         else if (IsInert(name, words))
         {
             command.Reads = true;
-            command.Prints |= command.Input is { } input && Mentions(input) ||
-                (Printers.Contains(name) || PrintsOption(name, words)) && words.Any(Mentions);
+            command.Prints |= command.Input is { } input && Mentions(input) || words.Any(Mentions) && PrintsArgument(name, words);
         }
         else
         {
@@ -303,22 +309,60 @@ internal sealed partial class UipCalls
         }
     }
 
-    // These options hold a format, a label or a separator, so the program prints their text too.
-    private static bool PrintsOption(string name, IReadOnlyList<string> words)
+    // The output does not repeat the text of a search, a message or a title. It repeats the names of files, and formats, labels
+    // and separators.
+    private static bool PrintsArgument(string name, IReadOnlyList<string> words)
     {
         return name switch
         {
-            "git" => Has("--format", "--pretty"),
+            "git" => Has("--format", "--pretty") || words.Skip(2).Where((word, i) => !word.StartsWith('-') && !GitText().IsMatch(words[i + 1])).Any(Mentions),
             "gh" => Has("--template", "--jq") || HasShort("tq"),
-            "grep" or "egrep" or "fgrep" => Has("--label"),
-            "awk" or "sed" => true,
-            "rg" => Has("--replace", "--context-separator", "--field-") || HasShort("r"),
-            _ => false
+            "grep" or "egrep" or "fgrep" => Has("--label") || Searched(words, word => SearchOption(word, "ABCDdefm")).Any(Mentions),
+            "rg" => Has("--replace", "--context-separator", "--field-") || HasShort("r") || Searched(words, word => SearchOption(word, "ABCEMTdefgjmrt")).Any(Mentions),
+            "select-string" or "sls" => Searched(words, static word => word.ToLowerInvariant() switch
+            {
+                "-pattern" => (true, true),
+                // The text to search for can still be one of the other words.
+                "-path" or "-literalpath" => (true, false),
+                "-context" or "-culture" or "-encoding" or "-exclude" or "-include" => (false, true),
+                _ => default
+            }).Any(Mentions),
+            _ => !Checks.Contains(name)
         };
 
         bool Has(params string[] options) => words.Any(word => options.Any(option => word.StartsWith(option, StringComparison.Ordinal)));
         // One dash can stand in front of several of them.
         bool HasShort(string letters) => words.Any(word => word.Length > 1 && word[0] == '-' && word[1] != '-' && word.AsSpan().IndexOfAny(letters) > 0);
+    }
+
+    /// <summary>The names of the files that a search reads.</summary>
+    /// <param name="words">Its first word that is no option is the text to search for.</param>
+    /// <param name="option">Whether an option gives this text a place of its own, and whether the next word is its value.</param>
+    private static IEnumerable<string> Searched(IReadOnlyList<string> words, Func<string, (bool Named, bool Value)> option)
+    {
+        var files = new List<string>();
+        bool ended = false, named = false;
+        for (int i = 1; i < words.Count; i++)
+        {
+            if (ended || words[i].Length < 2 || words[i][0] != '-') files.Add(words[i]);
+            else if (words[i] == "--") ended = true;
+            else
+            {
+                var (text, value) = option(words[i]);
+                named |= text;
+                if (value) i++;
+            }
+        }
+        return files.Skip(named ? 0 : 1);
+    }
+
+    private static (bool Named, bool Value) SearchOption(string word, string letters)
+    {
+        if (word.StartsWith("--", StringComparison.Ordinal))
+            return (word.Split('=')[0] is "--regexp" or "--file", SearchValues.Contains(word));
+        // Several letters can share a dash. What follows the first one with a value is this value.
+        int at = word.AsSpan(1).IndexOfAny(letters) + 1;
+        return (at > 0 && word[at] is 'e' or 'f', at > 0 && at == word.Length - 1);
     }
 
     private static void RefuseMention(ShellCommand command, IEnumerable<string> words, string name)
@@ -390,9 +434,7 @@ internal sealed partial class UipCalls
     private void InspectCmd(ShellCommand command, IReadOnlyList<string> words, int depth)
     {
         string text = string.Join(' ', words.Skip(2));
-        // cmd.exe has its own rules for these characters.
-        if (words.Count < 3 || words[1].ToLowerInvariant() is not ("/c" or "/k") || text.Contains(Hole) || text.AsSpan().IndexOfAny("^%\"!") >= 0)
-            throw new UnreadableCommandException("cmd can run any text");
+        if (words.Count < 3 || words[1].ToLowerInvariant() is not ("/c" or "/k") || !CmdText().IsMatch(text)) throw new UnreadableCommandException("cmd can run any text");
         // A backslash is part of a path there.
         command.Prints |= ReadCommands(text.Replace('\\', '/'), powerShell: false, depth + 1);
         RefuseMention(command, [], "a shell");

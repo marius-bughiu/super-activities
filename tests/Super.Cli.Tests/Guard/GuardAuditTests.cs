@@ -71,8 +71,9 @@ public sealed class GuardAuditTests : IDisposable
     {
         string answer = _guard.Send(GuardFolder.Payload("claude-code", command));
         string text = answer + string.Concat(Directory.GetFiles(_guard.Audit).Select(File.ReadAllText));
-        // A random ID can hold these digits by chance.
-        text = text.Replace(Assert.Single(_guard.Records())["security.id"], "");
+        // A random ID or the time can hold these digits by chance.
+        var record = Assert.Single(_guard.Records());
+        foreach (string field in new[] { "security.id", "security.time" }) text = text.Replace(record[field], "");
         foreach (string secret in new[] { Token, SmallToken, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
     }
 
