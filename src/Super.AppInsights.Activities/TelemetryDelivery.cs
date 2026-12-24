@@ -92,8 +92,9 @@ internal sealed class TelemetryDelivery : IDisposable
         _pipeline.AdmitDeferred(item, reserved: span.IsJob);
     }
 
+    // Several runs can submit the same record to one sink. Each needs an instance of its own for its origin.
     internal bool TrackRecord(SinkEvent record) =>
-        CheckSubmission(_pipeline.SubmitExplicit(record, null, Attribute(null)));
+        CheckSubmission(_pipeline.SubmitExplicit(new(record.Name, record.Properties, record.EventTime), null, Attribute(null)));
 
     // The rules of the event also apply to its role if it belongs to no known run.
     internal void TrackExplicit(string name, IReadOnlyDictionary<string, string>? properties, ValueRedaction redaction) =>

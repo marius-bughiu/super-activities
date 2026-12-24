@@ -193,6 +193,9 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     // has supplied the job, but a host can share one sink between runs.
     private Channel ChannelFor(CloudRole role)
     {
+        // The variable can change during a job. Report a failure rather than an export that never happened, or one
+        // that the owner of the variable no longer wants.
+        if (SdkDisabled) throw new InvalidOperationException("The OpenTelemetry SDK is disabled.");
         if (_channel?.Role == role) return _channel;
         Drain();
         using var flow = SuppressFlow();
@@ -264,8 +267,6 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 
         internal Channel(AzureMonitorExporterOptions options, CloudRole role, object lifetime)
         {
-            // The variable can change during a job. Report a failure rather than an export that never happened.
-            if (SdkDisabled) throw new InvalidOperationException("The OpenTelemetry SDK is disabled.");
             _options = options;
             Role = role;
             var logs = new AzureMonitorLogExporter(options);
@@ -288,16 +289,17 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 
         internal bool Send(List<Activity> spans)
         {
-            bool sent = true;
-            if (spans.Count > 0)
-            {
-                if (_holder == null && !SdkDisabled)
-                    _holder = Sdk.CreateTracerProviderBuilder().SetResourceBuilder(Role.Resource())
-                        .AddProcessor(new SimpleActivityExportProcessor(_traces = new AzureMonitorTraceExporter(_options))).Build();
-                using var quiet = SuppressInstrumentationScope.Begin();
-                sent = _traces?.Export(new Batch<Activity>(spans.ToArray(), spans.Count)) == ExportResult.Success;
-            }
+            // Events that the log queue has already accepted still leave below.
+            bool sent = spans.Count == 0 || !SdkDisabled && Export(spans);
             return _processor.ForceFlush() && _exporter.WaitForSend() && sent;
+        }
+
+        private bool Export(List<Activity> spans)
+        {
+            _holder ??= Sdk.CreateTracerProviderBuilder().SetResourceBuilder(Role.Resource())
+                .AddProcessor(new SimpleActivityExportProcessor(_traces = new AzureMonitorTraceExporter(_options))).Build();
+            using var quiet = SuppressInstrumentationScope.Begin();
+            return _traces!.Export(new Batch<Activity>(spans.ToArray(), spans.Count)) == ExportResult.Success;
         }
 
         public void Dispose()

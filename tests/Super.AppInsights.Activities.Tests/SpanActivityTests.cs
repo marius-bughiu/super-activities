@@ -327,31 +327,104 @@ public sealed class SpanActivityTests
         Assert.Empty(job.Robot.Problems);
     }
 
-    // A workflow can set the variable after Super Initialize. No item may count as sent then.
+    // A workflow can set the variable after Super Initialize. No item may leave or count as sent then, whether or
+    // not the sender already has its exporters. An event that the SDK had accepted before still leaves.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ASwitchDuringTheJobFailsTheSend(bool withEarlierEvent)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ASwitchDuringTheJobFailsTheSend(bool exported, bool waiting)
     {
         using var receiver = new TestIngestion();
         using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
         var run = new RunContext(Guid.NewGuid(), new RunMetadata(), ValueRedaction.Default);
         var role = CloudRole.Of(run);
-        if (withEarlierEvent) sender.TrackEvent("Before", new Dictionary<string, string>(), null, new(role));
-        using var off = new SdkSwitch("true");
         var time = DateTime.UtcNow;
-        var span = SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, "Main", time, time) { IsJob = true }, new());
-        if (withEarlierEvent)
+        System.Diagnostics.Activity Span(string name) =>
+            SpanActivity.Convert(new SpanRecord(run, run.Trace.SpanId, null, name, time, time) { IsJob = true }, new());
+        if (exported)
         {
-            sender.TrackSpan(span, role);
-            Assert.ThrowsAny<Exception>(sender.Flush);
-            Assert.Equal(["Before"], Items(receiver).Select(item => item.Name));
+            sender.TrackSpan(Span("First"), role);
+            sender.Flush();
         }
-        else
+        if (waiting)
         {
-            Assert.Throws<InvalidOperationException>(() => sender.TrackSpan(span, role));
-            Assert.Throws<InvalidOperationException>(() => sender.TrackEvent("After", new Dictionary<string, string>(), null, new(role)));
-            Assert.Empty(receiver.Events);
+            sender.TrackEvent("Before", new Dictionary<string, string>(), null, new(role));
+            sender.TrackSpan(Span("Waiting"), role);
+        }
+        using var off = new SdkSwitch("true");
+        Assert.Throws<InvalidOperationException>(() => sender.TrackSpan(Span("After"), role));
+        Assert.Throws<InvalidOperationException>(() => sender.TrackEvent("After", new Dictionary<string, string>(), null, new(role)));
+        if (waiting) Assert.ThrowsAny<Exception>(sender.Flush);
+        else sender.Flush();
+        Assert.Equal((exported ? new[] { "First" } : []).Concat(waiting ? ["Before"] : []),
+            Items(receiver).Where(item => item.Kind != "MetricData").Select(item => item.Name));
+    }
+
+    // Publishes one record at the end of each run, or of each of its activities.
+    private sealed class Publisher(SinkEvent record, bool atEnd) : IWorkflowEventExtension
+    {
+        public string Name => nameof(Publisher);
+        public WorkflowEvents Subscriptions => WorkflowEvents.Lifecycle;
+        public bool AppliesTo(Activity activity) => !atEnd;
+        public void OnActivityClosed(ExtensionExecutionContext context) => Publish();
+        public void OnRunCompleted(RunCompletedEvent context) { if (atEnd) Publish(); }
+        private void Publish() => Assert.True(RuntimeScope.Dispatcher!.TryPublishRecord(record, requireRecord: false));
+    }
+
+    // The callback comes after the request, when the run has no spans any more.
+    [Theory]
+    [InlineData("01")]
+    [InlineData("00")]
+    public void AnEventOfACompletionCallbackBelongsToTheJob(string flags)
+    {
+        const string trace = "4bf92f3577b34da6a3ce929d0e0e4736", caller = "00f067aa0ba902b7";
+        using var receiver = new TestIngestion();
+        using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), sender);
+        var run = CodedRun.Begin("Main.cs", trace: new($"00-{trace}-{caller}-{flags}", null),
+            extensions: [extension, new Publisher(new("Summary"), atEnd: true)]);
+        run.Step("Read the invoice", () => { });
+        run.Complete();
+        extension.Dispose();
+
+        var items = Items(receiver);
+        var summary = Assert.Single(items, item => item is { Kind: "EventData", Name: "Summary" });
+        var request = items.SingleOrDefault(item => item.Kind == "RequestData");
+        Assert.Equal(flags == "01", request != null);
+        Assert.Equal((trace, request?.Id ?? caller), (summary.Operation, summary.Parent));
+        Assert.Contains(summary.Parent!, run.TraceParent);
+    }
+
+    [Fact]
+    public void ARecordThatTwoRunsPublishHasTheOriginOfEach()
+    {
+        using var receiver = new TestIngestion();
+        using var sender = new AzureMonitorEventSink(Connection, null, null, receiver.Transport);
+        using var extension = new AppInsightsActivityExtension(new AppInsightsSettings(), sender);
+        var publisher = new Publisher(new("Shared"), atEnd: false);
+        CodedRun Begin(string process)
+        {
+            var robot = TestRobot.Create(".");
+            ((TestRobot)robot).Publish(process);
+            return CodedRun.Begin("Main.cs", robot, extensions: [extension, publisher]);
+        }
+        using CodedRun orders = Begin("Orders"), invoices = Begin("Invoices");
+        // The end of the run publishes the record again. The first ones wait in the queue together.
+        orders.Step("Send", () => { });
+        invoices.Step("Send", () => { });
+        invoices.Complete();
+        orders.Complete();
+        extension.Dispose();
+
+        var items = Items(receiver);
+        var shared = items.Where(item => item is { Kind: "EventData", Name: "Shared" }).ToArray();
+        Assert.Equal(["Orders", "Invoices", "Invoices", "Orders"], shared.Select(item => item.Role.Item1));
+        foreach (var item in shared)
+        {
+            var request = Assert.Single(items, other => other.Kind == "RequestData" && other.Role == item.Role);
+            Assert.Equal((request.Operation, request.Id), (item.Operation, item.Parent));
         }
     }
 
