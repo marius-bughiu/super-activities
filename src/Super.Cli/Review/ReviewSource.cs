@@ -82,7 +82,7 @@ internal sealed class ReviewSource : IDisposable
                 throw new InvalidDataException("A version is a file or folder and also a name in Git. Write ./ in front of the path, or use --commits.");
             return Local(operand, token)!;
         }
-        string? path = colon < 0 ? null : operand[(colon + 1)..].Replace('\\', '/').Trim('/');
+        string? path = colon < 0 ? null : Slashes(operand[(colon + 1)..]).Trim('/');
         // A commit next to a folder means the same folder in that commit. With --repository the folder can be anywhere.
         bool derived = path == null && partner != null && repository == null;
         if (derived) path = (await GitRepository.PrefixAsync(partner!, token) + (File.Exists(other) ? Path.GetFileName(other) : "")).TrimEnd('/');
@@ -124,11 +124,14 @@ internal sealed class ReviewSource : IDisposable
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
                 if (SourceFile.IsLink(entry)) continue;
-                if (entry is not DirectoryInfo) Add(Path.GetRelativePath(_folder!, entry.FullName).Replace('\\', '/'), null);
+                if (entry is not DirectoryInfo) Add(Slashes(Path.GetRelativePath(_folder!, entry.FullName)), null);
                 else if (!IsSkipped(entry.Name)) folders.Push(entry.FullName);
             }
         }
     }
+
+    // Only Windows separates folders with a backslash. On other systems a file can have the name "bin\Main.xaml".
+    private static string Slashes(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     // exact: Whether the path has all bytes of the name. A file that takes the place of another one would hide its changes.
     private void Add(string path, string? id, bool exact = true)

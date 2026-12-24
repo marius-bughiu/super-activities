@@ -218,6 +218,27 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("no changes", await DiffAsync(0, "one", "main", "--repository", _folder.Root));
     }
 
+    // Only Windows separates folders with a backslash. Elsewhere these names have one, and the first file is in no folder "bin".
+    [Fact]
+    public async Task ABackslashInAFileNameSeparatesNothing()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        foreach (var (version, step) in new[] { ("a", "One"), ("b", "Two") })
+            foreach (string name in new[] { @"bin\Main.xaml", @"Orders\Main.xaml", "Orders/Main.xaml", @"Old\Orders/Main.xaml" }) _folder.Write($"{version}/{name}", Steps(step));
+        string[] all = ["Old\\Orders/Main.xaml", "Orders/Main.xaml", "Orders\\Main.xaml", "bin\\Main.xaml"];
+        Assert.Equal(all, await Changed(Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b")));
+
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "Both versions");
+        Assert.Equal(all, await Changed("main:a", "main:b"));
+        Assert.Equal(["Main.xaml"], await Changed(@"main:a/Old\Orders", @"main:b/Old\Orders"));
+        Assert.Equal([@"bin\Main.xaml"], await Changed(@"main:a/bin\Main.xaml", @"main:b/bin\Main.xaml"));
+
+        async Task<string?[]> Changed(string before, string after) =>
+            [.. (await JsonAsync(1, before, after, "--repository", _folder.Root)).GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString())];
+    }
+
     // A branch can contain a link to any file of the computer that builds it.
     [Fact]
     public async Task ALinkAsAPathIsRefused()

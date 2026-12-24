@@ -77,8 +77,10 @@ A few details:
   list** names one of the two lists that is in the file without any entry.
 - In `project.json` the kind of a value counts too. `["Private:*"]` is a list and not the same as `"Private:*"`.
   Dependencies, entry points and test cases have names, so their order has no effect.
-- `mscorlib`, `System.Private.CoreLib`, `System.Runtime` and `netstandard` name the same core types. Migrating a project
-  to Windows therefore does not report each type.
+- A type of .NET can have several assembly names, because .NET leads from an old name to the current one. `mscorlib` and
+  `System.Private.CoreLib` both lead to `String`, and `System.Data` and `System.Data.Common` to `DataTable`. Migrating a
+  project from Windows - Legacy therefore reports the changed references, but not each type. The .NET that runs the tool decides
+  which names lead to a type.
 - A reader cannot see from an attribute which type the property has. The element form states it. Such a pair is
   equal, because the property has only one type. A number such as `<x:Int32>5</x:Int32>` is the exception. Studio writes it for a
   property that takes any object, where the attribute `5` is a text.
@@ -173,7 +175,7 @@ removed or gets another meaning. New optional properties can come without a new 
 A text has at most 20,000 characters. A longer one starts near the first difference, and `length` has the full length.
 `moreDifferences` is `true` if the two versions also differ behind the shown part. For a type, `canonical` has the name with its
 namespace, because `System.Version` and `Contoso.Version` have the same `text`. In `{clr-namespace:System;core}Version` the word
-`core` stands for the core library of .NET. For a `reference`, such as the next step of a flowchart, `line` and `idRef` say what it leads to.
+`core` stands for any assembly of .NET that leads to the type. For a `reference`, such as the next step of a flowchart, `line` and `idRef` say what it leads to.
 
 ```json
 {

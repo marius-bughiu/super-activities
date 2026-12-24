@@ -993,6 +993,23 @@ public sealed class WorkflowDiffTests
         foreach (string text in new[] { "Order", "in:Order", "o: Order", "o:1", ":Order", "[o:Order]" }) Assert.Empty(Diff(With("A", text), With("B", text)));
     }
 
+    // Such a text can name types of .NET, which have several assemblies.
+    [Theory]
+    [InlineData("o:DataTable", "System.Data", "System.Data", "System.Data.Common", false)]
+    [InlineData("o:Version", "System", "mscorlib", "System.Private.CoreLib", false)]
+    [InlineData("x:Func(o:Int32, o:Environment+SpecialFolder)", "System", "mscorlib", "System.Runtime", false)]
+    // One of the names is no such type, or only one assembly has it.
+    [InlineData("o:DataTable, o:Order", "System.Data", "System.Data", "System.Data.Common", true)]
+    [InlineData("o:Order, o:DataTable", "System.Data", "System.Data", "System.Data.Common", true)]
+    [InlineData("o:DataTable", "System.Data", "System.Data", "System.Xml", true)]
+    public void APrefixForAnotherAssemblyOfTheSameTypeIsNoChange(string text, string space, string before, string after, bool differs)
+    {
+        string With(string assembly) => Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:{space};assembly={assembly}\" x:Class") + $"""<Sequence><ui:Custom DisplayName="Custom" Kind="{text}" /></Sequence></Activity>""";
+        var changes = Diff(With(before), With(after));
+        Assert.Equal(differs, changes.Count == 1);
+        if (differs) Assert.Equal("Kind namespace", Assert.Single(changes[0].Properties).Name);
+    }
+
     // Only the type of a property says whether a prefix or white space means something.
     [Fact]
     public void AnOrdinaryTextIsComparedAsItIs()
@@ -1040,6 +1057,28 @@ public sealed class WorkflowDiffTests
         Assert.Equal(differs, changes.Count == 1);
         // A reader must see a difference between two types with the same short name.
         if (after == "s3:Version") Assert.Contains("Contoso", new DiffText(markdown: true).Write(Report([.. changes]), null));
+    }
+
+    // Projects for Windows - Legacy and for Windows name another assembly for the same type.
+    [Theory]
+    [InlineData("System.Data", "DataTable", "System.Data", "System.Data.Common", false)]
+    [InlineData("System.Net.Mail", "MailMessage", "System", "System.Net.Mail", false)]
+    [InlineData("System.Text.RegularExpressions", "Match", "System", "System.Text.RegularExpressions", false)]
+    [InlineData("System.Collections.Generic", "Queue(x:String)", "System", "System.Collections", false)]
+    [InlineData("System.Collections.Generic", "Dictionary(x:String, x:Object)", "mscorlib", "System.Collections", false)]
+    [InlineData("System", "Environment+SpecialFolder", "mscorlib", "System.Private.CoreLib", false)]
+    [InlineData("System", "Version", "netstandard", "SYSTEM.RUNTIME", false)]
+    // Neither of the two leads to the type, or only one does. The file does not load then.
+    [InlineData("System.Data", "DataTable", "System.Data", "System.Xml", true)]
+    [InlineData("System.Data", "DataTable", "mscorlib", "System.Runtime", true)]
+    [InlineData("System.Data", "Order", "System.Data", "System.Data.Common", true)]
+    [InlineData("System.Data", "DataTable", "System.Data", "../System.Data", true)]
+    [InlineData("Contoso", "Order", "Contoso", "Contoso.Orders", true)]
+    public void AnAssemblyThatLeadsToTheTypeIsNoChange(string space, string type, string before, string after, bool differs)
+    {
+        string With(string assembly) => Header.Replace("x:Class", $"xmlns:t=\"clr-namespace:{space};assembly={assembly}\" x:Class")
+            + $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="t:{type}" Name="v" /></Sequence.Variables></Sequence></Activity>""";
+        Assert.Equal(differs, Diff(With(before), With(after)).Count == 1);
     }
 
     [Fact]

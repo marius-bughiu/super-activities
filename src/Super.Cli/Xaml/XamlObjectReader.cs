@@ -31,7 +31,7 @@ internal sealed class XamlObjectReader
 
     // The prefixes in scope. Asking LINQ to XML for each name would search all ancestors again.
     private readonly Dictionary<string, Stack<string>> _prefixes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _namespaces = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _namespaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XamlObject> _names = new(StringComparer.Ordinal);
     private readonly List<XamlReference> _references = [];
     // The namespaces that mc:Ignorable lists here or further outside, and the ones of the designer in use that it does not list.
@@ -384,19 +384,31 @@ internal sealed class XamlObjectReader
     private XamlText ParseContent(string text, int line) => text.Length >= 2 && text[0] == '[' && text[^1] == ']'
         ? new XamlText(TextKind.VisualBasic, text[1..^1]) { Line = line } : new XamlText(TextKind.Literal, text) { Line = line, Namespaces = Namespaces(text) };
 
+    // One namespace for each prefix. Several assemblies of .NET can lead to the same type, but only for the names that exist.
+    // With one other name behind the prefix, the namespace counts as it is.
     private IReadOnlyList<string> Namespaces(string text)
     {
         List<string> result = [];
-        HashSet<string>? known = null;
+        Dictionary<string, int>? known = null;
         for (int colon = text.IndexOf(':'); colon >= 0; colon = text.IndexOf(':', colon + 1))
         {
-            int start = colon;
+            int start = colon, end = colon + 1;
             while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.' or '-')) start--;
-            if (start == colon || colon + 1 == text.Length || !char.IsLetter(text[colon + 1]) && text[colon + 1] != '_') continue;
+            if (start == colon || end == text.Length || !char.IsLetter(text[end]) && text[end] != '_') continue;
             string prefix = text[start..colon];
-            if (Namespace(prefix) is not { } ns || !(known ??= new(StringComparer.Ordinal)).Add(prefix)) continue;
-            if (!_namespaces.TryGetValue(ns, out string? name)) _namespaces[ns] = name = XamlTypeName.Namespace(ns, "");
-            result.Add(name);
+            if (Namespace(prefix) is not { } ns) continue;
+            bool again = (known ??= new(StringComparer.Ordinal)).TryGetValue(prefix, out int index);
+            if (again && result[index] == ns) continue;
+            while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_')) end++;
+            string name = XamlTypeName.Namespace(ns, text[(colon + 1)..end]);
+            if (!again)
+            {
+                // Many texts can have the same namespace.
+                if (!_namespaces.TryGetValue(name, out string? shared)) _namespaces.Add(shared = name);
+                known[prefix] = result.Count;
+                result.Add(shared);
+            }
+            else if (name == ns) result[index] = ns;
         }
         return result;
     }

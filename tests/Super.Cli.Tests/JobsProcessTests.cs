@@ -51,12 +51,13 @@ public sealed class JobsProcessTests
             start.ArgumentList.Add("--scope");
             start.ArgumentList.Add("OR.Default");
         }
+        // The first TLS connection of a busy Windows runner can take more than ten seconds. This test is not about limits.
         start.Environment["SUPER_EXTENSIONS_OUTBOUND_HTTP"] =
-            JsonSerializer.Serialize(new { caBundle = server.Bundle, proxyMode = "none", requestTimeoutMs = 10000 });
+            JsonSerializer.Serialize(new { caBundle = server.Bundle, proxyMode = "none", connectTimeoutMs = 60_000, requestTimeoutMs = 60_000 });
         start.Environment["SUPER_ORCHESTRATOR_CLIENT_ID"] = "app";
         start.Environment["SUPER_ORCHESTRATOR_CLIENT_SECRET"] = Secret;
         start.Environment["SUPER_ORCHESTRATOR_PAT"] = Personal;
-        using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var guard = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         using var process = Process.Start(start)!;
         try
         {

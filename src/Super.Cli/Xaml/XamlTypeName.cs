@@ -17,9 +17,6 @@ internal sealed record XamlTypeName(string Key, string Text)
         Collection = "{" + Clr + "System.Collections.ObjectModel" + Core + "}Collection", AssemblyReference = "{" + Activities + "}AssemblyReference";
     private const int MaxNesting = 32, MaxLength = 10_000;
 
-    // Windows - Legacy, Windows and cross-platform projects name another assembly for the same core types.
-    private static readonly HashSet<string> CoreAssemblies =
-        new(StringComparer.OrdinalIgnoreCase) { "mscorlib", "System.Private.CoreLib", "System.Runtime", "netstandard" };
     // The types of System.Activities that have a meaning for this tool. A file can use their namespace instead of the address.
     // A type in the wrong one does not load.
     private static readonly Dictionary<string, HashSet<string>> Known = new(StringComparer.Ordinal)
@@ -48,7 +45,7 @@ internal sealed record XamlTypeName(string Key, string Text)
         // The types for expressions moved to UiPath.Workflow. The loader finds them under both names, and Studio writes the older one.
         if (Known.TryGetValue(parts[0], out var known) && known.Contains(local) && (parts[1] == "System.Activities" || parts[1] == "UiPath.Workflow" && parts[0].StartsWith(Clr + "Microsoft.", StringComparison.Ordinal)))
             return Activities;
-        return CoreAssemblies.Contains(parts[1]) ? parts[0] + Core : name;
+        return FrameworkTypes.Contains(parts[1], parts[0][Clr.Length..], local) ? parts[0] + Core : name;
     }
 
     internal static XamlTypeName Of(string ns, string local) => new($"{{{Namespace(ns, local)}}}{local}", local);
