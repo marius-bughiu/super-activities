@@ -44,17 +44,39 @@ internal sealed class TextRedaction
             if (nesting <= MaxNesting && IsJson(text))
             {
                 var result = SearchJson(text, detectors, patterns, nesting);
-                if (result._findings.Count > 0)
-                {
-                    // An expression can also cover several values, or a name together with its value.
-                    if (patterns != null && !IsWithheld(result._findings, text)) result.Merge(patterns.Find(text), text);
-                    return result;
-                }
+                // An expression can also cover several values, or a name together with its value. The built-in
+                // detectors never do. In the text as written they would only find parts of an escape sequence.
+                if (patterns != null && !IsWithheld(result._findings, text))
+                    result.Merge(patterns.Find(text).Select(match => WholeEscapes(match, text)).ToArray(), text);
+                return result;
             }
             // Cut off or several documents. An escaped value would stay in the text without a finding.
             else if (UnicodeEscape.IsMatch(text)) return Plain(text, [new("limit", 0, text.Length)]);
         }
         return Plain(text, detectors.Find(text));
+    }
+
+    // Half of an escape sequence, such as the backslash of \u0020, would leave a text that is no JSON.
+    private static RedactionMatch WholeEscapes(RedactionMatch match, string text)
+    {
+        int start = Escape(match.Index)?.Start ?? match.Index, end = match.Index + match.Length;
+        end = Escape(end)?.End ?? end;
+        return match with { Index = start, Length = end - start };
+
+        // The sequence that starts before this position and ends after it.
+        (int Start, int End)? Escape(int index)
+        {
+            for (int i = Math.Max(0, index - 5); i < index; i++)
+            {
+                if (text[i] != '\\') continue;
+                int first = i;
+                while (first > 0 && text[first - 1] == '\\') first--;
+                int end = i + (i + 1 < text.Length && text[i + 1] == 'u' ? 6 : 2);
+                // Every second backslash is itself escaped.
+                if ((i - first) % 2 == 0 && index < end) return (i, Math.Min(end, text.Length));
+            }
+            return null;
+        }
     }
 
     private static TextRedaction Plain(string text, IReadOnlyList<RedactionMatch> matches) => new()

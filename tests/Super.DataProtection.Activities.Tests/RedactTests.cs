@@ -120,6 +120,30 @@ public sealed class RedactTests
             findings.Select(one => text.Substring(one.Offset, one.Length)));
     }
 
+    // Without its backslash, u0020@example.org looks like an address.
+    [Theory]
+    [InlineData("""{"x":"\u0020@example.org"}""")]
+    [InlineData("""{"x":"first\n@example.org"}""")]
+    [InlineData("""{"x":"\\\u0020@example.org","\t@example.org":1}""")]
+    public void AnEscapeSequenceIsNoPartOfAValue(string text)
+    {
+        Assert.Equal((text, 0), (Redact(text).Text, Redact(text).Findings.Length));
+        // An expression also searches the text as written. It then hides the whole sequence.
+        var (redacted, findings) = Redact(text, [], ["[a-z0-9]+@example"]);
+        using var document = JsonDocument.Parse(redacted);
+        Assert.DoesNotContain("@example", redacted);
+        Assert.All(findings, one => Assert.Equal("regex-1", one.Type));
+    }
+
+    [Theory]
+    [InlineData("""["a\u0040b"]""", "0b", """["a[redacted]"]""")]
+    [InlineData("""["a\u0040b"]""", "a.u", """["[redacted]b"]""")]
+    [InlineData("""["a\nb"]""", "nb", """["a[redacted]"]""")]
+    [InlineData("""["a\\nb"]""", "nb", """["a\\[redacted]"]""")]
+    [InlineData("""["a\\\nb"]""", "nb", """["a\\[redacted]"]""")]
+    public void AnExpressionHidesWholeEscapeSequences(string text, string pattern, string expected) =>
+        Assert.Equal(expected, Redact(text, [], [pattern]).Text);
+
     [Theory]
     [InlineData("""{"mail":"ana\u0040example.org"} /* note */""", """{"mail":"[redacted]"} /* note */""")]
     [InlineData("""["ana\u0040example.org"] // see https://example.org""", """["[redacted]"] // see https://example.org""")]
