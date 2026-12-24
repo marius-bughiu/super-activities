@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Super.Extensions;
 using UiPath.Activities.Api.Base;
 
@@ -11,12 +12,17 @@ internal sealed record SummarySettings(bool Enabled, int Slowest = 10, bool Mess
     internal const string Prefix = "Super.Diagnostics.RunSummary.";
     internal const int MaxSlowest = 50;
     internal static readonly SummarySettings Off = new(false);
+    private static readonly ConditionalWeakTable<RunConfiguration, SummarySettings> Runs = new();
 
-    internal static SummarySettings Read(IActivitiesSettingsReader? settings)
+    /// <summary>The settings of one run, read once.</summary>
+    internal static SummarySettings For(IActivitiesSettingsReader? settings) =>
+        settings is RunConfiguration run ? Runs.GetValue(run, static run => Read(run)) : Read(settings);
+
+    private static SummarySettings Read(IActivitiesSettingsReader? settings)
     {
         try
         {
-            // A self-hosted caller may create the extension outside activation.
+            // Without a run only the environment and the machine file apply.
             var run = settings as RunConfiguration ?? new RunConfiguration(settings);
             if (run.Disabled || run.Failed) return Off;
             // The summary is on by default, so a missing asset must not fail the settings of the whole run.

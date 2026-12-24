@@ -9,7 +9,7 @@ namespace Super.Diagnostics.Activities;
 /// The counts of one run. A long loop adds nothing to it but numbers. Only the slowest activities, a few groups of
 /// exceptions and the definitions of the workflow take memory. It never holds an argument or an exception.
 /// </summary>
-internal sealed class RunTotals(SummarySettings settings)
+internal sealed class RunTotals(RunSummaryExtension source)
 {
     internal const int MaxGroups = 10;
 
@@ -32,12 +32,12 @@ internal sealed class RunTotals(SummarySettings settings)
     private readonly object _gate = new();
     // Coded runs create definitions as they go and drop them again.
     private readonly ConditionalWeakTable<Activity, StepProfile> _steps = new();
-    private readonly Slow[] _slowest = new Slow[settings.Slowest];
+    private Slow[] _slowest = [];
     private readonly Dictionary<(string Type, string Source), Group> _groups = new();
     private readonly long[] _transactions = new long[Enum.GetValues<TransactionResult>().Length];
-    // Retry scopes that are open, and those that have not started their body yet.
-    private Dictionary<Activity, (int Open, int Waiting)>? _retries;
-    private Dictionary<Activity, Activity>? _bodies;
+    // Instances of retry scopes that have not started their body yet.
+    private readonly List<(Activity Scope, string Instance)> _waiting = [];
+    private SummarySettings _settings = SummarySettings.Off;
     private RunContext? _binding;
     private long _executed, _closed, _faulted, _canceled, _notStarted, _retried, _hidden;
     private long _handled, _unhandled, _withheld, _other;
@@ -52,23 +52,24 @@ internal sealed class RunTotals(SummarySettings settings)
             _executed++;
             if (context.IsRoot) _rootStarted = true;
             if (context.Settings.Level is ActivityTelemetryLevel.Off or ActivityTelemetryLevel.Summary) _hidden++;
-            var activity = context.Definition;
-            if (_bodies?.TryGetValue(activity, out var scope) == true) Attempt(scope!);
-            if (Profile(context, owner).RetryBody is not { } body) return;
-            _retries ??= new(ReferenceEqualityComparer.Instance);
-            var (open, waiting) = _retries.GetValueOrDefault(activity);
-            _retries[activity] = (open + 1, waiting + 1);
-            (_bodies ??= new(ReferenceEqualityComparer.Instance))[body] = activity;
+            var step = Profile(context, owner);
+            if (step.RetriedBy is { } scope && !Leave(scope, null)) _retried++;
+            if (step.Retries) _waiting.Add((context.Definition, context.InstanceId));
         }
     }
 
-    // The records do not tell which instance of a scope starts its body. The first start of each instance
-    // is not a retry, so it is enough to count how many instances still wait for one.
-    private void Attempt(Activity scope)
+    // The records do not name the scope instance of an attempt. The first attempt follows the start of its scope
+    // directly, so it belongs to the latest instance that still waits. If none does, the attempt is a retry.
+    // This also holds for a scope that began before the workflow was suspended.
+    private bool Leave(Activity scope, string? instance)
     {
-        var (open, waiting) = _retries![scope];
-        if (waiting == 0) _retried++;
-        else _retries[scope] = (open, waiting - 1);
+        for (int i = _waiting.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(_waiting[i].Scope, scope) || instance != null && _waiting[i].Instance != instance) continue;
+            _waiting.RemoveAt(i);
+            return true;
+        }
+        return false;
     }
 
     internal void End(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner)
@@ -87,8 +88,8 @@ internal sealed class RunTotals(SummarySettings settings)
             else _canceled++;
 
             var step = Profile(context, owner);
-            if (step.RetryBody != null && _retries?.TryGetValue(context.Definition, out var scope) == true && scope.Open > 0)
-                _retries[context.Definition] = (scope.Open - 1, Math.Min(scope.Waiting, scope.Open - 1));
+            // A scope can end without a single attempt, for example because its settings are invalid.
+            if (step.Retries) Leave(context.Definition, context.InstanceId);
             if (context.State == ActivityStates.Closed) _transactions[(int)step.Transaction]++;
             if (step.Listed && context.Duration is { } duration && context.Settings.ShouldEmit(context.State))
                 Rank(context, duration);
@@ -110,7 +111,8 @@ internal sealed class RunTotals(SummarySettings settings)
     private StepProfile Profile(ExtensionExecutionContext context, ExtensionDispatchTrackingParticipant owner)
     {
         if (_steps.TryGetValue(context.Definition, out var step)) return step;
-        step = StepProfile.Create(context.Definition, context.IsRoot, owner.IsInternal(context.DefinitionId));
+        step = StepProfile.Create(context.Definition, owner.ParentOf(context.DefinitionId), context.IsRoot,
+            owner.IsInternal(context.DefinitionId));
         _steps.Add(context.Definition, step);
         return step;
     }
@@ -120,6 +122,7 @@ internal sealed class RunTotals(SummarySettings settings)
         lock (_gate)
         {
             Protect(fault.Run, owner);
+            if (!_settings.Enabled) return;
             if (fault.Handled) _handled++;
             else _unhandled++;
             // Rules that hide an activity also hide which exception it threw.
@@ -139,7 +142,7 @@ internal sealed class RunTotals(SummarySettings settings)
                 _groups.Add(key, group = new() { Kind = fault.Kind });
             }
             group.Activity ??= fault.FaultSource.Name;
-            if (settings.Messages) group.Message ??= fault.Exception.Message;
+            if (_settings.Messages) group.Message ??= fault.Exception.Message;
             if (fault.Handled) group.Handled++;
             else group.Unhandled++;
         }
@@ -151,6 +154,12 @@ internal sealed class RunTotals(SummarySettings settings)
         int secrets = owner.Configuration?.SensitiveValueCount ?? 0;
         if (ReferenceEquals(_binding, run) && _sensitiveValueCount == secrets) return;
         bool rebound = _binding != null && !ReferenceEquals(_binding, run);
+        if (!ReferenceEquals(_binding, run))
+        {
+            _settings = source.SettingsFor(owner);
+            Array.Resize(ref _slowest, _settings.Slowest);
+            _listed = Math.Min(_listed, _slowest.Length);
+        }
         _binding = run;
         _sensitiveValueCount = secrets;
         // The report removes a new secret from whole names. A shortened text can hold a part of it.

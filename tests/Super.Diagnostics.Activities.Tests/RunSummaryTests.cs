@@ -372,6 +372,31 @@ public sealed class RunSummaryTests : IDisposable
         Assert.Equal(2 * 2 + 2 * 2, Number(Summary().GetProperty("activities"u8), "retried"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AScopeThatFailsBeforeItsFirstAttemptHidesNoRetry(bool first)
+    {
+        var item = new DelegateInArgument<bool>();
+        // Both branches share one definition. The delay lets the other branch start between two attempts.
+        Run(new ParallelForEach<bool>
+        {
+            Values = new InArgument<IEnumerable<bool>>(_ => new[] { first, !first }),
+            Body = new ActivityAction<bool>
+            {
+                Argument = item,
+                Handler = Recover(new RetryScope
+                {
+                    Attempts = 3, Invalid = item,
+                    ActivityBody = new ActivityAction { Handler = new Delay { Duration = TimeSpan.FromMilliseconds(20) } }
+                })
+            }
+        });
+        var counts = Summary().GetProperty("activities"u8);
+        Assert.Equal(2, Number(counts, "retried"));
+        Assert.True(Number(counts, "faulted") > 0);
+    }
+
     [Fact]
     public void TransactionsAreCountedByTheStatusInTheirDefinition()
     {
@@ -405,17 +430,30 @@ public sealed class RunSummaryTests : IDisposable
             new(Code<ErrorType>("UiPath.Core.Activities.ErrorType.Application"))));
         Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>("If(ok, ProcessingStatus.Successful, ProcessingStatus.Failed)"))));
         // The end of an expression can look like a constant.
-        Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>(
+        Assert.Equal(TransactionResult.Unknown, Read(new(CSharp(
             "ok ? UiPath.Core.ProcessingStatus.Failed : UiPath.Core.ProcessingStatus.Successful"))));
-        Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>("ok?ProcessingStatus.Failed:ProcessingStatus.Successful"))));
-        Assert.Equal(TransactionResult.Successful, Read(new(Code<ProcessingStatus>(" global::UiPath.Core.ProcessingStatus.Successful "))));
-        Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>("config.Successful"))));
+        Assert.Equal(TransactionResult.Unknown, Read(new(CSharp("ok?ProcessingStatus.Failed:ProcessingStatus.Successful"))));
+        Assert.Equal(TransactionResult.Successful, Read(new(CSharp(" global::UiPath.Core.ProcessingStatus.Successful "))));
+        Assert.Equal(TransactionResult.Successful, Read(new(Code<ProcessingStatus>("Global.UiPath.Core.ProcessingStatus.Successful"))));
+        // Visual Basic ignores the case of a name and C# does not.
+        Assert.Equal(TransactionResult.FailedBusiness, Read(new(Code<ProcessingStatus>("uipath.core.processingstatus.FAILED")),
+            new(Code<ErrorType>("errortype.business"))));
+        Assert.Equal(TransactionResult.Unknown, Read(new(CSharp("processingstatus.successful"))));
+        // The value of a variable can be any other one, even if its property is called like the type.
+        foreach (var text in new[] { "config.Successful", "config.ProcessingStatus.Successful", "Core.ProcessingStatus.Successful" })
+        {
+            Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>(text))));
+            Assert.Equal(TransactionResult.Unknown, Read(new(CSharp(text))));
+        }
+        Assert.Equal(TransactionResult.Unknown, Read(new(CSharp("global::ProcessingStatus.Successful"))));
+        Assert.Equal(TransactionResult.Unknown, Read(new(Code<ProcessingStatus>("ProcessingStatus.Skipped"))));
         Assert.Equal(TransactionResult.Unknown, Read(new(new Variable<ProcessingStatus>("status"))));
         Assert.Equal(TransactionResult.Unknown, Read(new(_ => ProcessingStatus.Successful)));
         Assert.Equal(TransactionResult.Unknown, Read(new(ProcessingStatus.Failed)));
         Assert.Equal(TransactionResult.Unknown, Read(null));
 
         static Activity<T> Code<T>(string text) => new Microsoft.VisualBasic.Activities.VisualBasicValue<T>(text);
+        static Activity<ProcessingStatus> CSharp(string text) => new Microsoft.CSharp.Activities.CSharpValue<ProcessingStatus>(text);
     }
 
     [Fact]
@@ -436,6 +474,82 @@ public sealed class RunSummaryTests : IDisposable
         Assert.DoesNotContain("4711", record);
         Assert.DoesNotContain("synthetic-credential", record);
         Assert.DoesNotContain("argument-canary", record);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMessageThatWasCutBeforeTheCredentialWasKnownIsLeftOut(bool learn)
+    {
+        // Longer than any message in the record, so that only its beginning would remain.
+        var credential = "late-canary" + new string('x', 4000);
+        Run(new TryCatch
+        {
+            Try = new Fail(new InvalidOperationException("Failed " + credential)) { DisplayName = "Call" },
+            Catches = { new Catch<Exception> { Action = new ActivityAction<Exception> { Handler = learn ? new Learn(credential) : Work("Handler") } } }
+        }, new(true, Messages: true));
+        var group = Assert.Single(Summary().GetProperty("exceptions"u8).GetProperty("groups"u8).EnumerateArray());
+        Assert.Equal(("Call", 1), (Name(group), Number(group, "handled")));
+        if (learn) Assert.DoesNotContain("late-canary", Assert.Single(_sink.Records));
+        else Assert.StartsWith("Failed late-canary", group.GetProperty("message"u8).GetString());
+    }
+
+    [Fact]
+    public void AHostInstanceUsesTheSettingsOfEachRun()
+    {
+        var shared = new RunSummaryExtension();
+        foreach (var (settings, slowest, message) in new (Dictionary<string, object> Settings, int? Slowest, string? Message)[]
+        {
+            (new() { ["Super.Diagnostics.RunSummary.Enabled"] = "false" }, null, null),
+            (new() { ["Super.Diagnostics.RunSummary.MaxSlowest"] = "1", ["Super.Diagnostics.RunSummary.IncludeMessages"] = "true" }, 1, "Slow answer"),
+            (new(), 4, null)
+        })
+        {
+            var root = new Sequence { Activities = { Work("One"), Work("Two"), Recover(new Fail(new TimeoutException("Slow answer"))) } };
+            new WorkflowInvoker(root).UseSuperExtensions(root, [shared, _sink], projectSettings: new DictionarySettingsReader(settings)).Invoke(Limit);
+            if (slowest == null)
+            {
+                Assert.Empty(_sink.Records);
+                continue;
+            }
+            var summary = Summary();
+            Assert.Equal(slowest, summary.GetProperty("slowest"u8).GetArrayLength());
+            var group = Assert.Single(summary.GetProperty("exceptions"u8).GetProperty("groups"u8).EnumerateArray());
+            Assert.Equal(message, group.GetProperty("message"u8).GetString());
+            _sink.Records.Clear();
+        }
+    }
+
+    [Theory]
+    [InlineData("false", "true", false)]
+    [InlineData("false", "true", true)]
+    [InlineData("true", "false", true)]
+    public void SuperInitializeCanChangeTheSettingsOfAHostInstance(string host, string job, bool faults)
+    {
+        const string Enabled = "Super.Diagnostics.RunSummary.Enabled";
+        var configuration = new Dictionary<string, string> { [Enabled] = job, ["Super.Diagnostics.RunSummary.MaxSlowest"] = "2" };
+        var root = new Sequence
+        {
+            Activities =
+            {
+                Work("Before"), new SuperInitialize { Configuration = new InArgument<Dictionary<string, string>>(_ => configuration) },
+                Work("One"), Work("Two"), Work("Three"), Recover(new Fail(new IOException()))
+            }
+        };
+        // The workflow collects exceptions from its start or not at all.
+        IActivityExtension other = faults ? new FaultListener() : new EndStatus();
+        new WorkflowInvoker(root).UseSuperExtensions(root, [other, new RunSummaryExtension(), _sink],
+            projectSettings: new DictionarySettingsReader(new() { [Enabled] = host })).Invoke(Limit);
+        if (job == "false")
+        {
+            Assert.Empty(_sink.Records);
+            return;
+        }
+        var summary = Summary();
+        Assert.Equal(2, summary.GetProperty("slowest"u8).GetArrayLength());
+        var exceptions = summary.GetProperty("exceptions"u8);
+        Assert.Equal((faults ? 1 : 0, faults), (Number(exceptions, "handled"), exceptions.GetProperty("observed"u8).GetBoolean()));
+        Assert.True(summary.GetProperty("gaps"u8).GetBoolean());
     }
 
     [Theory]
@@ -474,6 +588,37 @@ public sealed class RunSummaryTests : IDisposable
         var summary = Check(record);
         Assert.True(summary.GetProperty("truncated"u8).GetBoolean());
         Assert.All(summary.GetProperty("slowest"u8).EnumerateArray(), item => Assert.Equal(128, Name(item)!.Length));
+    }
+
+    [Theory]
+    [InlineData(SummaryReport.MaxSinks)]
+    [InlineData(64)]
+    public void ManySinksStayWithinTheLengthToo(int count)
+    {
+        // The longest names and counters that can occur, with text that needs six characters for each of its own.
+        var sinks = Enumerable.Range(1, count).Select(i =>
+            new SuperSinkStatus($"S{i:00}{new string('n', 61)}", 4_000_000_000_000_000, 1_000_000_000_000_000, 1_000_000_000_000_000 + i, i)).ToArray();
+        var report = new SummaryReport
+        {
+            Available = true, ProcessName = new string('<', 200), Status = new() { Sinks = sinks },
+            Slowest = Enumerable.Range(1, SummarySettings.MaxSlowest).Select(i =>
+                new SlowActivity(new string('<', 200), "Type", $"{i}", "Closed", DateTime.UtcNow, TimeSpan.FromSeconds(1))).ToArray()
+        };
+        string json = report.ToJson();
+        Assert.InRange(json.Length, 1, SummaryReport.MaxLength);
+        var summary = Check(json);
+        Assert.True(summary.GetProperty("truncated"u8).GetBoolean());
+        var health = summary.GetProperty("health"u8);
+        var listed = health.GetProperty("sinks"u8).EnumerateArray().ToArray();
+        var others = health.GetProperty("otherSinks"u8);
+        Assert.Equal((SummaryReport.MaxSinks, count - SummaryReport.MaxSinks), (listed.Length, Number(others, "count")));
+        // The last ones lost the most.
+        Assert.Equal(sinks.TakeLast(SummaryReport.MaxSinks).Select(sink => sink.Name), listed.Select(item => item.GetProperty("name"u8).GetString()));
+        foreach (var (name, total) in new[]
+        {
+            ("accepted", sinks.Sum(sink => sink.Accepted)), ("exported", sinks.Sum(sink => sink.Exported)), ("dropped", sinks.Sum(sink => sink.Dropped)),
+            ("failed", sinks.Sum(sink => sink.Failed)), ("pending", sinks.Sum(sink => sink.Pending))
+        }) Assert.Equal(total, listed.Append(others).Sum(item => item.GetProperty(name).GetInt64()));
     }
 
     [Fact]
@@ -697,10 +842,10 @@ public sealed class RunSummaryTests : IDisposable
     }
 
     // A credential that the run resolves only now.
-    private sealed class Learn : CodeActivity
+    private sealed class Learn(string credential = "synthetic-credential") : CodeActivity
     {
         protected override void Execute(CodeActivityContext context) =>
-            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect("synthetic-credential");
+            ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(credential);
     }
 
     private sealed class RawRecords : TrackingParticipant
@@ -742,6 +887,13 @@ public sealed class RunSummaryTests : IDisposable
         }
         void IBindingCleanup.Finish(RunContext binding) => finish?.Invoke(_owner!);
         void IBindingCleanup.Release(RunContext binding) { }
+    }
+
+    private sealed class FaultListener : IWorkflowEventExtension
+    {
+        public string Name => "Faults";
+        public WorkflowEvents Subscriptions => WorkflowEvents.Faults;
+        public bool AppliesTo(Activity activity) => false;
     }
 
     // Drives the counts of the summary with the callbacks of a real run and measures only them.

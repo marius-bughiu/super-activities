@@ -27,15 +27,24 @@ namespace UiPath.Core.Activities
     {
         public ActivityDelegate? ActivityBody { get; set; }
         public int Attempts { get; set; }
+        /// <summary>The scope fails before its first attempt, as with a negative number of retries.</summary>
+        public InArgument<bool> Invalid { get; set; } = new();
         private readonly Variable<int> _attempt = new();
 
         protected override void CacheMetadata(NativeActivityMetadata metadata)
         {
+            var invalid = new RuntimeArgument(nameof(Invalid), typeof(bool), ArgumentDirection.In);
+            metadata.Bind(Invalid, invalid);
+            metadata.AddArgument(invalid);
             metadata.AddDelegate(ActivityBody);
             metadata.AddImplementationVariable(_attempt);
         }
 
-        protected override void Execute(NativeActivityContext context) => Next(context, null);
+        protected override void Execute(NativeActivityContext context)
+        {
+            if (Invalid.Get(context)) throw new ArgumentException("Invalid number of retries.");
+            Next(context, null);
+        }
 
         private void Next(NativeActivityContext context, ActivityInstance? completed)
         {

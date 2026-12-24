@@ -13,12 +13,16 @@ namespace Super.Diagnostics.Activities;
 public sealed class RunSummaryExtension : IRunSummarySource, IStaticActivityFilter
 {
     internal const string Kind = TelemetrySchema.Prefix + "job.summary";
-    private readonly SummarySettings _settings;
+    private readonly SummarySettings? _fixed;
 
-    /// <summary>Read the settings of this binding. The summary is on by default.</summary>
-    public RunSummaryExtension() : this(SummarySettings.Read(SuperExtensions.CurrentSettings)) { }
+    /// <summary>Uses the settings of each run, so one instance can serve several runs. The summary is on by default.</summary>
+    public RunSummaryExtension() { }
 
-    internal RunSummaryExtension(SummarySettings settings) => _settings = settings;
+    internal RunSummaryExtension(SummarySettings settings) => _fixed = settings;
+
+    // A host creates the extension before a run has settings.
+    private bool Enabled => (_fixed ?? SummarySettings.For(SuperExtensions.CurrentSettings)).Enabled;
+    internal SummarySettings SettingsFor(ExtensionDispatchTrackingParticipant owner) => _fixed ?? SummarySettings.For(owner.Configuration);
 
     /// <inheritdoc />
     public string Name => "RunSummary";
@@ -27,27 +31,27 @@ public sealed class RunSummaryExtension : IRunSummarySource, IStaticActivityFilt
     public bool CapturesArguments => false;
 
     /// <summary>Exception types need fault records. Without them the summary has the other counts only.</summary>
-    public WorkflowEvents Subscriptions => _settings.Enabled ? WorkflowEvents.Faults : WorkflowEvents.None;
+    public WorkflowEvents Subscriptions => Enabled ? WorkflowEvents.Faults : WorkflowEvents.None;
 
     /// <inheritdoc />
-    public bool AppliesTo(Activity activity) => _settings.Enabled;
+    public bool AppliesTo(Activity activity) => Enabled;
 
     /// <inheritdoc />
     public void OnActivityStarted(ExtensionExecutionContext context)
     {
-        if (RuntimeScope.Dispatcher is { } owner && _settings.Enabled) For(owner).Start(context, owner);
+        if (RuntimeScope.Dispatcher is { } owner) For(owner).Start(context, owner);
     }
 
     /// <inheritdoc />
     public void OnActivityClosed(ExtensionExecutionContext context)
     {
-        if (RuntimeScope.Dispatcher is { } owner && _settings.Enabled) For(owner).End(context, owner);
+        if (RuntimeScope.Dispatcher is { } owner) For(owner).End(context, owner);
     }
 
     /// <inheritdoc />
     public void OnActivityFaulted(ActivityFaultEvent context)
     {
-        if (RuntimeScope.Dispatcher is { } owner && _settings.Enabled) For(owner).Fault(context, owner);
+        if (RuntimeScope.Dispatcher is { } owner) For(owner).Fault(context, owner);
     }
 
     private RunTotals For(ExtensionDispatchTrackingParticipant owner) =>
@@ -56,11 +60,11 @@ public sealed class RunSummaryExtension : IRunSummarySource, IStaticActivityFilt
     // The steps of a coded run can start in parallel.
     private RunTotals Create(ExtensionDispatchTrackingParticipant owner)
     {
-        var created = new RunTotals(_settings);
+        var created = new RunTotals(this);
         return Interlocked.CompareExchange(ref owner.SummaryState, created, null) as RunTotals ?? created;
     }
 
-    bool IRunSummarySource.Summarizes => _settings.Enabled;
+    bool IRunSummarySource.Summarizes => Enabled;
 
     RunSummaryRecord? IRunSummarySource.Summarize(ExtensionDispatchTrackingParticipant owner, RunEnd end)
     {
@@ -86,7 +90,7 @@ public sealed class RunSummaryExtension : IRunSummarySource, IStaticActivityFilt
         var owner = SuperExtensions.TryDispatcherFor(context);
         if (owner == null || owner.Configuration?.IsDisabled(typeof(RunSummaryExtension)) == true ||
             owner.Extensions.OfType<RunSummaryExtension>().FirstOrDefault(e =>
-                e._settings.Enabled && !owner.Failures.IsDisabled(e)) is not { } summary)
+                e.SettingsFor(owner).Enabled && !owner.Failures.IsDisabled(e)) is not { } summary)
             return new() { Status = status, WorkflowInstanceId = context.WorkflowInstanceId };
         return summary.For(owner).Report(owner.ContextFor(context.WorkflowInstanceId), owner, status, end: null);
     }

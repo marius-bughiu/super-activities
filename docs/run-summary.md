@@ -24,6 +24,9 @@ The summary is on by default. These settings work like all [Super settings](conf
 An invalid value or a missing asset turns the summary off and logs `SUPER-D014`. The job and the other
 extensions continue.
 
+A self-hosted application passes `new RunSummaryExtension()` to `UseSuperExtensions`. Put the settings above in its
+`projectSettings`. One instance can serve several runs, and each run uses its own settings.
+
 The [sample](../samples/run-summary/README.md) is a small workflow that reads its own summary.
 
 ## Where it goes
@@ -52,6 +55,8 @@ customEvents
 The document follows this [JSON schema](telemetry/run-summary/1.0.0.schema.json). It stays within 8,192
 characters, because Application Insights [cuts longer property values](https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/service-limits#application-insights).
 If necessary the lists lose their last entries and `truncated` is `true`. The counts stay complete.
+With more than 16 destinations, `health.sinks` keeps the ones that lost the most events, `health.otherSinks` adds up
+the rest and `truncated` is `true`.
 
 ## Activities
 
@@ -106,8 +111,8 @@ definition of the activity and never from an argument value.
 
 | Case | Result |
 | --- | --- |
-| The status is a constant, as in the REFramework | `successful`, `failedBusiness` or `failedApplication` |
-| The status is a variable or an expression, possible [from System activities 25.10 on](https://docs.uipath.com/activities/other/latest/workflow/release-notes-uipath-system-activities) | `unknown` |
+| The status is a constant, as in the REFramework. In code, only the type name can stand before it, alone or with its whole namespace. | `successful`, `failedBusiness` or `failedApplication` |
+| The status is a variable or another expression, possible [from System activities 25.10 on](https://docs.uipath.com/activities/other/latest/workflow/release-notes-uipath-system-activities) | `unknown` |
 | [Continue On Error](https://docs.uipath.com/activities/other/latest/workflow/set-transaction-status) is on and the call fails | Counts, although the status was not set |
 | The activity is in a workflow that runs as its own instance | Counts only in the summary of that instance, if it runs Super Initialize |
 | A coded workflow calls `system.SetTransactionStatus` | Not visible to Super |

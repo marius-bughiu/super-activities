@@ -106,7 +106,7 @@
       "type": "object",
       "description": "The counters of Get Super Status when the summary was made.",
       "additionalProperties": false,
-      "required": ["extensionErrors", "dispatcherErrors", "unmappedActivities", "volume", "sinks"],
+      "required": ["extensionErrors", "dispatcherErrors", "unmappedActivities", "volume", "sinks", "otherSinks"],
       "properties": {
         "extensionErrors": { "type": "integer", "minimum": 0},
         "dispatcherErrors": { "type": "integer", "minimum": 0},
@@ -126,6 +126,7 @@
         },
         "sinks": {
           "type": "array",
+          "maxItems": 16,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -138,6 +139,20 @@
               "failed": { "type": "integer", "minimum": 0},
               "pending": { "type": "integer", "minimum": 0}
             }
+          }
+        },
+        "otherSinks": {
+          "type": "object",
+          "description": "The sum of the destinations that sinks does not list.",
+          "additionalProperties": false,
+          "required": ["count", "accepted", "exported", "dropped", "failed", "pending"],
+          "properties": {
+            "count": { "type": "integer", "minimum": 0},
+            "accepted": { "type": "integer", "minimum": 0},
+            "exported": { "type": "integer", "minimum": 0},
+            "dropped": { "type": "integer", "minimum": 0},
+            "failed": { "type": "integer", "minimum": 0},
+            "pending": { "type": "integer", "minimum": 0}
           }
         }
       }

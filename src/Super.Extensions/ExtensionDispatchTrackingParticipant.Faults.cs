@@ -18,7 +18,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     internal bool ObservesFaults => Has(WorkflowEvents.Faults);
 
     private sealed record PendingFault(Guid InstanceId, DateTime Time, long Number, ActivityInfo Source,
-        string? Handler, FaultKind Kind, ExceptionInfo Exception, FaultEvidence? Evidence);
+        string? Handler, FaultKind Kind, ExceptionInfo Exception, int SensitiveValueCount, FaultEvidence? Evidence);
 
     // Keep only unresolved faults. A candidate handler can decline or rethrow the original.
     private Dictionary<string, PendingFault>? _faults;
@@ -101,7 +101,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             catch (Exception) { }
         }
         var info = new ExceptionInfo(type.FullName ?? type.Name, message);
-        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info,
+        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info, sensitiveValueCount,
             Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
     }
 
@@ -161,8 +161,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         // A handler can run arbitrarily many activities before closing or rethrowing.
         // Use the deciding record for ordering so those callbacks never need to wait.
         var info = fault.Exception;
-        if (fault.Evidence is { } evidence && evidence.Key.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0))
-            info = info with { Message = null };
+        // The handler can have resolved a credential. A message that was cut before can hold a part of it.
+        if (fault.SensitiveValueCount != (Configuration?.SensitiveValueCount ?? 0)) info = info with { Message = null };
         _spans?.FaultDecided(fault.Source.InstanceId, handled, Describe(fault, handled, info.Message));
         var e = new ActivityFaultEvent(ContextFor(fault.InstanceId), fault.Time, number, SafeIdentity(fault.Source),
             handled, fault.Kind, info)

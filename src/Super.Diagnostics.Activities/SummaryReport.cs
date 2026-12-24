@@ -20,6 +20,8 @@ internal sealed record SummaryReport
     // Application Insights cuts longer property values, which would leave invalid JSON.
     internal const int MaxLength = 8192;
     private const int MaxText = 128, MaxMessage = 256;
+    // With this many sinks the document fits even if every list is empty. The others appear as one sum.
+    internal const int MaxSinks = 16;
     // Names in other languages stay short. Characters that matter in HTML are still escaped.
     private static readonly JsonWriterOptions Json = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
@@ -78,7 +80,7 @@ internal sealed record SummaryReport
             json.WriteBoolean("available", Available);
             json.WriteBoolean("partial", Partial);
             json.WriteBoolean("gaps", Gaps);
-            json.WriteBoolean("truncated", entries < Slowest.Count || entries < Exceptions.Count);
+            json.WriteBoolean("truncated", entries < Slowest.Count || entries < Exceptions.Count || Status.Sinks.Count > MaxSinks);
             json.WriteString("workflowInstanceId", Run?.WorkflowInstanceId ?? WorkflowInstanceId);
             if (Run?.JobId is { } job) json.WriteString("jobId", job);
             else json.WriteNull("jobId");
@@ -164,23 +166,37 @@ internal sealed record SummaryReport
             json.WriteNumber("overflowDropped", Status.Volume.OverflowDropped);
             json.WriteNumber("discarded", Status.Volume.Discarded);
             json.WriteEndObject();
+            // The sinks that lost the most stay visible.
+            var listed = Status.Sinks.Count <= MaxSinks ? Status.Sinks
+                : Status.Sinks.OrderByDescending(static sink => sink.Dropped + sink.Failed).Take(MaxSinks)
+                    .OrderBy(static sink => sink.Name, StringComparer.Ordinal).ToArray();
             json.WriteStartArray("sinks");
-            foreach (var sink in Status.Sinks)
+            foreach (var sink in listed)
             {
                 json.WriteStartObject();
                 json.WriteString("name", sink.Name);
-                json.WriteNumber("accepted", sink.Accepted);
-                json.WriteNumber("exported", sink.Exported);
-                json.WriteNumber("dropped", sink.Dropped);
-                json.WriteNumber("failed", sink.Failed);
-                json.WriteNumber("pending", sink.Pending);
+                WriteCounters(json, [sink]);
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            var others = Status.Sinks.Except(listed).ToArray();
+            json.WriteStartObject("otherSinks");
+            json.WriteNumber("count", others.Length);
+            WriteCounters(json, others);
+            json.WriteEndObject();
             json.WriteEndObject();
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    private static void WriteCounters(Utf8JsonWriter json, SuperSinkStatus[] sinks)
+    {
+        json.WriteNumber("accepted", sinks.Sum(static sink => sink.Accepted));
+        json.WriteNumber("exported", sinks.Sum(static sink => sink.Exported));
+        json.WriteNumber("dropped", sinks.Sum(static sink => sink.Dropped));
+        json.WriteNumber("failed", sinks.Sum(static sink => sink.Failed));
+        json.WriteNumber("pending", sinks.Sum(static sink => sink.Pending));
     }
 
     private static string? Clip(string? text, int limit = MaxText) => text == null || text.Length <= limit ? text

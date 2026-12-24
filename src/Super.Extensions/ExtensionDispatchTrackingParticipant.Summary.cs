@@ -1,10 +1,12 @@
+using System.Activities;
+
 namespace Super.Extensions;
 
 // Implemented by the companion Diagnostics package. It counts in its ordinary activity callbacks, which
 // no volume or level setting filters. The dispatcher decides when the run has nothing more to count.
 internal interface IRunSummarySource : IWorkflowEventExtension
 {
-    /// <summary>False while the summary is off. Read when the run binds its extensions.</summary>
+    /// <summary>False while the summary is off in the current settings. Read when the run binds them.</summary>
     bool Summarizes { get; }
 
     /// <summary>Called once for each part of a run, after every other event has left or failed.</summary>
@@ -23,6 +25,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 {
     private IRunSummarySource? _summarizer;
     private bool _paused;
+
+    private static IRunSummarySource? SummarySource(ExtensionRegistry registry) =>
+        registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
 
     /// <summary>
     /// What the summary source has counted. It lives here, because one extension can serve several runs and a new
@@ -48,6 +53,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         int dot = id.LastIndexOf('.');
         return dot > 0 && !IsCode && id[..dot] is var owner && owner != _root?.Id && EnsureMap().ContainsKey(owner);
     }
+
+    /// <summary>The activity that contains this one in the definition. Null for the root.</summary>
+    internal Activity? ParentOf(string id) => EnsureMap().TryGetValue(id, out var item) &&
+        item.ParentId is { } parent && EnsureMap().TryGetValue(parent, out var owner) ? owner.Activity : null;
 
     // The summary reports what the sinks achieved. Give them the chance to finish first, within the time that
     // the final flush would have had. Only the job span and the summary itself are sent after the count.

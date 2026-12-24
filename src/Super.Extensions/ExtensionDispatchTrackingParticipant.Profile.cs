@@ -57,7 +57,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         ProtectingRecords = CapturingFailures || registry.Any(extension =>
             extension is IProtectedRecordConsumer { ProtectRecords: true });
         SubscribeSpans(registry);
-        _summarizer = registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
+        _summarizer = SummarySource(registry);
         // A newly discovered observer can precede a host listener. Rebuild in registry
         // order without re-reading user subscription getters during initialization.
         Dictionary<IWorkflowEventExtension, WorkflowEvents>? previous = null;
@@ -71,7 +71,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         foreach (var extension in registry)
         {
             if (extension is not IWorkflowEventExtension listener) continue;
-            if (previous != null && previous.TryGetValue(listener, out var existing))
+            // The summary follows the settings of the run, which a host instance only gets now.
+            if (listener is not IRunSummarySource && previous != null && previous.TryGetValue(listener, out var existing))
             {
                 _listeners.Add((listener, existing));
                 _subscribed |= existing;

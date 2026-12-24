@@ -10,25 +10,25 @@ internal enum TransactionResult { None, Successful, FailedBusiness, FailedApplic
 
 /// <summary>What the definition of an activity says about it. Computed once for each definition of a run.</summary>
 /// <param name="Listed">Whether an instance can be among the slowest activities.</param>
-/// <param name="RetryBody">The part that a retry scope repeats. Null for every other activity.</param>
+/// <param name="Retries">Whether the activity is a retry scope with a body.</param>
+/// <param name="RetriedBy">The retry scope that repeats this activity as its body.</param>
 /// <param name="Transaction">The status that a Set Transaction Status activity assigns.</param>
-internal sealed record StepProfile(bool Listed, Activity? RetryBody, TransactionResult Transaction)
+internal sealed record StepProfile(bool Listed, bool Retries, Activity? RetriedBy, TransactionResult Transaction)
 {
     // Exact names, because the packages are optional. tools/siem/packages.json pins the UiPath types.
     private const string SetTransactionStatus = "UiPath.Core.Activities.SetTransactionStatus";
 
-    internal static StepProfile Create(Activity activity, bool isRoot, bool isInternal)
+    internal static StepProfile Create(Activity activity, Activity? parent, bool isRoot, bool isInternal) =>
+        new(!isInternal && !IsExpression(activity) && !IsRuntimePart(activity) && !IsContainer(activity, isRoot),
+            RetryBody(activity) != null, parent != null && ReferenceEquals(RetryBody(parent), activity) ? parent : null,
+            activity.GetType().FullName == SetTransactionStatus ? ReadTransaction(activity) : TransactionResult.None);
+
+    private static Activity? RetryBody(Activity activity) => (activity.GetType().FullName switch
     {
-        string? type = activity.GetType().FullName;
-        var body = type switch
-        {
-            "UiPath.Core.Activities.RetryScope" => Value(activity, "ActivityBody"),
-            "Super.Activities.RetryWithBackoff" => Value(activity, "Body"),
-            _ => null
-        };
-        return new(!isInternal && !IsExpression(activity) && !IsRuntimePart(activity) && !IsContainer(activity, isRoot), (body as ActivityDelegate)?.Handler,
-            type == SetTransactionStatus ? ReadTransaction(activity) : TransactionResult.None);
-    }
+        "UiPath.Core.Activities.RetryScope" => Value(activity, "ActivityBody"),
+        "Super.Activities.RetryWithBackoff" => Value(activity, "Body"),
+        _ => null
+    } as ActivityDelegate)?.Handler;
 
     private static bool IsExpression(Activity activity) => activity is ITextExpression ||
         activity is ActivityWithResult && activity.GetType().Namespace == typeof(Literal<>).Namespace;
@@ -80,14 +80,23 @@ internal sealed record StepProfile(bool Listed, Activity? RetryBody, Transaction
     {
         var value = Value(activity, property);
         if (value is Enum fixedValue) return fixedValue.ToString();
-        var expression = (value as Argument)?.Expression;
-        if (expression is not ITextExpression { ExpressionText: { } text })
-            return expression == null || !expression.GetType().Name.StartsWith("Literal`", StringComparison.Ordinal)
-                ? null : (Value(expression, "Value") as Enum)?.ToString();
-        // Studio can also write the constant as code, with or without the namespace. The whole text has to be
-        // that one name, because a longer expression can end in the same way.
-        var constant = Regex.Match(text, @"^\s*(global::)?(\w+\.)*(?<type>\w+)\.(?<value>\w+)\s*$", RegexOptions.CultureInvariant);
-        return constant.Success && constant.Groups["type"].Value == expression.ResultType.Name ? constant.Groups["value"].Value : null;
+        if ((value as Argument)?.Expression is not { } expression) return null;
+        if (expression is not ITextExpression { ExpressionText: { } text } code)
+            return expression.GetType().Name.StartsWith("Literal`", StringComparison.Ordinal)
+                ? (Value(expression, "Value") as Enum)?.ToString() : null;
+
+        // Studio can also write the constant as code. The whole text has to be that one name, because a longer
+        // expression can end in the same way. Only the name of the type can stand before it, alone or with its
+        // whole namespace. Everything else can be a variable with a property of that name.
+        if (expression.ResultType is not { IsEnum: true, FullName: { } type }) return null;
+        bool basic = code.Language == "VB";
+        var comparison = basic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var constant = Regex.Match(text, $@"^\s*(?<global>{(basic ? @"global\." : "global::")})?(?<type>[\w.]+)\.(?<value>\w+)\s*$",
+            RegexOptions.CultureInvariant | (basic ? RegexOptions.IgnoreCase : RegexOptions.None));
+        string name = constant.Groups["type"].Value;
+        return constant.Success && (name.Equals(type.Replace('+', '.'), comparison) ||
+                !constant.Groups["global"].Success && name.Equals(expression.ResultType.Name, comparison))
+            ? Enum.GetNames(expression.ResultType).FirstOrDefault(item => item.Equals(constant.Groups["value"].Value, comparison)) : null;
     }
 
     private static object? Value(object owner, string property) => owner.GetType().GetProperty(property)?.GetValue(owner);
