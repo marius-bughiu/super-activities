@@ -22,7 +22,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
 | `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
-| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
+| `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions, [run summaries](docs/run-summary.md) and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
@@ -248,6 +248,7 @@ It does not need Extensions. Restore a [token](docs/token-format.md) of the prev
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.
 Check that a successful workflow with no flush leaves no recording.
+Check for one [run summary](docs/run-summary.md) record at the end of a run, also with `successPercent` 0.
 Verify [capture levels](docs/capture-level.md) with a step inside and a step after Set Capture Level,
 and with `SUPER_EXTENSIONS_CAPTURE_LEVEL` set for one run.
 

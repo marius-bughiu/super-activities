@@ -22,7 +22,9 @@
       "UiPath.Core.Activities.InvokePowerShell`1": "powershell.invoke",
       "UiPath.Core.Activities.ReadTextFile": null,
       "UiPath.Core.Activities.SetAsset": null,
-      "UiPath.Core.Activities.ExecutePowerShell": null
+      "UiPath.Core.Activities.ExecutePowerShell": null,
+      "UiPath.Core.Activities.SetTransactionStatus": null,
+      "UiPath.Core.Activities.RetryScope": null
     }
   },
   {
@@ -51,7 +53,9 @@
       "UiPath.Core.Activities.SetAsset": null,
       "UiPath.Core.Activities.SetSecret": null,
       "UiPath.Core.Activities.ExecutePowerShell": null,
-      "UiPath.Activities.System.Jobs.RunJob": null
+      "UiPath.Activities.System.Jobs.RunJob": null,
+      "UiPath.Core.Activities.SetTransactionStatus": null,
+      "UiPath.Core.Activities.RetryScope": null
     }
   },
   {
@@ -74,7 +78,9 @@
       "UiPath.Core.Activities.ReadTextFile": null,
       "UiPath.Core.Activities.SetAsset": null,
       "UiPath.Core.Activities.SetSecret": null,
-      "UiPath.Activities.System.Jobs.RunJob": null
+      "UiPath.Activities.System.Jobs.RunJob": null,
+      "UiPath.Core.Activities.SetTransactionStatus": null,
+      "UiPath.Core.Activities.RetryScope": null
     }
   },
   {

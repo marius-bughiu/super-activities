@@ -337,6 +337,29 @@ namespace Super.Extensions.Tests
             Assert.Null(fault.Exception.Message);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AMessageFromBeforeANewCredentialIsWithheld(bool learn)
+        {
+            // Nothing else than the listener is registered. The message was cut, so it holds a part of the credential.
+            var credential = "late-canary" + new string('x', 4000);
+            var root = Handle<InvalidOperationException>(new Fail(new InvalidOperationException("Failed " + credential)),
+                learn ? new LearnCredential(credential) : new Sequence());
+            var observer = new Observer();
+            Observe(root, observer).Invoke(Timeout);
+            var fault = Assert.Single(observer.Faults);
+            Assert.True(fault.Handled);
+            if (learn) Assert.Null(fault.Exception.Message);
+            else Assert.StartsWith("Failed late-canary", fault.Exception.Message);
+        }
+
+        private sealed class LearnCredential(string value) : CodeActivity
+        {
+            protected override void Execute(CodeActivityContext context) =>
+                ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(value);
+        }
+
         private sealed class ReadSettings : CodeActivity
         {
             protected override void Execute(CodeActivityContext context) => SuperExtensions.SettingsForRun(context);

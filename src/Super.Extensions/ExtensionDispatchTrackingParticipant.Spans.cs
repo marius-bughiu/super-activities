@@ -9,9 +9,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private ISpanSink[] _spanSinks = [];
     private bool _spanArguments;
     private DateTime _lastEvent;
-    // The job's span leaves last. An event that a callback sends after it still belongs to it.
-    private bool _jobSent;
-    private bool Recorded => _spans != null || _jobSent;
+    // The job's span leaves after every other one, so that it can carry the run summary. An event that a callback
+    // sends in the meantime or later still belongs to it.
+    private SpanRecord? _jobSpan;
+    private bool _jobEnded;
+    private bool Recorded => _spans != null || _jobEnded;
     // Links that a running activity requested, by its instance. Its record follows later.
     private Dictionary<string, SpanLink>? _links;
     internal int OpenSpans => _spans?.OpenCount ?? 0;
@@ -140,10 +142,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
         var root = _root != null && EnsureMap().TryGetValue(IsCode ? CodeRootId : _root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
-        SendSpan(tree.Job(run, name, start, end, outcome, _unhandled, _unloaded));
-        _jobSent = true;
-        foreach (var sink in _spanSinks)
-            if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
+        _jobSpan = tree.Job(run, name, start, end, outcome, _unhandled, _unloaded);
+        _jobEnded = true;
     }
 
     private (string Name, string? Milestone) Label(Definition item) =>

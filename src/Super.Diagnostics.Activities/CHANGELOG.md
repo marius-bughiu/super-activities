@@ -16,6 +16,11 @@
 - Add **Save Failure Snapshot** for Catch blocks. It returns the local path,
   JSON and save status. The [REFramework example](https://github.com/marius-bughiu/super-activities/tree/main/samples/reframework-failure)
   includes an optional storage bucket upload.
+- Add the [run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-summary.md). At the end of a run every sink
+  that accepts records receives one `job.summary` record with exact activity counts, the slowest
+  activities, exceptions by type, transactions by status and delivery counters. **It is on by
+  default.** Set `Super.Diagnostics.RunSummary.Enabled` to `false` to turn it off.
+- Add **Get Run Summary** to read the counts so far as JSON or as a DataTable.
 - Add **Set Capture Level** to change how much Super records about the steps in its body.
   See [capture levels](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md) for the order of precedence.
 

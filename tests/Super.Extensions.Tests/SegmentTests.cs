@@ -365,6 +365,69 @@ public sealed class SegmentTests : IDisposable
         Assert.Equal(["Mine", "Other"], sink.Names);
     }
 
+    [Fact]
+    public void AStuckSinkLeavesAnUnloadTimeForTheLastEventsOfTheOthers()
+    {
+        var stuck = new Sink { Block = true };
+        var healthy = new Sink();
+        var options = new SinkOptions { BatchDelay = TimeSpan.FromSeconds(30), DrainTimeout = TimeSpan.FromSeconds(30) };
+        SinkPipeline[] pipelines = [new(stuck, options), new(healthy, options)];
+        var run = new SinkDiagnostics();
+        foreach (var pipeline in pipelines)
+        {
+            run.Register("Sink", pipeline);
+            Assert.True(pipeline.TryEnqueue(new("Step")));
+        }
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(TimeSpan.FromSeconds(3), () =>
+        {
+            // The run summary needs final counters and follows this wait.
+            run.Settle();
+            Assert.InRange(clock.ElapsedMilliseconds, 1400, 2500);
+            Assert.Equal(["Step"], healthy.Names);
+            foreach (var pipeline in pipelines) Assert.True(pipeline.TryEnqueue(new("Summary")));
+            run.BeginFlush();
+            foreach (var pipeline in pipelines) pipeline.Flush();
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 2900, 6000);
+        Assert.Equal(["Step", "Summary"], healthy.Names);
+        stuck.Release();
+        foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
+    [Theory]
+    // It neither waits for that event nor loses the time for its own last one.
+    [InlineData(30)]
+    [InlineData(2)]
+    public async Task TheEndOfARunIgnoresLaterEventsOfAnotherRun(int seconds)
+    {
+        var stuck = new Sink { Block = true };
+        var shared = new Sink();
+        var pipeline = new SinkPipeline(shared, new() { BatchDelay = TimeSpan.FromSeconds(30), DrainTimeout = TimeSpan.FromSeconds(seconds) });
+        SinkPipeline[] pipelines = [new(stuck, new() { DrainTimeout = TimeSpan.FromSeconds(2) }), pipeline];
+        var run = new SinkDiagnostics();
+        foreach (var item in pipelines)
+        {
+            run.Register("Sink", item);
+            Assert.True(item.TryEnqueue(new("Step")));
+        }
+        // The first event leaves when this run ends. The wait for the stuck sink follows.
+        var other = Task.Run(() => SpinWait.SpinUntil(() => shared.Names.Length == 1, Timeout) && pipeline.TryEnqueue(new("Other")));
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.ShareTimeouts(() =>
+        {
+            run.Settle();
+            Assert.InRange(clock.ElapsedMilliseconds, 1900, 15_000);
+            Assert.Equal(["Step"], shared.Names);
+            Assert.True(pipeline.TryEnqueue(new("Summary")));
+            Assert.True(pipeline.Flush());
+        });
+        Assert.True(await other);
+        Assert.Contains("Summary", shared.Names);
+        stuck.Release();
+        foreach (var item in pipelines) item.Dispose();
+    }
+
     private static Sequence Queueing(params SinkPipeline[] pipelines) => new()
     {
         Activities =

@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.DesignViewModels;
 using System.Activities.ViewModels;
 using System.ComponentModel;
+using System.Data;
 using System.Reflection;
 using System.Text.Json;
 using Super.Diagnostics.Activities.ViewModels;
@@ -22,6 +23,17 @@ public sealed class DesignerTests
             Enabled = new OutArgument<bool>(new Variable<bool>("active"))
         }, "Get Flight Recorder", ("Json", "JSON", true), ("Count", "Count", false),
             ("Dropped", "Dropped", false), ("Enabled", "Enabled", true));
+
+    [Fact]
+    public Task SummaryBindsTheDocumentTheTableAndTheirState() =>
+        Verify<GetRunSummaryViewModel>(new GetRunSummary
+        {
+            Json = new OutArgument<string>(new Variable<string>("summary")),
+            Table = new OutArgument<DataTable>(new Variable<DataTable>("rows")),
+            Partial = new OutArgument<bool>(new Variable<bool>("partial")),
+            Available = new OutArgument<bool>(new Variable<bool>("available"))
+        }, "Get Run Summary", ("Json", "JSON", true), ("Table", "Table", true),
+            ("Partial", "Partial", false), ("Available", "Available", false));
 
     [Fact]
     public Task FlushBindsOnlyTheWriteResult() =>
@@ -94,10 +106,10 @@ public sealed class DesignerTests
             Assert.Contains("SUPER_FAILURE_SNAPSHOT=true", setup);
             Assert.Contains("SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_DIRECTORY", setup);
         }
-        else Assert.Contains("SUPER_FLIGHT_RECORDER=true", setup);
+        else if (activity is not GetRunSummary) Assert.Contains("SUPER_FLIGHT_RECORDER=true", setup);
         Assert.Contains("Super Initialize", setup);
         Assert.Contains("Additional events", setup);
-        Assert.Contains("Run lifecycle", setup);
+        if (activity is not GetRunSummary) Assert.Contains("Run lifecycle", setup);
         Assert.Contains("Activity faults", setup);
 
         foreach (var (name, label, principal) in fields)

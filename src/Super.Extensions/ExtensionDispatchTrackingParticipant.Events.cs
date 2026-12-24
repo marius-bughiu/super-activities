@@ -124,21 +124,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             WorkflowInstanceStates.Terminated => _unhandled ? RunOutcome.Faulted : RunOutcome.Terminated,
             _ => null
         };
-        if (outcome != null)
+        if (outcome is { } end)
         {
             _completed = true;
-            try
-            {
-                FinishFaults(record.RecordNumber, time);
-                CompleteVolume(outcome, time);
-                if (Has(WorkflowEvents.Lifecycle))
-                {
-                    var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome.Value);
-                    Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnRunCompleted),
-                        completed, static (extension, item) => extension.OnRunCompleted(item));
-                }
-            }
-            finally { Dispose(); }
+            SinkPipeline.ShareTimeouts(() => Complete(record, end, time));
             return;
         }
 
@@ -153,6 +142,27 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             Configuration?.Health.Sinks.Drain(WorkflowReload.HostShare(_hostTimeout));
         // The last spans follow after the save, so wait there.
         else if (record.State == WorkflowInstanceStates.Unloaded) Configuration?.Health.Sinks.BeginFlush();
+    }
+
+    private void Complete(WorkflowInstanceRecord record, RunOutcome outcome, DateTime time)
+    {
+        try
+        {
+            FinishFaults(record.RecordNumber, time);
+            FinishActivities(outcome, time);
+            // An extension can send its last events in this callback, and the summary counts them. So only
+            // wait for the activities here. Without a summary they can leave for good.
+            if (_summarizer != null) Configuration?.Health.Sinks.Settle();
+            else FinishDelivery(outcome);
+            if (Has(WorkflowEvents.Lifecycle))
+            {
+                var completed = new RunCompletedEvent(ContextFor(record.InstanceId), time, record.RecordNumber, outcome);
+                Notify(WorkflowEvents.Lifecycle, nameof(IWorkflowEventExtension.OnRunCompleted),
+                    completed, static (extension, item) => extension.OnRunCompleted(item));
+            }
+            FinishDelivery(outcome);
+        }
+        finally { Dispose(); }
     }
 
     private void NotifyState(WorkflowInstanceRecord record, DateTime time)

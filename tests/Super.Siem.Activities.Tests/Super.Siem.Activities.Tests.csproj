@@ -20,6 +20,7 @@
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <None Include="../../docs/security-events.md;../../docs/event-log.md"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

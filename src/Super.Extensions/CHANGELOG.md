@@ -20,6 +20,9 @@
   The setting **Automatic attach** can extend this to every such workflow or turn it off. Custom
   activities that call `RegisterConfiguration` in `CacheMetadata` take part too.
 - The setting **Trace ID from job key** is on by default. Turn it off for random trace IDs.
+- The [run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-summary.md) of M.Super.Diagnostics.Activities waits at the end of a run
+  until the other events have left. `TelemetryConventions` names its attributes on the job span. A span attribute
+  can now be an integer.
 - [Capture level override](https://github.com/marius-bughiu/super-activities/blob/main/docs/capture-level.md)
   selects one level for all activities of a run. Set `SUPER_EXTENSIONS_CAPTURE_LEVEL`, an asset
   or the new project setting. The machine file can cap the level or require a value.

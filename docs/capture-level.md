@@ -33,6 +33,8 @@ A few rules hold at every level:
   and the automatic telemetry of all sinks. These are App Insights, [OpenTelemetry](opentelemetry.md)
   and [security events](security-events.md). Explicit events ignore it, such as **Track Event**
   and **Send Security Event**.
+- The counts of the [run summary](run-summary.md#what-off-means) include every activity at any level. The names of
+  activities at `Off` and `Summary` stay out of it.
 - `Off` and `Summary` also remove a failed activity from the recorder and the snapshot. Choose
   `Errors` to keep failures.
 

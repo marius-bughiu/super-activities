@@ -1,0 +1,40 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:diag="clr-namespace:Super.Diagnostics.Activities;assembly=Super.Diagnostics.Activities">
+  <Sequence DisplayName="Import invoices">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="summary" />
+      <Variable x:TypeArguments="x:Boolean" Name="available" />
+    </Sequence.Variables>
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Faults" />
+    <Parallel DisplayName="Prepare the import">
+      <Delay DisplayName="Wait for the portal" Duration="00:00:00.4" />
+      <Delay DisplayName="Wait for the price list" Duration="00:00:00.2" />
+    </Parallel>
+    <TryCatch DisplayName="Read the price">
+      <TryCatch.Try>
+        <Throw DisplayName="Call the price service"
+            Exception="[New System.TimeoutException(&quot;Synthetic timeout&quot;)]" />
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:TimeoutException">
+          <ActivityAction x:TypeArguments="s:TimeoutException">
+            <WriteLine DisplayName="Use the standard price" Text="The price service did not answer." />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+    <diag:GetRunSummary DisplayName="Read the summary" Json="[summary]" Available="[available]" />
+    <If DisplayName="Is a summary available" Condition="[available]">
+      <If.Then>
+        <WriteLine DisplayName="Show the summary" Text="[summary]" />
+      </If.Then>
+      <If.Else>
+        <WriteLine DisplayName="Explain the missing summary" Text="No run summary. Check Super Initialize." />
+      </If.Else>
+    </If>
+  </Sequence>
+</Activity>

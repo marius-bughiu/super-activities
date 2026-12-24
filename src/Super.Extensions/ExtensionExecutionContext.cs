@@ -59,6 +59,11 @@ public sealed class ExtensionExecutionContext
     public ActivityInfo Activity => _identity ??= new(_name, _id, _instanceId, _typeName);
 
     internal string TypeName => _typeName;
+    // For callers that must not allocate for each activity.
+    internal string DisplayName => _name;
+    internal string DefinitionId => _id;
+    internal string InstanceId => _instanceId;
+    internal Activity Definition => _activity;
 
     // Read retained design metadata only when a diagnostic client requests it.
     internal string? DesignId => ActivityIdentity.IdRef(_activity);

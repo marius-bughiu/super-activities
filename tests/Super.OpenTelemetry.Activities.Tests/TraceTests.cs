@@ -1,5 +1,6 @@
 using System.Activities;
 using System.Activities.Statements;
+using System.Text.Json;
 using Super.Diagnostics.Activities;
 using Super.Extensions;
 using Super.TestFixtures;
@@ -197,6 +198,36 @@ public sealed class TraceTests
         Assert.Same(fault, Assert.Single(failed.Events));
         Assert.Equal(new() { [Names.ExceptionType] = BadInput }, fault.Attributes);
         Assert.InRange(fault.Get<ulong>("time_unix_nano"), failed.Start, root.End);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"successPercent":0,"slowest":0}""")]
+    public void TheJobSpanHasTheRunSummary(string? policy)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address, summary: true);
+        if (policy != null) job.Settings[SuperExtensionsSettingKeys.VolumePolicy] = policy;
+        var raw = new RawRecords();
+        job.Run(Workflow(Loop("Loop"), Recover(new Fail())), raw);
+        Assert.Empty(job.Warnings);
+
+        var root = AssertOneTrace(receiver.Spans);
+        using var json = JsonDocument.Parse((string)root.Attributes[Names.RunSummary]);
+        var summary = json.RootElement;
+        // The counts are the same whether the spans of the activities were sent or not.
+        long Count(string group, string name) => summary.GetProperty(group).GetProperty(name).GetInt64();
+        Assert.Equal(raw.Ended.Count, Count("activities", "executed"));
+        Assert.Equal(((long)raw.Ended.Count, 1L, 0L, 0L), (root.Attributes[Names.RunActivitiesExecuted], root.Attributes[Names.RunActivitiesFaulted],
+            root.Attributes[Names.RunActivitiesCanceled], root.Attributes[Names.RunActivitiesRetried]));
+        Assert.Equal((1L, 0L), (root.Attributes[Names.RunExceptionsHandled], root.Attributes[Names.RunExceptionsUnhandled]));
+        Assert.Equal((0L, 0L), (root.Attributes[Names.RunSinksDropped], root.Attributes[Names.RunSinksFailed]));
+        Assert.DoesNotContain(Names.RunTransactionsSuccessful, root.Attributes.Keys);
+        Assert.Equal(root.TraceId, summary.GetProperty("traceId").GetString());
+        // Every span except the job itself had left before the summary was written.
+        var sink = Assert.Single(summary.GetProperty("health").GetProperty("sinks").EnumerateArray());
+        Assert.Equal(receiver.Spans.Length - 1, sink.GetProperty("exported").GetInt32());
+        Assert.Equal(0, sink.GetProperty("pending").GetInt32());
     }
 
     [Fact]

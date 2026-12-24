@@ -108,6 +108,7 @@ case-insensitive hosts.
 | `Super.AppInsights.Enabled` | `SUPER_APPINSIGHTS_ENABLED` |
 | [`Super.Diagnostics.FlightRecorder.Enabled`](flight-recorder.md) | `SUPER_DIAGNOSTICS_FLIGHT_RECORDER_ENABLED`, then `SUPER_FLIGHT_RECORDER` |
 | [`Super.Diagnostics.FailureSnapshot.Enabled`](failure-snapshot.md) | `SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_ENABLED`, then `SUPER_FAILURE_SNAPSHOT` |
+| [`Super.Diagnostics.RunSummary.Enabled`](run-summary.md#turn-it-on) | `SUPER_DIAGNOSTICS_RUN_SUMMARY_ENABLED` |
 | [`Super.OpenTelemetry.Endpoint`](opentelemetry.md#settings) | `SUPER_OPENTELEMETRY_ENDPOINT`, then `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, then `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | `Super.OpenTelemetry.Headers` | `SUPER_OPENTELEMETRY_HEADERS`, then `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, then `OTEL_EXPORTER_OTLP_HEADERS` |
 | `Super.OpenTelemetry.AllowPlainHttp` | `SUPER_OPENTELEMETRY_ALLOW_PLAIN_HTTP` (environment or machine file only) |

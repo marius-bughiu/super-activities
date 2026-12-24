@@ -89,3 +89,34 @@ Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Body.set -> voi
 Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Level.get -> System.Activities.DesignViewModels.DesignProperty<Super.Extensions.ActivityTelemetryLevel>!
 Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.Level.set -> void
 Super.Diagnostics.Activities.ViewModels.SetCaptureLevelViewModel.SetCaptureLevelViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Diagnostics.Activities.GetRunSummary
+Super.Diagnostics.Activities.GetRunSummary.GetRunSummary() -> void
+Super.Diagnostics.Activities.GetRunSummary.Json.get -> System.Activities.OutArgument<string!>?
+Super.Diagnostics.Activities.GetRunSummary.Json.set -> void
+Super.Diagnostics.Activities.GetRunSummary.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>?
+Super.Diagnostics.Activities.GetRunSummary.Table.set -> void
+Super.Diagnostics.Activities.GetRunSummary.Partial.get -> System.Activities.OutArgument<bool>?
+Super.Diagnostics.Activities.GetRunSummary.Partial.set -> void
+Super.Diagnostics.Activities.GetRunSummary.Available.get -> System.Activities.OutArgument<bool>?
+Super.Diagnostics.Activities.GetRunSummary.Available.set -> void
+Super.Diagnostics.Activities.RunSummaryExtension
+Super.Diagnostics.Activities.RunSummaryExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Diagnostics.Activities.RunSummaryExtension.CapturesArguments.get -> bool
+Super.Diagnostics.Activities.RunSummaryExtension.Name.get -> string!
+Super.Diagnostics.Activities.RunSummaryExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Diagnostics.Activities.RunSummaryExtension.OnActivityFaulted(Super.Extensions.ActivityFaultEvent! context) -> void
+Super.Diagnostics.Activities.RunSummaryExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Diagnostics.Activities.RunSummaryExtension.RunSummaryExtension() -> void
+Super.Diagnostics.Activities.RunSummaryExtension.Subscriptions.get -> Super.Extensions.WorkflowEvents
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.GetRunSummaryViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Json.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Json.set -> void
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Table.set -> void
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Partial.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Partial.set -> void
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Available.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Available.set -> void
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Note.get -> System.Activities.DesignViewModels.DesignProperty<string!>!
+Super.Diagnostics.Activities.ViewModels.GetRunSummaryViewModel.Note.set -> void

@@ -29,10 +29,11 @@ internal sealed class TestJob : IDisposable
     internal IEnumerable<string> Warnings =>
         Robot.Entries.Where(static entry => entry.Level <= TraceEventType.Warning).Select(static entry => entry.Message);
 
-    internal TestJob(string? collector = null)
+    internal TestJob(string? collector = null, bool summary = false)
     {
         File.WriteAllText(Path.Combine(_project.FullName, "project.json"),
-            """{"dependencies":{"M.Super.OpenTelemetry.Activities":"[1.0.0]"}}""");
+            summary ? """{"dependencies":{"M.Super.OpenTelemetry.Activities":"[1.0.0]","M.Super.Diagnostics.Activities":"[1.0.0]"}}"""
+                : """{"dependencies":{"M.Super.OpenTelemetry.Activities":"[1.0.0]"}}""");
         if (collector != null) Settings[Keys.Endpoint] = collector;
         var job = DispatchProxy.Create<IRunningJobInformation, Information>();
         ((Information)job).Id = Id;

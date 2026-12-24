@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The job span has the [run summary](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-summary.md) if the project
+  also has M.Super.Diagnostics.Activities. Its counts are integer attributes.
 - Continue the [trace of the job's caller](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
   and send no spans if the caller does not record it. Export the container of a queue item as
   a consumer span with a link to the job that added the item.

@@ -13,12 +13,16 @@ public sealed class SinkPipeline : IDisposable
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
 
-    /// <summary>One limit for all queues that a thread flushes and disposes while a host waits for it.</summary>
-    private sealed class SharedLimit(TimeSpan limit)
+    /// <summary>One limit for all queues that a thread flushes and disposes at the end of a run or an unload.</summary>
+    private sealed class SharedLimit(SharedLimit? outer, TimeSpan limit)
     {
-        private readonly long _start = Environment.TickCount64;
-        private readonly Dictionary<SinkPipeline, (long Start, long Through)> _requests = new(ReferenceEqualityComparer.Instance);
-        internal long End => _start + (long)limit.TotalMilliseconds;
+        private readonly long _start = outer?._start ?? Environment.TickCount64;
+        private readonly Dictionary<SinkPipeline, (long Start, long Through)> _requests =
+            outer?._requests ?? new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Tick count of the end, or the largest number without one.</summary>
+        internal long End { get; } = Math.Min(outer?.End ?? long.MaxValue,
+            limit == Timeout.InfiniteTimeSpan ? long.MaxValue : Environment.TickCount64 + (long)limit.TotalMilliseconds);
 
         // The timeouts of stuck sinks must not add up, so a queue that is still busy with an earlier request gets no
         // new time. One that has finished it is not stuck, and its later events do not suffer from the others.
@@ -270,15 +274,40 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
-    /// Limit all waits of the action on this thread, on top of each sink's own timeout. That timeout runs once for
-    /// all requests that the sink leaves unanswered.
+    /// Wait for the events of one <see cref="BeginFlush"/>. This reports no timeout, because the last events of the
+    /// run follow. Whoever closes the sink reports what it could not send.
     /// </summary>
+    /// <param name="through">The result of BeginFlush. Another run can add events to a shared queue in the meantime.</param>
+    /// <param name="start">When the flush began.</param>
+    internal void Settle(long through, long start)
+    {
+        lock (_gate)
+        {
+            // This queue has answered. A late start would leave less time for the last events.
+            if (_processed >= through) return;
+            long reported = _timedOutThrough;
+            Wait(through, closing: false, StartOfWait(start));
+            _timedOutThrough = reported;
+        }
+    }
+
+    /// <summary>What an unload has left for all sinks together, or null outside one.</summary>
+    internal static TimeSpan? Remaining =>
+        _limit is { End: < long.MaxValue } limit ? TimeSpan.FromMilliseconds(Math.Max(0, limit.End - Environment.TickCount64)) : null;
+
+    /// <summary>
+    /// The end of a run asks each sink several times. One that leaves a request unanswered gets a single timeout for
+    /// all of them.
+    /// </summary>
+    internal static void ShareTimeouts(Action action) => RunWithin(Timeout.InfiniteTimeSpan, action);
+
+    /// <summary>As <see cref="ShareTimeouts"/>, and limit all waits of the action on this thread together.</summary>
     internal static void RunWithin(TimeSpan limit, Action action)
     {
-        var previous = _limit;
-        _limit = new(limit);
+        var outer = _limit;
+        _limit = new(outer, limit);
         try { action(); }
-        finally { _limit = previous; }
+        finally { _limit = outer; }
     }
 
     // Call this under the lock. Outside RunWithin every request has its own time.

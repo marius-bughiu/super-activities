@@ -175,6 +175,9 @@ If the caller does not record its trace, Super sends no spans for the job.
 Robot 2026.10 also sends [its own activity traces](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls)
 to UiPath. Super neither reads nor changes them.
 
+With M.Super.Diagnostics.Activities in the project, the job span also has the [run summary](run-summary.md). Its
+[counts](telemetry/1.2.0.md#run-summary) include activities without a span.
+
 ### Suspended jobs
 
 A long-running job can wait for hours and continue on another Robot. Each part sends its own job span for the

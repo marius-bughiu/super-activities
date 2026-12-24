@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.Loader;
+using UiPath.Robot.Activities.Api;
 using Xunit;
 
 namespace Super.Extensions.Tests;
@@ -371,6 +372,33 @@ public sealed class SinkPipelineTests
         using var rejected = new SinkPipeline(late);
         Assert.False(rejected.TryEnqueue(new("late")));
         await lastClosed.Task.WaitAsync(Guard);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASinkThatDidNotSettleGetsNoSecondTimeoutAndIsStillReported(bool together)
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        using var scope = new RuntimeScope(runtime, null);
+        using var pipeline = new SinkPipeline(new Probe(async (_, token) => await Task.Delay(Timeout.Infinite, token)),
+            new() { BatchDelay = TimeSpan.Zero, DrainTimeout = TimeSpan.FromMilliseconds(1500), ReportShutdownTimeout = true });
+        Assert.True(pipeline.TryEnqueue(new("step")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        SinkPipeline.ShareTimeouts(() =>
+        {
+            // Twice, as at the end of a run with a summary.
+            for (int i = 0; i < 2; i++)
+            {
+                long start = Environment.TickCount64;
+                pipeline.Settle(pipeline.BeginFlush(start), start);
+            }
+            Assert.Empty(((RecordingExecutorRuntime)runtime).Messages);
+            if (together) SinkShutdown.Drain([pipeline]);
+            else pipeline.Dispose();
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 1400, 2900);
+        Assert.EndsWith("[SUPER-D019]", Assert.Single(((RecordingExecutorRuntime)runtime).Messages));
     }
 
     [Fact]

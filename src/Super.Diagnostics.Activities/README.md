@@ -4,7 +4,8 @@
 
 See which UiPath activities ran just before a workflow failed. Keep recent
 transitions in memory with the flight recorder or save a local JSON file
-with failure details and the recording. Both features are off by default.
+with failure details and the recording. Both features are off by default. A run
+summary counts what each job did and is on by default.
 
 ## Set up the workflow
 
@@ -51,6 +52,15 @@ reading **JSON**. **Count** reports retained transitions and **Dropped**
 reports how many the recorder discarded. Use **Flush Flight Recorder** to
 send a snapshot to the selected targets. Both activities leave the history
 available for later inspection.
+
+## Get a summary of each run
+
+At the end of a run every sink that accepts records receives one event with activity
+counts, the slowest activities, exceptions by type, queue transactions by status and
+the delivery counters of Super. Sampling does not change the counts. Use
+**Get Run Summary** to read them earlier as JSON or as a DataTable, for example for
+the mail at the end of a process. See the [run summary guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/run-summary.md)
+for the fields and the settings.
 
 ## Change the capture level
 

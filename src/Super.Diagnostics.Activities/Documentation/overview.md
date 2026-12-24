@@ -1,7 +1,7 @@
 Install **M.Super.Diagnostics.Activities** directly in a Windows or
 cross-platform project. On **Super Initialize**, select **Run lifecycle**
-and **Activity faults** under **Additional events**. Both features below
-are off by default. Set the Robot environment before starting the job.
+and **Activity faults** under **Additional events**. Failure snapshots and the
+flight recorder are off by default. Set the Robot environment before starting the job.
 
 ## Failure snapshots
 
@@ -20,6 +20,15 @@ An unhandled workflow fault triggers a write to the configured targets.
 The default target sends a short summary to the Robot log. In a Catch block,
 use **Get Flight Recorder** to inspect the history or **Flush Flight Recorder**
 to request a write even when the workflow can recover.
+
+## Run summary
+
+At the end of each run Super sends one record with activity counts, the slowest
+activities, exceptions by type, queue transactions by status and its delivery
+counters to every destination that accepts records. The counts are exact even
+if sampling removes the details. The summary is on by default. Set
+`Super.Diagnostics.RunSummary.Enabled` to `false` to turn it off. Use **Get Run
+Summary** to read the counts in the workflow as JSON or as a DataTable.
 
 ## Capture level
 

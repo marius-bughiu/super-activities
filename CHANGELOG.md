@@ -26,6 +26,10 @@ for affected and patched versions.
   trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
   to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added
   it. Try the [dispatcher and performer sample](samples/trace-context/README.md).
+- A [run summary](docs/run-summary.md) reports each run in one record with exact activity counts, the
+  slowest activities, exceptions, transactions and delivery counters. M.Super.Diagnostics.Activities sends
+  it by default to Application Insights, the OpenTelemetry job span and your own sinks. **Get Run
+  Summary** reads it in the workflow. Try the [sample](samples/run-summary/README.md).
 - [Capture levels](docs/capture-level.md) can change per process without publishing. Set
   `SUPER_EXTENSIONS_CAPTURE_LEVEL` or an asset. **Set Capture Level** in M.Super.Diagnostics.Activities
   changes the level for a part of a workflow. An administrator can set a limit in the machine file.

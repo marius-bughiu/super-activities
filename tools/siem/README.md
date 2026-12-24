@@ -7,6 +7,8 @@ one version from the 2024.10 period and a current one.
 Classic and modern UI Automation share a package but use different assemblies.
 A `null` expectation means the default classifier should ignore that type. For
 example, a generic Integration Service connector alone cannot identify AI or MCP.
+The [run summary](../../docs/run-summary.md) finds Set Transaction Status and Retry
+Scope by name, so they have a pin here too.
 
 [PinnedActivityTests](../../tests/Super.Siem.Activities.Tests/PinnedActivityTests.cs)
 checks the default map against these expectations offline. The
