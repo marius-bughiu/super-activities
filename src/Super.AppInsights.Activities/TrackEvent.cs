@@ -103,6 +103,12 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
                 warnings.Skip(context, settings.Enabled ? AppInsightsActivityExtension.Dormant : AppInsightsActivityExtension.Disabled);
                 return;
             }
+            // Also check when a sender from before the change could be reused.
+            if (AzureMonitorEventSink.SdkDisabled)
+            {
+                warnings.Skip(context, AppInsightsActivityExtension.SdkDisabled);
+                return;
+            }
 
             // Some project redaction settings fall back to defaults on a read error.
             // An unresolved asset or denied policy must still prevent delivery.
@@ -118,7 +124,8 @@ public sealed class TrackEvent : CodeActivity, ISuppressArgumentCapture
             }
             // Without a dispatcher there is no root completion callback.
             var failure = lease.Delivery.TrackAndFlush(standaloneName, Dimensions(context, redaction,
-                new AppInsightsDimensions(settings.UseVersionedDimensions)), context);
+                new AppInsightsDimensions(settings.UseVersionedDimensions)), context,
+                TelemetryOrigin.Current(context) ?? new(CloudRole.Of(context, redaction)));
             if (failure != null) warnings.Delivery(context, failure);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException or ThreadAbortException))

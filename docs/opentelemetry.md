@@ -104,7 +104,7 @@ initializes Super. Start a new job after a change.
 Any of these variables turns the exporter off without a warning:
 
 - `SUPER_DISABLED=true`, or `SUPER_DISABLED_EXTENSIONS` with the type name above
-- `OTEL_SDK_DISABLED=true`
+- `OTEL_SDK_DISABLED=true`. This also turns [Application Insights](app-insights-transactions.md#limits) off, with a warning
 - `OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`
 
 `OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans. Their status and

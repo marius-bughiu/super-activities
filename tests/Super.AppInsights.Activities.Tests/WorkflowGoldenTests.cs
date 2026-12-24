@@ -47,7 +47,7 @@ public sealed class WorkflowGoldenTests
         app.Run(WorkflowTestHost.Timeout);
         await completed.WaitAsync(WorkflowTestHost.Timeout);
         var (events, operations) = await host.Events(app.Id);
-        Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
+        Assert.Single(host.Robot.Log, m => m.Message.Contains("extension inventory") && m.Message.Contains("AppInsightsActivityExtension"));
         Assert.Contains("Event | " + expected, events);
         Assert.Single(operations.Distinct());
         Match(name, events);
@@ -129,7 +129,7 @@ public sealed class WorkflowGoldenTests
 
     private static void AssertProviderDiscovery(WorkflowTestHost host, string binding)
     {
-        Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
+        Assert.Single(host.Robot.Log, m => m.Message.Contains("extension inventory") && m.Message.Contains("AppInsightsActivityExtension"));
         var attached = Assert.Single(host.Robot.Log, m => m.Message.Contains("path=Provider"));
         Assert.Contains("binding=" + binding, attached.Message);
     }
@@ -156,7 +156,7 @@ public sealed class WorkflowGoldenTests
         var app = host.Create(root, out var completed);
         app.Run(WorkflowTestHost.Timeout);
         await completed.WaitAsync(WorkflowTestHost.Timeout);
-        Assert.Single(host.Robot.Log, m => m.Message.Contains("AppInsightsActivityExtension"));
+        Assert.Single(host.Robot.Log, m => m.Message.Contains("extension inventory") && m.Message.Contains("AppInsightsActivityExtension"));
         var (events, _) = await host.Events(app.Id, expectDisabledWarning: true);
         Assert.Empty(events);
     }

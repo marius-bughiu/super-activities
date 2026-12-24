@@ -29,7 +29,8 @@ PostInvoices.cs
   Check the result
 ```
 
-The event `InvoicesPosted` has the properties `Total` and `Rejected`.
+The event `InvoicesPosted` has the properties `Total` and `Rejected`. In Application Insights the run is a
+[request](../../docs/app-insights-transactions.md), each step a dependency and the event a custom event.
 
 Run it again with `{ "abc" }`. **Check the result** throws, the workflow fails with the same exception and
 the run ends as Faulted.

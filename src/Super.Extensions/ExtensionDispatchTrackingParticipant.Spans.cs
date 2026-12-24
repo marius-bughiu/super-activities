@@ -9,6 +9,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private ISpanSink[] _spanSinks = [];
     private bool _spanArguments;
     private DateTime _lastEvent;
+    // The job's span leaves last. An event that a callback sends after it still belongs to it.
+    private bool _jobSent;
+    private bool Recorded => _spans != null || _jobSent;
     // Links that a running activity requested, by its instance. Its record follows later.
     private Dictionary<string, SpanLink>? _links;
     internal int OpenSpans => _spans?.OpenCount ?? 0;
@@ -28,7 +31,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     }
 
     /// <summary>The context for a request or message that leaves the job.</summary>
-    internal TraceContext TraceContextFor(Guid instanceId) => ContextFor(instanceId).Trace.Current(recorded: _spans != null);
+    internal TraceContext TraceContextFor(Guid instanceId) => ContextFor(instanceId).Trace.Current(Recorded);
+
+    /// <summary>The run and the span that telemetry outside the tree belongs to. The trace ID is final from now on.</summary>
+    internal (RunContext Run, TraceContext Trace)? Correlation =>
+        SpanRun() is { } run ? (run, run.Trace.Current(Recorded)) : null;
 
     /// <summary>Request a link from the running activity. False if this run sends no spans.</summary>
     internal bool LinkFrom(string instance, TraceContext producer, string? queue, string? item)
@@ -134,6 +141,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var root = _root != null && EnsureMap().TryGetValue(IsCode ? CodeRootId : _root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
         SendSpan(tree.Job(run, name, start, end, outcome, _unhandled, _unloaded));
+        _jobSent = true;
         foreach (var sink in _spanSinks)
             if (!Skip(sink)) RequestFlush(sink, sink.FlushSpans);
     }

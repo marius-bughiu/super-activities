@@ -66,7 +66,7 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.OfflineStorage,
             Label = "Allow offline storage",
-            Description = "Allow unsent events to be stored as readable files under the Robot account for retry. Requires persistent local storage.",
+            Description = "Allow unsent telemetry to be stored as readable files under the Robot account for retry. Requires persistent local storage.",
             DefaultValue = false,
         });
 
@@ -82,7 +82,23 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.CaptureArguments,
             Label = "Capture arguments",
-            Description = "Include filtered arguments in activity events. Other extensions can also see these values. Free text can contain sensitive data.",
+            Description = "Include filtered arguments in activity telemetry. Other extensions can also see these values. Free text can contain sensitive data.",
+            DefaultValue = false,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = AppInsightsSettingKeys.CaptureExceptionMessages,
+            Label = "Capture exception messages",
+            Description = "Add filtered messages to exceptions. Messages can contain sensitive data.",
+            DefaultValue = false,
+        });
+
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = AppInsightsSettingKeys.LegacyEvents,
+            Label = "Legacy events",
+            Description = "Also send one custom event per activity, as version 1 did. This adds to ingestion cost. Version 3 will remove it.",
             DefaultValue = false,
         });
 
@@ -90,7 +106,7 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.UseVersionedDimensions,
             Label = "Use versioned dimensions",
-            Description = "Change custom dimension names and include the job ID when available. Update queries that use the legacy names.",
+            Description = "Change the dimension names of custom events and include the job ID when available. Update queries that use the legacy names.",
             DefaultValue = false,
         });
 
@@ -98,7 +114,7 @@ public sealed class AppInsightsDesignRegistration : IRegisterWorkflowDesignApi
         {
             Key = AppInsightsSettingKeys.EventName,
             Label = "Event name",
-            Description = "Name of the custom event emitted per activity.",
+            Description = "Name of the custom event per activity while Legacy events is on.",
             DefaultValue = "Activity",
         });
 

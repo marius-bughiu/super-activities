@@ -19,6 +19,10 @@ Super.AppInsights.Activities.AppInsightsSettings.FlushTimeoutSeconds.get -> int
 Super.AppInsights.Activities.AppInsightsSettings.FlushTimeoutSeconds.set -> void
 Super.AppInsights.Activities.AppInsightsSettings.OfflineStorage.get -> bool
 Super.AppInsights.Activities.AppInsightsSettings.OfflineStorage.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.CaptureExceptionMessages.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.CaptureExceptionMessages.set -> void
+Super.AppInsights.Activities.AppInsightsSettings.LegacyEvents.get -> bool
+Super.AppInsights.Activities.AppInsightsSettings.LegacyEvents.set -> void
 Super.AppInsights.Activities.AppInsightsSettings.TenantId.get -> string?
 Super.AppInsights.Activities.AppInsightsSettings.TenantId.set -> void
 Super.AppInsights.Activities.AppInsightsSettings.UseVersionedDimensions.get -> bool
@@ -45,6 +49,8 @@ const Super.AppInsights.Activities.AppInsightsSettingKeys.Enabled = "Super.AppIn
 const Super.AppInsights.Activities.AppInsightsSettingKeys.EventName = "Super.AppInsights.EventName" -> string!
 const Super.AppInsights.Activities.AppInsightsSettingKeys.FlushTimeoutSeconds = "Super.AppInsights.FlushTimeoutSeconds" -> string!
 const Super.AppInsights.Activities.AppInsightsSettingKeys.OfflineStorage = "Super.AppInsights.OfflineStorage" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.CaptureExceptionMessages = "Super.AppInsights.CaptureExceptionMessages" -> string!
+const Super.AppInsights.Activities.AppInsightsSettingKeys.LegacyEvents = "Super.AppInsights.LegacyEvents" -> string!
 const Super.AppInsights.Activities.AppInsightsSettingKeys.TenantId = "Super.AppInsights.TenantId" -> string!
 const Super.AppInsights.Activities.AppInsightsSettingKeys.UseVersionedDimensions = "Super.AppInsights.UseVersionedDimensions" -> string!
 override Super.AppInsights.Activities.ViewModels.TrackEventViewModel.InitializeModel() -> void

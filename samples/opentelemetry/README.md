@@ -40,6 +40,13 @@ Process name
 - The sequence **Import invoices** has no span. The [default volume policy](../../docs/volume-control.md)
   leaves out nested sequences, and their steps move up one level.
 
+## Use Application Insights instead
+
+Install `M.Super.AppInsights.Activities` in place of the OpenTelemetry package, or next to it, and set its
+[connection string](../../docs/app-insights-connection.md). The job is then
+[one transaction](../../docs/app-insights-transactions.md) with the same tree. The job is a request, the other
+lines are dependencies and **Call the price service** has an exception with `fault.handled` set to `true`.
+
 ## Let the job fail
 
 Change the **Exception** of **Call the price service** to
@@ -62,5 +69,6 @@ Process name (Error)
 - **Import invoices** has a span this time, because the volume policy keeps failed activities.
 
 The [tests](../../tests/Super.OpenTelemetry.Activities.Tests/SampleTests.cs) run both versions without
-a Robot and compare the results with the trees above. A run in Studio is not verified yet.
+a Robot and compare the results with the trees above. The
+[Application Insights tests](../../tests/Super.AppInsights.Activities.Tests/TransactionTests.cs) do so for the first one. A run in Studio is not verified yet.
 See the [guide](../../docs/opentelemetry.md) for settings, headers and limits.

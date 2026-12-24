@@ -2,10 +2,9 @@
 
 # Super Activities for UiPath
 
-Use **Super Initialize** to observe activity completions in a UiPath workflow. The Application
-Insights extension sends custom events with the activity name, state, workflow instance ID
-and completion time. When Super observes a matching start, the event also includes the
-duration in milliseconds. The [OpenTelemetry extension](docs/opentelemetry.md) sends each job
+Use **Super Initialize** to observe the activities of a UiPath workflow. The Application
+Insights extension sends each job as [one transaction](docs/app-insights-transactions.md): a request
+for the job, a dependency for each selected activity and an exception for each fault. The [OpenTelemetry extension](docs/opentelemetry.md) sends each job
 as one trace to a collector. Argument capture is off by default.
 
 ## Packages
@@ -27,7 +26,7 @@ Matching portable symbols are built separately for Source Link debugging.
 
 | Package | Contents | Verification |
 | --- | --- | --- |
-| **M.Super.AppInsights.Activities** | Completion events and the **Track Event** activity for named events | [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
+| **M.Super.AppInsights.Activities** | One [request per job](docs/app-insights-transactions.md) with its activities and faults, and the **Track Event** activity for named events | [TransactionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/TransactionTests.cs) and [AppInsightsExtensionTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.AppInsights.Activities.Tests/AppInsightsExtensionTests.cs) |
 | **M.Super.Extensions** | **Super Initialize**, [Super Scope](docs/super-scope.md), [Get Super Status](src/Super.Extensions/Documentation/activities/GetSuperStatus.md), [steps in coded workflows](docs/coded-workflows.md), [trace context](docs/trace-context.md) for jobs, HTTP calls and queue items, extension registration, tracking and Workflow Analyzer rules | [ProjectDiscoveryTests](https://github.com/marius-bughiu/super-activities/blob/main/tests/Super.Extensions.Tests/ProjectDiscoveryTests.cs) and [CLI results](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md) |
 | **M.Super.Extensions.Abstractions** (unreleased) | [Batch sinks and experimental observers](docs/extension-contracts.md) for .NET 6 without UiPath or designer dependencies | [Standalone sample](tests/Super.ContractSample) and [API baseline](src/Super.Extensions.Abstractions/PublicAPI.Unshipped.txt) |
 | **M.Super.Extensions.Core** (unreleased) | [Orchestrator API client](docs/orchestrator.md) and shared HTTP transport for .NET applications without a workflow engine | [Core tests](tests/Super.Extensions.Core.Tests) and [design decision](docs/orchestrator-client.md) |
@@ -61,32 +60,54 @@ These instructions describe this source revision. If you use published 1.0.1 pac
    If using [Load Configuration](docs/configuration-activities.md), place that
    one activity immediately before Super Initialize in the same Sequence.
    In a Flowchart, use the start step. In a State Machine, put it first in the initial state's Entry.
+   Under **Additional events** select **Activity hierarchy** and **Activity faults** for exact nesting
+   and exceptions.
    For named events alone, follow [Track Event without automatic monitoring](#track-event-without-automatic-monitoring).
 3. In the Azure portal, open **Application Insights → your resource → Overview**. Copy the
    **Connection string** into **Project Settings → App Insights → Connection string** for
    each execution mode. Leave **Capture arguments** off for a first run.
 4. Check the Robot startup line for `status=Attached` and `AppInsights` in `sinks`.
    The [diagnostics guide](docs/diagnostics.md) explains missing sinks and warning codes.
-   Run this query in Application Insights Logs using the default event name.
+   Run this query in Application Insights Logs. Each row is a job.
 
    ```kusto
-   customEvents
-   | where name == "Activity"
-   | project timestamp,
-             workflow = tostring(customDimensions.WorkflowInstanceId),
-             activity = tostring(customDimensions.ActivityName),
-             state = tostring(customDimensions.State)
+   requests
+   | project timestamp, job = name, success, outcome = resultCode, duration, operation_Id
    | order by timestamp desc
    ```
 
+   Open a job under **Performance** or **Failures** to see its activities as a tree.
+   The [transaction guide](docs/app-insights-transactions.md) explains the fields and more queries.
+
 On a short, successful run, look for the root and up to ten of the slowest other activities.
 The [default volume policy](docs/volume-control.md) excludes nested `Sequence` completions
-and keeps all eligible events on a fault or a run lasting at least 30 seconds, within limits.
-For immediate submission of all eligible completions, including nested sequences, set
+and keeps all eligible activities on a fault or a run lasting at least 30 seconds, within limits.
+To send all eligible activities immediately, including nested sequences, set
 **Project Settings → Super Extensions → Volume policy** to `{"successPercent":100,"exclude":[]}`.
 Activity rules, rate limits and best-effort delivery still apply.
 
-All queries in this README use the default legacy dimensions. For the
+### Queries on legacy events
+
+Version 1 sent one custom event per activity. **Those events are now off by default.** If your queries,
+alerts or workbooks read them, set `SUPER_APPINSIGHTS_LEGACY_EVENTS=true` before you deploy, or upgrade in
+Studio and set **Project Settings → App Insights → Legacy events** to true before you publish. The jobs then
+send both forms, which costs more. Version 3 will remove the setting. An upgraded Super Initialize also needs
+the two **Additional events** of the quick start, or it sends no exceptions and logs a `SUPER-D010` warning.
+Follow the [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
+
+With **Legacy events** on, this query returns one row per activity. It uses the default event name.
+
+```kusto
+customEvents
+| where name == "Activity"
+| project timestamp,
+          workflow = tostring(customDimensions.WorkflowInstanceId),
+          activity = tostring(customDimensions.ActivityName),
+          state = tostring(customDimensions.State)
+| order by timestamp desc
+```
+
+The queries on `customEvents` in this README use the default legacy dimensions. For the
 [versioned names and query](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.2.0.md),
 enable **Use versioned dimensions** in App Insights settings or set
 `AppInsightsSettings.UseVersionedDimensions` to `true`. This includes the executor job GUID
@@ -95,15 +116,26 @@ when available. In either mode, Track Event moves caller keys starting with `uip
 
 ### Activity duration
 
-For automatic events, `timestamp` is the UTC time CoreWF recorded Closed, Faulted or Canceled.
-`customDimensions.DurationMs` measures elapsed time since Executing for the same activity
-instance, including waits. A container includes its children, so adding their times together
-would count some work twice.
+A dependency has its duration in `duration`. It includes waits. A container includes its children,
+so adding their times together would count some work twice.
 
 To find the slowest activity types by [95th percentile](https://learn.microsoft.com/en-us/kusto/query/percentiles-aggregation-function),
-run this query in Application Insights Logs. Replace `Activity` if you changed the event name.
-The query counts only exported events with a measured duration and includes all three outcomes.
+run this query in Application Insights Logs. It includes all three outcomes.
 The default policy favors slower activities, so the percentile can overstate typical durations.
+
+```kusto
+dependencies
+| where type == "InProc"
+| extend activityType = tostring(customDimensions["io.github.marius_bughiu.super.activity.clr_type"])
+| where isnotempty(activityType)
+| summarize samples = count(), p95Ms = percentile(duration, 95) by activityType
+| order by p95Ms desc
+```
+
+For [legacy events](#queries-on-legacy-events), `timestamp` is the UTC time CoreWF recorded Closed,
+Faulted or Canceled. `customDimensions.DurationMs` measures the time since Executing for the same activity
+instance. Replace `Activity` if you changed the event name. The query counts only events with a measured
+duration.
 
 ```kusto
 customEvents
@@ -137,11 +169,11 @@ arrive before earlier activity completions.
 customEvents
 | where name == "OrderPlaced"
 | project timestamp, items = toint(customDimensions.ItemCount),
-          workflow = tostring(customDimensions.WorkflowInstanceId),
-          operation = tostring(customDimensions.OperationId)
+          workflow = tostring(customDimensions.WorkflowInstanceId), operation_Id
 ```
 
-The workflow ID is always present. An initialized dispatcher also supplies the operation ID.
+The workflow ID is always present. After Super Initialize the event also has the operation of the job, so it
+appears in the job's transaction.
 Without an App Insights extension, **each call** waits up to the configured flush timeout.
 See [sender lifetime and property rules](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md#track-event).
 
@@ -187,7 +219,7 @@ Supply a service principal secret through a protected job variable, named asset 
 **Credentials** input. The default **ConnectionString**
 mode uses local authentication.
 
-This revision uses the Azure Monitor OpenTelemetry exporter and keeps the `customEvents` query above.
+This revision uses the Azure Monitor OpenTelemetry exporter. The `customEvents` query above needs **Legacy events**.
 An executor that has already loaded DiagnosticSource 6 or 8 may fail to load the exporter.
 See the [migration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-connection.md)
 and [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
@@ -246,7 +278,7 @@ separates compiler checks from actual Robot runs. The in-process tests use CoreW
 
 ### What happens when a workflow ends
 
-At run completion, Super queues the selected automatic events and asks Application Insights
+At run completion, Super queues the remaining telemetry and asks Application Insights
 to drain the queue on a worker thread, even when the root event is hidden.
 **Project Settings → App Insights → Flush timeout (seconds)**
 limits how long the workflow waits. The default is **5 seconds**. Choose 1–30 seconds. An invalid
@@ -277,8 +309,8 @@ cover final states, timeout behavior, HTTP rejection and shutdown.
 
 ### What capture and Track Event send
 
-**Automatic capture** adds `Arg.*` properties to activity events when **Capture arguments** is
-enabled. Only input arguments are eligible by default. **Project Settings → Super Extensions →
+**Automatic capture** adds argument values to dependencies, and `Arg.*` properties to legacy events, when
+**Capture arguments** is enabled. Only input arguments are eligible by default. **Project Settings → Super Extensions →
 Capture output arguments** also permits output and In/Out arguments. The profile requests no
 variables. Super omits captured values for activities exposing a true **Private** flag and display
 names matching the project's `excludedLoggedData` patterns. The fallback patterns are `Private:*`

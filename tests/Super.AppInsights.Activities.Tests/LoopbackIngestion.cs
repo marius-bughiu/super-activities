@@ -1,10 +1,18 @@
 using System.IO.Compression;
 using System.Net.Sockets;
+using System.Text.Json;
 
 namespace Super.AppInsights.Activities.Tests;
 
 internal static class LoopbackIngestion
 {
+    /// <summary>Whether an envelope is a custom event, a request, a dependency or an exception.</summary>
+    internal static bool Is(string line, string kind)
+    {
+        using var envelope = JsonDocument.Parse(line);
+        return envelope.RootElement.GetProperty("data").GetProperty("baseType").GetString() == kind;
+    }
+
     internal static async Task<List<string>> ReceiveBatchesAsync(TcpListener listener, CancellationToken token, bool reject = false)
     {
         // The exporter may send some events in the background before the root flush.

@@ -18,10 +18,10 @@ public void OnActivityClosed(ExtensionExecutionContext context)
 ```
 
 Here `RecordCompletion` is the extension's own recorder. **The new fields are available to
-extensions.** The bundled App Insights client correlates events with workflow and operation
-IDs. Ordinary activity events omit account names, machine names, paths and optional labels.
-With [versioned dimensions](telemetry/1.2.0.md) enabled, the client also includes the
-executor job GUID in `io.github.marius_bughiu.super.job.key` when available.
+extensions.** The bundled App Insights client puts the process name, the process version and the
+machine name on [every item](app-insights-transactions.md#fields-on-every-item), and the job key and
+the optional labels on the request. It omits account names and paths. The
+[OpenTelemetry exporter](opentelemetry.md) sends the same fields as its resource.
 
 The optional [Audit package](job-provenance.md) sends separate records that include
 the machine name. Join these records to lifecycle callbacks using `RunContext.ProvenanceId`.
@@ -72,7 +72,8 @@ share a trace ID and retain distinct workflow instance IDs. Without a usable GUI
 **Trace ID from job key** off, Super
 uses [ActivityTraceId.CreateRandom](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activitytraceid.createrandom)
 per dispatcher. All forms use the [W3C trace ID format](https://www.w3.org/TR/trace-context/#trace-id).
-The [OpenTelemetry exporter](opentelemetry.md) sends its spans with this ID. Use
+The [OpenTelemetry exporter](opentelemetry.md) sends its spans with this ID, and
+[Application Insights](app-insights-transactions.md) uses it as `operation_Id`. Use
 [Inject Trace Context](trace-context.md#pass-the-context-on) to pass it to other systems. The SDK calls JobId a job identifier.
 Verify that it equals your Orchestrator job key before using it for an external join.
 

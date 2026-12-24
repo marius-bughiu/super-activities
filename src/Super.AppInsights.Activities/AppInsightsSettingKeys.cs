@@ -25,8 +25,14 @@ public static class AppInsightsSettingKeys
     /// <summary>Whether the exporter may retain unsent data for retry on disk.</summary>
     public const string OfflineStorage = "Super.AppInsights.OfflineStorage";
 
-    /// <summary>Whether to include each activity's argument values in the telemetry events.</summary>
+    /// <summary>Whether to include each activity's argument values in its telemetry.</summary>
     public const string CaptureArguments = "Super.AppInsights.CaptureArguments";
+
+    /// <summary>Whether exceptions include their filtered message.</summary>
+    public const string CaptureExceptionMessages = "Super.AppInsights.CaptureExceptionMessages";
+
+    /// <summary>Whether to send one custom event per activity in addition to requests, dependencies and exceptions.</summary>
+    public const string LegacyEvents = "Super.AppInsights.LegacyEvents";
 
     /// <summary>Whether to use versioned dimension names and include the job ID when available.</summary>
     public const string UseVersionedDimensions = "Super.AppInsights.UseVersionedDimensions";
@@ -34,7 +40,7 @@ public static class AppInsightsSettingKeys
     /// <summary>Whether telemetry is sent at all. Defaults to <c>true</c>.</summary>
     public const string Enabled = "Super.AppInsights.Enabled";
 
-    /// <summary>Name of the custom event emitted per activity. Defaults to "Activity".</summary>
+    /// <summary>Name of the custom event per activity while legacy events are on. Defaults to "Activity".</summary>
     public const string EventName = "Super.AppInsights.EventName";
 
     /// <summary>Maximum time in seconds to wait for buffered telemetry at workflow completion.</summary>

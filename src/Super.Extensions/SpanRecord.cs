@@ -1,8 +1,8 @@
 namespace Super.Extensions;
 
 // Sinks that export traces share one tree per run, so an activity has the same
-// IDs at every destination. Internal until a second exporter has used it. A published
-// exporter can run with a newer Extensions, so follow docs/versioning.md for changes.
+// IDs at every destination. A published exporter can run with a newer Extensions,
+// so follow docs/versioning.md for changes.
 internal interface ISpanSink : IWorkflowEventExtension
 {
     /// <summary>False while the sink is off. Read when the run binds its extensions.</summary>

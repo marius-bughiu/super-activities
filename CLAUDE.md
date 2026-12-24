@@ -16,7 +16,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions.Abstractions` | `src/Super.Extensions.Abstractions` | [Observer and sink contracts](docs/extension-contracts.md) for .NET 6 without UiPath. |
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
-| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | App Insights telemetry. **Depends on `M.Super.Extensions`.** |
+| `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance and per-job provenance records. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
@@ -220,8 +220,9 @@ naming the type, version and digest. Repeat with an allow-list excluding that ty
 check that the inventory is empty.
 
 Before tagging the App Insights migration, record the [exporter release checks](docs/app-insights-exporter.md#release-checks)
-on the intended executors and test resource. The legacy query, authentication and runtime checks
-are still pending on live systems. The binding probe reproduces conflicts when an older
+on the intended executors and test resource. The legacy query, [transaction](docs/robot-compatibility.md#verify-application-insights-transactions),
+authentication and runtime checks are still pending on live systems. The query needs **Legacy events**, which the
+3.0 release removes. The binding probe reproduces conflicts when an older
 DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports

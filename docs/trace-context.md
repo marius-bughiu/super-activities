@@ -10,7 +10,8 @@ between these parts, so a trace backend can show them together.
 
 These activities are part of `M.Super.Extensions`. They work after Super Initialize even in a project
 without an exporter, so a process that sends no traces can still pass a context on. Install
-[M.Super.OpenTelemetry.Activities](opentelemetry.md) to send the spans.
+[M.Super.OpenTelemetry.Activities](opentelemetry.md) or
+[M.Super.AppInsights.Activities](app-insights-transactions.md) to send the spans.
 
 The [sample](../samples/trace-context/README.md) has a dispatcher and a performer. A second
 [sample](../samples/child-workflow/README.md) follows a job into an isolated workflow.
@@ -93,7 +94,9 @@ activities on this page do nothing before Super Initialize in any host.
 
 The last part of a `traceparent` says whether the caller records the trace. If it does not, Super sends
 no spans for this job and logs one information message. It still passes the context on. A caller can
-therefore turn off tracing for a job. The other sinks, such as Application Insights, do not change.
+therefore turn off tracing for a job. In Application Insights this stops the request, the dependencies and
+the exceptions. What a workflow sends on purpose is not part of the trace. **Track Event**, the records of
+other packages and [legacy events](app-insights-transactions.md#callers) still leave, with the caller's trace ID.
 
 ## Pass the context on
 

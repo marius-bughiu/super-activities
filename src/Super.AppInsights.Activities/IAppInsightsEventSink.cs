@@ -1,7 +1,8 @@
 namespace Super.AppInsights.Activities;
 
 /// <summary>
-/// Receives the named events and filtered properties from a self-hosted workflow.
+/// Receives the named events and filtered properties from a self-hosted workflow, one per selected activity
+/// and one per explicit call. It does not receive requests, dependencies or exceptions.
 /// The caller owns a supplied sink. Each extension serializes TrackEvent and Flush on a worker.
 /// A blocked call can outlive the caller's wait. Use a separate sink instance per extension.
 /// </summary>

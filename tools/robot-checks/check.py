@@ -153,8 +153,10 @@ def project(output, kind, target, platform, version):
                 "OpenTelemetry", "Siem"):
         main.set("xmlns:super", "clr-namespace:Super.Extensions;assembly=Super.Extensions")
         init = ET.SubElement(root, "super:SuperInitialize", DisplayName="Attach monitoring")
+        # App Insights and OpenTelemetry warn at every attach without these events.
+        spans = "Hierarchy, Faults"
         events = {"Diagnostics": "Lifecycle, Faults", "Siem": "Lifecycle, Faults",
-                  "OpenTelemetry": "Hierarchy, Faults"}.get(kind)
+                  "OpenTelemetry": spans, "Probe": spans, "Evidence": spans}.get(kind)
         if events:
             init.set("AdditionalEvents", events)
     if kind in ("Probe", "Evidence"):

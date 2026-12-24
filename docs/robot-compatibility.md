@@ -241,7 +241,7 @@ These results are unverified and need a live check in Studio and on a Robot. Use
 4. Stop a job in the middle of Read JSON Lines. No further batch may start. Test **Break** separately inside
    the scope and record what happens.
 
-The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
+The generated **Control** and **Probe** have the same 20 numbered Write Line steps. Probe begins with two Super Initialize activities and has no App Insights activity. The first one selects **Activity hierarchy** and **Activity faults**, which App Insights needs. **Missing** retains the dependency but omits initialization and should produce SUPER-001 on Main.xaml. Write Line and missing Automation Hub URL warnings are expected for these synthetic workflows. Keep their CLI JSON private if it contains machine paths.
 
 **Evidence** uses Probe's XAML and adds a [test observer](../tools/robot-checks/observer/Observer.cs)
 as a direct dependency. Its temporary package stays in `observer-feed` under the output
@@ -460,7 +460,7 @@ the results. The [default selection](volume-control.md) can omit healthy steps e
 all callbacks fired.
 
 1. Use a test environment with the matched Super packages available to the Robot. Open the generated projects in the indicated Studio version. Confirm the project target, package versions and the App Insights dependency after restore. Configure an isolated Application Insights resource in both Debug and Run settings. Keep argument capture off. Never commit the configured projects, credentials or raw logs.
-2. Run Control and Probe in Studio Run and Debug and on the applicable attended, unattended, container or serverless host. Check the same job outcome and the same sequence of 20 checkpoints. On both Robot 24.10 and 2026.10, verify a single [startup line](diagnostics.md) with `path=Provider binding=initial status=Attached`, `AppInsights` in `sinks` and its assembly version and SHA-256 in `extension inventory`. Check `Super run summary` for drops, failures and pending events. Expect no attach or delivery warning. Group received events by workflow instance ID. Each numbered activity must have one Closed event. Record the full count separately to account for host wrapper activities. Save the redacted version and path line with each result. A fallback log with `path=Reflection` needs investigation. For a suspended job, verify `path=Provider binding=reload` and a fresh inventory before the first resumed step.
+2. Run Control and Probe in Studio Run and Debug and on the applicable attended, unattended, container or serverless host. Check the same job outcome and the same sequence of 20 checkpoints. On both Robot 24.10 and 2026.10, verify a single [startup line](diagnostics.md) with `path=Provider binding=initial status=Attached`, `AppInsights` in `sinks` and its assembly version and SHA-256 in `extension inventory`. Check `Super run summary` for drops, failures and pending events. Expect no attach or delivery warning. Leave **Legacy events** off. Each job must have one row in `requests` with `resultCode` equal to `Closed`. Group the rows in `dependencies` by `operation_Id` and `name`. Each of the 20 activities from `Reference step 1` to `Reference step 20` must have one row with `resultCode` equal to `Closed`. Expect no rows in `customEvents`. Record the full count separately to account for host wrapper activities. Save the redacted version and path line with each result. A fallback log with `path=Reflection` needs investigation. For a suspended job, verify `path=Provider binding=reload` and a fresh inventory before the first resumed step. Expect one request with `resultCode` equal to `Unfinished` for the part before the suspension and another one for the rest.
 3. Repeat Probe with the allowed type set to a different full name. Expect an empty inventory and no Super telemetry. Restore the original setting. For Studio 2024.10, 2025.10 and 2026.10 also open Super Initialize, Check Super Connections, Get Super Status and Track Event in a scratch sequence. Bind **Status** to a `Super.Extensions.SuperStatus` variable and check `Attach.State` after initialization. Record whether the toolbox, designer and property editors render and whether settings survive save and reopen. On Super Initialize, select **Run lifecycle** and **Activity hierarchy** in **Additional events**. Verify that both selections survive reopening and that clearing them restores the default. Check that the **Event Properties** grid in Standalone shows the integer row. Where policy permits, run it without Super Initialize and verify one `Child ran` event with `ItemCount` equal to 42 and no automatic completion events.
 4. For [Robot 2026.10 activity tracing](https://docs.uipath.com/robot/standalone/2026.10/admin-guide/tracing-and-data-controls), verify the effective on state with UiPath. A platform policy can suppress tracing even if the machine override is absent. On an isolated machine where restarts are permitted, record the original system setting, set `UIPATH_DISABLE_ACTIVITY_TRACING=True` and restart the Robot Service to test the off state. Restore the original state and restart after measurement. Mark tracing unknown or unavailable on managed hosts or older builds where the switch cannot be verified.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
@@ -633,6 +633,41 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    proxy in the Windows settings of the account that runs the job.
 10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
     exception event and the resource fields.
+
+## Verify Application Insights transactions
+
+**Every check below is unverified.** No Azure resource, licensed Robot or Studio was available when the
+[requests, dependencies and exceptions](app-insights-transactions.md) were written. The automated tests decode
+what the exporter sends to a local endpoint. Issue [#254](https://github.com/marius-bughiu/super-activities/issues/254)
+tracks the live checks. Use a test resource, synthetic data and the [sample](../samples/opentelemetry/README.md) on
+Robot 24.10 and 2026.10. Record the Robot build, the loaded `System.Diagnostics.DiagnosticSource` version and the
+package versions.
+
+1. **Load.** Expect `AppInsights` in `sinks` and no `SUPER-D020` warning on Windows and cross-platform executors.
+   Repeat with the platform's activity tracing on.
+2. **Tree.** Open the job in end-to-end transaction details. Compare it with the sample's README. All rows must have one
+   `operation_Id`, and `operation_ParentId` of each dependency must be the `id` of its parent.
+3. **Failures.** The handled fault must be an exception with `fault.handled` set to `true` in a successful request.
+   Then let a job fail, and stop another from Orchestrator. Check `success` and `resultCode` and the lists under
+   **Failures**. Suspend a third job and resume it. Expect [an unfinished request](app-insights-transactions.md#jobs-that-pause)
+   and a second one with the same `operation_Id`.
+4. **Role.** Add a Track Event. `cloud_RoleName`, `cloud_RoleInstance`, `application_Version` and `operation_Id` of the
+   event must match the request. Repeat without Super Initialize and expect no operation. Record how Application Map
+   draws the process.
+5. **Legacy events.** Turn the setting on and run the [query of version 1](../README.md#queries-on-legacy-events).
+   Compare its rows with the dependencies of the same job. Then turn it off and expect no rows from new jobs.
+6. **Upgrade.** Take a project with version 1 through the
+   [migration steps](app-insights-transactions.md#move-from-the-events-of-version-1). Expect the `SUPER-D010` warning before
+   step 4 and none after it.
+7. **Cost.** Compare `_BilledSize` per table for the same number of jobs with version 1, with version 2 and with version 2
+   and **Legacy events**. Include jobs below and above 30 seconds.
+8. **Caller.** Start a job through an instrumented service that passes `traceparent` as an argument. Expect one transaction.
+   Repeat with an unsampled caller and a Track Event, and expect only the event.
+9. **Outage.** Block the endpoint. Compare the job's duration with **Flush timeout** and check that the job keeps its result.
+   With **Allow offline storage** on, restore the endpoint, run another job and expect the first request once.
+10. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Capture exception messages** and **Legacy events** in Project
+    Settings. Values must survive save and reopen for Debug and Run.
+
 ## Verify the event log on a licensed test Robot
 
 The Windows jobs of CI register the [event log](event-log.md) with the script on Windows Server 2025, write

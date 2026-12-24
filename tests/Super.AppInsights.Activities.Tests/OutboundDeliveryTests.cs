@@ -138,7 +138,10 @@ public sealed class OutboundDeliveryTests
 
         var invoker = new WorkflowInvoker(root).UseSuperExtensions(root, [extension], projectSettings: settings);
         using var timeout = new CancellationTokenSource(WorkflowTestHost.Timeout);
+        // The job itself is reported after the check, even if rules hide every activity.
         var reply = ReplyToProbe(proxy, timeout.Token);
+        var rest = reply.ContinueWith(_ => LoopbackIngestion.ReceiveBatchesAsync(proxy, timeout.Token), timeout.Token,
+            TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
         try
         {
             await Task.Run(() => invoker.Invoke(WorkflowTestHost.Timeout)).WaitAsync(timeout.Token);
@@ -149,6 +152,7 @@ public sealed class OutboundDeliveryTests
             await reply;
         }
         finally { await timeout.CancelAsync(); }
+        Assert.Single(await rest, line => LoopbackIngestion.Is(line, "RequestData"));
         if (rebind)
         {
             Assert.Equal(SuperAttachState.Attached, snapshots[0].Attach?.State);

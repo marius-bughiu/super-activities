@@ -30,7 +30,7 @@ A few rules hold at every level:
 - If the activity rules or the volume policy cannot be read, automatic events stay off. An override
   or a scope does not turn them on.
 - The level covers the [flight recorder](flight-recorder.md), the [failure snapshot](failure-snapshot.md)
-  and the automatic events of all sinks. These are App Insights, [OpenTelemetry](opentelemetry.md)
+  and the automatic telemetry of all sinks. These are App Insights, [OpenTelemetry](opentelemetry.md)
   and [security events](security-events.md). Explicit events ignore it, such as **Track Event**
   and **Send Security Event**.
 - `Off` and `Summary` also remove a failed activity from the recorder and the snapshot. Choose

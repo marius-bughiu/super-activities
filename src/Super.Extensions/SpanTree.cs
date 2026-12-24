@@ -393,10 +393,7 @@ internal sealed class SpanTree
         {
             new(Names.WorkflowInstanceId, run.WorkflowInstanceId.ToString("D")),
         };
-        // Directories can name accounts and customers. A filtered path no longer has a usable file name.
-        if (run is { WorkflowFileUnchanged: true, WorkflowFilePath: { } path } &&
-            path[(path.LastIndexOfAny(['/', '\\']) + 1)..] is { Length: > 0 } file)
-            attributes.Add(new(Names.WorkflowFile, file));
+        if (run.WorkflowFileName is { } file) attributes.Add(new(Names.WorkflowFile, file));
         if (outcome != null) attributes.Add(new(Names.RunOutcome, outcome.Value.ToString()));
         bool stopped = outcome is RunOutcome.Faulted or RunOutcome.Terminated or RunOutcome.Aborted;
         // The host can cancel a run after an unhandled fault. The job still failed.

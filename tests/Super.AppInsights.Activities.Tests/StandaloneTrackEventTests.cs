@@ -166,12 +166,11 @@ public sealed class StandaloneTrackEventTests
             await deadline.CancelAsync();
             payload = await receiver;
         }
-        return payload.Select(line =>
+        return payload.Where(line => LoopbackIngestion.Is(line, "EventData")).Select(line =>
         {
             using var envelope = JsonDocument.Parse(line);
             Assert.Equal(key, envelope.RootElement.GetProperty("iKey").GetGuid());
             var data = envelope.RootElement.GetProperty("data");
-            Assert.Equal("EventData", data.GetProperty("baseType").GetString());
             return data.GetProperty("baseData").Clone();
         }).ToArray();
     }
@@ -183,6 +182,7 @@ public sealed class StandaloneTrackEventTests
         {
             [AppInsightsSettingKeys.InstrumentationKey] = connection,
             [AppInsightsSettingKeys.EventName] = "Step",
+            [AppInsightsSettingKeys.LegacyEvents] = true,
             [AppInsightsSettingKeys.UseVersionedDimensions] = versioned,
             [SuperExtensionsSettingKeys.SensitiveNames] = sensitive,
             [SuperExtensionsSettingKeys.RedactionPolicy] = policy,
@@ -190,14 +190,14 @@ public sealed class StandaloneTrackEventTests
         var invoker = new WorkflowInvoker(root);
         invoker.Extensions.Add(robot);
         invoker.Invoke(WorkflowTestHost.Timeout);
-        var log = ((TestRobot)robot).Log;
+        var problems = ((TestRobot)robot).Problems;
         if (reject)
         {
-            var warning = Assert.Single(log, line => line.EventType == TraceEventType.Warning);
-            Assert.DoesNotContain(log, line => line.EventType == TraceEventType.Error);
+            var warning = Assert.Single(problems);
+            Assert.Equal(TraceEventType.Warning, warning.EventType);
             Assert.Contains("HTTP 403", warning.Message);
         }
-        else Assert.DoesNotContain(log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error);
+        else Assert.Empty(problems);
         return (TestRobot)robot;
     }
 }

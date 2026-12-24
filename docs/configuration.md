@@ -103,6 +103,8 @@ case-insensitive hosts.
 | `Super.AppInsights.ClientSecret` | `SUPER_APPINSIGHTS_CLIENT_SECRET` |
 | `Super.AppInsights.Authentication` | `SUPER_APPINSIGHTS_AUTHENTICATION` |
 | `Super.AppInsights.CaptureArguments` | `SUPER_APPINSIGHTS_CAPTURE_ARGUMENTS` |
+| `Super.AppInsights.CaptureExceptionMessages` | `SUPER_APPINSIGHTS_CAPTURE_EXCEPTION_MESSAGES` |
+| [`Super.AppInsights.LegacyEvents`](app-insights-transactions.md#move-from-the-events-of-version-1) | `SUPER_APPINSIGHTS_LEGACY_EVENTS` |
 | `Super.AppInsights.Enabled` | `SUPER_APPINSIGHTS_ENABLED` |
 | [`Super.Diagnostics.FlightRecorder.Enabled`](flight-recorder.md) | `SUPER_DIAGNOSTICS_FLIGHT_RECORDER_ENABLED`, then `SUPER_FLIGHT_RECORDER` |
 | [`Super.Diagnostics.FailureSnapshot.Enabled`](failure-snapshot.md) | `SUPER_DIAGNOSTICS_FAILURE_SNAPSHOT_ENABLED`, then `SUPER_FAILURE_SNAPSHOT` |

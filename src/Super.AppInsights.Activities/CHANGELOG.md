@@ -2,8 +2,26 @@
 
 ## Migration from 1.0.1
 
-- Events of a resumed job keep the operation ID of its first part. With versioned dimensions they also have
-  `run.segment`, the [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).
+- **Each job is now one [transaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)**
+  with a request for the job and a dependency for each selected activity. **The custom event per
+  activity is off by default.** Queries on `customEvents` with the name `Activity` return no new rows
+  until you set **Legacy events** or `SUPER_APPINSIGHTS_LEGACY_EVENTS`. The setting lasts for version 2.
+  Version 3 will remove it. A dependency has about 2.3 times the size of an event of version 1, and both
+  forms together about 3.8 times. See the migration table.
+- **Faults become exceptions only if you select Activity faults** under **Additional events** on Super
+  Initialize. Select **Activity hierarchy** too for exact nesting. Existing workflows have neither, so each
+  job logs a `SUPER-D010` warning until you change them.
+- A suspended job sends one request for each part, with the operation ID of the first and a link to the part before.
+  All but the last have the result code `Unfinished`. `run.segment` is the
+  [number of the part](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#segments).
+  Versioned custom events have it too, from the second part on.
+- `OTEL_SDK_DISABLED=true` in the environment turns the package off with one warning.
+- Track Event and all other custom events carry the operation ID of the job, the process name as cloud
+  role, the computer as role instance and the application version.
+- A job continues the trace of its [caller](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md).
+  If the caller does not record it, only custom events leave.
+- **Capture exception messages** adds filtered messages to exceptions. It is off by default. Stack
+  traces are never sent.
 - [Flight recorder](https://github.com/marius-bughiu/super-activities/blob/main/docs/flight-recorder.md)
   snapshots can be submitted as explicit events. Dormant, disabled and full
   senders report that the record was declined.

@@ -1,12 +1,23 @@
 # Troubleshooting Application Insights
 
-## No automatic events
+## No events with the name Activity
+
+Version 2 sends requests, dependencies and exceptions instead. Query `requests`, or set
+**Legacy events** to true while old queries still need the events.
+
+## Wrong nesting or no exceptions
+
+Look for `SUPER-D010` in the Robot log. Select **Activity hierarchy** and **Activity
+faults** under **Additional events** on Super Initialize.
+
+## No requests or dependencies
 
 1. Check that **Super Initialize** runs first in the active XAML entry point.
-   Without initialization the project sends no automatic events. A successful
+   Without initialization the project sends no automatic telemetry. A successful
    standalone [Track Event](activities/TrackEvent.md) only verifies the explicit path.
 2. Check the job environment and machine settings for `SUPER_DISABLED` and
-   `SUPER_DISABLED_EXTENSIONS`. Check `extension inventory` on the Robot startup line.
+   `SUPER_DISABLED_EXTENSIONS`. A `SUPER-D020` warning that names `OTEL_SDK_DISABLED` means
+   that this variable of the Robot process turns App Insights off, including Track Event. Check `extension inventory` on the Robot startup line.
    If App Insights is missing, check the direct dependency in `project.json` and **Allowed extension
    types** in Super Extensions settings. A restricted list must include
    `Super.AppInsights.Activities.AppInsightsActivityExtension` with that exact case.
@@ -17,11 +28,16 @@
    in `sinks` on the same startup line. A bare instrumentation key uses global
    ingestion. Use the complete string from the resource's Overview.
 4. Check **Activity rules** and **Volume policy** in Super Extensions. Invalid
-   policy JSON disables automatic events. The default policy can hold events
+   policy JSON disables automatic telemetry. The default policy can hold activities
    until workflow completion. For immediate submission including nested sequences,
    use `{"successPercent":100,"exclude":[]}`. Rules and rate limits still apply.
 5. In the destination resource, use the [query for the selected dimensions](telemetry-schema.md)
-   and check the configured event name and time range.
+   and check the time range.
+6. Look for `does not record this trace` in the Robot log. A caller can turn the trace
+   of a job off. Custom events still arrive.
+7. `SUPER-D020` with `System.Diagnostics.DiagnosticSource` in its text means that the
+   Robot loaded a version of this library that cannot carry requests. The package then
+   sends legacy events.
 
 ## Named events missing
 

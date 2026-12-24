@@ -31,13 +31,22 @@ public sealed class AppInsightsSettings
     /// <summary>Whether telemetry is sent at all. Defaults to <c>true</c>.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Include each activity's argument values in the telemetry events.</summary>
+    /// <summary>Include each activity's argument values in its telemetry.</summary>
     public bool CaptureArguments { get; set; }
+
+    /// <summary>Include the filtered message of each exception. Defaults to a fixed text.</summary>
+    public bool CaptureExceptionMessages { get; set; }
+
+    /// <summary>
+    /// Also send the custom event per activity of version 1. Turn this on while queries and alerts still read
+    /// <c>customEvents</c>. The 3.0 release removes it.
+    /// </summary>
+    public bool LegacyEvents { get; set; }
 
     /// <summary>Use versioned custom dimension names and include the job ID when available. Defaults to legacy names.</summary>
     public bool UseVersionedDimensions { get; set; }
 
-    /// <summary>Name of the custom event emitted per activity. Defaults to "Activity".</summary>
+    /// <summary>Name of the custom event per activity while legacy events are on. Defaults to "Activity".</summary>
     public string EventName { get; set; } = "Activity";
 
     /// <summary>Maximum time to wait for a flush, in seconds. Values outside 1–30 fall back to 5.</summary>
@@ -67,6 +76,8 @@ public sealed class AppInsightsSettings
             OfflineStorage = ReadBool(reader, AppInsightsSettingKeys.OfflineStorage, defaultValue: false),
             Enabled = ReadBool(reader, AppInsightsSettingKeys.Enabled, defaultValue: true),
             CaptureArguments = ReadBool(reader, AppInsightsSettingKeys.CaptureArguments, defaultValue: false),
+            CaptureExceptionMessages = ReadBool(reader, AppInsightsSettingKeys.CaptureExceptionMessages, defaultValue: false),
+            LegacyEvents = ReadBool(reader, AppInsightsSettingKeys.LegacyEvents, defaultValue: false),
             UseVersionedDimensions = ReadBool(reader, AppInsightsSettingKeys.UseVersionedDimensions, defaultValue: false),
         };
 

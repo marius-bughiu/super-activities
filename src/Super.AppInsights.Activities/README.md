@@ -2,12 +2,15 @@
 
 # M.Super.AppInsights.Activities
 
-Send UiPath activity completions and named business events to Azure Application
-Insights. Use **Super Initialize** for automatic monitoring and **Track Event**
-for a specific milestone, such as an order submission. Both appear in
-`customEvents` in Application Insights Logs.
+Send each UiPath job to Azure Application Insights as one transaction. The job is
+a request, each selected activity a dependency and each fault an exception. Use
+**Super Initialize** for this automatic monitoring and **Track Event** for a
+specific milestone, such as an order submission.
 
-## Record activity completions
+**Upgrading?** Version 1 sent one custom event per activity. Those events are off
+by default. See [Upgrading from 1.0.1](#upgrading-from-101) first.
+
+## Record jobs
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)
    for the designer dependency. Install **M.Super.AppInsights.Activities** as a
@@ -18,14 +21,16 @@ for a specific milestone, such as an order submission. Both appear in
    the **Project Settings → App Insights → Connection string** default for Debug
    and Runtime. Leave **Capture arguments** off for your first run.
 3. Place **Super Initialize** first in every XAML entry point, including test
-   cases. On the Robot startup line, look for `AppInsights` in `sinks` and
+   cases. Under **Additional events** select **Activity hierarchy** and **Activity
+   faults** for exact nesting and exceptions. On the Robot startup line, look for `AppInsights` in `sinks` and
    `Super.AppInsights.Activities.AppInsightsActivityExtension` in `extension inventory`.
    A dormant extension can still appear in the inventory.
 
 Use the [configuration guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/configuration.md)
 to supply asset references, isolate credentials and disable monitoring per deployment.
 Both automatic events and standalone Track Event calls honor `SUPER_DISABLED` and
-`SUPER_DISABLED_EXTENSIONS`.
+`SUPER_DISABLED_EXTENSIONS`. The standard variable `OTEL_SDK_DISABLED=true` also turns
+this package off, with one warning.
 
 For short successful runs, the [default volume policy](https://github.com/marius-bughiu/super-activities/blob/main/docs/volume-control.md)
 keeps the root and up to ten of the slowest other activities. It excludes nested
@@ -33,19 +38,25 @@ keeps the root and up to ten of the slowest other activities. It excludes nested
 eligible events within the configured limits. Track Event bypasses this selection
 and can arrive before earlier activity completions.
 
-With the default event name and dimensions, run this query to see recent
-completions. `DurationMs` includes waits and is absent without a valid matching
-start. Adding parent and child durations together counts some work twice.
+Run this query to see recent jobs. Open one under **Performance** or **Failures**
+to see its activities as a tree.
 
 ```kusto
-customEvents
-| where name == "Activity" and isnotempty(customDimensions.ActivityInstanceId)
-| project timestamp, workflow = tostring(customDimensions.WorkflowInstanceId),
-          activity = tostring(customDimensions.ActivityName),
-          state = tostring(customDimensions.State),
-          elapsedMs = todouble(customDimensions.DurationMs)
+requests
+| project timestamp, job = name, success, outcome = resultCode, duration, operation_Id
 | top 50 by timestamp desc
 ```
+
+A job that pauses sends a request with the outcome `Unfinished` and another one after it
+resumes, with a link to the first. `success` is true for the unfinished one, so leave it out
+of success rates.
+
+A fault that a Try Catch handles gives an exception with `fault.handled` set to
+`true` and a successful request. All items carry the same operation ID, the process
+name and version and the name of the computer. A job continues the trace of its
+caller. If the caller does not record that trace, only custom events leave. The
+[transaction guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md)
+has the fields, more queries and the effect on cost.
 
 ## Record a named event
 
@@ -56,8 +67,7 @@ integer expression `3`. Look for this value with the default dimensions.
 ```kusto
 customEvents
 | where name == "OrderSubmitted"
-| project timestamp, items = toint(customDimensions.ItemCount),
-          workflow = tostring(customDimensions.WorkflowInstanceId)
+| project timestamp, items = toint(customDimensions.ItemCount), operation_Id
 ```
 
 Track Event can run alone. Without a registered extension, it reads the Robot
@@ -66,7 +76,7 @@ to Error for a missing initializer. For projects using only explicit events,
 lower it to Warning if project policy permits. With a registered extension,
 Track Event uses that sender and respects its enabled state.
 
-**Use versioned dimensions** changes both queries' property names and includes
+**Use versioned dimensions** changes the property names of custom events and includes
 the job GUID when available. In either format, caller keys starting with
 `uipath.` or `io.github.marius_bughiu.super.` gain the prefix
 `io.github.marius_bughiu.super.property.`. Review [telemetry conventions 1.2.0](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/1.2.0.md)
@@ -75,6 +85,22 @@ under `content/docs/`. Studio versions that mirror these pages expose them at
 `.local/docs/packages/M.Super.AppInsights.Activities/overview.md`.
 
 ## Upgrading from 1.0.1
+
+**The custom event per activity is off by default.** If queries, alerts or
+workbooks read `customEvents` with the name `Activity`, keep the events on. Either set
+`SUPER_APPINSIGHTS_LEGACY_EVENTS=true` on the Robots before you deploy, or upgrade in
+Studio and set **Project Settings → App Insights → Legacy events** to true before you
+publish. Version 1 does not have this setting. Jobs then send both forms, which costs
+more. Move the queries with the [migration table](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#move-from-the-events-of-version-1),
+then turn the setting off. Version 3 will remove it. Track Event does not change.
+
+**Select Activity hierarchy and Activity faults under Additional events on every
+existing Super Initialize.** Without them no exceptions arrive, nesting can be wrong
+and each job logs a `SUPER-D010` warning that names `Faults, Hierarchy`.
+
+An activity takes about 2.3 times the data of version 1 before compression, or 3.8 times
+with both forms. The default volume policy sends far fewer activities of short successful
+jobs. See [volume and cost](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-transactions.md#volume-and-cost).
 
 Upgrade **M.Super.Extensions** and this package together. The former
 **Instrumentation Key** setting retains its stored value under **Connection
@@ -102,9 +128,9 @@ reachability only. **Get Super Status** reads the last result without another re
 
 ## Delivery and privacy
 
-Delivery is best effort. A worker exports up to 64 events per batch. The queue
-holds 4,096 pending events for a registered extension or 512 for standalone
-Track Event. A full queue drops new events. Custom hosts can check `DroppedEventCount`.
+Delivery is best effort. A worker exports up to 512 items per batch. The queue
+holds 12,288 pending items for a registered extension or 512 for standalone
+Track Event. A full queue drops new items. Custom hosts can check `DroppedEventCount`.
 At run completion the default flush wait is five seconds. Check `AppInsights` in
 `Super run summary` for dropped, failed and pending events. During a run, use
 **Get Super Status** from **M.Super.Extensions** to read the same counters.
@@ -115,6 +141,9 @@ An executor that preloads DiagnosticSource 6 or 8 may fail to load the Azure Mon
 exporter. Live Robot and Azure ingestion checks are pending. Windows-Legacy is unsupported.
 Review the [runtime comparison](https://github.com/marius-bughiu/super-activities/blob/main/docs/app-insights-exporter.md)
 and [compatibility matrix](https://github.com/marius-bughiu/super-activities/blob/main/docs/robot-compatibility.md).
+
+Exceptions have a type but no message unless you turn on **Capture exception
+messages**. No setting sends a stack trace.
 
 Track Event sends explicit properties even with automatic capture off. Super
 excludes Track Event inputs and nested expression results from automatic

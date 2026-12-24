@@ -70,8 +70,9 @@ public sealed class ConfigurationTests
             payload = await receiver;
         }
 
-        Assert.Equal(initialize ? 3 : 1, payload.Count);
-        Assert.Single(payload, item => item.Contains("OrderPlaced"));
+        var placed = Assert.Single(payload, item => LoopbackIngestion.Is(item, "EventData"));
+        Assert.Contains("OrderPlaced", placed);
+        Assert.Equal(initialize ? 1 : 0, payload.Count(item => LoopbackIngestion.Is(item, "RequestData")));
         Assert.All(payload, item =>
         {
             Assert.DoesNotContain("private-payload", item);
@@ -80,8 +81,8 @@ public sealed class ConfigurationTests
         });
         var log = ((TestRobot)runtime).Log;
         Assert.Single(log, m => m.Message.Contains(AppInsightsSettingKeys.InstrumentationKey) && m.Message.Contains("Environment"));
-        Assert.DoesNotContain(log, m => m.EventType is TraceEventType.Warning or TraceEventType.Error ||
-            m.Message.Contains(key.ToString()) || m.Message.Contains("invalid-") || m.Message.Contains("InternalReference"));
+        Assert.Empty(((TestRobot)runtime).Problems);
+        Assert.DoesNotContain(log, m => m.Message.Contains(key.ToString()) || m.Message.Contains("invalid-") || m.Message.Contains("InternalReference"));
     }
 
     [Theory]

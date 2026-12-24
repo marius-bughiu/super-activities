@@ -99,10 +99,14 @@ public sealed class SinkPipeline : IDisposable
     /// activity callback. True includes pending and filtered submissions. Outside those callbacks,
     /// try to append immediately. Only actual queue admissions increase <see cref="AcceptedCount"/>.
     /// </summary>
-    public bool TryEnqueue(SinkEvent item)
+    public bool TryEnqueue(SinkEvent item) => Submit(item, null);
+
+    // As for EnqueueAndFlush, the callback receives the instance that the sink will see.
+    internal bool Submit(SinkEvent item, Action<SinkEvent>? onPrepared)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (Prepare(item) is not { } safe) return false;
+        onPrepared?.Invoke(safe.Item);
         if (RuntimeScope.Terminal is { } terminal && !IsClosing)
             return RuntimeScope.Dispatcher!.Stage(terminal, this, safe.Item);
         return AdmitPrepared(safe);
@@ -112,10 +116,15 @@ public sealed class SinkPipeline : IDisposable
     /// Submit an explicit event immediately, even inside another workflow's terminal callback.
     /// Pass the sending activity's context to apply its own run policy in a nested invocation.
     /// </summary>
-    public bool TryEnqueueExplicit(SinkEvent item, ActivityContext? context = null)
+    public bool TryEnqueueExplicit(SinkEvent item, ActivityContext? context = null) =>
+        SubmitExplicit(item, context, null);
+
+    internal bool SubmitExplicit(SinkEvent item, ActivityContext? context, Action<SinkEvent>? onPrepared)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return Prepare(item, context) is { } safe && AdmitPrepared(safe);
+        if (Prepare(item, context) is not { } safe) return false;
+        onPrepared?.Invoke(safe.Item);
+        return AdmitPrepared(safe);
     }
 
     // For a producer that filters each value itself and owns the names of the event and its fields.
