@@ -255,7 +255,7 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wait until the events of one <see cref="BeginFlush"/> have left, but no longer than the given tick count.
+    /// Wait until the sink has sent the events of one <see cref="BeginFlush"/>, but no longer than the given tick count.
     /// Unlike the final flush this neither reports a timeout nor uses up the time of a later one.
     /// </summary>
     /// <param name="through">The result of BeginFlush. Another run can ask a shared queue for more in the meantime.</param>
@@ -265,8 +265,8 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             // A sink that did not respond must not hold up every save of a long job.
-            if (_processed < _stalledThrough) return;
-            while (_processed < through && !_closing)
+            if (_taken < _stalledThrough) return;
+            while (_taken < through && !_closing)
             {
                 long remaining = until - Environment.TickCount64;
                 if (remaining <= 0)
@@ -285,14 +285,15 @@ public sealed class SinkPipeline : IDisposable
     /// </summary>
     /// <param name="through">The result of BeginFlush. Another run can add events to a shared queue in the meantime.</param>
     /// <param name="start">When the flush began.</param>
-    internal void Settle(long through, long start)
+    /// <param name="sent">Whether it is enough that the sink has sent the events. Their confirmations can come later.</param>
+    internal void Settle(long through, long start, bool sent = false)
     {
         lock (_gate)
         {
             // This queue has answered. A late start would leave less time for the last events.
-            if (_processed >= through) return;
+            if ((sent ? _taken : _processed) >= through) return;
             long reported = _timedOutThrough;
-            Wait(through, closing: false, StartOfWait(start));
+            Wait(through, closing: false, StartOfWait(start), sent);
             _timedOutThrough = reported;
         }
     }
@@ -369,9 +370,9 @@ public sealed class SinkPipeline : IDisposable
 
     // The target is a prefix of admitted records, independent of capacity and of later writers.
     // A flush marker in the bounded channel could itself be dropped when it matters most.
-    private bool Wait(long target, bool closing, long start)
+    private bool Wait(long target, bool closing, long start, bool sent = false)
     {
-        while (closing ? !Completion.IsCompleted : _processed < target)
+        while (closing ? !Completion.IsCompleted : (sent ? _taken : _processed) < target)
         {
             var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
                 (Environment.TickCount64 - start);
@@ -449,7 +450,11 @@ public sealed class SinkPipeline : IDisposable
                 _taken += count;
                 settled = _unsettled.Count == 0 && delivery.IsCompleted;
                 if (settled) Report(new(delivery, count, owners));
-                else _unsettled.Enqueue(new(delivery, count, owners));
+                else
+                {
+                    _unsettled.Enqueue(new(delivery, count, owners));
+                    Monitor.PulseAll(_gate);
+                }
             }
             if (settled) continue;
             owners = null;

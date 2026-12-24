@@ -79,7 +79,7 @@ internal sealed class SecuritySettings
                 : "Only Windows has an event log for security events. Other destinations, such as " +
                     "Super.Siem.StandardOutput.Enabled, are not affected.", log: true);
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
-            if (Operator("Splunk.Url") is { } splunk) destinations.Add(SplunkSettings.Open(settings, splunk, flush));
+            if (SplunkSettings.Open(settings, flush) is { } splunk) destinations.Add(splunk);
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

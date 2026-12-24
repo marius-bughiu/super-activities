@@ -263,7 +263,8 @@ public sealed class SplunkTests : IDisposable
 
         Assert.Equal([true, true], _results);
         Assert.Equal(["run.started", "run.completed"], _job.Records.Select(record => record.Kind()));
-        var sent = _server.Indexed.Where(item => item.Field("event_name") == "business").ToArray();
+        // The events for the index of the operator go first.
+        var sent = _server.Indexed.Where(item => item.Field("event_name") == "business").OrderByDescending(item => item.Index).ToArray();
         Assert.Equal([("security", "contoso:access"), ("main", "super:security")], sent.Select(item => (item.Index, item.Text("sourcetype")!)));
         var record = Produced(sent[0].Json["event"]!.ToJsonString());
         Assert.Equal(("AccessApproved", "West"), (record.Text(Security + "label"), record.Text(TelemetryConventions.PropertyPrefix + "Region")));

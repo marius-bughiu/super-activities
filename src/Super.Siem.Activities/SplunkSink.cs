@@ -17,7 +17,7 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
     /// <param name="Acknowledge">Time to wait for an acknowledgement before the events are sent again.</param>
     /// <param name="FirstPoll">The wait before the first question. It doubles after each one.</param>
     /// <param name="LastPoll">The longest wait between two questions.</param>
-    /// <param name="Answer">Time for the answer to a question. New events have to wait for it.</param>
+    /// <param name="Answer">Time for the answer to a question.</param>
     internal sealed record Limits(TimeSpan Batch, TimeSpan Acknowledge, TimeSpan FirstPoll, TimeSpan LastPoll, TimeSpan Answer);
 
     internal const string Name = "SecuritySplunk";
@@ -54,70 +54,73 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
         if (settings.Acknowledge) return await SendAndWatchAsync(events, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_limits.Batch);
-        return Task.FromResult(await PostEventsAsync(events, null, 1, limit.Token).ConfigureAwait(false));
+        return Task.FromResult(await PostEventsAsync(events, null, limit.Token).ConfigureAwait(false));
     }
 
-    /// <summary>False if Splunk does not have every event. With a delivery, acceptance alone is not the last word.</summary>
-    private async Task<bool> PostEventsAsync(IReadOnlyList<HecEvent> events, Delivery? delivery, int copy, CancellationToken limit)
+    /// <summary>False if Splunk does not have every event. With a shipment, acceptance alone is not the last word.</summary>
+    private async Task<bool> PostEventsAsync(IReadOnlyList<HecEvent> events, Shipment? shipment, CancellationToken limit)
     {
         bool complete = true;
-        int refusals = 0;
-        var refusedIndexes = new HashSet<string?>();
-        var open = new Queue<IReadOnlyList<HecEvent>>(SecurityHttp.Split(events, static item => item.Json.Length + 1, MaxRequestBytes));
-        while (open.TryDequeue(out var part))
+        int refusals = 0, wrongIndexes = 0;
+        // Splunk refuses a request with a wrong index, so each index has its own requests. The operator's comes first.
+        foreach (var group in events.GroupBy(static item => item.Index).OrderBy(group => group.Key != settings.Encoder.Index))
         {
-            var rest = part.Where(item => !refusedIndexes.Contains(item.Index)).ToArray();
-            if (rest.Length == 0) continue;
-            int attempts = 0;
-            // The acknowledgement of an attempt without an answer is unknown. On the same channel it could later
-            // confirm another request.
-            var reply = await PostAsync(settings.Endpoint, Join(rest),
-                () => delivery == null ? null : attempts++ == 0 ? _channel : _channel = NewChannel(), limit).ConfigureAwait(false);
-            if (reply.Status == null) return false;
-            var answer = Parse(reply.Body);
-            if (reply.Accepted)
+            // A workflow could name a wrong index with every event and hold back the next batch.
+            if (wrongIndexes >= MaxRefusals) return false;
+            var open = new Queue<IReadOnlyList<HecEvent>>(SecurityHttp.Split(group, static item => item.Json.Length + 1, MaxRequestBytes));
+            while (open.TryDequeue(out var part))
             {
-                complete &= delivery == null || Track(delivery, rest, copy, answer);
-                continue;
-            }
+                Channel? channel = null;
+                int breaks = 0;
+                var reply = await PostAsync(settings.Endpoint, Join(part), () =>
+                {
+                    breaks = http.Breaks;
+                    channel = shipment == null ? null : Begin(shipment.Lane);
+                    return channel?.Id;
+                }, limit, failed: answered => { if (channel != null) Fail(channel, answered); }).ConfigureAwait(false);
+                if (reply.Status == null) return false;
+                var answer = Parse(reply.Body);
+                long? code = Number(answer, "code"), id = Number(answer, "ackId");
+                if (reply.Accepted)
+                {
+                    // Without a readable answer nobody knows whether Splunk has the events. With acknowledgements they go out again.
+                    bool taken = shipment == null ? code == 0 : answer == null || code == 0 && id != null;
+                    if (shipment != null) Track(shipment, taken ? part : [], channel!, id, breaks);
+                    if (taken) continue;
+                    complete = false;
+                    http.Report(Explain(reply.Status.Value, code == 0 ? AckDisabled : null));
+                    continue;
+                }
 
-            complete = false;
-            refusals++;
-            long? code = Number(answer, "code"), bad = Number(answer, "invalid-event-number");
-            http.Report(Explain(reply.Status.Value, code));
-            if (reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
-            // Splunk names the first event that it cannot use and keeps the ones before it. Splunk Enterprise 10.6 counts from
-            // one for a refused index and from zero otherwise. If another version also counts an index from zero, the event
-            // before the refused one goes out twice and nothing is lost.
-            long number = (bad ?? -1) - (code == InvalidIndex ? 1 : 0);
-            bool known = number >= 0 && number < rest.Length;
-            if (!known && code != InvalidIndex) continue;
-            int first = known ? (int)number : 0;
-            HecEvent[] kept = rest[..first], later = rest[first..];
-            // Only without a number for their acknowledgement do the kept events go out again.
-            if (delivery == null || first > 0 && Number(answer, "ackId") != null && Track(delivery, kept, copy, answer)) kept = [];
-
-            if (code != InvalidIndex)
-            {
-                if (refusals <= MaxRefusals) open.Enqueue([.. kept, .. later[1..]]);
-                continue;
+                complete = false;
+                http.Report(Explain(reply.Status.Value, code));
+                HecEvent[] kept = [], later = [];
+                // Splunk names the first event that it cannot use, counted from zero, and keeps the ones before it.
+                if (code != InvalidIndex && Number(answer, "invalid-event-number") is { } number && number >= 0 && number < part.Count)
+                    (kept, later) = ([.. part.Take((int)number)], [.. part.Skip((int)number + 1)]);
+                if (shipment != null) Track(shipment, kept, channel!, id, breaks);
+                if (reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
+                if (code == InvalidIndex)
+                {
+                    wrongIndexes++;
+                    break;
+                }
+                if (later.Length > 0 && ++refusals <= MaxRefusals) open.Enqueue(later);
             }
-            if (later.All(item => item.Index == later[0].Index)) refusedIndexes.Add(later[0].Index);
-            // One request for each index shows which one is refused. The operator's index comes first and always gets one.
-            foreach (var group in kept.Concat(later).Where(item => !refusedIndexes.Contains(item.Index)).GroupBy(item => item.Index)
-                .OrderBy(group => group.Key != settings.Encoder.Index).Take(refusals > MaxRefusals ? 1 : MaxRefusals)) open.Enqueue([.. group]);
         }
         return complete;
     }
 
-    private Task<SecurityHttp.Reply> PostAsync(Uri address, byte[] body, Func<string?> channel, CancellationToken limit, bool poll = false) =>
+    private Task<SecurityHttp.Reply> PostAsync(Uri address, byte[] body, Func<string?> channel, CancellationToken limit,
+        bool poll = false, Action<bool>? failed = null) =>
         http.PostAsync(address, body, settings.Compress, headers =>
         {
             headers.Authorization = new AuthenticationHeaderValue("Splunk", settings.Token);
             if (channel() is { } id) headers.Add("X-Splunk-Request-Channel", id);
-        }, limit, poll);
+        }, limit, poll, failed);
 
-    // Fixed texts only. The codes are listed under "Possible error codes" in the Splunk documentation.
+    // Fixed texts only. The codes are listed under "Possible error codes" in the Splunk documentation. Success without
+    // one means that the answer is unreadable or comes from something else.
     private static string Explain(HttpStatusCode status, long? code)
     {
         string answer = $"(HTTP {(int)status}{(code == null ? "" : $", code {code}")})";
@@ -130,6 +133,8 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                 "Set Super.Siem.Splunk.Acknowledge to true or turn the option off for the token.",
             (_, AckDisabled) => "does not acknowledge events for this token. It accepted them, but nothing confirms that it indexed them. " +
                 "Turn on indexer acknowledgement for the token or set Super.Siem.Splunk.Acknowledge to false.",
+            _ when (int)status < 300 => "sent no usable answer to security events. They can be missing. " +
+                "Check that Super.Siem.Splunk.Url leads to the HTTP Event Collector and that no proxy answers instead.",
             _ => $"refused security events {answer}. They are lost. Check Super.Siem.Splunk.Url and the version of Splunk."
         };
     }

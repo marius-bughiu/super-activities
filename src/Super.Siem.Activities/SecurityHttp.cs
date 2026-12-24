@@ -7,8 +7,8 @@ using System.Security.Authentication;
 namespace Super.Siem.Activities;
 
 /// <summary>
-/// Posts the requests of one HTTP destination. It repeats what can succeed later, waits as long as the server asks
-/// and reports each problem once per run. A report never contains server text, headers or the address.
+/// Posts the requests of one HTTP destination, also several at a time. It repeats what can succeed later, waits as long
+/// as the server asks and reports each problem once per run. A report never contains server text, headers or the address.
 /// </summary>
 /// <param name="client">A client of the shared outbound HTTP profile. Its own timeout bounds each attempt.</param>
 /// <param name="name">Public name of the destination, such as Splunk.</param>
@@ -26,11 +26,12 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
     private const int MaxReplyBytes = 256 * 1024;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
-    // The wait that a server asked for also holds back the next batch.
-    private long _notBefore;
+    // The wait that a server asked for also holds back the next batch. Questions go to another endpoint and wait on their own.
+    private readonly long[] _notBefore = new long[2];
+    private int _breaks;
 
     /// <summary>How many attempts ended without a connection. A server that restarts breaks at least one.</summary>
-    internal int Breaks { get; private set; }
+    internal int Breaks => Volatile.Read(ref _breaks);
 
     /// <summary>Group items into requests of at most <paramref name="maxBytes"/>. A larger item gets a request of its own.</summary>
     /// <param name="items">Encoded items in their order.</param>
@@ -61,18 +62,22 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// <param name="compress">Whether to use gzip.</param>
     /// <param name="addHeaders">Adds the credential to each attempt.</param>
     /// <param name="limit">Ends all attempts.</param>
-    /// <param name="poll">True for a question that the caller stops asking after a while. The end of the limit is then no problem of the server.</param>
+    /// <param name="poll">True for a question that the caller stops asking after a while. The end of the limit is then no problem of the server,
+    /// and its waits do not hold back other requests.</param>
+    /// <param name="failed">Called after each attempt without a final answer. False means that the server can have taken the request anyway.</param>
     internal async Task<Reply> PostAsync(Uri address, byte[] json, bool compress, Action<HttpRequestHeaders> addHeaders,
-        CancellationToken limit, bool poll = false)
+        CancellationToken limit, bool poll = false, Action<bool>? failed = null)
     {
         if (compress) json = Compress(json);
         string? problem = poll ? null : "did not answer in time";
+        int endpoint = poll ? 1 : 0;
         for (int failures = 1; ; failures++)
         {
             double wait = Math.Min(MaxWaitMs, firstWaitMs * Math.Pow(2, Math.Min(failures - 1, 20))) / 2 * (1 + Random.Shared.NextDouble());
+            bool sent = false, answered = false;
             try
             {
-                if (_notBefore - Environment.TickCount64 is > 0 and var pause) await Task.Delay((int)pause, limit).ConfigureAwait(false);
+                if (Volatile.Read(ref _notBefore[endpoint]) - Environment.TickCount64 is > 0 and var pause) await Task.Delay((int)pause, limit).ConfigureAwait(false);
                 // The client's own timeout ends with the headers. The answer after them has the same limit.
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
                 attempt.CancelAfter(client.Timeout);
@@ -80,28 +85,34 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 request.Content.Headers.ContentType = new("application/json");
                 if (compress) request.Content.Headers.ContentEncoding.Add("gzip");
                 addHeaders(request.Headers);
+                sent = true;
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token).ConfigureAwait(false);
                 if (response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError or
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
                     return new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
                 problem = $"returned HTTP {(int)response.StatusCode}";
+                // These two come from a proxy that knows nothing about the server behind it.
+                answered = response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout);
                 var after = response.Headers.RetryAfter;
                 wait = Math.Max(wait, Math.Min(MaxRetryAfterMs,
                     after?.Delta?.TotalMilliseconds ?? (after?.Date - DateTimeOffset.UtcNow)?.TotalMilliseconds ?? 0));
             }
             catch (HttpRequestException ex)
             {
-                Breaks++;
+                Interlocked.Increment(ref _breaks);
                 problem = ex.InnerException is AuthenticationException ? "could not be reached, because the secure connection failed" : "could not be reached";
             }
             // The timeout of one attempt has passed. There can be time for another.
             catch (OperationCanceledException) when (!limit.IsCancellationRequested) { problem = "did not answer in time"; }
             catch (OperationCanceledException)
             {
+                if (sent) failed?.Invoke(false);
                 if (problem != null) ReportFailure(problem);
                 return new(null, []);
             }
-            _notBefore = Environment.TickCount64 + (long)wait;
+            failed?.Invoke(answered);
+            // Another request can have got a longer wait in the meantime.
+            lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)wait);
             // One failure is ordinary while a server restarts.
             if (failures == 2) ReportFailure(problem);
         }
@@ -113,7 +124,9 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// <param name="problem">A fixed text that follows the name of the destination.</param>
     internal void Report(string problem)
     {
-        if (_reported.Add(problem)) log($"{name} {problem}", TraceEventType.Warning);
+        bool first;
+        lock (_reported) first = _reported.Add(problem);
+        if (first) log($"{name} {problem}", TraceEventType.Warning);
     }
 
     private static byte[] Compress(byte[] body)

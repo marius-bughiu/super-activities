@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Super.Extensions;
 using Super.OpenTelemetry.Activities.Tests;
 using Xunit;
@@ -50,13 +52,62 @@ public sealed class SplunkServerTests : IDisposable
         await CreateIndex();
         string token = await CreateToken(acknowledge: true);
         var events = Enumerable.Range(0, 2000).Select(_ => Item(DateTime.UtcNow)).ToArray();
+        string[] expected = [.. events.Select(item => JsonDocument.Parse(item.Properties["Record"]).RootElement.GetProperty(SecurityRecord.Prefix + "id").GetString()!)];
         await Export(token, acknowledge: true, compress: false, events[..200]);
-        var rest = Export(token, acknowledge: true, compress: false, events[200..]);
-        await Post("/services/server/control/restart", []);
+
+        // Splunk has taken the rest and says so. Nobody asks about it before the restart, so the client cannot know whether it was written.
+        var watch = new Watch();
+        var rest = Export(token, acknowledge: true, compress: false, watch, events[200..]);
+        await watch.Accepted.Task.WaitAsync(TimeSpan.FromMinutes(1));
+        await Restart();
+        watch.Questions.SetResult();
         await rest;
 
-        var expected = events.Select(item => JsonDocument.Parse(item.Properties["Record"]).RootElement.GetProperty(SecurityRecord.Prefix + "id").GetString()!).ToHashSet();
-        Assert.Equal(expected, (await Search(expected.Count)).Select(row => row["event_id"]).ToHashSet());
+        // Splunk took each of these events twice, so they really waited while it restarted.
+        var copies = watch.Bodies.SelectMany(body => Regex.Matches(body, "\"event_id\":\"([^\"]+)\"")).GroupBy(id => id.Groups[1].Value).ToDictionary(id => id.Key, id => id.Count());
+        Assert.Equal(expected[200..].Order(), copies.Keys.Order());
+        Assert.All(copies.Values, count => Assert.InRange(count, 2, 3));
+        Assert.Equal(expected.Order(), (await Search(expected.Length)).Select(row => row["event_id"]).Order());
+    }
+
+    /// <summary>Keeps the requests that Splunk took and holds back the questions about them.</summary>
+    private sealed class Watch() : DelegatingHandler(new SocketsHttpHandler())
+    {
+        internal ConcurrentQueue<string> Bodies { get; } = new();
+        internal TaskCompletionSource Accepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Questions { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            bool question = request.RequestUri!.AbsolutePath.EndsWith("/ack");
+            if (question) await Questions.Task.WaitAsync(token);
+            string body = await request.Content!.ReadAsStringAsync(token);
+            var response = await base.SendAsync(request, token);
+            if (question || !response.IsSuccessStatusCode) return response;
+            Bodies.Enqueue(body);
+            Accepted.TrySetResult();
+            return response;
+        }
+    }
+
+    /// <summary>Restart Splunk and wait until it runs again. It stops only a moment after it has answered the request for that.</summary>
+    private async Task Restart()
+    {
+        string? started = await Started();
+        Assert.NotNull(started);
+        await Post("/services/server/control/restart", []);
+        for (var wait = Stopwatch.StartNew(); await Started() is not { } now || now == started; await Task.Delay(1000))
+            Assert.True(wait.Elapsed < TimeSpan.FromMinutes(5), "Splunk did not restart.");
+
+        async Task<string?> Started()
+        {
+            try
+            {
+                string text = await _api.GetStringAsync(Read("API") + "/services/server/info?output_mode=json");
+                return JsonSerializer.Deserialize<JsonElement>(text).GetProperty("entry"u8)[0].GetProperty("content"u8).GetProperty("startup_time"u8).ToString();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return null; }
+        }
     }
 
     [IntegrationFact(Url)]
@@ -76,11 +127,14 @@ public sealed class SplunkServerTests : IDisposable
         Assert.StartsWith("Splunk refused the token", Assert.Single(_reports));
     }
 
-    private async Task Export(string token, bool acknowledge, bool compress, params SinkEvent[] batch)
+    private Task Export(string token, bool acknowledge, bool compress, params SinkEvent[] batch) =>
+        Export(token, acknowledge, compress, new SocketsHttpHandler(), batch);
+
+    private async Task Export(string token, bool acknowledge, bool compress, HttpMessageHandler handler, SinkEvent[] batch)
     {
         using var sink = new SplunkSink(new(new Uri(Read("URL") + "/services/collector/event"), token,
             new(Index, "super:security", _run, "robot-host"), compress, acknowledge),
-            new SecurityHttp(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, "Splunk", (message, _) => _reports.Add(message)));
+            new SecurityHttp(new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) }, "Splunk", (message, _) => _reports.Add(message)));
         await sink.ExportAsync(batch, default);
     }
 

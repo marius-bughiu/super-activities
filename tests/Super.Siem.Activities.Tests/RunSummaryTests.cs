@@ -40,7 +40,22 @@ public sealed class RunSummaryTests
         Assert.NotNull(sink.Summary);
     }
 
-    private static void Run(Destination target, Records sink, bool registered, TimeSpan drain)
+    // A destination can take the events of the activities and confirm them late. The last events of the run must not wait for that.
+    [Fact]
+    public void TheLastEventsLeaveAlthoughNothingIsConfirmed()
+    {
+        var target = new Unconfirmed();
+        using var sink = new Records();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Run(target, sink, registered: false, TimeSpan.FromMilliseconds(1500));
+        Assert.InRange(clock.ElapsedMilliseconds, 1400, 5000);
+        Assert.Equal(["run.started", "process.start", "run.completed"], target.Names);
+        using var json = JsonDocument.Parse(sink.Summary!);
+        var counters = json.RootElement.GetProperty("health"u8).GetProperty("sinks"u8).EnumerateArray().Single(item => item.GetProperty("name"u8).GetString() == "Target");
+        Assert.Equal((3, 0), (counters.GetProperty("accepted"u8).GetInt64(), counters.GetProperty("exported"u8).GetInt64()));
+    }
+
+    private static void Run(ISink target, Records sink, bool registered, TimeSpan drain)
     {
         using var job = new RobotJob();
         var forwarder = new SecurityEventForwarder(new SecuritySettings
@@ -60,6 +75,26 @@ public sealed class RunSummaryTests
         {
             await Task.Delay(Delay, cancellationToken);
             if (Error != null) throw Error;
+        }
+    }
+
+    private sealed class Unconfirmed : IConfirmingSink
+    {
+        internal List<string> Names { get; } = [];
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public async ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+        {
+            // A request takes a moment and ends with the time for the last events.
+            await Task.Delay(100, cancellationToken);
+            foreach (var item in batch)
+            {
+                using var record = JsonDocument.Parse(item.Properties["Record"]);
+                Names.Add(record.RootElement.GetProperty(SecurityRecord.Name).GetString()!);
+            }
+            var result = new TaskCompletionSource<bool>();
+            cancellationToken.Register(() => result.TrySetResult(false));
+            return result.Task;
         }
     }
 

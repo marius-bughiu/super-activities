@@ -213,6 +213,29 @@ public sealed class SecuritySettingsTests : IDisposable
         Assert.Equal(2, Warnings);
     }
 
+    // The other Splunk settings have the same rule. SplunkTests covers values that are wrong.
+    [Theory]
+    [InlineData("Url")]
+    [InlineData("Token")]
+    [InlineData("Index")]
+    [InlineData("Compress")]
+    [InlineData("Acknowledge")]
+    public void APolicyThatRejectsASplunkSettingCostsOnlySplunk(string name)
+    {
+        var values = Operator(("Splunk.Url", "https://splunk.example.org:8088"), ("Splunk.Token", "synthetic-token"), ("Splunk.Index", "security"),
+            ("Splunk.Compress", "true"), ("Splunk.Acknowledge", "true"));
+        var settings = Read(environment: values);
+        Assert.Equal([true, true], settings.Destinations.Select(destination => destination.Open != null));
+        Assert.Equal(0, Warnings);
+
+        settings = Read(environment: values, policy: new Reject(SplunkSettings.Prefix + name));
+        Assert.True(settings.Enabled);
+        // The delivery test still reports the missing destination.
+        Assert.Equal([true, false], settings.Destinations.Select(destination => destination.Open != null));
+        Assert.Contains("Splunk gets no security events", Assert.Single(_robot.Messages, message => message.Contains("SUPER-D014")));
+        Assert.DoesNotContain(_robot.Messages, message => message.Contains("synthetic-token") || message.Contains("example.org"));
+    }
+
     private sealed class Reject(string key) : IConfigurationPolicy
     {
         public bool Allows(string name, ConfigurationValue value) => name != key;

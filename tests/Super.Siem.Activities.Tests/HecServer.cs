@@ -45,8 +45,10 @@ internal sealed class HecServer : IDisposable
     /// <summary>Answers that come before the ordinary ones. An empty text closes the connection.</summary>
     internal ConcurrentQueue<string> Faults { get; } = new();
     internal bool TokenDisabled, AcksForgotten;
-    /// <summary>The number of the first event in the answer to a refused index.</summary>
-    internal int FirstIndexNumber = 1;
+    /// <summary>The indexes that the token allows.</summary>
+    internal HashSet<string> Indexes { get; } = ["main", "security"];
+    /// <summary>The event_id of an event with invalid data.</summary>
+    internal string? Damaged;
     /// <summary>While set, an answer that refuses an event has no acknowledgement for the ones before it.</summary>
     internal bool HideRefusedAcks;
     /// <summary>While set, accepted events stay in memory.</summary>
@@ -165,7 +167,8 @@ internal sealed class HecServer : IDisposable
         {
             string index = (string?)json["index"] ?? "main";
             problem = !json.ContainsKey("event") ? (12, "Event field is required", events.Count)
-                : index is not ("main" or "security") ? (7, "Incorrect index", events.Count + FirstIndexNumber)
+                : !Indexes.Contains(index) ? (7, "Incorrect index", events.Count + 1)
+                : Damaged != null && (string?)json["fields"]?["event_id"] == Damaged ? (6, "Invalid data format", events.Count)
                 : json["fields"] is JsonObject fields && fields.Any(field => field.Value is JsonObject) ? (15, "Error in handling indexed fields", events.Count) : null;
             if (problem != null) break;
             events.Add(new(json, index));

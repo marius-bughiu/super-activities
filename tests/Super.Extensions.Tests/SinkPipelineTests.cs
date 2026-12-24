@@ -100,6 +100,28 @@ public sealed class SinkPipelineTests
         Assert.True(sink.Disposed);
     }
 
+    // The last events of a run follow. A save of the workflow has no use for the confirmation either.
+    [Fact]
+    public async Task AWaitUntilTheEventsAreSentNeedsNoConfirmation()
+    {
+        var sink = new Confirming();
+        var pipeline = new SinkPipeline(sink, new() { BatchSize = 10, BatchDelay = Guard, DrainTimeout = Guard });
+        Assert.True(pipeline.TryEnqueue(new("event0")));
+        long start = Environment.TickCount64;
+        await Task.Run(() => pipeline.Settle(pipeline.BeginFlush(start), start, sent: true)).WaitAsync(Guard / 4);
+        await Task.Run(() => pipeline.AwaitCheckpoint(pipeline.BeginFlush(start), start + (long)Guard.TotalMilliseconds)).WaitAsync(Guard / 4);
+        Assert.Equal((0L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+
+        // The summary of a run counts the results, so it waits for them.
+        var settled = Task.Run(() => pipeline.Settle(pipeline.BeginFlush(start), start));
+        await Task.Delay(50);
+        Assert.False(settled.IsCompleted);
+        sink.Results[0].SetResult(true);
+        await settled.WaitAsync(Guard);
+        Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        await Task.Run(pipeline.Dispose).WaitAsync(Guard);
+    }
+
     private sealed class Confirming : IConfirmingSink, IDisposable
     {
         private int _sent;

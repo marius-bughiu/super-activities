@@ -11,20 +11,22 @@ internal sealed record SplunkSettings(Uri Endpoint, string Token, HecEncoder Enc
 
     internal Uri AckEndpoint => new UriBuilder(Endpoint) { Path = Endpoint.AbsolutePath[..^"event".Length] + "ack" }.Uri;
 
-    /// <summary>The destination for this address. A mistake in the Splunk settings costs Splunk alone.</summary>
-    internal static SecurityDestination Open(RunConfiguration run, string address, TimeSpan flushTimeout)
+    /// <summary>The destination, or null if the operator names no address. A mistake in the Splunk settings costs Splunk alone.</summary>
+    internal static SecurityDestination? Open(RunConfiguration run, TimeSpan flushTimeout)
     {
-        string problem;
+        string problem = "Check the Super.Siem.Splunk settings and the policy of the host.";
         try
         {
+            if (run.ResolveOperator(Prefix + "Url") is not { } address) return null;
             var settings = Read(run, address);
+            problem = "Check the outbound HTTP settings.";
             var transport = OutboundHttp.Resolve(run).For(settings.Endpoint);
             return new(() => new SinkPipeline(new SplunkSink(settings, new SecurityHttp(transport.CreateClient(), "Splunk",
                 SuperExtensions.CaptureLogger("SUPER-D009"))), SplunkSink.Options(flushTimeout)),
                 Route: new(SplunkSink.Name, transport, settings.Endpoint));
         }
         catch (FormatException ex) { problem = ex.Message; }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { problem = "Check the outbound HTTP settings."; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
         RunHealth.Warn("SUPER-D014", $"Splunk gets no security events in this run. {problem} Other destinations are not affected.");
         return new(null);
     }

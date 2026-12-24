@@ -113,8 +113,8 @@ is planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22)
 | `process.start`, `powershell.invoke`, `python.invoke`, `code.invoke` | `dest` | Endpoint, dataset Processes | None | `process_name`, if you allow the input |
 | `run.started`, `run.completed`, `run.faulted`, `ui.target`, `business`, `test` | `dest` | No match | None | None |
 
-`ai.call` comes from [AI audit records](ai-audit-records.md). The [summary of a run](run-summary.md) is no
-security record, so it does not arrive here.
+`ai.call` comes from [AI audit records](ai-audit-records.md). The [summary of a run](run-summary.md) and the
+[provenance of a job](job-provenance.md) are no security records, so they do not arrive here.
 
 Inputs are recorded only if [the operator and the project allow them](security-events.md#record-selected-inputs).
 `Closed` in `event_outcome` does not prove success. Do not map it to `success`.
@@ -143,14 +143,17 @@ Super repeats a request after a network error and after HTTP 408, 429, 500, 502,
 starts at one second and grows to 30 seconds, or to the `Retry-After` of the server up to five minutes.
 Attempts for one batch end after ten minutes.
 
-If Splunk refuses one event, it names its position in the request. Super leaves this event out and sends the
-ones after it. For a refused index it sends the events of each index in a request of their own, so that only the events
-for that index are lost. After ten refusals in one batch, Super no longer repeats a refused request, except for the events
-for the index of the operator.
+Splunk refuses a whole request if its index is wrong, so each index has its own requests. The events for your own index
+go first. If Splunk refuses another index, only the events for that one are lost. After ten refused indexes in one batch,
+Super leaves out the rest of the batch.
 
-Splunk's documentation does not say what happens to the events before the refused one. In the published answers above,
-Splunk Enterprise 10.6.2 keeps them, and Super relies on that. With [acknowledgements](#ask-for-acknowledgements) it
-waits for theirs, or sends them again if Splunk gives them no number.
+If Splunk cannot use one event, it names its position in the request. Super leaves this event out and sends the
+ones after it, up to ten times in a batch. Splunk's documentation does not say what happens to the events before it. In
+the published answers above, Splunk Enterprise 10.6.2 keeps them, and Super relies on that. With
+[acknowledgements](#ask-for-acknowledgements) it waits for theirs, or sends them again if Splunk gives them no number.
+
+Events count as delivered only if the answer is one of a collector, with `"code":0`. A proxy with a sign-in page can
+answer every request with HTTP 200.
 
 At the end of the run, **all** destinations share one limit, `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS`. The default is
 5 seconds. Events that are still waiting then are lost, and the run summary counts them.
@@ -175,8 +178,8 @@ Super asks until they are written and sends the missing ones again.
 
 Splunk Cloud supports acknowledgements only for certain clients, and Super is not one of them. Leave the option off there.
 
-New events never wait for the acknowledgement of earlier ones. Super sends them at once and asks for all missing
-acknowledgements together. It sends events at most three times:
+New events never wait for the acknowledgement of earlier ones, also not while Splunk is slow to answer. Super sends them
+at once and asks for all missing acknowledgements together. It sends events at most three times:
 
 - At once, if the connection broke after they were accepted or if Splunk starts to count from zero again.
   Both are signs of a restart.
@@ -212,6 +215,7 @@ Problems never change the outcome of a job. The Robot log names each cause once 
 | `Splunk accepted security events but did not confirm in time` | They were sent and can be missing or appear twice. Check the load on the indexer and the rule of the load balancer |
 | `Splunk could not be reached` or `did not answer in time` | Run **Check Super Connections**. Check the port, the proxy and the certificate. |
 | `Splunk returned HTTP 503` or another number | Splunk is busy or stopping. Super repeats the request. |
+| `Splunk sent no usable answer` | Something else answers at this address, such as a proxy. Check `SUPER_SIEM_SPLUNK_URL`. |
 
 The number after `code` is from Splunk's
 [list of error codes](https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.4.2604/get-data-with-http-event-collector/troubleshoot-http-event-collector).
