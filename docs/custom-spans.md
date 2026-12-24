@@ -118,7 +118,8 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
   What its steps add goes to the next span that no rule can hide, because the outcome is still open at that time. The
   levels also apply to the three steps themselves. `Errors` keeps only Record Exception.
 - **Suspended jobs.** A Start Span that is open when the job pauses ends there. The [next part](workflow-attachment.md#segments)
-  continues with a new span of the same name and kind. Attributes and events stay on the part in which you
+  continues with a new span of the same name and kind. A name that a rule shortened or masked becomes `[redacted]`
+  there, because the next part can know other credentials. Attributes and events stay on the part in which you
   added them.
 
 ## Application Insights

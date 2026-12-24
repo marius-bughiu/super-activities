@@ -94,13 +94,13 @@ public sealed class SuspendedJobTests
     [Fact]
     public async Task AnOpenStartSpanEndsWithEachPartAndKeepsItsNameAndKind()
     {
-        const string card = "4111111111111111", name = "Approve 411111******1111";
+        const string name = "Approve order";
         using var receiver = new Receiver();
         using var job = new TestJob(receiver.Address);
         // The new host must not need the rest of the trace, and the name is not in the definition.
         Activity Definition() => Workflow(new StartSpan
         {
-            Name = new InArgument<string>(_ => "Approve " + card),
+            Name = new InArgument<string>(_ => name),
             Kind = SpanKind.Producer,
             Attributes = new() { ["request"] = new InArgument<int>(7) },
             Activities =
@@ -112,10 +112,7 @@ public sealed class SuspendedJobTests
 
         var store = new MemoryInstanceStore();
         var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
-        // The workflow keeps its own input as it was. Super adds the filtered name.
-        var saved = Regex.Match(store.Export(id), SavedSpans).Value;
-        Assert.Contains(name, saved);
-        Assert.DoesNotContain(card, saved);
+        Assert.Contains($"\"Name\":\"{name}\"", Regex.Match(store.Export(id), SavedSpans).Value);
         await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
 
         var spans = receiver.Spans;
@@ -206,14 +203,13 @@ public sealed class SuspendedJobTests
             new() { Attributes = new() { [name] = new InArgument<string>(context => item.Get(context)) } };
     }
 
-    // The masked address keeps the text around it, so nobody can find the credential in the name anymore.
+    // The masked address keeps the text around it, so nobody can find the credential in the name anymore. The next part
+    // can know credentials that the first one did not.
     [Theory]
+    [InlineData(false, "Approve part-one [redacted] part-two")]
     // The workflow reads the credential in the first part, before it is saved.
-    [InlineData(0, "[redacted]", "[redacted]", "[redacted]")]
-    [InlineData(1, "Approve part-one [redacted] part-two", "[redacted]", "[redacted]")]
-    // Without a credential the name stays the same in every part.
-    [InlineData(2, "Approve part-one [redacted] part-two", "Approve part-one [redacted] part-two", "Approve part-one [redacted] part-two")]
-    public async Task AMaskedNameIsWithheldFromThePartInWhichTheWorkflowLearnsACredential(int part, params string[] expected)
+    [InlineData(true, "[redacted]")]
+    public async Task AMaskedNameStaysInThePartThatMaskedIt(bool learns, string first)
     {
         const string credential = "part-one jane.doe@example.com part-two";
         using var receiver = new Receiver();
@@ -221,19 +217,71 @@ public sealed class SuspendedJobTests
         Activity Definition()
         {
             var span = new StartSpan { Name = new InArgument<string>(_ => "Approve " + credential), Kind = SpanKind.Producer };
-            for (int i = 0; i < 2; i++)
-            {
-                if (i == part) span.Activities.Add(new CustomSpanTests.Learn(credential));
-                span.Activities.Add(new WaitForSignal { DisplayName = "Wait" });
-            }
+            if (learns) span.Activities.Add(new CustomSpanTests.Learn(credential));
+            for (int i = 0; i < 2; i++) span.Activities.Add(new WaitForSignal { DisplayName = "Wait" });
             return Workflow(span);
         }
         var store = new MemoryInstanceStore();
         var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
-        Assert.Contains($"\"Name\":\"{expected[0]}\"", Regex.Match(store.Export(id), SavedSpans).Value);
+        Assert.Contains("\"Name\":\"[redacted]\"", Regex.Match(store.Export(id), SavedSpans).Value);
         for (int i = 0; i < 2; i++) await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
-        Assert.Equal(expected.Select(name => (name, 4)), receiver.Spans
+        Assert.Equal([(first, 4), ("[redacted]", 4), ("[redacted]", 4)], receiver.Spans
             .Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").Select(span => (span.Name, span.Kind)));
+        Assert.Empty(job.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true, "Configuration details withheld.")]
+    [InlineData(false, "[redacted]")]
+    public async Task TheNextPartAppliesItsOwnCredentialsAndRulesToASavedName(bool credential, string expected)
+    {
+        const string secret = "synthetic-credential";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        static Activity Definition() => Workflow(new StartSpan
+        {
+            Name = new InArgument<string>(_ => "Approve " + secret), Activities = { new WaitForSignal { DisplayName = "Wait" } }
+        });
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        // The part before knew neither of them.
+        if (!credential) job.Settings[SuperExtensionsSettingKeys.RedactionPolicy] = """{"patterns":["synthetic"]}""";
+        using (credential ? new Variables(("OTEL_EXPORTER_OTLP_HEADERS", "x-key=" + secret)) : null)
+            await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+        Assert.Equal(["Approve " + secret, expected], receiver.Spans
+            .Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").Select(span => span.Name));
+        Assert.Empty(job.Warnings);
+    }
+
+    [Fact]
+    public async Task ACredentialThatAnotherBranchReadsLeavesTheNameOfAnIdleSpan()
+    {
+        const string credential = "synthetic-credential", withheld = "Configuration details withheld.";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        static Activity Definition() => Workflow(new System.Activities.Statements.Parallel
+        {
+            DisplayName = "Branches",
+            Branches =
+            {
+                new StartSpan { Name = new InArgument<string>(_ => "Approve " + credential), Activities = { new WaitFor { DisplayName = "Wait", Signal = "idle" } } },
+                new Sequence
+                {
+                    DisplayName = "Busy",
+                    Activities = { new WaitFor { DisplayName = "Wait first", Signal = "read" }, new CustomSpanTests.Learn(credential), new WaitFor { DisplayName = "Wait again", Signal = "end" } }
+                }
+            }
+        });
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        // Nothing happens in the span while this part reads the credential.
+        await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id, "read");
+        Assert.Equal(withheld, Regex.Match(store.Export(id), "\"Name\":\"([^\"]+)\"").Groups[1].Value);
+        // The next part does not know the credential.
+        foreach (string signal in new[] { "idle", "end" })
+            await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id, signal);
+        Assert.Equal(["Approve " + credential, withheld], receiver.Spans
+            .Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").Select(span => span.Name));
         Assert.Empty(job.Warnings);
     }
 

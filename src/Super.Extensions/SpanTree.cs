@@ -74,10 +74,12 @@ internal sealed class SpanTree
     /// </summary>
     /// <param name="Activity">ID of its definition.</param>
     /// <param name="Parent">Instance ID of the activity around it. Absent for the root and if it is unknown.</param>
-    /// <param name="Name">Filtered name that the workflow asked for.</param>
+    /// <param name="Name">
+    /// Name that the workflow asked for. One that a rule changed is withheld, because the next part can know
+    /// other credentials and only finds them in a whole text.
+    /// </param>
     /// <param name="Kind">Kind that the workflow asked for.</param>
-    /// <param name="Changed">Whether the name is no longer the text that the workflow gave.</param>
-    internal sealed record Suspended(string Activity, string? Parent, string? Name = null, SpanKind Kind = SpanKind.Internal, bool Changed = false);
+    internal sealed record Suspended(string Activity, string? Parent, string? Name = null, SpanKind Kind = SpanKind.Internal);
 
     private readonly Func<string, Definition?> _define;
     private readonly Func<Definition, bool> _mayExport;
@@ -155,8 +157,7 @@ internal sealed class SpanTree
         }
         else node = Add(instance, activity, Continue(saved?.Parent) ?? Infer(_define(activity)?.ParentId));
         if (node != null && saved is { Name: not null } or { Kind: not SpanKind.Internal })
-            Add(node.Details ??= new(), new(saved.Name, saved.Kind, [])
-                { Secrets = _resumedSecrets, Changed = saved is { Changed: true, Name: { } name } ? [name] : [] });
+            Add(node.Details ??= new(), new(saved.Name, saved.Kind, []) { Secrets = _resumedSecrets });
         return node;
     }
 
@@ -170,13 +171,15 @@ internal sealed class SpanTree
     /// <summary>The open activities, for the next part of a suspended job.</summary>
     internal Dictionary<string, Suspended> Suspend()
     {
-        // Those that did nothing in this part are still open.
-        var open = new Dictionary<string, Suspended>(_suspended, StringComparer.Ordinal);
+        // Those that did nothing in this part are still open. The part can have learned a credential since they were read.
+        var open = _suspended.ToDictionary(static item => item.Key,
+            item => item.Value is { Name: { } name } saved ? saved with { Name = _scrub(name) } : item.Value, StringComparer.Ordinal);
         foreach (var node in _open.Values)
         {
             if (node is not { Instance: { } instance, Definition: { } definition }) continue;
             var details = definition.Activity is ISpanScope ? Details(node) : null;
-            open[instance] = new(definition.Id, node.Parent?.Instance, details?.Name, details?.Kind ?? SpanKind.Internal, details?.HasChangedName == true);
+            open[instance] = new(definition.Id, node.Parent?.Instance,
+                details is { HasChangedName: true } ? ValueRedaction.RedactedValue : details?.Name, details?.Kind ?? SpanKind.Internal);
         }
         return open;
     }

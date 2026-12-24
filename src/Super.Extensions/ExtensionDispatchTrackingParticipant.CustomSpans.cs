@@ -103,8 +103,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         SpanTree.Suspended Check(SpanTree.Suspended activity)
         {
             if (activity.Name is not { } name) return activity;
-            var safe = Policy.Redaction.RedactEventName(name);
-            return activity with { Name = safe, Changed = activity.Changed || safe != name };
+            // This part can know a credential that the one before it did not.
+            string whole = Scrub(name);
+            var safe = Policy.Redaction.RedactEventName(whole);
+            return activity with { Name = safe == null || safe == whole ? safe : ValueRedaction.RedactedValue };
         }
     }
 }

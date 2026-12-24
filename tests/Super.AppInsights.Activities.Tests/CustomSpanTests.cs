@@ -185,9 +185,13 @@ public sealed class CustomSpanTests
         new System.Activities.WorkflowInvoker(root).UseSuperExtensions(root, [extension], projectSettings: new Settings(new())).Invoke(WorkflowTestHost.Timeout);
 
         var items = receiver.Events.Select(static item => Received.Parse(item.GetRawText())).ToArray();
-        Assert.Equal(spans, items.Count(static item => item.Kind == "RemoteDependencyData" && item.Name == "Process invoice"));
-        Assert.Equal(spans * events, items.Where(static item => item.Kind == "EventData").Select(static item => item["check"]).Distinct().Count());
-        Assert.Equal(spans * events, items.Count(static item => item.Kind == "EventData"));
+        // A build once received one span less. If that happens again, show what arrived in its place.
+        string arrived = string.Join(", ", receiver.Events.Select(static item => item.GetProperty("data"))
+            .GroupBy(static data => $"{data.GetProperty("baseType")} {(data.GetProperty("baseData").TryGetProperty("name", out var name) ? name : "(no name)")}")
+            .Select(static group => $"{group.Count()} {group.Key}").Append($"{extension.DroppedEventCount} dropped"));
+        Assert.True(items.Count(static item => item.Kind == "RemoteDependencyData" && item.Name == "Process invoice") == spans, arrived);
+        Assert.True(items.Where(static item => item.Kind == "EventData").Select(static item => item["check"]).Distinct().Count() == spans * events, arrived);
+        Assert.True(items.Count(static item => item.Kind == "EventData") == spans * events, arrived);
     }
 
     [Fact]
