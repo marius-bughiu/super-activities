@@ -17,7 +17,7 @@ namespace Super.Siem.Activities;
 internal sealed class SecurityHttp(HttpClient client, string name, Action<string, TraceEventType> log, double firstWaitMs = 1000) : IDisposable
 {
     /// <param name="Status">The status of the final answer, or null if the time limit ended the attempts.</param>
-    /// <param name="Body">The answer, or nothing if it was too long or broke off.</param>
+    /// <param name="Body">The whole answer, or nothing if it was too long.</param>
     internal readonly record struct Reply(HttpStatusCode? Status, byte[] Body)
     {
         internal bool Accepted => (int?)Status is >= 200 and < 300;
@@ -26,7 +26,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
     private const int MaxReplyBytes = 256 * 1024;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
-    // The wait that a server asked for also holds back the next batch. Questions go to another endpoint and wait on their own.
+    // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
     private readonly long[] _notBefore = new long[2];
     private int _breaks;
 
@@ -71,13 +71,17 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         if (compress) json = Compress(json);
         string? problem = poll ? null : "did not answer in time";
         int endpoint = poll ? 1 : 0;
+        // Only this request waits longer after each failure. Another one can get through.
+        long next = 0;
         for (int failures = 1; ; failures++)
         {
             double wait = Math.Min(MaxWaitMs, firstWaitMs * Math.Pow(2, Math.Min(failures - 1, 20))) / 2 * (1 + Random.Shared.NextDouble());
             bool sent = false, answered = false;
             try
             {
-                if (Volatile.Read(ref _notBefore[endpoint]) - Environment.TickCount64 is > 0 and var pause) await Task.Delay((int)pause, limit).ConfigureAwait(false);
+                // The server can ask another request for a longer wait in the meantime.
+                while (Math.Max(next, Volatile.Read(ref _notBefore[endpoint])) - Environment.TickCount64 is > 0 and var pause)
+                    await Task.Delay((int)pause, limit).ConfigureAwait(false);
                 // The client's own timeout ends with the headers. The answer after them has the same limit.
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
                 attempt.CancelAfter(client.Timeout);
@@ -94,13 +98,15 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 // These two come from a proxy that knows nothing about the server behind it.
                 answered = response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout);
                 var after = response.Headers.RetryAfter;
-                wait = Math.Max(wait, Math.Min(MaxRetryAfterMs,
-                    after?.Delta?.TotalMilliseconds ?? (after?.Date - DateTimeOffset.UtcNow)?.TotalMilliseconds ?? 0));
+                double asked = after?.Delta?.TotalMilliseconds ?? (after?.Date - DateTimeOffset.UtcNow)?.TotalMilliseconds ?? 0;
+                lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)Math.Min(MaxRetryAfterMs, asked));
             }
-            catch (HttpRequestException ex)
+            // Without the whole answer nobody knows what the server did with the request.
+            catch (Exception ex) when (ex is HttpRequestException or IOException)
             {
                 Interlocked.Increment(ref _breaks);
-                problem = ex.InnerException is AuthenticationException ? "could not be reached, because the secure connection failed" : "could not be reached";
+                problem = ex is IOException ? "broke off its answer"
+                    : ex.InnerException is AuthenticationException ? "could not be reached, because the secure connection failed" : "could not be reached";
             }
             // The timeout of one attempt has passed. There can be time for another.
             catch (OperationCanceledException) when (!limit.IsCancellationRequested) { problem = "did not answer in time"; }
@@ -111,8 +117,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 return new(null, []);
             }
             failed?.Invoke(answered);
-            // Another request can have got a longer wait in the meantime.
-            lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)wait);
+            next = Environment.TickCount64 + (long)wait;
             // One failure is ordinary while a server restarts.
             if (failures == 2) ReportFailure(problem);
         }
@@ -136,22 +141,18 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         return result.ToArray();
     }
 
-    // The status is what counts. An answer that is too long or breaks off reads as an empty one.
+    // An answer that is too long is none of a collector and reads as an empty one.
     private static async Task<byte[]> ReadAsync(HttpResponseMessage response, CancellationToken token)
     {
         using var body = new MemoryStream();
-        try
+        await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        var buffer = new byte[4096];
+        for (int read; (read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0;)
         {
-            await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            var buffer = new byte[4096];
-            for (int read; (read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0;)
-            {
-                if (body.Length + read > MaxReplyBytes) return [];
-                body.Write(buffer, 0, read);
-            }
-            return body.ToArray();
+            if (body.Length + read > MaxReplyBytes) return [];
+            body.Write(buffer, 0, read);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { return []; }
+        return body.ToArray();
     }
 
     public void Dispose() => client.Dispose();

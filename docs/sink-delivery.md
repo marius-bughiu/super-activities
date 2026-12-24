@@ -164,7 +164,8 @@ Recheck [both initialization orders](../tests/Super.Extensions.Tests/SinkProcess
 on runtime upgrades.
 
 For attended jobs, start with a short deadline. For unattended jobs, allow more time within
-the host's termination window. The waits of several sinks at the end of a job add up.
+the host's termination window. At the end of a job `DrainTimeout` limits all waits for one sink together. The waits
+for several sinks add up. Only the [security destinations](security-events.md) share one limit.
 The [App Insights settings](app-insights-connection.md#delivery-settings-by-robot)
 retain their own existing defaults. Test with a slow endpoint before rollout.
 

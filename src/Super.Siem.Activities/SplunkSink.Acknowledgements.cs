@@ -31,8 +31,13 @@ internal sealed partial class SplunkSink
         internal long Last { get; set; } = -1;
         /// <summary>A request is on its way. Its answer will show whether the indexer has restarted.</summary>
         internal bool Pending { get; set; }
-        /// <summary>Numbers that Splunk confirmed in the meantime. Nobody knows yet which request each one means.</summary>
-        internal HashSet<long> Early { get; } = [];
+        /// <summary>Requests whose number Splunk confirmed in the meantime. Nobody knows yet whether it meant them.</summary>
+        internal HashSet<Waiting> Early { get; } = [];
+        /// <summary>A question about this channel is on its way.</summary>
+        internal bool Asked { get; set; }
+        /// <summary>When the next question is due, in milliseconds of the tick count, and the wait after it.</summary>
+        internal long NextPoll { get; set; } = long.MaxValue;
+        internal TimeSpan Pause { get; set; }
     }
 
     /// <summary>Requests that follow one another, because only then the numbers of their channel arrive in order.</summary>
@@ -69,17 +74,16 @@ internal sealed partial class SplunkSink
         internal bool Lost { get; set; } = id == null;
     }
 
-    private const int MaxCopies = 3;
+    private const int MaxCopies = 3, MaxQuestions = 8;
     internal const long MaxWaitingBytes = 16_000_000;
     private readonly object _gate = new();
     // The oldest request comes first.
     private readonly List<Waiting> _waiting = [];
     private readonly Lane _new = new(), _repeated = new();
-    // Batches without a result.
-    private int _batches;
+    // Batches without a result, and questions on their way.
+    private int _batches, _questions;
     private bool _watching;
-    private long _nextPoll, _confirmed;
-    private TimeSpan _pause;
+    private long _confirmed;
     // False after no acknowledgement came for all copies of a batch. Resending every later batch would only multiply the events.
     private bool _confirms = true;
     // The batch that finds out whether acknowledgements work while nothing is confirmed.
@@ -162,8 +166,8 @@ internal sealed partial class SplunkSink
                 shipment.Owner.Open++;
                 while (_waiting.Sum(static request => request.Bytes) > MaxWaitingBytes) GiveUp(_waiting[0]);
                 // The next question comes soon. Requests in a quick sequence must not put it off again and again.
-                _pause = _limits.FirstPoll;
-                _nextPoll = Math.Min(_nextPoll, Environment.TickCount64 + (long)_pause.TotalMilliseconds);
+                channel.Pause = _limits.FirstPoll;
+                channel.NextPoll = Math.Min(channel.NextPoll, Environment.TickCount64 + (long)channel.Pause.TotalMilliseconds);
             }
             Settle(channel);
         }
@@ -179,6 +183,7 @@ internal sealed partial class SplunkSink
             // a request that was on its way can still arrive.
             try { await Task.Delay(_limits.FirstPoll, stop.IsCancellationRequested ? CancellationToken.None : stop).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
+            List<(Channel, long[])> due;
             lock (_gate)
             {
                 if (stop.IsCancellationRequested) GiveUpAll();
@@ -187,79 +192,65 @@ internal sealed partial class SplunkSink
                     _watching = false;
                     return;
                 }
-                long now = Environment.TickCount64;
-                if (_waiting.Count == 0 || now < _nextPoll) continue;
-                _pause = _pause * 2 < _limits.LastPoll ? _pause * 2 : _limits.LastPoll;
-                _nextPoll = now + (long)_pause.TotalMilliseconds;
+                due = TakeQuestions();
             }
-            try { await AskAsync(stop).ConfigureAwait(false); }
-            catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { lock (_gate) GiveUpAll(); }
+            // Each channel gets its answer on its own, because one that never comes must not keep the others waiting.
+            foreach (var (channel, numbers) in due) _ = AskAsync(channel, numbers, stop);
             // Other requests can still get their acknowledgement while one is repeated for minutes.
             if (repeating.IsCompleted) repeating = RepeatAsync(stop);
         }
     }
 
-    private async Task AskAsync(CancellationToken stop)
+    /// <summary>Ask whether requests of a channel are written.</summary>
+    private async Task AskAsync(Channel channel, long[] numbers, CancellationToken stop)
     {
-        Waiting[] open;
-        lock (_gate) open = [.. _waiting.Where(static request => !request.Lost && !request.Channel.Early.Contains(request.Id ?? -1))];
-        foreach (var channel in open.GroupBy(static request => request.Channel))
+        Waiting[] asked = [];
+        try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
             limit.CancelAfter(_limits.Answer);
-            var question = JsonSerializer.SerializeToUtf8Bytes(new { acks = channel.Select(static request => request.Id) });
-            var reply = await PostAsync(settings.AckEndpoint, question, () => channel.Key.Id, limit.Token, poll: true).ConfigureAwait(false);
-            if (reply.Status == null) return;
-            var answer = Parse(reply.Body);
+            var question = JsonSerializer.SerializeToUtf8Bytes(new { acks = numbers });
+            var reply = await PostAsync(settings.AckEndpoint, question, () =>
+            {
+                // An answer is never older than its question, so it means the requests that have the numbers now or later.
+                // Between two attempts the indexer can restart and give a number to another request.
+                lock (_gate) asked = [.. Open(channel).Where(request => numbers.Contains(request.Id!.Value))];
+                return channel.Id;
+            }, limit.Token, poll: true).ConfigureAwait(false);
+            lock (_gate) Read(reply, asked);
+        }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { lock (_gate) GiveUpAll(); }
+        finally
+        {
             lock (_gate)
             {
-                if (!reply.Accepted)
-                {
-                    var code = Number(answer, "code");
-                    if (code == AckDisabled || reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                    {
-                        // Splunk refuses to answer, so sending again cannot help.
-                        GiveUpAll(Explain(reply.Status.Value, code));
-                        return;
-                    }
-                    // Any other refusal can mean that the channel is gone after a restart.
-                    foreach (var request in channel) request.Lost = true;
-                    continue;
-                }
-                var acks = answer?["acks"] as JsonObject;
-                foreach (var request in channel)
-                {
-                    // Splunk forgets a number as soon as it has confirmed it.
-                    if (acks?[request.Id.ToString()!] is JsonValue value && value.TryGetValue(out bool done) && done) Confirm(channel.Key, request.Id!.Value);
-                    // The connection broke after this request, so the indexer has probably restarted and forgotten it.
-                    else if (request.Breaks != http.Breaks && request.Copy < Copies) request.Lost = true;
-                }
+                _questions--;
+                channel.Asked = false;
+                channel.NextPoll = Environment.TickCount64 + (long)channel.Pause.TotalMilliseconds;
             }
         }
     }
 
     private async Task RepeatAsync(CancellationToken stop)
     {
-        Waiting[] all;
-        lock (_gate) all = [.. _waiting];
-        foreach (var request in all)
+        Waiting[] due;
+        lock (_gate) due = [.. _waiting.Where(request => IsDue(request, Environment.TickCount64))];
+        foreach (var request in due)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
             lock (_gate)
             {
-                // It can have its result since an earlier one went out.
-                if (!_waiting.Contains(request)) continue;
                 long now = Environment.TickCount64;
+                // It can have its result since an earlier one went out.
+                if (!_waiting.Contains(request) || !IsDue(request, now)) continue;
                 bool ended = now >= request.Owner.Deadline, silent = request.Confirmed == _confirmed;
-                if (!ended && !request.Lost && now - request.At < _limits.Acknowledge.TotalMilliseconds) continue;
                 if (ended || request.Copy >= Copies)
                 {
                     if (silent && !ended) _confirms = false;
                     GiveUp(request);
                     continue;
                 }
-                // Acknowledgements may not work here at all. One batch finds out, and the others wait for its result.
-                if (silent && !request.Lost && (_probe ??= request.Owner) != request.Owner) continue;
+                if (silent && !request.Lost) _probe = request.Owner;
                 // The channel may be the reason.
                 Leave(request.Channel);
                 limit.CancelAfter(TimeSpan.FromMilliseconds(request.Owner.Deadline - now));
@@ -271,11 +262,70 @@ internal sealed partial class SplunkSink
 
     // The caller of the methods below holds the lock.
 
+    /// <summary>The requests of a channel whose acknowledgement can still come.</summary>
+    private IEnumerable<Waiting> Open(Channel channel) =>
+        _waiting.Where(request => request.Channel == channel && !request.Lost && !channel.Early.Contains(request));
+
+    /// <summary>The channels to ask about now, with the numbers of their requests.</summary>
+    private List<(Channel, long[])> TakeQuestions()
+    {
+        long now = Environment.TickCount64;
+        var due = new List<(Channel, long[])>();
+        foreach (var channel in _waiting.Select(static request => request.Channel).Distinct()
+                     .Where(channel => !channel.Asked && channel.NextPoll <= now).OrderBy(static channel => channel.NextPoll))
+        {
+            if (_questions >= MaxQuestions) break;
+            long[] numbers = [.. Open(channel).Select(static request => request.Id!.Value)];
+            if (numbers.Length == 0) continue;
+            _questions++;
+            channel.Asked = true;
+            channel.Pause = channel.Pause * 2 < _limits.LastPoll ? channel.Pause * 2 : _limits.LastPoll;
+            due.Add((channel, numbers));
+        }
+        return due;
+    }
+
+    /// <summary>Whether a request goes out again now or has used up its time.</summary>
+    private bool IsDue(Waiting request, long now)
+    {
+        if (request.Lost || now >= request.Owner.Deadline) return true;
+        // The answer to a question on its way can still confirm it.
+        if (request.Channel.Asked || now - request.At < _limits.Acknowledge.TotalMilliseconds) return false;
+        // Acknowledgements may not work here at all. One batch finds out, and the others wait for its result.
+        return request.Confirmed != _confirmed || request.Copy >= Copies || _probe == null || _probe == request.Owner;
+    }
+
+    /// <summary>Take the answer to a question.</summary>
+    /// <param name="reply">What Splunk said.</param>
+    /// <param name="requests">The requests that had the numbers when the question went out.</param>
+    private void Read(SecurityHttp.Reply reply, Waiting[] requests)
+    {
+        if (reply.Status is not { } status) return;
+        var answer = Parse(reply.Body);
+        if (!reply.Accepted)
+        {
+            var code = Number(answer, "code");
+            // Splunk refuses to answer, so sending again cannot help.
+            if (code == AckDisabled || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) GiveUpAll(Explain(status, code));
+            // Any other refusal can mean that the channel is gone after a restart.
+            else foreach (var request in requests) request.Lost = true;
+            return;
+        }
+        var acks = answer?["acks"] as JsonObject;
+        foreach (var request in requests)
+        {
+            // Splunk forgets a number as soon as it has confirmed it.
+            if (acks?[request.Id.ToString()!] is JsonValue value && value.TryGetValue(out bool done) && done) Confirm(request);
+            // The connection broke after this request, so the indexer has probably restarted and forgotten it.
+            else if (request.Breaks != http.Breaks && request.Copy < Copies) request.Lost = true;
+        }
+    }
+
     /// <summary>Nobody knows the number of the last request of a channel.</summary>
     private void Abandon(Channel channel)
     {
         // After a restart it is the new number 0. An acknowledgement of 0 then proves nothing about the older request.
-        channel.Early.Remove(0);
+        channel.Early.RemoveWhere(static request => request.Id == 0);
         foreach (var request in _waiting.Where(request => request.Channel == channel && request.Id == 0)) request.Lost = true;
         Leave(channel);
     }
@@ -287,29 +337,33 @@ internal sealed partial class SplunkSink
             if (lane.Channel == channel) lane.Channel = new();
     }
 
-    /// <summary>No request of the channel is on its way any more, so each number means its latest request.</summary>
+    /// <summary>No request of the channel is on its way any more, so it is known who has which number.</summary>
     private void Settle(Channel channel)
     {
         channel.Pending = false;
-        foreach (long number in channel.Early) Confirm(channel, number);
+        foreach (var request in channel.Early) Confirm(request);
         channel.Early.Clear();
     }
 
-    /// <summary>Splunk has confirmed a number.</summary>
-    private void Confirm(Channel channel, long number)
+    /// <summary>Splunk has confirmed the number of a request.</summary>
+    private void Confirm(Waiting request)
     {
-        if (channel.Pending)
+        if (request.Channel.Pending)
         {
-            channel.Early.Add(number);
+            request.Channel.Early.Add(request);
             return;
         }
-        // After a restart this can be a later request than the one in the question.
-        if (_waiting.Find(request => request.Channel == channel && request.Id == number && !request.Lost) is not { } confirmed) return;
+        if (request.Lost || !_waiting.Remove(request))
+        {
+            // If a later request has the same number after a restart, the answer can mean either of them. Splunk gives it
+            // only once, so the later one goes out again too.
+            foreach (var later in _waiting.Where(item => item.Channel == request.Channel && item.Id == request.Id)) later.Lost = true;
+            return;
+        }
         _confirmed++;
         _confirms = true;
         _probe = null;
-        _waiting.Remove(confirmed);
-        Close(confirmed.Owner);
+        Close(request.Owner);
     }
 
     private void GiveUpAll(string? problem = null)

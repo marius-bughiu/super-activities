@@ -139,9 +139,9 @@ A batch leaves after one second or 1,024 records, in requests of at most 1 MB. T
 `SUPER_SIEM_SPLUNK_COMPRESS=true` turns on gzip. We found no page in Splunk's documentation that promises
 support for it, so it is off by default. The Splunk exporter of the OpenTelemetry Collector uses it by default.
 
-Super repeats a request after a network error and after HTTP 408, 429, 500, 502, 503 and 504. The wait
-starts at one second and grows to 30 seconds, or to the `Retry-After` of the server up to five minutes.
-Attempts for one batch end after ten minutes.
+Super repeats a request after a network error, after an answer that breaks off and after HTTP 408, 429, 500, 502,
+503 and 504. The wait starts at one second and grows to 30 seconds. If the server asks for a longer one with
+`Retry-After`, all requests for events wait, up to five minutes. Attempts for one batch end after ten minutes.
 
 Splunk refuses a whole request if its index is wrong, so each index has its own requests. The events for your own index
 go first. If Splunk refuses another index, only the events for that one are lost. After ten refused indexes in one batch,
@@ -182,7 +182,8 @@ New events never wait for the acknowledgement of earlier ones, also not while Sp
 at once and asks for all missing acknowledgements together. It sends events at most three times:
 
 - At once, if the connection broke after they were accepted or if Splunk starts to count from zero again.
-  Both are signs of a restart.
+  Both are signs of a restart. The same applies to an acknowledgement that can also belong to an older request with the
+  same number.
 - After two minutes without an acknowledgement. If Splunk confirms nothing at all in that time, Super first repeats one
   batch only. If that never helps, later batches are sent only once until Splunk confirms something again.
 
@@ -213,7 +214,7 @@ Problems never change the outcome of a job. The Robot log names each cause once 
 | `Splunk requires acknowledgements for this token` | Set `SUPER_SIEM_SPLUNK_ACKNOWLEDGE=true` or turn the option off for the token |
 | `Splunk does not acknowledge events for this token` | The opposite case. The events arrived, but nobody confirms them. |
 | `Splunk accepted security events but did not confirm in time` | They were sent and can be missing or appear twice. Check the load on the indexer and the rule of the load balancer |
-| `Splunk could not be reached` or `did not answer in time` | Run **Check Super Connections**. Check the port, the proxy and the certificate. |
+| `Splunk could not be reached`, `broke off its answer` or `did not answer in time` | Run **Check Super Connections**. Check the port, the proxy and the certificate. |
 | `Splunk returned HTTP 503` or another number | Splunk is busy or stopping. Super repeats the request. |
 | `Splunk sent no usable answer` | Something else answers at this address, such as a proxy. Check `SUPER_SIEM_SPLUNK_URL`. |
 
@@ -253,9 +254,14 @@ exporters:
     token: ${env:SPLUNK_HEC_TOKEN}
     index: rpa_security
     sourcetype: super:security
+    sending_queue:
+      storage: file_storage
+    retry_on_failure:
+      max_elapsed_time: 0
 extensions:
   file_storage:
     directory: 'C:\ProgramData\otelcol\storage'
+    create_directory: true
 service:
   extensions: [file_storage]
   pipelines:
@@ -266,6 +272,12 @@ service:
       receivers: [otlp]
       exporters: [splunk_hec]
 ```
+
+Both uses of `file_storage` are necessary. The receiver keeps its position in the files there, and the exporter keeps
+what it has read and not yet sent. Without the second one, a restart loses the records in the memory of the exporter.
+By default the exporter gives up after five minutes, and `max_elapsed_time: 0` changes that. Its queue still ends at 1,000 batches. Set
+`queue_size` for the longest outage that you expect. See the
+[options](https://github.com/open-telemetry/opentelemetry-collector/blob/main/exporter/exporterhelper/README.md#persistent-queue).
 
 This example has not been run. Older versions of the collector call the receiver `filelog`.
 The short [field names](#field-names) are missing on this route.

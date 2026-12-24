@@ -162,14 +162,25 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     // The destinations of one run. A further destination is one more entry in the settings.
     private sealed class Session(ExtensionDispatchTrackingParticipant owner, SecuritySettings settings) : IDisposable
     {
-        private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations =
-            settings.Destinations.Select(destination => (destination, destination.Open?.Invoke())).ToArray();
+        private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations = Open(settings.Destinations);
         // Actions that have started and not ended, with the number of values known to be secret at that time.
         private readonly Dictionary<string, (ExtensionExecutionContext Start, string Kind, int Secrets)> _running = new(StringComparer.Ordinal);
         private (SecurityRecord Record, string Instance)? _fault;
         internal string? UnhandledType { get; set; }
 
         private int Secrets => owner.Configuration?.SensitiveValueCount ?? 0;
+
+        private static (SecurityDestination, SinkPipeline?)[] Open(IEnumerable<SecurityDestination> destinations)
+        {
+            // The setting for the end of a run is one limit for all of them.
+            var budget = new object();
+            return destinations.Select(destination =>
+            {
+                var pipeline = destination.Open?.Invoke();
+                if (pipeline != null) pipeline.Budget = budget;
+                return (destination, pipeline);
+            }).ToArray();
+        }
 
         internal void Started(ExtensionExecutionContext context, string kind)
         {

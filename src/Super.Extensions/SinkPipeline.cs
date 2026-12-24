@@ -12,9 +12,15 @@ public sealed class SinkPipeline : IDisposable
 {
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
-    // A batch of an IConfirmingSink that waits for its result, or for the result of an earlier one.
-    private readonly record struct Unsettled(Task<bool> Delivery, int Count, SinkDiagnostics.Counters?[]? Owners);
     private static readonly Task<bool> Delivered = Task.FromResult(true), Failed = Task.FromResult(false);
+
+    /// <summary>A batch of an IConfirmingSink without a result, or a row of batches that have theirs and wait for an earlier one.</summary>
+    private sealed class Unsettled(int count, SinkDiagnostics.Counters?[]? owners)
+    {
+        internal long Count { get; set; } = count;
+        internal SinkDiagnostics.Counters?[]? Owners { get; set; } = owners;
+        internal bool Done { get; set; }
+    }
 
     /// <summary>One limit for all queues that a thread flushes and disposes at the end of a run or an unload.</summary>
     private sealed class SharedLimit(SharedLimit? outer, TimeSpan limit)
@@ -22,21 +28,26 @@ public sealed class SinkPipeline : IDisposable
         private readonly long _start = outer?._start ?? Environment.TickCount64;
         private readonly Dictionary<SinkPipeline, (long Start, long Through)> _requests =
             outer?._requests ?? new(ReferenceEqualityComparer.Instance);
+        // How long the thread has waited so far, in milliseconds.
+        private readonly Dictionary<object, long> _waited = outer?._waited ?? new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Tick count of the end, or the largest number without one.</summary>
         internal long End { get; } = Math.Min(outer?.End ?? long.MaxValue,
             limit == Timeout.InfiniteTimeSpan ? long.MaxValue : Environment.TickCount64 + (long)limit.TotalMilliseconds);
 
         // The timeouts of stuck sinks must not add up, so a queue that is still busy with an earlier request gets no
-        // new time. One that has finished it is not stuck, and its later events do not suffer from the others.
+        // new time. One that has finished it is not stuck, and its later events do not suffer from the others. But they
+        // only get what is left of its own time, so the end of a run waits for no sink longer than its timeout.
         internal long StartOf(SinkPipeline queue, long now)
         {
             // With nothing left to send, only the cleanup of the sink follows. All of them share one time for that.
             if (queue._processed >= queue._accepted) return _start;
             if (!_requests.TryGetValue(queue, out var request) || queue._processed >= request.Through)
-                _requests[queue] = request = (now, queue._accepted);
+                _requests[queue] = request = (now - _waited.GetValueOrDefault(queue.Budget), queue._accepted);
             return request.Start;
         }
+
+        internal void Add(SinkPipeline queue, long waited) => _waited[queue.Budget] = _waited.GetValueOrDefault(queue.Budget) + waited;
     }
 
     [ThreadStatic] private static SharedLimit? _limit;
@@ -54,7 +65,7 @@ public sealed class SinkPipeline : IDisposable
     private long _accepted, _dropped, _exported, _failed, _retries;
     private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1, _stalledThrough;
     // The worker has taken the first events up to _taken and knows the result of those up to _processed.
-    private readonly Queue<Unsettled> _unsettled = new();
+    private readonly LinkedList<Unsettled> _unsettled = new();
     private long _taken;
     private bool _running, _closing;
     private int _reportedDeferredDrop;
@@ -103,6 +114,8 @@ public sealed class SinkPipeline : IDisposable
     /// </summary>
     public Task Completion => _completion.Task;
     internal TimeSpan DrainTimeout => _options.DrainTimeout;
+    /// <summary>Queues with the same object and timeout share this time at the end of a run. Each one has its own by default.</summary>
+    internal object Budget { get; set; } = new();
 
     /// <summary>
     /// Submit an automatic event to the run's selection policy during a synchronous terminal
@@ -280,8 +293,8 @@ public sealed class SinkPipeline : IDisposable
     }
 
     /// <summary>
-    /// Wait for the events of one <see cref="BeginFlush"/>. This reports no timeout, because the last events of the
-    /// run follow. Whoever closes the sink reports what it could not send.
+    /// Wait for the events of one <see cref="BeginFlush"/> for half of the time that is left, because the last events of the
+    /// run follow. This reports no timeout. Whoever closes the sink reports what it could not send.
     /// </summary>
     /// <param name="through">The result of BeginFlush. Another run can add events to a shared queue in the meantime.</param>
     /// <param name="start">When the flush began.</param>
@@ -293,7 +306,7 @@ public sealed class SinkPipeline : IDisposable
             // This queue has answered. A late start would leave less time for the last events.
             if ((sent ? _taken : _processed) >= through) return;
             long reported = _timedOutThrough;
-            Wait(through, closing: false, StartOfWait(start), sent);
+            Wait(through, closing: false, StartOfWait(start), sent, half: true);
             _timedOutThrough = reported;
         }
     }
@@ -370,20 +383,24 @@ public sealed class SinkPipeline : IDisposable
 
     // The target is a prefix of admitted records, independent of capacity and of later writers.
     // A flush marker in the bounded channel could itself be dropped when it matters most.
-    private bool Wait(long target, bool closing, long start, bool sent = false)
+    private bool Wait(long target, bool closing, long start, bool sent = false, bool half = false)
     {
+        long began = Environment.TickCount64, now = began;
+        long end = start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds);
+        if (half) end = now + (end - now) / 2;
+        end = Math.Min(end, _limit?.End ?? long.MaxValue);
         while (closing ? !Completion.IsCompleted : (sent ? _taken : _processed) < target)
         {
-            var remaining = (int)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds) -
-                (Environment.TickCount64 - start);
-            if (_limit is { } limit) remaining = Math.Min(remaining, limit.End - Environment.TickCount64);
-            if (remaining <= 0)
+            if (now >= end)
             {
                 _timedOutThrough = Math.Max(_timedOutThrough, target);
+                _limit?.Add(this, now - began);
                 return false;
             }
-            Monitor.Wait(_gate, (int)remaining);
+            Monitor.Wait(_gate, (int)(end - now));
+            now = Environment.TickCount64;
         }
+        _limit?.Add(this, now - began);
         return true;
     }
 
@@ -440,26 +457,31 @@ public sealed class SinkPipeline : IDisposable
             {
                 _channel.Reader.TryRead(out var submission);
                 batch[i] = submission.Item;
+                // Batches that wait for a confirmation keep their array, so it is no larger than they are.
                 if (submission.Counters != null)
-                    (owners ??= new SinkDiagnostics.Counters?[_batchSize])[i] = submission.Counters;
+                    (owners ??= new SinkDiagnostics.Counters?[_sink is IConfirmingSink ? count : _batchSize])[i] = submission.Counters;
             }
             var delivery = Export(Array.AsReadOnly(batch));
-            bool settled;
+            LinkedListNode<Unsettled> entry;
             lock (_gate)
             {
                 _taken += count;
-                settled = _unsettled.Count == 0 && delivery.IsCompleted;
-                if (settled) Report(new(delivery, count, owners));
-                else
+                Monitor.PulseAll(_gate);
+                if (_unsettled.Count == 0 && delivery.IsCompleted)
                 {
-                    _unsettled.Enqueue(new(delivery, count, owners));
-                    Monitor.PulseAll(_gate);
+                    Report(delivery, count, owners);
+                    _processed += count;
+                    if (_sink is IConfirmingSink) owners = null;
+                    continue;
                 }
+                entry = _unsettled.AddLast(new Unsettled(count, owners));
             }
-            if (settled) continue;
             owners = null;
-            delivery.ContinueWith(static (_, state) => ((SinkPipeline)state!).ReportInOrder(), this,
-                CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            delivery.ContinueWith(static (result, state) =>
+            {
+                var (queue, batch) = ((SinkPipeline, LinkedListNode<Unsettled>))state!;
+                queue.Finish(batch, result);
+            }, (this, entry), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
         try { (_sink as IDisposable)?.Dispose(); }
         catch (Exception) { _log?.Invoke("Could not dispose the sink.", TraceEventType.Warning); }
@@ -471,29 +493,40 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
-    // A flush waits for a prefix of the admitted events, so a later batch cannot overtake an earlier one here.
-    private void ReportInOrder()
+    // A flush waits for a prefix of the admitted events. A batch that overtakes an earlier one counts at once, but it
+    // releases no flush. Until then only its size remains, and neighbors share one entry, because the earlier
+    // confirmation can be missing for minutes.
+    private void Finish(LinkedListNode<Unsettled> entry, Task<bool> delivery)
     {
         lock (_gate)
-            while (_unsettled.TryPeek(out var batch) && batch.Delivery.IsCompleted)
+        {
+            var batch = entry.Value;
+            Report(delivery, (int)batch.Count, batch.Owners);
+            batch.Owners = null;
+            batch.Done = true;
+            foreach (var neighbor in new[] { entry.Previous, entry.Next })
             {
-                _unsettled.Dequeue();
-                Report(batch);
+                if (neighbor?.Value.Done != true) continue;
+                batch.Count += neighbor.Value.Count;
+                _unsettled.Remove(neighbor);
             }
+            if (entry.Previous != null) return;
+            _unsettled.Remove(entry);
+            _processed += batch.Count;
+            Monitor.PulseAll(_gate);
+        }
     }
 
     // Count the final outcome of a batch exactly once, before releasing flush waiters. The caller holds the lock.
-    private void Report(Unsettled batch)
+    private void Report(Task<bool> delivery, int count, SinkDiagnostics.Counters?[]? owners)
     {
-        bool exported = batch.Delivery.IsCompletedSuccessfully && batch.Delivery.Result;
-        Interlocked.Add(ref exported ? ref _exported : ref _failed, batch.Count);
-        for (int i = 0; batch.Owners != null && i < batch.Count; i++)
+        bool exported = delivery.IsCompletedSuccessfully && delivery.Result;
+        Interlocked.Add(ref exported ? ref _exported : ref _failed, count);
+        for (int i = 0; owners != null && i < count; i++)
         {
-            batch.Owners[i]?.Complete(exported);
-            batch.Owners[i] = null;
+            owners[i]?.Complete(exported);
+            owners[i] = null;
         }
-        _processed += batch.Count;
-        Monitor.PulseAll(_gate);
     }
 
     private Task<bool> Export(IReadOnlyList<SinkEvent> batch)

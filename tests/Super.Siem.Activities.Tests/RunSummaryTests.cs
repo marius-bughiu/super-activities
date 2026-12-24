@@ -35,8 +35,22 @@ public sealed class RunSummaryTests
     {
         using var sink = new Records();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        Run(new Destination { Delay = Timeout.InfiniteTimeSpan }, sink, registered: false, TimeSpan.FromMilliseconds(1500));
+        Run(new Destination { Wait = _ => Timeout.InfiniteTimeSpan }, sink, registered: false, TimeSpan.FromMilliseconds(1500));
         Assert.InRange(clock.ElapsedMilliseconds, 1400, 2900);
+        Assert.NotNull(sink.Summary);
+    }
+
+    // One destination is slow at first, and the other one takes everything except the last event. The setting is one
+    // limit for both.
+    [Fact]
+    public void TwoDestinationsShareOneDrainTimeout()
+    {
+        using var sink = new Records();
+        int slow = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Run([new Destination { Wait = _ => ++slow == 1 ? TimeSpan.FromMilliseconds(1800) : TimeSpan.Zero },
+            new Destination { Wait = name => name == "run.completed" ? Timeout.InfiniteTimeSpan : TimeSpan.Zero }], sink, registered: false, TimeSpan.FromSeconds(4));
+        Assert.InRange(clock.ElapsedMilliseconds, 3900, 5500);
         Assert.NotNull(sink.Summary);
     }
 
@@ -55,13 +69,16 @@ public sealed class RunSummaryTests
         Assert.Equal((3, 0), (counters.GetProperty("accepted"u8).GetInt64(), counters.GetProperty("exported"u8).GetInt64()));
     }
 
-    private static void Run(ISink target, Records sink, bool registered, TimeSpan drain)
+    private static void Run(ISink target, Records sink, bool registered, TimeSpan drain) => Run([target], sink, registered, drain);
+
+    private static void Run(ISink[] targets, Records sink, bool registered, TimeSpan drain)
     {
         using var job = new RobotJob();
         var forwarder = new SecurityEventForwarder(new SecuritySettings
         {
             Enabled = true, RegisteredSinks = registered,
-            Destinations = [new(() => new(target, new() { DiagnosticName = "Target", MaxRetries = 0, BatchDelay = TimeSpan.Zero, DrainTimeout = drain }))]
+            Destinations = [.. targets.Select(target => new SecurityDestination(() =>
+                new(target, new() { DiagnosticName = "Target", MaxRetries = 0, BatchDelay = TimeSpan.Zero, DrainTimeout = drain })))]
         });
         Assert.Null(job.Run(new StartProcess(), new RunSummaryExtension(), forwarder, sink));
     }
@@ -69,13 +86,20 @@ public sealed class RunSummaryTests
     private sealed class Destination : ISink
     {
         internal Exception? Error { get; init; }
-        internal TimeSpan Delay { get; init; }
+        /// <summary>How long a batch takes, from the name of its last record.</summary>
+        internal Func<string, TimeSpan> Wait { get; init; } = _ => TimeSpan.Zero;
 
         public async ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
-            await Task.Delay(Delay, cancellationToken);
+            await Task.Delay(Wait(NameOf(batch[^1])), cancellationToken);
             if (Error != null) throw Error;
         }
+    }
+
+    private static string NameOf(SinkEvent item)
+    {
+        using var record = JsonDocument.Parse(item.Properties["Record"]);
+        return record.RootElement.GetProperty(SecurityRecord.Name).GetString()!;
     }
 
     private sealed class Unconfirmed : IConfirmingSink
@@ -87,11 +111,7 @@ public sealed class RunSummaryTests
         {
             // A request takes a moment and ends with the time for the last events.
             await Task.Delay(100, cancellationToken);
-            foreach (var item in batch)
-            {
-                using var record = JsonDocument.Parse(item.Properties["Record"]);
-                Names.Add(record.RootElement.GetProperty(SecurityRecord.Name).GetString()!);
-            }
+            Names.AddRange(batch.Select(NameOf));
             var result = new TaskCompletionSource<bool>();
             cancellationToken.Register(() => result.TrySetResult(false));
             return result.Task;

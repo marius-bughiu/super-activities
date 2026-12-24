@@ -126,9 +126,9 @@ state of a queue.
 ## Health
 
 `health` repeats the counters of [Get Super Status](diagnostics.md). At the end of a run Super first sends
-everything else and waits for it, within the drain timeout of each destination. This includes what an
+everything else and waits for it, for up to half of the drain timeout of each destination. This includes what an
 extension sends in `OnRunCompleted`, such as the last [security event](security-events.md). Then Super reads
-the counters and sends the summary last. The `dropped` and `failed` counts therefore equal what Get Super Status and the
+the counters and sends the summary last, in the time that is left. The `dropped` and `failed` counts therefore equal what Get Super Status and the
 [log summary](diagnostics.md#reading-the-log) report at the end of the run. Three exceptions remain.
 
 - The summary cannot count its own delivery. `accepted` is one higher afterwards. If this last event fails,
@@ -137,7 +137,7 @@ the counters and sends the summary last. The `dropped` and `failed` counts there
 - The summary misses events that an extension of your own sends in its `Dispose` method. Send them in
   `OnRunCompleted` instead.
 
-A destination that is down costs one drain timeout and not a second one for the summary.
+A destination costs one drain timeout in total, whether it is down or only slow. The summary adds no second one.
 
 ## Suspended jobs
 

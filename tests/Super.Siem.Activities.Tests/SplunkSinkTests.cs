@@ -26,14 +26,26 @@ public sealed class SplunkSinkTests : IDisposable
     }
 
     /// <summary>A sink for a collector whose answers the test decides about.</summary>
-    private SplunkSink Scripted(Func<HttpRequestMessage, string, CancellationToken, Task<HttpResponseMessage>> answer, SplunkSink.Limits limits, bool acknowledge = true) =>
+    private SplunkSink Scripted(Func<HttpRequestMessage, string, CancellationToken, Task<HttpResponseMessage>> answer, SplunkSink.Limits limits, bool acknowledge = true,
+        double firstWaitMs = 10, TimeSpan? timeout = null) =>
         new(new(new Uri("http://localhost/services/collector/event"), HecServer.AckToken, new(null, "s", "s", null), false, acknowledge),
-            new SecurityHttp(new HttpClient(new Script(answer)), "Splunk", (message, _) => _reports.Enqueue(message), firstWaitMs: 10), limits);
+            new SecurityHttp(new HttpClient(new Script(answer)) { Timeout = timeout ?? 4 * Limit }, "Splunk", (message, _) => _reports.Enqueue(message), firstWaitMs), limits);
 
     private sealed class Script(Func<HttpRequestMessage, string, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
             await answer(request, await request.Content!.ReadAsStringAsync(token), token);
+    }
+
+    /// <summary>The start of an answer. Then the connection breaks or nothing more comes.</summary>
+    private sealed class Partial(bool stalls) : MemoryStream("""{"text":"Succ"""u8.ToArray())
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (Position < Length) return Read(buffer.Span);
+            if (stalls) await Task.Delay(Timeout.Infinite, token);
+            throw new IOException("synthetic");
+        }
     }
 
     private static bool IsQuestion(HttpRequestMessage request) => request.RequestUri!.AbsolutePath.EndsWith("/ack");
@@ -209,6 +221,31 @@ public sealed class SplunkSinkTests : IDisposable
         _server.Restart();
         Assert.True(await export);
         Assert.Equal(_sent, Received);
+    }
+
+    // The server said success and then nothing more. Nobody knows whether it took the events.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AnAnswerThatEndsTooEarlyIsRepeated(bool acknowledge, bool stalls)
+    {
+        int posts = 0;
+        using var sink = Scripted((request, body, _) => Task.FromResult(IsQuestion(request) ? Confirmed(body, _ => true)
+            : ++posts == 1 ? new() { Content = new StreamContent(new Partial(stalls)) } : Accepted(0)), Quick, acknowledge, timeout: TimeSpan.FromMilliseconds(500));
+        Assert.True(await Export(sink, Items(2)));
+        Assert.Equal(2, posts);
+        Assert.Empty(_reports);
+    }
+
+    [Fact]
+    public async Task AServerThatNeverFinishesItsAnswerIsReported()
+    {
+        using var sink = Scripted((_, _, _) => Task.FromResult<HttpResponseMessage>(new() { Content = new StreamContent(new Partial(false)) }),
+            Quick with { Batch = TimeSpan.FromMilliseconds(500) }, acknowledge: false);
+        Assert.False(await Export(sink, Item()));
+        Assert.StartsWith("Splunk broke off its answer.", Assert.Single(_reports));
     }
 
     // A proxy or a sign-in page can answer every request with success.
@@ -449,6 +486,54 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Empty(_reports);
     }
 
+    // The wait after a failure belongs to the request that failed. The server did not ask for it.
+    [Fact]
+    public async Task ACopyThatFailsMakesNoNewEventWait()
+    {
+        using var stop = new CancellationTokenSource();
+        var failed = Signal();
+        int first = 0;
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, _ => false));
+            if (!body.Contains(_sent[0]) || ++first == 1) return Task.FromResult(Accepted(0));
+            failed.TrySetResult();
+            throw new HttpRequestException("synthetic");
+        }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(50) }, firstWaitMs: 60_000);
+        var old = await sink.SendAsync([Item()], stop.Token);
+        await failed.Task.WaitAsync(Limit);
+        await Task.Delay(100);
+        var next = await sink.SendAsync([Item()], stop.Token).AsTask().WaitAsync(Limit / 4);
+        stop.Cancel();
+        Assert.All(await Task.WhenAll(old, next).WaitAsync(Limit), Assert.False);
+    }
+
+    // Only one channel knows a number. If a question there gets no answer, the others still get theirs.
+    [Fact]
+    public async Task AStalledQuestionHoldsUpNoOtherChannel()
+    {
+        using var stop = new CancellationTokenSource();
+        string? stalled = null;
+        int posts = 0;
+        using var sink = Scripted(async (request, body, token) =>
+        {
+            stalled ??= Channel(request);
+            if (IsQuestion(request))
+            {
+                if (Channel(request) == stalled) await Task.Delay(Timeout.Infinite, token);
+                return Confirmed(body, _ => true);
+            }
+            // After a broken connection the next attempt uses a new channel.
+            return ++posts == 2 ? throw new HttpRequestException("synthetic") : Accepted(7);
+        }, Quick with { Answer = Limit, Acknowledge = 4 * Limit });
+        var old = await sink.SendAsync([Item()], stop.Token);
+        var next = await sink.SendAsync([Item()], stop.Token);
+        Assert.True(await next.WaitAsync(Limit / 4));
+        Assert.False(old.IsCompleted);
+        stop.Cancel();
+        Assert.False(await old.WaitAsync(Limit));
+    }
+
     // The two endpoints can be busy on their own. Each one waits only for itself.
     [Theory]
     [InlineData(true)]
@@ -514,7 +599,7 @@ public sealed class SplunkSinkTests : IDisposable
     }
 
     // After a restart nobody has noticed, the next request gets the number 0 again. An acknowledgement that comes before
-    // the answer to this request can belong to either of the two.
+    // the answer to this request can belong to either of the two, and Splunk gives it only once.
     [Theory]
     [InlineData(1, 1)]
     [InlineData(0, 2)]
@@ -523,8 +608,9 @@ public sealed class SplunkSinkTests : IDisposable
     {
         var confirmed = Signal();
         var release = Signal();
+        var others = new ConcurrentDictionary<string, long>();
         string? channel = null;
-        int first = 0;
+        int first = 0, second = 0;
         bool next = false;
         using var sink = Scripted(async (request, body, _) =>
         {
@@ -535,12 +621,10 @@ public sealed class SplunkSinkTests : IDisposable
                 if (next) confirmed.TrySetResult();
                 return answer;
             }
-            if (body.Contains(_sent[0]))
-            {
-                first++;
-                return Accepted(0);
-            }
-            if (Channel(request) != channel) return Accepted(0);
+            if (body.Contains(_sent[0])) first++;
+            else second++;
+            if (Channel(request) != channel) return Accepted(others.AddOrUpdate(Channel(request), 0, (_, last) => last + 1));
+            if (second == 0) return Accepted(0);
             next = true;
             await release.Task;
             return number is { } id ? Accepted(id) : throw new HttpRequestException("synthetic");
@@ -553,7 +637,40 @@ public sealed class SplunkSinkTests : IDisposable
         release.SetResult();
         Assert.True(await old.WaitAsync(Limit));
         Assert.True(await (await sending.WaitAsync(Limit)).WaitAsync(Limit));
-        Assert.Equal(copies, first);
+        Assert.Equal((copies, copies), (first, second));
+        Assert.Empty(_reports);
+    }
+
+    // The same accident, but the answer to a question from before the restart is late. It arrives when the next request
+    // already has the number 0.
+    [Fact]
+    public async Task ALateAnswerConfirmsNoLaterRequestWithTheSameNumber()
+    {
+        var asked = Signal();
+        var release = Signal();
+        var others = new ConcurrentDictionary<string, long>();
+        var copies = new ConcurrentDictionary<string, int>();
+        string? channel = null;
+        using var sink = Scripted(async (request, body, _) =>
+        {
+            channel ??= Channel(request);
+            bool old = Channel(request) == channel;
+            if (IsQuestion(request))
+            {
+                bool late = old && asked.TrySetResult();
+                if (late) await release.Task;
+                // The new indexer has not written the later request yet.
+                return Confirmed(body, _ => late || !old);
+            }
+            copies.AddOrUpdate(_sent.Single(body.Contains), 1, (_, count) => count + 1);
+            return Accepted(old ? 0 : others.AddOrUpdate(Channel(request), 0, (_, last) => last + 1));
+        }, Quick with { Answer = Limit, Acknowledge = 4 * Limit });
+        var first = await sink.SendAsync([Item()], default);
+        await asked.Task.WaitAsync(Limit);
+        var second = await sink.SendAsync([Item()], default);
+        release.SetResult();
+        Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), Assert.True);
+        Assert.Equal([2, 2], _sent.Select(id => copies[id]));
         Assert.Empty(_reports);
     }
 

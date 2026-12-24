@@ -65,7 +65,7 @@ public sealed class SinkPipelineTests
         Assert.Equal(1, pipeline.DroppedCount);
     }
 
-    // A destination confirms batches later and in any order. Flushes and counts still follow the admission.
+    // A destination confirms batches later and in any order. Flushes still follow the admission.
     [Fact]
     public async Task ABatchThatWaitsForItsConfirmationDoesNotHoldBackTheNext()
     {
@@ -77,15 +77,41 @@ public sealed class SinkPipelineTests
 
         sink.Results[1].SetResult(true);
         sink.Results[2].SetException(new InvalidOperationException());
+        // The sink threw for the last one.
+        Assert.True(SpinWait.SpinUntil(() => (pipeline.ExportedCount, pipeline.FailedCount) == (1L, 2L), Guard));
         await Task.Delay(50);
-        Assert.Equal((0L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
         Assert.False(flush.IsCompleted);
         sink.Results[0].SetResult(false);
         Assert.True(await flush.WaitAsync(Guard));
-        // The sink threw for the last one.
         Assert.Equal((1L, 3L), (pipeline.ExportedCount, pipeline.FailedCount));
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
         Assert.True(sink.Disposed);
+    }
+
+    // The first confirmation can be missing for minutes while thousands of later batches have theirs.
+    [Fact]
+    public async Task AMissingConfirmationKeepsNothingOfTheBatchesBehindIt()
+    {
+        const int batches = 300;
+        var sink = new Confirming(batches);
+        var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
+        for (int i = 0; i <= batches; i++) Assert.True(pipeline.TryEnqueue(new("event" + i)));
+        await sink.All.Task.WaitAsync(Guard);
+        // In an order without neighbors at first: 7, 14, ..., 1, 8 and so on.
+        foreach (int index in Enumerable.Range(1, batches - 1).OrderBy(index => index % 7)) sink.Results[index].SetResult(index % 3 > 0);
+        Assert.True(SpinWait.SpinUntil(() => pipeline.ExportedCount + pipeline.FailedCount == batches, Guard));
+        Assert.Equal((200L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
+        var pending = (System.Collections.ICollection)typeof(SinkPipeline).GetField("_unsettled", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
+        Assert.Equal(2, pending.Count);
+
+        var flush = Task.Run(pipeline.Flush);
+        await Task.Delay(50);
+        Assert.False(flush.IsCompleted);
+        sink.Results[0].SetResult(true);
+        Assert.True(await flush.WaitAsync(Guard));
+        Assert.Empty(pending);
+        Assert.Equal((201L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
+        await Task.Run(pipeline.Dispose).WaitAsync(Guard);
     }
 
     [Fact]
@@ -122,10 +148,10 @@ public sealed class SinkPipelineTests
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
     }
 
-    private sealed class Confirming : IConfirmingSink, IDisposable
+    private sealed class Confirming(int results = 3) : IConfirmingSink, IDisposable
     {
         private int _sent;
-        internal TaskCompletionSource<bool>[] Results { get; } = [.. Enumerable.Range(0, 3).Select(_ => new TaskCompletionSource<bool>())];
+        internal TaskCompletionSource<bool>[] Results { get; } = [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<bool>())];
         internal TaskCompletionSource All { get; } = Signal();
         internal bool Disposed { get; private set; }
 
@@ -480,6 +506,28 @@ public sealed class SinkPipelineTests
         });
         Assert.InRange(clock.ElapsedMilliseconds, 1400, 2900);
         Assert.EndsWith("[SUPER-D019]", Assert.Single(((RecordingExecutorRuntime)runtime).Messages));
+    }
+
+    // The events before the last ones finish shortly before their time is over. The last ones get the rest and no new timeout.
+    [Fact]
+    public void ASlowSinkGetsOneTimeoutForTheWholeEndOfARun()
+    {
+        int calls = 0;
+        using var pipeline = new SinkPipeline(new Probe(async (_, token) =>
+                await Task.Delay(++calls == 1 ? TimeSpan.FromMilliseconds(1800) : Timeout.InfiniteTimeSpan, token)),
+            new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = TimeSpan.FromSeconds(4), ReportShutdownTimeout = false });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        SinkPipeline.ShareTimeouts(() =>
+        {
+            Assert.True(pipeline.TryEnqueue(new("step")));
+            long start = Environment.TickCount64;
+            pipeline.Settle(pipeline.BeginFlush(start), start);
+            // Whether or not the step is done, there is time for this one.
+            Assert.InRange(clock.ElapsedMilliseconds, 1700, 3500);
+            Assert.True(pipeline.TryEnqueue(new("last")));
+            Assert.False(pipeline.Flush());
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 3900, 5500);
     }
 
     [Fact]
