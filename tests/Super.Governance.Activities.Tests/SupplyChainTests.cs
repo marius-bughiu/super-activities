@@ -59,6 +59,8 @@ public sealed class SupplyChainTests : IDisposable
     [InlineData("<add key='team' value='true'/><clear/>", "team other")]
     [InlineData("<clear/><add key='team' value='true'/>", "other")]
     [InlineData("<clear/><add key='team' value='true'/><clear/>", "other")]
+    [InlineData("<add key='team' value='true'/><clear/><add key='team' value='true'/>", "team other")]
+    [InlineData("<add key='TEAM' value='true'/><add key='team' value='true'/>", "team other")]
     [InlineData("<Add key='team' value='TRUE'/>", "other")]
     [InlineData("<add key='TEAM' value='true'/>", "team other")]
     [InlineData("<add key='team' value='false'/>", "team other")]
@@ -75,6 +77,8 @@ public sealed class SupplyChainTests : IDisposable
     [InlineData("<packageSources>{0}<clear/>{1}</packageSources>", "other")]
     [InlineData("<packageSources>{0}<Clear/>{1}</packageSources>", "other")]
     [InlineData("<packageSources><clear/>{0}<clear/>{1}</packageSources>", "team other")]
+    [InlineData("<packageSources>{0}<clear/>{0}{1}</packageSources>", "other")]
+    [InlineData("<packageSources><add key='team' value='x'/><clear/>{0}{1}</packageSources>", "team other")]
     [InlineData("<packageSources>{0}</packageSources><packageSources><clear/>{1}</packageSources>", "team")]
     [InlineData("<group><packageSources>{0}</packageSources></group><packageSources>{1}</packageSources>", "other")]
     [InlineData("<x:packageSources xmlns:x='urn:x'>{0}</x:packageSources>", "team")]
@@ -83,10 +87,38 @@ public sealed class SupplyChainTests : IDisposable
     public void ReadsFeedsLikeNuGet(string sections, string reported) => Assert.Equal(reported, Reported("<configuration>" + string.Format(sections,
         "<Add key='team' value='https://a.example.com/index.json'/>", "<add key='other' value='https://b.example.com/index.json'/>") + "</configuration>"));
 
-    private string Reported(string configuration)
+    // Two entries with one name. The letter is the host of the one that NuGet uses.
+    [Theory]
+    [InlineData("key='team'", "key='team' protocolVersion='3'", "b")]
+    [InlineData("key='team' protocolVersion='3'", "key='team'", "a")]
+    [InlineData("key='team' protocolVersion='1'", "key='Team'", "b")]
+    [InlineData("key='team' protocolVersion='3'", "key='team' protocolVersion='3'", "a")]
+    [InlineData("key='team' protocolVersion='3'", "key='team' protocolVersion='4'", "a")]
+    [InlineData("key='team' protocolVersion='4'", "key='team' protocolVersion='3'", "a")]
+    [InlineData("key='team' protocolVersion='x'", "key='team' protocolVersion='2'", "a")]
+    [InlineData("key='team'", "key='team' ProtocolVersion='%SUPER_TEST_PROTOCOL%'", "b")]
+    [InlineData("key='team'", "key='off' protocolVersion='3'", "a")]
+    [InlineData("key='off'", "key='OFF' protocolVersion='3'", "b")]
+    [InlineData("key='OFF'", "key='off' protocolVersion='3'", "")]
+    public void ReportsOnlyTheFeedThatNuGetUses(string first, string second, string reported)
+    {
+        Environment.SetEnvironmentVariable("SUPER_TEST_PROTOCOL", "3");
+        try
+        {
+            Assert.Equal(reported, Reported($"""
+                <configuration>
+                  <packageSources><add {first} value="https://a/index.json"/><add {second} value="https://b/index.json"/></packageSources>
+                  <disabledPackageSources><add key="off" value="true"/></disabledPackageSources>
+                </configuration>
+                """, word: 5));
+        }
+        finally { Environment.SetEnvironmentVariable("SUPER_TEST_PROTOCOL", null); }
+    }
+
+    private string Reported(string configuration, int word = 3)
     {
         Write("nuget.config", configuration);
-        return string.Join(' ', Messages("SUPER-SUP-001", ("ApprovedFeeds", "x")).Select(message => message.Split(' ')[3]));
+        return string.Join(' ', Messages("SUPER-SUP-001", ("ApprovedFeeds", "x")).Select(message => message.Split(' ')[word]));
     }
 
     [Fact]

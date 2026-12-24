@@ -123,11 +123,9 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         (string, string)? manifest = null;
         if (Target != null)
         {
-            bool packed = Target.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase);
-            name = await set.AddProjectAsync(Target, packed ? Path.GetFileName(Target) : "project.json", token);
-            if (!packed)
-                manifest = (SourceFile.Read(Directory.Exists(Target) ? Path.Combine(Target, "project.json") : Target).Text,
-                    new SourceMap(Target, Repository).Manifest);
+            var map = Target.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) ? null : new SourceMap(Target, Repository);
+            name = await set.AddProjectAsync(Target, Path.GetFileName(map?.ManifestFile ?? Target), token);
+            if (map != null) manifest = (SourceFile.Read(map.ManifestFile).Text, map.Manifest);
         }
         else
         {

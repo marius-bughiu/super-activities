@@ -76,6 +76,28 @@ public sealed class AuditCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task AManifestKeepsItsSpellingOnTheDisk()
+    {
+        _fixture.Package("System.Text.Json", "8.0.4");
+        _fixture.AddProject(("System.Text.Json", "[8.0.4]"));
+        string project = Path.Combine(_fixture.Root, "Project.JSON");
+        string sarif = Path.Combine(_fixture.Root, "audit.sarif"), json = Path.Combine(_fixture.Root, "audit.json");
+        File.Move(_fixture.Project, project);
+        var (code, _, error) = await _fixture.RunAsync("audit", project, "--configfile", _fixture.Config(), "--sarif", sarif, "--json", json);
+        Assert.Equal((1, ""), (code, error));
+        Assert.Contains("\"uri\":\"Project.JSON\"", File.ReadAllText(sarif).Replace(" ", ""));
+        Assert.Contains("\"origin\":\"Project.JSON\"", File.ReadAllText(json).Replace(" ", ""));
+    }
+
+    [Fact]
+    public async Task AProjectOutsideTheRepositoryFailsBeforeTheRestore()
+    {
+        _fixture.AddProject(("Not.In.The.Feed", "[1.0.0]"));
+        var (code, _, error) = await _fixture.RunAsync("audit", _fixture.Project, "--configfile", _fixture.Config(), "--repository", _fixture.Feed);
+        Assert.Equal((2, "Expected a path inside the selected project and repository."), (code, error.Trim()));
+    }
+
+    [Fact]
     public async Task AnAcceptedAdvisoryStaysVisibleUntilItExpires()
     {
         _fixture.Package("System.Text.Json", "8.0.4");

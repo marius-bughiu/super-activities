@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using UiPath.Studio.Analyzer.Models;
@@ -45,13 +46,18 @@ internal static class PackageSources
             using var stream = file.OpenRead();
             using var reader = XmlReader.Create(stream, new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxCharacters });
             var root = XDocument.Load(reader).Root!;
-            var disabled = Entries(root, "disabledPackageSources")
+            // Of two names that differ only in case, NuGet reads the first one, and it disables a feed with exactly this name.
+            var disabled = Entries(root, "disabledPackageSources").DistinctBy(Name, StringComparer.OrdinalIgnoreCase)
                 // For NuGet the name is enough, whatever the value is. A reader of "false" expects an enabled feed, so it is reported.
-                .Where(entry => string.Equals((string?)entry.Attribute("value"), "true", StringComparison.OrdinalIgnoreCase))
-                .Select(entry => (string?)entry.Attribute("key")).ToHashSet(StringComparer.Ordinal);
-            return Entries(root, "packageSources").Select(entry => (Name: (string?)entry.Attribute("key") ?? "", Entry: entry))
+                .Where(entry => "true".Equals(Text(entry, "value"), StringComparison.OrdinalIgnoreCase))
+                .Select(Name).ToHashSet(StringComparer.Ordinal);
+            // NuGet uses one entry for each name: the first one with the highest protocol version up to 3.
+            return Entries(root, "packageSources")
+                .Select(entry => (Name: Name(entry), Address: Text(entry, "value") ?? "", Protocol: Protocol(entry)))
+                .GroupBy(feed => feed.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(feeds => feeds.Aggregate((used, next) => next.Protocol > used.Protocol && next.Protocol <= 3 ? next : used))
                 .Where(feed => !disabled.Contains(feed.Name))
-                .Select(feed => (feed.Name, Environment.ExpandEnvironmentVariables((string?)feed.Entry.Attribute("value") ?? ""))).ToList();
+                .Select(feed => (feed.Name, feed.Address)).ToList();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or XmlException)
         {
@@ -59,13 +65,24 @@ internal static class PackageSources
         }
     }
 
-    // Follows NuGet 7.6. Only the first section of a name counts, and in it only the first <clear />.
-    // The names of the elements inside can have any case.
+    private static string Name(XElement entry) => (string?)entry.Attribute("key") ?? "";
+
+    private static string? Text(XElement entry, string attribute) =>
+        entry.Attributes().FirstOrDefault(item => Is(item.Name, attribute)) is { } found ? Environment.ExpandEnvironmentVariables(found.Value) : null;
+
+    // NuGet reads an entry without a number as version 2.
+    private static int Protocol(XElement entry) =>
+        int.TryParse(Text(entry, "protocolVersion"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int version) ? version : 2;
+
+    // Follows NuGet 7.6. Only the first section of a name counts. An element that repeats an earlier one is ignored, so a
+    // second <clear /> changes nothing. The names of these elements and of protocolVersion can have any case.
     private static IEnumerable<XElement> Entries(XElement root, string section)
     {
-        var elements = root.Elements().FirstOrDefault(element => element.Name.LocalName == section)?.Elements().ToList() ?? [];
-        return elements.Skip(elements.FindIndex(element => Is(element, "clear")) + 1).Where(element => Is(element, "add"));
-
-        static bool Is(XElement element, string name) => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase);
+        var elements = root.Elements().FirstOrDefault(element => element.Name.LocalName == section)?.Elements()
+            .DistinctBy(element => string.Join('\n', element.Attributes().Select(item => item.Value).Prepend(element.Name.LocalName.ToLowerInvariant())))
+            .ToList() ?? [];
+        return elements.Skip(elements.FindLastIndex(element => Is(element.Name, "clear")) + 1).Where(element => Is(element.Name, "add"));
     }
+
+    private static bool Is(XName found, string name) => found.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase);
 }

@@ -14,17 +14,22 @@ internal sealed class SourceMap
     internal SourceMap(string project, string? repository)
     {
         string path = Path.GetFullPath(project);
-        _project = Path.TrimEndingDirectorySeparator(Directory.Exists(path) ? path :
-            Path.GetFileName(path).Equals("project.json", StringComparison.OrdinalIgnoreCase)
-                ? Path.GetDirectoryName(path)!
-                : throw new InvalidDataException("Expected a project folder or project.json."));
+        if (Directory.Exists(path)) path = Path.Combine(path, "project.json");
+        string name = Path.GetFileName(path);
+        if (!IsManifest(name)) throw new InvalidDataException("Expected a project folder or project.json.");
+        _project = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!);
         _repository = repository == null ? _project : Path.GetFullPath(repository);
         SourceFile.RequireOrdinaryPath(_repository);
-        CheckPath(Path.Combine(_project, "project.json"));
+        CheckPath(path);
+        // Windows and macOS open a file under any case. A report needs the name on the disk, as Git has it.
+        ManifestFile = new DirectoryInfo(_project).EnumerateFiles(name, new EnumerationOptions { AttributesToSkip = FileAttributes.None })
+            .OrderByDescending(file => file.Name == name).FirstOrDefault()?.FullName ?? path;
     }
 
+    internal string ManifestFile { get; }
+
     /// <summary>The project.json of the project, relative to the repository and escaped.</summary>
-    internal string Manifest => CheckPath(Path.Combine(_project, "project.json"));
+    internal string Manifest => CheckPath(ManifestFile);
 
     internal SourceLocation Locate(AnalyzerFinding finding)
     {
@@ -34,9 +39,9 @@ internal sealed class SourceMap
         if (relative.Contains(':') && !Path.IsPathFullyQualified(relative))
             throw new InvalidDataException("The analyzer and source checkout use different paths.");
         string file = string.IsNullOrEmpty(relative) ? _project : Path.GetFullPath(relative, _project);
-        file = Path.TrimEndingDirectorySeparator(file);
-        if (Path.GetRelativePath(_project, file) == ".") file = Path.Combine(_project, "project.json");
-        else EnsureInside(Path.GetRelativePath(_project, file));
+        relative = Path.GetRelativePath(_project, Path.TrimEndingDirectorySeparator(file));
+        EnsureInside(relative);
+        file = relative == "." || IsManifest(relative) ? ManifestFile : Path.Combine(_project, relative);
         string uri = CheckPath(file);
 
         if (file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) &&
@@ -69,6 +74,8 @@ internal sealed class SourceMap
         if (!File.Exists(file)) throw new InvalidDataException("Expected a source file in the project.");
         return string.Join('/', parts.Select(Uri.EscapeDataString));
     }
+
+    private static bool IsManifest(string path) => path.Equals("project.json", StringComparison.OrdinalIgnoreCase);
 
     private static void EnsureInside(string path)
     {
