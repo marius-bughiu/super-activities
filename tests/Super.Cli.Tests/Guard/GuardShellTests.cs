@@ -87,6 +87,48 @@ public sealed partial class GuardShellTests : IDisposable
         }
     }
 
+    // Text about uip that a program prints must not reach another one that could run it. The files hold no such text, so all of
+    // it comes from the line.
+    [ShellFact("bash")]
+    public async Task TheGuardFollowsWhatRealProgramsPrint()
+    {
+        // These names mean other programs outside PowerShell, and date could set the clock.
+        var names = UipCalls.DataCommands.Except(["sl", "gc", "gi", "gci", "gcm", "sls", "date"]).Where(name => !name.Contains('-')).Append("git").ToArray();
+        string folder = Directory.CreateDirectory(Path.Combine(_guard.Root, "tools")).FullName;
+        foreach (string name in names.Append("rm"))
+            if (ShellFactAttribute.Find(name) is { } program) File.CreateSymbolicLink(Path.Combine(folder, name), program);
+        string[] options =
+        [
+            "", "-- ", "x ", "-v ", "-c ", "-c x ", "-l x ", "-cex ", "-e x ", "-f ", "-n 0 ", "-n 0 -v ", "-m 1 x ", "--regexp=x -l ", "--label=uip -H x ",
+            "--group-separator=uip -A1 x ", "--replace uip x ", "missing/", "-f missing/", "--file=missing/"
+        ];
+        string[] git =
+        [
+            "commit --allow-empty -m uip", "commit --allow-empty -qm uip", "log --format=uip", "log --pretty=format:uip", "log --grep uip", "log -S uip",
+            "log --author=uip", "log -p -- uip", "log --name-only", "show HEAD:uip", "show --name-only -- uip", "diff --stat HEAD -- uip", "status --short uip",
+            "blame uip", "branch uip", "branch -d uip", "checkout -b uip", "switch -c uip", "tag uip", "tag -d uip", "add -v uip", "rm uip", "mv -v a uip", "restore uip"
+        ];
+        var lines = (from command in (from name in names[..^1] from option in options select $"{name} {option}uip a").Concat(git.Select(text => "git " + text))
+                     from errors in new[] { "", " 2>&1" }
+                     select command + errors).Where(line => !line.StartsWith("tail -f", StringComparison.Ordinal)).ToArray();
+        // Each line starts with the same files. The last text proves that all of them ran.
+        const string script = """
+            for line; do
+                case $line in git*) rm -rf .git uip a; echo x > a; git init -q; git add a; git commit -qm first;; esac
+                echo x > a; echo x > uip
+                case $(eval "$line") in *uip*) printf '%s\n' "$line";; esac
+            done
+            echo all
+            """;
+        string output = await Run("bash", ["--noprofile", "--norc", "-c", script, "bash", .. lines], Directory.CreateDirectory(Path.Combine(_guard.Root, "print")).FullName,
+            ("PATH", folder), ("HOME", _guard.Root), ("LC_ALL", "C"), ("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_AUTHOR_NAME", "a"),
+            ("GIT_AUTHOR_EMAIL", "a@example.com"), ("GIT_COMMITTER_NAME", "a"), ("GIT_COMMITTER_EMAIL", "a@example.com"));
+        Assert.Contains("\nall\n", output);
+        var printed = output.Split('\n').Intersect(lines).ToArray();
+        Assert.InRange(printed.Length, 100, lines.Length);
+        Assert.All(printed, line => Assert.Throws<UnreadableCommandException>(() => UipCalls.Find(line + " | python3 run.py", powerShell: false)));
+    }
+
     // PowerShell only parses the lines here. It runs none of them.
     [ShellFact("pwsh")]
     public async Task PowerShellReadsNoOtherCall()

@@ -1,9 +1,10 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Super.Cli.Guard;
 
 /// <summary>Reads the common part of sh, Bash and zsh.</summary>
-internal sealed class BashScript(string text, int depth) : ShellScript(text, depth)
+internal sealed partial class BashScript(string text, int depth) : ShellScript(text, depth)
 {
     // Each line of a document is compared with its marker.
     private const int MaxMarker = 256;
@@ -245,18 +246,26 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         {
             Enter();
             Position++;
-            var ignored = new StringBuilder();
+            var content = new StringBuilder();
             while (Current != '}')
             {
                 if (AtEnd) throw new UnreadableCommandException("a quote or bracket is not closed");
-                if (Current == '"') ReadQuoted(ignored);
-                else if (Current is '$' or '`') ReadExpansion(ignored, quoted);
+                if (Current == '"') ReadQuoted(content);
+                else if (Current is '$' or '`') ReadExpansion(content, quoted);
                 else if (Current is '\'' or '\\') throw new UnreadableCommandException("it uses a quoted expansion");
                 else if (Current is '<' or '>' && Peek(1) == '(') throw new UnreadableCommandException("it uses an unsupported bracket");
-                else Position++;
+                else content.Append(Source[Position++]);
             }
             Position++;
             Leave();
+            // The text behind the name can become the value, as in ${X:-uip}. ${X:=uip} also stores it for other programs.
+            var name = Parameter().Match(content.ToString());
+            string sign = name.Groups["sign"].Value, value = content.ToString(name.Length, content.Length - name.Length);
+            if (sign is not ("#" or "%") && UipCalls.Mentions(value))
+            {
+                if (sign.EndsWith('=')) throw new UnreadableCommandException("a variable names uip");
+                word.Append(Hole).Append(value);
+            }
         }
         else if (c == '\'' && !quoted)
         {
@@ -357,4 +366,9 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
 
         static bool IsMarker(string line, string end) => line.AsSpan().TrimEnd('\r').SequenceEqual(end.AsSpan().TrimEnd('\r'));
     }
+
+    // The start of ${..}: flags of zsh, a name, a number or a special character, and the sign in front of the text. Behind
+    // # and % the text is a pattern that the shell cuts off.
+    [GeneratedRegex(@"\A(?:\([^)]*\))?[#!=~^+]*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])?(?<sign>:?[-=+?]|[#%])?", RegexOptions.CultureInvariant)]
+    private static partial Regex Parameter();
 }
