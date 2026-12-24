@@ -83,7 +83,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 int first = Commands.Count;
                 string word = ReadWord(out int plain);
                 // The output of a substitution becomes the value of a variable.
-                if (IsAssignment(word)) for (int i = first; i < Commands.Count; i++) Commands[i].Assigned = true;
+                if (IsAssignment(word)) for (int i = first; i < Commands.Count; i++) Commands[i].Stage.Pipeline.Assigned = true;
                 bool reserved = plain == int.MaxValue && !started;
                 // Only Bash takes a longer number for a stream.
                 if (Current is '<' or '>' && plain == int.MaxValue && word is [>= '0' and <= '9']) ReadRedirect(command);

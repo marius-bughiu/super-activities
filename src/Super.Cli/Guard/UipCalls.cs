@@ -70,28 +70,30 @@ internal sealed partial class UipCalls
     private static readonly HashSet<string> TextCommands =
     [
         "echo", "printf", "basename", "dirname", "date", "stat", "true", "false", "grep", "egrep", "fgrep", "rg",
-        "select-string", "sls", "write-output", "write-host", "get-help"
+        "select-string", "sls", "write-output", "write-host", "write-error", "write-warning", "write-information", "write-verbose",
+        "write-debug", "throw", "get-help"
     ];
     // The arguments of these are names, numbers or conditions.
     private static readonly HashSet<string> NameCommands =
     [
         "cat", "ls", "ll", "cd", "pushd", "pwd", "mkdir", "touch", "head", "tail", "wc", "which", "whereis", "type", "test", "[",
         "[[", "set", "unset", "sleep", "tee", "for", "select", "wait", "exit", "file", "realpath", "readlink", "diff",
-        "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "test-path", "out-null"
+        "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "test-path", "out-null",
+        "get-item", "gi", "split-path", "resolve-path", "where", "where-object", "?"
     ];
     // These print their arguments or a path that ends like one of them. The others print what is in a file, or nothing.
-    // Get-Command returns an object, and a script mostly checks only whether there is one.
     private static readonly HashSet<string> Printers =
     [
         "echo", "printf", "basename", "dirname", "date", "stat", "ls", "ll", "get-childitem", "gci", "dir", "write-output", "write-host",
-        "which", "whereis", "type", "realpath", "readlink", "file"
+        "write-error", "write-warning", "write-information", "write-verbose", "write-debug", "throw", "which", "whereis", "where", "type",
+        "realpath", "readlink", "file", "get-command", "gcm", "get-item", "gi", "split-path", "resolve-path"
     ];
     // These read their input as data too, but options or arguments of some of them can run a program.
     private static readonly HashSet<string> Readers =
     [
         "read", "jq", "yq", "sort", "uniq", "cut", "tr", "column", "fold", "nl", "paste", "comm", "cmp", "base64", "md5sum", "shasum",
         "sha256sum", "pbcopy", "xclip", "clip", "set-clipboard", "out-file", "set-content", "add-content", "tee-object", "out-string",
-        "sort-object", "select-object", "measure-object", "format-table", "format-list", "convertfrom-json", "convertto-json"
+        "sort-object", "select-object", "measure-object", "format-table", "ft", "format-list", "fl", "convertfrom-json", "convertto-json"
     ];
     private static readonly HashSet<string> InertGit =
         ["add", "blame", "branch", "checkout", "commit", "diff", "log", "mv", "restore", "rm", "show", "status", "switch", "tag"];
@@ -169,6 +171,8 @@ internal sealed partial class UipCalls
     // Short options can stand together, and a long one can be cut as long as it stays clear.
     [GeneratedRegex(@"(?s)\A(?:-[0oprtx]*(?<kind>[IJi])(?<value>.*)|--r[a-z]*(?:=(?<value>.*))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();
+    [GeneratedRegex(@"(?i)\A(?:[!+]|\[(?:bool|string|void)\]|-(?:not|and|or|xor|is|isnot|as|join|f|[ci]?(?:eq|ne|[gl][te]|(?:not)?(?:like|match|contains|in)|replace|split)))\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Operator();
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*=", RegexOptions.CultureInvariant)]
     private static partial Regex Assignment();
     [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z", RegexOptions.CultureInvariant)]
@@ -196,7 +200,6 @@ internal sealed partial class UipCalls
             Inspect(command, command.Words, depth, direct: true);
             for (var stage = command.Stage; stage != null; stage = stage.Outer)
             {
-                stage.Pipeline.Last = Math.Max(stage.Pipeline.Last, stage.Index);
                 if (!command.Reads) stage.Pipeline.LastUnknown = Math.Max(stage.Pipeline.LastUnknown, stage.Index);
             }
         }
@@ -208,15 +211,30 @@ internal sealed partial class UipCalls
     // Text that names uip may only reach commands that treat it as data.
     private static void FollowText(ShellCommand command)
     {
-        // A value has to end in a pipe. In a variable or a method call nobody knows what happens to it.
-        bool unclear = command.Assigned || command.Expression && (command.Words.Count > 1 || command.Stage.Pipeline.Last <= command.Stage.Index);
+        // In a variable or a method call nobody knows what happens to it.
+        bool unclear = command.Assigned || command.Expression && !command.Reads;
         for (var stage = command.Stage; stage != null; stage = stage.Outer) unclear |= stage.Pipeline.LastUnknown > stage.Index;
         if (command.User is { } user)
         {
-            unclear |= !(user.Reads || user.Expression);
-            user.Prints = true;
+            unclear |= !user.Reads;
+            // The value that an if checks goes no further.
+            user.Prints |= !user.Condition;
         }
         if (unclear) throw new UnreadableCommandException("it passes text about uip to something that could run it");
+    }
+
+    // Values with operators between them, as in (Get-Command uip).Source or $null -eq $x. Without one, the second value holds
+    // the arguments of a method or belongs to an assignment.
+    private static bool IsPlain(IReadOnlyList<string> words)
+    {
+        bool value = false;
+        foreach (string word in words)
+        {
+            bool symbol = Operator().IsMatch(word);
+            if (value && !symbol) return false;
+            value = !symbol;
+        }
+        return true;
     }
 
     // A variable may be called uip. What it holds counts, except in PATH, which only lists folders.
@@ -237,9 +255,10 @@ internal sealed partial class UipCalls
             RefuseMention(command, words, "a group of commands");
             return;
         }
-        if (command.Expression)
+        if (command.Expression || command.Condition)
         {
             OnlyCalls = false;
+            command.Reads = command.Condition || IsPlain(words);
             command.Prints = words.Any(Mentions);
             return;
         }

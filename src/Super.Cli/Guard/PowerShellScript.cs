@@ -1,9 +1,10 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Super.Cli.Guard;
 
 /// <summary>Reads the common part of Windows PowerShell and PowerShell 7.</summary>
-internal sealed class PowerShellScript(string text, int depth) : ShellScript(text, depth)
+internal sealed partial class PowerShellScript(string text, int depth) : ShellScript(text, depth)
 {
     protected override void ReadList(char? close)
     {
@@ -18,6 +19,8 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
             if (!command.IsEmpty)
             {
                 Add(command);
+                Stage.Pipeline.Assigned |= command.Words.Any(KeepsOutput().IsMatch) ||
+                    command.Words is [var name, ..] && name.ToLowerInvariant() is "set" or "function" or "filter";
                 (piped, before) = (false, null);
             }
             (command, called) = (Reading = new(), false);
@@ -75,21 +78,31 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
             else if (command.Words.Count == 0 && !called && SkipAssignment()) { }
             else
             {
-                bool first = command.Words.Count == 0;
-                bool value = !called && c is '$' or '(' or '@' or '[' or '"' or '\'' or '-' or '+' || char.IsAsciiDigit(c);
+                bool first = command.Words.Count == 0 && !called;
                 int start = Position;
+                if (first) command.Expression = c is '$' or '(' or '@' or '[' or '"' or '\'' or '-' or '+' or '!' || char.IsAsciiDigit(c);
                 string word = ReadWord();
                 // The number of a stream, or all of them. A variable or a quoted number is an argument.
-                if (Current == '>' && Source.AsSpan(start, Position - start) is "*" or [>= '1' and <= '6']) ReadRedirect(command);
+                if (Current == '>' && Source.AsSpan(start, Position - start) is "*" or [>= '1' and <= '6'])
+                {
+                    command.Expression &= !first;
+                    ReadRedirect(command);
+                }
                 else
                 {
-                    // A script block with no command in front, as in "if (..) { .. }".
-                    if (first && value) command.Expression = true;
+                    // The name of a program can start with a digit, as in 7z.
+                    if (first && char.IsAsciiDigit(c) && word.Any(char.IsAsciiLetter)) command.Expression = false;
+                    if (first) command.Condition = Source[start..Position].ToLowerInvariant() is "if" or "elseif" or "while";
                     command.Words.Add(word);
                 }
             }
         }
     }
+
+    // The parameters OutVariable and PipelineVariable of every cmdlet and Variable of Tee-Object. The command set is Set-Variable,
+    // and any later command can call a function.
+    [GeneratedRegex(@"(?i)\A-(?:ov|pv|outv[a-z]*|pi[a-z]*|va[a-z]*)(?::|\z)", RegexOptions.CultureInvariant)]
+    private static partial Regex KeepsOutput();
 
     // $x = command
     private bool SkipAssignment()
@@ -101,7 +114,7 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
         if (end < Source.Length && Source[end] is '+' or '-' or '*' or '/') end++;
         if (end >= Source.Length || Source[end] != '=') return false;
         Position = end + 1;
-        Reading.Assigned = true;
+        Stage.Pipeline.Assigned = true;
         return true;
     }
 
@@ -135,6 +148,8 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
                 bool splat = c == '@' && word.Length == 0 && IsName(Peek(1)) && !At("@uipath/") && !At("@uipath\\");
                 bool pattern = c == '*' || c == '?' && !(word.Length == 0 && Peek(1) is ' ' or '{');
                 word.Append(splat || pattern || c == ',' ? Hole : c);
+                // $x.Name='text' without spaces. SkipAssignment reads only plain variables.
+                Stage.Pipeline.Assigned |= c == '=' && Reading.Expression;
                 Position++;
             }
         }

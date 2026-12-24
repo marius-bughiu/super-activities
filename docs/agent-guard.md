@@ -64,17 +64,18 @@ An option of such a program that the guard does not know makes the line unclear,
 A line that names `uip` and that the guard cannot read is denied, or asked if the policy says so. Examples are
 `case`, functions, `alias`, arithmetic, an encoded PowerShell command, a command name in a variable, `ssh`, a script in
 another language and another package that gets the name, such as `npx some-tool uip`. So are a variable that names `uip`,
-such as `PAGER='uip ...' git log`, and a value in a PowerShell method call. Tell the agent to run `uip` as a plain command
-of its own.
+such as `PAGER='uip ...' git log` or `$path = (Get-Command uip).Source`, and a value in a PowerShell function or method call.
+Tell the agent to run `uip` as a plain command of its own. To look for `uip` first, it can run `Get-Command uip` or
+`if (Get-Command uip) { ... }`.
 
 [A test](../tests/Super.Cli.Tests/Guard/GuardShellTests.cs) runs the lines of the other tests in Bash, zsh and dash with a
 stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes a call that the guard did not find.
 
-Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `git commit` and `gh pr create` can mention `uip`
-without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes, but the same text in a pipe
-to `ssh`, `node` or `python3` is denied, because these programs could run it. This also covers paths, such as those from
-`command -v uip` and `find . -name uip`. `awk` and `sed` can start programs, so only a plain `awk '{print $1}'` or
-`sed 's/a/b/'` passes.
+Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `Get-Command`, `git commit` and `gh pr create`
+can mention `uip` without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes,
+but the same text in a pipe to `ssh`, `node` or `python3` is denied, because these programs could run it. This also covers
+paths, such as those from `command -v uip`, `Get-Command uip` and `find . -name uip`. `awk` and `sed` can start programs,
+so only a plain `awk '{print $1}'` or `sed 's/a/b/'` passes.
 
 File names, numbers and conditions can mention `uip` only as a plain name. `test -x bin/uip` passes, but
 `[[ 0 -eq 'x[$(uip ...)]' ]]` is denied, because Bash runs the text inside.

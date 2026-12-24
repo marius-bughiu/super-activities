@@ -21,8 +21,18 @@ internal sealed class ShellCommand
     internal bool Redirected { get; set; }
     /// <summary>A PowerShell value, such as $items or 'text'. It starts no program.</summary>
     internal bool Expression { get; set; }
-    /// <summary>The output becomes the value of a variable.</summary>
-    internal bool Assigned { get; set; }
+    /// <summary>An if or while of PowerShell. It checks the value in its brackets and does nothing else with it.</summary>
+    internal bool Condition { get; set; }
+    /// <summary>The output becomes the value of a variable, on its own or as part of a group.</summary>
+    internal bool Assigned
+    {
+        get
+        {
+            var stage = Stage;
+            while (stage is { Pipeline.Assigned: false }) stage = stage.Outer;
+            return stage != null;
+        }
+    }
     /// <summary>Where the command stands in its pipeline and in the pipelines of the groups around it.</summary>
     internal PipeStage Stage { get; set; } = null!;
     /// <summary>The command that receives the output through a substitution.</summary>
@@ -41,11 +51,12 @@ internal sealed class ShellCommand
     }
 }
 
-/// <summary>The commands that pipes connect. UipCalls notes the last stage, and the last one that can do anything with its input.</summary>
+/// <summary>The commands that pipes connect. UipCalls notes the last one that can do anything with its input.</summary>
 internal sealed class Pipeline
 {
-    internal int Last { get; set; } = -1;
     internal int LastUnknown { get; set; } = -1;
+    /// <summary>A variable keeps the output.</summary>
+    internal bool Assigned { get; set; }
 }
 
 /// <summary>A position in a pipeline. Outer is the position of the group that holds it.</summary>
