@@ -146,11 +146,11 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     // Write the record first. Without one the command does not run.
     private string? Finish(DateTime time, AgentCall? call, Verdict verdict)
     {
-        if (verdict.Decision == Decision.Ask && !Hook.CanAsk)
+        if (verdict.Decision == Decision.Ask && !(Hook.CanAsk && call is { CanAsk: true }))
             verdict = verdict with
             {
                 Decision = Decision.Deny,
-                Reason = verdict.Reason + " The policy asks first, but hooks of this agent cannot ask. Run the command yourself or change the policy."
+                Reason = verdict.Reason + " The policy asks first, but this hook cannot ask. Run the command yourself or change the policy."
             };
         try
         {

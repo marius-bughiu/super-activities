@@ -14,6 +14,10 @@ Start the agent again and review its hooks.
 
 To add a policy or an audit folder, append `--policy` and `--audit` with absolute paths to the command or to `args`.
 [policy.json](policy.json) is an example that limits the agent to one tenant and one folder. Put it where the agent cannot write.
+The audit folder is different. The guard runs under the account of the agent and denies every `uip` command if it cannot write there.
+
+The template for Claude Code has two entries. `PreSkillShellCommand` is for the commands that a skill inserts and needs 2.1.332 or
+later. Older versions ignore it.
 
 Codex, Gemini CLI and Antigravity continue when a hook cannot start. Their templates therefore end in a second command
 that blocks. The Gemini CLI and Antigravity templates are for macOS and Linux. On Windows, Antigravity uses `cmd.exe`, which

@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Super.Cli.Guard;
 
 /// <summary>One shell call that an agent announces. Command is null when the tool runs no shell command.</summary>
-internal sealed record AgentCall(string? Command, bool? PowerShell, string? Session, string? CallId, string? Folder);
+internal sealed record AgentCall(string? Command, bool? PowerShell, string? Session, string? CallId, string? Folder, bool CanAsk = true);
 
 /// <summary>
 /// Payload and answer of the hook that each agent runs before a tool call. docs/agent-guard.md lists the
@@ -12,6 +12,10 @@ internal sealed record AgentCall(string? Command, bool? PowerShell, string? Sess
 /// </summary>
 internal sealed record AgentHook(string Name, string Event, string[] Bash, string[] PowerShell, string[] EitherShell, bool CanAsk)
 {
+    // Claude Code runs the commands that a skill or a slash command inserts before it starts. This hook can only block them,
+    // and it takes the answer of the other event.
+    internal const string SkillEvent = "PreSkillShellCommand";
+
     internal static readonly AgentHook[] All =
     [
         new("claude-code", "PreToolUse", ["Bash", "Monitor"], ["PowerShell"], [], CanAsk: true),
@@ -32,7 +36,8 @@ internal sealed record AgentHook(string Name, string Event, string[] Bash, strin
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw Invalid();
             string? announced = Text(root, "hook_event_name") ?? Text(root, "hookEventName");
-            if (announced != null && !announced.Equals(Event, StringComparison.OrdinalIgnoreCase)) throw Invalid();
+            bool skill = Name == "claude-code" && announced == SkillEvent;
+            if (announced != null && !skill && !announced.Equals(Event, StringComparison.OrdinalIgnoreCase)) throw Invalid();
 
             bool nested = Name == "antigravity";
             var call = nested ? Object(root, "toolCall") : root;
@@ -44,7 +49,10 @@ internal sealed record AgentHook(string Name, string Event, string[] Bash, strin
             bool? powerShell = PowerShell.Contains(tool) ? true : Bash.Contains(tool) ? false : null;
             if (powerShell == null && !EitherShell.Contains(tool)) return new(null, null, session, id, folder);
             string field = nested ? "CommandLine" : "command";
-            return new(Arguments(call, nested, field) ?? throw Invalid(), powerShell, session, id, folder);
+            var arguments = nested ? Object(call, "args") : Arguments(call);
+            // This tool can also watch a WebSocket. It runs no command then.
+            if (tool == "Monitor" && !arguments.TryGetProperty(field, out _) && arguments.TryGetProperty("ws", out _)) return new(null, null, session, id, folder);
+            return new(Text(arguments, field) ?? throw Invalid(), powerShell, session, id, folder, CanAsk: !skill);
         }
         catch (JsonException) { throw Invalid(); }
 
@@ -54,18 +62,16 @@ internal sealed record AgentHook(string Name, string Event, string[] Bash, strin
         static JsonElement Object(JsonElement value, string name) =>
             value.TryGetProperty(name, out var item) && item.ValueKind == JsonValueKind.Object ? item : throw Invalid();
 
-        string? Arguments(JsonElement call, bool nested, string field)
+        static JsonElement Arguments(JsonElement call)
         {
-            if (nested) return Text(Object(call, "args"), field);
-            if (call.TryGetProperty("tool_input", out var input) || call.TryGetProperty("toolArgs", out input))
+            if (!call.TryGetProperty("tool_input", out var input) && !call.TryGetProperty("toolArgs", out input)) throw Invalid();
+            if (input.ValueKind == JsonValueKind.String)
             {
-                if (input.ValueKind == JsonValueKind.Object) return Text(input, field);
                 // Copilot documents this value as unknown. It can arrive as JSON text.
-                if (input.ValueKind != JsonValueKind.String) return null;
                 using var text = JsonDocument.Parse(input.GetString()!, new() { AllowDuplicateProperties = false });
-                return text.RootElement.ValueKind == JsonValueKind.Object ? Text(text.RootElement, field) : null;
+                input = text.RootElement.Clone();
             }
-            return null;
+            return input.ValueKind == JsonValueKind.Object ? input : throw Invalid();
         }
     }
 

@@ -934,7 +934,8 @@ version of the agent, its operating system and the `super` version with each res
    it with `/hooks`.
 2. **Decisions.** Ask the agent to run `uip --version`, `uip rpa analyze`, `uip rpa publish`, `uip rpa obliterate` and
    `cd . && uip rpa publish`. Expect allow, allow, ask, deny and ask. Codex and Gemini CLI must deny instead of asking. Answer
-   no to each question.
+   no to each question. In Claude Code also run `uip rpa publish` with the Monitor tool and as an inserted command of a test skill.
+   Expect ask and deny.
 3. **Payload.** Confirm one audit record for each `uip` command, with the session and the folder of the agent.
 4. **Modes.** Repeat `uip rpa publish` in the mode that skips questions, and in autopilot of Copilot CLI. Commit the Copilot template to
    a test repository, install `super` in the setup steps and repeat it in the cloud agent. Record whether the command stops.

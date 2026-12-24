@@ -63,8 +63,37 @@ public sealed class GuardHookTests : IDisposable
     {
         Assert.Equal("allow", GuardFolder.Decision(_guard.Send("\ufeff" + GuardFolder.Payload("claude-code", "uip rpa analyze"))));
         Assert.Equal("none", _guard.Decide("uip rpa publish", tool: "Read"));
-        Assert.Equal("ask", _guard.Decide("uip rpa publish", tool: "Monitor"));
     }
+
+    // Its shell tools are not the only way to run a command.
+    [Fact]
+    public void ClaudeCodeAlsoRunsCommandsInMonitorAndInSkills()
+    {
+        string Monitor(string input) => GuardFolder.Decision(_guard.Send($$$"""{"session_id":"s","hook_event_name":"PreToolUse","cwd":"/","tool_name":"Monitor","tool_input":{{{input}}}}"""));
+        Assert.Equal("ask", Monitor("""{"command":"uip rpa publish","description":"d","timeout_ms":1000}"""));
+        Assert.Equal("allow", Monitor("""{"command":"uip rpa analyze"}"""));
+        // It can watch a WebSocket instead of a command.
+        Assert.Equal("none", Monitor("""{"ws":{"url":"wss://example.com/uip"},"description":"uip"}"""));
+        Assert.Equal("ask", Monitor("""{"ws":{"url":"wss://example.com"},"command":"uip rpa publish"}"""));
+        foreach (string unknown in new[] { """{"ws":{"url":"wss://example.com"},"command":["uip"]}""", """{"description":"d"}""" }) Assert.Equal("deny", Monitor(unknown));
+
+        string Skill(string command, string tool = "Bash") => new JsonObject
+        {
+            ["session_id"] = "s", ["cwd"] = "/", ["hook_event_name"] = "PreSkillShellCommand", ["tool_name"] = tool, ["tool_input"] = new JsonObject { ["command"] = command },
+            ["tool_use_id"] = "call-1", ["command_name"] = "release", ["command_source"] = "projectSettings", ["invoked_by"] = "claude"
+        }.ToJsonString();
+        // This hook cannot ask, and it takes the answer of the other event.
+        var answer = JsonNode.Parse(_guard.Send(Skill("uip rpa publish")))!["hookSpecificOutput"]!;
+        Assert.Equal(("PreToolUse", "deny"), (answer["hookEventName"]!.GetValue<string>(), answer["permissionDecision"]!.GetValue<string>()));
+        Assert.Contains("this hook cannot ask", answer["permissionDecisionReason"]!.GetValue<string>());
+        Assert.Equal(("deny", "class: publish"), (_guard.Records()[^1]["agent.decision"], _guard.Records()[^1]["agent.rule"]));
+        Assert.Equal("deny", GuardFolder.Decision(_guard.Send(Skill("& uip rpa publish", "PowerShell"))));
+        Assert.Equal("allow", GuardFolder.Decision(_guard.Send(Skill("uip rpa analyze"))));
+        Assert.Equal("none", GuardFolder.Decision(_guard.Send(Skill("git status"))));
+        // No other agent has this event.
+        Assert.Equal("deny", GuardFolder.Decision(_guard.Send(Skill("uip rpa analyze"), "codex")));
+    }
+
 
     [Fact]
     public void AnInputWithoutEndIsDenied()
@@ -98,6 +127,7 @@ public sealed class GuardHookTests : IDisposable
 
     [Theory]
     [InlineData("claude-code.settings.json", "claude-code", "PreToolUse")]
+    [InlineData("claude-code.settings.json", "claude-code", "PreSkillShellCommand")]
     [InlineData("codex.hooks.json", "codex", "PreToolUse")]
     [InlineData("copilot-cli.hooks.json", "copilot-cli", "preToolUse")]
     [InlineData("gemini-cli.settings.json", "gemini-cli", "BeforeTool")]
@@ -110,7 +140,12 @@ public sealed class GuardHookTests : IDisposable
         var known = AgentHook.All.Single(item => item.Name == agent);
         // Copilot, Codex and Claude Code match the whole name of the tool.
         string[] tools = entry["matcher"]!.GetValue<string>().Trim('^', '$').Split('|');
-        Assert.All(tools, tool => Assert.Contains(tool, known.Bash.Concat(known.PowerShell).Concat(known.EitherShell)));
+        string[] shells = [.. known.Bash, .. known.PowerShell, .. known.EitherShell];
+        Assert.All(tools, tool => Assert.Contains(tool, shells));
+        // A shell tool that the template leaves out runs without the guard. Copilot has a second name for its tool in another format,
+        // and a skill can only use the two shells.
+        if (eventName == "PreSkillShellCommand") Assert.Equal(["Bash", "PowerShell"], tools);
+        else if (agent != "copilot-cli") Assert.Equal(shells.Order(), tools.Order());
 
         string program = (hook["exec"] ?? hook["command"])!.GetValue<string>();
         if (hook["args"] is JsonArray args)

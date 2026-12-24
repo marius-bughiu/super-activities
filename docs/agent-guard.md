@@ -15,13 +15,14 @@ It starts no UiPath program, contacts no network and needs no sign-in.
 1. Install the [Super CLI](cli.md) so that `super` is on the `PATH` of the agent.
 2. Merge the template of your agent from [samples/agent-guard](../samples/agent-guard) into its settings.
    The [sample guide](../samples/agent-guard/README.md) names the file for each agent.
-3. Choose the folder for the audit records and, if you need one, a [policy file](#policy-file).
-   Keep both outside the folders that the agent can write.
+3. If you need a [policy file](#policy-file), keep it where the agent cannot write.
+   The [audit records](#audit-records) need a folder where it **can** write, because the guard runs under the account of
+   the agent. Without `--audit` this is a folder of the account outside your project.
 4. Test the hook in a terminal, then in the agent with a harmless command.
 
 ```sh
 echo '{"session_id":"test","cwd":"/work/orders","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"uip rpa publish"}}' \
-  | super guard --agent claude-code --audit /var/log/super-agents
+  | super guard --agent claude-code
 ```
 
 The answer has `"permissionDecision":"ask"`. No command runs.
@@ -30,7 +31,7 @@ The answer has `"permissionDecision":"ask"`. No command runs.
 | --- | --- |
 | `--agent` | `claude-code`, `codex`, `copilot-cli`, `gemini-cli` or `antigravity`. Required. |
 | `--policy` | [Policy file](#policy-file). Without it the [default policy](#classes-and-default-policy) applies. |
-| `--audit` | Absolute path of the folder for the [audit records](#audit-records) |
+| `--audit` | Absolute path of the folder for the [audit records](#audit-records). The account of the agent needs write access. |
 
 The command exits with 0 and puts the decision on standard output. If the options are wrong, the
 input is unreadable, the policy is invalid or the record cannot be written, the answer is deny. Without
@@ -169,8 +170,9 @@ permissions of the operating system. Distribution from a central place is planne
 
 Each decision about `uip` adds one line to `super-agent-<UTC date>.jsonl`. Without `--audit` the folder is
 `Super/agent-audit` in the local data folder of the user, for example `~/.local/share` on Linux,
-`~/Library/Application Support` on macOS and `%LOCALAPPDATA%` on Windows. The guard never deletes these files. See
-[local artifacts](security/local-artifacts.md#agent-audit-files) for permissions and retention.
+`~/Library/Application Support` on macOS and `%LOCALAPPDATA%` on Windows. The guard never deletes these files. If it
+cannot write a record, it denies the command. The agent can therefore change the records too, so forward them if you need
+evidence. See [local artifacts](security/local-artifacts.md#agent-audit-files) for permissions and retention.
 
 A record uses the [security event envelope](telemetry/security/1.2.0.md#agent-commands), version 1.2.0, with the
 agent, session, folder, Git commit, command, class, decision and rule. This is the
@@ -198,7 +200,7 @@ We read these pages on **2026-12-24** and tested the payloads and answers they d
 
 | Agent | Hook | ask | If the hook fails or times out |
 | --- | --- | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/hooks) | `PreToolUse` on `Bash` and `PowerShell` | Asks | The command runs, unless `onFailure` is `block`. This needs 2.1.295 or later. The template sets it. |
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `PreToolUse` on `Bash`, `PowerShell` and `Monitor`, and `PreSkillShellCommand` | Asks. The guard denies the command of a skill, because that hook can only block. | The command runs, unless `onFailure` is `block`. This needs 2.1.295 or later. The template sets it. |
 | [Codex](https://learn.chatgpt.com/docs/hooks) | `PreToolUse` on `Bash` | Not supported. The guard denies. | The command can run |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-configuration) | `preToolUse` on `bash` and `powershell` | Asks. Copilot denies in autopilot and in the cloud agent. | An error or a missing `super` denies. After a timeout the command runs. |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/hooks/reference.md) | `BeforeTool` on `run_shell_command` | Not documented. The guard denies. | Exit code 2 denies. After another error the command runs. |
@@ -206,8 +208,9 @@ We read these pages on **2026-12-24** and tested the payloads and answers they d
 
 - The templates add a fallback for a missing `super` where the agent would continue. Nothing covers a timeout in Codex,
   Copilot CLI, Gemini CLI and Antigravity.
-- Claude Code also runs the hook for commands of its Monitor tool. An allow answer has no effect there. Commands that a skill
-  inserts have a separate hook.
+- The Monitor tool of Claude Code runs shell commands too. A hook for `Bash` covers them only from version 2.1.314 on, so the
+  template names the tool. `PreSkillShellCommand` covers the commands that a skill or a slash command inserts. It needs version
+  2.1.332. Older versions ignore it and run these commands without the guard. After a deny the skill starts without the output.
 - Codex asks you to [trust a new or changed hook](https://learn.chatgpt.com/docs/hooks) with `/hooks` before it runs.
 - Codex, Gemini CLI and Antigravity do not name the shell. On Windows the guard reads their commands as Bash and as PowerShell
   and takes the stricter answer. It does not know the quoting rules of `cmd.exe`.
