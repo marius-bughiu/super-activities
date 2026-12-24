@@ -21,7 +21,8 @@ internal static class LoopbackIngestion
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { return payload; }
+            // Windows can report a canceled accept as an aborted socket operation.
+            catch (Exception ex) when (token.IsCancellationRequested && ex is OperationCanceledException or SocketException) { return payload; }
             using (client)
             {
                 using var stream = client.GetStream();

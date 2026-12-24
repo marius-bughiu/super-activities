@@ -61,7 +61,8 @@ internal sealed class Receiver : IDisposable
         {
             while (true) clients.Add(HandleAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
         }
-        catch (OperationCanceledException) { }
+        // Windows can report a canceled accept as an aborted socket operation.
+        catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException) { }
         await Task.WhenAll(clients);
     }
 
