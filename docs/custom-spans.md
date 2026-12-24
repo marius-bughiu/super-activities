@@ -110,7 +110,8 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
 - **Selection.** You asked for a Start Span, so it is sent even if the volume policy leaves out other
   successful activities. It counts towards `perJob` and `perMinute`.
 - **Rules.** An [activity rule](activity-rules.md) or a [capture level](capture-level.md) can hide a Start Span. `Off` and
-  `Summary` always hide it, `Errors` unless it fails. What its steps add then goes to the next span around it. The
+  `Summary` always hide it, `Errors` unless it fails. A fault that a **Try Catch** around the scope handles counts as a failure too.
+  What its steps add goes to the next span that no rule can hide, because the outcome is still open at that time. The
   levels also apply to the three steps themselves. `Errors` keeps only Record Exception.
 - **Suspended jobs.** A Start Span that is open when the job pauses ends there. The [next part](workflow-attachment.md#segments)
   continues with a new span of the same name and kind. Attributes and events stay on the part in which you

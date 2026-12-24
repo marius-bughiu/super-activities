@@ -79,8 +79,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         var run = ContextFor(record.InstanceId);
         // The runtime reports a default value for an input that it did not evaluate.
         var ending = new SpanTree.Ending(time, record.State, name, settings.Milestone, neverRan ? null : arguments, neverRan);
-        var item = new Completed(record.Activity.TypeName, record.State, ReferenceEquals(definition.Activity, _root),
-            duration, settings, run);
+        var item = new Completed(record.Activity.TypeName, SelectionState(record.Activity.InstanceId, record.State),
+            ReferenceEquals(definition.Activity, _root), duration, settings, run);
         // An input that fails also stops its activity from running. The next fault record tells it apart
         // from an activity that the runtime only skipped. No fault record follows an unhandled fault.
         node.Skipped = neverRan && !node.Kept;

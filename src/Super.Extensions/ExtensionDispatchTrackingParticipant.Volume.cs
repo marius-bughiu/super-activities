@@ -53,8 +53,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item)
     {
-        var activity = new Completed(context.TypeName, context.State, context.IsRoot, context.Duration,
-            context.Settings, context.Run);
+        var activity = new Completed(context.TypeName, SelectionState(context.InstanceId, context.State), context.IsRoot,
+            context.Duration, context.Settings, context.Run);
         if (!Eligible(activity)) return true;
         Offer(activity, Buffering ? Charge(item) : 0);
 
@@ -63,6 +63,10 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         if (_tail!.BufferedCount > 0) (_group.Pending ??= new()).Add((target, item));
         return true;
     }
+
+    // The runtime cancels a Start Span if a handler around it takes a fault from inside. For the selection it failed.
+    private string SelectionState(string instance, string state) =>
+        state == ActivityStates.Canceled && _spans?.LeftByFault(instance) == true ? ActivityStates.Faulted : state;
 
     private bool Eligible(in Completed activity)
     {

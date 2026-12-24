@@ -128,6 +128,28 @@ public sealed class CustomSpanTests
         Assert.Equal((0, 0), (One(receiver, "Whole").Status, Job(receiver).Status));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnErrorsRuleKeepsOnlyTheSpansThatAFaultLeft(bool defaults)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        if (defaults) job.Settings.Remove(SuperExtensionsSettingKeys.VolumePolicy);
+        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = """[{"type":"Super.OpenTelemetry.Activities.StartSpan","level":"Errors"}]""";
+        job.Run(Workflow(
+            Catch<Exception>(Span("Left", Set("a", 1), new Fail(new InvalidOperationException("Bad input")) { DisplayName = "Call" }), _ => Work("Handler")),
+            Span("Recovered", Catch<Exception>(new Fail(new InvalidOperationException("Bad input")), _ => Work("Repair"))),
+            new Parallel { CompletionCondition = true, Branches = { Span("Stopped", new Delay { Duration = TimeSpan.FromMinutes(5) }), Work("Fast") } },
+            Span("Finished", Work("Step"))));
+
+        var span = Assert.Single(receiver.Spans, span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan");
+        Assert.Equal(("Left", 2, "Canceled"), (span.Name, span.Status, span.Attributes[Names.ActivityState]));
+        Assert.Equal("Left", Parent(receiver, "Call"));
+        // Nobody knew yet that the span would fail.
+        Assert.Equal(1L, Job(receiver).Attributes["a"]);
+    }
+
     [Fact]
     public void AStoppedSpanIsNoErrorAndRunsNoFurtherSteps()
     {

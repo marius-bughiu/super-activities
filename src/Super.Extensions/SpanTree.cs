@@ -186,6 +186,9 @@ internal sealed class SpanTree
         Finish(node);
     }
 
+    /// <summary>A fault went through this open span, which the workflow asked for, and no handler inside took it.</summary>
+    internal bool LeftByFault(string instance) => _open.TryGetValue(instance, out var node) && node.Escaping != null;
+
     private bool InExplicit(Node node)
     {
         for (var item = _explicit ? node.Parent : null; item != null; item = item.Parent)
