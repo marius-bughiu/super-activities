@@ -8,7 +8,7 @@ service="$(cd "$(dirname "$0")" && pwd)/$1"
 shift
 work="$(mktemp -d)"
 download="$work/download"
-url="" pid=""
+url="" pid="" limit=60
 
 finish() {
   local status=$?
@@ -32,7 +32,7 @@ sockets = [socket.create_server(("127.0.0.1", 0)) for _ in range(int(sys.argv[1]
 print(*(item.getsockname()[1] for item in sockets))' "$1"
 }
 
-# Defines start and ready, and exports the variables that the tests read.
+# Defines start and ready, and exports the variables that the tests read. It can allow more seconds in limit.
 . "$service/service.sh"
 
 if [ -n "$url" ]; then
@@ -42,7 +42,7 @@ fi
 
 start > "$work/service.log" 2>&1 &
 pid=$!
-deadline=$((SECONDS + 60))
+deadline=$((SECONDS + limit))
 while true; do
   answered=false
   if ready; then answered=true; fi
@@ -52,7 +52,7 @@ while true; do
   fi
   if [ "$answered" = true ]; then break; fi
   if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "The service was not ready within a minute." >&2
+    echo "The service was not ready within $limit seconds." >&2
     exit 1
   fi
   sleep 0.5

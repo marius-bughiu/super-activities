@@ -8,16 +8,16 @@ namespace Super.Siem.Activities;
 internal sealed class SecurityFileSink(string directory, int maxFiles, int days, int rollBytes = 4 * 1024 * 1024)
     : ISink, IDisposable
 {
-    private static readonly SinkOptions Options = new() { DiagnosticName = "SecurityFile", BatchSize = 256 };
+    private static SinkOptions Options(TimeSpan flush) => new() { DiagnosticName = "SecurityFile", BatchSize = 256, DrainTimeout = flush };
     private FileStream? _file;
     private string? _path;
     private DateTime _opened;
     private long _complete;
 
-    internal static Func<SinkPipeline> Create(string directory, int maxFiles, int days)
+    internal static Func<SinkPipeline> Create(string directory, int maxFiles, int days, TimeSpan flush)
     {
         PrivateFiles.Local(directory);
-        return () => new SinkPipeline(new SecurityFileSink(directory, maxFiles, days), Options);
+        return () => new SinkPipeline(new SecurityFileSink(directory, maxFiles, days), Options(flush));
     }
 
     public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)

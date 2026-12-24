@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # Becomes ready once it has written its process ID.
 SERVICE = """
@@ -67,6 +68,31 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         first, second = map(int, result.stdout.split())
         self.assertNotEqual(first, second)
+
+    def test_a_service_can_set_its_own_time_limit(self):
+        result = self.run_with('limit=1\nstart() { exec sleep 60; }\nready() { false; }', "echo command ran")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not ready within 1 seconds", result.stderr)
+        self.assertNotIn("command ran", result.stdout)
+
+    def test_splunk_starts_only_for_somebody_who_accepted_its_terms(self):
+        # This docker prints its arguments and never becomes healthy.
+        docker = self.root / "docker"
+        docker.write_text('#!/bin/sh\n[ "$1" = run ] && echo "docker $*"\nexit 3\n', encoding="utf-8")
+        docker.chmod(0o755)
+        definition = Path(__file__).with_name("splunk").joinpath("service.sh").read_text(encoding="utf-8")
+        environment = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}"}
+        for answer in (None, "", "yes", "accepted"):
+            with self.subTest(answer=answer):
+                environment.pop("SUPER_SPLUNK_LICENSE", None)
+                if answer is not None:
+                    environment["SUPER_SPLUNK_LICENSE"] = answer
+                with patch.dict(os.environ, environment, clear=True):
+                    result = self.run_with(definition, "echo command ran")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual("--accept-license" in result.stdout, answer == "accepted", result.stdout)
+                self.assertEqual("Splunk was not started" in result.stderr, answer != "accepted")
+                self.assertNotIn("command ran", result.stdout)
 
 
 if __name__ == "__main__":

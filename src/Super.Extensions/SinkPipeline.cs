@@ -12,6 +12,9 @@ public sealed class SinkPipeline : IDisposable
 {
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
+    // A batch of an IConfirmingSink that waits for its result, or for the result of an earlier one.
+    private readonly record struct Unsettled(Task<bool> Delivery, int Count, SinkDiagnostics.Counters?[]? Owners);
+    private static readonly Task<bool> Delivered = Task.FromResult(true), Failed = Task.FromResult(false);
 
     /// <summary>One limit for all queues that a thread flushes and disposes at the end of a run or an unload.</summary>
     private sealed class SharedLimit(SharedLimit? outer, TimeSpan limit)
@@ -50,6 +53,9 @@ public sealed class SinkPipeline : IDisposable
     private readonly Action<string, TraceEventType>? _log;
     private long _accepted, _dropped, _exported, _failed, _retries;
     private long _processed, _flushThrough, _flushStarted, _timedOutThrough = -1, _stalledThrough;
+    // The worker has taken the first events up to _taken and knows the result of those up to _processed.
+    private readonly Queue<Unsettled> _unsettled = new();
+    private long _taken;
     private bool _running, _closing;
     private int _reportedDeferredDrop;
 
@@ -184,7 +190,7 @@ public sealed class SinkPipeline : IDisposable
         submission.Counters?.Accept();
         Interlocked.Increment(ref _accepted);
         if (!_running) StartWorker();
-        else if (_accepted - _processed == 1 || _accepted - _processed == _batchSize)
+        else if (_accepted - _taken == 1 || _accepted - _taken == _batchSize)
             Monitor.PulseAll(_gate);
         return true;
     }
@@ -405,21 +411,26 @@ public sealed class SinkPipeline : IDisposable
             lock (_gate)
             {
                 // Reuse a worker for short bursts without rooting a forgotten host forever.
-                if (!_closing && _processed == _accepted) Monitor.Wait(_gate, 500);
-                if (_processed == _accepted)
+                if (!_closing && _taken == _accepted) Monitor.Wait(_gate, 500);
+                if (_taken == _accepted)
                 {
+                    if (_unsettled.Count > 0)
+                    {
+                        Monitor.Wait(_gate);
+                        continue;
+                    }
                     if (_closing) break;
                     _running = false;
                     return;
                 }
                 long until = Environment.TickCount64 + (long)Math.Ceiling(_options.BatchDelay.TotalMilliseconds);
-                while (!_closing && _flushThrough <= _processed && _accepted - _processed < _batchSize)
+                while (!_closing && _flushThrough <= _taken && _accepted - _taken < _batchSize)
                 {
                     long delay = until - Environment.TickCount64;
                     if (delay <= 0) break;
                     Monitor.Wait(_gate, (int)delay);
                 }
-                count = (int)Math.Min(_batchSize, _accepted - _processed);
+                count = (int)Math.Min(_batchSize, _accepted - _taken);
             }
 
             var batch = new SinkEvent[count];
@@ -431,23 +442,19 @@ public sealed class SinkPipeline : IDisposable
                 if (submission.Counters != null)
                     (owners ??= new SinkDiagnostics.Counters?[_batchSize])[i] = submission.Counters;
             }
-            bool exported = Export(Array.AsReadOnly(batch));
-            if (exported) Interlocked.Add(ref _exported, count);
-            else Interlocked.Add(ref _failed, count);
-            // Report the final batch outcome exactly once, before releasing flush waiters.
-            if (owners != null)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    owners[i]?.Complete(exported);
-                    owners[i] = null;
-                }
-            }
+            var delivery = Export(Array.AsReadOnly(batch));
+            bool settled;
             lock (_gate)
             {
-                _processed += count;
-                Monitor.PulseAll(_gate);
+                _taken += count;
+                settled = _unsettled.Count == 0 && delivery.IsCompleted;
+                if (settled) Report(new(delivery, count, owners));
+                else _unsettled.Enqueue(new(delivery, count, owners));
             }
+            if (settled) continue;
+            owners = null;
+            delivery.ContinueWith(static (_, state) => ((SinkPipeline)state!).ReportInOrder(), this,
+                CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
         try { (_sink as IDisposable)?.Dispose(); }
         catch (Exception) { _log?.Invoke("Could not dispose the sink.", TraceEventType.Warning); }
@@ -459,7 +466,32 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
-    private bool Export(IReadOnlyList<SinkEvent> batch)
+    // A flush waits for a prefix of the admitted events, so a later batch cannot overtake an earlier one here.
+    private void ReportInOrder()
+    {
+        lock (_gate)
+            while (_unsettled.TryPeek(out var batch) && batch.Delivery.IsCompleted)
+            {
+                _unsettled.Dequeue();
+                Report(batch);
+            }
+    }
+
+    // Count the final outcome of a batch exactly once, before releasing flush waiters. The caller holds the lock.
+    private void Report(Unsettled batch)
+    {
+        bool exported = batch.Delivery.IsCompletedSuccessfully && batch.Delivery.Result;
+        Interlocked.Add(ref exported ? ref _exported : ref _failed, batch.Count);
+        for (int i = 0; batch.Owners != null && i < batch.Count; i++)
+        {
+            batch.Owners[i]?.Complete(exported);
+            batch.Owners[i] = null;
+        }
+        _processed += batch.Count;
+        Monitor.PulseAll(_gate);
+    }
+
+    private Task<bool> Export(IReadOnlyList<SinkEvent> batch)
     {
         var token = _stop.Token;
         var delay = _options.RetryDelay;
@@ -467,15 +499,16 @@ public sealed class SinkPipeline : IDisposable
         {
             try
             {
+                if (_sink is IConfirmingSink confirming) return confirming.SendAsync(batch, token).AsTask().GetAwaiter().GetResult();
                 var result = _sink.ExportAsync(batch, token);
                 if (result.IsCompletedSuccessfully) result.GetAwaiter().GetResult();
                 else result.AsTask().GetAwaiter().GetResult();
-                return true;
+                return Delivered;
             }
             catch (Exception ex)
             {
                 if (attempt >= _options.MaxRetries || ExceptionGuard.IsFatal(ex) || token.WaitHandle.WaitOne(delay))
-                    return false;
+                    return Failed;
                 Interlocked.Increment(ref _retries);
                 delay = TimeSpan.FromMilliseconds(Math.Min(30000, 2 * delay.TotalMilliseconds));
             }

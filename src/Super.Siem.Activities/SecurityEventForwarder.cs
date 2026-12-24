@@ -10,7 +10,7 @@ namespace Super.Siem.Activities;
 
 /// <summary>Records classified workflow actions and the run's outcome. Off until the machine's operator enables it.</summary>
 public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticActivityFilter,
-    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer, ISecurityRecordSink
+    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer, ISecurityRecordSink, IConnectivitySource
 {
     private readonly SecuritySettings _settings;
     // One host-supplied extension can serve several jobs. Never share a queue or a file between them.
@@ -98,6 +98,12 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) => _settings.Enabled &&
         RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: false);
 
+    void IConnectivitySource.RegisterConnectivity(RunConfiguration settings)
+    {
+        foreach (var destination in _settings.Destinations)
+            if (destination.Route is { } route) route.Transport.RegisterSink(settings, route.Name, route.Endpoint);
+    }
+
     void IBindingCleanup.Release(RunContext binding)
     {
         if (!_sessions.TryGetValue(binding, out var session)) return;
@@ -111,15 +117,19 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         if (_sessions.TryGetValue(binding, out var session)) session.Settle();
     }
 
-    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties) =>
+    /// <summary>Record a business event at every destination, or only in Splunk if a target is given.</summary>
+    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties, SplunkTarget? splunk = null) =>
         Report(context, "business", (sender, session, record) =>
         {
-            string problem = "Send Security Event needs a short fixed event name, such as AccessApproved.";
-            if (SecurityRecord.ValidName(name))
-            {
-                if (record.Business(name, properties, sender._settings.Properties)) return session.Offer(record);
+            string problem;
+            if (!SecurityRecord.ValidName(name))
+                problem = $"Send {(splunk == null ? "Security" : "Splunk")} Event needs a short fixed event name, such as AccessApproved.";
+            else if (splunk?.IsValid == false)
+                problem = "Send Splunk Event needs a valid index and source type or none.";
+            else if (!record.Business(name, properties, sender._settings.Properties) ||
+                splunk is { Index: { } index } && !record.Allows(index) || splunk is { SourceType: { } type } && !record.Allows(type))
                 problem = "The name of a security event repeats a credential or matches the redaction policy.";
-            }
+            else return splunk == null ? session.Offer(record) : session.OfferSplunk(record, splunk);
             RunHealth.Warn("SUPER-D014", problem + " No event was sent.");
             return false;
         });
@@ -226,6 +236,20 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             Trace(record, item);
             // A destination that is missing or takes only runs is the operator's choice, not a failure.
             if (wanted && !accepted) RunHealth.Warn("SUPER-D008", "No destination accepted a security event.");
+            return accepted;
+        }
+
+        /// <summary>Offer a business event to Splunk alone.</summary>
+        internal bool OfferSplunk(SecurityRecord record, SplunkTarget target)
+        {
+            if (_destinations.FirstOrDefault(destination => destination.Settings.Route?.Name == SplunkSink.Name).Pipeline is not { } pipeline)
+            {
+                RunHealth.Warn("SUPER-D014", "Send Splunk Event needs a working Splunk destination in the Super.Siem settings. No event was sent.");
+                return false;
+            }
+            if (Finish(record) is not { } item) return false;
+            bool accepted = pipeline.TryEnqueuePrepared(target.Apply(item));
+            if (!accepted) RunHealth.Warn("SUPER-D008", "The queue for Splunk did not accept a security event.");
             return accepted;
         }
 

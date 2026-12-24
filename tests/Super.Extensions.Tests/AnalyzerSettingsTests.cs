@@ -19,6 +19,7 @@ public sealed class AnalyzerSettingsTests
     [InlineData(Connection)]
     [InlineData("Super.AppInsights.ClientSecret")]
     [InlineData("Super.OpenTelemetry.Headers")]
+    [InlineData("Super.Siem.Splunk.Token")]
     [InlineData("Super.Extensions.ProxyPassword")]
     [InlineData("Super.Extensions.RedactionHmacKey")]
     [InlineData("Super.Orchestrator.ClientSecret")]
@@ -60,10 +61,10 @@ public sealed class AnalyzerSettingsTests
             [Connection] = "asset:LocalBinding"
         });
         Assert.False(AnalyzerSettings.HasStoredValue(settings));
-        Assert.Equal(7, settings.Reads.Count);
+        Assert.Equal(8, settings.Reads.Count);
         Assert.All(settings.Reads, key => Assert.Contains(key, new[]
         {
-            Connection, "Super.AppInsights.ClientSecret", "Super.OpenTelemetry.Headers",
+            Connection, "Super.AppInsights.ClientSecret", "Super.OpenTelemetry.Headers", "Super.Siem.Splunk.Token",
             SuperExtensionsSettingKeys.ProxyPassword, SuperExtensionsSettingKeys.RedactionHmacKey,
             "Super.Orchestrator.ClientSecret", "Super.Orchestrator.PersonalAccessToken"
         }));

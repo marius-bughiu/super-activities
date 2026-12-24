@@ -65,6 +65,65 @@ public sealed class SinkPipelineTests
         Assert.Equal(1, pipeline.DroppedCount);
     }
 
+    // A destination confirms batches later and in any order. Flushes and counts still follow the admission.
+    [Fact]
+    public async Task ABatchThatWaitsForItsConfirmationDoesNotHoldBackTheNext()
+    {
+        var sink = new Confirming();
+        var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
+        for (int i = 0; i < 4; i++) Assert.True(pipeline.TryEnqueue(new("event" + i)));
+        await sink.All.Task.WaitAsync(Guard);
+        var flush = Task.Run(pipeline.Flush);
+
+        sink.Results[1].SetResult(true);
+        sink.Results[2].SetException(new InvalidOperationException());
+        await Task.Delay(50);
+        Assert.Equal((0L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.False(flush.IsCompleted);
+        sink.Results[0].SetResult(false);
+        Assert.True(await flush.WaitAsync(Guard));
+        // The sink threw for the last one.
+        Assert.Equal((1L, 3L), (pipeline.ExportedCount, pipeline.FailedCount));
+        await Task.Run(pipeline.Dispose).WaitAsync(Guard);
+        Assert.True(sink.Disposed);
+    }
+
+    [Fact]
+    public async Task ClosingWaitsForConfirmationsAndCancelsThemAtTheLimit()
+    {
+        var sink = new Confirming();
+        var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = ShortDeadline });
+        Assert.True(pipeline.TryEnqueue(new("event0")));
+        await Task.Run(pipeline.Dispose).WaitAsync(Guard);
+        await pipeline.Completion.WaitAsync(Guard);
+        Assert.Equal((0L, 1L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.True(sink.Disposed);
+    }
+
+    private sealed class Confirming : IConfirmingSink, IDisposable
+    {
+        private int _sent;
+        internal TaskCompletionSource<bool>[] Results { get; } = [.. Enumerable.Range(0, 3).Select(_ => new TaskCompletionSource<bool>())];
+        internal TaskCompletionSource All { get; } = Signal();
+        internal bool Disposed { get; private set; }
+
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
+
+        public ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
+        {
+            if (_sent == Results.Length)
+            {
+                All.SetResult();
+                throw new InvalidOperationException();
+            }
+            var result = Results[_sent++];
+            token.Register(() => result.TrySetCanceled(token));
+            return new(result.Task);
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
     [Fact]
     public async Task AFullQueueDoesNotWaitForAnUnreachableBatchSize()
     {

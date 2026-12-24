@@ -30,6 +30,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     private const string ClientSecret = "Super.AppInsights.ClientSecret";
     // The sink depends on this assembly. Collector headers usually carry an API key.
     internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
+    internal const string SplunkToken = "Super.Siem.Splunk.Token";
     private static readonly Regex WordBoundary = new("(?<=[a-z0-9])(?=[A-Z])", RegexOptions.CultureInvariant);
     private readonly object _gate = new();
     private readonly Dictionary<(string Key, bool Secret, string? Alias), ConfigurationValue?> _values = new();
@@ -169,6 +170,43 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         return result.GetValue();
     }
 
+    // A credential for a destination that ResolveOperator authorized. The operator also chooses where it comes from.
+    // Only the value of the asset that the operator names can come from the workflow. A missing or unreadable asset
+    // throws and costs this one setting. Like every secret, a literal in the machine file is ignored.
+    internal string? ResolveOperatorSecret(string key)
+    {
+        if (FromOperator(Variable(key), key) is not { } choice) return null;
+        lock (_gate)
+        {
+            var result = Selection(choice.GetValue(), choice.Source, secret: true);
+            try
+            {
+                if (result?.Source == ConfigurationSource.Asset) result = ReadAsset(result.GetValue(), secret: true);
+            }
+            // The text of a host's own exception could repeat the value.
+            catch (Exception ex) when (ex is not ConfigurationFailure && !ExceptionGuard.IsFatal(ex))
+            {
+                throw new ConfigurationFailure("Could not read the asset of a setting.");
+            }
+            if (result == null) return null;
+            Remember(result.GetValue(), credential: true);
+            CheckPolicy(key, result);
+            Report(key, result.Source);
+            return result.GetValue();
+        }
+    }
+
+    // Diagnostics withhold every text that repeats a remembered value.
+    private void Remember(string value, bool credential)
+    {
+        if (value.Length == 0) return;
+        lock (_sensitive)
+        {
+            _sensitive.Add(value);
+            if (credential) _secrets.Add(value);
+        }
+    }
+
     // An administrator's limit. The environment outranks the machine file elsewhere, so a limit never reads it.
     // An unreadable file throws here, because it must not pass for a file without a limit.
     internal string? ResolveMachine(string key)
@@ -272,7 +310,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         if (environmentVariable != null && environmentVariable == Variable(key)) environmentVariable = null;
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
-            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) ||
+            key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || key.Equals(SplunkToken, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
@@ -293,15 +331,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
                     bool credential = secret || key == Connection || _credentials.ContainsKey(key) ||
                         choice!.Source == ConfigurationSource.Asset && _credentials.ContainsKey(choice.GetValue());
                     // A capture level is a word such as Errors. Protecting it would withhold unrelated diagnostics.
-                    if ((credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel) &&
-                        result.GetValue().Length > 0)
-                    {
-                        lock (_sensitive)
-                        {
-                            _sensitive.Add(result.GetValue());
-                            if (credential) _secrets.Add(result.GetValue());
-                        }
-                    }
+                    if (credential || result.Source == ConfigurationSource.Asset && key != SuperExtensionsSettingKeys.CaptureLevel)
+                        Remember(result.GetValue(), credential);
                     CheckPolicy(key, result);
                     Report(key, result.Source);
                 }
@@ -490,12 +521,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     /// </summary>
     internal void Protect(string part)
     {
-        if (part.Length < 8) return;
-        lock (_sensitive)
-        {
-            _sensitive.Add(part);
-            _secrets.Add(part);
-        }
+        if (part.Length >= 8) Remember(part, credential: true);
     }
 
     // Bindings of one workflow share these append-only sets. Their size lets

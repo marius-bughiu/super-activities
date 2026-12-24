@@ -37,6 +37,11 @@ The [event log guide](https://github.com/marius-bughiu/super-activities/blob/mai
 lists the event IDs and describes the collection with Azure Monitor Agent, Splunk and
 Windows Event Forwarding. It also covers standard output on Linux.
 
+The forwarder can also send its events to the Splunk HTTP Event Collector, with a retry and an optional
+check that they are indexed. **Send Splunk Event** adds business events for Splunk alone. The
+[Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md)
+has the setup for Splunk Enterprise and Splunk Cloud. It has not been tested with a real Splunk instance yet.
+
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The

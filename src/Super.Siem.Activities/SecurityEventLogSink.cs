@@ -13,11 +13,11 @@ internal sealed class SecurityEventLogSink : ISink
     internal const string Log = "SuperActivities";
     internal const string Source = "M.Super.Siem";
     // A failed batch is sent again as a whole. One event per batch keeps the others from being repeated.
-    private static readonly SinkOptions Options = new() { DiagnosticName = "SecurityEventLog", BatchSize = 1 };
+    private static SinkOptions Options(TimeSpan flush) => new() { DiagnosticName = "SecurityEventLog", BatchSize = 1, DrainTimeout = flush };
 
     /// <summary>A factory for one run's pipeline, or null if this machine has no registered log.</summary>
-    internal static Func<SinkPipeline>? Create() =>
-        IsRegistered() ? () => new SinkPipeline(new SecurityEventLogSink(), Options) : null;
+    internal static Func<SinkPipeline>? Create(TimeSpan flush) =>
+        IsRegistered() ? () => new SinkPipeline(new SecurityEventLogSink(), Options(flush)) : null;
 
     private static bool IsRegistered() => Registration(@"\" + Source, static _ => true);
 

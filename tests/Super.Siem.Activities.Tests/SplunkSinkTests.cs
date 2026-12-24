@@ -1,0 +1,531 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Super.Extensions;
+using Xunit;
+using static Super.Siem.Activities.Tests.SecurityTestData;
+
+namespace Super.Siem.Activities.Tests;
+
+/// <summary>The sink alone against a model of the HTTP Event Collector.</summary>
+public sealed class SplunkSinkTests : IDisposable
+{
+    private static readonly DateTime Time = new(2026, 3, 19, 10, 15, 30, 125, DateTimeKind.Utc);
+    private static readonly SplunkSink.Limits Quick = new(Limit, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(40), Limit);
+    private readonly HecServer _server = new();
+    private readonly ConcurrentQueue<string> _reports = new();
+    private readonly List<string> _sent = [];
+
+    public void Dispose()
+    {
+        _server.Dispose();
+        Assert.All(_reports, line => Assert.DoesNotContain(HecServer.Token, line));
+        Assert.All(_reports, line => Assert.DoesNotContain(HecServer.AckToken, line));
+        Assert.All(_reports, line => Assert.DoesNotContain("127.0.0.1", line));
+    }
+
+    private SplunkSink Sink(bool acknowledge = false, bool compress = false, string? token = null, string? index = null, SplunkSink.Limits? limits = null) =>
+        new(new(new Uri(_server.Address + "/services/collector/event"), token ?? (acknowledge ? HecServer.AckToken : HecServer.Token),
+            new(index, "super:security", "robots", null), compress, acknowledge),
+            new SecurityHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }), "Splunk", (message, _) => _reports.Enqueue(message), firstWaitMs: 10),
+            limits ?? Quick);
+
+    private SinkEvent Item(int size = 0, string? index = null)
+    {
+        string id = Guid.NewGuid().ToString();
+        _sent.Add(id);
+        var record = new JsonObject
+        {
+            [SecurityRecord.Prefix + "time"] = Time.ToString("O"), [SecurityRecord.Prefix + "id"] = id, [SecurityRecord.Name] = "file.write",
+            [SecurityRecord.Outcome] = "Closed", [TelemetryConventions.HostName] = "ROBOT-7", [SecurityRecord.UserName] = "robot",
+            [TelemetryConventions.ServiceName] = "Invoices ü", ["padding"] = new string('x', size)
+        };
+        return new SplunkTarget(index, null).Apply(new(SecurityRecord.Name, new Dictionary<string, string> { ["Record"] = record.ToJsonString() }, Time));
+    }
+
+    private SinkEvent[] Items(int count, int size = 0) => [.. Enumerable.Range(0, count).Select(_ => Item(size))];
+
+    /// <summary>Whether the sink reports the batch as delivered.</summary>
+    private static async Task<bool> Export(SplunkSink sink, params SinkEvent[] batch) =>
+        await Record.ExceptionAsync(() => sink.ExportAsync(batch, default).AsTask().WaitAsync(2 * Limit)) switch
+        {
+            null => true,
+            InvalidOperationException => false,
+            var error => throw error
+        };
+
+    private IEnumerable<string> Received => _server.Indexed.Select(item => item.Id);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnEventKeepsItsTimeAndCarriesTheConfiguredNames(bool compress)
+    {
+        using var sink = Sink(compress: compress, index: "security");
+        var item = Item();
+        Assert.True(await Export(sink, item));
+
+        var received = Assert.Single(_server.Indexed);
+        Assert.Equal(("security", "super:security", "robots", "ROBOT-7"),
+            (received.Index, received.Text("sourcetype"), received.Text("source"), received.Text("host")));
+        // The time is a number of seconds with three decimals.
+        Assert.Equal("1773915330.125", received.Json["time"]!.ToJsonString());
+        Assert.Equal(Time, DateTime.UnixEpoch.AddMilliseconds((double)(1000 * decimal.Parse(received.Json["time"]!.ToJsonString(), CultureInfo.InvariantCulture))));
+        // The record itself arrives unchanged.
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(item.Properties["Record"]), received.Json["event"]));
+        Assert.Equal(new[] { "app=Invoices ü", "dest=ROBOT-7", "event_id=" + _sent[0], "event_name=file.write", "event_outcome=Closed", "user=robot", "vendor_product=Super Activities" },
+            received.Json["fields"]!.AsObject().Select(field => $"{field.Key}={field.Value}").Order(StringComparer.Ordinal));
+
+        var post = Assert.Single(_server.Requests);
+        Assert.Equal("Splunk " + HecServer.Token, post.Headers["Authorization"]);
+        Assert.Equal(compress ? "gzip" : null, post.Headers.GetValueOrDefault("Content-Encoding"));
+        Assert.False(post.Headers.ContainsKey("X-Splunk-Request-Channel"));
+        Assert.Empty(_reports);
+    }
+
+    // The table of docs/splunk.md. In the CIM the Robot is the source of a request and the target of a change.
+    [Fact]
+    public void TheGuideListsEveryFieldAndTheMachineOfEveryEvent()
+    {
+        string[][] rows = [.. File.ReadAllLines(Path.Combine(Root, "splunk.md")).Where(line => line.StartsWith("| `")).Select(line => line.Split(" | "))];
+        static string[] Names(string cell) => [.. cell.Trim('|', ' ').Split(", ").Select(name => name.Trim('`'))];
+        var machines = rows.Where(row => row.Length == 5).SelectMany(row => Names(row[0]).Select(name => (Event: name, Field: Names(row[1])[0]))).ToArray();
+        Assert.Equal(SecurityActivityMap.Defaults.Values.Concat(["mcp.invoke", "run.started", "run.completed", "run.faulted", "business", "test"]).Distinct().Order(),
+            machines.Select(row => row.Event).Order());
+
+        var sent = new HashSet<string>();
+        foreach (var (name, field) in machines)
+        {
+            string record = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                [SecurityRecord.Name] = name, [TelemetryConventions.HostName] = "ROBOT-7", [SecurityRecord.UserName] = "robot", [SecurityRecord.Outcome] = "Closed",
+                [TelemetryConventions.ServiceName] = "Invoices", [TelemetryConventions.JobKey] = "job", [SecurityRecord.Prefix + "id"] = "id"
+            });
+            var json = JsonNode.Parse(new HecEncoder(null, "s", "s", null).Encode(new(SecurityRecord.Name, new Dictionary<string, string> { ["Record"] = record }, Time)).Json)!;
+            var fields = json["fields"]!.AsObject();
+            Assert.Equal("ROBOT-7", (string?)fields[field]);
+            Assert.NotEqual(fields.ContainsKey("src"), fields.ContainsKey("dest"));
+            sent.UnionWith(fields.Select(item => item.Key));
+        }
+        Assert.Equal(sent.Order(), rows.Where(row => row is [_, _, "Yes |" or "No |"]).SelectMany(row => Names(row[0])).Order());
+    }
+
+    [Fact]
+    public async Task ABatchIsSplitBeforeTheRequestLimit()
+    {
+        using var sink = Sink();
+        Assert.True(await Export(sink, Items(40, size: 60_000)));
+        Assert.Equal(_sent, Received);
+        Assert.Equal(3, _server.Posts.Length);
+        Assert.All(_server.Posts, post => Assert.InRange(post.Body.Length, 1, SplunkSink.MaxRequestBytes));
+    }
+
+    [Fact]
+    public void SplittingCountsEncodedBytesAndKeepsALargeItemAlone()
+    {
+        static int[][] Split(params int[] sizes) => [.. SecurityHttp.Split(sizes, size => size, 10).Select(part => part.ToArray())];
+        Assert.Empty(Split());
+        Assert.Equal([[4, 6], [1]], Split(4, 6, 1));
+        Assert.Equal([[4], [11], [10], [1]], Split(4, 11, 10, 1));
+    }
+
+    [Theory]
+    [InlineData(408, null)]
+    [InlineData(429, 26)]
+    [InlineData(500, 8)]
+    [InlineData(502, null)]
+    [InlineData(503, 9)]
+    [InlineData(504, null)]
+    [InlineData(0, null)]
+    public async Task ATemporaryFailureIsRepeatedWithoutAReport(int status, int? code)
+    {
+        _server.Faults.Enqueue(status == 0 ? "" : HecServer.Answer(status, code == null ? "" : $$"""{"text":"busy","code":{{code}}}"""));
+        using var sink = Sink();
+        Assert.True(await Export(sink, Items(3)));
+        Assert.Equal(_sent, Received);
+        Assert.Equal(2, _server.Posts.Length);
+        Assert.Empty(_reports);
+    }
+
+    [Fact]
+    public async Task TheSinkWaitsAsLongAsTheServerAsksAlsoWithTheNextBatch()
+    {
+        using var sink = Sink(limits: Quick with { Batch = TimeSpan.FromMilliseconds(300) });
+        _server.Faults.Enqueue(HecServer.Answer(503, headers: "Retry-After: 1\r\n"));
+        Assert.False(await Export(sink, Item()));
+        var second = Item();
+        // Its own limit ends first, but it did not send anything either.
+        Assert.False(await Export(sink, second));
+        Assert.Single(_server.Posts);
+
+        using var patient = Sink();
+        _server.Faults.Enqueue(HecServer.Answer(429, headers: "Retry-After: 1\r\n"));
+        Assert.True(await Export(patient, Item()));
+        Assert.InRange(_server.Posts[2].At - _server.Posts[1].At, 900, 15_000);
+    }
+
+    [Fact]
+    public async Task AServerThatStaysAwayIsReportedOnceAndEachBatchHasALimit()
+    {
+        _server.Stop();
+        using var sink = Sink(limits: Quick with { Batch = TimeSpan.FromMilliseconds(200) });
+        Assert.False(await Export(sink, Item()));
+        Assert.False(await Export(sink, Item()));
+        Assert.StartsWith("Splunk could not be reached.", Assert.Single(_reports));
+
+        _server.Restart();
+        using var later = Sink();
+        Assert.True(await Export(later, Item()));
+    }
+
+    [Theory]
+    [InlineData("99999999-0000-0000-0000-000000000000", false, "HTTP 403, code 4")]
+    [InlineData(HecServer.Token, true, "HTTP 403, code 1")]
+    public async Task ARefusedTokenIsOneReportAndOneRequestPerBatch(string token, bool disabled, string reason)
+    {
+        _server.TokenDisabled = disabled;
+        using var sink = Sink(token: token);
+        for (int i = 0; i < 3; i++) Assert.False(await Export(sink, Items(40, size: 60_000)));
+        string report = Assert.Single(_reports);
+        Assert.StartsWith("Splunk refused the token", report);
+        Assert.Contains(reason, report);
+        Assert.DoesNotContain(token, report);
+        Assert.Equal(3, _server.Posts.Length);
+
+        // An administrator can repair it while a job runs.
+        if (!disabled) return;
+        _server.TokenDisabled = false;
+        Assert.True(await Export(sink, Item()));
+    }
+
+    // Splunk 10.6 counts a refused index from one. The sink must also survive a version that counts from zero.
+    [Theory]
+    [InlineData(false, 1, "BGGG")]
+    [InlineData(false, 1, "GGBGG")]
+    [InlineData(false, 1, "GGGB")]
+    [InlineData(false, 1, "GBSBGBS")]
+    [InlineData(false, 1, "BB")]
+    [InlineData(true, 1, "BGGG")]
+    [InlineData(true, 1, "GGBGG")]
+    [InlineData(true, 1, "GGGB")]
+    [InlineData(true, 1, "GBSBGBS")]
+    [InlineData(false, 0, "BGGG")]
+    [InlineData(false, 0, "GGBGG")]
+    [InlineData(false, 0, "GGGB")]
+    [InlineData(true, 0, "GBSBGBS")]
+    public async Task ARefusedIndexCostsOnlyItsOwnEvents(bool acknowledge, int firstNumber, string order)
+    {
+        _server.FirstIndexNumber = firstNumber;
+        using var sink = Sink(acknowledge);
+        Assert.False(await Export(sink, [.. order.Select(kind => Item(index: kind switch { 'B' => "unknown", 'S' => "security", _ => null }))]));
+        Assert.Equal(_sent.Where((_, i) => order[i] != 'B').Order(), Received.Distinct().Order());
+        if (firstNumber == 1) Assert.Equal(Received.Distinct().Count(), Received.Count());
+        Assert.Contains("HTTP 400, code 7", Assert.Single(_reports));
+        Assert.InRange(_server.Posts.Length, 1, 4);
+    }
+
+    // Every request of a large batch has a wrong index of its own. A workflow could do that on purpose.
+    [Fact]
+    public async Task ManyRefusedIndexesNeverCostAnEventForTheIndexOfTheOperator()
+    {
+        using var sink = Sink(index: "security");
+        var batch = Enumerable.Range(0, 60).SelectMany(i => new[] { Item(size: 200_000, index: "unknown" + i), Item(size: 200_000) }).ToArray();
+        Assert.False(await Export(sink, batch));
+        Assert.Equal(_sent.Where((_, i) => i % 2 == 1), Received.Distinct().Order(Comparer<string>.Create((a, b) => _sent.IndexOf(a) - _sent.IndexOf(b))));
+        Assert.InRange(_server.Posts.Length, 1, 200);
+        Assert.Single(_reports);
+    }
+
+    // Splunk Enterprise 10.6 gives the kept events a number of their own. Without one they go out again.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task EventsBeforeARefusedOneAreConfirmedOrSentAgain(bool hidden, int copies)
+    {
+        _server.HideRefusedAcks = hidden;
+        using var sink = Sink(acknowledge: true);
+        Assert.False(await Export(sink, Item(), Item(), Item(index: "unknown"), Item()));
+        Assert.Equal([copies, copies, 0, 1], _sent.Select(id => Received.Count(item => item == id)));
+    }
+
+    [Fact]
+    public async Task ManyRefusedEventsEndTheRequestInsteadOfCausingOneEach()
+    {
+        using var sink = Sink();
+        for (int i = 0; i < 40; i++) _server.Faults.Enqueue(HecServer.Answer(400, """{"text":"Invalid data format","code":6,"invalid-event-number":0}"""));
+        Assert.False(await Export(sink, Items(40)));
+        Assert.Equal(11, _server.Posts.Length);
+        Assert.Single(_reports);
+    }
+
+    [Theory]
+    [InlineData("""{"text":"no","code":6}""")]
+    [InlineData("""{"text":"no","code":6,"invalid-event-number":-1}""")]
+    [InlineData("""{"text":"no","code":6,"invalid-event-number":3}""")]
+    [InlineData("""{"text":"no","code":"x","invalid-event-number":"y"}""")]
+    [InlineData("<html>private</html>")]
+    [InlineData("[]")]
+    public async Task AnUnclearRefusalIsFinal(string answer)
+    {
+        _server.Faults.Enqueue(HecServer.Answer(400, answer));
+        using var sink = Sink();
+        Assert.False(await Export(sink, Items(3)));
+        Assert.Single(_server.Posts);
+        Assert.DoesNotContain("private", Assert.Single(_reports));
+    }
+
+    [Fact]
+    public async Task AcknowledgedEventsArriveOnce()
+    {
+        using var sink = Sink(acknowledge: true);
+        _server.IndexingPaused = true;
+        var export = Export(sink, Items(40, size: 60_000));
+        await Until(() => _server.Requests.Count(request => !request.IsEvents) > 1);
+        Assert.False(export.IsCompleted);
+        _server.ResumeIndexing();
+        Assert.True(await export);
+
+        Assert.Equal(_sent, Received);
+        Assert.Single(_server.Requests.Select(request => request.Headers["X-Splunk-Request-Channel"]).Distinct());
+        Assert.Empty(_reports);
+    }
+
+    // The indexer has answered with success and stops before it wrote anything.
+    [Fact]
+    public async Task EventsThatAStoppedIndexerForgotAreSentAgainAndNoneIsLost()
+    {
+        using var sink = Sink(acknowledge: true);
+        _server.IndexingPaused = true;
+        // Two of three requests arrive before the stop, the last one after it.
+        int accepted = 0;
+        _server.OnAccepted = () =>
+        {
+            if (++accepted != 2) return;
+            _server.Stop();
+            _server.IndexingPaused = false;
+            _server.Restart();
+        };
+        Assert.True(await Export(sink, Items(40, size: 60_000)));
+        Assert.Equal(_sent.Order(), Received.Distinct().Order());
+        Assert.All(Received.GroupBy(id => id), copies => Assert.InRange(copies.Count(), 1, 2));
+        Assert.Empty(_reports);
+
+        // Later batches still use acknowledgements and arrive once.
+        Assert.True(await Export(sink, Item()));
+        Assert.Single(Received, id => id == _sent[^1]);
+    }
+
+    // The wait can end while a question is on its way. That is no failure of the server.
+    [Fact]
+    public async Task AWaitThatEndsDuringAQuestionBlamesOnlyTheMissingAcknowledgement()
+    {
+        using var handler = new Silent();
+        using var sink = new SplunkSink(new(new Uri("http://localhost/services/collector/event"), HecServer.AckToken, new(null, "s", "s", null), false, true),
+            new SecurityHttp(new HttpClient(handler), "Splunk", (message, _) => _reports.Enqueue(message)), Quick with { Acknowledge = TimeSpan.FromMilliseconds(50), Answer = TimeSpan.FromMilliseconds(20) });
+        Assert.False(await Export(sink, Item()));
+        Assert.Equal(3, handler.Events);
+        Assert.Contains("did not confirm", Assert.Single(_reports));
+    }
+
+    /// <summary>Accepts events and never answers a question about them.</summary>
+    private sealed class Silent : HttpMessageHandler
+    {
+        internal int Events;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/ack")) await Task.Delay(Timeout.Infinite, token);
+            Events++;
+            return new() { Content = new StringContent("""{"text":"Success","code":0,"ackId":0}""") };
+        }
+    }
+
+    // Without acknowledgements nobody notices the same accident. The guide says so.
+    [Fact]
+    public async Task WithoutAcknowledgementsAStoppedIndexerLosesWhatItAccepted()
+    {
+        using var sink = Sink();
+        _server.IndexingPaused = true;
+        Assert.True(await Export(sink, Item()));
+        _server.Stop();
+        Assert.Empty(Received);
+    }
+
+    [Fact]
+    public async Task MissingAcknowledgementsDoNotMultiplyEveryLaterBatch()
+    {
+        _server.AcksForgotten = true;
+        using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = TimeSpan.FromMilliseconds(500) });
+        Assert.False(await Export(sink, Item()));
+        Assert.Equal(3, Received.Count());
+        // Every attempt has a channel of its own.
+        Assert.Equal(3, _server.Posts.Select(post => post.Headers["X-Splunk-Request-Channel"]).Distinct().Count());
+        for (int i = 0; i < 3; i++) Assert.False(await Export(sink, Item()));
+        Assert.Equal(6, Received.Count());
+        Assert.Contains("did not confirm", Assert.Single(_reports));
+
+        // As soon as one is confirmed, the sink trusts the mechanism again.
+        _server.AcksForgotten = false;
+        Assert.True(await Export(sink, Item()));
+        _server.AcksForgotten = true;
+        Assert.False(await Export(sink, Item()));
+        Assert.Equal(3, Received.Count(id => id == _sent[^1]));
+    }
+
+    [Theory]
+    [InlineData(true, HecServer.Token, "does not acknowledge events for this token")]
+    [InlineData(false, HecServer.AckToken, "requires acknowledgements for this token")]
+    public async Task AModeThatDoesNotMatchTheTokenIsReported(bool acknowledge, string token, string reason)
+    {
+        using var sink = Sink(acknowledge, token: token);
+        for (int i = 0; i < 2; i++) Assert.False(await Export(sink, Item()));
+        Assert.Contains(reason, Assert.Single(_reports));
+        // Splunk accepted the events in the first case. They must not arrive again.
+        Assert.Equal(acknowledge ? _sent : [], Received);
+    }
+
+    [Fact]
+    public async Task AnAcknowledgementThatIsTurnedOffDuringTheWaitEndsIt()
+    {
+        using var sink = Sink(acknowledge: true);
+        _server.OnAccepted = () => _server.Faults.Enqueue(HecServer.Answer(400, """{"text":"ACK is disabled","code":14}"""));
+        Assert.False(await Export(sink, Item()));
+        Assert.Single(_server.Posts);
+        Assert.Single(_reports);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationEndsEveryWait(bool acknowledge)
+    {
+        using var stop = new CancellationTokenSource();
+        using var sink = Sink(acknowledge, limits: Quick with { Acknowledge = Limit });
+        if (acknowledge) _server.IndexingPaused = true;
+        else _server.Faults.Enqueue(HecServer.Answer(503, headers: "Retry-After: 60\r\n"));
+        var export = sink.ExportAsync([Item()], stop.Token).AsTask();
+        await Until(() => _server.Posts.Length == 1);
+        Assert.False(export.IsCompleted);
+        stop.Cancel();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => export.WaitAsync(Limit));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sink.ExportAsync([Item()], stop.Token).AsTask());
+        Assert.Single(_server.Posts);
+        Assert.Single(_reports);
+    }
+
+    /// <summary>A pipeline with the limits of a real job.</summary>
+    private SinkPipeline Pipeline(int flushSeconds = 30, SplunkSink.Limits? limits = null) =>
+        new(Sink(acknowledge: true, limits: limits ?? new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
+            TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5))), SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
+
+    // The first batch has no acknowledgement when the job ends. That must not keep the later ones from Splunk.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EveryEventIsSentAtOnceAlthoughNothingIsConfirmed(bool slow)
+    {
+        if (slow) _server.IndexingPaused = true;
+        else _server.AcksForgotten = true;
+        var pipeline = Pipeline(flushSeconds: 3);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.True(pipeline.TryEnqueuePrepared(Item()));
+            await Until(() => _server.Posts.Length == i + 1);
+        }
+        for (int i = 0; i < 2; i++) Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Task.Run(pipeline.Dispose);
+        await pipeline.Completion.WaitAsync(Limit);
+        _server.ResumeIndexing();
+        Assert.Equal(_sent, Received);
+        Assert.Equal((0L, 5L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Contains("did not confirm", Assert.Single(_reports));
+    }
+
+    [Fact]
+    public async Task SlowIndexingDelaysOnlyTheEndOfTheJob()
+    {
+        _server.IndexingPaused = true;
+        var pipeline = Pipeline();
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => _server.Posts.Length == 1);
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        var end = Task.Run(pipeline.Dispose);
+        await Until(() => _server.Posts.Length == 2);
+        Assert.False(end.IsCompleted);
+        Assert.Equal(0, pipeline.ExportedCount);
+        _server.ResumeIndexing();
+        await end.WaitAsync(Limit);
+        Assert.Equal((2L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(_sent, Received);
+        Assert.Empty(_reports);
+    }
+
+    // The acknowledgement would be missing for two minutes. The broken connection or a repeated number shows it at once.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARestartShortlyBeforeTheEndOfTheJobLosesNothing(bool seen)
+    {
+        _server.IndexingPaused = true;
+        var pipeline = Pipeline();
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => _server.Posts.Length == 1);
+        _server.Stop();
+        _server.IndexingPaused = false;
+        if (seen) await Task.Delay(400);
+        _server.Restart();
+        for (int i = 0; i < 2; i++) Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        long start = Environment.TickCount64;
+        await Task.Run(pipeline.Dispose);
+        Assert.InRange(Environment.TickCount64 - start, 0, 25_000);
+        Assert.Equal((3L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(_sent.Order(), Received.Order());
+    }
+
+    // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
+    [Fact]
+    public async Task OnlyOneBatchIsRepeatedUntilAnythingIsConfirmed()
+    {
+        _server.AcksForgotten = true;
+        using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = TimeSpan.FromMilliseconds(600) });
+        var results = new List<Task<bool>>();
+        for (int i = 0; i < 4; i++) results.Add(await sink.SendAsync([Item()], default));
+        Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.False);
+        Assert.Equal([3, 1, 1, 1], _sent.Select(id => Received.Count(item => item == id)));
+
+        // The same start, but the copy is confirmed. Then the others are worth a copy too.
+        _server.AcksForgotten = false;
+        Assert.True(await Export(sink, Item()));
+        _server.AcksForgotten = true;
+        results.Clear();
+        for (int i = 0; i < 3; i++) results.Add(await sink.SendAsync([Item()], default));
+        _server.AcksForgotten = false;
+        Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
+        Assert.Equal([2, 2, 2], _sent.TakeLast(3).Select(id => Received.Count(item => item == id)));
+    }
+
+    [Fact]
+    public async Task UnconfirmedEventsHaveALimitInMemory()
+    {
+        _server.IndexingPaused = true;
+        using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = Limit });
+        var first = await sink.SendAsync(Items(100, size: 60_000), default);
+        var second = await sink.SendAsync(Items(100, size: 60_000), default);
+        Assert.Empty(_reports);
+        var third = await sink.SendAsync(Items(100, size: 60_000), default);
+        // The oldest events have arrived in Splunk. Super only stops asking about them.
+        Assert.Contains("did not confirm", Assert.Single(_reports));
+        _server.ResumeIndexing();
+        Assert.False(await first.WaitAsync(Limit));
+        Assert.True(await second.WaitAsync(Limit));
+        Assert.True(await third.WaitAsync(Limit));
+        Assert.Equal(_sent, Received);
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        for (long end = Environment.TickCount64 + (long)Limit.TotalMilliseconds; !condition(); await Task.Delay(5))
+            Assert.True(Environment.TickCount64 < end);
+    }
+}

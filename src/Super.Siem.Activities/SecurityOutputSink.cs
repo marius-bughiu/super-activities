@@ -9,12 +9,12 @@ namespace Super.Siem.Activities;
 internal sealed class SecurityOutputSink(int descriptor = 1, int limit = 4096) : ISink
 {
     // A failed batch is sent again as a whole. One line per batch keeps the others from being repeated.
-    private static readonly SinkOptions Options = new() { DiagnosticName = "SecurityOutput", BatchSize = 1 };
+    private static SinkOptions Options(TimeSpan flush) => new() { DiagnosticName = "SecurityOutput", BatchSize = 1, DrainTimeout = flush };
     private bool _torn;
 
     /// <summary>A factory for one run's pipeline, or null on Windows.</summary>
-    internal static Func<SinkPipeline>? Create() =>
-        OperatingSystem.IsWindows() ? null : () => new SinkPipeline(new SecurityOutputSink(), Options);
+    internal static Func<SinkPipeline>? Create(TimeSpan flush) =>
+        OperatingSystem.IsWindows() ? null : () => new SinkPipeline(new SecurityOutputSink(), Options(flush));
 
     public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
     {

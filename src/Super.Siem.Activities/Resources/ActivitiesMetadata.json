@@ -11,6 +11,15 @@
       "ViewModelType": "Super.Siem.Activities.ViewModels.SendSecurityEventViewModel"
     },
     {
+      "FullName": "Super.Siem.Activities.SendSplunkEvent",
+      "ShortName": "SendSplunkEvent",
+      "DisplayNameKey": "Send Splunk Event",
+      "DescriptionKey": "Sends a named business event to the Splunk instance that the machine's operator configured.",
+      "CategoryKey": "Security",
+      "IconKey": "SendSplunkEvent.svg",
+      "ViewModelType": "Super.Siem.Activities.ViewModels.SendSplunkEventViewModel"
+    },
+    {
       "FullName": "Super.Siem.Activities.TestSecuritySink",
       "ShortName": "TestSecuritySink",
       "DisplayNameKey": "Test Security Sink",

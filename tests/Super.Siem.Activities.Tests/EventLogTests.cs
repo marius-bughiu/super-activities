@@ -34,7 +34,7 @@ public sealed class RegisteredEventLog : IDisposable
     {
         if (!EventLogFactAttribute.Enabled) return;
         // Never replace the log of a real robot.
-        Assert.Null(SecurityEventLogSink.Create());
+        Assert.Null(SecurityEventLogSink.Create(Limit));
         Script();
     }
 
@@ -294,12 +294,12 @@ public sealed class EventLogTests : IClassFixture<RegisteredEventLog>
     public void RemovingTheLogStopsRunningJobsFromWritingAndNewJobsFallBack()
     {
         // The destination of a job that started before the removal.
-        var open = SecurityEventLogSink.Create();
+        var open = SecurityEventLogSink.Create(Limit);
         try
         {
             Assert.Contains("Removed", RegisteredEventLog.Uninstall());
             Assert.Contains("not registered", RegisteredEventLog.Uninstall());
-            Assert.Null(SecurityEventLogSink.Create());
+            Assert.Null(SecurityEventLogSink.Create(Limit));
 
             using var job = Robot();
             Assert.Null(job.Run(Job(Test(_results)),

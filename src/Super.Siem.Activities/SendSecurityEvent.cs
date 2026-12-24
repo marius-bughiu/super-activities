@@ -33,16 +33,20 @@ public sealed class SendSecurityEvent : CodeActivity, ISuppressArgumentCapture
     public OutArgument<bool>? Accepted { get; set; } = new();
 
     /// <inheritdoc />
-    protected override void CacheMetadata(CodeActivityMetadata metadata)
+    protected override void CacheMetadata(CodeActivityMetadata metadata) => Bind(metadata, EventName, EventProperties, Accepted);
+
+    // Send Splunk Event has the same arguments.
+    internal static void Bind(CodeActivityMetadata metadata, InArgument<string> eventName,
+        Dictionary<string, InArgument> eventProperties, OutArgument<bool>? result)
     {
         var name = new RuntimeArgument(nameof(EventName), typeof(string), ArgumentDirection.In, isRequired: true);
-        metadata.Bind(EventName, name);
+        metadata.Bind(eventName, name);
         metadata.AddArgument(name);
         var accepted = new RuntimeArgument(nameof(Accepted), typeof(bool), ArgumentDirection.Out);
-        metadata.Bind(Accepted, accepted);
+        metadata.Bind(result, accepted);
         metadata.AddArgument(accepted);
         // As in Track Event, a row can have the name of an argument.
-        foreach (var (key, value) in EventProperties)
+        foreach (var (key, value) in eventProperties)
         {
             if (value == null)
             {

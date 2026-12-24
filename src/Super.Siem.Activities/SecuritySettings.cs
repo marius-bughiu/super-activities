@@ -9,11 +9,18 @@ namespace Super.Siem.Activities;
 /// <param name="AllEvents">Whether it also takes actions and business events.</param>
 /// <param name="Traced">Whether ETW gets the same records.</param>
 /// <param name="Confirms">False if an accepted record can be lost without an error.</param>
-internal sealed record SecurityDestination(Func<SinkPipeline>? Open, bool AllEvents = true, bool Traced = false, bool Confirms = true)
+/// <param name="Route">The address behind an HTTP destination, for Check Super Connections.</param>
+internal sealed record SecurityDestination(Func<SinkPipeline>? Open, bool AllEvents = true, bool Traced = false, bool Confirms = true,
+    SecurityRoute? Route = null)
 {
     // The start and the end of a run and a delivery test go everywhere.
     internal bool Takes(string kind) => AllEvents || kind == "test" || kind.StartsWith("run.", StringComparison.Ordinal);
 }
+
+/// <param name="Name">The public name of the destination's pipeline.</param>
+/// <param name="Transport">The transport that delivers the records.</param>
+/// <param name="Endpoint">The address that receives them.</param>
+internal sealed record SecurityRoute(string Name, OutboundHttp Transport, Uri Endpoint);
 
 // Anything that authorizes output belongs to the machine's operator. A project can only
 // choose how its own steps are classified and which business properties it may add.
@@ -48,16 +55,18 @@ internal sealed class SecuritySettings
             }
 
             if (!Flag(Operator("Enabled"))) return Off;
+            // The end of a run waits once for all destinations, so they need the same limit.
+            var flush = TimeSpan.FromSeconds(Limit(Operator("FlushTimeoutSeconds"), 5, 60));
             var destinations = new List<SecurityDestination>();
             if (Operator("File.Directory") is { } directory)
                 destinations.Add(new(SecurityFileSink.Create(directory, Limit(Operator("File.MaxFiles"), 1000, 10000),
-                    Limit(Operator("File.RetentionDays"), 7, 3650))));
+                    Limit(Operator("File.RetentionDays"), 7, 3650), flush)));
             // A machine without one of these keeps its other destinations.
-            void Add(string name, Func<Func<SinkPipeline>?> create, string problem, bool log = false)
+            void Add(string name, Func<TimeSpan, Func<SinkPipeline>?> create, string problem, bool log = false)
             {
                 if (!Flag(Operator(name + ".Enabled"))) return;
                 bool all = Flag(Operator(name + ".AllEvents"));
-                var open = create();
+                var open = create(flush);
                 if (open == null) RunHealth.Warn("SUPER-D014", problem);
                 bool confirms = !log || !SecurityEventLogSink.DropsEventsWhenFull();
                 if (!confirms) RunHealth.Warn("SUPER-D014", "The Windows event log SuperActivities keeps its old events. " +
@@ -70,6 +79,7 @@ internal sealed class SecuritySettings
                 : "Only Windows has an event log for security events. Other destinations, such as " +
                     "Super.Siem.StandardOutput.Enabled, are not affected.", log: true);
             Add("StandardOutput", SecurityOutputSink.Create, "Security events cannot go to standard output on Windows.");
+            if (Operator("Splunk.Url") is { } splunk) destinations.Add(SplunkSettings.Open(settings, splunk, flush));
             bool sinks = Flag(Operator("RegisteredSinks"));
             if (destinations.Count == 0 && !sinks) throw new FormatException();
 

@@ -33,3 +33,6 @@ If **Delivered** is false, check the following points:
   [Windows event log](https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md),
   an administrator has registered it on this machine and it replaces or archives old events
   when it is full. If not, `SUPER-D014` names the script.
+- If the operator turned on
+  [Splunk](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md#if-nothing-arrives),
+  the Robot log has a message that starts with `Splunk` and names the cause.

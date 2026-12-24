@@ -21,11 +21,15 @@ product to the job that caused them. The
 [event log guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/event-log.md)
 describes the setup.
 
+The operator can also send the events to the Splunk HTTP Event Collector. **Send Splunk Event** then
+sends business events to Splunk alone. See the
+[Splunk guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/splunk.md).
+
 ## What the project decides
 
 Under **Project Settings → Super Security Events**, change which activity types
-count as security events and list the names that **Send Security Event** may
-record as properties. The operator can override both values.
+count as security events and list the names that **Send Security Event** and
+**Send Splunk Event** may record as properties. The operator can override both values.
 
 ## What stays out
 
