@@ -50,6 +50,7 @@ public sealed class RedactionDetectors : IRedactionDetector
 {
     internal const int MaxTextLength = 1_000_000;
     private const int MaxMatches = 256;
+    private static readonly Regex LineEscape = new(@"\\[bfnrt]", RegexOptions.CultureInvariant);
     private const string EmptyGuid = "00000000-0000-0000-0000-000000000000";
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(50);
     private static readonly (char Mark, (SecretFormat Format, Regex Pattern)[] Formats)[] BuiltIns = Build(Timeout);
@@ -141,16 +142,51 @@ public sealed class RedactionDetectors : IRedactionDetector
     /// range. A timeout, zero-width pattern match, input over 1,000,000 characters or more
     /// than 256 candidates yields a single whole-input match named limit.
     /// </summary>
-    public IReadOnlyList<RedactionMatch> Find(string text)
+    public IReadOnlyList<RedactionMatch> Find(string text) => Find(text, CancellationToken.None);
+
+    /// <summary>
+    /// As <see cref="Find(string)"/>, with one limit for several texts. The token is checked before each regular
+    /// expression operation, so a search ends at most one operation later.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public IReadOnlyList<RedactionMatch> Find(string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (text.Length > MaxTextLength)
             return Limit(text);
 
+        List<RedactionMatch>? hits = null;
+        try
+        {
+            if (!Scan(text, ref hits, cancellationToken))
+                return Limit(text);
+            // In JSON and log lines a value can follow \n or \t. The letter must not look like a part of it.
+            if (text.Contains('\\') && LineEscape.Replace(text, "\n\n") is var spaced && !ReferenceEquals(spaced, text))
+            {
+                List<RedactionMatch>? more = null;
+                if (!Scan(spaced, ref more, cancellationToken))
+                    return Limit(text);
+                if (more != null)
+                    hits = hits == null ? more : hits.Union(more).ToList();
+                if (hits?.Count > MaxMatches)
+                    return Limit(text);
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // The exception contains the original input. Never pass it to the caller.
+            return Limit(text);
+        }
+
+        return hits is null ? Array.Empty<RedactionMatch>() : Merge(hits);
+    }
+
+    // False if the text has too many candidates or a pattern matches without a character.
+    private bool Scan(string text, ref List<RedactionMatch>? hits, CancellationToken cancellationToken)
+    {
         // Only digits or letters start candidates. Even a long separator run is
         // visited from at most the preceding 19 card digits or 34 IBAN characters.
         // Both scans record an end offset only after a non-separator.
-        List<RedactionMatch>? hits = null;
         for (int i = 0; i <= text.Length - 12; i++)
         {
             var tail = text.AsSpan(i);
@@ -178,40 +214,33 @@ public sealed class RedactionDetectors : IRedactionDetector
                 continue;
             (hits ??= []).Add(new(card ? "card" : "iban", i, length));
             if (hits.Count > MaxMatches)
-                return Limit(text);
+                return false;
         }
 
-        try
+        foreach (var (mark, formats) in _builtIns)
         {
-            foreach (var (mark, formats) in _builtIns)
-            {
-                if (!text.Contains(mark))
-                    continue;
-                foreach (var (format, pattern) in formats)
-                    if (Uses(format.Detector) && format.MayMatch(text) &&
-                        !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits))
-                        return Limit(text);
-            }
-            foreach (var (name, pattern) in _custom)
-                if (!Collect(text, name, pattern, static match => match, ref hits))
-                    return Limit(text);
+            if (!text.Contains(mark))
+                continue;
+            foreach (var (format, pattern) in formats)
+                if (Uses(format.Detector) && format.MayMatch(text) &&
+                    !Collect(text, format.Detector, pattern, SecretFormat.Secret, ref hits, cancellationToken))
+                    return false;
         }
-        catch (RegexMatchTimeoutException)
-        {
-            // The exception contains the original input. Never pass it to the caller.
-            return Limit(text);
-        }
-
-        return hits is null ? Array.Empty<RedactionMatch>() : Merge(hits);
+        foreach (var (name, pattern) in _custom)
+            if (!Collect(text, name, pattern, static match => match, ref hits, cancellationToken))
+                return false;
+        return true;
     }
 
     private static RedactionMatch[] Limit(string text) => [new("limit", 0, text.Length)];
 
     private static bool Collect(string text, string name, Regex pattern, Func<Match, Capture> secret,
-        ref List<RedactionMatch>? hits)
+        ref List<RedactionMatch>? hits, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         for (var match = pattern.Match(text); match.Success; match = match.NextMatch())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (match.Length == 0 || hits?.Count == MaxMatches)
                 return false;
             var range = secret(match);
@@ -222,7 +251,7 @@ public sealed class RedactionDetectors : IRedactionDetector
 
     private static List<RedactionMatch> Merge(List<RedactionMatch> hits)
     {
-        hits.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        hits.Sort(static (a, b) => a.Index == b.Index ? b.Length.CompareTo(a.Length) : a.Index.CompareTo(b.Index));
         int last = 0;
         for (int i = 1; i < hits.Count; i++)
         {
@@ -231,8 +260,9 @@ public sealed class RedactionDetectors : IRedactionDetector
             int end = prior.Index + prior.Length;
             if (next.Index < end)
             {
-                // A grouped card can have a shorter suffix that also passes Luhn.
-                if (prior.Detector == "card" && next.Detector == "card" && next.Index + next.Length <= end)
+                // A grouped card can have a shorter suffix that also passes Luhn. A mail address after \n is
+                // found with and without the "n".
+                if (prior.Detector == next.Detector && next.Index + next.Length <= end)
                     continue;
                 // A custom pattern may cover even the visible digits of a card.
                 int length = Math.Max(end, next.Index + next.Length) - prior.Index;

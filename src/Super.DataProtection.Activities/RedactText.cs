@@ -19,9 +19,9 @@ public sealed class RedactText : CodeActivity, ISuppressArgumentCapture
     internal const string FindingsDescription = "Type, offset and length of each finding in the original text. The value itself is never included.";
 
     // Telemetry gives up on a text after 50 ms, so as not to delay the workflow. Here the result is
-    // the user's data. It must not depend on how busy the computer is. The limit only stops a
-    // pattern that would never end.
-    internal static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(5);
+    // the user's data. It must not depend on how busy the computer is. The limits only stop a pattern
+    // that would never end, at one value and at a document with many of them.
+    internal static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(5), TotalLimit = TimeSpan.FromSeconds(30);
     private static readonly RedactionDetectors All = new(null, null, TimeLimit);
 
     /// <summary>Creates a Redact Text activity.</summary>
@@ -53,7 +53,7 @@ public sealed class RedactText : CodeActivity, ISuppressArgumentCapture
         var text = Text.Get(context) ?? throw new ArgumentNullException(nameof(Text));
         var patterns = Patterns?.Get(context);
         var (redacted, matches) = TextRedaction.Run(text, Select(Detectors?.Get(context), patterns),
-            patterns is { Length: > 0 } ? new(patterns, [], TimeLimit) : null);
+            patterns is { Length: > 0 } ? new(patterns, [], TimeLimit) : null, TotalLimit);
         RedactedText?.Set(context, redacted);
         Findings?.Set(context, matches.Select(match => new SensitiveFinding(match.Detector, match.Index, match.Length)).ToArray());
     }

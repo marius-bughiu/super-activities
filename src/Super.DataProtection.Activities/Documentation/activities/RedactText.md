@@ -46,8 +46,9 @@ text it can also stand for a single value. The causes are
 - more than 1,000,000 characters or more than 256 candidates. Split the text.
 - JSON that cannot be read, as described above.
 - one of your own patterns that matches an empty text.
-- a search that takes longer than five seconds. Look for nested repetitions such as `(a+)+` in
-  your patterns.
+- JSON in a string that is JSON again, below the fifth level.
+- a search that takes longer than five seconds for one value or 30 seconds for the whole text. Look for nested
+  repetitions such as `(a+)+` in your patterns.
 
 ## Minimal XAML
 

@@ -136,6 +136,38 @@ public sealed class RedactionDetectorTests
         }
     }
 
+    // A log line or a JSON text shows a line break as \n. The letter is no part of the value after it.
+    [Theory]
+    [InlineData(@"\n")]
+    [InlineData(@"\t")]
+    [InlineData(@"\r\n")]
+    [InlineData(@"\\n")]
+    public void AValueAfterAWrittenLineBreakIsFound(string gap)
+    {
+        string token = "ghp" + "_" + new string('x', 36), before = "sent by" + gap;
+        Assert.Equal(new RedactionMatch("github", before.Length, token.Length),
+            Assert.Single(RedactionDetectors.Default.Find(before + token + gap + "next")));
+        Assert.Equal(new RedactionMatch("card", before.Length, 16),
+            Assert.Single(RedactionDetectors.Default.Find(before + "4111111111111111" + gap)));
+        Assert.Equal(new RedactionMatch("regex-1", before.Length, 4),
+            Assert.Single(new RedactionDetectors([@"\bC-\d+\b"]).Find(before + "C-17" + gap)));
+        // The letter looks like a part of the address, so it is hidden too.
+        Assert.Equal(new RedactionMatch("email", before.Length - 1, 16),
+            Assert.Single(RedactionDetectors.Default.Find(before + "ana@example.org" + gap)));
+        Assert.Empty(RedactionDetectors.Default.Find(before + "order 17" + gap));
+    }
+
+    [Fact]
+    public void OneTokenEndsTheSearchOfSeveralTexts()
+    {
+        using var stop = new CancellationTokenSource();
+        var detectors = new RedactionDetectors(["order"]);
+        Assert.Single(detectors.Find("order 17", stop.Token));
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => detectors.Find("order 17", stop.Token));
+        Assert.Throws<ArgumentNullException>(() => detectors.Find(null!, stop.Token));
+    }
+
     [Fact]
     public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
         Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));

@@ -185,6 +185,41 @@ public sealed class RedactTests
         Assert.DoesNotContain("example", Telemetry("""{"mode":"mask"}""").Redact(text));
     }
 
+    // Each level writes the escape of the level inside it once more, so the pattern would never match below the last one.
+    [Fact]
+    public void JsonBelowTheLastReadLevelIsWithheld()
+    {
+        string text = "CUSTOMER-\n123456";
+        for (int level = 1; level <= 7; level++)
+        {
+            text = JsonSerializer.Serialize(text);
+            var (redacted, findings) = Redact(text, patterns: [@"CUSTOMER-\s*\d{6}"]);
+            Assert.DoesNotContain("123456", redacted);
+            Assert.Equal(level <= 5 ? "regex-1" : "limit", Assert.Single(findings).Type);
+            // The levels around the value are still JSON.
+            int read = 0;
+            for (; redacted.StartsWith('"'); read++) redacted = JsonSerializer.Deserialize<string>(redacted)!;
+            Assert.Equal("[redacted]", redacted);
+            Assert.Equal(Math.Min(level, 5), read);
+        }
+    }
+
+    // Each value has its own limit, so a document with many of them would add up to many minutes.
+    [Fact]
+    public void ManySlowValuesDoNotAddUp()
+    {
+        string text = JsonSerializer.Serialize(Enumerable.Repeat(new string('a', 500) + "!", 300));
+        var one = TimeSpan.FromMilliseconds(100);
+        var watch = Stopwatch.StartNew();
+        var (redacted, findings) = TextRedaction.Run(text, new(["^(a+)+$"], null, one), new(["^(a+)+$"], [], one), TimeSpan.FromMilliseconds(300));
+        Assert.Equal("[redacted]", redacted);
+        Assert.Equal(new RedactionMatch("limit", 0, text.Length), Assert.Single(findings));
+        // All 300 values take 30 seconds.
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(15));
+        // Without a slow value, the same document has no finding.
+        Assert.Empty(TextRedaction.Run(text, new(["^b+$"], null, RedactText.TimeLimit), new(["^b+$"], [], RedactText.TimeLimit), RedactText.TotalLimit).Findings);
+    }
+
     [Fact]
     public void OtherUnreadableJsonIsSearchedAsText()
     {

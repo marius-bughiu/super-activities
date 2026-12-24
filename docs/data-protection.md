@@ -68,14 +68,15 @@ Array.Exists(findings, Function(f) f.Type = "limit")
 ```
 
 The usual causes are more than 1,000,000 characters or more than 256 candidates. Telemetry also gives up after
-50 ms. Redact Text allows five seconds for each search, so a busy computer does not change the result
-of an ordinary text. A pattern of your own can still run into this limit.
+50 ms. Redact Text allows five seconds for each search and 30 seconds for the whole text, so a busy computer
+does not change the result of an ordinary text. A pattern of your own can still run into these limits.
 
 ### Clean a JSON text
 
 JSON can hide a value from a plain search. It may write `ana@example.org` as `ana\u0040example.org`. If the
 text is one JSON document, Redact Text checks each name, string, number and comment without
-these escapes, also in JSON inside a string. The result is still valid JSON.
+these escapes, also in JSON inside a string, up to five levels deep. It withholds a deeper level. The result
+is still valid JSON.
 
 - **Property names do not count.** Telemetry hides the value of a name such as `password` or
   `orderKey`. Redact Text leaves `{"password":"hunter2"}` as it is, because in your data most of these names
