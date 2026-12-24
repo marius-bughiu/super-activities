@@ -10,8 +10,9 @@ namespace Super.Cli.Review;
 internal sealed class ObjectIndex
 {
     private readonly Dictionary<XamlObject, (XamlObject? Owner, string Name)> _places = [];
-    private readonly Dictionary<XamlObject, int> _hashes = [];
-    private readonly Dictionary<(string Type, int Hash), int> _counts = [];
+    // The hash of an object with everything behind it, and the one that only knows the types of the objects inside.
+    private readonly Dictionary<XamlObject, int> _all = [], _own = [];
+    private readonly Dictionary<(string Type, int Hash, bool All), int> _counts = [];
 
     // isNode: Whether the caller can tell this object from others in another way, such as an activity.
     internal ObjectIndex(IReadOnlyList<XamlMember> members, Func<XamlObject, bool> isNode)
@@ -29,23 +30,29 @@ internal sealed class ObjectIndex
                     found.Add(value);
                     open.Push((value, value.Members));
                 }
-        // An object comes before the ones inside it.
-        for (int i = found.Count - 1; i >= 0; i--)
-        {
-            _hashes[found[i]] = ValueDiff.Hash(found[i].Members, _hashes);
-            if (!isNode(found[i])) _counts[Content(found[i])] = _counts.GetValueOrDefault(Content(found[i])) + 1;
-        }
+        // Each round lets a hash see the objects one step further, whether the file defines them there or refers to them.
+        foreach (var value in found) _all[value] = 0;
+        found.RemoveAll(value => isNode(value));
+        for (int round = 0; round < 4; round++)
+            foreach (var (value, hash) in found.Select(value => (value, ValueDiff.Hash(value.Members, _all))).ToArray())
+            {
+                _all[value] = hash;
+                _own.TryAdd(value, hash);
+            }
+        foreach (var value in found)
+            foreach (bool all in (bool[])[true, false]) _counts[Content(value, all)] = _counts.GetValueOrDefault(Content(value, all)) + 1;
     }
 
     /// <summary>
-    /// Whether two objects are the same one, such as a variable, the item of a loop or shared settings. They have the same
-    /// content, and the same place or no other object like them.
+    /// Whether two objects look the same, and have the same place or no other object like them. Something behind their references
+    /// can differ, or the type of a text.
     /// </summary>
     // node: Compares two objects that the caller knows. Null if it knows neither of them.
-    internal static bool Same(ObjectIndex before, XamlObject first, ObjectIndex after, XamlObject second, Func<XamlObject, XamlObject, bool?> node)
+    internal static bool Resembles(ObjectIndex before, XamlObject first, ObjectIndex after, XamlObject second, Func<XamlObject, XamlObject, bool?> node)
     {
-        if (before.Content(first) != after.Content(second)) return false;
-        if (before.IsOnly(first) && after.IsOnly(second)) return true;
+        if (before.Content(first, all: false) != after.Content(second, all: false)) return false;
+        foreach (bool all in (bool[])[true, false])
+            if (before.Content(first, all) == after.Content(second, all) && before.IsOnly(first, all) && after.IsOnly(second, all)) return true;
         while (before._places.TryGetValue(first, out var old) && after._places.TryGetValue(second, out var now) && old.Name == now.Name)
         {
             if (old.Owner == null || now.Owner == null) return old.Owner == now.Owner;
@@ -55,6 +62,6 @@ internal sealed class ObjectIndex
         return false;
     }
 
-    private bool IsOnly(XamlObject value) => _counts.GetValueOrDefault(Content(value)) < 2;
-    private (string Type, int Hash) Content(XamlObject value) => (value.Type.Key, _hashes.TryGetValue(value, out int hash) ? hash : ValueDiff.Hash(value.Members));
+    private bool IsOnly(XamlObject value, bool all) => _counts.GetValueOrDefault(Content(value, all)) < 2;
+    private (string Type, int Hash, bool All) Content(XamlObject value, bool all) => (value.Type.Key, (all ? _all : _own).GetValueOrDefault(value), all);
 }

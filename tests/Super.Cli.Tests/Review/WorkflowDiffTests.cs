@@ -76,6 +76,9 @@ public sealed class WorkflowDiffTests
                 change();
                 var other = WorkflowTree.Parse(copy.ToString(SaveOptions.DisableFormatting));
                 if (WorkflowDiff.Compare(tree, other).Count == 0 || WorkflowDiff.Compare(other, tree).Count == 0) hidden.Add($"{Path.GetFileName(item.File)} {(item.Ids ? "" : "without IDs")}: {name}");
+                // Also if shared objects now have their definitions elsewhere, and the activities each other's IDs.
+                other = WorkflowTree.Parse(new XamlRewriter(new Random(i)).Rewrite(copy.ToString(SaveOptions.DisableFormatting), "Definitions", "References", "Ids"));
+                if (WorkflowDiff.Compare(tree, other).Count == 0 || WorkflowDiff.Compare(other, tree).Count == 0) hidden.Add($"{Path.GetFileName(item.File)} {(item.Ids ? "" : "without IDs")}: {name}, rewritten");
                 Interlocked.Increment(ref compared);
             }
             return ValueTask.CompletedTask;
@@ -306,6 +309,32 @@ public sealed class WorkflowDiffTests
         Assert.Empty(Diff(framework, System.Text.RegularExpressions.Regex.Replace(framework, "sap2010:WorkflowViewState.IdRef=\"[^\"]+\"", "")));
     }
 
+    // A tool can also number the activities so that each one gets the ID of another one.
+    [Fact]
+    public void AnIdThatAnotherActivityHadSaysNothing()
+    {
+        static string Step(int id, string message) => Log("Log", $"LogMessage_{id}", message);
+        static string Box(int id, params string[] steps) => Sequence($"Sequence_{id}", steps).Replace($"DisplayName=\"Sequence_{id}\"", "DisplayName=\"Box\"");
+        static string Changes(string before, string after) => string.Join(", ", Diff(before, after).Select(change =>
+            $"{change.Kind} {change.Name} {change.OldIdRef ?? change.IdRef} {string.Join(' ', change.Properties.Select(property => $"{Side(property.Before)}>{Side(property.After)}"))}"));
+        static string Side(XamlValue? value) => value == null ? "" : Source(value);
+
+        Assert.Equal("", Changes(Workflow(Step(1, "a"), Step(2, "b")), Workflow(Step(2, "a"), Step(1, "b"))));
+        Assert.Equal("", Changes(Workflow(Step(1, "a"), Step(2, "a")), Workflow(Step(2, "a"), Step(1, "a"))));
+        Assert.Equal("Added Log LogMessage_1 >n", Changes(Workflow(Step(1, "a"), Step(2, "b"), Step(3, "c")), Workflow(Step(1, "n"), Step(2, "a"), Step(3, "b"), Step(4, "c"))));
+        Assert.Equal("Removed Log LogMessage_1 a>", Changes(Workflow(Step(1, "a"), Step(2, "b"), Step(3, "c"), Step(4, "d")), Workflow(Step(1, "b"), Step(2, "c"), Step(3, "d"))));
+        // Also inside containers that changed.
+        Assert.Equal("Changed Log LogMessage_2 b>n", Changes(Workflow(Box(1, Step(1, "a"), Step(2, "b")), Box(2, Step(3, "c"), Step(4, "d"))),
+            Workflow(Box(2, Step(2, "a"), Step(1, "n")), Box(1, Step(4, "c"), Step(3, "d")))));
+
+        // In all other cases the ID says what happened. The original of a copy changed, or one of two equal steps is gone.
+        Assert.Equal("Changed Log LogMessage_1 a>n, Added Log LogMessage_2 >a", Changes(Workflow(Step(1, "a")), Workflow(Step(1, "n"), Step(2, "a"))));
+        Assert.Equal("Removed Log LogMessage_1 a>", Changes(Workflow(Step(1, "a"), Step(2, "a")), Workflow(Step(2, "a"))));
+        Assert.Equal("Changed Log LogMessage_1 a>b, Changed Log LogMessage_2 b>a", Changes(Workflow(Step(1, "a"), Step(2, "b")), Workflow(Step(1, "b"), Step(2, "a"))));
+        Assert.Equal("Moved Box Sequence_1 ", Changes(Workflow(Box(1, Step(1, "a")), Box(2, Step(2, "b"))), Workflow(Box(2, Step(2, "b")), Box(1, Step(1, "a")))));
+        Assert.Equal("Moved Log LogMessage_1 ", Changes(Workflow(Box(1, Step(1, "a")), Box(2)), Workflow(Box(1), Box(2, Step(1, "a")))));
+    }
+
     [Fact]
     public void WithoutIdsTheNameAndThePlaceDecide()
     {
@@ -482,6 +511,41 @@ public sealed class WorkflowDiffTests
         Assert.Empty(Diff(unknown, unknown));
         Name("Used", unknown + "|" + With(Part("Used", b)));
         Name("Used", one + "|" + one.Replace(a, "<x:Reference>c</x:Reference>"));
+    }
+
+    // Only one of the places has the object itself, and its texts can look the same as before.
+    [Fact]
+    public void AMovedDefinitionIsComparedWithTheOldOne()
+    {
+        static string With(string one, string two, string other = "") => Workflow($"""<ui:Custom DisplayName="Custom">{other}<ui:Custom.One>{one}</ui:Custom.One><ui:Custom.Two>{two}</ui:Custom.Two></ui:Custom>""");
+        static string Settings(string value, string label = "a") => $"""<ui:Settings x:Name="{label}"><ui:Settings.Value>{value}</ui:Settings.Value></ui:Settings>""";
+        static string To(string label) => $"<x:Reference>{label}</x:Reference>";
+        static void Reports(string before, string after, params string[] names)
+        {
+            Assert.Equal(names, Assert.Single(Diff(before, after)).Properties.Select(property => property.Name));
+            Assert.NotEmpty(Diff(after, before));
+        }
+        const string number = "<x:Int32>5</x:Int32>", text = "<x:String>5</x:String>";
+
+        Assert.Empty(Diff(With(Settings(number), To("a")), With(To("a"), Settings(number))));
+        Reports(With(Settings(number), To("a")), With(To("a"), Settings(text)), "One", "Two.Value type");
+        const string note = " xmlns:p=\"http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation\" p:Annotation.AnnotationText=\"note\"";
+        Reports(With(Settings(number), To("a")), With(To("a"), Settings(number).Replace("x:Name=\"a\"", $"x:Name=\"a\"{note}")), "One", "Two.Annotation");
+
+        // The object refers to another one.
+        string targets = $"<ui:Custom.First>{Settings("1", "f")}</ui:Custom.First><ui:Custom.Last>{Settings("2", "l")}</ui:Custom.Last>";
+        Assert.Empty(Diff(With(Settings(To("f")), To("a"), targets), With(To("a"), Settings(To("f")), targets)));
+        Reports(With(Settings(To("f")), To("a"), targets), With(To("a"), Settings(To("l")), targets), "One", "Two.Value");
+        // Both definitions moved, with and without a change in the object behind the other one.
+        Assert.Empty(Diff(With(Settings(Settings(number, "b")), To("a"), $"<ui:Custom.Third>{To("b")}</ui:Custom.Third>"),
+            With(To("a"), Settings(To("b")), $"<ui:Custom.Third>{Settings(number, "b")}</ui:Custom.Third>")));
+        Reports(With(Settings(Settings(number, "b")), To("a"), $"<ui:Custom.Third>{To("b")}</ui:Custom.Third>"),
+            With(To("a"), Settings(To("b")), $"<ui:Custom.Third>{Settings(text, "b")}</ui:Custom.Third>"), "Third.Value type", "One", "Two.Value");
+
+        // Objects can refer to themselves or to each other.
+        static string Circle(string value) => $"""<ui:Settings x:Name="a"><ui:Settings.Self>{To("a")}</ui:Settings.Self><ui:Settings.Next><ui:Settings x:Name="b"><ui:Settings.Back>{To("a")}</ui:Settings.Back><ui:Settings.Value>{value}</ui:Settings.Value></ui:Settings></ui:Settings.Next></ui:Settings>""";
+        Assert.Empty(Diff(With(Circle(number), To("a")), With(To("a"), Circle(number))));
+        Assert.Contains("Two.Next.Value type", Assert.Single(Diff(With(Circle(number), To("a")), With(To("a"), Circle(text)))).Properties.Select(property => property.Name));
     }
 
     // Both loops have an item with the same name and type, so only the place says which one a step writes.

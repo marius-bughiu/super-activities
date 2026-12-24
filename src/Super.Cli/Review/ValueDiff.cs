@@ -11,8 +11,9 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
 /// Compares properties. Each member and item is visited once, except that aligning a list compares equal items
 /// at both ends first, so the time grows with the size of the values and their nesting.
 /// </summary>
-// same: Whether two references lead to the same step in both files.
-internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
+// same: Whether two references lead to the same step or object in both files.
+// resembles: Whether two objects are the same one, although a type, an annotation or an object behind a reference can differ.
+internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, Func<XamlObject, XamlObject, bool>? resembles = null)
 {
     internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
     {
@@ -77,12 +78,17 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
     {
         if (before != null && after != null && (before.Key ?? after.Key) != null) Values(path + " key", before.Key, after.Key, result, default);
         if (IsSameObject(before, after)) return;
-        if (before is XamlObject old && after is XamlObject now)
+        // The definition of an object moved here from another place. Compare the two definitions, or an object that only has another
+        // type would look like two objects with the same values.
+        if (before is XamlReference { Target: { } source } && after is XamlObject moved && moved.Original == moved && resembles?.Invoke(source, moved) == true)
         {
-            if (old.Type.Key != now.Type.Key) result.Add(new(path, TypeOf(old), TypeOf(now)));
-            if (old.Annotation != now.Annotation) result.Add(new(Join(path, "Annotation"), Text(old.Annotation), Text(now.Annotation)));
-            Members(path, old.Members, now.Members, result, subject);
+            int count = result.Count;
+            Objects(source, moved);
+            if (result.Count > count) return;
         }
+        // The new place of a definition shows what changed in it.
+        if (before is XamlObject origin && after is XamlReference { Target: { } target } && resembles?.Invoke(origin.Original, target) == true) before = Reference(origin);
+        if (before is XamlObject old && after is XamlObject now) Objects(old, now);
         else if (before is XamlObject || after is XamlObject)
         {
             // Only one side is an object. Show its values, and its type if it has none or replaces something else.
@@ -105,6 +111,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
             static XamlText? Other(XamlText one, XamlText other) => Text(one.Namespaces.Except(other.Namespaces, StringComparer.Ordinal).FirstOrDefault() ?? one.Namespaces.FirstOrDefault());
         }
         else if (before == null || after == null || !Same(before, after)) result.Add(new(path, before, after, subject.New, subject.Old));
+
+        void Objects(XamlObject first, XamlObject second)
+        {
+            if (first.Type.Key != second.Type.Key) result.Add(new(path, TypeOf(first), TypeOf(second)));
+            if (first.Annotation != second.Annotation) result.Add(new(Join(path, "Annotation"), Text(first.Annotation), Text(second.Annotation)));
+            Members(path, first.Members, second.Members, result, subject);
+        }
     }
 
     internal static XamlText? Text(string? text) => text == null ? null : new(TextKind.Literal, text);
@@ -121,7 +134,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
     private bool IsSameObject(XamlValue? before, XamlValue? after) => before is XamlReference != after is XamlReference
         && (before as XamlReference ?? Reference(before)) is { } first && (after as XamlReference ?? Reference(after)) is { } second && same(first, second);
 
-    private static XamlReference? Reference(XamlValue? value) => value is XamlObject target ? new(target.Name ?? "") { Target = target } : null;
+    private static XamlReference? Reference(XamlValue? value) => value is XamlObject target ? new(target.Name ?? "") { Target = target.Original, Label = target.Label, Line = target.Line } : null;
 
     internal bool Same(XamlValue? before, XamlValue? after) => (before, after) switch
     {
@@ -144,8 +157,8 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
             && other.Items.Zip(member.Items).All(pair => Same(pair.First, pair.Second)));
     }
 
-    /// <summary>Equal for equal values. It leaves out references and types, which one side may not know.</summary>
-    // known: The results for objects that can occur in the members, or an outer object would visit all of them again.
+    /// <summary>Equal for equal values. It leaves out the types of texts, which one side may not know.</summary>
+    // known: The hashes of objects, for a definition as for a reference. Without them, all references are equal.
     internal static int Hash(IEnumerable<XamlMember> members, IReadOnlyDictionary<XamlObject, int>? known = null)
     {
         int sum = 0;
@@ -163,6 +176,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
     {
         XamlText text => HashCode.Combine(text.Kind, text.Canonical),
         XamlObject item => HashCode.Combine(item.Type.Key, known != null && known.TryGetValue(item, out int hash) ? hash : Hash(item.Members, known)),
+        XamlReference { Target: { } target } when known != null && known.TryGetValue(target, out int hash) => HashCode.Combine(target.Type.Key, hash),
         _ => 0
     });
 }

@@ -13,7 +13,7 @@ internal static class WorkflowDiff
         before ??= Empty;
         var changes = new List<ItemChange>();
         var match = new NodeMatch(before, after);
-        var values = new ValueDiff(match.Same);
+        var values = new ValueDiff(match.Same, match.Resembles);
 
         var workflow = values.Compare(before.Properties, after.Properties);
         if (before.Class != after.Class && before != Empty) workflow.Insert(0, new("Class", ValueDiff.Text(before.Class), ValueDiff.Text(after.Class)));

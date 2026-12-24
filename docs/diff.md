@@ -74,8 +74,8 @@ A few details:
   equal, because the property has only one type. A number such as `<x:Int32>5</x:Int32>` is the exception. Studio writes it for a
   property that takes any object, where the attribute `5` is a text.
 - A reference, such as the next step of a flowchart or the variable of a **Variable Value**, changes if it leads to another
-  object. Two objects with the same content are told apart by their place in the file. Studio writes an object at its
-  first use and refers to it later. Which of the two places has the object itself is no change.
+  object or if something in its object changed. Two objects with the same content are told apart by their place in the file.
+  Studio writes an object at its first use and refers to it later. Which of the two places has the object itself is no change.
 - A UI Automation target also stores pictures and coordinates for the designer. `DesignTimeRectangle`,
   `DesignTimeScaleFactor`, `InformativeScreenshot`, `IconBase64` and `ContentHash` are left out. UiPath does not
   document them. The selectors count.
@@ -105,6 +105,9 @@ up to 20,000 characters.
 3. The `IdRef` and the type alone, for an activity with a new name.
 4. Type, display name and position inside a matched container.
 
+A tool can also give an activity the ID that another one had. If an unchanged activity stands in its old place with such an ID,
+the IDs of its type do not count, and only steps 2 and 4 match the activities of this type.
+
 A branch of an **Else If** has neither an ID nor a name. It is an entry of its own and is matched by its condition first, so an
 activity that changes its branch has moved.
 
@@ -114,8 +117,8 @@ takes O(n log n) with a longest increasing subsequence, so only the activity tha
 
 The tests also rewrite every workflow in this repository at random in the ways of the left column and expect
 no change. They then change, remove, copy, rename and move single parts, thousands of times with and without IDs, and expect a
-report for each. A merge can leave a file that no longer loads, so this includes damaged files. The tests of `project.json` and of the
-Object Repository do the same.
+report for each, also after such a rewrite. A merge can leave a file that no longer loads, so this includes damaged files.
+The tests of `project.json` and of the Object Repository do the same.
 
 ## Untrusted content and secrets
 

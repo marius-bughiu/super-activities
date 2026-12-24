@@ -45,6 +45,8 @@ internal sealed class WorkflowTree(XamlObject source)
     private readonly Dictionary<XamlObject, WorkflowNode> _nodes = [];
     private readonly List<XamlReference> _references = [];
     private readonly Dictionary<XamlObject, bool> _holders = [];
+    // The activities and steps inside the current one. They get their nodes later, or a deep file could fill the stack.
+    private readonly List<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph)> _inner = [];
 
     /// <summary>The outermost object of the file.</summary>
     internal XamlObject Source => source;
@@ -67,11 +69,11 @@ internal sealed class WorkflowTree(XamlObject source)
     {
         var root = XamlObjectReader.Read(text);
         var tree = new WorkflowTree(root);
-        if (root.Type is not { IsActivityType: true, Text: "Activity" }) tree.Root = tree.Build(root, null, "", null);
+        if (root.Type is not { IsActivityType: true, Text: "Activity" }) tree.Root = tree.Build(root);
         else tree.ReadWorkflow(root, text);
         // A number such as __ReferenceID0 says nothing to a reader. A variable has a name.
         foreach (var reference in tree._references)
-            if (reference.Target is { } target) reference.Label = tree.Find(target)?.Label ?? target.Text("Name")?.Text ?? target.Type.Text;
+            if (reference.Target is { } target) reference.Label = tree.Find(target)?.Label ?? target.Label;
         return tree;
     }
 
@@ -122,7 +124,7 @@ internal sealed class WorkflowTree(XamlObject source)
         // More than one activity is no workflow that Studio writes. Keep the rest visible instead of dropping it.
         var rest = new XamlMember("Implementation", "Implementation");
         foreach (var item in root.Member("Implementation")?.Items ?? [])
-            if (item is XamlObject activity && Root == null) Root = Build(activity, null, "", null);
+            if (item is XamlObject activity && Root == null) Root = Build(activity);
             else rest.Items.Add(item);
         if (rest.Items.Count > 0) Properties.Add(rest);
     }
@@ -146,23 +148,31 @@ internal sealed class WorkflowTree(XamlObject source)
                 yield return reader.Value["clr-namespace:".Length..].Split(';')[0];
     }
 
-    private WorkflowNode Build(XamlObject source, WorkflowNode? parent, string slot, WorkflowNode? graph)
+    private WorkflowNode Build(XamlObject root)
     {
-        var node = new WorkflowNode(source, parent, slot) { DisplayName = source.Text("DisplayName")?.Verbatim };
-        _nodes.TryAdd(source, node);
-        Nodes.Add(node);
-        parent?.Children.Add(node);
-        if (node.IsGraph) graph = node;
-        foreach (var member in source.Members)
+        var open = new Stack<(XamlObject Source, WorkflowNode? Parent, string Slot, WorkflowNode? Graph)>([(root, null, "", null)]);
+        while (open.TryPop(out var place))
         {
-            if (member.Key == "DisplayName" && node.DisplayName != null) continue;
-            var rest = Split(source, member, node, member.Key == XamlObjectReader.ContentMember(source.Type) ? "" : member.Name, graph);
-            if (rest.Items.Count > 0) node.Properties.Add(rest);
+            var (source, parent, slot, graph) = place;
+            var node = new WorkflowNode(source, parent, slot) { DisplayName = source.Text("DisplayName")?.Verbatim };
+            _nodes.TryAdd(source, node);
+            Nodes.Add(node);
+            parent?.Children.Add(node);
+            if (node.IsGraph) graph = node;
+            foreach (var member in source.Members)
+            {
+                if (member.Key == "DisplayName" && node.DisplayName != null) continue;
+                var rest = Split(source, member, node, member.Key == XamlObjectReader.ContentMember(source.Type) ? "" : member.Name, graph);
+                if (rest.Items.Count > 0) node.Properties.Add(rest);
+            }
+            // The first one comes next, together with everything inside it.
+            for (int i = _inner.Count - 1; i >= 0; i--) open.Push(_inner[i]);
+            _inner.Clear();
         }
-        if (source.Type is { IsActivityType: true, Text: "StateMachine" })
+        foreach (var node in Nodes.Where(node => node.Source.Type is { IsActivityType: true, Text: "StateMachine" }))
         {
             // It refuses a state that only a transition names, and one that the list has twice.
-            var listed = (source.Member("States")?.Items ?? []).Select(item => item is XamlReference state ? state.Target : item).ToLookup(item => item);
+            var listed = (node.Source.Member("States")?.Items ?? []).Select(item => item is XamlReference state ? state.Target : item).ToLookup(item => item);
             foreach (var state in node.Children.Where(child => IsStep(child.Source)))
             {
                 int times = listed[state.Source].Count();
@@ -172,7 +182,7 @@ internal sealed class WorkflowTree(XamlObject source)
                 state.Properties.Add(member);
             }
         }
-        return node;
+        return Nodes[0];
     }
 
     /// <summary>Moves activities, steps and variables out of a member and returns the values that remain.</summary>
@@ -211,7 +221,7 @@ internal sealed class WorkflowTree(XamlObject source)
             {
                 // The file nests each step into the first one that leads to it. This depends on the order of the
                 // connections, so all steps belong to the flowchart here and a connection is a reference.
-                Build(value, graph, "", graph);
+                _inner.Add((value, graph, "", graph));
                 if (steps && node == graph) continue;
                 var connection = new XamlReference(value.Name ?? "") { Target = value, Key = value.Key, Line = value.Line };
                 _references.Add(connection);
@@ -219,20 +229,23 @@ internal sealed class WorkflowTree(XamlObject source)
                 value.Key = null;
             }
             // A branch with its own condition is a node, or an activity could change the branch without a trace.
-            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) Build(value, node, beside, graph);
+            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) _inner.Add((value, node, beside, graph));
             else
             {
                 // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones
                 // count for the place, or an activity could go from one to the other without a trace.
                 string name = slot.Length == 0 ? member.Name : slot, place = value.Key is { } key ? $"{name}[{key.Index}]" : index == 0 ? slot : $"{name}[{index}]";
                 index++;
-                var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line };
+                var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line, Original = value };
+                bool same = true;
                 foreach (var part in value.Members)
                 {
                     string inner = part.Key is "Handler" or XamlObject.Content ? place : place.Length == 0 ? part.Name : $"{place}.{part.Name}";
-                    foreach (var left in Split(value, part, node, inner, graph) is { Items.Count: > 0 } kept ? kept.Items : []) copy.Add(part.Key, part.Name).Items.Add(left);
+                    var kept = Split(value, part, node, inner, graph).Items;
+                    same &= kept.SequenceEqual(part.Items);
+                    if (kept.Count > 0) copy.Add(part.Key, part.Name).Items.AddRange(kept);
                 }
-                rest.Items.Add(copy);
+                rest.Items.Add(same ? value : copy);
             }
         }
         return rest;

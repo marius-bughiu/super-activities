@@ -64,6 +64,10 @@ internal sealed class XamlObject(XamlTypeName type) : XamlValue
     internal string? Name { get; set; }
     internal string? IdRef { get; set; }
     internal string? Annotation { get; set; }
+    /// <summary>The name for a reader.</summary>
+    internal string Label => Text("Name")?.Text ?? type.Text;
+    /// <summary>The object in the file. The values of an activity have a copy of an object with activities inside, without them.</summary>
+    internal XamlObject Original { get => field ?? this; init; }
     internal List<XamlMember> Members { get; } = [];
 
     internal XamlMember? Member(string key) => _members.GetValueOrDefault(key);

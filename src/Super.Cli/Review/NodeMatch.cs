@@ -3,9 +3,9 @@ using Super.Cli.Xaml;
 namespace Super.Cli.Review;
 
 /// <summary>
-/// Finds the same activity in two versions of a workflow. The IdRef decides first. Type, display name and
-/// position follow for activities without a usable IdRef. Each step puts the open activities into a dictionary
-/// once, so matching takes O(n) and the order check O(n log n) for n activities.
+/// Finds the same activity in two versions of a workflow. The IdRef decides first, unless a tool numbered the
+/// activities again. Type, display name and position follow for activities without a usable IdRef. Each step puts the
+/// open activities into a dictionary once, so matching takes O(n) and the order check O(n log n) for n activities.
 /// </summary>
 internal sealed class NodeMatch
 {
@@ -13,29 +13,38 @@ internal sealed class NodeMatch
     private readonly Dictionary<WorkflowNode, WorkflowNode> _new = [], _old = [];
     private readonly Dictionary<WorkflowNode, int> _content = [];
     private readonly HashSet<WorkflowNode> _reordered = [];
-    private ObjectIndex? _oldObjects, _newObjects;
+    private readonly HashSet<string> _renumbered = new(StringComparer.Ordinal);
+    private readonly ObjectMatch _objects;
 
     internal NodeMatch(WorkflowTree before, WorkflowTree after)
     {
         (_before, _after) = (before, after);
+        _objects = new(before.Source.Members, after.Source.Members, value => (before.Find(value) ?? after.Find(value)) != null, Same);
         // Children come first here. A step of a flowchart is nothing but its activity.
+        var whole = new Dictionary<WorkflowNode, int>();
         foreach (var node in before.Nodes.Concat(after.Nodes).Reverse())
         {
             var action = node.Type == "FlowStep" ? node.Children.FirstOrDefault() : null;
-            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name)),
+            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal)),
                 action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
+            var hash = new HashCode();
+            hash.Add((node.Type, node.DisplayName, node.Slot, _content[node]));
+            if (node.IsGraph) hash.Add(node.Children.Aggregate(0, (sum, child) => unchecked(sum + whole[child])));
+            else foreach (var child in node.Children) hash.Add(whole[child]);
+            whole[node] = hash.ToHashCode();
         }
+        FindNewNumbers(whole);
 
         // A copy can keep the IdRef of its original. The one in the same place is the original, so the place
         // comes before the content. The document order separates equal copies.
-        ById(node => (node.IdRef, node.Type, node.DisplayName, node.Parent?.IdRef, _content[node]));
-        ById(node => (node.IdRef, node.Type, node.DisplayName, node.Parent?.IdRef));
-        ById(node => (node.IdRef, node.Type, node.DisplayName, _content[node]));
-        ById(node => (node.IdRef, node.Type, node.DisplayName));
-        // A tool can number all activities again. A unique name with the same content then says more than the ID.
+        ById(node => (Id(node), node.Type, node.DisplayName, Id(node.Parent), _content[node]));
+        ById(node => (Id(node), node.Type, node.DisplayName, Id(node.Parent)));
+        ById(node => (Id(node), node.Type, node.DisplayName, _content[node]));
+        ById(node => (Id(node), node.Type, node.DisplayName));
+        // A unique name with the same content says more than an ID with another name.
         Unique();
-        ById(node => (node.IdRef, node.Type, node.Parent?.IdRef));
-        ById(node => (node.IdRef, node.Type));
+        ById(node => (Id(node), node.Type, Id(node.Parent)));
+        ById(node => (Id(node), node.Type));
         // A branch of an Else If has neither an ID nor a name. Its condition says more than the activities inside.
         foreach (var node in before.Nodes)
             if (_new.TryGetValue(node, out var match)) ByValues(node.Children, match.Children);
@@ -53,13 +62,8 @@ internal sealed class NodeMatch
     internal WorkflowNode? After(WorkflowNode before) => _new.GetValueOrDefault(before);
     internal WorkflowNode? Before(WorkflowNode after) => _old.GetValueOrDefault(after);
 
-    internal bool Same(XamlReference before, XamlReference after)
-    {
-        if (before.Target is not { } first || after.Target is not { } second) return before.Target == after.Target && before.Name == after.Name;
-        return Same(first, second) ?? ObjectIndex.Same(_oldObjects ??= Index(_before), first, _newObjects ??= Index(_after), second, Same);
-
-        static ObjectIndex Index(WorkflowTree tree) => new(tree.Source.Members, value => tree.Find(value) != null);
-    }
+    internal bool Same(XamlReference before, XamlReference after) => _objects.Same(before, after);
+    internal bool Resembles(XamlObject before, XamlObject after) => _objects.Resembles(before, after);
 
     // Null if neither of them is an activity or a step.
     private bool? Same(XamlObject before, XamlObject after)
@@ -72,6 +76,51 @@ internal sealed class NodeMatch
     internal bool IsMoved(WorkflowNode before, WorkflowNode after) => before.Slot != after.Slot || _reordered.Contains(before)
         || (before.Parent == null ? after.Parent != null : after.Parent == null || After(before.Parent) != after.Parent);
 
+    // Two types of numbers do not depend on each other, such as Sequence_1 and LogMessage_1.
+    private string? Id(WorkflowNode? node) => node == null || _renumbered.Contains(node.Type) ? null : node.IdRef;
+
+    /// <summary>
+    /// Finds the types whose activities have new IDs: The same activity stands in the same place, but with the ID of
+    /// another one. Its ID then says nothing. A new ID says nothing about the others, because it can belong to a copy.
+    /// </summary>
+    // whole: The hash of an activity with everything inside it.
+    private void FindNewNumbers(Dictionary<WorkflowNode, int> whole)
+    {
+        if (_before.Root is not { } old || _after.Root is not { } root) return;
+        var owners = _before.Nodes.Where(node => node.IdRef != null).ToLookup(node => node.IdRef!, StringComparer.Ordinal);
+        var seen = new HashSet<WorkflowNode>();
+        var open = new Stack<(WorkflowNode Before, WorkflowNode After)>([(old, root)]);
+        while (open.TryPop(out var pair))
+        {
+            var (before, after) = pair;
+            if (!seen.Add(before)) continue;
+            // The neighbor of a deleted activity can be equal to it. It is no sign of new numbers then.
+            if (Same(before, after) && before.IdRef != null && after.IdRef != null && before.IdRef != after.IdRef
+                && owners[after.IdRef].Any(owner => !Same(owner, before) || before.Parent is { } box && after.Parent is { } other && Same(box, other))) _renumbered.Add(after.Type);
+            // The place of a step is the connection that leads to it.
+            foreach (var member in before.Properties)
+                if (after.Properties.Find(other => other.Key == member.Key) is { } other && other.Items.Count == member.Items.Count)
+                    foreach (var (first, second) in member.Items.Zip(other.Items))
+                        if (first is XamlReference { Target: { } from } && second is XamlReference { Target: { } to } && _before.Find(from) is { } step && _after.Find(to) is { } next) open.Push((step, next));
+            if (!before.IsGraph) Children(before.Children, after.Children);
+        }
+
+        bool Same(WorkflowNode one, WorkflowNode other) => whole[one] == whole[other];
+
+        void Children(List<WorkflowNode> first, List<WorkflowNode> second)
+        {
+            int start = 0, end = 0, shorter = Math.Min(first.Count, second.Count);
+            while (start < shorter && Same(first[start], second[start])) start++;
+            while (end < shorter - start && Same(first[^(end + 1)], second[^(end + 1)])) end++;
+            for (int i = 0; i < start; i++) open.Push((first[i], second[i]));
+            for (int i = 1; i <= end; i++) open.Push((first[^i], second[^i]));
+            if (first.Count != second.Count) return;
+            // Something changed inside these.
+            for (int i = start; i < first.Count - end; i++)
+                if ((first[i].Slot, first[i].Type, first[i].DisplayName) == (second[i].Slot, second[i].Type, second[i].DisplayName)) open.Push((first[i], second[i]));
+        }
+    }
+
     private void Add(WorkflowNode before, WorkflowNode after)
     {
         _new.Add(before, after);
@@ -79,7 +128,7 @@ internal sealed class NodeMatch
     }
 
     private void ById<TKey>(Func<WorkflowNode, TKey> key) where TKey : notnull =>
-        Pair(_before.Nodes.Where(node => node.IdRef != null), _after.Nodes.Where(node => node.IdRef != null), key);
+        Pair(_before.Nodes.Where(node => Id(node) != null), _after.Nodes.Where(node => Id(node) != null), key);
 
     private void Pair<TKey>(IEnumerable<WorkflowNode> before, IEnumerable<WorkflowNode> after, Func<WorkflowNode, TKey> key, bool sameIds = false) where TKey : notnull
     {
@@ -95,7 +144,7 @@ internal sealed class NodeMatch
         {
             if (_old.ContainsKey(node) || !open.TryGetValue(key(node), out var queue) || !queue.TryPeek(out var old)) continue;
             // Two different IDs mean two activities, unless a name says otherwise.
-            if (sameIds && old.IdRef != null && node.IdRef != null) continue;
+            if (sameIds && Id(old) != null && Id(node) != null) continue;
             Add(queue.Dequeue(), node);
         }
     }

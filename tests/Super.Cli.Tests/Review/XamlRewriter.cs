@@ -21,7 +21,7 @@ internal sealed class XamlRewriter(Random random)
     internal static readonly string[] Names =
     [
         nameof(ViewState), nameof(Prefixes), nameof(NamespaceOrder), nameof(AttributeOrder), nameof(ElementSyntax), nameof(AttributeSyntax),
-        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(Quotes)
+        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(Ids), nameof(Quotes)
     ];
 
     internal string Rewrite(string text, params string[] names)
@@ -43,6 +43,7 @@ internal sealed class XamlRewriter(Random random)
                 case nameof(References): References(root); break;
                 case nameof(Definitions): Definitions(root); break;
                 case nameof(MemberOrder): MemberOrder(root); break;
+                case nameof(Ids): Ids(root); break;
                 case nameof(Quotes): quotes = true; break;
                 default: throw new ArgumentException(name);
             }
@@ -183,9 +184,11 @@ internal sealed class XamlRewriter(Random random)
     private void References(XElement root)
     {
         var named = root.Descendants().Where(element => element.Attribute(X + "Name") != null).ToArray();
-        int[] numbers = Enumerable.Range(100, named.Length).ToArray();
+        // A test can have copied one of them.
+        string[] old = [.. named.Select(element => element.Attribute(X + "Name")!.Value).Distinct()];
+        int[] numbers = Enumerable.Range(100, old.Length).ToArray();
         random.Shuffle(numbers);
-        var names = named.Zip(numbers).ToDictionary(pair => pair.First.Attribute(X + "Name")!.Value, pair => $"__ReferenceID{pair.Second}");
+        var names = old.Zip(numbers).ToDictionary(pair => pair.First, pair => $"__ReferenceID{pair.Second}");
         foreach (var element in named) element.SetAttributeValue(X + "Name", names[element.Attribute(X + "Name")!.Value]);
         foreach (var text in root.Descendants(X + "Reference").Nodes().OfType<XText>())
             if (names.TryGetValue(text.Value.Trim(), out string? name)) text.Value = name;
@@ -218,7 +221,7 @@ internal sealed class XamlRewriter(Random random)
 
         // Another rewrite can have changed how the file spells one of them.
         static string Content(XElement element) => string.Join('\n', element.DescendantsAndSelf().Attributes()
-            .Where(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != X + "Name" && attribute.Name != X + "Key").Select(attribute => attribute.Value)
+            .Where(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != X + "Name" && attribute.Name != X + "Key" && attribute.Name != XNamespace.Xml + "space").Select(attribute => attribute.Value)
             .Concat(element.DescendantNodes().OfType<XText>().Select(text => text.Value.Trim())).Where(value => value.Length > 0).Order(StringComparer.Ordinal));
     }
 
@@ -233,6 +236,17 @@ internal sealed class XamlRewriter(Random random)
             foreach (var member in members) member.Remove();
             random.Shuffle(members);
             element.AddFirst(members);
+        }
+    }
+
+    // A tool can number the activities again. Each one can then have the ID of another one with the same type.
+    private void Ids(XElement root)
+    {
+        foreach (var type in root.Descendants().Attributes(Sap2010 + "WorkflowViewState.IdRef").GroupBy(id => id.Parent!.Name).ToArray())
+        {
+            string[] ids = [.. type.Select(id => id.Value)];
+            random.Shuffle(ids);
+            foreach (var (attribute, id) in type.Zip(ids)) attribute.Value = id;
         }
     }
 
