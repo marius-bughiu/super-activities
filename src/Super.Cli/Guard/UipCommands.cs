@@ -5,7 +5,10 @@ namespace Super.Cli.Guard;
 /// <summary>What a command can do, from the least to the most harmful effect that the policy separates.</summary>
 internal enum CommandClass { Local, Read, CredentialRead, TenantWrite, Publish, Destructive, Control }
 
-/// <summary>A resolved call. Class is null when the table does not hold the command.</summary>
+/// <summary>
+/// A resolved call. Class is null when the table does not hold the command. Rest has every other word of the call,
+/// also the options in front of the command.
+/// </summary>
 internal sealed record ResolvedCommand(string Path, CommandClass? Class, string[] Rest, string? Problem = null, bool IsHelp = false);
 
 /// <summary>The commands of the UiPath CLI and their classes, from the embedded uip-commands.json.</summary>
@@ -60,41 +63,53 @@ internal sealed class UipCommands
     {
         const string Open = "The shell completes the command at run time.";
         string path = "";
+        // Options in front of the command and between its words.
+        var options = new List<string>();
         int start = 0;
         for (int width; start < words.Length && (width = Width(words[start])) > 0; start += width)
-            if (words.Skip(start).Take(width).Any(IsOpen)) return Unknown(Open);
-        words = words[Math.Min(start, words.Length)..];
-        if (words.Length == 0 || words is ["--version" or "-v"]) return new("", CommandClass.Local, [], IsHelp: true);
+            if (words.Skip(start).Take(width).Any(IsOpen)) return Result(null, 0, Open);
+        start = Math.Min(start, words.Length);
+        options.AddRange(words[..start]);
+        words = words[start..];
+        if (words.Length == 0 || words is ["--version" or "-v"]) return Result(CommandClass.Local, 0) with { IsHelp = true };
         // "uip orchestrator" is "uip or".
         if (_aliases.TryGetValue(words[0], out string? group)) words = [group, .. words[1..]];
         // Behind an option or an argument, --help could be a value. The command would then run.
         if (words[^1] is "--help" or "-h" && string.Join(' ', words[..^1]) is var topic && (topic.Length == 0 || Contains(topic)))
-            return new(topic, CommandClass.Local, [], IsHelp: true);
+        {
+            path = topic;
+            return Result(CommandClass.Local, words.Length - 1) with { IsHelp = true };
+        }
 
         for (int i = 0; i < words.Length; i++)
         {
             string word = words[i];
-            if (IsOpen(word)) return Unknown(Open);
+            if (IsOpen(word)) return Result(null, i, Open);
             if (word.StartsWith('-'))
             {
                 // "login" and "rpa debug" are commands and groups at once. Their options end the search.
-                if (_commands.TryGetValue(path, out var entry)) return new(path, entry, words[i..]);
+                if (_commands.TryGetValue(path, out var entry)) return Result(entry, i);
                 int width = Width(word);
-                if (width == 0) return Unknown("Write the command first and its options after it.");
+                if (width == 0) return Result(null, i, "Write the command first and its options after it.");
                 // A value that the shell completes can bring the words of another command.
-                if (width == 2 && i + 1 < words.Length && IsOpen(words[i + 1])) return Unknown(Open);
+                if (width == 2 && i + 1 < words.Length && IsOpen(words[i + 1])) return Result(null, i, Open);
+                options.AddRange(words.Skip(i).Take(width));
                 i += width - 1;
                 continue;
             }
             string next = Join(path, word);
             if (_groups.Contains(next)) path = next;
-            else if (_commands.TryGetValue(next, out var kind)) return new(next, kind, words[(i + 1)..]);
-            else if (_commands.TryGetValue(path, out var entry)) return new(path, entry, words[i..]);
-            else return new(path, null, words[i..], "The table of known commands does not hold it.");
+            else if (_commands.TryGetValue(next, out var kind))
+            {
+                path = next;
+                return Result(kind, i + 1);
+            }
+            else if (_commands.TryGetValue(path, out var entry)) return Result(entry, i);
+            else return Result(null, i, "The table of known commands does not hold it.");
         }
-        return _commands.TryGetValue(path, out var last) ? new(path, last, []) : Unknown("It needs a subcommand.");
+        return _commands.TryGetValue(path, out var last) ? Result(last, words.Length) : Result(null, words.Length, "It needs a subcommand.");
 
-        ResolvedCommand Unknown(string problem) => new(path, null, [], problem);
+        ResolvedCommand Result(CommandClass? kind, int rest, string? problem = null) => new(path, kind, [.. options, .. words[rest..]], problem);
         static bool IsOpen(string word) => word.Contains(ShellScript.Hole);
     }
 

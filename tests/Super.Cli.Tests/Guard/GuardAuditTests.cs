@@ -72,6 +72,25 @@ public sealed class GuardAuditTests : IDisposable
         foreach (string secret in new[] { Token, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
     }
 
+    [Theory]
+    // A call that only prints something is recorded as it is.
+    [InlineData("uip", "uip")]
+    [InlineData("uip --version", "uip --version")]
+    [InlineData("uip -v", "uip -v")]
+    [InlineData("uip --help", "uip --help")]
+    [InlineData("uip or jobs start -h", "uip or jobs start -h")]
+    [InlineData("uip --output json --version", "uip --output json --version")]
+    // Options in front of the command and between its words stay in the record.
+    [InlineData("uip --profile Prod or jobs start Key", "uip or jobs start --profile Prod ***")]
+    [InlineData("uip or --output=json jobs --verbose list --limit 5", "uip or jobs list --output=json --verbose --limit 5")]
+    [InlineData("uip --profile \"$TOKEN\" or jobs list", "uip --profile *** or *** ***")]
+    [InlineData("uip --client-secret plain-value-4821 or jobs list", "uip --client-secret *** or *** ***")]
+    public void ARecordShowsEveryPartOfTheCall(string command, string expected)
+    {
+        _guard.Decide(command);
+        Assert.Equal(expected, Assert.Single(_guard.Records())["agent.command"]);
+    }
+
     [Fact]
     public void ARecordShowsHarmlessArguments()
     {

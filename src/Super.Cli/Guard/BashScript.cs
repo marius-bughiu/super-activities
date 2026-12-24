@@ -17,10 +17,12 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         var command = Reading = new();
         // The next line continues a line that ends in a pipe.
         bool piped = false;
+        // Behind an assignment or a redirection a word such as if is the name of a program.
+        bool started = false;
         void Finish()
         {
             if (!command.IsEmpty) Add(command);
-            command = Reading = new();
+            (command, started) = (Reading = new(), false);
         }
 
         while (true)
@@ -42,7 +44,11 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 Position++;
                 ReadDocuments();
             }
-            else if (At("&>")) ReadRedirect(command);
+            else if (At("&>") || c is '<' or '>' && Peek(1) != '(')
+            {
+                ReadRedirect(command);
+                started = true;
+            }
             else if (c is ';' or '&' or '|')
             {
                 if (At(";;")) throw new UnreadableCommandException("it uses a case block");
@@ -67,28 +73,37 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 ReadGroup(')');
             }
             else if (c == ')') throw new UnreadableCommandException("a bracket is not balanced");
-            else if (c is '<' or '>' && Peek(1) != '(') ReadRedirect(command);
             else
             {
                 piped = false;
-                bool bare = c is not ('"' or '\'' or '\\');
                 int first = Commands.Count;
-                string word = ReadWord();
+                string word = ReadWord(out int plain);
                 // The output of a substitution becomes the value of a variable.
                 if (IsAssignment(word)) for (int i = first; i < Commands.Count; i++) Commands[i].Assigned = true;
-                if (Current is '<' or '>' && word.Length > 0 && word.All(char.IsAsciiDigit)) ReadRedirect(command);
+                bool reserved = plain == int.MaxValue && !started;
+                if (Current is '<' or '>' && word.Length > 0 && plain == int.MaxValue && word.All(char.IsAsciiDigit)) ReadRedirect(command);
                 else if (command.Words.Count > 0) command.Words.Add(word);
-                else if (bare && IsAssignment(word)) command.Assignments.Add(word);
-                else if (bare && word is "case" or "esac" or "function" or "coproc")
+                else if (IsAssignment(word) && word.IndexOf('=') < plain) command.Assignments.Add(word);
+                else if (reserved && word is "case" or "esac" or "function" or "coproc")
                     throw new UnreadableCommandException($"it uses {word}");
                 // The command after a reserved word counts, whatever the condition says.
-                else if (bare && word is "if" or "while" or "until" or "{") OpenGroup();
-                else if (bare && word is "fi" or "done" or "}") CloseGroup();
-                else if (!(bare && word is "then" or "elif" or "else" or "do" or "!"))
+                else if (reserved && word is "if" or "while" or "until" or "{")
                 {
-                    if (bare && word is "for" or "select") OpenGroup();
+                    OpenGroup();
+                    continue;
+                }
+                else if (reserved && word is "fi" or "done" or "}")
+                {
+                    CloseGroup();
+                    continue;
+                }
+                else if (reserved && word is "then" or "elif" or "else" or "do" or "!") continue;
+                else
+                {
+                    if (reserved && word is "for" or "select") OpenGroup();
                     command.Words.Add(word);
                 }
+                started = true;
             }
         }
     }
@@ -104,16 +119,28 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         return name.Length > 0;
     }
 
-    private string ReadWord()
+    /// <summary>Read one word.</summary>
+    /// <param name="plain">
+    /// How many of its characters stand before the first quote, escape character or expansion, or the largest number
+    /// without one. A quoted "if" is a program, and "X"=1 sets no variable.
+    /// </param>
+    private string ReadWord(out int plain)
     {
         var word = new StringBuilder();
+        plain = int.MaxValue;
         while (!AtEnd)
         {
             char c = Current;
-            if (c is ' ' or '\t' or '\r' or '\n' or ';' or '&' or '|' or ')') break;
+            if (c is ' ' or '\t' or '\r' or '\n' or ';' or '&' or '|' or ')' || c is '<' or '>' && Peek(1) != '(') break;
+            if (At("\\\n"))
+            {
+                // The shell joins the lines before it looks for words.
+                Position += 2;
+                continue;
+            }
+            if (c is '\'' or '"' or '\\' or '$' or '`' or '<' or '>') plain = Math.Min(plain, word.Length);
             if (c is '<' or '>')
             {
-                if (Peek(1) != '(') break;
                 Position += 2;
                 if (c == '<') ReadNested(')');
                 else
@@ -138,7 +165,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
             else if (c == '\\')
             {
                 if (Peek(1) == '\uffff') throw new UnreadableCommandException("it ends in an escape character");
-                if (Peek(1) != '\n') word.Append(Peek(1));
+                word.Append(Peek(1));
                 Position += 2;
             }
             else if (c is '$' or '`') ReadExpansion(word, quoted: false);
@@ -254,15 +281,13 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         if (Current == '-' && Source[start..Position] == "<<") Position++;
         string sign = Source[start..Position];
         while (Current is ' ' or '\t') Position++;
-        int targetStart = Position;
-        string target = ReadWord();
+        string target = ReadWord(out int plain);
         if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
         if (sign is "<<" or "<<-")
         {
             if (target.Length > MaxMarker) throw new UnreadableCommandException("a here-document has a long end marker");
             command.Redirected = true;
-            bool literal = Source.AsSpan(targetStart, Position - targetStart).IndexOfAny('\'', '"', '\\') >= 0;
-            _pending.Enqueue((command, target, literal, sign == "<<-", Current == '\r'));
+            _pending.Enqueue((command, target, plain != int.MaxValue, sign == "<<-", Current == '\r'));
         }
         else if (sign == "<<<")
         {

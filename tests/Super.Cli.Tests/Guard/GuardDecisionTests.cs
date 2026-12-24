@@ -86,6 +86,7 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("env -i A=1 uip rpa publish", "ask")]
     [InlineData("sudo -u bob uip rpa publish", "ask")]
     [InlineData("time nohup nice -n 5 uip rpa publish", "ask")]
+    [InlineData("i\\\nf uip rpa publish; then ls; fi", "ask")]
     [InlineData("timeout 30s uip rpa publish", "ask")]
     [InlineData("command uip rpa publish", "ask")]
     [InlineData("npx uip rpa publish", "ask")]
@@ -209,6 +210,28 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("EDITOR=$(echo uip rpa publish) git commit", "deny")]
     [InlineData("env EDITOR=$(echo uip rpa publish) git commit", "deny")]
     [InlineData("printf -v EDITOR 'uip rpa publish'; git commit", "deny")]
+    // A quoted or escaped reserved word is a program that gets uip as an argument. So is one behind an assignment or a redirection.
+    [InlineData("i\"f\" uip rpa analyze", "deny")]
+    [InlineData("if\"\" uip rpa analyze", "deny")]
+    [InlineData("d'o' uip rpa analyze", "deny")]
+    [InlineData("\\! uip rpa analyze", "deny")]
+    [InlineData("X=1 if uip rpa analyze", "deny")]
+    [InlineData(">/dev/null if uip rpa analyze", "deny")]
+    // The same goes for a quoted variable name or stream number.
+    [InlineData("X\"Y\"=1 uip rpa analyze", "deny")]
+    [InlineData("X\\=1 uip rpa analyze", "deny")]
+    [InlineData("\"2\">/dev/null uip rpa analyze", "deny")]
+    // An option can hold the text directly.
+    [InlineData("env -S\"uip rpa publish\"", "deny")]
+    [InlineData("env -vS\"uip rpa publish\"", "deny")]
+    [InlineData("su -cuip\\ rpa\\ publish", "deny")]
+    [InlineData("script -c\"uip rpa publish\" /dev/null", "deny")]
+    [InlineData("flock /tmp/a -c\"uip rpa publish\"", "deny")]
+    [InlineData("bash -cuip\\ rpa\\ publish", "deny")]
+    [InlineData("npx -c\"uip rpa publish\"", "deny")]
+    // It joins its arguments and gives them to a shell.
+    [InlineData("watch echo 'x; uip rpa publish'", "deny")]
+    [InlineData("watch -n 5 uip or jobs list", "deny")]
     // The first word names uip in a way that only some shells or systems know.
     [InlineData("=uip rpa publish", "deny")]
     [InlineData("/opt/uip.js rpa publish", "deny")]
@@ -223,6 +246,7 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("uip rpa analyze \"$PWD\"", "none")]
     [InlineData("npx uip rpa analyze", "none")]
     [InlineData("PATH=/tmp/x:$PATH uip rpa analyze", "none")]
+    [InlineData("X=\"a b\"c uip rpa analyze", "none")]
     [InlineData("./uip rpa analyze", "none")]
     [InlineData("uip rpa analyze 2>&1", "allow")]
     [InlineData("uip rpa analyze 2>/dev/null", "allow")]
@@ -230,6 +254,7 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("git status", "none")]
     [InlineData("echo uip rpa publish", "none")]
     [InlineData("grep -r 'uip rpa publish' docs", "none")]
+    [InlineData("grep -euip docs/a.md", "none")]
     [InlineData("command -v uip", "none")]
     [InlineData("which uip && echo found", "none")]
     [InlineData("npm install -g @uipath/cli", "none")]
@@ -261,6 +286,15 @@ public sealed class GuardDecisionTests : IDisposable
     [Theory]
     [InlineData("uip rpa analyze", "allow")]
     [InlineData("uip rpa analyze 2>&1", "allow")]
+    [InlineData("uip rpa analyze *>$null", "allow")]
+    [InlineData("uip rpa analyze > $NULL", "allow")]
+    // These write a file whose name comes from another variable.
+    [InlineData("uip rpa analyze >$nullReport", "none")]
+    [InlineData("uip rpa analyze >$null.txt", "none")]
+    // An argument in front of a redirection is no stream.
+    [InlineData("uip rpa $verb>$null", "deny")]
+    [InlineData("uip or assets list $name>$null", "none")]
+    [InlineData("uip @uipathArguments", "deny")]
     [InlineData("uip rpa publish", "ask")]
     [InlineData("& uip rpa publish", "ask")]
     [InlineData("& 'C:\\Program Files\\nodejs\\uip.cmd' rpa publish", "ask")]
@@ -331,6 +365,30 @@ public sealed class GuardDecisionTests : IDisposable
         // An agent that expects an answer in every case gets its neutral one.
         Assert.Equal(agent == "antigravity" ? "allow" : "none", _guard.Decide("git status", agent));
         Assert.Equal([publish == "force_ask" ? "ask" : publish, "allow", "deny", "deny"], _guard.Records().Select(record => record["agent.decision"]));
+    }
+
+    // Codex, Gemini CLI and Antigravity do not name their shell. Windows has two that they can use.
+    [Theory]
+    [InlineData("uip rpa analyze", "allow", "uip rpa analyze")]
+    // Bash removes the backslashes and finds no uip. An allow answer would skip the question of the agent.
+    [InlineData("C:\\tools\\uip.exe rpa analyze", "none", "uip rpa analyze")]
+    [InlineData("C:\\tools\\uip.exe rpa publish", "deny", "uip rpa publish")]
+    // PowerShell sees two more arguments, and Bash runs rm.
+    [InlineData("uip rpa analyze `rm a` ", "none", "uip rpa analyze ***")]
+    [InlineData("uip rpa analyze a(b)", "deny", "(not readable)")]
+    [InlineData("git status", "none", null)]
+    public void AnUnnamedShellIsReadInEachWay(string command, string expected, string? recorded)
+    {
+        foreach (bool[] shells in new bool[][] { [false, true], [true, false] })
+        {
+            var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "gemini-cli"), null, _guard.Audit) { Shells = shells };
+            string payload = GuardFolder.Payload("gemini-cli", command);
+            Assert.Equal(expected, GuardFolder.Decision(guard.Answer(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload)), DateTime.UtcNow) ?? ""));
+        }
+        var records = _guard.Records();
+        Assert.Equal(recorded == null ? 0 : 2, records.Count);
+        Assert.All(records, record => Assert.StartsWith(recorded!, record["agent.command"]));
+        Assert.All(records, record => Assert.Equal(expected, record["agent.decision"]));
     }
 
     [Fact]

@@ -19,7 +19,7 @@ internal sealed partial class UipCalls
     private static readonly HashSet<string> Wrappers =
     [
         "env", "sudo", "doas", "command", "builtin", "exec", "nohup", "time", "nice", "ionice", "timeout", "gtimeout",
-        "stdbuf", "setsid", "caffeinate", "xargs", "node", "watch", "winpty", "start", "return", ".", "source"
+        "stdbuf", "setsid", "caffeinate", "xargs", "node", "winpty", "start", "return", ".", "source"
     ];
     // These run text that they receive.
     private static readonly HashSet<string> Evaluators =
@@ -84,7 +84,8 @@ internal sealed partial class UipCalls
 
     [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
     private static partial Regex AfterDash();
-    [GeneratedRegex(@"(?i)(?<![\w-])uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip.
+    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])-[a-z]{1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();

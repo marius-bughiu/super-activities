@@ -24,6 +24,9 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     /// </summary>
     internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>The shells that an agent can use if it does not name one. True stands for PowerShell.</summary>
+    internal bool[] Shells { get; init; } = OperatingSystem.IsWindows() ? [false, true] : [false];
+
     internal static int Run(string[] args, Stream input, TextWriter output, TextWriter error)
     {
         if (args is ["guard", "--help" or "-h"])
@@ -82,10 +85,10 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
             return Finish(time, call, new(Decision.Deny, "policy", "The policy file is invalid. " + ex.Message));
         }
 
-        // An agent that does not name its shell can use any of the shells of the system.
-        bool[] shells = call.PowerShell is { } known ? [known] : OperatingSystem.IsWindows() ? [false, true] : [false];
-        // The process ends after the answer, also while this still runs.
-        var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands)).MaxBy(item => item.Decision)!);
+        bool[] shells = call.PowerShell is { } known ? [known] : Shells;
+        // The process ends after the answer, also while this still runs. A shell that finds no call has nothing to record.
+        var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands))
+            .MaxBy(item => (item.Decision, item.Rule != "none"))!);
         var verdict = judging.Wait(Limit) ? judging.Result
             : new(policy.Unknown, "unreadable", "The command mentions uip, but takes too long to read. Run uip as a plain command of its own.");
         return verdict.Rule == "none" ? Hook.Write(Decision.None, "") : Finish(time, call, verdict);

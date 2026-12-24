@@ -106,7 +106,7 @@ internal sealed class GuardPolicy
     {
         if (command.Class is not { } kind)
             return (Unknown, "unknown", $"\"{GuardRecord.Describe(command)}\" is not a known command. {command.Problem}");
-        if (command.IsHelp) return (Decision.Allow, "help", "It only prints help.");
+        if (command.IsHelp) return (Decision.Allow, "help", "It only prints help or the version.");
         if (kind is not (CommandClass.Local or CommandClass.Control) && Pin(call, kind) is { } pin)
             return (Decision.Deny, pin.Rule, $"\"{Name(command)}\" leaves the tenants or folders that the policy names. {pin.Problem}");
 

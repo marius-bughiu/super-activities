@@ -77,8 +77,10 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
             {
                 bool first = command.Words.Count == 0;
                 bool value = !called && c is '$' or '(' or '@' or '[' or '"' or '\'' or '-' or '+' || char.IsAsciiDigit(c);
+                int start = Position;
                 string word = ReadWord();
-                if (Current == '>' && word.Length > 0 && word.All(d => char.IsAsciiDigit(d) || d == Hole)) ReadRedirect(command);
+                // The number of a stream, or all of them. A variable or a quoted number is an argument.
+                if (Current == '>' && Source.AsSpan(start, Position - start) is "*" or [>= '1' and <= '6']) ReadRedirect(command);
                 else
                 {
                     // A script block with no command in front, as in "if (..) { .. }".
@@ -130,7 +132,7 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
             else
             {
                 // A comma makes an array, @name passes stored arguments and a lone ? is an alias of Where-Object.
-                bool splat = c == '@' && word.Length == 0 && IsName(Peek(1)) && !At("@uipath");
+                bool splat = c == '@' && word.Length == 0 && IsName(Peek(1)) && !At("@uipath/") && !At("@uipath\\");
                 bool pattern = c == '*' || c == '?' && !(word.Length == 0 && Peek(1) is ' ' or '{');
                 word.Append(splat || pattern || c == ',' ? Hole : c);
                 Position++;
@@ -223,8 +225,8 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
             return;
         }
         while (Current is ' ' or '\t') Position++;
-        bool dropped = At("$null");
+        int start = Position;
         if (ReadWord().Length == 0) throw new UnreadableCommandException("a redirection has no target");
-        if (!dropped) command.Redirected = true;
+        if (!Source.AsSpan(start, Position - start).Equals("$null", StringComparison.OrdinalIgnoreCase)) command.Redirected = true;
     }
 }

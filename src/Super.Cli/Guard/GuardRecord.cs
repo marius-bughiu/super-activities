@@ -14,18 +14,19 @@ internal static class GuardRecord
     private const string Hidden = "***";
     private const int MaxText = 512, MaxCommand = 4096;
 
-    // Options whose value names a place or a format. Everything else is hidden.
+    // Options whose value names a place, a format or the sign-in to use. Everything else is hidden.
     private static readonly HashSet<string> Shown =
     [
         "--tenant", "--tenant-id", "--folder", "--folder-id", "--folder-key", "--folder-path", "--target-folder-key",
         "--target-folder-path", "--parent-folder-key", "--parent-folder-path", "--project-dir", "--project-path",
         "--solution-folder", "--output", "--log-level", "--limit", "--offset", "--version", "--package-version",
-        "--release-key", "--job-key", "--process-key", "--queue-key", "--state"
+        "--release-key", "--job-key", "--process-key", "--queue-key", "--state", "--profile"
     ];
     // Options without a value. Behind any other unknown option the next word counts as its value.
     private static readonly HashSet<string> Flags =
     [
         "--yes", "--force", "--all", "--all-folders", "--all-fields", "--dry-run", "--local", "--remote", "--verbose", "--overwrite",
+        "--interactive", "--no-interactive",
         "--no-browser", "--include-prerelease", "--personal-workspace", "--shared-libraries", "--allow-any-feed", "--skip-build",
         "--skip-validation", "--skip-analyze", "--skip-imports", "--skip-dependency-optimization", "--split-packages",
         "--include-sources", "--no-include-sources", "--exclude-configured-sources", "--stop-on-rule-violation"
@@ -64,7 +65,6 @@ internal static class GuardRecord
     {
         var text = new StringBuilder("uip");
         if (command.Path.Length > 0) text.Append(' ').Append(command.Path);
-        if (command.IsHelp) return text.Append(" --help").ToString();
 
         string? option = null;
         bool argument = false;
@@ -102,7 +102,7 @@ internal static class GuardRecord
         || word.Length is > 2 and <= 64 && word.StartsWith("--", StringComparison.Ordinal) && word.All(c => c is >= 'a' and <= 'z' or '-');
 
     // The unknown word is the reason for the decision. Digits would make it look like a token.
-    private static bool IsWord(string word) => word.Length <= 32 && word.All(c => c is >= 'a' and <= 'z' or '-');
+    private static bool IsWord(string word) => word.Length is > 0 and <= 32 && word[0] != '-' && word.All(c => c is >= 'a' and <= 'z' or '-');
 
     // Keys and paths of project files.
     private static bool IsReference(string word) => Guid.TryParse(word, out _) || word == "." ||
