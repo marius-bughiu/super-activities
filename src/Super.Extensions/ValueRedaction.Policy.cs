@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using System.Text;
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
@@ -129,36 +129,17 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         for (int i = 0; i < matches.Count; i++) Count(matches[i].Detector);
         if (Rules.Mode == "drop") return null;
         if (matches[0].Detector == "limit") return RedactedValue;
-
-        var result = new StringBuilder(text.Length);
-        int start = 0;
-        for (int i = 0; i < matches.Count; i++)
-        {
-            var match = matches[i];
-            result.Append(text, start, match.Index - start);
-            result.Append(Rules.Credential is { } key
-                ? Token(key, text.AsSpan(match.Index, match.Length)) : match.Mask(text));
-            start = match.Index + match.Length;
-        }
-        return PreparedResult(result.Append(text, start, text.Length - start).ToString());
+        return PreparedResult(Rules.Credential is { } key ? Hash(text, matches, key) : RedactedText.Replace(text, matches));
     }
+
+    private static string Hash(string text, IReadOnlyList<RedactionMatch> matches, ConfigurationValue key) =>
+        RedactedText.Replace(text, matches, match => Token(key, text.AsSpan(match.Index, match.Length)));
 
     private static string Token(ConfigurationValue credential, ReadOnlySpan<char> value)
     {
-        Span<byte> key = stackalloc byte[32];
-        var bytes = new byte[Encoding.UTF8.GetByteCount(value)];
-        try
-        {
-            if (!Convert.TryFromBase64String(credential.GetValue(), key, out int size) || size != key.Length)
-                return RedactedValue;
-            Encoding.UTF8.GetBytes(value, bytes);
-            return "[hmac:" + Convert.ToHexString(HMACSHA256.HashData(key, bytes)).ToLowerInvariant() + "]";
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-            CryptographicOperations.ZeroMemory(bytes);
-        }
+        Span<byte> key = stackalloc byte[Pseudonym.KeySize];
+        try { return Pseudonym.TryReadKey(credential.GetValue(), key) ? Pseudonym.Create(key, value) : RedactedValue; }
+        finally { CryptographicOperations.ZeroMemory(key); }
     }
 }
 #pragma warning restore SUPEREXP001

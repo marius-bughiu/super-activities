@@ -21,6 +21,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
+| `M.Super.DataProtection.Activities` | `src/Super.DataProtection.Activities` | Offline [redaction, masking and tokens](docs/data-protection.md). **Depends on `M.Super.Extensions.Abstractions`** only. |
 | `M.Super.Diagnostics.Activities` | `src/Super.Diagnostics.Activities` | [Flight recorder](docs/flight-recorder.md) for recent activity transitions and [capture levels](docs/capture-level.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
@@ -236,6 +237,10 @@ Check one [Lock Scope](docs/coordination.md) per provider and one [Run Once](doc
 Redis on a real server. Confirm that the archive has both schema scripts and no database driver,
 which each project adds itself.
 
+Release **M.Super.DataProtection.Activities** after its **M.Super.Extensions.Abstractions** dependency.
+It does not need Extensions. Restore a [token](docs/token-format.md) of the previous version and compare
+**Hash for Join** with telemetry in the `hmac` mode.
+
 Release **M.Super.Diagnostics.Activities** after its **M.Super.Extensions** dependency.
 Verify [flight recorder](docs/flight-recorder.md) output on failure and on an explicit flush.
 Check that a successful workflow with no flush leaves no recording.
@@ -283,7 +288,8 @@ puts `2.0.0` above `2.0.0-rc.10`, which in turn beats `2.0.0-rc.2`. Changes unde
 `src/<Assembly>` directory since that tag stop the pack. For Extensions and the CLI,
 the check and train preview also include `src/Shared/*.cs`. Extensions also compiles
 `src/Shared/Analyzer/*.cs`. Governance compiles both and `src/Shared/Secrets/*.cs`. Abstractions
-and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
+and the CLI include `src/Shared/Secrets/SecretFormats.cs`. Extensions and DataProtection also compile
+`src/Shared/Redaction/*.cs`. Guardrails includes `src/Shared/Guardrails/*.cs`.
 Activities and JSON include `src/Shared/Business/*.cs`.
 The CLI includes both bundled project directories.
 The error identifies public API file changes

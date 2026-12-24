@@ -31,6 +31,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Calendar.Activities](src/Super.Calendar.Activities) | Unreleased |
 | [M.Super.Config.Activities](src/Super.Config.Activities) | Unreleased |
 | [M.Super.Coordination.Activities](src/Super.Coordination.Activities) | Unreleased |
+| [M.Super.DataProtection.Activities](src/Super.DataProtection.Activities) | Unreleased |
 | [M.Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | Unreleased |
 | [M.Super.Governance.Activities](src/Super.Governance.Activities) | Unreleased |
 | [M.Super.Guardrails.Activities](src/Super.Guardrails.Activities) | Unreleased |

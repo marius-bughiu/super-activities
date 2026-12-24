@@ -34,6 +34,8 @@ def source_paths(package):
         paths.append(":(glob)src/Shared/Secrets/*.cs")
     if package in (manifest.ABSTRACTIONS, manifest.CLI):
         paths.append("src/Shared/Secrets/SecretFormats.cs")
+    if package in ("M.Super.Extensions", "M.Super.DataProtection.Activities"):
+        paths.append(":(glob)src/Shared/Redaction/*.cs")
     if package == "M.Super.Guardrails.Activities":
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
     if package in ("M.Super.Activities", "M.Super.Json.Activities"):

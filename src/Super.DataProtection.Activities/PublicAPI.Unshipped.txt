@@ -1,0 +1,116 @@
+#nullable enable
+Super.DataProtection.Activities.DetokenizeValue
+Super.DataProtection.Activities.DetokenizeValue.Context.get -> System.Activities.InArgument<string!>?
+Super.DataProtection.Activities.DetokenizeValue.Context.set -> void
+Super.DataProtection.Activities.DetokenizeValue.DetokenizeValue() -> void
+Super.DataProtection.Activities.DetokenizeValue.Key.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.DetokenizeValue.Key.set -> void
+Super.DataProtection.Activities.DetokenizeValue.Token.get -> System.Activities.InArgument<string!>!
+Super.DataProtection.Activities.DetokenizeValue.Token.set -> void
+Super.DataProtection.Activities.DetokenizeValue.Value.get -> System.Activities.OutArgument<string!>?
+Super.DataProtection.Activities.DetokenizeValue.Value.set -> void
+Super.DataProtection.Activities.HashForJoin
+Super.DataProtection.Activities.HashForJoin.Hash.get -> System.Activities.OutArgument<string!>?
+Super.DataProtection.Activities.HashForJoin.Hash.set -> void
+Super.DataProtection.Activities.HashForJoin.HashForJoin() -> void
+Super.DataProtection.Activities.HashForJoin.Key.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.HashForJoin.Key.set -> void
+Super.DataProtection.Activities.HashForJoin.Value.get -> System.Activities.InArgument<string!>!
+Super.DataProtection.Activities.HashForJoin.Value.set -> void
+Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskFormat.Card = 0 -> Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskFormat.Custom = 3 -> Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskFormat.Email = 1 -> Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskFormat.Phone = 2 -> Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskValue
+Super.DataProtection.Activities.MaskValue.Format.get -> Super.DataProtection.Activities.MaskFormat
+Super.DataProtection.Activities.MaskValue.Format.set -> void
+Super.DataProtection.Activities.MaskValue.MaskValue() -> void
+Super.DataProtection.Activities.MaskValue.MaskedValue.get -> System.Activities.OutArgument<string!>?
+Super.DataProtection.Activities.MaskValue.MaskedValue.set -> void
+Super.DataProtection.Activities.MaskValue.Pattern.get -> System.Activities.InArgument<string!>?
+Super.DataProtection.Activities.MaskValue.Pattern.set -> void
+Super.DataProtection.Activities.MaskValue.Value.get -> System.Activities.InArgument<string!>!
+Super.DataProtection.Activities.MaskValue.Value.set -> void
+Super.DataProtection.Activities.RedactText
+Super.DataProtection.Activities.RedactText.Detectors.get -> System.Activities.InArgument<string![]!>?
+Super.DataProtection.Activities.RedactText.Detectors.set -> void
+Super.DataProtection.Activities.RedactText.Findings.get -> System.Activities.OutArgument<Super.DataProtection.Activities.SensitiveFinding![]!>?
+Super.DataProtection.Activities.RedactText.Findings.set -> void
+Super.DataProtection.Activities.RedactText.Patterns.get -> System.Activities.InArgument<string![]!>?
+Super.DataProtection.Activities.RedactText.Patterns.set -> void
+Super.DataProtection.Activities.RedactText.RedactText() -> void
+Super.DataProtection.Activities.RedactText.RedactedText.get -> System.Activities.OutArgument<string!>?
+Super.DataProtection.Activities.RedactText.RedactedText.set -> void
+Super.DataProtection.Activities.RedactText.Text.get -> System.Activities.InArgument<string!>!
+Super.DataProtection.Activities.RedactText.Text.set -> void
+Super.DataProtection.Activities.SensitiveFinding
+Super.DataProtection.Activities.SensitiveFinding.Length.get -> int
+Super.DataProtection.Activities.SensitiveFinding.Offset.get -> int
+Super.DataProtection.Activities.SensitiveFinding.SensitiveFinding(string! type, int offset, int length) -> void
+Super.DataProtection.Activities.SensitiveFinding.Type.get -> string!
+Super.DataProtection.Activities.TokenizeValue
+Super.DataProtection.Activities.TokenizeValue.Context.get -> System.Activities.InArgument<string!>?
+Super.DataProtection.Activities.TokenizeValue.Context.set -> void
+Super.DataProtection.Activities.TokenizeValue.Key.get -> System.Activities.InArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.TokenizeValue.Key.set -> void
+Super.DataProtection.Activities.TokenizeValue.KeyId.get -> System.Activities.InArgument<string!>?
+Super.DataProtection.Activities.TokenizeValue.KeyId.set -> void
+Super.DataProtection.Activities.TokenizeValue.Token.get -> System.Activities.OutArgument<string!>?
+Super.DataProtection.Activities.TokenizeValue.Token.set -> void
+Super.DataProtection.Activities.TokenizeValue.TokenizeValue() -> void
+Super.DataProtection.Activities.TokenizeValue.Value.get -> System.Activities.InArgument<string!>!
+Super.DataProtection.Activities.TokenizeValue.Value.set -> void
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Context.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Context.set -> void
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.DetokenizeValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Key.set -> void
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Token.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Token.set -> void
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Value.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel.Value.set -> void
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Hash.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Hash.set -> void
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.HashForJoinViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Key.set -> void
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.HashForJoinViewModel.Value.set -> void
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Format.get -> System.Activities.DesignViewModels.DesignProperty<Super.DataProtection.Activities.MaskFormat>!
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Format.set -> void
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.MaskValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.MaskedValue.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.MaskedValue.set -> void
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Pattern.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Pattern.set -> void
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.MaskValueViewModel.Value.set -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Detectors.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Detectors.set -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Findings.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.DataProtection.Activities.SensitiveFinding![]!>!
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Findings.set -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Patterns.get -> System.Activities.DesignViewModels.DesignInArgument<string![]!>!
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Patterns.set -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.RedactTextViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.RedactedText.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.RedactedText.set -> void
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.RedactTextViewModel.Text.set -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Context.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Context.set -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Key.get -> System.Activities.DesignViewModels.DesignInArgument<System.Security.SecureString!>!
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Key.set -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.KeyId.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.KeyId.set -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Token.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Token.set -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.TokenizeValueViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel.Value.set -> void
+override Super.DataProtection.Activities.SensitiveFinding.ToString() -> string!

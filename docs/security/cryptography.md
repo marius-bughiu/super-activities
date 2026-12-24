@@ -8,8 +8,9 @@ follow a FIPS policy. Super is not FIPS validated or certified.
 
 - Use `System.Security.Cryptography` and `System.Net.Security`, which hand the work to
   [operating system libraries](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography).
-  Any other implementation needs an accepted decision record (ADR) before it ships. Write it as a
-  page in `docs/`, like the [JSON Schema decision](../json-schema-engine.md). There are none today.
+  Any other implementation needs an accepted decision record (ADR) before it ships. There are none today.
+- A combination of platform algorithms that is not a standard mode needs such a record too. The
+  [token format](../token-format.md) is the only one. Write a record as a page in `docs/`.
 - Do not ship MD5, SHA-1, DES, TripleDES or RC2.
   [CA5350](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5350) and
   [CA5351](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5351)
@@ -39,6 +40,11 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md) or [step](../run-once.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70 |
+| HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) in telemetry and from [Hash for Join](../data-protection.md) | 256 bits | Orchestrator credential asset | Platform | Robot | [Pseudonym.cs](../../src/Shared/Redaction/Pseudonym.cs) | #108, #57 |
+| AES | Encrypts [reversible tokens](../token-format.md) in CBC mode | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
+| HKDF | Derives both keys of a token | 256 bits | Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
+| HMAC-SHA-256 | Authenticates a token and gives its IV | 256 bits | HKDF from the user's key, an Orchestrator credential asset | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
+| SHA-256 | Hash inside that HKDF | None | None | Platform | Robot | [ValueToken.cs](../../src/Super.DataProtection.Activities/ValueToken.cs) | #57 |
 | HMAC-SHA-256 | Tells proxy passwords apart in the in-memory profile cache | 256 bits | Random, made when the process starts and never stored | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | Random numbers | Key for that HMAC | 256 bits | Operating system | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
 | SHA-256 | Names a set of proxy and TLS settings, without the password | None | None | Platform | Robot and CLI | [HttpProfile.cs](../../src/Super.Extensions.Core/Networking/HttpProfile.cs) | #91 |
@@ -50,7 +56,6 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | X.509 | Checks a server certificate against the configured CA file | Set by the certificates, with no minimum in Super | Public certificates in a PEM file | Platform | Robot and CLI | [OutboundTls.cs](../../src/Super.Extensions.Core/Networking/OutboundTls.cs) | #91 |
 | SHA-256 | Digest of each loaded assembly | None | None | Platform | Robot | [AssemblyDigest.cs](../../src/Super.Extensions/AssemblyDigest.cs) | #111, #112 |
 | TLS | The same settings for a sink that opens its own connection | Negotiated | TLS handshake | Platform | Robot | [OutboundHttp.cs](../../src/Super.Extensions/OutboundHttp.cs) | #91 |
-| HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) for redacted values | 256 bits | Orchestrator credential asset | Platform | Robot | [ValueRedaction.Policy.cs](../../src/Super.Extensions/ValueRedaction.Policy.cs) | #108 |
 | SHA-256 | Digest of the screened text in a decision record | None | None | Platform | Robot | [GuardrailRecord.cs](../../src/Super.Guardrails.Activities/GuardrailRecord.cs) | #28 |
 | Random numbers | Marker around untrusted text in a prompt | 128 bits | Operating system | Platform | Robot | [TextPreparation.cs](../../src/Super.Guardrails.Activities/TextPreparation.cs) | #28 |
 | ECDSA | Accepts an elliptic curve key for mutual TLS | At least 256 bits | PFX file or Windows certificate store | Platform | Robot | [OAuthCertificate.cs](../../src/Super.Http.Activities/OAuthCertificate.cs) | #54 |
@@ -138,7 +143,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#51](https://github.com/marius-bughiu/super-activities/issues/51) | Negotiate sign-in, which is Kerberos or NTLM | Not decided | Operating system | Robot |
 | [#52](https://github.com/marius-bughiu/super-activities/issues/52) | TLS for HL7 messages, which do not use HTTP. FHIR sign-in reuses the OAuth code of #54 | Not decided | Not decided | Robot |
 | [#56](https://github.com/marius-bughiu/super-activities/issues/56) | AES-256-GCM for fields, with data keys wrapped by the customer's key | Data key made on the Robot. Wrapping key in the customer's KMS | `AesGcm`. The KMS wraps the data key | Robot and KMS |
-| [#57](https://github.com/marius-bughiu/super-activities/issues/57) | Reversible tokens with deterministic encryption | Orchestrator credential asset | Not decided. .NET has no AES-SIV or FF1, so this needs a decision record | Robot |
 | [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps | Checkpoints: a KMS, so that the key never reaches the Robot, or a local certificate store as a weaker mode. HMAC: not decided | Platform. The KMS signs checkpoints | Robot and KMS, CLI checks |
 | [#90](https://github.com/marius-bughiu/super-activities/issues/90) | TLS for the syslog sink | Super's [network settings](../outbound-http.md) | Platform | Robot |
 | [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |

@@ -39,6 +39,8 @@ use the same experimental diagnostic as observers.
 ## Detect sensitive text
 
 Use the experimental `RedactionDetectors.Default.Find(text)` to locate common patterns offline.
+Pass names from `RedactionDetectors.Names` to the constructor to use only those detectors, and a
+time limit to search long documents.
 Each result describes a range in the original text. Use `IRedactionPolicy.Redact` for the
 run's configured replacement or omission. Review the
 [detectors and limits](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)

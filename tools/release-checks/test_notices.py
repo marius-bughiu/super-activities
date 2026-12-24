@@ -134,7 +134,8 @@ class NoticeTests(unittest.TestCase):
         project = f"M.Super.{feature}.Activities"
         path = self.root / f"{feature}.nupkg"
         projects = {project.lower(): ({name.lower() for name in runtime}, b"notices"),
-                    "m.super.extensions": (set(), b"extensions"), "m.super.json.activities": (set(), b"json")}
+                    "m.super.extensions": (set(), b"extensions"), "m.super.extensions.abstractions": (set(), b""),
+                    "m.super.json.activities": (set(), b"json")}
         deps = "".join(f'<dependency id="{name}" exclude="Runtime"/>' if name == exclude_runtime
                        else f'<dependency id="{name}"/>' for name in sorted(declared))
         with ZipFile(path, "w") as archive:
@@ -274,6 +275,21 @@ class NoticeTests(unittest.TestCase):
         for dll in ("Super.Extensions", protected_data):
             with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "only its activity assembly"):
                 verify(approved, dll)
+
+    def test_data_protection_works_without_the_extensions_package(self):
+        runtime = {"System.Activities.ViewModels"}
+        approved = runtime | {"M.Super.Extensions.Abstractions"}
+
+        def verify(dependencies, extra=None):
+            self.verify_activity_dependencies("DataProtection", runtime, dependencies, extra)
+
+        verify(approved)
+        for changed in (approved - runtime, runtime, approved | {"M.Super.Extensions"},
+                        approved | {"BouncyCastle.Cryptography"}, approved | {"UiPath.Workflow.Runtime"}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "DataProtection dependency"):
+                verify(changed)
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            verify(approved, "Super.Extensions.Abstractions")
 
     def test_coordination_adds_only_the_redis_client(self):
         approved = {"System.Activities.ViewModels", "StackExchange.Redis"}

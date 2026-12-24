@@ -64,6 +64,12 @@ with different versions share locks and finished steps, so keep the [stored name
 and their meaning. Record the [open Robot checks](robot-compatibility.md#check-the-coordination-activities)
 before the first release.
 
+The [data protection activities](data-protection.md) use `M.Super.DataProtection.Activities-v` tags and
+start at `1.0` without a validation baseline. Release the matching Abstractions package first.
+Stored [tokens](token-format.md) and hashes depend on the code, so an existing test vector must
+never change. A new token format gets a new prefix, and the old one stays readable. A detector
+that finds more or less text changes the result of Redact Text and belongs in the changelog.
+
 The unreleased [Super CLI](cli.md) uses its own `M.Super.Cli-v` tags. It bundles Core and
 Abstractions in a .NET 10 tool with the command `super`. Check command names, arguments, exit codes and
 JSON reports for compatibility when reviewing a change.

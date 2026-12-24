@@ -10,6 +10,10 @@
 
 - `ConfigurationSource` identifies workbook, base file, overlay and override values.
 
+- Select single detectors by name with a new `RedactionDetectors` constructor.
+  `RedactionDetectors.Names` lists them. Another constructor also sets the time limit for documents.
+- `ISuppressArgumentCapture` now lives here, in the same namespace. An activity can opt out
+  of argument capture without a reference to `M.Super.Extensions`.
 - `RedactionDetectors` now implements the experimental `IRedactionDetector`
   contract used by [Guardrails](https://github.com/marius-bughiu/super-activities/blob/main/docs/guardrails.md).
 - Join lifecycle observations to [job provenance](https://github.com/marius-bughiu/super-activities/blob/main/docs/job-provenance.md)

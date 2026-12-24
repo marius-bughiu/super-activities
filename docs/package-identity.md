@@ -96,8 +96,8 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
-**Coordination**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**, **OpenTelemetry** and **Security**
-as feature labels.
+**Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**,
+**OpenTelemetry** and **Security** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -173,6 +173,10 @@ end of a job in it and remove the log.
 For `M.Super.Coordination.Activities`, verify the [lock](coordination.md) and
 [step activities](run-once.md) with two jobs on two robots and a test server. Check the designer, the messages for a busy resource
 and the database drivers in a new project. Explain that the user provides the server.
+
+For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
+synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
+detectors miss, and that the package is not FIPS validated.
 
 For each candidate, also complete these shared checks.
 

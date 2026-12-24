@@ -23,6 +23,11 @@ for affected and patched versions.
 
 - [Redaction](docs/redaction-policy.md) recognizes passwords in connection strings and URLs,
   and tokens of more providers, such as GitLab, Slack, Stripe, OpenAI, Anthropic and UiPath.
+- [M.Super.DataProtection.Activities](docs/data-protection.md) removes personal data on the
+  Robot without a server or Super Initialize. It adds **Redact Text**, **Mask Value**,
+  **Tokenize Value**, **Detokenize Value** and **Hash for Join**. The [token
+  format](docs/token-format.md) is documented with test vectors. Try the
+  [sample](samples/data-protection/README.md).
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

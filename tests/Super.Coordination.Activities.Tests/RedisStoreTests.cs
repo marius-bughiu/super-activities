@@ -168,10 +168,14 @@ public sealed class RedisStoreTests : IDisposable
     [Fact]
     public async Task CancellationStopsAWaitForTheServer()
     {
-        var store = await Open(Impatient);
+        var store = await Open(",asyncTimeout=5000");
         _server.Silent = true;
-        using var cancel = new CancellationTokenSource(200);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.TryAcquireAsync(Lock, cancel.Token));
+        using var cancel = new CancellationTokenSource();
+        var waiting = store.TryAcquireAsync(Lock, cancel.Token);
+        // A fixed time could end after the client's own limit on a busy build machine.
+        await ManualClock.Eventually(() => _server.Scripts == 1);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         // The server had granted the permit. Closing does not stop the release that was sent after it.
         await store.DisposeAsync();
         await ManualClock.Eventually(() => _server.Scripts == 2 && _server.Holders == 0);

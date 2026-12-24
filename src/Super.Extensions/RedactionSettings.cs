@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Super.Shared;
 using UiPath.Activities.Api.Base;
 
 namespace Super.Extensions;
@@ -41,11 +42,10 @@ internal sealed class RedactionSettings
             {
                 var key = (settings as IConfigurationResolver)?.Resolve(SuperExtensionsSettingKeys.RedactionHmacKey, secret: true);
                 if (key?.Source != ConfigurationSource.Asset) throw new FormatException();
-                Span<byte> bytes = stackalloc byte[32];
+                Span<byte> bytes = stackalloc byte[Pseudonym.KeySize];
                 try
                 {
-                    if (!Convert.TryFromBase64String(key.GetValue(), bytes, out int size) || size != bytes.Length)
-                        throw new FormatException();
+                    if (!Pseudonym.TryReadKey(key.GetValue(), bytes)) throw new FormatException();
                 }
                 finally { CryptographicOperations.ZeroMemory(bytes); }
                 policy.Credential = key;

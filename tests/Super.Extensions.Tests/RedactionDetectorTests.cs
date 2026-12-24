@@ -136,9 +136,52 @@ public sealed class RedactionDetectorTests
         }
     }
 
+    // A log line or a JSON text shows a line break as \n. The letter is no part of the value after it.
+    [Theory]
+    [InlineData(@"\n")]
+    [InlineData(@"\t")]
+    [InlineData(@"\r\n")]
+    [InlineData(@"\\n")]
+    public void AValueAfterAWrittenLineBreakIsFound(string gap)
+    {
+        string token = "ghp" + "_" + new string('x', 36), before = "sent by" + gap;
+        Assert.Equal(new RedactionMatch("github", before.Length, token.Length),
+            Assert.Single(RedactionDetectors.Default.Find(before + token + gap + "next")));
+        Assert.Equal(new RedactionMatch("card", before.Length, 16),
+            Assert.Single(RedactionDetectors.Default.Find(before + "4111111111111111" + gap)));
+        Assert.Equal(new RedactionMatch("regex-1", before.Length, 4),
+            Assert.Single(new RedactionDetectors([@"\bC-\d+\b"]).Find(before + "C-17" + gap)));
+        // The letter looks like a part of the address, so it is hidden too.
+        Assert.Equal(new RedactionMatch("email", before.Length - 1, 16),
+            Assert.Single(RedactionDetectors.Default.Find(before + "ana@example.org" + gap)));
+        Assert.Empty(RedactionDetectors.Default.Find(before + "order 17" + gap));
+    }
+
+    [Fact]
+    public void OneTokenEndsTheSearchOfSeveralTexts()
+    {
+        using var stop = new CancellationTokenSource();
+        var detectors = new RedactionDetectors(["order"]);
+        Assert.Single(detectors.Find("order 17", stop.Token));
+        stop.Cancel();
+        // A card number needs no expression.
+        foreach (var text in new[] { "order 17", "4111111111111111", "", new string('x', 1_000_001) })
+            Assert.Throws<OperationCanceledException>(() => detectors.Find(text, stop.Token));
+        Assert.Throws<OperationCanceledException>(() => new RedactionDetectors(null, ["card"]).Find("4111111111111111", stop.Token));
+        Assert.Throws<ArgumentNullException>(() => detectors.Find(null!, stop.Token));
+    }
+
     [Fact]
     public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
         Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));
+
+    [Theory]
+    [InlineData("order .", 0, 8)]
+    [InlineData(@"\uDE00", 6, 2)]
+    [InlineData(@"\uD83D", 6, 2)]
+    [InlineData("[^a-z ]", 6, 2)]
+    public void ACustomPatternNeverLeavesHalfOfAnEmoji(string pattern, int index, int length) => Assert.Equal(new RedactionMatch("regex-1", index, length),
+        Assert.Single(new RedactionDetectors([pattern]).Find("order \U0001F600x")));
 
     [Fact]
     public void ACustomPatternMasksItsWholeMatch() => Assert.Equal(new RedactionMatch("regex-1", 0, 8),
@@ -243,6 +286,34 @@ public sealed class RedactionDetectorTests
         Assert.Throws<ArgumentException>(() => new RedactionDetectors([" "]));
         Assert.Throws<ArgumentException>(() => new RedactionDetectors([new string('x', 513)]));
         Assert.Throws<ArgumentException>(() => new RedactionDetectors(Enumerable.Repeat("x", 9)));
+    }
+
+    [Fact]
+    public void SelectionRunsOnlyTheNamedDetectors()
+    {
+        const string text = "4111 1111 1111 1111 ana@example.org CUSTOMER-123456";
+        Assert.Equal(["email"], new RedactionDetectors(null, ["email"]).Find(text).Select(match => match.Detector));
+        Assert.Equal(["regex-1"], new RedactionDetectors(["CUSTOMER-[0-9]{6}"], []).Find(text).Select(match => match.Detector));
+        Assert.Empty(new RedactionDetectors(null, []).Find(text));
+        Assert.Equal(new RedactionDetectors().Find(text), new RedactionDetectors(null, RedactionDetectors.Names).Find(text));
+        Assert.Contains("card", RedactionDetectors.Names);
+        Assert.Equal(RedactionDetectors.Names.Count, RedactionDetectors.Names.Distinct().Count());
+        var error = Assert.Throws<ArgumentException>(() => new RedactionDetectors(null, ["emails"]));
+        Assert.Contains(string.Join(", ", RedactionDetectors.Names), error.Message);
+        Assert.Throws<ArgumentNullException>(() => new RedactionDetectors(null, null!));
+    }
+
+    [Fact]
+    public void ALongerTimeLimitChangesNothingElse()
+    {
+        const string text = "4111 1111 1111 1111 ana@example.org CUSTOMER-123456";
+        string[] patterns = ["CUSTOMER-[0-9]{6}"];
+        var limit = TimeSpan.FromSeconds(5);
+        Assert.Equal(new RedactionDetectors(patterns).Find(text), new RedactionDetectors(patterns, null, limit).Find(text));
+        Assert.Equal(["email"], new RedactionDetectors(null, ["email"], limit).Find(text).Select(match => match.Detector));
+        var slow = new RedactionDetectors(["^(a+)+$"], [], TimeSpan.FromMilliseconds(20));
+        Assert.Equal("limit", Assert.Single(slow.Find(new string('a', 500) + "!")).Detector);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedactionDetectors(null, null, TimeSpan.Zero));
     }
 
     [Fact]

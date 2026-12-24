@@ -1,0 +1,24 @@
+<Activity x:Class="RestoreEmail"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:sec="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.DataProtection.Activities;assembly=Super.DataProtection.Activities">
+  <x:Members>
+    <x:Property Name="in_EmailToken" Type="InArgument(x:String)" />
+    <x:Property Name="in_TokenKey" Type="InArgument(sec:SecureString)" />
+    <x:Property Name="out_Email" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.DataProtection.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Restore an email address">
+    <super:DetokenizeValue DisplayName="Private: Restore the address" Token="[in_EmailToken]"
+        Key="[in_TokenKey]" Context="customer.email" Value="[out_Email]" />
+  </Sequence>
+</Activity>

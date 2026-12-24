@@ -509,6 +509,13 @@
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
+      "M.Super.DataProtection.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions.Abstractions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "M.Super.Diagnostics.Activities": {
         "type": "Project",
         "dependencies": {
@@ -1248,6 +1255,13 @@
         "type": "Project",
         "dependencies": {
           "StackExchange.Redis": "[2.7.33, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
+      "M.Super.DataProtection.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "M.Super.Extensions.Abstractions": "[1.0.0, )",
           "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },

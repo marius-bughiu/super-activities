@@ -1,0 +1,50 @@
+{
+  "AssemblyRelativePath": "Super.DataProtection.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.DataProtection.Activities.RedactText",
+      "ShortName": "RedactText",
+      "DisplayNameKey": "Redact Text",
+      "DescriptionKey": "Replaces card numbers, email addresses, credentials and other sensitive values in a text.",
+      "CategoryKey": "Data Protection",
+      "IconKey": "RedactText.svg",
+      "ViewModelType": "Super.DataProtection.Activities.ViewModels.RedactTextViewModel"
+    },
+    {
+      "FullName": "Super.DataProtection.Activities.MaskValue",
+      "ShortName": "MaskValue",
+      "DisplayNameKey": "Mask Value",
+      "DescriptionKey": "Hides most of a card number, email address, phone number or value with your own format.",
+      "CategoryKey": "Data Protection",
+      "IconKey": "MaskValue.svg",
+      "ViewModelType": "Super.DataProtection.Activities.ViewModels.MaskValueViewModel"
+    },
+    {
+      "FullName": "Super.DataProtection.Activities.TokenizeValue",
+      "ShortName": "TokenizeValue",
+      "DisplayNameKey": "Tokenize Value",
+      "DescriptionKey": "Replaces a value with an encrypted token that Detokenize Value can turn back.",
+      "CategoryKey": "Data Protection",
+      "IconKey": "TokenizeValue.svg",
+      "ViewModelType": "Super.DataProtection.Activities.ViewModels.TokenizeValueViewModel"
+    },
+    {
+      "FullName": "Super.DataProtection.Activities.DetokenizeValue",
+      "ShortName": "DetokenizeValue",
+      "DisplayNameKey": "Detokenize Value",
+      "DescriptionKey": "Restores the value behind a token from Tokenize Value.",
+      "CategoryKey": "Data Protection",
+      "IconKey": "DetokenizeValue.svg",
+      "ViewModelType": "Super.DataProtection.Activities.ViewModels.DetokenizeValueViewModel"
+    },
+    {
+      "FullName": "Super.DataProtection.Activities.HashForJoin",
+      "ShortName": "HashForJoin",
+      "DisplayNameKey": "Hash for Join",
+      "DescriptionKey": "Creates the same keyed hash as Super's telemetry redaction, so records can be joined without the value.",
+      "CategoryKey": "Data Protection",
+      "IconKey": "HashForJoin.svg",
+      "ViewModelType": "Super.DataProtection.Activities.ViewModels.HashForJoinViewModel"
+    }
+  ]
+}

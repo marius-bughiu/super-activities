@@ -155,6 +155,21 @@ class TrainTests(unittest.TestCase):
                 self.git("commit", "-m", "Change " + file)
                 self.assertEqual(expected, set(release.preview(self.root, packages)))
 
+    def test_extensions_and_data_protection_preview_shared_redaction_changes(self):
+        protection = "M.Super.DataProtection.Activities"
+        self.git("tag", protection + "-v1.0.1")
+        packages = {**PACKAGES, protection: []}
+        for package in packages:
+            history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
+            history.mkdir(parents=True)
+            (history / "baseline.txt").write_text("1.0.1")
+        shared = Path("src/Shared/Redaction/Pseudonym.cs")
+        (self.root / shared.parent).mkdir(parents=True)
+        (self.root / shared).write_text("// change")
+        self.git("add", shared)
+        self.git("commit", "-m", "Shared redaction change")
+        self.assertEqual({CORE: "", protection: ""}, release.preview(self.root, packages))
+
     def test_only_guardrails_previews_shared_prompt_screening_changes(self):
         guardrails = "M.Super.Guardrails.Activities"
         self.git("tag", guardrails + "-v1.0.1")

@@ -1,3 +1,4 @@
+Super.Extensions.ISuppressArgumentCapture
 Super.Extensions.ISink
 Super.Extensions.ISink.ExportAsync(System.Collections.Generic.IReadOnlyList<Super.Extensions.SinkEvent!>! batch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Super.Extensions.SinkEvent
@@ -141,7 +142,11 @@ Super.Extensions.SuperExtensionAttribute.SuperExtensionAttribute(System.Type! ex
 [SUPEREXP001]Super.Extensions.IRedactionDetector
 [SUPEREXP001]Super.Extensions.IRedactionDetector.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
+[SUPEREXP001]Super.Extensions.RedactionDetectors.Find(string! text, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Super.Extensions.RedactionMatch>!
 [SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns = null) -> void
+[SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns, System.Collections.Generic.IEnumerable<string!>! names) -> void
+[SUPEREXP001]Super.Extensions.RedactionDetectors.RedactionDetectors(System.Collections.Generic.IEnumerable<string!>? patterns, System.Collections.Generic.IEnumerable<string!>? names, System.TimeSpan timeout) -> void
+[SUPEREXP001]static Super.Extensions.RedactionDetectors.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 [SUPEREXP001]Super.Extensions.RedactionMatch
 [SUPEREXP001]Super.Extensions.RedactionMatch.Deconstruct(out string! Detector, out int Index, out int Length) -> void
 [SUPEREXP001]Super.Extensions.RedactionMatch.Detector.get -> string!

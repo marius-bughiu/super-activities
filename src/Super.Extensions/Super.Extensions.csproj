@@ -15,6 +15,7 @@
     <Compile Include="../Super.Extensions.Abstractions/ExperimentalAttribute.cs" Link="ExperimentalAttribute.cs" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="../Shared/Analyzer/*.cs" Link="Shared/Analyzer/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Redaction/*.cs" Link="Shared/Redaction/%(Filename)%(Extension)" />
     <ProjectReference Include="../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <ProjectReference Include="../Super.Extensions.Core/Super.Extensions.Core.csproj" />
     <!-- UiPath.Workflow brings UiPath.Workflow.Runtime + the bundled System.Xaml
@@ -43,6 +44,7 @@
     <InternalsVisibleTo Include="Super.Http.Activities" />
     <InternalsVisibleTo Include="Super.Http.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Audit.Activities.Tests" />
+    <InternalsVisibleTo Include="Super.DataProtection.Activities.Tests" />
     <InternalsVisibleTo Include="Super.OpenTelemetry.Activities" />
     <InternalsVisibleTo Include="Super.OpenTelemetry.Activities.Tests" />
   </ItemGroup>
