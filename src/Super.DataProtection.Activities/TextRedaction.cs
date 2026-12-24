@@ -252,6 +252,9 @@ internal sealed class TextRedaction
     {
         if (_parts == null)
         {
+            // In JSON, an emoji can be two escape sequences, and an expression can match one of them.
+            if (start > 0 && char.IsSurrogatePair(_text, start - 1)) start--;
+            if (end < _text.Length && char.IsSurrogatePair(_text, end - 1)) end++;
             var touched = _edits.Where(one => one.Index < end && one.End > start).ToArray();
             if (touched.Length > 0) (start, end) = (Math.Min(start, touched[0].Index), Math.Max(end, touched[^1].End));
             _edits = _edits.Except(touched).Append(new(start, end - start, Hidden)).OrderBy(one => one.Index).ToArray();

@@ -175,6 +175,14 @@ public sealed class RedactionDetectorTests
     public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
         Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));
 
+    [Theory]
+    [InlineData("order .", 0, 8)]
+    [InlineData(@"\uDE00", 6, 2)]
+    [InlineData(@"\uD83D", 6, 2)]
+    [InlineData("[^a-z ]", 6, 2)]
+    public void ACustomPatternNeverLeavesHalfOfAnEmoji(string pattern, int index, int length) => Assert.Equal(new RedactionMatch("regex-1", index, length),
+        Assert.Single(new RedactionDetectors([pattern]).Find("order \U0001F600x")));
+
     [Fact]
     public void ACustomPatternMasksItsWholeMatch() => Assert.Equal(new RedactionMatch("regex-1", 0, 8),
         Assert.Single(new RedactionDetectors([@"order (?<value>\d+)"]).Find("order 17")));

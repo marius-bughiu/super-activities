@@ -245,10 +245,18 @@ public sealed class RedactionDetectors : IRedactionDetector
             if (match.Length == 0 || hits?.Count == MaxMatches)
                 return false;
             var range = secret(match);
-            (hits ??= []).Add(new(name, range.Index, range.Length));
+            int start = range.Index, end = start + range.Length;
+            // A custom pattern can match half of an emoji. The other half alone would be no valid text.
+            if (SplitsPair(text, start))
+                start--;
+            if (SplitsPair(text, end))
+                end++;
+            (hits ??= []).Add(new(name, start, end - start));
         }
         return true;
     }
+
+    private static bool SplitsPair(string text, int index) => index > 0 && index < text.Length && char.IsSurrogatePair(text[index - 1], text[index]);
 
     private static List<RedactionMatch> Merge(List<RedactionMatch> hits)
     {

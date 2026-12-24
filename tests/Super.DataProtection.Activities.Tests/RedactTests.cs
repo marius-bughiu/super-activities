@@ -266,6 +266,10 @@ public sealed class RedactTests
     // At the outer level, the text of the inner document has one more backslash.
     [InlineData("""{"body":"{\"a\\nb\":[4711,true]}"}""", "nb", """{"body":"{\"a[redacted]\":[4711,true]}"}""")]
     [InlineData("""{"body":"{\"a\\nb\":[4711,true]}"}""", """b\\":\[4711,tr""", """{"body":"{\"a\\n[redacted]\":[\"[redacted]\",\"[redacted]ue\"]}"}""")]
+    // Half of an emoji is no valid text.
+    [InlineData("[\"a\U0001F600b\"]", @"\uD83D", "[\"a[redacted]b\"]")]
+    [InlineData("""{"a":"\ud83d\ude00b"}""", """a":"\\ud83d""", """{"[redacted]":"[redacted]b"}""")]
+    [InlineData("""{"a":"\ud83d\ude00b"}""", @"\\ude00", """{"a":"[redacted]b"}""")]
     // Without a name or value there is nothing to hide.
     [InlineData("""{"a":""}""", "[{}:\"]+", """{"a":""}""")]
     public void AnExpressionKeepsJsonValid(string text, string pattern, string expected)
@@ -288,7 +292,9 @@ public sealed class RedactTests
             6 => JsonSerializer.Serialize("[" + Value(depth + 1) + "]"),
             _ => Text(depth)
         };
-        string Text(int _) => JsonSerializer.Serialize(string.Concat(Enumerable.Range(0, random.Next(6)).Select(_ => "ab \n\"\\é/{:,"[random.Next(11)])));
+        string[] signs = ["a", "b", " ", "\n", "\"", "\\", "é", "/", "{", ":", ",", "\U0001F600"];
+        string Text(int _) => JsonSerializer.Serialize(string.Concat(Enumerable.Range(0, random.Next(6)).Select(_ => signs[random.Next(signs.Length)])),
+            random.Next(2) == 0 ? null : new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         // Every level keeps its brackets, and no name or value holds a part any more. Returns the number of inner documents.
         static int Compare(JsonElement before, JsonElement after, string[] parts)
         {
