@@ -103,8 +103,8 @@ internal sealed partial class SplunkSink
     // Batches without a result, and questions on their way.
     private int _batches, _questions;
     private bool _watching;
-    // How often an answer showed that the indexer had restarted.
-    private int _restarts;
+    // How often an answer showed that the indexer had restarted, and the number of all signs that the watcher knows.
+    private int _restarts, _seen;
     private long _confirmed;
     // False after no acknowledgement came for all copies of a batch. Resending every later batch would only multiply the events.
     private bool _confirms = true;
@@ -193,7 +193,6 @@ internal sealed partial class SplunkSink
                 // way, it was the same restart.
                 if (breaks == Breaks) _restarts++;
                 breaks = Breaks;
-                foreach (var request in _waiting) AskSoon(request.Channel);
             }
             channel.Last = id ?? channel.Last;
             // Before anything about the channel is settled, because an early confirmation can mean this request.
@@ -205,8 +204,8 @@ internal sealed partial class SplunkSink
                 _waitingBytes += request.Bytes;
                 shipment.Owner.Open++;
                 while (_waitingBytes > MaxWaitingBytes) GiveUp(_waiting.First!.Value);
-                AskSoon(channel);
             }
+            AskSoon();
             Settle(channel);
         }
     }
@@ -233,6 +232,11 @@ internal sealed partial class SplunkSink
                 {
                     _watching = false;
                     return;
+                }
+                if (_seen != Breaks)
+                {
+                    _seen = Breaks;
+                    AskSoon();
                 }
                 due = TakeQuestions();
             }
@@ -311,11 +315,15 @@ internal sealed partial class SplunkSink
     private IEnumerable<Waiting> Open(Channel channel) =>
         _waiting.Where(request => request.Channel == channel && !request.Lost && !channel.Early.Contains(request));
 
-    /// <summary>Bring the next question forward. Requests in a quick sequence must not put it off again and again.</summary>
-    private void AskSoon(Channel channel)
+    /// <summary>
+    /// Bring the next question about every channel forward. The run can end after a new request, and after a restart there must
+    /// be time to send the events of older channels again. Requests in a quick sequence must not put it off again and again.
+    /// </summary>
+    private void AskSoon()
     {
-        channel.Pause = _limits.FirstPoll;
-        channel.NextPoll = Math.Min(channel.NextPoll, Environment.TickCount64 + (long)channel.Pause.TotalMilliseconds);
+        long soon = Environment.TickCount64 + (long)_limits.FirstPoll.TotalMilliseconds;
+        foreach (var request in _waiting)
+            (request.Channel.Pause, request.Channel.NextPoll) = (_limits.FirstPoll, Math.Min(request.Channel.NextPoll, soon));
     }
 
     /// <summary>The channels to ask about now, with the numbers of their requests.</summary>

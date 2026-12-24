@@ -1001,6 +1001,89 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Equal(copied ? 2 : 1, waiting);
     }
 
+    // A channel without news is asked less and less often. New events can have another channel, and the job can end after them.
+    [Theory]
+    [InlineData(502, "<html>")]
+    [InlineData(503, """{"text":"Server is shutting down","code":23}""")]
+    [InlineData(504, "")]
+    [InlineData(0, "")]
+    public async Task ANewRequestBringsTheQuestionsOfOlderChannelsForward(int status, string answer)
+    {
+        string? first = null;
+        bool fails = false;
+        var questions = new ConcurrentQueue<bool>();
+        var numbers = new ConcurrentDictionary<string, long>();
+        using var sink = Scripted((request, body, _) =>
+        {
+            string channel = Channel(request);
+            first ??= channel;
+            if (IsQuestion(request))
+            {
+                questions.Enqueue(channel == first);
+                return Task.FromResult(Confirmed(body, id => channel == first && id == 0));
+            }
+            if (!fails) return Task.FromResult(Accepted(numbers.AddOrUpdate(channel, 0, (_, last) => last + 1)));
+            fails = false;
+            questions.Clear();
+            return status > 0 ? Task.FromResult(Reply(answer, status)) : throw new HttpRequestException("synthetic");
+        }, Quick with { Acknowledge = 4 * Limit, LastPoll = Limit });
+        Assert.True(await (await Send(sink, [Item()], default)).WaitAsync(Limit));
+        questions.Clear();
+        _ = await Send(sink, [Item()], default);
+        // The next question is more than a second away now.
+        await Until(() => questions.Count >= 7);
+        fails = true;
+        _ = await Send(sink, [Item()], default);
+        // The new channel has a wait of 150 milliseconds before its fourth question. Both share one loop, so a busy machine slows both.
+        await Until(() => questions.Count(older => !older) >= 4);
+        Assert.Contains(true, questions);
+    }
+
+    [Theory]
+    [InlineData(503, "no healthy upstream")]
+    [InlineData(0, "")]
+    public async Task ASignOfARestartBringsEveryQuestionForward(int status, string answer)
+    {
+        string? first = null;
+        bool unclear = false, fails = false, failed = false;
+        int copies = 0;
+        var questions = new ConcurrentQueue<bool>();
+        var numbers = new ConcurrentDictionary<string, long>();
+        using var sink = Scripted(async (request, body, _) =>
+        {
+            string channel = Channel(request);
+            first ??= channel;
+            if (!IsQuestion(request))
+            {
+                if (_sent.Count > 1 && body.Contains(_sent[1])) copies++;
+                if (!unclear) return Accepted(numbers.AddOrUpdate(channel, 0, (_, last) => last + 1));
+                // A reason for a second channel.
+                unclear = false;
+                questions.Clear();
+                return Reply("", 504);
+            }
+            questions.Enqueue(channel == first);
+            if (channel == first) return Confirmed(body, id => id == 0);
+            if (!fails) return Confirmed(body, _ => failed);
+            fails = false;
+            // The first channel can have its question at the same time. This is the one after it.
+            await Task.Delay(100, CancellationToken.None);
+            failed = true;
+            return status > 0 ? Reply(answer, status) : throw new HttpRequestException("synthetic");
+        }, Quick with { Acknowledge = 4 * Limit, LastPoll = Limit });
+        Assert.True(await (await Send(sink, [Item()], default)).WaitAsync(Limit));
+        var second = await Send(sink, [Item()], default);
+        unclear = true;
+        var third = await Send(sink, [Item()], default);
+        await Until(() => questions.Count(older => older) >= 7 && questions.Count(older => !older) >= 7);
+        fails = true;
+        await Until(() => failed);
+        // The next question would be more than two seconds away. The loop of the sink has the same waits.
+        for (int i = 0; i < 40 && copies < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, copies);
+        Assert.All(await Task.WhenAll(second, third).WaitAsync(Limit), Assert.True);
+    }
+
     // The same accident, but the answer to a question from before the restart is late. It arrives when the next request
     // already has the number 0.
     [Fact]
