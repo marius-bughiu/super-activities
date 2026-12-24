@@ -117,6 +117,8 @@ public sealed class RunSummaryTests
 
     private sealed class Unconfirmed : IConfirmingSink
     {
+        public void Hurry(long until) { }
+
         internal List<string> Names { get; } = [];
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) => throw new NotSupportedException();
 

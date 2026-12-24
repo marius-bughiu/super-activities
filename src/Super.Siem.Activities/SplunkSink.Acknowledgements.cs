@@ -316,8 +316,8 @@ internal sealed partial class SplunkSink
         _waiting.Where(request => request.Channel == channel && !request.Lost && !channel.Early.Contains(request));
 
     /// <summary>
-    /// Bring the next question about every channel forward. The run can end after a new request, and after a restart there must
-    /// be time to send the events of older channels again. Requests in a quick sequence must not put it off again and again.
+    /// Bring the next question about every channel forward. The run can end now or after a new request, and after a restart there
+    /// must be time to send the events of older channels again. Requests in a quick sequence must not put it off again and again.
     /// </summary>
     private void AskSoon()
     {
@@ -339,7 +339,9 @@ internal sealed partial class SplunkSink
             if (numbers.Length == 0) continue;
             _questions++;
             channel.Asked = true;
-            channel.Pause = channel.Pause * 2 < _limits.LastPoll ? channel.Pause * 2 : _limits.LastPoll;
+            // The end of the run would pass during a long pause, although Splunk has written the events.
+            var longest = http.Hurried ? TimeSpan.FromMilliseconds(Math.Min(SecurityHttp.HurriedWaitMs, _limits.LastPoll.TotalMilliseconds)) : _limits.LastPoll;
+            channel.Pause = channel.Pause * 2 < longest ? channel.Pause * 2 : longest;
             due.Add((channel, numbers));
         }
         return due;

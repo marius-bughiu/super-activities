@@ -25,16 +25,29 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     }
 
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
+    /// <summary>The longest wait between two attempts while the end of a run waits for them, unless the server asks for more.</summary>
+    internal const int HurriedWaitMs = 1000;
+    // A wait that has begun does not notice a hurry, so a long one consists of several.
+    private const int MaxPauseMs = 250;
     private const int MaxReplyBytes = 256 * 1024;
     private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     // The latest report. Each one follows the one before it.
     private Task _latest = Task.CompletedTask;
     // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
     private readonly long[] _notBefore = new long[2];
+    private long _hurryUntil;
     private int _breaks;
 
     /// <summary>How many attempts ended without a connection. A server that restarts breaks at least one.</summary>
     internal int Breaks => Volatile.Read(ref _breaks);
+
+    /// <summary>
+    /// A caller waits for the open requests until this tick count. They get their next attempt soon, because a server that came
+    /// back a moment ago would lose them otherwise.
+    /// </summary>
+    internal void Hurry(long until) => Volatile.Write(ref _hurryUntil, until);
+
+    internal bool Hurried => Environment.TickCount64 < Volatile.Read(ref _hurryUntil);
 
     /// <summary>Group items into requests of at most <paramref name="maxBytes"/>. A larger item gets a request of its own.</summary>
     /// <param name="items">Encoded items in their order.</param>
@@ -75,7 +88,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         string? problem = poll ? null : "did not answer in time";
         int endpoint = poll ? 1 : 0;
         // Only this request waits longer after each failure. Another one can get through.
-        long next = 0;
+        long next = 0, latest = 0;
         for (int failures = 1; ; failures++)
         {
             double wait = Math.Min(MaxWaitMs, firstWaitMs * Math.Pow(2, Math.Min(failures - 1, 20))) / 2 * (1 + Random.Shared.NextDouble());
@@ -84,8 +97,9 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
             try
             {
                 // The server can ask another request for a longer wait in the meantime.
-                while (Math.Max(next, Volatile.Read(ref _notBefore[endpoint])) - Environment.TickCount64 is > 0 and var pause)
-                    await Task.Delay((int)pause, limit).ConfigureAwait(false);
+                while (Math.Max(Hurried ? Math.Min(next, latest + HurriedWaitMs) : next, Volatile.Read(ref _notBefore[endpoint])) -
+                       Environment.TickCount64 is > 0 and var pause)
+                    await Task.Delay((int)Math.Min(MaxPauseMs, pause), limit).ConfigureAwait(false);
                 // The client's own timeout ends with the headers. The answer after them has the same limit.
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(limit);
                 attempt.CancelAfter(client.Timeout);
@@ -120,7 +134,8 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 return new(null, []);
             }
             failed?.Invoke(refusal);
-            next = Environment.TickCount64 + (long)wait;
+            latest = Environment.TickCount64;
+            next = latest + (long)wait;
             // One failure is ordinary while a server restarts.
             if (failures == 2) ReportFailure(problem);
         }

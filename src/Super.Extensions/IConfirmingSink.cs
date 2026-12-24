@@ -12,4 +12,12 @@ internal interface IConfirmingSink : ISink
     /// cancellation, and the sink has to limit how much it keeps until then.
     /// </summary>
     ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A caller now waits for the events that are not delivered yet, for example the end of a run. A wait for a better moment
+    /// that is longer than the rest of this time would lose them. This must return at once, can come several times and
+    /// overlaps <see cref="SendAsync"/>.
+    /// </summary>
+    /// <param name="until">Tick count of the end.</param>
+    void Hurry(long until);
 }

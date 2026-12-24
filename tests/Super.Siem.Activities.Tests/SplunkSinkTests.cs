@@ -1513,6 +1513,67 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.InRange(Received.Count(), 3, patient || OperatingSystem.IsWindows() ? 5 : 3);
     }
 
+    // After an outage the wait for the next attempt is longer than the end of a job.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACollectorThatJustCameBackGetsTheEventsBeforeTheJobEnds(bool acknowledge)
+    {
+        int posts = 0;
+        var pipeline = new SinkPipeline(Scripted((request, body, _) => Task.FromResult(
+            IsQuestion(request) ? Confirmed(body, _ => true) : Interlocked.Increment(ref posts) == 1 ? Reply("", 502) : Accepted(0)),
+            Quick, acknowledge, firstWaitMs: 60_000), SplunkSink.Options(TimeSpan.FromSeconds(10)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref posts) == 1);
+        await Task.Run(() => SinkShutdown.Drain([pipeline], ends: true)).WaitAsync(Limit);
+        Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(2, posts);
+        Assert.Empty(Reports);
+    }
+
+    [Fact]
+    public async Task TheEndOfTheJobIsNoReasonToIgnoreTheWaitThatSplunkAsksFor()
+    {
+        int posts = 0;
+        var pipeline = new SinkPipeline(Scripted((_, _, _) => Task.FromResult(Interlocked.Increment(ref posts) == 1 ? Busy() : Accepted(0)), Quick),
+            SplunkSink.Options(TimeSpan.FromSeconds(2)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref posts) == 1);
+        await Task.Run(pipeline.Dispose).WaitAsync(Limit);
+        await pipeline.Completion.WaitAsync(Limit);
+        Assert.Equal((0L, 1L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(1, posts);
+    }
+
+    // The pauses between the questions grow, from 0.4 to 3.2 seconds here. The job can end during a long one, or the pauses
+    // can grow so long while the end already waits.
+    [Theory]
+    [InlineData(3, 0, 3)]
+    [InlineData(1, 3, 5)]
+    public async Task AConfirmationBeforeTheEndOfTheJobIsNotMissed(int before, int during, int flushSeconds)
+    {
+        int posts = 0, questions = 0;
+        bool indexed = false;
+        var pipeline = new SinkPipeline(Scripted((request, body, _) =>
+        {
+            if (!IsQuestion(request)) return Task.FromResult(Accepted(Interlocked.Increment(ref posts) - 1));
+            var answer = Confirmed(body, _ => Volatile.Read(ref indexed));
+            Interlocked.Increment(ref questions);
+            return Task.FromResult(answer);
+        }, Quick with { Acknowledge = Limit, FirstPoll = TimeSpan.FromMilliseconds(400), LastPoll = Limit }),
+            SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
+        Assert.True(pipeline.TryEnqueuePrepared(Item()));
+        await Until(() => Volatile.Read(ref questions) == before);
+        if (during == 0) Volatile.Write(ref indexed, true);
+        var end = Task.Run(pipeline.Dispose);
+        await Until(() => Volatile.Read(ref questions) >= before + during);
+        Volatile.Write(ref indexed, true);
+        await end.WaitAsync(Limit);
+        Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(1, posts);
+        Assert.Empty(Reports);
+    }
+
     // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
     [Fact]
     public async Task OnlyOneBatchIsRepeatedUntilAnythingIsConfirmed()

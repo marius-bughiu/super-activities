@@ -310,6 +310,7 @@ public sealed class SinkPipeline : IDisposable
         {
             _flushThrough = _accepted;
             _flushStarted = StartOfWait(start);
+            Hurry(_flushStarted);
             Monitor.PulseAll(_gate);
             return _accepted;
         }
@@ -397,6 +398,7 @@ public sealed class SinkPipeline : IDisposable
             if (_closing) return;
             BeginClose();
             start = _accepted > 0 && _accepted == _flushThrough ? _flushStarted : StartOfWait(start);
+            Hurry(start);
             bool alreadyTimedOut = _timedOutThrough == _accepted;
             if (!alreadyTimedOut && Wait(_accepted, IsCompleted, start)) return;
             warning = alreadyTimedOut ? null : Unfinished("disposal");
@@ -423,8 +425,19 @@ public sealed class SinkPipeline : IDisposable
         lock (_gate)
         {
             BeginClose();
-            return StartOfWait(start);
+            start = StartOfWait(start);
+            Hurry(start);
+            return start;
         }
+    }
+
+    // Call this under the lock.
+    private void Hurry(long start)
+    {
+        if (_sink is not IConfirmingSink sink || _processed >= _accepted) return;
+        long end = Math.Min(start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds), _limit?.End ?? long.MaxValue);
+        try { sink.Hurry(end); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
     }
 
     /// <returns>Ends when the Robot log has the warning about a sink that is out of time.</returns>

@@ -259,8 +259,16 @@ public sealed class SinkPipelineTests
             [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<IReadOnlySet<int>>())];
         internal TaskCompletionSource Sent { get; } = Signal();
         internal bool Disposed { get; private set; }
+        /// <summary>What each call of Hurry said.</summary>
+        internal List<long> Hurries { get; } = [];
 
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
+
+        public void Hurry(long until)
+        {
+            Hurries.Add(until);
+            throw new InvalidOperationException("The queue must go on.");
+        }
 
         public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
         {
@@ -276,6 +284,32 @@ public sealed class SinkPipelineTests
         }
 
         public void Dispose() => Disposed = true;
+    }
+
+    // Only the sink knows that it waits for a better moment, and only the caller knows how long it will wait for the sink.
+    [Fact]
+    public async Task ASinkLearnsUntilWhenACallerWaits()
+    {
+        var sink = new Confirming();
+        var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, DrainTimeout = TimeSpan.FromMinutes(1) });
+        // Nothing is missing yet.
+        Assert.True(pipeline.Flush());
+        Assert.Empty(sink.Hurries);
+        Assert.True(pipeline.TryEnqueue(new("event")));
+        long start = Environment.TickCount64;
+        pipeline.BeginFlush(start);
+        Assert.Equal([start + 60_000], sink.Hurries);
+        // At the end of the process there is less time than the sink usually has.
+        SinkPipeline.RunWithin(TimeSpan.FromSeconds(5), () => pipeline.BeginFlush(Environment.TickCount64));
+        Assert.InRange(sink.Hurries[1], start + 5_000, Environment.TickCount64 + 5_000);
+        pipeline.BeginFlush(start);
+        // The end of the queue belongs to the last flush.
+        var end = Task.Run(pipeline.Dispose);
+        Assert.True(SpinWait.SpinUntil(() => pipeline.IsClosing && sink.Count == 1, Guard));
+        sink.Results[0].SetResult(Confirming.All);
+        await end.WaitAsync(Guard);
+        Assert.Equal([start + 60_000, start + 60_000], sink.Hurries.Skip(2));
+        Assert.Equal(1, pipeline.ExportedCount);
     }
 
     [Fact]
