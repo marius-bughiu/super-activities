@@ -53,7 +53,7 @@ internal sealed class RunTotals(RunSummaryExtension source)
             if (context.IsRoot) _rootStarted = true;
             if (context.Settings.Level is ActivityTelemetryLevel.Off or ActivityTelemetryLevel.Summary) _hidden++;
             var step = Profile(context, owner);
-            if (step.RetriedBy is { } scope && !Leave(scope, null)) _retried++;
+            Attempt(step);
             if (step.Retries) _waiting.Add((context.Definition, context.InstanceId));
         }
     }
@@ -61,6 +61,11 @@ internal sealed class RunTotals(RunSummaryExtension source)
     // The records do not name the scope instance of an attempt. The first attempt follows the start of its scope
     // directly, so it belongs to the latest instance that still waits. If none does, the attempt is a retry.
     // This also holds for a scope that began before the workflow was suspended.
+    private void Attempt(StepProfile step)
+    {
+        if (step.RetriedBy is { } scope && !Leave(scope, null)) _retried++;
+    }
+
     private bool Leave(Activity scope, string? instance)
     {
         for (int i = _waiting.Count - 1; i >= 0; i--)
@@ -77,17 +82,19 @@ internal sealed class RunTotals(RunSummaryExtension source)
         lock (_gate)
         {
             Protect(context.Run, owner);
+            var step = Profile(context, owner);
             // The runtime also reports activities that it scheduled and never ran.
             if (context.NeverRan)
             {
                 _notStarted++;
+                // An attempt whose own input failed has no other record.
+                if (context.State == ActivityStates.Faulted) Attempt(step);
                 return;
             }
             if (context.State == ActivityStates.Closed) _closed++;
             else if (context.State == ActivityStates.Faulted) _faulted++;
             else _canceled++;
 
-            var step = Profile(context, owner);
             // A scope can end without a single attempt, for example because its settings are invalid.
             if (step.Retries) Leave(context.Definition, context.InstanceId);
             if (context.State == ActivityStates.Closed) _transactions[(int)step.Transaction]++;

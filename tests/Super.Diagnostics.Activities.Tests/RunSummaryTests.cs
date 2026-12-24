@@ -397,6 +397,23 @@ public sealed class RunSummaryTests : IDisposable
         Assert.True(Number(counts, "faulted") > 0);
     }
 
+    // The runtime reports no start for an activity whose input fails.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnAttemptWhoseInputFailsIsAnAttempt(int failures)
+    {
+        int calls = 0;
+        Func<TimeSpan> duration = () => ++calls > failures ? TimeSpan.Zero : throw new InvalidOperationException("Synthetic error");
+        Run(new RetryScope
+        {
+            Attempts = 3, ActivityBody = new ActivityAction { Handler = new Delay { Duration = new InArgument<TimeSpan>(_ => duration()) } }
+        });
+        var counts = Summary().GetProperty("activities"u8);
+        // The stand-in always makes three attempts.
+        Assert.Equal((2, failures), (Number(counts, "retried"), Number(counts, "notStarted")));
+    }
+
     [Fact]
     public void TransactionsAreCountedByTheStatusInTheirDefinition()
     {
@@ -609,8 +626,8 @@ public sealed class RunSummaryTests : IDisposable
         var summary = Summary();
         Assert.Equal(loaded == "false", summary.GetProperty("gaps"u8).GetBoolean());
         // New settings hide the names from before them. "Between" and the end of the step that loads are missing.
-        var names = summary.GetProperty("slowest"u8).EnumerateArray().Select(Name).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal<string?>(["After", "Super Initialize", .. Enumerable.Repeat("[redacted]", loaded == "false" ? 1 : 3)], names);
+        var names = summary.GetProperty("slowest"u8).EnumerateArray().Select(static item => Name(item)!).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["After", "Super Initialize", .. Enumerable.Repeat("[redacted]", loaded == "false" ? 1 : 3)], names);
     }
 
     [Theory]

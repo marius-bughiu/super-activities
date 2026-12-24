@@ -51,7 +51,15 @@ namespace UiPath.Core.Activities
             int attempt = _attempt.Get(context);
             if (attempt == Attempts) return;
             _attempt.Set(context, attempt + 1);
-            context.ScheduleAction((ActivityAction)ActivityBody!, Next);
+            context.ScheduleAction((ActivityAction)ActivityBody!, Next, Failed);
+        }
+
+        private void Failed(NativeActivityFaultContext context, Exception error, ActivityInstance source)
+        {
+            if (_attempt.Get(context) == Attempts) return;
+            context.HandleFault();
+            // The end of this attempt starts the next one.
+            context.CancelChild(source);
         }
     }
 }
