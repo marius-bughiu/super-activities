@@ -21,28 +21,9 @@ internal sealed class NodeMatch
         (_before, _after) = (before, after);
         ObjectIndex first = new(before.Source.Members, value => before.Find(value) != null), second = new(after.Source.Members, value => after.Find(value) != null);
         _objects = new(first, second, Same);
-        // Children come first here. A step of a flowchart is nothing but its activity.
         var whole = new Dictionary<WorkflowNode, int>();
-        foreach (var (node, shared) in before.Nodes.Select(node => (node, first.Shared)).Concat(after.Nodes.Select(node => (node, second.Shared))).Reverse())
-        {
-            var action = node.Type == "FlowStep" ? node.Children.FirstOrDefault() : null;
-            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties, shared), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal)),
-                action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
-            var hash = new HashCode();
-            hash.Add((node.Type, node.DisplayName, node.Slot, _content[node]));
-            // Only the activities of one list have an order. The branches of an If have none, and neither have steps and cases.
-            int all = 0;
-            foreach (var slot in node.Children.GroupBy(child => child.Slot))
-            {
-                var list = new HashCode();
-                foreach (var child in slot)
-                    if (node.IsGraph || child.Source.Key != null) unchecked { all += whole[child]; }
-                    else list.Add(whole[child]);
-                unchecked { all += list.ToHashCode(); }
-            }
-            hash.Add(all);
-            whole[node] = hash.ToHashCode();
-        }
+        Hash(before.Nodes, node => Content(node, first.Shared), whole);
+        Hash(after.Nodes, node => Content(node, second.Shared), whole);
         FindNewNumbers(whole);
 
         // A copy can keep the IdRef of its original. The one in the same place is the original, so the place
@@ -67,6 +48,49 @@ internal sealed class NodeMatch
         Unique();
         ByPosition();
         foreach (var node in before.Nodes) Order(node);
+
+        int Content(WorkflowNode node, IReadOnlyDictionary<XamlObject, int> shared)
+        {
+            // A step of a flowchart is nothing but its activity.
+            var action = node.IsFlowStep ? node.Children.FirstOrDefault() : null;
+            return _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties, shared), node.Source.Key?.Index, string.Join('\n', node.Variables.Select(variable => variable.Name).Order(StringComparer.Ordinal)),
+                action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
+        }
+    }
+
+    /// <summary>
+    /// Equal for two workflows with the same activities, also if a tool wrote branches, cases or steps in another order. Null for
+    /// a single activity, which says too little.
+    /// </summary>
+    internal static (int, int)? Fingerprint(WorkflowTree tree)
+    {
+        if (tree.Nodes.Count < 2) return null;
+        var shared = new ObjectIndex(tree.Source.Members, value => tree.Find(value) != null).Shared;
+        var whole = new Dictionary<WorkflowNode, int>();
+        Hash(tree.Nodes, node => HashCode.Combine(ValueDiff.Hash(node.Properties, shared), node.Source.Key?.Index), whole);
+        return (tree.Nodes.Count, whole[tree.Nodes[0]]);
+    }
+
+    // whole: Receives a hash of each activity with everything inside it. Children come first.
+    private static void Hash(List<WorkflowNode> nodes, Func<WorkflowNode, int> content, Dictionary<WorkflowNode, int> whole)
+    {
+        foreach (var node in nodes.AsEnumerable().Reverse())
+        {
+            var hash = new HashCode();
+            hash.Add((node.Type, node.DisplayName, node.Slot, content(node)));
+            // Only the activities of one list have an order. The branches of an If have none, and neither have steps and cases.
+            int all = 0;
+            foreach (var slot in node.Children.GroupBy(child => child.Slot))
+            {
+                var list = new HashCode();
+                foreach (var child in slot)
+                    if (node.IsGraph || child.Source.Key != null) unchecked { all += whole[child]; }
+                    else list.Add(whole[child]);
+                unchecked { all += list.ToHashCode(); }
+            }
+            hash.Add(all);
+            whole[node] = hash.ToHashCode();
+        }
     }
 
     internal WorkflowNode? After(WorkflowNode before) => _new.GetValueOrDefault(before);

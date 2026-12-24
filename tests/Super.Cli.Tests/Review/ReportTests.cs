@@ -199,6 +199,75 @@ public sealed class ReportTests : IDisposable
         }
     }
 
+    // Studio writes a target as an expression. Other tools write objects, and a serializer defines a variable where it meets it first.
+    [Theory]
+    [InlineData("""<VariableReference x:TypeArguments="x:String" Variable="{x:Reference One}" />""")]
+    [InlineData("""<VariableReference x:TypeArguments="x:String"><VariableReference.Variable><Variable x:TypeArguments="x:String" Name="dbPassword" /></VariableReference.Variable></VariableReference>""")]
+    [InlineData("""<ArgumentReference x:TypeArguments="x:String" ArgumentName="in_Password" />""")]
+    [InlineData("""<PropertyReference x:TypeArguments="x:String, x:Object" PropertyName="Password" Operand="[settings]" />""")]
+    [InlineData("""<ui:SettingReference Path="{x:Reference password}" />""")]
+    [InlineData("""<ui:SettingReference><ui:Setting x:Name="password" /></ui:SettingReference>""")]
+    public async Task ASecretStaysHiddenWhenItsTargetIsAnObject(string target)
+    {
+        foreach (string value in new[] { "{0}", "[&quot;{0}&quot;]", """<Literal x:TypeArguments="x:String" Value="{0}" />""", """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Decoded><ui:Text Content="{0}" /></ui:Decoded>""", """<ui:Text CodeName="{0}" />""" })
+            await HiddenAsync(value, text => $"""<Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String">{target}</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{text}</InArgument></Assign.Value></Assign>""");
+    }
+
+    // The value of an argument with such a name can be an object or an activity too.
+    [Theory]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password><InArgument x:TypeArguments="x:String">{0}</InArgument></ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Login DisplayName="Set"><ui:Login.Password>{0}</ui:Login.Password></ui:Login>""")]
+    [InlineData("""<ui:Invoke DisplayName="Set"><ui:Invoke.Arguments><InArgument x:TypeArguments="x:String" x:Key="in_Password">{0}</InArgument></ui:Invoke.Arguments></ui:Invoke>""")]
+    [InlineData("""<ui:Invoke DisplayName="Set"><ui:Invoke.Options><ui:Options><ui:Options.Password>{0}</ui:Options.Password></ui:Options></ui:Invoke.Options></ui:Invoke>""")]
+    public async Task ASecretStaysHiddenInsideTheValueOfAnArgument(string activity)
+    {
+        foreach (string value in new[] { """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Text Content="{0}" />""" })
+            await HiddenAsync(value, text => activity.Replace("{0}", text));
+    }
+
+    private async Task HiddenAsync(string value, Func<string, string> activity)
+    {
+        const string attributes = "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\"";
+        string File(string name, string? secret) => _folder.Write(name, Workflow($"""
+            <Sequence DisplayName="Root"><Sequence.Variables><Variable x:TypeArguments="x:String" x:Name="One" Name="password" /></Sequence.Variables>{(secret == null ? "" : activity(value.Replace("{0}", secret)))}</Sequence>
+            """, attributes));
+        string none = File("none.xaml", null), a = File("a.xaml", "Kx7!rainy-Tulip"), b = File("b.xaml", "Zq4!sunny-Tulip");
+        string[] reports = [await DiffAsync(1, a, b), await DiffAsync(1, a, b, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), await DiffAsync(1, none, a), (await JsonAsync(1, a, none)).ToString(), await DigestAsync(0, a)];
+        foreach (string report in reports)
+        {
+            Assert.True(report.Contains("hidden"), $"{value}\n{report}");
+            Assert.False(report.Contains("Tulip"), $"{value}\n{report}");
+        }
+    }
+
+    [Fact]
+    public async Task ATargetHidesNeitherNamesNorTheValuesOfOthers()
+    {
+        static string With(string method, string value) => Workflow($"""
+            <Sequence DisplayName="Root"><Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String"><ArgumentReference x:TypeArguments="x:String" ArgumentName="in_Password" /></OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String"><InvokeMethod x:TypeArguments="x:String" MethodName="{method}" /></InArgument></Assign.Value></Assign>
+            <Assign DisplayName="Other"><Assign.To><OutArgument x:TypeArguments="x:String"><ArgumentReference x:TypeArguments="x:String" ArgumentName="out_User" /></OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">{value}</InArgument></Assign.Value></Assign></Sequence>
+            """);
+        string report = await DiffAsync(1, _folder.Write("a.xaml", With("ReadFromVault", "bob-the-builder")), _folder.Write("b.xaml", With("ReadFromFile", "alice-the-builder")));
+        Assert.Contains("ReadFromVault", report);
+        Assert.Contains("ReadFromFile", report);
+        Assert.Contains("alice-the-builder", report);
+        Assert.DoesNotContain("hidden", report);
+    }
+
+    // Nobody reads a large target for each assignment. The value is hidden then.
+    [Fact]
+    public async Task ATargetWithTooManyObjectsHidesItsValue()
+    {
+        static string With(int count, string value) => Workflow($"""
+            <Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String"><ui:Many>{string.Concat(Enumerable.Repeat("<ui:One><ui:Two /></ui:One>", count))}</ui:Many></OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">{value}</InArgument></Assign.Value></Assign>
+            """, "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\"");
+        Assert.Contains("bob-the-builder", await DiffAsync(1, _folder.Write("a.xaml", With(30, "bob-the-builder")), _folder.Write("b.xaml", With(30, "alice-the-builder"))));
+        Assert.Contains("Value: (hidden: password) -> (hidden: password)", await DiffAsync(1, _folder.Write("a.xaml", With(60, "bob-the-builder")), _folder.Write("b.xaml", With(60, "alice-the-builder"))));
+    }
+
     [Theory]
     [InlineData("Config(\"Password\").ToString")]
     [InlineData("in_Password.Length > 8")]

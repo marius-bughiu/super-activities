@@ -55,7 +55,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     /// </summary>
     internal string? AnswerInTime(Stream input)
     {
-        var answering = Task.Run(() => Answer(input, DateTime.UtcNow));
+        var answering = Start(() => Answer(input, DateTime.UtcNow));
         try
         {
             return Task.WaitAny([answering], Limits.Total) == 0 ? answering.GetAwaiter().GetResult()
@@ -66,6 +66,10 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
             return Hook.Write(Decision.Deny, "super guard failed and denies the command.");
         }
     }
+
+    // A thread of its own for each step. The thread pool starts with a single thread in a small container and can be busy, and
+    // the time limits count from here.
+    private static Task<T> Start<T>(Func<T> step) => Task.Factory.StartNew(step, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static bool TryParse(string[] args, [NotNullWhen(true)] out GuardCommand? command, out AgentHook? hook)
     {
@@ -87,7 +91,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
         AgentCall call;
         try
         {
-            var reading = Task.Run(() => ReadAll(input));
+            var reading = Start(() => ReadAll(input));
             if (Task.WaitAny([reading], Limits.Input) < 0) throw new InvalidDataException("The agent did not end the hook input in time.");
             call = Hook.Read(reading.GetAwaiter().GetResult());
         }
@@ -105,7 +109,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
 
         IEnumerable<bool> shells = call.PowerShell is { } known ? [known] : Shells;
         // A shell that finds no call has nothing to record.
-        var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands))
+        var judging = Start(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands))
             .MaxBy(item => (item.Decision, item.Rule != "none"))!);
         var verdict = judging.Wait(Limits.Command) ? judging.Result
             : new(policy.Unknown, "unreadable", "The command mentions uip, but takes too long to read. Run uip as a plain command of its own.");

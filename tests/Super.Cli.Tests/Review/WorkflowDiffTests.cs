@@ -47,7 +47,10 @@ public sealed class WorkflowDiffTests
                 var random = new Random(seed);
                 string[] names = [.. XamlRewriter.Names];
                 random.Shuffle(names);
-                AssertSame(text, new XamlRewriter(random).Rewrite(text, names[..random.Next(2, names.Length)]), $"{file} {seed}");
+                string other = new XamlRewriter(random).Rewrite(text, names[..random.Next(2, names.Length)]);
+                AssertSame(text, other, $"{file} {seed}");
+                // A renamed file is found by its content.
+                Assert.True(NodeMatch.Fingerprint(WorkflowTree.Parse(text)) == NodeMatch.Fingerprint(WorkflowTree.Parse(other)), $"{file} {seed} has another fingerprint.");
             }
         }
     }
@@ -247,6 +250,30 @@ public sealed class WorkflowDiffTests
         string element = Header.Replace("x:Class", "xmlns:this=\"clr-namespace:\" x:Class")
             + """<x:Members><x:Property Name="in_Limit" Type="InArgument(x:Int32)" /></x:Members><this:Main.in_Limit><InArgument x:TypeArguments="x:Int32">5</InArgument></this:Main.in_Limit><Sequence /></Activity>""";
         Assert.Empty(Diff(With("5"), element));
+    }
+
+    // A package can use the name of a part of System.Activities for an activity of its own.
+    [Theory]
+    [InlineData("Literal")]
+    [InlineData("Variable")]
+    [InlineData("InArgument")]
+    [InlineData("ActivityAction")]
+    [InlineData("CSharpValue")]
+    [InlineData("FlowStep")]
+    public void AnActivityWithTheNameOfAPartIsAnActivity(string name)
+    {
+        string custom = $"""<c:{name} xmlns:c="clr-namespace:Custom;assembly=Custom" DisplayName="Check" s:WorkflowViewState.IdRef="{name}_1" Level="1" />""", log = Log("Log", "LogMessage_1");
+        var moved = Assert.Single(Diff(Workflow(custom, log), Workflow(log, custom)));
+        Assert.Equal((ChangeKind.Moved, ItemKind.Activity), (moved.Kind, moved.Item));
+        var changed = Assert.Single(Diff(Workflow(custom, log), Workflow(custom.Replace("Level=\"1\"", "Level=\"2\""), log)));
+        Assert.Equal((ChangeKind.Changed, "Check", name, "Level"), (changed.Kind, changed.Name, changed.Type, Assert.Single(changed.Properties).Name));
+        Assert.Equal((ChangeKind.Removed, "Check"), Diff(Workflow(custom, log), Workflow(log)).Select(change => (change.Kind, change.Name)).Single());
+
+        // It can also hold activities. A report names it as their container.
+        string scope = custom.Replace(" />", $">{log}</c:{name}>");
+        var inner = Assert.Single(Diff(Workflow(scope), Workflow(scope.Replace("Message=\"m\"", "Message=\"n\""))));
+        Assert.Equal(("Log", "Sequence_1, Check"), (inner.Name, string.Join(", ", inner.Container)));
+        Assert.Contains($"{name} \"Check\" @", new Digest([], [new("Main.xaml", WorkflowTree.Parse(Workflow(scope)), null)]).Write(4000));
     }
 
     private static string Log(string name, string? id = null, string message = "m") =>
@@ -758,6 +785,11 @@ public sealed class WorkflowDiffTests
         var watch = Stopwatch.StartNew();
         Assert.NotEmpty(Diff(first, second));
         Assert.Empty(Diff(first, first));
+
+        // 9,000 assignments share a large target.
+        string target = $"<ui:Custom><ui:Settings x:Name=\"Big\">{string.Concat(Enumerable.Range(0, 990).Select(i => $"<ui:Part A=\"item {i}\" />"))}</ui:Settings></ui:Custom>";
+        string Shared(string value) => Workflow([target, .. Enumerable.Range(0, 9000).Select(i => $"<Assign To=\"{{x:Reference Big}}\" Value=\"{value} {i}\" />")]);
+        Assert.Equal(9000, Diff(Shared("one"), Shared("two")).Count);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
     }
 

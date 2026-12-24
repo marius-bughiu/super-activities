@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Win32.SafeHandles;
 using Super.Cli.Review;
 using Xunit;
 using static Super.Cli.Tests.Review.ReviewFixture;
@@ -216,6 +218,49 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("no changes", await DiffAsync(0, "one", "main", "--repository", _folder.Root));
     }
 
+    // A branch can contain a link to any file of the computer that builds it.
+    [Fact]
+    public async Task ALinkAsAPathIsRefused()
+    {
+        if (OperatingSystem.IsWindows()) return; // Local policy may forbid link creation.
+        string file = _folder.Write("a/Main.xaml", Steps("One")), folder = Path.GetDirectoryName(file)!, link = Path.Combine(_folder.Root, "Link.xaml"), linked = Path.Combine(_folder.Root, "linked");
+        File.CreateSymbolicLink(link, _folder.Write("b/Other.xaml", Steps("Two")));
+        Directory.CreateSymbolicLink(linked, folder);
+        const string reason = "The path is a symbolic link or a junction.";
+        Assert.Contains(reason, await DiffAsync(2, file, link));
+        Assert.Contains(reason, await DiffAsync(2, link, file));
+        Assert.Contains(reason, await DigestAsync(2, link));
+        foreach (string path in new[] { linked, linked + Path.DirectorySeparatorChar })
+        {
+            Assert.Contains(reason, await DiffAsync(2, folder, path));
+            Assert.Contains(reason, await DigestAsync(2, path));
+        }
+        // It is no file of a folder either.
+        File.Move(link, Path.Combine(folder, "Link.xaml"));
+        _folder.Write("c/Main.xaml", Steps("One"));
+        Assert.Contains("no changes", await DiffAsync(0, Path.Combine(_folder.Root, "c"), folder));
+    }
+
+    // OneDrive marks its files like links, but they lead nowhere else. This one has a mark that no driver knows, so nobody can read it.
+    [Fact]
+    public async Task AFileWithAnotherMarkThanALinkIsNotLeftOut()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        _folder.Write("a/Main.xaml", Steps("One"));
+        var changed = new FileInfo(_folder.Write("b/Main.xaml", Steps("Two")));
+        using (var file = File.OpenHandle(changed.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            const uint setReparsePoint = 0x900A4, tag = 0x42;
+            byte[] mark = [.. BitConverter.GetBytes(tag), 4, 0, 0, 0, .. Guid.NewGuid().ToByteArray(), 1, 2, 3, 4];
+            Assert.True(DeviceIoControl(file, setReparsePoint, mark, mark.Length, IntPtr.Zero, 0, out _, IntPtr.Zero), Marshal.GetLastPInvokeErrorMessage());
+        }
+        Assert.Equal((FileAttributes.ReparsePoint, false), (changed.Attributes & FileAttributes.ReparsePoint, SourceFile.IsLink(changed)));
+        Assert.Contains("Not compared", await DiffAsync(3, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b")));
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle file, uint code, byte[] input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+    }
+
     [Fact]
     public async Task ACloneWithoutTheContentIsNotFetched()
     {
@@ -345,6 +390,30 @@ public sealed class DiffCommandTests : IDisposable
         Assert.Contains("#### `Main.xaml` removed, 4 activities\n", markdown);
         Assert.Contains("#### `New.xaml` added, 2 activities\n", markdown);
         Assert.Contains("#### `Shared/Post.xaml` (before: `Post.xaml`) renamed\n", markdown);
+    }
+
+    // Branches, cases and the steps of a flowchart have no order. A tool can write them in another one.
+    [Theory]
+    [InlineData("""<If DisplayName="Big" Condition="[a]">|<If.Then><WriteLine Text="1" /></If.Then>|<If.Else><WriteLine Text="2" /></If.Else>|</If>""")]
+    [InlineData("""<Switch x:TypeArguments="x:String" Expression="[a]">|<WriteLine x:Key="1" Text="1" />|<WriteLine x:Key="2" Text="2" />|</Switch>""")]
+    [InlineData("""<Flowchart>|<FlowStep x:Name="A"><WriteLine Text="1" /><FlowStep.Next><x:Reference>B</x:Reference></FlowStep.Next></FlowStep>|<FlowStep x:Name="B"><WriteLine Text="2" /></FlowStep>|</Flowchart>""")]
+    [InlineData("""<StateMachine InitialState="{x:Reference A}">|<State x:Name="A" DisplayName="A"><State.Entry><WriteLine Text="1" /></State.Entry></State>|<State x:Name="B" DisplayName="B" IsFinal="True" />|</StateMachine>""")]
+    public async Task ARenamedFileCanHaveItsPartsInAnotherOrder(string parts)
+    {
+        string[] part = parts.Split('|');
+        Write("a/Old.xaml", part);
+        Write("b/New.xaml", part[0], part[2], part[1], part[3]);
+        Assert.Equal(["New.xaml renamed Old.xaml, 0 changes"], await FilesAsync());
+
+        // The activities of a list have an order. This is another workflow.
+        Write("a/Old.xaml", "<Sequence>", "<WriteLine Text=\"1\" />", "<Delay Duration=\"1\" />", "</Sequence>");
+        Write("b/New.xaml", "<Sequence>", "<Delay Duration=\"1\" />", "<WriteLine Text=\"1\" />", "</Sequence>");
+        Assert.Equal(["New.xaml added , 3 changes", "Old.xaml removed , 0 changes"], await FilesAsync());
+
+        void Write(string path, params string[] content) =>
+            _folder.Write(path, $"<Activity xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">{string.Concat(content)}</Activity>");
+        async Task<string[]> FilesAsync() => (await JsonAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"))).GetProperty("files").EnumerateArray().Select(file =>
+            $"{file.GetProperty("path")} {file.GetProperty("status")} {(file.TryGetProperty("oldPath", out var old) ? old : "")}, {file.GetProperty("changes").GetArrayLength()} changes").ToArray();
     }
 
     [Fact]

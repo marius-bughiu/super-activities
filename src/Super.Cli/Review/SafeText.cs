@@ -59,16 +59,28 @@ internal static class SafeText
     /// <summary>The text, or a note instead of it if it looks like a secret.</summary>
     internal static string Whole(string text) => Secret(text) is { } secret ? $"(hidden: {secret})" : text;
 
-    // Both names count for both values. A new name for the target must not reveal the old value. The name of a type is no value,
-    // so the name of its property says nothing about it.
+    /// <summary>The credential that a name or a path means, such as password for DbPassword or Arguments["Password"]. Null for any other.</summary>
+    internal static string? Credential(string name)
+    {
+        try { return Scanner.CredentialName(End(name)); }
+        catch (RegexMatchTimeoutException) { return "password"; }
+    }
+
+    /// <summary>The part of a name that says whether it means a credential. A name can be a long expression.</summary>
+    internal static string End(string name) => name.Length > 200 ? name[^200..] : name;
+
+    // The name of a type is no value, so the name of its property says nothing about it.
     internal static string? Secret(PropertyChange property, XamlValue? value) => value switch
     {
         XamlText { Kind: TextKind.Null } => null,
         XamlText { Kind: TextKind.Type } type => Secret(type.Text),
-        XamlText text => Secret(text.Text, text.IsExpression, property.Name, property.Subject, property.OldSubject),
+        XamlText text => Secret(text.Text, text.IsExpression, IsName(property.Name) ? [property.Name] : [property.Name, .. property.Targets]),
         XamlReference reference => Secret(reference.Label),
         _ => null
     };
+
+    // System.Activities names a member or an argument with these, for example as the target of an assignment. A name is no credential.
+    private static bool IsName(string path) => path[(path.LastIndexOf('.') + 1)..] is "ArgumentName" or "FieldName" or "MethodName" or "PropertyName";
 
     /// <summary>
     /// The text on one line with each invisible character as its code. Escape sequences, line breaks and marks

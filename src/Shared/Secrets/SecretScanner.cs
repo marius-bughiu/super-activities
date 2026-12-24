@@ -110,7 +110,7 @@ internal sealed class SecretScanner
 
     // "in_ApiToken2" and "Client certificate password" name a credential. "TokenUrl",
     // "PasswordHash" and "SecretName" do not, because only the end of the name counts.
-    private string? CredentialName(string? name)
+    internal string? CredentialName(string? name)
     {
         if (string.IsNullOrEmpty(name))
             return null;

@@ -71,7 +71,7 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
             foreach (var (source, paths, list) in new[] { (before, missing, old), (after, fresh, now) })
                 foreach (string path in paths.Where(path => ReviewSource.Kind(path) == FileKind.Workflow))
                 {
-                    var content = await SafeAsync(source, path, report: false, text => Content(WorkflowTree.Parse(text)), token);
+                    var content = await SafeAsync(source, path, report: false, text => NodeMatch.Fingerprint(WorkflowTree.Parse(text)), token);
                     list.Add((path, content ?? (0, path.GetHashCode(StringComparison.Ordinal))));
                 }
             Pair(file => file.Content);
@@ -155,14 +155,6 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
         pairs.AddRange(missing.Select(path => ((string?)path, (string?)null)));
         pairs.AddRange(fresh.Select(path => ((string?)null, (string?)path)));
         return pairs;
-
-        static (int, int)? Content(WorkflowTree tree)
-        {
-            var hash = new HashCode();
-            var objects = new ObjectIndex(tree.Source.Members, value => tree.Find(value) != null);
-            foreach (var node in tree.Nodes) hash.Add(HashCode.Combine(node.Type, node.DisplayName, node.Slot, ValueDiff.Hash(node.Properties, objects.Shared)));
-            return tree.Nodes.Count < 2 ? null : (tree.Nodes.Count, hash.ToHashCode());
-        }
     }
 
     private async Task FileAsync(string? old, string? now, CancellationToken token)

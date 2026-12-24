@@ -47,6 +47,7 @@ internal sealed class ReviewSource : IDisposable
         {
             string file = Path.GetFullPath(operand);
             if (Kind(Path.GetFileName(file)) is null) throw new InvalidDataException("Expected a XAML file or project.json.");
+            RefuseLink(file);
             var single = new ReviewSource(operand, Path.GetDirectoryName(file), null) { IsFile = true };
             single.Files[Path.GetFileName(file)] = null;
             return single;
@@ -54,10 +55,18 @@ internal sealed class ReviewSource : IDisposable
         if (Directory.Exists(operand))
         {
             var folder = new ReviewSource(operand, Path.GetFullPath(operand), null);
+            RefuseLink(folder._folder!);
             folder.AddFolder(token);
             return folder;
         }
         return null;
+    }
+
+    // The author of a branch can let a link lead to any file of the computer. Folders and commits leave links out.
+    private static void RefuseLink(string path)
+    {
+        if (SourceFile.IsLink(new FileInfo(Path.TrimEndingDirectorySeparator(path))))
+            throw new InvalidDataException("The path is a symbolic link or a junction. Use the path of the file or folder that it leads to.");
     }
 
     private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, bool commits, CancellationToken token)
@@ -108,14 +117,13 @@ internal sealed class ReviewSource : IDisposable
 
     private void AddFolder(CancellationToken token)
     {
-        SourceFile.RequireOrdinaryPath(_folder!);
         var folders = new Stack<string>([_folder!]);
         while (folders.TryPop(out string? folder))
         {
             token.ThrowIfCancellationRequested();
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
             {
-                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (SourceFile.IsLink(entry)) continue;
                 if (entry is not DirectoryInfo) Add(Path.GetRelativePath(_folder!, entry.FullName).Replace('\\', '/'), null);
                 else if (!IsSkipped(entry.Name)) folders.Push(entry.FullName);
             }

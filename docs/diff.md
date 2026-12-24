@@ -88,9 +88,10 @@ same and either it is the only candidate or it kept its place in the list. Other
 added item.
 
 For a removed file the report only counts the activities. A workflow with a new path is **renamed** if exactly one new
-workflow has the same activities, or the same name. A project in a new folder is renamed if its workflows moved there, or if
-exactly one new project has the same `name` in `project.json`. Its `project.json`, its Object Repository and the files with the same path below the
-folder are then compared with the old ones.
+workflow has the same activities, or the same name. A new order of branches, cases or steps does not count here either. A
+project in a new folder is renamed if its workflows moved there, or if exactly one new project has the same `name` in
+`project.json`. Its `project.json`, its Object Repository and the files with the same path below the folder are then
+compared with the old ones.
 
 Text and Markdown show at most 200 characters of a value, starting shortly before the first difference. Dots mark each cut. If the two
 versions also differ behind this part, the entry says **more differences behind this part**. Use `--format json` to see
@@ -127,16 +128,17 @@ There GitHub shows HTML, links, images, `@mentions` and `#1` as plain text. Cont
 characters that change the reading direction appear as a code such as `\u{202E}`.
 
 **A value that looks like a secret is replaced in every format**, for example with `(hidden: password)`. The check
-uses the formats and names of the [security rules](security-rules.md). It also looks at names, annotations and
-paths. No check finds every secret. Treat a report like the workflow itself and keep it out of public logs if the
-workflow is private.
+uses the formats and names of the [security rules](security-rules.md). The name of a value is its property, argument or
+variable, and for an **Assign** also the target, whether the file has it as an expression or as an object. It counts for
+everything inside the value. The check also looks at names, annotations and paths. No check finds every secret. Treat a
+report like the workflow itself and keep it out of public logs if the workflow is private.
 
 Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is
 refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. A file that cannot be read,
 for example because Studio has it open, is listed under **Not compared**, and the other files are compared. Links and
-submodules are left out. The name of each workflow file in a commit must be valid UTF-8. Another name ends the command with
-code 2, because two such names can look the same and hide a change.
+submodules are left out, and a path that is a link itself ends the command with code 2. So does a name of a workflow file
+in a commit that is not valid UTF-8, because two such names can look the same and hide a change.
 
 XAML is read without DTDs and external entities. A file can have 32 MiB, 16 million characters,
 512 nested elements, 100,000 elements and namespaces of 2,000 characters. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,

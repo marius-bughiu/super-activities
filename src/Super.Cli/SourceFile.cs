@@ -40,6 +40,12 @@ internal sealed class SourceFile
         return new SourceFile(path, encoding, raw);
     }
 
+    /// <summary>
+    /// Whether a file or folder is a symbolic link or a junction. A file that OneDrive keeps in the cloud is a reparse point too,
+    /// but it leads nowhere else.
+    /// </summary>
+    internal static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget != null;
+
     // Reject links inside the selected project, including directory junctions.
     internal static void RequireOrdinaryPath(string path)
     {

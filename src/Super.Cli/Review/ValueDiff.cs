@@ -3,9 +3,14 @@ using Super.Cli.Xaml;
 namespace Super.Cli.Review;
 
 /// <summary>One value that differs. A null side does not exist in that version.</summary>
-// Subject: What the value is assigned to, if the property name does not say it. It can name a credential.
-// OldSubject: The same in the first version. One edit can change the target and the value.
-internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue? After, string? Subject = null, string? OldSubject = null);
+internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue? After)
+{
+    /// <summary>
+    /// Names of what the value is assigned to, if the property name does not say it. They can mean a credential. The names of
+    /// both versions count, because one edit can change the target and the value.
+    /// </summary>
+    internal IReadOnlyCollection<string> Targets { get; init; } = [];
+}
 
 /// <summary>
 /// Compares properties. Each member and item is visited once, except that aligning a list compares equal items
@@ -15,44 +20,68 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
 // resembles: Whether two objects are the same one, although a type, an annotation or an object behind a reference can differ.
 internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, Func<XamlObject, XamlObject, bool>? resembles = null)
 {
+    private readonly Dictionary<WorkflowNode, string[]> _targets = [];
+    private readonly AssignmentTarget _target = new();
+
+    /// <summary>The properties of an activity. Null for an activity that one version does not have.</summary>
+    internal List<PropertyChange> Compare(WorkflowNode? before, WorkflowNode? after)
+    {
+        var result = new List<PropertyChange>();
+        Members("", before?.Properties ?? [], after?.Properties ?? [], result, [.. Targets(before).Union(Targets(after))]);
+        return result;
+    }
+
     internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
     {
         var result = new List<PropertyChange>();
-        Members("", before, after, result, default);
+        Members("", before, after, result, []);
         return result;
     }
 
     internal List<PropertyChange> Compare(string name, XamlValue? before, XamlValue? after)
     {
         var result = new List<PropertyChange>();
-        if (before != null || after != null) Values(name, before, after, result, default);
+        if (before != null || after != null) Values(name, before, after, result, []);
         return result;
     }
 
-    private void Members(string path, IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, List<PropertyChange> result, (string? Old, string? New) subject)
+    // A value can be a tree of activities, such as a Literal inside a conversion for the argument Password.
+    private string[] Targets(WorkflowNode? node)
+    {
+        const string argument = ".Expression";
+        if (node == null) return [];
+        if (!_targets.TryGetValue(node, out var names))
+            _targets[node] = names = Inside(Targets(node.Parent), node.Slot.EndsWith(argument, StringComparison.Ordinal) ? node.Slot[..^argument.Length] : node.Slot, node.Source);
+        return names;
+    }
+
+    // Everything in an object belongs to the property that holds the object, and to the target if the object is an assignment.
+    private string[] Inside(string[] targets, string path, XamlObject value)
+    {
+        string[] own = _target.Credentials(value);
+        if (SafeText.Credential(path) is { } name) own = [.. own, name];
+        return own.Length == 0 ? targets : [.. targets.Union(own)];
+    }
+
+    private void Members(string path, IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, List<PropertyChange> result, string[] targets)
     {
         var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
         var names = after.Select(member => member.Key).ToHashSet(StringComparer.Ordinal);
-        // The target of an assignment says what its value is.
-        subject = (Target(before) ?? subject.Old, Target(after) ?? subject.New);
-        foreach (var member in after) Items(Join(path, member.Name), old.GetValueOrDefault(member.Key)?.Items ?? [], member.Items, result, subject);
+        foreach (var member in after) Items(Join(path, member.Name), old.GetValueOrDefault(member.Key)?.Items ?? [], member.Items, result, targets);
         foreach (var member in before)
-            if (!names.Contains(member.Key)) Items(Join(path, member.Name), member.Items, [], result, subject);
-
-        static string? Target(IReadOnlyList<XamlMember> members) =>
-            members.FirstOrDefault(member => member.Key == "To")?.Items is [XamlText target] ? target.Text : null;
+            if (!names.Contains(member.Key)) Items(Join(path, member.Name), member.Items, [], result, targets);
     }
 
     // The items of a JSON list have no property name.
     private static string Join(string path, string name) => path.Length == 0 ? name : name.Length == 0 ? path : $"{path}.{name}";
 
-    private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, List<PropertyChange> result, (string? Old, string? New) subject)
+    private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, List<PropertyChange> result, string[] targets)
     {
         if (Keys(before) is { } old && Keys(after) is { } now && old.Count + now.Count > 0)
         {
-            foreach (var (key, item) in now) Values(Named(path, key), old.GetValueOrDefault(key), item, result, subject);
+            foreach (var (key, item) in now) Values(Named(path, key), old.GetValueOrDefault(key), item, result, targets);
             foreach (var (key, item) in old)
-                if (!now.ContainsKey(key)) Values(Named(path, key), item, null, result, subject);
+                if (!now.ContainsKey(key)) Values(Named(path, key), item, null, result, targets);
             return;
         }
         // One edit in a list must not report every item behind it.
@@ -61,7 +90,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         while (end < shorter - start && Same(before[^(end + 1)], after[^(end + 1)])) end++;
         bool list = before.Count > 1 || after.Count > 1;
         for (int i = start; i < Math.Max(before.Count, after.Count) - end; i++)
-            Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, subject);
+            Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, targets);
     }
 
     private static string Named(string path, string key) => $"{path}[{key}]";
@@ -76,9 +105,9 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
         return keys;
     }
 
-    private void Values(string path, XamlValue? before, XamlValue? after, List<PropertyChange> result, (string? Old, string? New) subject)
+    private void Values(string path, XamlValue? before, XamlValue? after, List<PropertyChange> result, string[] targets)
     {
-        if (before != null && after != null && (before.Key ?? after.Key) != null) Values(path + " key", before.Key, after.Key, result, default);
+        if (before != null && after != null && (before.Key ?? after.Key) != null) Values(path + " key", before.Key, after.Key, result, []);
         if (IsSameObject(before, after)) return;
         // The definition of an object moved here from another place. Compare the two definitions, or an object that only has another
         // type would look like two objects with the same values.
@@ -97,13 +126,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
             int count = result.Count;
             bool both = before != null && after != null;
             if (both) Whole();
-            if (before is XamlObject removed) Members(Inside(removed), removed.Members, [], result, subject);
-            if (after is XamlObject added) Members(Inside(added), [], added.Members, result, subject);
+            if (before is XamlObject removed) Members(Place(removed), removed.Members, [], result, Inside(targets, path, removed));
+            if (after is XamlObject added) Members(Place(added), [], added.Members, result, Inside(targets, path, added));
             if (result.Count == count) Whole();
 
-            void Whole() => result.Add(new(path, before is XamlObject left ? TypeOf(left) : before, after is XamlObject right ? TypeOf(right) : after, subject.New, subject.Old));
+            void Whole() => result.Add(new(path, before is XamlObject left ? TypeOf(left) : before, after is XamlObject right ? TypeOf(right) : after) { Targets = targets });
             // The only text of a list is not the list.
-            string Inside(XamlObject value) => both && value.Members is [{ Name: "", Items.Count: 1 }] ? path + "[0]" : path;
+            string Place(XamlObject value) => both && value.Members is [{ Name: "", Items.Count: 1 }] ? path + "[0]" : path;
         }
         else if (before is XamlText first && after is XamlText second && first.Kind == second.Kind && first.Canonical == second.Canonical)
         {
@@ -112,13 +141,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
 
             static XamlText? Other(XamlText one, XamlText other) => Text(one.Namespaces.Except(other.Namespaces, StringComparer.Ordinal).FirstOrDefault() ?? one.Namespaces.FirstOrDefault());
         }
-        else if (before == null || after == null || !Same(before, after)) result.Add(new(path, before, after, subject.New, subject.Old));
+        else if (before == null || after == null || !Same(before, after)) result.Add(new(path, before, after) { Targets = targets });
 
         void Objects(XamlObject first, XamlObject second)
         {
             if (first.Type.Key != second.Type.Key) result.Add(new(path, TypeOf(first), TypeOf(second)));
             if (first.Annotation != second.Annotation) result.Add(new(Join(path, "Annotation"), Text(first.Annotation), Text(second.Annotation)));
-            Members(path, first.Members, second.Members, result, subject);
+            Members(path, first.Members, second.Members, result, Inside(Inside(targets, path, first), path, second));
         }
     }
 

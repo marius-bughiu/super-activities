@@ -247,12 +247,13 @@ public sealed class GuardAuditTests : IDisposable
 /// <summary>Starts the real command, as an agent does.</summary>
 internal static class GuardProcess
 {
-    internal static Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args) => Run(payload, true, args);
+    internal static Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args) => Run(payload, true, "", args);
 
     /// <param name="payload">What the agent writes.</param>
     /// <param name="close">False if the agent keeps the input open until the guard ends.</param>
+    /// <param name="threads">The number of threads in the pool, or empty for the normal one.</param>
     /// <param name="args">The options of the guard.</param>
-    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, bool close, params string[] args)
+    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, bool close, string threads, params string[] args)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -260,6 +261,8 @@ internal static class GuardProcess
             StandardInputEncoding = new UTF8Encoding(false)
         };
         foreach (string arg in (string[])[typeof(Program).Assembly.Location, "guard", .. args]) start.ArgumentList.Add(arg);
+        // The largest number is never below the smallest one, which is the number of processors.
+        foreach (string setting in threads.Length > 0 ? new[] { "Min", "Max" } : []) start.Environment[$"DOTNET_ThreadPool_Force{setting}WorkerThreads"] = threads;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var process = Process.Start(start)!;
         try

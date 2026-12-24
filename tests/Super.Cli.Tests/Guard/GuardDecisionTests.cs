@@ -933,9 +933,19 @@ public sealed class GuardDecisionTests : IDisposable
     [Fact]
     public async Task TheProcessEndsAlthoughItsInputIsStillOpen()
     {
-        var (exit, output, error) = await GuardProcess.Run(GuardFolder.Payload("claude-code", "uip rpa publish"), close: false,
+        var (exit, output, error) = await GuardProcess.Run(GuardFolder.Payload("claude-code", "uip rpa publish"), close: false, threads: "",
             "--agent", "claude-code", "--audit", _guard.Audit);
         Assert.Equal((0, "deny", ""), (exit, GuardFolder.Decision(output), error));
+    }
+
+    // One step waits for the next one. Without threads of their own the second one never starts here, and slowly in a busy process.
+    [Fact]
+    public async Task ASingleThreadInThePoolIsEnough()
+    {
+        var (exit, output, error) = await GuardProcess.Run(GuardFolder.Payload("claude-code", "uip rpa analyze"), close: true, threads: "1",
+            "--agent", "claude-code", "--audit", _guard.Audit);
+        Assert.Equal((0, "allow", ""), (exit, GuardFolder.Decision(output), error));
+        Assert.Equal("uip rpa analyze", Assert.Single(_guard.Records())["agent.command"]);
     }
 
     // Like a network share that does not respond. Then there can be no record either.

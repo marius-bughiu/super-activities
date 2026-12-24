@@ -25,9 +25,11 @@ internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, stri
     internal List<WorkflowNode> Children { get; } = [];
     /// <summary>The steps of a flowchart and the states of a state machine run in the order of their connections.</summary>
     internal bool IsGraph => source.Type is { IsActivityType: true, Text: "Flowchart" or "StateMachine" };
+    /// <summary>A step that only connects its activity to the next one.</summary>
+    internal bool IsFlowStep => source.Type is { IsActivityType: true, Text: "FlowStep" };
 
     /// <summary>The name for a reader. A step of a flowchart has the name of its activity.</summary>
-    internal string Label => DisplayName ?? (Type == "FlowStep" ? Children.FirstOrDefault()?.Label : null) ?? Type;
+    internal string Label => DisplayName ?? (IsFlowStep ? Children.FirstOrDefault()?.Label : null) ?? Type;
 }
 
 /// <summary>
@@ -36,6 +38,7 @@ internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, stri
 /// </summary>
 internal sealed class WorkflowTree(XamlObject source)
 {
+    // Types of System.Activities. A package can have an activity with the same name.
     private static readonly HashSet<string> NotActivities = new(StringComparer.Ordinal)
     {
         "Variable", "InArgument", "OutArgument", "InOutArgument", "DelegateInArgument", "DelegateOutArgument", "ActivityAction",
@@ -252,7 +255,9 @@ internal sealed class WorkflowTree(XamlObject source)
     }
 
     /// <summary>An object that only carries activities for its owner. It has no meaning of its own.</summary>
-    private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || NotActivities.Contains(value.Type.Text) || IsCollection(value);
+    private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || IsPart(value.Type) || IsCollection(value);
+
+    private static bool IsPart(XamlTypeName type) => type.IsActivityType && NotActivities.Contains(type.Text);
 
     private static bool IsCollection(XamlObject value) => value.Type.Key.StartsWith("{clr-namespace:System.Collections.", StringComparison.Ordinal);
 
@@ -268,6 +273,6 @@ internal sealed class WorkflowTree(XamlObject source)
 
     // Studio gives each activity an ID and a display name. Files from other tools can lack both, so a standard
     // type and any object inside a standard container count without them.
-    private static bool IsActivity(XamlObject value, XamlObject owner) => !NotActivities.Contains(value.Type.Text)
+    private static bool IsActivity(XamlObject value, XamlObject owner) => !IsPart(value.Type)
         && (value.IdRef != null || value.Member("DisplayName") != null || value.Type.IsActivityType || owner.Type.IsActivityType && !value.Type.IsXaml);
 }

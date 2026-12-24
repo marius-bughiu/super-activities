@@ -18,7 +18,7 @@ internal static class ProjectDiff
         foreach (var project in (XamlObject[])[old, now])
             if (JsonValues.ObjectIn(project, "dependencies") != null) project.Member("dependencies")!.Items[0] = JsonValues.NewObject();
         changes.AddRange(values.Compare(old.Members, now.Members)
-            .Select(change => new ItemChange(Kind(change), ItemKind.Setting, change.Name) { Properties = [change with { Name = "Value", Subject = change.Name }] }));
+            .Select(change => new ItemChange(Kind(change), ItemKind.Setting, change.Name) { Properties = [change with { Name = "Value", Targets = [.. change.Targets, change.Name] }] }));
         return changes;
 
         static IReadOnlyList<XamlMember> Dependencies(XamlObject project) => JsonValues.ObjectIn(project, "dependencies")?.Members ?? [];

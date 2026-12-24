@@ -10,7 +10,7 @@ internal sealed record DigestFile(string Path, WorkflowTree? Tree, string? Probl
 internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<DigestFile> files)
 {
     private const int MaxValue = 120, MaxProperties = 12;
-    private static readonly ValueDiff Values = new(static (_, _) => false);
+    private readonly ValueDiff _values = new(static (_, _) => false);
     private int _properties, _activities;
 
     internal IReadOnlyList<DigestFile> Files => files;
@@ -98,7 +98,7 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
                 return;
             }
             // A step of a flowchart only connects its activity to the next step.
-            var (shown, step) = node is { Type: "FlowStep", Children: [var action] } ? (action, node) : (node, null);
+            var (shown, step) = node is { IsFlowStep: true, Children: [var action] } ? (action, node) : (node, null);
             text.Append(' ', level);
             if (node.Slot.Length > 0) text.Append(Plain(node.Slot)).Append(": ");
             if (node.Source.Key is { } key) text.Append(Plain(key.HasOwnType || key.Source.Length == 0 ? key.Index : key.Source)).Append(": ");
@@ -117,7 +117,7 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
         void Properties(WorkflowNode node)
         {
             if (!properties && !node.IsGraph) return;
-            var values = Values.Compare([], node.Properties).Where(property => !property.Name.EndsWith("TypeArguments", StringComparison.Ordinal) && property.After is not XamlText { Kind: TextKind.Null }).ToArray();
+            var values = _values.Compare(null, node).Where(property => !property.Name.EndsWith("TypeArguments", StringComparison.Ordinal) && property.After is not XamlText { Kind: TextKind.Null }).ToArray();
             foreach (var property in values.Take(MaxProperties)) text.Append(' ').Append(Plain(property.Name)).Append('=').Append(Value(property));
             _properties += Math.Max(0, values.Length - MaxProperties);
         }
@@ -125,8 +125,8 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
 
     private static int CountAll(WorkflowNode node) => 1 + node.Children.Sum(CountAll);
 
-    private static string Default(IReadOnlyList<XamlMember> properties, string name) => string.Concat(Values.Compare([], properties)
-        .Select(property => property with { Subject = name }).Where(property => property.After is not XamlText { Kind: TextKind.Null })
+    private string Default(IReadOnlyList<XamlMember> properties, string name) => string.Concat(_values.Compare([], properties)
+        .Select(property => property with { Targets = [.. property.Targets, name] }).Where(property => property.After is not XamlText { Kind: TextKind.Null })
         .Select(property => property.Name == "Default" ? " = " + Value(property) : $" {Plain(property.Name)}={Value(property)}"));
 
     private static string Note(string? annotation) => annotation == null ? "" : " note " + Quote(annotation);
