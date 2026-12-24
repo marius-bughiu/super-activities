@@ -107,11 +107,14 @@ is planned in [#22](https://github.com/marius-bughiu/super-activities/issues/22)
 | `http.request` | `src` | Web | None, the result is unknown | `url` from the input `RequestUrl` |
 | `mail.send` | `src` | Email | None, it can be a draft | None |
 | `database.execute` | `src` | Databases | None | None |
-| `ai.invoke`, [`ai.call`](ai-audit-records.md), `mcp.invoke` | `src` | No match | None | None |
+| `ai.invoke`, `ai.call`, `mcp.invoke` | `src` | No match | None | None |
 | `file.write`, `file.move` | `dest` | Endpoint, dataset Filesystem | `modified` | `file_path`, if you allow the input |
 | `file.delete` | `dest` | Endpoint, dataset Filesystem | `deleted` | `file_path`, if you allow the input |
 | `process.start`, `powershell.invoke`, `python.invoke`, `code.invoke` | `dest` | Endpoint, dataset Processes | None | `process_name`, if you allow the input |
 | `run.started`, `run.completed`, `run.faulted`, `ui.target`, `business`, `test` | `dest` | No match | None | None |
+
+`ai.call` comes from [AI audit records](ai-audit-records.md). The [summary of a run](run-summary.md) is no
+security record, so it does not arrive here.
 
 Inputs are recorded only if [the operator and the project allow them](security-events.md#record-selected-inputs).
 `Closed` in `event_outcome` does not prove success. Do not map it to `success`.

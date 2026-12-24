@@ -2,6 +2,7 @@ using System.Activities;
 using System.Activities.Statements;
 using System.Security;
 using System.Text.Json;
+using Super.Audit.Activities;
 using Super.Extensions;
 using Xunit;
 using static Super.Siem.Activities.Tests.SecurityActivityTests;
@@ -84,6 +85,18 @@ public sealed class SplunkTests : IDisposable
     }
 
     // The variables of docs/splunk.md, with the address of the model.
+    [Fact]
+    public void AnAiAuditRecordArrivesLikeAnyOther()
+    {
+        Assert.Null(Run(new WriteAiAuditRecord { Outcome = AiCallOutcome.Completed, Provider = "example", Model = "model-a", RequireRecord = true }));
+
+        var item = Assert.Single(_server.Indexed, item => item.Field("event_name") == "ai.call");
+        Assert.Equal(("completed", "model-a"), ((string?)item.Json["event"]![SecurityRecord.Ai + "outcome"], (string?)item.Json["event"]!["gen_ai.request.model"]));
+        // The model runs on another system.
+        Assert.NotNull(item.Field("src"));
+        Assert.Null(item.Field("dest"));
+    }
+
     [Fact]
     public void TheVariablesOfTheGuideWork()
     {
