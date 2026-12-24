@@ -44,6 +44,10 @@ public sealed class DefangTests
     [InlineData("example\uFF0Ecom", "example[\uFF0E]com")]
     [InlineData("\uFF48\uFF54\uFF54\uFF50://example.com", "\uFF48\uFF54\uFF54\uFF50[:]//example[.]com")]
     [InlineData("http:\\/\\/example.com\\/x", "hxxp:\\/\\/example[.]com\\/x")]
+    [InlineData("ftp\uFF1A//example.com/x", "ftp[\uFF1A]//example[.]com/x")]
+    [InlineData("http\uFF1A\uFF0F\uFF0Fexample.com/x", "hxxp\uFF1A\uFF0F\uFF0Fexample[.]com/x")]
+    [InlineData("ana\uFF20example.com", "ana[\uFF20]example[.]com")]
+    [InlineData("2001\uFF1Adb8::5", "2001[\uFF1A]db8[:][:]5")]
     public void UnusualCharactersSurvive(string live, string safe)
     {
         Assert.Equal(safe, Defang(live));

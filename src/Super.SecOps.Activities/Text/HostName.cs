@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Super.SecOps.Activities;
 
@@ -10,6 +11,13 @@ internal static class HostName
     // Names from RFC 2606, RFC 6761, RFC 6762 and the internal domain that ICANN reserved in 2024.
     private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
         { "example", "internal", "invalid", "local", "localhost", "test" };
+
+    // RFC 5892 allows letters, digits and marks, but no emoji, parts of Korean letters or repeat signs. RFC 5893 keeps
+    // Hebrew, Arabic and the scripts next to them apart from those that are written from left to right. Characters with
+    // rules of their own, such as a middle dot, do not match. Python's idna package accepts every name that matches.
+    private static readonly Regex International = new(
+        @"\A(?!.*(?:-\p{M}|[\u0640\u07FA\u1100-\u11FF\u20D0-\u20FF\u302E-\u303B\uA960-\uA97F\uD7B0-\uD7FF\uFE73]))(?:[\p{L}0-9-[\u0590-\u08FF]][\p{L}\p{Mn}\p{Mc}0-9\--[\u0590-\u08FF]]*" +
+        @"|[\p{L}-[^\u0590-\u08FF]](?:[\p{L}\p{Mn}\p{Mc}-[^\u0590-\u08FF]]|[0-9-])*)\z", RegexOptions.CultureInvariant);
 
     /// <summary>Returns the ASCII form of a name, or null when no DNS name can look like that.</summary>
     internal static string? ToAscii(string name) => Normalize(name, out _);
@@ -52,6 +60,20 @@ internal static class HostName
     }
 
     internal static bool IsReserved(string asciiName) => Reserved.Contains(asciiName[(asciiName.LastIndexOf('.') + 1)..]);
+
+    /// <summary>
+    /// Whether every label follows RFC 5890. The DNS has other names too, such as _dmarc.example.com and names with emoji.
+    /// </summary>
+    internal static bool FollowsRfc5890(string asciiName) => asciiName.Split('.').All(static label => !label.Contains('_')
+        && (label.Length < 4 || label[2] != '-' || label[3] != '-' || IsInternational(label)));
+
+    // Punycode in its only valid form comes back from the name that it stands for.
+    private static bool IsInternational(string label)
+    {
+        string name = ToUnicode(label);
+        try { return name != label && International.IsMatch(name) && Idn.GetAscii(name) == label; }
+        catch (ArgumentException) { return false; }
+    }
 
     private static string ToUnicode(string label)
     {

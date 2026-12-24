@@ -1,14 +1,31 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Super.Json.Activities;
+using Corvus.Text.Json.RuntimeEvaluator;
 using Xunit;
+using JsonSchemaResultsCollector = Corvus.Text.Json.JsonSchemaResultsCollector;
+using JsonSchemaResultsLevel = Corvus.Text.Json.JsonSchemaResultsLevel;
 
 namespace Super.SecOps.Activities.Tests;
 
 public sealed class StixTests
 {
     private const string Producer = "identity--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11";
-    private static readonly Lazy<string> Schema = new(LoadSchema);
+    // Validate JSON Schema ignores formats such as email, so these tests use its engine with other options.
+    private static readonly Lazy<JsonSchemaEvaluator> Schema = new(static () => JsonSchemaEvaluator.Compile(LoadSchema(), new()
+    {
+        DefaultDialect = JsonSchemaDialect.Draft202012, CodeGeneration = JsonSchemaCodeGeneration.Disabled, AssertFormat = true, MaxDepth = 64
+    }));
+
+    private static List<string> Errors(string bundle)
+    {
+        using var results = JsonSchemaResultsCollector.Create(JsonSchemaResultsLevel.Detailed);
+        var errors = new List<string>();
+        if (!Schema.Value.Evaluate(bundle, results))
+            foreach (var one in results.EnumerateResults())
+                if (!one.IsMatch)
+                    errors.Add($"{one.GetDocumentEvaluationLocationText()}: {one.GetMessageText()}");
+        return errors;
+    }
 
     private static string Build(object indicators, TlpLevel tlp = TlpLevel.None, Action<BuildStixBundle>? configure = null)
     {
@@ -35,9 +52,9 @@ public sealed class StixTests
             one.ValidFrom = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
             one.ValidUntil = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         });
-        Assert.Empty(JsonSchemaValidator.Validate(bundle, Schema.Value));
-        Assert.Empty(JsonSchemaValidator.Validate(Build(indicators, tlp), Schema.Value));
-        Assert.Empty(JsonSchemaValidator.Validate(Build(Array.Empty<string>(), tlp), Schema.Value));
+        Assert.Empty(Errors(bundle));
+        Assert.Empty(Errors(Build(indicators, tlp)));
+        Assert.Empty(Errors(Build(Array.Empty<string>(), tlp)));
 
         var outputs = Parse(bundle);
         Assert.Equal(tlp, outputs["Tlp"]);
@@ -77,13 +94,66 @@ public sealed class StixTests
     [InlineData("indicator--", "indicators--")]
     [InlineData("\"objects\": [", "\"objects\": [ 5,")]
     [InlineData("\"type\": \"bundle\"", "\"type\": \"box\"")]
+    // These are formats.
+    [InlineData("\"value\": \"example.com\"", "\"value\": \"foo_bar.example.com\"")]
+    [InlineData("\"value\": \"example.com\"", "\"value\": \"xn--ls8h.la\"")]
+    [InlineData("\"value\": \"ana@example.com\"", "\"value\": \"m\u00fcller@example.com\"")]
+    [InlineData("\"value\": \"ana@example.com\"", "\"value\": \"ana@foo_bar.example.com\"")]
+    [InlineData("\"value\": \"http://example.com/a\"", "\"value\": \"http://example.com/a|b\"")]
     public void TheSchemasNoticeMistakes(string text, string wrong)
     {
-        string bundle = Build(new[] { "example.com" });
-        Assert.Empty(JsonSchemaValidator.Validate(bundle, Schema.Value));
+        string bundle = Build(new[] { "example.com", "ana@example.com", "http://example.com/a" });
+        Assert.Empty(Errors(bundle));
         Assert.Contains(text, bundle);
-        Assert.NotEmpty(JsonSchemaValidator.Validate(bundle.Replace(text, wrong), Schema.Value));
+        Assert.NotEmpty(Errors(bundle.Replace(text, wrong)));
     }
+
+    /// <summary>
+    /// The standard wants names of RFC 5890 and plain email addresses in an observable. Other values are real too. They
+    /// keep their pattern, and the rest of the bundle stays usable.
+    /// </summary>
+    [Theory]
+    [InlineData("a--b.example.com", true)]
+    [InlineData("m\u00fcnchen.de", true)]
+    [InlineData("fa\u00df.de", true)]
+    [InlineData("\u043d\u0435\u0442.\u0440\u0444", true)]
+    [InlineData("\u0627\u0628.com", true)]
+    [InlineData("ana@m\u00fcnchen.de", true)]
+    [InlineData("o'neill+x/y=z@example.com", true)]
+    [InlineData("http://foo_bar.example.com/a|b?c=[\u00fc]#d#e", true)] // A URL has other rules.
+    [InlineData("foo_bar.example.com", false)]
+    [InlineData("_dmarc.example.com", false)]
+    [InlineData("ab--c.example.com", false)]
+    [InlineData("xn--a.example.com", false)]
+    [InlineData("xn--ls8h.la", false)] // An emoji.
+    [InlineData("1\u0627.com", false)] // Both writing directions.
+    [InlineData("ana@foo_bar.example.com", false)]
+    [InlineData("m\u00fcller@example.com", false)]
+    public void AnObservableHasOnlyValuesOfTheStandard(string text, bool allowed)
+    {
+        string bundle = Build(new[] { text, "203.0.113.5" }, TlpLevel.Green, one => one.CreatedBy = Producer);
+        Assert.Empty(Errors(bundle));
+        string value = Make.Indicator(text).Normalized;
+        var objects = JsonNode.Parse(bundle)!["objects"]!.AsArray();
+        Assert.Equal(allowed, objects.Any(one => (string?)one!["value"] == value));
+        Assert.Equal(allowed ? 2 : 1, objects.Count(static one => (string?)one!["type"] == "relationship"));
+        var outputs = Parse(bundle);
+        Assert.Equal([value, "203.0.113.5"], ((Indicator[])outputs["Indicators"]).Select(static one => one.Normalized));
+        Assert.Equal([value, "203.0.113.5"], ((StixIndicator[])outputs["Patterns"]).Select(static one => one.Value?.Normalized));
+    }
+
+    // The engine refuses the first two names by mistake.
+    [Theory]
+    [InlineData("a.1.example.com", true)]
+    [InlineData("1.2.example", true)]
+    [InlineData("a", true)]
+    [InlineData("xn--mnchen-3ya", true)]
+    [InlineData("xn--abc", false)]
+    [InlineData("xn--.com", false)]
+    [InlineData("a.xn--l-0ga5h.b", false)]
+    [InlineData("xn--ral-bnd.com", false)] // A mark that encloses the letter.
+    [InlineData("xn--e8j5gf.com", false)] // A repeat sign.
+    public void NamesFollowRfc5890(string name, bool expected) => Assert.Equal(expected, HostName.FollowsRfc5890(name));
 
     // Computed with Python's uuid module over the canonical JSON of section 2.9. The third one is also in the
     // OASIS repository cti-stix-elevator.

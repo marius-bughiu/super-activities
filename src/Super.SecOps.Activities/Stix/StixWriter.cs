@@ -30,7 +30,7 @@ internal static class StixWriter
                     WriteReference(json, options, "attack-pattern", "mitre-attack", indicator.Normalized,
                         "https://attack.mitre.org/techniques/" + indicator.Normalized.Replace('.', '/'));
                 else
-                    WriteObservable(json, options, indicator);
+                    WriteValue(json, options, indicator);
             }
             if (json.CurrentDepth == 2)
                 json.WriteEndArray();
@@ -41,11 +41,35 @@ internal static class StixWriter
 
     // The value, a pattern that detects it and the link between both. Standard relationships of an indicator
     // name malware or a campaign, which a list of values cannot tell.
-    private static void WriteObservable(Utf8JsonWriter json, Options options, Indicator indicator)
+    private static void WriteValue(Utf8JsonWriter json, Options options, Indicator indicator)
     {
-        var (type, _, hash) = StixFormat.Observable(indicator.Type)!.Value;
         string value = StixFormat.Value(indicator);
-        string observable = StixFormat.ObservableId(indicator.Type, value);
+        string? observable = StixFormat.CanBeObservable(indicator.Type, value) ? WriteObservable(json, options, indicator.Type, value) : null;
+
+        string id = NewId("indicator");
+        StartObject(json, options, "indicator", id);
+        json.WriteString("name", indicator.Normalized);
+        json.WriteString("pattern", StixFormat.Pattern(indicator.Type, value));
+        json.WriteString("pattern_type", "stix");
+        json.WriteString("pattern_version", "2.1");
+        json.WriteString("valid_from", StixFormat.Time(options.ValidFrom));
+        if (options.ValidUntil is { } end)
+            json.WriteString("valid_until", StixFormat.Time(end));
+        json.WriteEndObject();
+        if (observable is null)
+            return;
+
+        StartObject(json, options, "relationship", NewId("relationship"));
+        json.WriteString("relationship_type", "related-to");
+        json.WriteString("source_ref", id);
+        json.WriteString("target_ref", observable);
+        json.WriteEndObject();
+    }
+
+    private static string WriteObservable(Utf8JsonWriter json, Options options, IndicatorType kind, string value)
+    {
+        var (type, _, hash) = StixFormat.Observable(kind)!.Value;
+        string observable = StixFormat.ObservableId(kind, value);
         json.WriteStartObject();
         json.WriteString("type", type);
         json.WriteString("spec_version", "2.1");
@@ -62,23 +86,7 @@ internal static class StixWriter
             json.WriteEndObject();
         }
         json.WriteEndObject();
-
-        string id = NewId("indicator");
-        StartObject(json, options, "indicator", id);
-        json.WriteString("name", indicator.Normalized);
-        json.WriteString("pattern", StixFormat.Pattern(indicator.Type, value));
-        json.WriteString("pattern_type", "stix");
-        json.WriteString("pattern_version", "2.1");
-        json.WriteString("valid_from", StixFormat.Time(options.ValidFrom));
-        if (options.ValidUntil is { } end)
-            json.WriteString("valid_until", StixFormat.Time(end));
-        json.WriteEndObject();
-
-        StartObject(json, options, "relationship", NewId("relationship"));
-        json.WriteString("relationship_type", "related-to");
-        json.WriteString("source_ref", id);
-        json.WriteString("target_ref", observable);
-        json.WriteEndObject();
+        return observable;
     }
 
     private static void WriteReference(Utf8JsonWriter json, Options options, string type, string source, string id, string? url)

@@ -5,6 +5,8 @@ detection pattern. The activity writes text and sends nothing.
 
 For each address, domain, URL, email address and hash the bundle has the observable, an indicator with a
 pattern and a relationship between both. A CVE becomes a vulnerability and a technique an attack pattern.
+STIX does not allow some real names in an observable, such as `foo_bar.example.com`. They get only the
+indicator with its pattern.
 
 ## Set the details
 

@@ -151,7 +151,8 @@ STIX activities always use the copy in the package.
 ## Exchange STIX 2.1
 
 **Build STIX Bundle** follows the [OASIS standard](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html).
-The tests validate its output with the [OASIS JSON schemas](../tests/Super.SecOps.Activities.Tests/Data/stix2.1).
+The tests validate its output with the [OASIS JSON schemas](../tests/Super.SecOps.Activities.Tests/Data/stix2.1),
+including their formats.
 
 | Indicator | Objects in the bundle |
 | --- | --- |
@@ -161,6 +162,9 @@ The tests validate its output with the [OASIS JSON schemas](../tests/Super.SecOp
 
 - Observables have the [deterministic identifiers](security/cryptography.md#sha-1-in-stix-identifiers) of the
   standard. The same address has the same identifier in every tool that follows it. Other objects have random ones.
+- An observable can only have a name of [RFC 5890](https://www.rfc-editor.org/rfc/rfc5890). `_dmarc.example.com`, a name
+  with an emoji and an email address with such a name or with letters outside ASCII get the `indicator` alone. A strict
+  platform accepts the bundle then, and nothing is lost, because the pattern has the value.
 - A range becomes a pattern with `ISSUBSET`.
 - Times have milliseconds, as most tools expect. **Valid until** has to be at least one millisecond after **Valid from**.
 - An `Indicator` that your workflow creates itself is checked again. An invalid value is an error.

@@ -51,6 +51,17 @@ internal static class StixFormat
     };
 
     /// <summary>
+    /// Whether the standard allows a value in an observable. A name that breaks RFC 5890 and an email address with
+    /// a letter outside ASCII are real, but a strict platform would refuse the whole bundle. A pattern can have any text.
+    /// </summary>
+    internal static bool CanBeObservable(IndicatorType type, string value) => type switch
+    {
+        IndicatorType.Domain => HostName.FollowsRfc5890(value),
+        IndicatorType.Email => value.All(static c => c < 128) && HostName.FollowsRfc5890(value[(value.LastIndexOf('@') + 1)..]),
+        _ => true
+    };
+
+    /// <summary>
     /// The value to write. ::ffff:203.0.113.5 becomes ::ffff:cb00:7105, because the OASIS schemas reject the
     /// first form of the same address.
     /// </summary>

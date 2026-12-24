@@ -23,7 +23,7 @@ internal static class IndicatorText
                     // Refang cannot restore the case of hTtp, so such a URL gets [:] instead.
                     return c is 't' or 'T' && IsPlainHttp(source, found) ? c == 't' ? "x" : "X" : null;
                 case IndicatorType.Url when i == found.SchemeEnd && found.SchemeEnd != 0:
-                    return IsPlainHttp(source, found) || source.Defanged(found.Start, found.SchemeEnd).Any ? null : "[:]";
+                    return IsPlainHttp(source, found) || source.Defanged(found.Start, found.SchemeEnd).Any ? null : $"[{source.Raw(i)}]";
                 case IndicatorType.Url when i < found.HostStart || i >= found.HostEnd:
                     return !source.IsInner(i) ? null : c is 't' ? "x" : c is 'T' ? "X" : $"[{source.Raw(i)}]";
                 case IndicatorType.Email when i < found.HostStart:

@@ -383,8 +383,20 @@ public sealed class ExtractionTests
     [InlineData("2001:20::/27", false)]
     [InlineData("2001:20::/29", false)]
     [InlineData("2001:10::/28", true)]
+    // Two blocks of the registry form these ranges.
+    [InlineData("224.0.0.0/3", true)]
+    [InlineData("192.0.0.0/2", false)]
+    [InlineData("::1/127", true)]
+    [InlineData("::1/126", false)]
+    [InlineData("100::/63", true)]
+    [InlineData("100::/62", false)]
     public void NonPublicHostsAreMarked(string text, bool expected) =>
         Assert.Equal(expected, Assert.Single(Find(text)).Hints.HasFlag(NonPublicHost));
+
+    /// <summary>The check looks at one block at a time, so the list must have the larger one.</summary>
+    [Fact]
+    public void NoTwoBlocksFormALargerOne() =>
+        Assert.Equal(IpNetwork.NonPublic.Length, IpNetwork.NonPublic.DistinctBy(static one => one.Truncate(one.Prefix - 1)).Count());
 
     [Fact]
     public void HashesUseTheirLength()
@@ -499,6 +511,7 @@ public sealed class ExtractionTests
         string[] pieces = ["http", "hxxp", "://", ":", "/", "\\", ".", "[.]", "[", "]", "(", ")", "{", "@", "[@]", "%", "%25", "%zz", "1", "0x", "255", "a", "com", "zip",
             "example", "::", "fe80", "-", "_", "CVE-", "2026-", "T1566", " ", "\n", "\u200B", "\u4f8b", "\u0430", "\uD83D", "\uDE00", "\u3002", "\0", "xn--", "*", "?", "#", ",", "'",
             // Whole values, so that a URL without a scheme often contains another indicator.
+            "\uFF1A", "\uFF0E", "\uFF20", "\uFF0F", "\uFF41", "ftp", "ftp\uFF1A//", "[\uFF1A]", "[\uFF0E]",
             "evil.com/", "evil[.]com/", "user@example.com", "https://a.example/", "hxxps://a[.]example/", "2001:db8::5", "203.0.113.5", "203.0.113.5/", ";", "&", " and later", "\U0001D41E", "\u2460", "\U00020BB7"];
         var random = new Random(163);
         for (int i = 0; i < 30_000; i++)

@@ -112,12 +112,13 @@ internal readonly record struct IpNetwork(ulong High, ulong Low, int Prefix)
     // The entries of the IANA registries for special-purpose addresses that are not globally reachable, as of
     // 2026-12-23, and multicast. https://www.iana.org/assignments/iana-ipv4-special-registry
     // https://www.iana.org/assignments/iana-ipv6-special-registry
-    private static readonly IpNetwork[] NonPublic = Array.ConvertAll<string, IpNetwork>(
+    // Two entries that form a larger block are one here, such as 224.0.0.0/4 and 240.0.0.0/4. A range can cover both.
+    internal static readonly IpNetwork[] NonPublic = Array.ConvertAll<string, IpNetwork>(
     [
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
         "192.0.2.0/24", "192.88.99.2/32", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
-        "224.0.0.0/4", "240.0.0.0/4",
-        "::/128", "::1/128", "64:ff9b:1::/48", "100::/64", "100:0:0:1::/64", "2001::/23", "2001:db8::/32", "3fff::/20",
+        "224.0.0.0/3",
+        "::/127", "64:ff9b:1::/48", "100::/63", "2001::/23", "2001:db8::/32", "3fff::/20",
         "5f00::/16", "fc00::/7", "fe80::/10", "ff00::/8"
     ], Block);
 
