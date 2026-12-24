@@ -42,7 +42,8 @@ internal sealed class NuGetFeed(WebReader web, string address, FeedCredential? c
         using var versions = await web.JsonAsync(await ContentAsync($"{id.ToLowerInvariant()}/index.json", token), credential, token);
         try
         {
-            return (versions == null ? [] : versions.RootElement.GetProperty("versions").EnumerateArray().Select(version => version.GetString() ?? ""))
+            return (versions == null ? [] : versions.RootElement.GetProperty("versions").EnumerateArray()
+                .Select(version => NuGetVersion.TryParse(version.GetString(), out var number) ? number.ToNormalizedString() : throw Invalid()))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception error) when (error is InvalidOperationException or KeyNotFoundException) { throw Invalid(); }

@@ -86,6 +86,33 @@ public sealed class SignatureTests : IDisposable
         Assert.Equal("not checked", report.GetProperty("packages")[0].GetProperty("signature").GetString());
     }
 
+    // The restore reads a copy of the configuration in another folder.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("feeds/private")]
+    [InlineData("feeds")]
+    [InlineData("absolute")]
+    public async Task ARelativeFeedStillCountsFromItsConfiguration(string? variable)
+    {
+        string folder = Path.Combine(_fixture.Root, "feeds", "private");
+        Directory.CreateDirectory(folder);
+        File.Move(await SignAsync(_fixture.Package("Sample.Signed", "1.0.0")), Path.Combine(folder, "Sample.Signed.1.0.0.nupkg"));
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"));
+        string name = "SUPER_TEST_FEED_" + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable(name, variable == "absolute" ? folder : variable);
+        try
+        {
+            string value = variable switch { null => "feeds/private", "feeds" => $"%{name}%/private", _ => $"%{name}%" };
+            string config = _fixture.Write("relative.config", $"""
+                <configuration><packageSources><clear /><add key="private" value="{value}" /></packageSources>{Trust(Fingerprint(_author))}</configuration>
+                """);
+            var (code, report, output) = await _fixture.AuditAsync(config: config);
+            Assert.True(code == 0, output);
+            Assert.Equal("Sample.Signed", Assert.Single(report.GetProperty("packages").EnumerateArray()).GetProperty("id").GetString());
+        }
+        finally { Environment.SetEnvironmentVariable(name, null); }
+    }
+
     [Fact]
     public async Task AnotherSignerAnUntrustedRootAndAChangedArchiveAreNotTrusted()
     {

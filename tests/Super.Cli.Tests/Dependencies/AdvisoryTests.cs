@@ -130,9 +130,30 @@ public sealed class AdvisoryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""[{"introduced":"1.0.0"},{"limit":"2.0.0"}]""", "1.0.0 1.9.9")]
+    [InlineData("""[{"limit":"2.0.0"},{"introduced":"0"}]""", "0.1.0 1.0.0 1.9.9")]
+    // A version counts if it is below one of the limits.
+    [InlineData("""[{"introduced":"1.0.0"},{"limit":"1.5.0"},{"limit":"2.0.0"}]""", "1.0.0 1.9.9")]
+    [InlineData("""[{"introduced":"2.0.0"},{"limit":"1.5.0"},{"limit":"*"}]""", "2.0.0 3.0.0")]
+    [InlineData("""[{"introduced":"0"},{"last_affected":"2.0.0"},{"limit":"2.0.0"}]""", "0.1.0 1.0.0 1.9.9")]
+    [InlineData("""[{"introduced":"0"},{"fixed":"1.0.0"},{"limit":"3.0.0"}]""", "0.1.0")]
+    // The order in the file has no meaning.
+    [InlineData("""[{"introduced":"0"},{"introduced":"2.0.0"},{"fixed":"1.0.0"},{"fixed":"3.0.0"}]""", "0.1.0 2.0.0")]
+    [InlineData("""[{"fixed":"1.0.0"},{"introduced":"0"}]""", "0.1.0")]
+    [InlineData("[]", "")]
+    public void EvaluatesTheChangesOfARangeAsTheSchemaSays(string events, string affected)
+    {
+        using var record = JsonDocument.Parse($$"""{"affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":{{events}}}]}]}""");
+        var package = Assert.Single(OsvRecord.Affected(record.RootElement, _ => true));
+        Assert.Equal(affected, string.Join(' ', new[] { "0.1.0", "1.0.0", "1.9.9", "2.0.0", "3.0.0" }.Where(version => package.Includes(NuGetVersion.Parse(version)))));
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("""{"id":"\u001b","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["1.0.0"]}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[{"introduced":"x"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"paused":"2.0.0"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[{"introduced":null}]}]}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":{"package":{"name":"A","ecosystem":"NuGet"},"versions":["1.0.0"]}}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":"1.0.0"}]}""")]
     public async Task ADamagedArchiveIsAFailedCheck(string record)

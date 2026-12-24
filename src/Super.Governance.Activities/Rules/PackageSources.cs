@@ -25,14 +25,17 @@ internal static class PackageSources
             yield return new("the file could not be read. Check its feeds yourself.", file.Name, "");
             yield break;
         }
-        foreach (var (name, address) in feeds.Where(feed => !settings.ApprovedFeeds.Any(approved =>
-                     RuleSettings.Matches(approved.TrimEnd('/'), feed.Address.TrimEnd('/')))))
+        foreach (var (name, address) in feeds.Where(feed =>
+                     !settings.ApprovedFeeds.Any(approved => RuleSettings.Matches(Normal(approved), Normal(feed.Address)))))
         {
             // Some feeds have an access key in their address, so only the host is shown.
             string place = Uri.TryCreate(address, UriKind.Absolute, out var uri) && !uri.IsFile ? uri.IdnHost : "a local folder";
             yield return new($"the feed {name} on {place} is not approved.", file.Name, name);
         }
     }
+
+    // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
+    private static string Normal(string feed) => feed.Replace('\\', '/').TrimEnd('/');
 
     private static List<(string Name, string Address)>? Read(FileInfo file)
     {

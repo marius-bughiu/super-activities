@@ -43,6 +43,18 @@ public sealed class SupplyChainTests : IDisposable
     }
 
     [Theory]
+    [InlineData(@"C:\Packages\shared", @"C:\Packages\*", true)]
+    [InlineData(@"C:\Packages\shared\", @"c:\packages\shared", true)]
+    [InlineData(@"\\server\feeds\team", @"\\server\feeds\*", true)]
+    [InlineData(@"C:\Packages\shared", "C:/Packages/*", true)]
+    [InlineData(@"C:\Other\shared", @"C:\Packages\*", false)]
+    public void APatternForAWindowsFolderMatches(string feed, string approved, bool matches)
+    {
+        Write("nuget.config", $"""<configuration><packageSources><add key="disk" value="{feed}" /></packageSources></configuration>""");
+        Assert.Equal(matches ? 0 : 1, Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)).Length);
+    }
+
+    [Theory]
     [InlineData("<configuration><packageSources>")]
     [InlineData("<!DOCTYPE x [<!ENTITY a 'b'>]><configuration>&a;</configuration>")]
     public void AFileThatCannotBeReadIsNotSilent(string text)

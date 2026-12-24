@@ -238,10 +238,31 @@ internal sealed class OsvArchive(string file) : IAdvisorySource
 // The parts of the OSV format that the audit needs. See https://ossf.github.io/osv-schema/
 internal static class OsvRecord
 {
-    internal sealed record Range(string Id, IReadOnlySet<string> Versions, IReadOnlyList<(NuGetVersion? From, NuGetVersion? To, bool Inclusive)> Spans)
+    internal sealed record AffectedPackage(string Id, IReadOnlySet<string> Versions, IReadOnlyList<Range> Ranges)
     {
-        internal bool Includes(NuGetVersion version) => Versions.Contains(version.ToNormalizedString()) || Spans.Any(span =>
-            (span.From == null || version >= span.From) && (span.To == null || version < span.To || span.Inclusive && version == span.To));
+        internal bool Includes(NuGetVersion version) =>
+            Versions.Contains(version.ToNormalizedString()) || Ranges.Any(range => range.Includes(version));
+    }
+
+    /// <summary>Changes in the order of their versions. Without a version, a change comes before all of them, and a limit after.</summary>
+    internal sealed record Range(IReadOnlyList<(string Kind, NuGetVersion? Version)> Changes)
+    {
+        // The evaluation of the OSV schema.
+        internal bool Includes(NuGetVersion version)
+        {
+            var limits = Changes.Where(change => change.Kind == "limit").ToArray();
+            if (limits.Length > 0 && limits.All(limit => limit.Version != null && version >= limit.Version)) return false;
+            bool affected = false;
+            foreach (var (kind, at) in Changes)
+                affected = kind switch
+                {
+                    "introduced" => affected || at == null || version >= at,
+                    "fixed" => affected && version < at!,
+                    "last_affected" => affected && version <= at!,
+                    _ => affected
+                };
+            return affected;
+        }
     }
 
     internal static bool IsWithdrawn(JsonElement record) =>
@@ -266,7 +287,7 @@ internal static class OsvRecord
         return new(id!, aliases!, severity, string.IsNullOrWhiteSpace(summary) ? null : summary, "OSV");
     }
 
-    internal static IEnumerable<Range> Affected(JsonElement record, Func<string, bool> wanted)
+    internal static IEnumerable<AffectedPackage> Affected(JsonElement record, Func<string, bool> wanted)
     {
         foreach (var affected in Items(record, "affected"))
         {
@@ -275,28 +296,22 @@ internal static class OsvRecord
             var versions = Items(affected, "versions").Select(version => version.GetString() ?? "")
                 .Select(version => NuGetVersion.TryParse(version, out var number) ? number.ToNormalizedString() : version)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var spans = new List<(NuGetVersion?, NuGetVersion?, bool)>();
-            foreach (var range in Items(affected, "ranges").Where(range => range.GetProperty("type").GetString() is "ECOSYSTEM" or "SEMVER"))
-            {
-                bool open = false;
-                NuGetVersion? from = null;
-                foreach (var change in Items(range, "events").SelectMany(change => change.EnumerateObject()))
-                {
-                    string value = change.Value.GetString()!;
-                    if (change.Name == "introduced") (open, from) = (true, value == "0" ? null : Parse(value));
-                    else if (open && change.Name is "fixed" or "last_affected")
-                    {
-                        spans.Add((from, Parse(value), change.Name == "last_affected"));
-                        open = false;
-                    }
-                }
-                if (open) spans.Add((from, null, false));
-            }
-            yield return new(name, versions, spans);
+            yield return new(name, versions, Items(affected, "ranges")
+                .Where(range => range.GetProperty("type").GetString() is "ECOSYSTEM" or "SEMVER")
+                .Select(range => new Range(Items(range, "events").SelectMany(change => change.EnumerateObject()).Select(Change)
+                    .OrderBy(change => change.Version).ToArray())).ToArray());
         }
     }
 
-    private static NuGetVersion Parse(string version) => NuGetVersion.TryParse(version, out var number) ? number : throw new FormatException();
+    private static (string Kind, NuGetVersion? Version) Change(JsonProperty change)
+    {
+        string? value = change.Value.GetString();
+        // Without the meaning of a change, no version has a reliable answer.
+        if (change.Name is not ("introduced" or "limit" or "fixed" or "last_affected")) throw new FormatException();
+        return (change.Name, (change.Name, value) is ("introduced", "0") or ("limit", "*") ? null : Parse(value));
+    }
+
+    private static NuGetVersion Parse(string? version) => NuGetVersion.TryParse(version, out var number) ? number : throw new FormatException();
 
     // Throws if the value is no list.
     private static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>

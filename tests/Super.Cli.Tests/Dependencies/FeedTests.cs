@@ -238,12 +238,17 @@ public sealed class FeedTests : IDisposable
     [InlineData("{}")]
     [InlineData("[]")]
     [InlineData("""{"versions":[7]}""")]
+    [InlineData("""{"versions":[null]}""")]
+    [InlineData("""{"versions":["1.0.0",""]}""")]
+    [InlineData("""{"versions":["latest"]}""")]
     public async Task AnUnexpectedListOfVersionsIsNotAFreeId(string answer)
     {
         _fixture.Services.Reply(Address, """{"resources":[{"@id":"https://packages.example.com/flat","@type":"PackageBaseAddress/3.0.0"}]}""");
         _fixture.Services.Reply("https://packages.example.com/flat/sample/index.json", answer);
         await Unavailable("unexpected answer", () => new NuGetFeed(Reader(), Address, null).VersionsAsync("Sample", default));
         Assert.Empty(await new NuGetFeed(Reader(), Address, null).VersionsAsync("Missing", default));
+        _fixture.Services.Reply("https://packages.example.com/flat/sample/index.json", """{"versions":["1.0","2.0.0-RC.1"]}""");
+        Assert.Equal(["1.0.0", "2.0.0-RC.1"], (await new NuGetFeed(Reader(), Address, null).VersionsAsync("Sample", default)).Order());
     }
 
     [Fact]

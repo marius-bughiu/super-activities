@@ -88,11 +88,13 @@ internal sealed class NuGetConfiguration
             .Where(item => string.Equals((string?)item.Attribute("key"), "signatureValidationMode", StringComparison.OrdinalIgnoreCase));
         values.Remove();
         root.Add(AcceptAll());
-        // A relative folder counts from the file that names it.
-        foreach (var item in root.Elements().Where(section => section.Name.LocalName is "packageSources" or "fallbackPackageFolders").Elements("add"))
-            if (item.Attribute("value") is { } value && !value.Value.Contains('%') && !value.Value.Contains("://")
-                && !Path.IsPathFullyQualified(value.Value))
-                value.Value = Path.GetFullPath(value.Value, Path.GetDirectoryName(_file)!);
+        // A relative path counts from the file that names it. NuGet replaces environment variables first.
+        var folders = root.Elements().Where(section => section.Name.LocalName is "packageSources" or "fallbackPackageFolders").Elements("add");
+        foreach (var path in folders.Attributes("value").Concat(root.Elements("clientCertificates").Elements("fileCert").Attributes("path")))
+        {
+            string value = Environment.ExpandEnvironmentVariables(path.Value);
+            if (!value.Contains("://") && !Path.IsPathFullyQualified(value)) path.Value = Path.GetFullPath(value, Path.GetDirectoryName(_file)!);
+        }
         string copy = Path.Combine(directory, "restore.config");
         root.Save(copy);
         return copy;
