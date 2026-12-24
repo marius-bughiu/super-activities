@@ -30,6 +30,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private readonly object _gate = new();
     internal readonly record struct Definition(Activity Activity, int Depth, string? ParentId)
     {
+        // Code has no definition tree, so its activities get their ID here.
+        internal string Id { get; init; } = Activity.Id;
         /// <summary>Level of the nearest enclosing Set Capture Level.</summary>
         internal ActivityTelemetryLevel CaptureLevel { get; init; }
     }
@@ -461,7 +463,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
     private IReadOnlyDictionary<string, object?> ReadArguments(ActivityStateRecord asr, Activity activity, CapturePolicy policy,
         ActivitySettings settings)
     {
-        if (!_captureArguments || SuppressesCapture(activity))
+        if (!_captureArguments || IsCode || SuppressesCapture(activity))
         {
             return EmptyArguments;
         }

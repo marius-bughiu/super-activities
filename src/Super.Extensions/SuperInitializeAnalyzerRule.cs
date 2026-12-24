@@ -14,7 +14,7 @@ public sealed class SuperInitializeAnalyzerRule : IRegisterAnalyzerConfiguration
         "Place Super Initialize first in the entry sequence, the flowchart start step or the initial state's Entry. " +
         "Only one Load Configuration may run immediately before it in the same Sequence.";
     private const string CodedRecommendation =
-        "Review telemetry for coded entry points separately. Super Initialize observes XAML workflows.";
+        "Super Initialize observes XAML workflows only. Add the SuperCode adapter from docs/coded-workflows.md once per project.";
 
     /// <summary>Registers SUPER-001 through SUPER-009 with the host's Workflow Analyzer.</summary>
     public void Initialize(IAnalyzerConfigurationService service)

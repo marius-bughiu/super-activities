@@ -22,7 +22,7 @@ that need the whole project, including isolated targets.
 | SUPER-004 | Warning | An entry point supports persistence or a workflow can suspend. Check that tracking restarts after resume. |
 | SUPER-005 | Warning | Argument capture for Application Insights or OpenTelemetry is on without a visible allow-list, or the workflow contains private or credential activities while capture is on. |
 | SUPER-006 | Warning | Project Settings contain a literal Super connection or credential. Replace it with an asset reference. |
-| SUPER-007 | Info | A declared C# entry point runs outside XAML activity tracking. Check its instrumentation separately. |
+| SUPER-007 | Info | A declared C# entry point runs outside XAML activity tracking. Add the [adapter](coded-workflows.md) once per project. |
 | SUPER-008 | Info | A queue producer or job launcher lacks a visible trace context. Use **Inject Trace Context** or **Get Trace Context** here and **Link Trace From Item** in the performer. |
 | SUPER-009 | Info | Two activities in one workflow have the same nonblank display name, including case. Choose distinct names for easier log searches. |
 

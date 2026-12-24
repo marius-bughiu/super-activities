@@ -39,6 +39,8 @@ internal sealed class ActivityRules
         }).ToArray(), _fallback.WithDefault(volume.DefaultLevel), levels);
     }
 
+    internal void Forget(Activity activity) => _matches?.TryRemove(activity, out _);
+
     /// <param name="activity">Definition that the rules select.</param>
     /// <param name="scope">Level of the nearest enclosing Set Capture Level.</param>
     internal ActivitySettings For(Activity activity, ActivityTelemetryLevel scope = ActivityTelemetryLevel.Inherit)

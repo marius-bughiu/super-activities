@@ -31,8 +31,8 @@ specific extension types. The startup log identifies configuration sources.
    run it immediately before Super Initialize in the same Sequence.
    In a Flowchart, use the start step. In a State Machine, use the first activity
    in the initial state's Entry. **SUPER-001** reports missing, late or disabled
-   initialization as an error by default. **SUPER-007** flags coded entry points
-   for manual review. The [coverage rules and policy template](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
+   initialization as an error by default. **SUPER-007** flags coded entry points,
+   which need the [adapter for coded workflows](#report-coded-workflows). The [coverage rules and policy template](https://github.com/marius-bughiu/super-activities/blob/main/docs/governance.md)
    also cover isolated calls, persistence, capture settings and handoffs. Review
    Project Settings separately when the analyzer lacks a Studio settings reader.
 3. Check `extension inventory` on the Robot startup line. If it lists `none`, check the
@@ -43,6 +43,24 @@ specific extension types. The startup log identifies configuration sources.
 For activity defaults and XAML examples, open `content/docs/overview.md` in the
 package. Studio versions that mirror package docs also expose it at
 `.local/docs/packages/M.Super.Extensions/overview.md`.
+
+## Report coded workflows
+
+C# code uses `SuperCode` instead of an activity. Copy the [adapter](https://github.com/marius-bughiu/super-activities/blob/main/docs/coded-workflows.md)
+into the project once. It starts a run before each coded workflow and completes it afterwards
+with the exception, if any. Then report the parts that matter.
+
+```csharp
+using (SuperCode.Scope("Post invoices"))
+{
+    var invoice = SuperCode.Step("Read the invoice", () => Read(path));
+    await SuperCode.Step("Post the invoice", () => PostAsync(invoice));
+    SuperCode.Track("InvoicePosted", new Dictionary<string, object?> { ["Amount"] = invoice.Amount });
+}
+```
+
+Extensions, sinks, settings and redaction work as in a XAML workflow. A step rethrows the original
+exception. No Studio or Robot has run this yet.
 
 ## Check a step before it starts
 

@@ -53,6 +53,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 KeepVolume();
                 ReplayFault(early);
                 break;
+            case CodeFaultHandled handled when Has(WorkflowEvents.Faults):
+                SettleFault(handled.Handler, handled.Number, time);
+                break;
             case WorkflowInstanceRecord instance:
                 WorkflowState(instance, time);
                 break;

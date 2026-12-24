@@ -88,10 +88,9 @@ public static partial class SuperExtensions
     internal static (AttachOutcome Outcome, AttachRecord Record) ConfirmRegistration(ExtensionDispatchTrackingParticipant dispatcher)
     {
         if (_attached.TryGetValue(dispatcher, out var existing)) return (AttachOutcome.AlreadyAttached, existing);
-        var path = dispatcher.IsProvider ? SuperAttachPath.Provider : SuperAttachPath.Host;
-        var record = new AttachRecord(dispatcher, path);
+        var record = new AttachRecord(dispatcher, dispatcher.AttachPath);
         _attached.AddOrUpdate(dispatcher, record);
-        return (dispatcher.IsProvider ? AttachOutcome.Attached : AttachOutcome.RegisteredByHost, record);
+        return (dispatcher.IsProvider || dispatcher.IsCode ? AttachOutcome.Attached : AttachOutcome.RegisteredByHost, record);
     }
 
     private static object AttachKey(ActivityContext context)

@@ -13,6 +13,9 @@ for affected and patched versions.
 - [Capture levels](docs/capture-level.md) can change per process without publishing. Set
   `SUPER_EXTENSIONS_CAPTURE_LEVEL` or an asset. **Set Capture Level** in M.Super.Diagnostics.Activities
   changes the level for a part of a workflow. An administrator can set a limit in the machine file.
+- [Coded workflows](docs/coded-workflows.md) report their run, steps, scopes and events to every
+  Super extension with `SuperCode` in **M.Super.Extensions**. Copy one adapter file into the
+  project. Try the [sample](samples/coded-workflow/README.md).
 
 - [M.Super.OpenTelemetry.Activities](docs/opentelemetry.md) sends each job as one trace to
   an OTLP/HTTP collector. The standard `OTEL_*` variables override project settings.

@@ -22,7 +22,7 @@ Super Initialize looks for a `traceparent` value in this order and uses the firs
 | --- | --- | --- |
 | 1 | **Trace parent** and **Trace state** on Super Initialize | A workflow that already has the value, such as a request header |
 | 2 | The arguments `in_TraceParent` and `in_TraceState` of the workflow that contains Super Initialize | A job that another process starts, with any Robot version |
-| 3 | The variables `TRACEPARENT` and `TRACESTATE` of the job | A job that a tool or an API client starts, with Robot 25.10 or later |
+| 3 | The variables `TRACEPARENT` and `TRACESTATE` of the job | A job that a tool or an API client starts, with Robot 25.10 or later. Also applies to coded workflows. |
 | 4 | The job key, unless **Trace ID from job key** is off | Every other job |
 | 5 | A random ID | A run without a job, such as a test host |
 
@@ -121,6 +121,11 @@ caller put into `tracestate`.
 Run **Inject Trace Context** with **Keys** set to **Job arguments** on the dictionary of arguments. If the
 activity shows the arguments of the process, bind the outputs of **Get Trace Context** to them instead.
 The job continues the same trace below your job span.
+
+### Call other systems from C# code
+
+A [coded workflow](coded-workflows.md#connect-the-traces-of-several-systems) reads the same values from
+`SuperCode.Run`.
 
 ## Connect queue items
 

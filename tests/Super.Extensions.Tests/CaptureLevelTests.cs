@@ -24,8 +24,9 @@ public sealed class CaptureLevelTests
     private string[] Warnings => [.. Host.Entries.Where(entry => entry.Level == TraceEventType.Warning).Select(entry => entry.Message)];
 
     private RunConfiguration Settings(Dictionary<string, string>? machine = null, string? environment = null,
-        Dictionary<string, object>? project = null, Dictionary<string, string>? inputs = null, IConfigurationPolicy? policy = null) =>
-        new(new DictionarySettingsReader(project ?? new()), _runtime, inputs: inputs, policy: policy,
+        Dictionary<string, object>? project = null, Dictionary<string, string>? inputs = null, IConfigurationPolicy? policy = null,
+        RunConfigurationState? state = null) =>
+        new(new DictionarySettingsReader(project ?? new()), _runtime, inputs: inputs, policy: policy, state: state,
             environment: name => name == Variable ? environment : null, machine: () => machine ?? new());
 
     // Columns follow the table in docs/capture-level.md from the lowest to the highest precedence.
@@ -132,9 +133,13 @@ public sealed class CaptureLevelTests
     {
         var layers = new ConfigurationLayers();
         layers.Defaults[Key] = new("Errors", ConfigurationSource.BaseFile);
-        var project = Settings(environment: "private-text", project: new() { [Key] = "Span+Arguments" });
-        var settings = project.WithLayers(layers, new() { Current = project }, null, null);
-        Assert.Equal(new(Errors, Inherit), settings.CaptureLevels);
+        var state = new RunConfigurationState();
+        var project = Settings(environment: "private-text", project: new() { [Key] = "Span+Arguments" }, state: state);
+        state.Current = project;
+        // A host reads the settings before Load Configuration runs. The second failure is no news.
+        Assert.Equal(new(SpanWithArguments, Inherit), project.CaptureLevels);
+        Assert.Equal(new(Errors, Inherit), project.WithLayers(layers, state, null, null).CaptureLevels);
+        Assert.Single(Warnings);
     }
 
     // A veto must not look like an unreadable value, which would read the project setting around the policy.

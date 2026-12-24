@@ -2,6 +2,7 @@
 
 Read `context.Run` in an extension's start or completion callback. Inside an activity, call
 `SuperExtensions.ContextForRun(context)`. It returns null until the dispatcher is ready.
+C# code reads `SuperCode.Run?.Context` in a [coded run](coded-workflows.md).
 Keep the identity snapshot if you need it later. Never cache an ActivityContext.
 `context.Run.Volume` exposes live [automatic activity counters](volume-control.md)
 shared by the dispatcher's sinks. They can change after the callback returns.

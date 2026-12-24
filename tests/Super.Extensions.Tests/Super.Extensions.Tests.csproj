@@ -17,6 +17,7 @@
          (the product packages keep them private, so they do not flow transitively). -->
     <PackageReference Include="UiPath.Workflow" />
     <PackageReference Include="UiPath.Activities.Api" />
+    <PackageReference Include="UiPath.CodedWorkflows" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,8 +28,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../samples/coded-workflow/*.cs" Link="Samples/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="AnalyzerFixtures/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../docs/RuleConfig.json;../../docs/governance.md"
+    <None Include="../../docs/RuleConfig.json;../../docs/governance.md;../../docs/coded-workflows.md;../../src/Super.Extensions/README.md"
           Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

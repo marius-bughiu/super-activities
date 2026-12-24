@@ -131,7 +131,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             }
             tree.Commit(run);
         }
-        var root = _root != null && EnsureMap().TryGetValue(_root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
+        var root = _root != null && EnsureMap().TryGetValue(IsCode ? CodeRootId : _root.Id, out var found) && MayExport(found) ? SafeName(found) : null;
         var name = new[] { run.ProcessName, root }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Workflow";
         SendSpan(tree.Job(run, name, start, end, outcome, _unhandled));
         foreach (var sink in _spanSinks)

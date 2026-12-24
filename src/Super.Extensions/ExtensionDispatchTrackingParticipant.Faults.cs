@@ -44,6 +44,26 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
     }
 
+    /// <summary>
+    /// Withholds the messages of all exceptions that a private step in the code raised. Another step can raise
+    /// each of them again on its own, such as the second one of Task.WhenAll or an inner exception.
+    /// </summary>
+    internal void Restrict(string step, IEnumerable<Exception> raised)
+    {
+        if (!EnsureMap().TryGetValue(step, out var definition) ||
+            !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity)) return;
+        var seen = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
+        var open = new Stack<Exception>(raised);
+        while (open.TryPop(out var error))
+        {
+            if (!seen.Add(error)) continue;
+            (_faultKeys ??= new()).GetValue(error, static _ => new FaultIdentity()).Restricted = true;
+            if (error is AggregateException group)
+                foreach (var inner in group.InnerExceptions) open.Push(inner);
+            else if (error.InnerException is { } inner) open.Push(inner);
+        }
+    }
+
     private PendingFault SnapshotFault(FaultPropagationRecord record, DateTime time)
         => SnapshotFault(record, time, record.FaultSource, record.FaultHandler?.InstanceId, record.Fault);
 
@@ -63,9 +83,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
         int sensitiveValueCount = Configuration?.SensitiveValueCount ?? 0;
         string? message = null;
-        if (Ready && EnsureMap().TryGetValue(source.Id, out var definition) &&
-            !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity) &&
-            !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage"))
+        bool known = EnsureMap().TryGetValue(source.Id, out var definition);
+        bool restricted = known && (SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity));
+        if (IsCode)
+        {
+            // Another step can raise the exception of a private one again, for example by awaiting its task.
+            var identity = (_faultKeys ??= new()).GetValue(error, static _ => new FaultIdentity());
+            restricted = identity.Restricted |= restricted;
+        }
+        if (Ready && known && !restricted &&
+            !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage") &&
+            // Its message repeats those of the inner exceptions, which a step in the code can withhold.
+            !(IsCode && error is AggregateException))
         {
             // The Message getter is virtual. Do not retain or log the actual exception if it fails.
             try { message = Policy.Redaction.TryWrite(error.Message); }

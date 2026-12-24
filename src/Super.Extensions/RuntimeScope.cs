@@ -16,7 +16,7 @@ internal readonly ref struct RuntimeScope
     private readonly record struct Bindings(IExecutorRuntime? Host, IActivitiesSettingsReader? Settings,
         ActivityContext? Activation, Func<Type, object?>? Reload,
         ExtensionDispatchTrackingParticipant? Dispatcher = null, ExtensionExecutionContext? Terminal = null,
-        OutboundHttp.Registration? Registration = null);
+        OutboundHttp.Registration? Registration = null, bool Active = true);
 
     internal RuntimeScope(IExecutorRuntime? host, IActivitiesSettingsReader? settings = null,
         ActivityContext? activation = null, Func<Type, object?>? reload = null,
@@ -32,6 +32,11 @@ internal readonly ref struct RuntimeScope
         _current = _previous with { Dispatcher = dispatcher, Terminal = context };
     }
 
+    /// <summary>
+    /// Whether this thread runs an extension's constructor, callback or cleanup instead of the workflow or the
+    /// caller's code. There is no dispatcher while extensions are created and released.
+    /// </summary>
+    internal static bool Active => _current.Active;
     internal static ExtensionDispatchTrackingParticipant? Dispatcher => _current.Dispatcher;
     internal static ExtensionExecutionContext? Terminal => _current.Terminal;
     internal static OutboundHttp.Registration? Registration => _current.Registration;

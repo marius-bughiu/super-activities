@@ -16,6 +16,7 @@ before the first attempt. Code can also inspect
 | `path=Provider` | Super Initialize supplied a default workflow extension. | Expected on initial execution and after reload. |
 | `path=Host` | The host supplied its own dispatcher through `UseSuperExtensions`. | Supply the desired extensions and capture setting on each new host. The host owns the instances it supplies. |
 | `path=Reflection` | No usable registration was found. The compatibility hook joined a running workflow. | Look for `SUPER-D002` and record the runtime fingerprint. Early records may be missing and automatic recovery after unload is unavailable. |
+| `path=Code` | [C# code](coded-workflows.md) started the run with `SuperCode.Begin`. | Expected for coded workflows. There is no persistence or reload. |
 
 ## Initial execution
 

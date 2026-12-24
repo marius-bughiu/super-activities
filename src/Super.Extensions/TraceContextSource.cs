@@ -2,7 +2,7 @@ using ActivityContext = System.Activities.ActivityContext;
 
 namespace Super.Extensions;
 
-/// <summary>Trace inputs of Super Initialize.</summary>
+/// <summary>Trace inputs of Super Initialize or SuperCode.Begin.</summary>
 internal readonly record struct TraceInputs(string? TraceParent, string? TraceState);
 
 /// <summary>
@@ -18,7 +18,8 @@ internal static class TraceContextSource
     internal static (TraceContext? Caller, bool UseJobKey) Read(RunConfiguration settings, ActivityContext? context, TraceInputs inputs)
     {
         var rejected = new List<string>();
-        var caller = Parse(inputs.TraceParent, inputs.TraceState, "the inputs of Super Initialize", rejected);
+        var caller = Parse(inputs.TraceParent, inputs.TraceState,
+            context == null ? "the parameters of SuperCode.Begin" : "the inputs of Super Initialize", rejected);
         if (caller == null && context != null)
             caller = Parse(Argument(context, ParentArgument), Argument(context, StateArgument), "the workflow arguments", rejected);
         caller ??= Parse(settings.EnvironmentValue(TraceContext.TraceParentVariable),
