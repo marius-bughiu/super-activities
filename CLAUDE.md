@@ -82,7 +82,7 @@ an isolated project with `dotnet list package --deprecated`.
 
 ## Workflows
 
-- **`.github/workflows/ci.yml`** runs on pushes and pull requests to `main` and as a reusable
+- **`.github/workflows/ci.yml`** runs on pushes to `main`, on every pull request and as a reusable
   release check. The four combinations of Windows/Linux and .NET 8/10 run the activity tests
   against the locked UiPath runtime and the [Core tests](tests/Super.Extensions.Core.Tests)
   without a workflow host. Both .NET 10 jobs also test the tools. Each job caches NuGet

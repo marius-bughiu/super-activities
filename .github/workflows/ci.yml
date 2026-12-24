@@ -4,8 +4,8 @@ on:
   workflow_call:
   push:
     branches: [ main ]
+  # Also a pull request that builds on another one, so that it is tested before its turn.
   pull_request:
-    branches: [ main ]
 
 # Read-only by default; no job here needs to write.
 permissions:
