@@ -236,8 +236,14 @@ internal sealed class TextRedaction
         int index = match.Index, end = index + match.Length;
         if (_findings.Exists(one => one.Detector != "card" && one.Index <= index && one.Index + one.Length >= end)
             || Hide(index, end) is not { } hidden) return;
-        _findings.RemoveAll(one => one.Index < hidden.End && one.Index + one.Length > hidden.Start);
-        _findings.Add(new(hidden.Again ? "overlap" : match.Detector, hidden.Start, hidden.End - hidden.Start));
+        // One finding takes the place of all that it touches, with everything they have hidden.
+        var (first, last) = (hidden.Start, hidden.End);
+        foreach (var one in _findings.Where(one => one.Index < hidden.End && one.Index + one.Length > hidden.Start).ToArray())
+        {
+            (first, last) = (Math.Min(first, one.Index), Math.Max(last, one.Index + one.Length));
+            _findings.Remove(one);
+        }
+        _findings.Add(new(hidden.Again ? "overlap" : match.Detector, first, last - first));
     }
 
     // Hides a range together with each earlier edit that it touches. In JSON, the signs between the names and values stay.

@@ -243,7 +243,8 @@ public sealed class RedactTests
         // The first pattern widens the card, and the second one then touches both values.
         (redacted, findings) = Redact("""{"card":"4111 1111 1111 1111","mail":"ana@example.org"}""", patterns: ["\"card\":\"4111", "1111\",\"mail\":\"ana"]);
         Assert.Equal("""{"[redacted]":"[redacted]","[redacted]":"[redacted]"}""", redacted);
-        Assert.Equal(["overlap"], findings.Select(one => one.Type));
+        // The finding starts with the quotation mark of the first match and ends with the address.
+        Assert.Equal(["overlap at 1, length 52"], findings.Select(one => one.ToString()));
         // The same holds for JSON inside a string, at each level.
         string Wrap(string json) => JsonSerializer.Serialize(new { body = json });
         foreach (string name in new[] { "mail", "note" })
@@ -288,20 +289,20 @@ public sealed class RedactTests
             _ => Text(depth)
         };
         string Text(int _) => JsonSerializer.Serialize(string.Concat(Enumerable.Range(0, random.Next(6)).Select(_ => "ab \n\"\\é/{:,"[random.Next(11)])));
-        // Every level keeps its brackets, and no name or value holds the part any more. Returns the number of inner documents.
-        static int Compare(JsonElement before, JsonElement after, string part)
+        // Every level keeps its brackets, and no name or value holds a part any more. Returns the number of inner documents.
+        static int Compare(JsonElement before, JsonElement after, string[] parts)
         {
             if (before.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
             {
                 Assert.Equal(before.ValueKind, after.ValueKind);
                 Assert.Equal(Children(before).Count(), Children(after).Count());
-                return Children(before).Zip(Children(after), (one, other) => Compare(one, other, part)).Sum();
+                return Children(before).Zip(Children(after), (one, other) => Compare(one, other, parts)).Sum();
             }
             if (before.ValueKind == JsonValueKind.String) Assert.Equal(JsonValueKind.String, after.ValueKind);
             else if (after.ValueKind != JsonValueKind.String) Assert.Equal(before.GetRawText(), after.GetRawText());
             string text = after.ValueKind == JsonValueKind.String ? after.GetString()! : after.GetRawText();
-            if (before.ValueKind == JsonValueKind.String && Inner(before.GetString()!) is { } inner) return 1 + Compare(inner, Parse(text), part);
-            Assert.DoesNotContain(part, text.Replace("[redacted]", "\u0001"), StringComparison.Ordinal);
+            if (before.ValueKind == JsonValueKind.String && Inner(before.GetString()!) is { } inner) return 1 + Compare(inner, Parse(text), parts);
+            Assert.All(parts, part => Assert.DoesNotContain(part, text.Replace("[redacted]", "\u0001"), StringComparison.Ordinal));
             return 0;
         }
         static IEnumerable<JsonElement> Children(JsonElement one) => one.ValueKind == JsonValueKind.Array
@@ -309,7 +310,7 @@ public sealed class RedactTests
         // A text such as "" is a document too.
         static JsonElement? Inner(string text)
         {
-            try { return text.Length > 1 && text[0] is '[' or '"' or '{' or '/' ? Parse(text) : null; }
+            try { return text.TrimStart() is { Length: > 1 } trimmed && trimmed[0] is '[' or '"' or '{' or '/' ? Parse(text) : null; }
             catch (JsonException) { return null; }
         }
         static JsonElement Parse(string json)
@@ -321,19 +322,32 @@ public sealed class RedactTests
         for (int i = 0; i < 3000; i++)
         {
             string text = "[" + Value(0) + "," + Value(0) + "]";
-            int start = random.Next(text.Length), length = random.Next(1, Math.Min(12, text.Length - start) + 1);
-            string pattern = System.Text.RegularExpressions.Regex.Escape(text.Substring(start, length));
+            string[] parts = Enumerable.Range(0, random.Next(1, 4)).Select(_ => random.Next(text.Length))
+                .Select(start => text.Substring(start, random.Next(1, Math.Min(12, text.Length - start) + 1))).ToArray();
             string redacted = "";
             SensitiveFinding[] findings;
             try
             {
-                (redacted, findings) = Redact(text, [], [pattern]);
-                nested += Compare(Parse(text), Parse(redacted), text.Substring(start, length));
+                (redacted, findings) = Redact(text, [], parts.Select(System.Text.RegularExpressions.Regex.Escape).ToArray());
+                nested += Compare(Parse(text), Parse(redacted), parts);
             }
-            catch (Exception error) when (error is JsonException or ArgumentException) { throw new InvalidOperationException($"{text} with {pattern} gives {redacted}", error); }
-            Assert.All(findings, one => Assert.InRange(one.Offset + one.Length, one.Offset + 1, text.Length));
-            if (findings.Length == 0) Assert.Equal(text, redacted);
-            else changed++;
+            catch (Exception error)
+            {
+                throw new InvalidOperationException($"{text} without {string.Join(" and ", parts)} gives {redacted}", error);
+            }
+            // Nothing is hidden outside the findings. null gets quotation marks around it.
+            static string Plain(string json) => json.Replace("\"", "").Replace("\\", "");
+            string left = Plain(redacted);
+            int from = 0;
+            foreach (var one in findings.Append(new("end", text.Length, 0)))
+            {
+                string same = Plain(text[from..one.Offset]);
+                int place = from == 0 ? 0 : one.Offset == text.Length ? left.Length - same.Length : left.IndexOf(same, StringComparison.Ordinal);
+                Assert.True(place >= 0 && string.CompareOrdinal(left, place, same, 0, same.Length) == 0,
+                    $"{text} without {string.Join(" and ", parts)} gives {redacted} with {string.Join(", ", findings.Select(finding => finding.ToString()))}");
+                (from, left) = (one.Offset + one.Length, left[(place + same.Length)..]);
+            }
+            changed += findings.Length == 0 ? 0 : 1;
         }
         Assert.InRange(nested, 500, int.MaxValue);
         Assert.InRange(changed, 1500, 3000);
