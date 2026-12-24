@@ -19,10 +19,11 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     private const int MaxInput = 8 * 1024 * 1024;
 
     /// <summary>
-    /// Time to read a command. Some agents run it if the hook does not answer in time, and the templates
-    /// give the hook 30 seconds.
+    /// Time for the agent to end its input, time to read the command, and time for everything together. Some agents run
+    /// the command if the hook does not answer in time, and the templates give the hook 30 seconds.
     /// </summary>
-    internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(10);
+    internal (TimeSpan Input, TimeSpan Command, TimeSpan Total) Limits { get; init; } =
+        (TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
 
     /// <summary>The shells that an agent can use if it does not name one. True stands for PowerShell.</summary>
     internal IEnumerable<bool> Shells { get; init; } = OperatingSystem.IsWindows() ? [false, true] : [false];
@@ -44,14 +45,26 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
             return 0;
         }
 
-        string? answer;
-        try { answer = command.Answer(input, DateTime.UtcNow); }
+        if (command.AnswerInTime(input) is { } answer) output.WriteLine(answer);
+        return 0;
+    }
+
+    /// <summary>
+    /// The answer, or a deny if there is none in time. The policy or the records can be on a network share that does not
+    /// respond. The process ends after the answer, also while something still waits.
+    /// </summary>
+    internal string? AnswerInTime(Stream input)
+    {
+        var answering = Task.Run(() => Answer(input, DateTime.UtcNow));
+        try
+        {
+            return Task.WaitAny([answering], Limits.Total) == 0 ? answering.GetAwaiter().GetResult()
+                : Hook.Write(Decision.Deny, "super guard did not finish in time and denies the command. Check whether the policy file and the audit folder respond.");
+        }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex))
         {
-            answer = command.Hook.Write(Decision.Deny, "super guard failed and denies the command.");
+            return Hook.Write(Decision.Deny, "super guard failed and denies the command.");
         }
-        if (answer != null) output.WriteLine(answer);
-        return 0;
     }
 
     private static bool TryParse(string[] args, [NotNullWhen(true)] out GuardCommand? command, out AgentHook? hook)
@@ -72,7 +85,12 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
     internal string? Answer(Stream input, DateTime time)
     {
         AgentCall call;
-        try { call = Hook.Read(ReadAll(input)); }
+        try
+        {
+            var reading = Task.Run(() => ReadAll(input));
+            if (Task.WaitAny([reading], Limits.Input) < 0) throw new InvalidDataException("The agent did not end the hook input in time.");
+            call = Hook.Read(reading.GetAwaiter().GetResult());
+        }
         catch (InvalidDataException ex) { return Finish(time, null, new(Decision.Deny, "input", ex.Message)); }
         // Most shell commands end here. They cost no policy, no table and no record.
         if (call.Command is not { } text || !UipCalls.Mentions(text)) return Hook.Write(Decision.None, "");
@@ -86,10 +104,10 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
         }
 
         IEnumerable<bool> shells = call.PowerShell is { } known ? [known] : Shells;
-        // The process ends after the answer, also while this still runs. A shell that finds no call has nothing to record.
+        // A shell that finds no call has nothing to record.
         var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands))
             .MaxBy(item => (item.Decision, item.Rule != "none"))!);
-        var verdict = judging.Wait(Limit) ? judging.Result
+        var verdict = judging.Wait(Limits.Command) ? judging.Result
             : new(policy.Unknown, "unreadable", "The command mentions uip, but takes too long to read. Run uip as a plain command of its own.");
         return verdict.Rule == "none" ? Hook.Write(Decision.None, "") : Finish(time, call, verdict);
     }

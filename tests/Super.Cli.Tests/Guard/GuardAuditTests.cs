@@ -205,7 +205,12 @@ public sealed class GuardAuditTests : IDisposable
 /// <summary>Starts the real command, as an agent does.</summary>
 internal static class GuardProcess
 {
-    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args)
+    internal static Task<(int Exit, string Output, string Error)> Run(string payload, params string[] args) => Run(payload, true, args);
+
+    /// <param name="payload">What the agent writes.</param>
+    /// <param name="close">False if the agent keeps the input open until the guard ends.</param>
+    /// <param name="args">The options of the guard.</param>
+    internal static async Task<(int Exit, string Output, string Error)> Run(string payload, bool close, params string[] args)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -220,7 +225,8 @@ internal static class GuardProcess
             var output = process.StandardOutput.ReadToEndAsync(limit.Token);
             var error = process.StandardError.ReadToEndAsync(limit.Token);
             await process.StandardInput.WriteAsync(payload.AsMemory(), limit.Token);
-            process.StandardInput.Close();
+            if (close) process.StandardInput.Close();
+            else await process.StandardInput.FlushAsync(limit.Token);
             await process.WaitForExitAsync(limit.Token);
             return (process.ExitCode, await output, await error);
         }

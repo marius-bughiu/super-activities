@@ -795,7 +795,7 @@ public sealed class GuardDecisionTests : IDisposable
             answered.Wait();
             yield return false;
         }
-        var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "codex"), null, _guard.Audit) { Limit = TimeSpan.FromMilliseconds(1), Shells = Slow() };
+        var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "codex"), null, _guard.Audit) { Limits = (Guard, TimeSpan.FromMilliseconds(1), Guard), Shells = Slow() };
         string payload = GuardFolder.Payload("codex", "uip rpa analyze");
         string answer = guard.Answer(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload)), DateTime.UtcNow)!;
         answered.Set();
@@ -803,6 +803,69 @@ public sealed class GuardDecisionTests : IDisposable
         Assert.Contains("takes too long", answer);
         Assert.Equal(("deny", "unreadable"), (Assert.Single(_guard.Records())["agent.decision"], _guard.Records()[0]["agent.rule"]));
         Assert.Equal("allow", _guard.Decide("uip rpa analyze" + new string(' ', 200_000) + "&& uip rpa analyze"));
+    }
+
+    // Some agents run the command when the hook takes too long, so an input that never ends must not keep the guard waiting.
+    [Fact]
+    public void AnInputThatNeverEndsIsDenied()
+    {
+        using var open = new OpenInput(GuardFolder.Payload("claude-code", "uip rpa publish"));
+        var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "claude-code"), null, _guard.Audit)
+        {
+            Limits = (TimeSpan.FromMilliseconds(100), Guard, Guard)
+        };
+        string answer = guard.AnswerInTime(open)!;
+        Assert.Equal("deny", GuardFolder.Decision(answer));
+        Assert.Contains("did not end the hook input in time", answer);
+        Assert.Equal(("deny", "input"), (Assert.Single(_guard.Records())["agent.decision"], _guard.Records()[0]["agent.rule"]));
+    }
+
+    [Fact]
+    public async Task TheProcessEndsAlthoughItsInputIsStillOpen()
+    {
+        var (exit, output, error) = await GuardProcess.Run(GuardFolder.Payload("claude-code", "uip rpa publish"), close: false,
+            "--agent", "claude-code", "--audit", _guard.Audit);
+        Assert.Equal((0, "deny", ""), (exit, GuardFolder.Decision(output), error));
+    }
+
+    // Like a network share that does not respond. Then there can be no record either.
+    [Fact]
+    public async Task AStepThatNeverEndsIsADeny()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string pipe = Path.Combine(_guard.Root, "policy.json");
+        using (var make = System.Diagnostics.Process.Start("mkfifo", [pipe])) await make.WaitForExitAsync();
+        var guard = new GuardCommand(AgentHook.All.Single(hook => hook.Name == "claude-code"), pipe, _guard.Audit)
+        {
+            Limits = (Guard, Guard, TimeSpan.FromMilliseconds(500))
+        };
+        var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(GuardFolder.Payload("claude-code", "uip rpa analyze")));
+        string answer = guard.AnswerInTime(input)!;
+        Assert.Equal("deny", GuardFolder.Decision(answer));
+        Assert.Contains("did not finish in time", answer);
+        // Let the thread that waits for the pipe end.
+        await File.WriteAllTextAsync(pipe, "{}");
+    }
+
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
+
+    /// <summary>The input of an agent that never closes it.</summary>
+    private sealed class OpenInput(string text) : MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
+    {
+        private readonly ManualResetEventSlim _closed = new();
+
+        // The other overload of a derived MemoryStream comes here.
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Position == Length) _closed.Wait();
+            return base.Read(buffer, offset, count);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _closed.Set();
+            base.Dispose(disposing);
+        }
     }
 
     [Fact]

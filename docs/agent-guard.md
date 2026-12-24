@@ -211,8 +211,9 @@ We read these pages on **2026-12-24** and tested the payloads and answers they d
 
 The answer takes about 0.1 seconds, mostly for the start of .NET. [A test](../tests/Super.Cli.Tests/Guard/GuardLatencyTests.cs)
 fails when the 95th percentile of 40 starts reaches 500 ms on a CI runner. A command that is longer than 256 Ki characters or takes
-more than 10 seconds to read is denied. The templates give the hook 30 seconds, because some agents run the command when a hook
-takes too long. Keep a limit of your own above 10 seconds.
+more than 10 seconds to read is denied. Some agents run the command when a hook takes too long. So the guard denies it if the agent
+does not end its input within 5 seconds, and after 20 seconds in any case, for example if the policy is on a network share that
+does not respond. Then there can be no record. The templates give the hook 30 seconds. Keep a limit of your own above 20 seconds.
 
 ## Limits
 
