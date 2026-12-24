@@ -6,8 +6,8 @@ STIX 1.x uses XML and is not supported.
 ## Read the result
 
 - **Indicators** has the distinct values for [Match Indicators](MatchIndicators.md). They come from observables,
-  from patterns with one comparison, and from vulnerabilities and techniques. A value is left out when all its
-  indicators in the bundle are revoked or benign.
+  from patterns with one comparison, and from vulnerabilities and techniques. Each value has the type that the
+  bundle declares. A value is left out when all its indicators in the bundle are revoked or benign.
 - When the text has several versions of one object, only the one with the latest `modified` counts for all
   outputs. A TAXII server can return all versions.
 - **Patterns** has every indicator object with its pattern, validity, confidence and label. It includes revoked and

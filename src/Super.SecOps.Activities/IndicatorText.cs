@@ -50,9 +50,13 @@ internal static class IndicatorText
     private static (SourceText, List<Found>) Find(string text, PublicSuffixList suffixes, bool includeUncertain)
     {
         var source = new SourceText(text);
-        if (!text.Any(char.IsWhiteSpace) && IndicatorScanner.ReadWhole(source, suffixes) is { } whole)
-            return (source, [whole]);
-        source = new SourceText(text);
+        if (!text.Any(char.IsWhiteSpace))
+        {
+            if (IndicatorScanner.ReadWhole(source, suffixes) is { } whole)
+                return (source, [whole]);
+            // The attempt has marked characters as used.
+            source = new SourceText(text);
+        }
         return (source, IndicatorScanner.Scan(source, suffixes, includeUncertain));
     }
 

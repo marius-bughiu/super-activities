@@ -34,22 +34,6 @@ internal sealed partial class IndicatorScanner
     internal static Indicator? Classify(string value, PublicSuffixList suffixes) =>
         value.Length > SourceText.MaxLength ? null : ReadWhole(new SourceText(value.Trim()), suffixes)?.Indicator;
 
-    /// <summary>Returns the normalized form of a text that is a URL or a host name as a whole, or null.</summary>
-    internal static string? ReadUrl(string value, PublicSuffixList suffixes)
-    {
-        // Browsers ignore line breaks and tabs inside a URL and encode spaces.
-        value = value.Trim().Replace("\r", "").Replace("\n", "").Replace("\t", "");
-        if ((Classify(value, suffixes) ?? Classify(value.Replace(" ", "%20"), suffixes)) is not { } indicator)
-            return null;
-        string host = indicator.Type == IndicatorType.IPv6 ? $"[{indicator.Normalized}]" : indicator.Normalized;
-        return indicator.Type switch
-        {
-            IndicatorType.Url => indicator.Normalized,
-            IndicatorType.Domain or IndicatorType.IPv4 or IndicatorType.IPv6 when !host.Contains('/') => $"http://{host}/",
-            _ => null
-        };
-    }
-
     /// <summary>Returns the indicator that fills the text. It can be uncertain, because its place says what it is.</summary>
     internal static Found? ReadWhole(SourceText text, PublicSuffixList suffixes)
     {

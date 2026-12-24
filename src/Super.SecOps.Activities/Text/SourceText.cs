@@ -11,6 +11,8 @@ internal sealed class SourceText
 {
     // The scanner needs about 17 bytes per character while it runs.
     internal const int MaxLength = 4_000_000;
+    // Defang writes ::1 and a space with twice as many characters and never more. Refang has to read its output.
+    internal const int MaxSource = 2 * MaxLength;
     private const int MaxLabel = 63;
 
     [Flags]
@@ -23,13 +25,16 @@ internal sealed class SourceText
 
     internal SourceText(string source)
     {
-        if (source.Length > MaxLength)
-            throw new ArgumentException($"The text has {source.Length} characters. The limit is {MaxLength}. Split it first.");
         Source = source;
+        if (source.Length > MaxSource)
+            throw TooLong();
         var (clean, origin) = Clean(source);
-        (_chars, _starts, _ends, _marks) = (new char[clean.Length], new int[clean.Length], new int[clean.Length], new Marks[clean.Length]);
+        int size = Math.Min(clean.Length, MaxLength);
+        (_chars, _starts, _ends, _marks) = (new char[size], new int[size], new int[size], new Marks[size]);
         Refang(clean, origin);
     }
+
+    private ArgumentException TooLong() => new($"The text has {Source.Length} characters. The limit is {MaxLength}. Split it first.");
 
     internal string Source { get; }
     internal int Length { get; private set; }
@@ -38,6 +43,31 @@ internal sealed class SourceText
     internal char this[int index] => (uint)index < (uint)Length ? _chars[index] : '\0';
 
     internal string Slice(int start, int end) => new(_chars, start, end - start);
+
+    /// <summary>
+    /// A path, a query or a user name the way a browser sends it. Only in a host are full-width and styled letters
+    /// the plain ones. Soft hyphens, zero-width spaces and fixed hyphens come from the layout of a page, so they
+    /// are read as in a host. A joiner between two foreign letters belongs to the word, for example in Persian.
+    /// </summary>
+    internal string Written(int start, int end)
+    {
+        var text = new StringBuilder(end - start);
+        for (int i = start; i < end; i++)
+        {
+            var raw = Raw(i);
+            bool foreign = raw.Length != 0 && raw[0] >= '\u0080';
+            if (foreign && i > start && Source[_ends[i - 1] - 1] >= '\u0080')
+                foreach (char hidden in Source.AsSpan(_ends[i - 1], Math.Max(0, _starts[i] - _ends[i - 1])))
+                    if (hidden is '\u200C' or '\u200D')
+                        text.Append(hidden);
+            if (foreign && !IsDefanged(i) && _chars[i] != '-')
+                text.Append(raw);
+            else
+                text.Append(_chars[i]);
+        }
+        return text.ToString();
+    }
+
     internal int Offset(int start) => _starts[start];
     internal string Original(int start, int end) => Source[_starts[start].._ends[end - 1]];
     internal bool IsTaken(int index) => (_marks[index] & Marks.Taken) != 0;
@@ -175,6 +205,8 @@ internal sealed class SourceText
         char At(int index) => (uint)index < (uint)text.Length ? text[index] : '\0';
         void Emit(char value, int start, int end, Marks marks)
         {
+            if (Length == _chars.Length)
+                throw TooLong();
             (_chars[Length], _marks[Length]) = (value, marks);
             // A bold letter has two characters in the source and one here.
             bool pair = char.IsHighSurrogate(Source[origin[end - 1]]) && !char.IsSurrogate(text[end - 1]);

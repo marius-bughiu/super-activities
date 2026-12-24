@@ -101,7 +101,7 @@ public sealed class StixTests
     public void PatternsAreEscaped(IndicatorType type, string value, string pattern)
     {
         Assert.Equal(pattern, StixFormat.Pattern(type, value));
-        Assert.Equal(value, StixFormat.SingleValue(pattern));
+        Assert.Equal((type, value), StixFormat.SingleValue(pattern));
     }
 
     [Theory]
@@ -118,7 +118,67 @@ public sealed class StixTests
     [InlineData("[", null)]
     [InlineData("[]", null)]
     [InlineData("", null)]
-    public void OnlyOneComparisonHasAValue(string pattern, string? value) => Assert.Equal(value, StixFormat.SingleValue(pattern));
+    public void OnlyOneComparisonHasAValue(string pattern, string? value) => Assert.Equal(value, StixFormat.SingleValue(pattern)?.Value);
+
+    /// <summary>The producer says what a value is. In running text the same value would be something else or nothing.</summary>
+    [Theory]
+    [InlineData("domain-name", "T1566", IndicatorType.Domain, "t1566", IndicatorHints.NonPublicHost)]
+    [InlineData("domain-name", "Paint.NET", IndicatorType.Domain, "paint.net", IndicatorHints.None)]
+    [InlineData("domain-name", "exa\u200Bmple[.]corp", IndicatorType.Domain, "example.corp", IndicatorHints.UnlistedSuffix | IndicatorHints.HiddenCharacters)]
+    [InlineData("domain-name", "203.0.113.5", IndicatorType.IPv4, "203.0.113.5", IndicatorHints.NonPublicHost)]
+    [InlineData("ipv4-addr", "2606:4700::1111", IndicatorType.IPv6, "2606:4700::1111", IndicatorHints.None)]
+    [InlineData("ipv4-addr", "1.2.3.4/32", IndicatorType.IPv4, "1.2.3.4", IndicatorHints.None)]
+    [InlineData("url", "1.2.3.0/24", IndicatorType.IPv4, "1.2.3.0/24", IndicatorHints.None)]
+    [InlineData("url", "example.com", IndicatorType.Url, "http://example.com/", IndicatorHints.AssumedScheme)]
+    [InlineData("url", " https://example.com/a b\n", IndicatorType.Url, "https://example.com/a%20b", IndicatorHints.None)]
+    [InlineData("email-addr", "Bounce+ana=example.com@list.example.com", IndicatorType.Email, "bounce+ana=example.com@list.example.com", IndicatorHints.None)]
+    [InlineData("email-addr", "ops@intranet", IndicatorType.Email, "ops@intranet", IndicatorHints.NonPublicHost)]
+    [InlineData("file:hashes.MD5", "01234567890123456789012345678901", IndicatorType.Md5, "01234567890123456789012345678901", IndicatorHints.None)]
+    [InlineData("file:hashes.'SHA-1'", "0000000000000000000000000000000000000000", IndicatorType.Sha1, "0000000000000000000000000000000000000000", IndicatorHints.None)]
+    [InlineData("file:hashes.SHA256", "AA000000000000000000000000000000000000000000000000000000000000AA", IndicatorType.Sha256, "aa000000000000000000000000000000000000000000000000000000000000aa", IndicatorHints.None)]
+    public void DeclaredTypesCount(string property, string value, IndicatorType type, string normalized, IndicatorHints hints)
+    {
+        foreach (var found in ReadBoth(property, value))
+        {
+            Assert.NotNull(found);
+            Assert.Equal((type, normalized, hints, value.Trim(), value.Contains('[')), (found.Type, found.Normalized, found.Hints, found.Value, found.IsDefanged));
+        }
+    }
+
+    [Theory]
+    [InlineData("domain-name", "T1566.001")] // A technique. A name cannot end in a number.
+    [InlineData("domain-name", "co.uk")] // Match Indicators could use it for every name below it.
+    [InlineData("domain-name", "CVE-2026-31337 example.com")]
+    [InlineData("domain-name", "")]
+    [InlineData("url", "javascript:alert(1)")]
+    [InlineData("url", "file:///c:/x")]
+    [InlineData("email-addr", "Ana <ana@example.com>")]
+    [InlineData("email-addr", "@example.com")]
+    [InlineData("ipv4-addr", "T1566")]
+    [InlineData("file:hashes.MD5", "0123456789abcdef0123456789abcdef01234567")] // SHA-1.
+    [InlineData("file:hashes.'SHA-1'", "example.com")]
+    [InlineData("file:hashes.'SHA3-256'", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
+    [InlineData("x-custom", "example.com")]
+    public void ValuesThatDoNotFitAreSkipped(string property, string value) => Assert.All(ReadBoth(property, value), Assert.Null);
+
+    // Reads a value as an object and as a pattern.
+    private static Indicator?[] ReadBoth(string property, string value)
+    {
+        bool hash = property.StartsWith("file:", StringComparison.Ordinal);
+        var item = new JsonObject { ["type"] = hash ? "file" : property, ["id"] = "file--1" };
+        if (hash)
+            item["hashes"] = new JsonObject { [property[12..].Trim('\'')] = value };
+        else
+            item["value"] = value;
+        var pattern = new JsonObject
+        {
+            ["type"] = "indicator", ["id"] = "indicator--2", ["pattern_type"] = "stix",
+            ["pattern"] = $"[{(hash ? property : property + ":value")} = '{value}']"
+        };
+        var both = new[] { item, pattern }.Select(one => Parse(new JsonObject { ["type"] = "bundle", ["objects"] = new JsonArray(one) }.ToJsonString())).ToArray();
+        Assert.Equal(((Indicator[])both[0]["Indicators"]).Length == 0 ? ["file--1"] : [], (string[])both[0]["SkippedIds"]);
+        return [((Indicator[])both[0]["Indicators"]).SingleOrDefault(), Assert.Single((StixIndicator[])both[1]["Patterns"]).Value];
+    }
 
     [Fact]
     public void ForeignBundlesAreReadWithCare()

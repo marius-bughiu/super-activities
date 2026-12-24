@@ -30,7 +30,10 @@ The defanged forms are `hxxp`, `h**p`, `fxp`, `[.]`, `(.)`, `{.}`, `[dot]`, `(do
 `(at)`, `[:]` and `[://]`, with or without a space around the brackets. A bare ` dot ` between words is not
 recognized, because it also occurs in ordinary sentences.
 
-Bold, italic, circled and full-width letters are read as the plain ones, as browsers do.
+In a host, bold, italic, circled and full-width letters are read as the plain ones, as browsers do. Behind the host
+they name another page, so `/Ａ` becomes `/%EF%BC%A1`. Soft hyphens, zero-width spaces and non-breaking hyphens
+are different. They usually come from the layout of a report and not from the URL, so they are left out or
+become a plain hyphen everywhere. Look for the hint `HiddenCharacters`.
 
 ### Read the hints
 
@@ -89,8 +92,10 @@ Attackers write the mails and pages that you analyze. The activities assume that
 - The search needs no regular expressions. Its time grows with the length of the text only, whatever the
   text contains. [Tests](../tests/Super.SecOps.Activities.Tests/ExtractionTests.cs) run it on a million brackets,
   dots, colons and similar characters.
-- **Extract IOCs**, **Defang Indicators** and **Refang Indicators** accept 4,000,000 characters. **Parse STIX
-  Bundle** accepts 50,000,000. Errors name the length or position and never quote the text.
+- **Extract IOCs**, **Defang Indicators** and **Refang Indicators** accept 4,000,000 characters. The characters of
+  a defanged form such as `[.]` count as one, so **Refang Indicators** can read everything that **Defang
+  Indicators** writes. **Parse STIX Bundle** accepts 50,000,000. Errors name the length or position and never
+  quote the text.
 - `Value` and `Normalized` are still the attacker's text. Defang them before you show them. Do not
   build a command line, a SQL statement or a spreadsheet formula from them.
 
@@ -162,6 +167,11 @@ pattern of each indicator and reads the value of patterns such as `[url:value = 
 Patterns with `AND`, `OR`, `LIKE` or `MATCHES` are returned without a value. When a bundle has several versions
 of an object, only the one with the latest `modified` counts. It does not validate the bundle
 against the schemas and does not check who created it.
+
+The object or property says which type a value has. The `domain-name` object `T1566` stays a domain, and an MD5 hash
+can consist of digits only. There are two exceptions. Some feeds declare an address as a domain or the other way
+round, and such a value gets its real type. A public ending such as `co.uk` is skipped, because a block list
+could apply it to every name below.
 
 No platform has been tested with these bundles yet. Import one into a test instance first.
 

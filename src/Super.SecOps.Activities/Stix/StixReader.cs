@@ -116,24 +116,20 @@ internal static class StixReader
 
     private static IEnumerable<Indicator> ReadValues(JsonElement item, string type)
     {
-        IEnumerable<string> texts = type switch
+        IEnumerable<(IndicatorType? Type, string Text)> values = type switch
         {
-            "ipv4-addr" or "ipv6-addr" or "domain-name" or "url" or "email-addr" => [Text(item, "value")],
+            // A SHA3-256 hash is as long as a SHA-256 hash, so only the name tells them apart.
             "file" when item.TryGetProperty("hashes", out var hashes) && hashes.ValueKind == JsonValueKind.Object =>
-                hashes.EnumerateObject().Where(static hash => IsKnownHash(hash.Name, hash.Value)).Select(static hash => hash.Value.GetString()!),
-            "vulnerability" => ExternalIds(item, "cve").DefaultIfEmpty(Text(item, "name")),
-            "attack-pattern" => ExternalIds(item, "mitre-attack"),
-            _ => []
+                hashes.EnumerateObject().Select(static hash => (StixFormat.TypeOf("file:hashes." + hash.Name),
+                    hash.Value.ValueKind == JsonValueKind.String ? hash.Value.GetString()! : "")),
+            "vulnerability" => ExternalIds(item, "cve").DefaultIfEmpty(Text(item, "name")).Select(static id => ((IndicatorType?)IndicatorType.Cve, id)),
+            "attack-pattern" => ExternalIds(item, "mitre-attack").Select(static id => ((IndicatorType?)IndicatorType.AttackTechnique, id)),
+            _ => [(StixFormat.TypeOf(type + ":value"), Text(item, "value"))]
         };
-        return texts.Select(static text => Classify(text)).OfType<Indicator>();
+        return values.Select(static one => one.Type is { } known ? Read(known, one.Text) : null).OfType<Indicator>();
     }
 
-    private static Indicator? Classify(string text) => IndicatorScanner.Classify(text, PublicSuffixList.Bundled);
-
-    // A SHA3-256 hash is as long as a SHA-256 hash, so only the name tells them apart. Some producers write SHA256.
-    private static bool IsKnownHash(string name, JsonElement value) => value.ValueKind == JsonValueKind.String
-        && Classify(value.GetString()!) is { } hash && StixFormat.Observable(hash.Type)?.Hash is { } known
-        && known.Replace("-", "").Equals(name.Replace("-", ""), StringComparison.OrdinalIgnoreCase);
+    private static Indicator? Read(IndicatorType type, string text) => IndicatorScanner.Read(type, text, PublicSuffixList.Bundled);
 
     private static IEnumerable<string> ExternalIds(JsonElement item, string source) =>
         Items(item, "external_references").Where(one => Text(one, "source_name") == source).Select(static one => Text(one, "external_id"));
@@ -149,7 +145,7 @@ internal static class StixReader
             Pattern = pattern,
             PatternType = type,
             IndicatorTypes = [.. Items(item, "indicator_types").Where(static one => one.ValueKind == JsonValueKind.String).Select(static one => one.GetString()!)],
-            Value = type == "stix" && StixFormat.SingleValue(pattern) is { } value ? Classify(value) : null,
+            Value = type == "stix" && StixFormat.SingleValue(pattern) is var (kind, text) ? Read(kind, text) : null,
             ValidFrom = Time(item, "valid_from"),
             ValidUntil = Time(item, "valid_until"),
             Confidence = item.TryGetProperty("confidence", out var confidence) && confidence.ValueKind == JsonValueKind.Number

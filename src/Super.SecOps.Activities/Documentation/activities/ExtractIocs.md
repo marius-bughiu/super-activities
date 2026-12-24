@@ -19,7 +19,7 @@ Some mistakes remain. A version without a word such as `version` in front looks 
 
 ## Limits
 
-A text can have up to 4,000,000 characters. A longer one fails before the search.
+A text can have up to 4,000,000 characters, and `[.]` counts as one. A longer one fails before the search.
 **Public Suffix List file** replaces the list of domain endings in the package. A missing or incomplete
 file is an error.
 

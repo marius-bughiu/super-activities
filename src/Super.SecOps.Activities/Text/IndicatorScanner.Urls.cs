@@ -43,10 +43,15 @@ internal sealed partial class IndicatorScanner
 
         CorrectScheme(start, written, refanged);
         ReadInnerUrls(rest, end);
-        string normalized = UrlForm.Normalize(refanged ?? scheme, userInfo == hostStart ? "" : _text.Slice(hostStart, userInfo - 1),
-            host, port, _text.Slice(rest, end));
+        // A scheme in bold or full-width letters opens nothing. The reader types the whole text in plain letters.
+        bool typed = _text.Original(start, colon).Any(static c => c >= 128);
+        string user = userInfo == hostStart ? "" : typed ? _text.Slice(hostStart, userInfo - 1) : _text.Written(hostStart, userInfo - 1);
+        string normalized = UrlForm.Normalize(refanged ?? scheme, user, host, port, typed ? _text.Slice(rest, end) : Rest(rest, end));
         return Add(IndicatorType.Url, start, end, normalized, hints, colon, hostStart, hostEnd);
     }
+
+    // The host ends at the first character, so a full-width slash there is read as a slash.
+    private string Rest(int start, int end) => start == end ? "" : _text[start] + _text.Written(start + 1, end);
 
     /// <summary>Restores the letters of hxxp. The new letters follow the case of the last one.</summary>
     private void CorrectScheme(int start, string written, string? refanged)
@@ -145,7 +150,7 @@ internal sealed partial class IndicatorScanner
         if ((end <= at + 1 && !only) || (end > at && _text.Slice(at + 1, end).ToLowerInvariant() is "tcp" or "udp"))
             return false;
         ReadInnerUrls(at, end);
-        string normalized = UrlForm.Normalize("http", "", host, port, _text.Slice(at, end));
+        string normalized = UrlForm.Normalize("http", "", host, port, Rest(at, end));
         return Add(IndicatorType.Url, start, end, normalized, hints | IndicatorHints.AssumedScheme, 0, start, hostEnd);
     }
 

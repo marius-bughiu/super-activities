@@ -54,7 +54,7 @@ public sealed class NormalizeUrl : CodeActivity
     protected override void Execute(CodeActivityContext context)
     {
         var suffixes = PublicSuffixList.Load(SuffixListPath.Get(context));
-        string? url = IndicatorScanner.ReadUrl(Url.Get(context) ?? "", suffixes);
+        string? url = IndicatorScanner.ReadUrl(Url.Get(context) ?? "", suffixes)?.Normalized;
         string host = url is null ? "" : UrlForm.HostOf(url).Trim('[', ']');
         bool isAddress = host.Contains(':') || IpNetwork.TryParseIPv4(host, fourParts: true, out _, out _);
         IsValid.Set(context, url is not null);

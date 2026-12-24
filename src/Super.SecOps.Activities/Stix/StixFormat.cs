@@ -76,18 +76,29 @@ internal static class StixFormat
     private static string Escape(string value) => value.Replace(@"\", @"\\").Replace("'", @"\'");
 
     /// <summary>
+    /// Returns the kind of a property such as url:value or file:hashes.'SHA-256', or null. Some producers write SHA256.
+    /// </summary>
+    internal static IndicatorType? TypeOf(string path) => Properties.TryGetValue(Plain(path), out var type) ? type : null;
+
+    private static string Plain(string path) => path.Replace("'", "").Replace("\"", "").Replace("-", "");
+
+    private static readonly Dictionary<string, IndicatorType> Properties = Enum.GetValues<IndicatorType>()
+        .Where(static type => Observable(type) is not null).ToDictionary(static type => Plain(Observable(type)!.Value.Path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Returns the value of a pattern with one comparison of a known property, which is what <see cref="Pattern"/> writes.
     /// Others return null. Evaluating patterns is out of scope.
     /// </summary>
-    internal static string? SingleValue(string pattern)
+    internal static (IndicatorType Type, string Value)? SingleValue(string pattern)
     {
         string body = pattern.Trim();
         if (body.Length < 2 || body[0] != '[' || body[^1] != ']')
             return null;
         body = body[1..^1].TrimStart();
-        if (Paths.FirstOrDefault(path => body.StartsWith(path, StringComparison.OrdinalIgnoreCase)) is not { } known)
+        int end = body.IndexOfAny([' ', '\t', '\r', '\n', '=']);
+        if (end < 0 || TypeOf(body[..end]) is not { } type)
             return null;
-        var rest = body.AsSpan(known.Length).Trim();
+        var rest = body.AsSpan(end).Trim();
         if (rest.Length > 0 && rest[0] == '=')
             rest = rest[(rest.Length > 1 && rest[1] == '=' ? 2 : 1)..].TrimStart();
         else if (rest.StartsWith("ISSUBSET", StringComparison.Ordinal))
@@ -102,18 +113,12 @@ internal static class StixFormat
             if (rest[i] == '\\' && i + 1 < rest.Length)
                 value.Append(rest[++i]);
             else if (rest[i] == '\'')
-                return i == rest.Length - 1 ? value.ToString() : null;
+                return i == rest.Length - 1 ? (type, value.ToString()) : null;
             else
                 value.Append(rest[i]);
         }
         return null;
     }
-
-    private static readonly string[] Paths =
-    [
-        "ipv4-addr:value", "ipv6-addr:value", "domain-name:value", "url:value", "email-addr:value",
-        "file:hashes.MD5", "file:hashes.'MD5'", "file:hashes.'SHA-1'", "file:hashes.'SHA-256'"
-    ];
 
     /// <summary>
     /// Identifier of an observable. Equal observables get equal identifiers in every tool that follows section 2.9.

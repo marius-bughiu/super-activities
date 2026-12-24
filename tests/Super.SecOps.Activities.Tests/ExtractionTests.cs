@@ -161,6 +161,29 @@ public sealed class ExtractionTests
         Assert.Equal((Url, expected), (url.Type, url.Normalized));
     }
 
+    /// <summary>Browsers read full-width letters as plain ones in the host only. In a path they name another page.</summary>
+    [Theory]
+    [InlineData("https://\uFF45xample.com/\uFF21", "https://example.com/%EF%BC%A1", None)]
+    [InlineData("https://example.com/a?q=\uFF21\uFF0Eb#\U0001D41A", "https://example.com/a?q=%EF%BC%A1%EF%BC%8Eb#%F0%9D%90%9A", None)]
+    [InlineData("example.com/x\u00B2y", "http://example.com/x%C2%B2y", AssumedScheme)]
+    [InlineData("https://\uFF41@example.com/", "https://%EF%BD%81@example.com/", None)]
+    [InlineData("https://example.com\uFF0Fa\uFF0Fb", "https://example.com/a%EF%BC%8Fb", None)]
+    [InlineData("https://example.com/a[\uFF0E]b/hxxp://\uFF41[.]com", "https://example.com/a.b/http://%EF%BD%81.com", None)]
+    // Nobody can click on a scheme in full-width letters.
+    [InlineData("\uFF48\uFF54\uFF54\uFF50://\uFF41@example.com/\uFF41", "http://a@example.com/a", None)]
+    // The layout of a page adds these to a long URL.
+    [InlineData("https://example.com/a\u200Bb\u00ADc", "https://example.com/abc", HiddenCharacters)]
+    [InlineData("https://example.com/a\u2011b", "https://example.com/a-b", None)]
+    [InlineData("https://example.com/a\u200Cb", "https://example.com/ab", HiddenCharacters)]
+    // A joiner is a part of Persian words.
+    [InlineData("https://example.com/\u0646\u0631\u0645\u200C\u0627\u0641", "https://example.com/%D9%86%D8%B1%D9%85%E2%80%8C%D8%A7%D9%81", HiddenCharacters)]
+    public void APathKeepsItsCharacters(string text, string expected, IndicatorHints hints)
+    {
+        Assert.Equal((Url, expected, hints), Assert.Single(Find(text)) is var url ? (url.Type, url.Normalized, url.Hints) : default);
+        Assert.Equal((expected, hints), IndicatorScanner.Classify(text, PublicSuffixList.Bundled) is { } whole ? (whole.Normalized, whole.Hints) : default);
+        Assert.Equal(expected, Assert.Single(Find(IndicatorText.Defang(text, PublicSuffixList.Bundled, false))).Normalized);
+    }
+
     [Fact]
     public void ALongUserPartDoesNotHideTheHost() =>
         Assert.EndsWith("@evil.com/x", Assert.Single(Find($"https://google.com&{new string('a', 5000)}@evil.com/x")).Normalized);
@@ -322,7 +345,7 @@ public sealed class ExtractionTests
     {
         var watch = Stopwatch.StartNew();
         string safe = IndicatorText.Defang(text, PublicSuffixList.Bundled, includeUncertain: true);
-        IndicatorText.Refang(safe.Length > SourceText.MaxLength ? text : safe, PublicSuffixList.Bundled);
+        IndicatorText.Refang(safe, PublicSuffixList.Bundled);
         IndicatorScanner.Classify(text, PublicSuffixList.Bundled);
         // A quadratic step needs more than ten minutes for a million characters. The limit leaves room for a busy build machine.
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"{name}: {watch.Elapsed}");
@@ -334,6 +357,22 @@ public sealed class ExtractionTests
         var error = Assert.Throws<ArgumentException>(() => Find(new string('q', SourceText.MaxLength + 1)));
         Assert.Contains("4000001", error.Message);
         Assert.DoesNotContain("qq", error.Message);
+        Assert.Contains("8000001", Assert.Throws<ArgumentException>(() => Find(new string('\u200B', SourceText.MaxSource + 1))).Message);
+    }
+
+    /// <summary>No other indicator grows as much as the second one.</summary>
+    [Theory]
+    [InlineData("1.1.1.1 ", 7_000_000)]
+    [InlineData("::1 ", 8_000_000)]
+    public void RefangReadsTheLongestTextThatDefangWrites(string piece, int length)
+    {
+        string text = string.Concat(Enumerable.Repeat(piece, SourceText.MaxLength / piece.Length));
+        string safe = IndicatorText.Defang(text, PublicSuffixList.Bundled, includeUncertain: false);
+        Assert.Equal((SourceText.MaxLength, length), (text.Length, safe.Length));
+        // Without the values, because a failure would print them.
+        Assert.True(text == IndicatorText.Refang(safe, PublicSuffixList.Bundled));
+        Assert.Equal(SourceText.MaxLength / piece.Length, Find(safe).Count());
+        Assert.Throws<ArgumentException>(() => IndicatorText.Refang(safe + "a", PublicSuffixList.Bundled));
     }
 
     [Fact]

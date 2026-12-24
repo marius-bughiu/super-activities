@@ -4,7 +4,7 @@ Use this activity before you compare, count or look up URLs. It never opens the 
 
 The scheme and host become lower case. Names with other letters become Punycode, so a look-alike such as
 a Cyrillic `а` is visible as `xn--`. Numbers such as `0xCB007105` become `203.0.113.5`. Default ports,
-`.` and `..` disappear. The query keeps its order.
+`.` and `..` disappear. The query keeps its order. Other letters in the path and query are percent-encoded.
 
 Without a scheme, `http` is assumed. `example.com`, `example.com/`, `example.com:8080` and `203.0.113.5:4444` are
 valid. A single word needs a scheme, except for `localhost`.
