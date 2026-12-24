@@ -46,7 +46,7 @@ internal static class CustomSpans
         if (state.Binding?.Disabled == true) return null;
         var dispatcher = state.Binding?.Failed == true ? null : SuperExtensions.TryDispatcherFor(context);
         if (dispatcher?.BuildsSpans == true) return dispatcher;
-        if (dispatcher?.CallerSkipsTrace != true && state.Health.FirstSpanWarning())
+        if (dispatcher?.CallerSkipsTrace != true && !SuperExtensions.IsTurnedOff(context) && state.Health.FirstSpanWarning())
             SuperExtensions.LogDiagnostic(context, DiagnosticCode, "No active destination takes spans, so custom spans, " +
                 "attributes, events and exceptions are not recorded. Run Super Initialize first and check the settings of the span exporter.");
         return null;

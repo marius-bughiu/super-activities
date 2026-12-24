@@ -107,6 +107,10 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
   names under `properties`. An activity that is marked **Private**, or is inside one, adds only the kind and
   the type of an exception. The messages of its exceptions and of their inner exceptions also stay out if you record
   them outside. No filter recognizes every sensitive value, so keep sensitive data out.
+- **Credentials that the job reads later.** When Super reads another credential, such as an OAuth token, it searches the
+  spans that are still open for it. A text that was shortened or masked, or that came from an object, could
+  have only a part of the credential, so it becomes `[redacted]` then. Texts, numbers and dates that no rule
+  changed stay. What was already sent, such as a finished step inside, cannot be changed anymore.
 - **Selection.** You asked for a Start Span, so it is sent even if the volume policy leaves out other
   successful activities. It counts towards `perJob` and `perMinute`.
 - **Rules.** An [activity rule](activity-rules.md) or a [capture level](capture-level.md) can hide a Start Span. `Off` and

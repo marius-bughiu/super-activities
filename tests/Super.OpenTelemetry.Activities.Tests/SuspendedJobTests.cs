@@ -206,6 +206,37 @@ public sealed class SuspendedJobTests
             new() { Attributes = new() { [name] = new InArgument<string>(context => item.Get(context)) } };
     }
 
+    // The masked address keeps the text around it, so nobody can find the credential in the name anymore.
+    [Theory]
+    // The workflow reads the credential in the first part, before it is saved.
+    [InlineData(0, "[redacted]", "[redacted]", "[redacted]")]
+    [InlineData(1, "Approve part-one [redacted] part-two", "[redacted]", "[redacted]")]
+    // Without a credential the name stays the same in every part.
+    [InlineData(2, "Approve part-one [redacted] part-two", "Approve part-one [redacted] part-two", "Approve part-one [redacted] part-two")]
+    public async Task AMaskedNameIsWithheldFromThePartInWhichTheWorkflowLearnsACredential(int part, params string[] expected)
+    {
+        const string credential = "part-one jane.doe@example.com part-two";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        Activity Definition()
+        {
+            var span = new StartSpan { Name = new InArgument<string>(_ => "Approve " + credential), Kind = SpanKind.Producer };
+            for (int i = 0; i < 2; i++)
+            {
+                if (i == part) span.Activities.Add(new CustomSpanTests.Learn(credential));
+                span.Activities.Add(new WaitForSignal { DisplayName = "Wait" });
+            }
+            return Workflow(span);
+        }
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        Assert.Contains($"\"Name\":\"{expected[0]}\"", Regex.Match(store.Export(id), SavedSpans).Value);
+        for (int i = 0; i < 2; i++) await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+        Assert.Equal(expected.Select(name => (name, 4)), receiver.Spans
+            .Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").Select(span => (span.Name, span.Kind)));
+        Assert.Empty(job.Warnings);
+    }
+
     [Fact]
     public async Task ManyOpenSpansAndUnnamedOnesContinueToo()
     {

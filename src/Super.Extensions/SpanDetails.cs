@@ -8,6 +8,13 @@ internal sealed record SpanRequest(string? Name, SpanKind Kind, IReadOnlyList<Ke
 {
     /// <summary>The exception of the event. Its record can show later that a private step raised it.</summary>
     internal FaultIdentity? Origin { get; init; }
+    /// <summary>How many credentials the filter knew.</summary>
+    internal int Secrets { get; init; }
+    /// <summary>
+    /// Texts that a rule or the length limit changed, or that Super wrote for an object. They can have a part of
+    /// a credential that nobody recognizes.
+    /// </summary>
+    internal IReadOnlyCollection<string> Changed { get; init; } = [];
 }
 
 /// <summary>
@@ -28,6 +35,8 @@ internal sealed class SpanDetails
 
     private readonly List<KeyValuePair<string, object>> _attributes = new();
     private readonly List<SpanEvent> _events = new();
+    private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
+    private int _secrets;
 
     internal string? Name { get; private set; }
     internal SpanKind Kind { get; private set; }
@@ -42,14 +51,47 @@ internal sealed class SpanDetails
         if (request.Name != null) Name = request.Name;
         if (request.Kind != SpanKind.Internal) Kind = request.Kind;
         if (request.ErrorType != null) ErrorType = request.ErrorType;
+        _secrets = Math.Min(_secrets, request.Secrets);
+        _changed.UnionWith(request.Changed);
         bool complete = true;
         foreach (var pair in request.Attributes) complete &= Set(pair);
         if (request.Event is not { } item) return complete;
-        int size = item.Name.Length + (item.Exception?.Message?.Length ?? 0) + item.Attributes.Sum(Size);
+        int size = Size(item);
         if (_events.Count == MaxEvents || Characters + size > MaxCharacters) return false;
         Characters += size;
         _events.Add(item);
         return complete;
+    }
+
+    /// <summary>Whether <see cref="Name"/> can have a part of a credential that nobody recognizes.</summary>
+    internal bool HasChangedName => Name != null && _changed.Contains(Name);
+
+    /// <summary>
+    /// Check every text again if the run has learned a credential since. It can be found in a whole text only, so
+    /// this withholds the others.
+    /// </summary>
+    internal void Protect(int secrets, Func<string, string> scrub)
+    {
+        if (secrets == _secrets) return;
+        _secrets = secrets;
+        if (Name != null) Name = Check(Name);
+        for (int i = 0; i < _attributes.Count; i++) _attributes[i] = CheckPair(_attributes[i]);
+        for (int i = 0; i < _events.Count; i++)
+            _events[i] = _events[i] with
+            {
+                Name = Check(_events[i].Name),
+                Attributes = _events[i].Attributes.Select(CheckPair).ToArray(),
+                Exception = _events[i].Exception is { Message: { } message } fault ? fault with { Message = Check(message) } : _events[i].Exception
+            };
+        _changed.Clear();
+        Characters = _attributes.Sum(Size) + _events.Sum(Size);
+
+        string Check(string text) => _changed.Contains(text) ? ValueRedaction.RedactedValue : scrub(text);
+        KeyValuePair<string, object> CheckPair(KeyValuePair<string, object> pair)
+        {
+            string text = Convert.ToString(pair.Value, CultureInfo.InvariantCulture)!, safe = Check(text);
+            return safe == text ? pair : new(pair.Key, safe);
+        }
     }
 
     // The last value of a name wins, as in the OpenTelemetry API.
@@ -65,6 +107,7 @@ internal sealed class SpanDetails
     }
 
     private static int Size(KeyValuePair<string, object> pair) => pair.Key.Length + ((pair.Value as string)?.Length ?? 8);
+    private static int Size(SpanEvent item) => item.Name.Length + (item.Exception?.Message?.Length ?? 0) + item.Attributes.Sum(Size);
 }
 
 /// <summary>Names and values that a workflow may add to telemetry.</summary>
@@ -89,17 +132,24 @@ internal static class CustomAttributes
     /// Filter the values like the properties of Track Event. A number or a Boolean keeps its type unless the
     /// policy changed its text. An empty value has no attribute.
     /// </summary>
-    internal static KeyValuePair<string, object>[] Filter(IReadOnlyList<KeyValuePair<string, object?>> values, ValueRedaction redaction)
+    /// <param name="values">What the workflow gave.</param>
+    /// <param name="redaction">The policy of the run.</param>
+    /// <param name="changed">Receives the texts for <see cref="SpanRequest.Changed"/>.</param>
+    internal static KeyValuePair<string, object>[] Filter(IReadOnlyList<KeyValuePair<string, object?>> values, ValueRedaction redaction,
+        ICollection<string> changed)
     {
         var typed = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var (key, value) in values)
             if (value != null && Validate(key) == null) typed[key] = value;
         return redaction.SerializeProperties(typed).Select(pair =>
         {
-            var given = typed[pair.Key];
-            // Only numbers and Booleans become text again here. ToString of any other object can fail.
-            return new KeyValuePair<string, object>(pair.Key,
-                Typed(given) is { } value && pair.Value == Convert.ToString(given, CultureInfo.InvariantCulture) ? value : pair.Value);
+            var given = typed[pair.Key]!;
+            // ToString of an object of other code can fail.
+            var whole = given as string ?? (ValueRedaction.IsScalar(given) ? Convert.ToString(given, CultureInfo.InvariantCulture) : null);
+            if (pair.Value == whole) return new KeyValuePair<string, object>(pair.Key, Typed(given) ?? whole);
+            // A date only has another form.
+            if (given is not (DateTime or DateTimeOffset)) changed.Add(pair.Value);
+            return new KeyValuePair<string, object>(pair.Key, pair.Value);
         }).ToArray();
     }
 

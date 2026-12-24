@@ -24,7 +24,7 @@ public static partial class SuperExtensions
         if (TryDispatcherFor(context) is { } dispatcher)
             return dispatcher.TryRecordAiCall(context.WorkflowInstanceId,
                 new(caller.DisplayName, caller.Id, context.ActivityInstanceId, SecurityActivityMap.TypeName(caller.GetType())), call);
-        if (StateFor(context).Current is not { Disabled: true })
+        if (!IsTurnedOff(context))
             LogDiagnostic(context, "SUPER-D014", "No AI record was written. Run Super Initialize first.");
         return false;
     }

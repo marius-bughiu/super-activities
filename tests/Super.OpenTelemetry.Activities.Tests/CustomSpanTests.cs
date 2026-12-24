@@ -16,6 +16,7 @@ namespace Super.OpenTelemetry.Activities.Tests;
 public sealed class CustomSpanTests
 {
     private const string BadInput = "System.InvalidOperationException";
+    private const string Found = "Configuration details withheld.", Unsure = "[redacted]";
     private static readonly string[] Added = ["Add Span Attributes", "Add Span Event", "Record Exception"];
 
     private static StartSpan Span(string name, params Activity[] steps)
@@ -363,6 +364,7 @@ public sealed class CustomSpanTests
     [InlineData("dormant")]
     [InlineData("missing")]
     [InlineData("disabled")]
+    [InlineData("disabled without Super Initialize")]
     [InlineData("unsampled")]
     public void WithoutADestinationTheStepsRunAndOneWarningExplainsIt(string reason)
     {
@@ -376,9 +378,9 @@ public sealed class CustomSpanTests
             {
                 Activities = { Keep(problem, failed: true), new Note(problem, seen => { Assert.Same(error, seen); ran.Add("Caught"); }) }
             }));
-        if (reason == "missing") workflow.Activities.RemoveAt(0);
+        if (reason is "missing" or "disabled without Super Initialize") workflow.Activities.RemoveAt(0);
         if (reason == "unsampled") ((SuperInitialize)workflow.Activities[0]).TraceParent = new("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00");
-        using (new Variables(("SUPER_DISABLED", reason == "disabled" ? "true" : null))) job.Run(workflow);
+        using (new Variables(("SUPER_DISABLED", reason.StartsWith("disabled") ? "true" : null))) job.Run(workflow);
 
         Assert.Equal(["First", "Caught"], ran);
         Assert.Empty(receiver.Spans);
@@ -508,6 +510,44 @@ public sealed class CustomSpanTests
         Assert.Contains("Configuration details withheld.", span.Attributes["note"].ToString());
         Assert.Equal(2, span.Events.Length);
         One(receiver, "Configuration details withheld.");
+    }
+
+    // The filter did not know the credential yet. Later, only a whole text can still show it.
+    [Theory]
+    [InlineData("short", Found, Found, Found)]
+    [InlineData("long", Found, Unsure, Unsure)]
+    [InlineData("rule", Unsure, Unsure, Unsure)]
+    [InlineData("document", Found, Unsure, Found)]
+    public void ACredentialThatTheWorkflowLearnsLaterStaysOutToo(string form, string name, string text, string message)
+    {
+        const string card = "4111111111111111", masked = "411111******1111";
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address) { Settings = { [Keys.CaptureExceptionMessages] = "true" } };
+        var credential = form switch
+        {
+            "long" => "part-" + new string('x', 4000),
+            "rule" => "part-one jane.doe@example.com part-two",
+            _ => "part-one-two",
+        };
+        object value = form == "document" ? new { Reply = credential } : "Sent " + credential;
+        var span = Span("Got " + credential,
+            new AddSpanEvent { EventName = "Got " + credential, Attributes = Rows(("reply", value), ("kept", "yes")) },
+            new RecordException { Exception = new InArgument<Exception>(_ => new InvalidOperationException("Failed " + credential)) },
+            Set("reply", value, SpanTarget.Root), new Learn(credential), Set("later", "Paid with " + card));
+        span.DisplayName = "Scope";
+        span.Attributes = Rows(("reply", value), ("kept", "yes"), ("count", 3), ("day", new DateTime(2026, 12, 24)), ("card", card));
+        job.Run(Workflow(span, Span("Next")));
+
+        Assert.All(receiver.Requests, request => Assert.DoesNotContain("part-", Encoding.UTF8.GetString(request.Body)));
+        var received = One(receiver, name);
+        Assert.Equal((text, "yes", 3L, "2026-12-24T00:00:00.0000000"), (received.Attributes["reply"], received.Attributes["kept"],
+            received.Attributes["count"], received.Attributes["day"]));
+        // Nobody can tell anymore that the masked text was a card. The later step already knew the credential.
+        Assert.Equal((Unsure, "Paid with " + masked), (received.Attributes["card"], received.Attributes["later"]));
+        Assert.Equal(text, Job(receiver).Attributes["reply"]);
+        Assert.Equal(2, received.Events.Length);
+        Assert.Equal((name, text, "yes"), (received.Events[0].Get<string>("name"), received.Events[0].Attributes["reply"], received.Events[0].Attributes["kept"]));
+        Assert.Equal(message, received.Events[1].Attributes["exception.message"]);
     }
 
     [Fact]
@@ -667,7 +707,7 @@ public sealed class CustomSpanTests
     }
 
     /// <summary>Runs test code with the value of an exception variable.</summary>
-    private sealed class Learn(string credential) : CodeActivity
+    internal sealed class Learn(string credential) : CodeActivity
     {
         protected override void Execute(CodeActivityContext context) =>
             ((RunConfiguration)SuperExtensions.SettingsForRun(context)).Protect(credential);

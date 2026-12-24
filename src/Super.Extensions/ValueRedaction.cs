@@ -446,7 +446,7 @@ public sealed partial class ValueRedaction
                 return WriteNode(CopyNode(node, 0, walk), walk);
         }
 
-        if (type.IsValueType && (type.IsPrimitive || type.IsEnum || (value is IFormattable && IsFrameworkValue(type))))
+        if (IsScalar(value))
         {
             // int, bool, Guid, enum, decimal, TimeSpan, ...: their own string form is the most useful. A struct of other
             // code is an object like any other: its string form could hold anything.
@@ -1346,6 +1346,13 @@ public sealed partial class ValueRedaction
     }
 
     private static string Unformattable(Type type) => $"[unformattable:{type.Name}]";
+
+    /// <summary>A number, Guid, enum or similar value, whose string form is safe to ask for.</summary>
+    internal static bool IsScalar(object value)
+    {
+        var type = value.GetType();
+        return type.IsPrimitive || type.IsEnum || (type.IsValueType && value is IFormattable && IsFrameworkValue(type));
+    }
 
     /// <summary>A value type of .NET itself (int, Guid, TimeSpan, BigInteger, ...), whose string form is its value.</summary>
     private static bool IsFrameworkValue(Type type)

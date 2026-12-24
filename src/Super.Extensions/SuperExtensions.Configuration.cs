@@ -128,6 +128,16 @@ public static partial class SuperExtensions
         return configuration.IsDisabled(typeof(T));
     }
 
+    /// <summary>
+    /// Whether the operator turned Super off, also for a workflow without Super Initialize, whose settings nobody has
+    /// read yet. An activity that only wants to explain why it does nothing must not fail here.
+    /// </summary>
+    internal static bool IsTurnedOff(ActivityContext context)
+    {
+        try { return (StateFor(context).Binding ?? Configuration(context)).Disabled; }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { return false; }
+    }
+
 #pragma warning disable SUPEREXP001
     private static RunConfiguration Configuration(ActivityContext context)
     {

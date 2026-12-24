@@ -27,14 +27,20 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         {
             // The level of a container applies to its span. A step has none, so its level applies to the request.
             if (activity is ISpanStep && !SettingsFor(definition).ShouldEmit(input.Error == null ? ActivityStates.Closed : ActivityStates.Faulted)) return;
-            if (Filter(input, hidden: Policy.HidesText(activity) || InExcludedContainer(activity)) is { } request)
-                _spans.Request(instance, request);
+            int secrets = SecretCount;
+            var changed = new List<string>();
+            if (Filter(input, hidden: Policy.HidesText(activity) || InExcludedContainer(activity), changed) is { } request)
+                _spans.Request(instance, request with { Secrets = secrets, Changed = changed });
         }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { Failures.RecordDispatcherFailure("custom span", ex); }
     }
 
+    // What the redaction of a text from the workflow looks for.
+    private int SecretCount => Configuration is not { } settings ? 0 : CapturingFailures ? settings.SensitiveValueCount : settings.CredentialCount;
+    private string Scrub(string text) => Configuration?.Scrub(text, credentialsOnly: !CapturingFailures) ?? text;
+
     // A hidden activity can still give a span its kind and an exception its type, like the span of a failed activity.
-    private SpanRequest? Filter(SpanInput input, bool hidden)
+    private SpanRequest? Filter(SpanInput input, bool hidden, List<string> changed)
     {
         var redaction = Policy.Redaction;
         if (input.Error is { } error)
@@ -45,7 +51,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             // An aggregate repeats the messages of its inner exceptions, which can come from a private step.
             if (!hidden && error is not AggregateException && !redaction.IsSensitiveType(type) && !redaction.IsSensitiveName("ExceptionMessage"))
             {
-                try { message = redaction.TryWrite(error.Message); }
+                try
+                {
+                    var given = error.Message;
+                    message = Note(redaction.TryWrite(given), given);
+                }
                 catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
             }
             var fault = new SpanFault(type.FullName ?? type.Name, KindOf(type), DateTime.UtcNow, Message: message);
@@ -53,10 +63,16 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
                 input.Failed ? fault.Type : null, input.OnRoot) { Origin = identity };
         }
 
-        var attributes = hidden ? [] : CustomAttributes.Filter(input.Attributes, redaction);
-        var label = hidden || string.IsNullOrWhiteSpace(input.Name) ? null : redaction.RedactEventName(input.Name);
+        var attributes = hidden ? [] : CustomAttributes.Filter(input.Attributes, redaction, changed);
+        var label = hidden || string.IsNullOrWhiteSpace(input.Name) ? null : Note(redaction.RedactEventName(input.Name), input.Name);
         if (!input.IsEvent) return new(label, input.Kind, attributes, OnRoot: input.OnRoot);
         return label == null ? null : new(null, default, [], new(label, DateTime.UtcNow, attributes), OnRoot: input.OnRoot);
+
+        string? Note(string? text, string given)
+        {
+            if (text != null && text != given) changed.Add(text);
+            return text;
+        }
     }
 
     // The workflow asked for this span by name, so only an unreadable policy or the activity rules can hide it.
@@ -77,11 +93,18 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         try
         {
             var open = JsonSerializer.Deserialize<Dictionary<string, SpanTree.Suspended>>(saved)!;
+            int secrets = SecretCount;
             // Another version or another policy can have written this text.
             _spans.Resume(open.Where(static item => item.Value is { Activity: not null } && Enum.IsDefined(item.Value.Kind))
-                .ToDictionary(static item => item.Key, item => item.Value.Name is { } name
-                    ? item.Value with { Name = Policy.Redaction.RedactEventName(name) } : item.Value, StringComparer.Ordinal));
+                .ToDictionary(static item => item.Key, item => Check(item.Value), StringComparer.Ordinal), secrets);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or NullReferenceException) { }
+
+        SpanTree.Suspended Check(SpanTree.Suspended activity)
+        {
+            if (activity.Name is not { } name) return activity;
+            var safe = Policy.Redaction.RedactEventName(name);
+            return activity with { Name = safe, Changed = activity.Changed || safe != name };
+        }
     }
 }

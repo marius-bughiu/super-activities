@@ -505,6 +505,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         get { lock (_sensitive) return _sensitive.Count + _secrets.Count; }
     }
 
+    /// <summary>As <see cref="SensitiveValueCount"/>, without the values of ordinary settings.</summary>
+    internal int CredentialCount
+    {
+        get { lock (_sensitive) return _secrets.Count; }
+    }
+
     // Diagnostics withhold every resolved asset value. For data of the workflow itself, check only
     // credentials. An ordinary setting can be as short as "1" and would hide unrelated text.
     internal string Scrub(string message, bool credentialsOnly = false)

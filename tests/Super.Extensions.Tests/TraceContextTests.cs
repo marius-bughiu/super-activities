@@ -160,6 +160,16 @@ public sealed class TraceContextTests
     }
 
     [Fact]
+    public void ActivitiesAreSilentWithoutSuperInitializeIfTheOperatorTurnedSuperOff()
+    {
+        var robot = JobRuntime.Create(UiPath.Robot.Activities.Api.ExecutorFeatureKeys.LogMessage);
+        Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
+        try { Assert.Equal("", Run(new GetTraceContext(), robot, registered: false)["TraceParent"]); }
+        finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
+        Assert.Empty(robot.Entries);
+    }
+
+    [Fact]
     public void AnEarlyStepDoesNotKeepTheRunFromItsCaller()
     {
         Dictionary<string, object> early = new(), later = new();

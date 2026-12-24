@@ -29,7 +29,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             RunHealth.Warn(TraceContextSource.DiagnosticCode,
                 "The caller does not record this trace, so Super sends no spans.", System.Diagnostics.TraceEventType.Information);
         _spans = _spanSinks.Length == 0 || !sampled ? null : _spans ??
-            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan);
+            new(id => EnsureMap().TryGetValue(id, out var found) ? found : null, MayExport, Label, SendSpan, () => SecretCount, Scrub);
     }
 
     /// <summary>The context for a request or message that leaves the job.</summary>
