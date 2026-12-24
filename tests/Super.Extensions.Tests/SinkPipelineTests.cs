@@ -101,15 +101,17 @@ public sealed class SinkPipelineTests
         foreach (int index in Enumerable.Range(1, batches - 1).OrderBy(index => index % 7)) sink.Results[index].SetResult(index % 3 > 0);
         Assert.True(SpinWait.SpinUntil(() => pipeline.ExportedCount + pipeline.FailedCount == batches, Guard));
         Assert.Equal((200L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
-        var pending = (System.Collections.ICollection)typeof(SinkPipeline).GetField("_unsettled", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
-        Assert.Equal(2, pending.Count);
+        object Field(string name) => typeof(SinkPipeline).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
+        // The pipeline counts first and joins the ranges next, under one lock.
+        int Pending() { lock (Field("_gate")) return ((System.Collections.ICollection)Field("_unsettled")).Count; }
+        Assert.Equal(2, Pending());
 
         var flush = Task.Run(pipeline.Flush);
         await Task.Delay(50);
         Assert.False(flush.IsCompleted);
         sink.Results[0].SetResult(true);
         Assert.True(await flush.WaitAsync(Guard));
-        Assert.Empty(pending);
+        Assert.Equal(0, Pending());
         Assert.Equal((201L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
     }

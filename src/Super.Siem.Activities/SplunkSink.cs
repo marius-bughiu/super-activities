@@ -8,8 +8,8 @@ using Super.Extensions;
 namespace Super.Siem.Activities;
 
 /// <summary>
-/// Sends records to the Splunk HTTP Event Collector. Delivery is at least once: a request is repeated when nobody
-/// knows whether Splunk has it. Every copy of a record has the same event_id.
+/// Sends records to the Splunk HTTP Event Collector as well as a limited time and memory allow. A request is repeated
+/// when nobody knows whether Splunk has it, so a record can also arrive twice. Every copy of it has the same event_id.
 /// </summary>
 internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp http, SplunkSink.Limits? limits = null) : IConfirmingSink, IDisposable
 {

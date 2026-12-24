@@ -30,6 +30,8 @@ public sealed class SinkPipeline : IDisposable
             outer?._requests ?? new(ReferenceEqualityComparer.Instance);
         // How long the thread has waited so far, in milliseconds.
         private readonly Dictionary<object, long> _waited = outer?._waited ?? new(ReferenceEqualityComparer.Instance);
+        // How long it may have waited when the waits for the earlier events end.
+        private readonly Dictionary<object, long> _half = outer?._half ?? new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Tick count of the end, or the largest number without one.</summary>
         internal long End { get; } = Math.Min(outer?.End ?? long.MaxValue,
@@ -45,6 +47,15 @@ public sealed class SinkPipeline : IDisposable
             if (!_requests.TryGetValue(queue, out var request) || queue._processed >= request.Through)
                 _requests[queue] = request = (now - _waited.GetValueOrDefault(queue.Budget), queue._accepted);
             return request.Start;
+        }
+
+        /// <summary>The end of a wait for earlier events, which leaves half of the time for the last ones.</summary>
+        internal long HalfOf(SinkPipeline queue, long now, long end)
+        {
+            long waited = _waited.GetValueOrDefault(queue.Budget);
+            // All queues with this budget stop at the same time. A new half for each of them would leave ever less.
+            if (!_half.TryGetValue(queue.Budget, out long half)) _half[queue.Budget] = half = waited + Math.Max(0, end - now) / 2;
+            return Math.Min(end, now + half - waited);
         }
 
         internal void Add(SinkPipeline queue, long waited) => _waited[queue.Budget] = _waited.GetValueOrDefault(queue.Budget) + waited;
@@ -387,7 +398,7 @@ public sealed class SinkPipeline : IDisposable
     {
         long began = Environment.TickCount64, now = began;
         long end = start + (long)Math.Ceiling(_options.DrainTimeout.TotalMilliseconds);
-        if (half) end = now + (end - now) / 2;
+        if (half) end = _limit?.HalfOf(this, now, end) ?? now + (end - now) / 2;
         end = Math.Min(end, _limit?.End ?? long.MaxValue);
         while (closing ? !Completion.IsCompleted : (sent ? _taken : _processed) < target)
         {

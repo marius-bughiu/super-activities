@@ -158,8 +158,9 @@ answer every request with HTTP 200.
 At the end of the run, **all** destinations share one limit, `SUPER_SIEM_FLUSH_TIMEOUT_SECONDS`. The default is
 5 seconds. Events that are still waiting then are lost, and the run summary counts them.
 
-**Delivery is at least once.** A connection can break after Splunk took the events, and Super then sends them
-again. All copies have the same `event_id`:
+**Events can be missing or arrive twice.** Super repeats a request only within the limits above, so events are lost if
+Splunk stays away for longer. A connection can also break after Splunk took the events, and Super then sends them again.
+All copies have the same `event_id`:
 
 ```spl
 index=rpa_security sourcetype="super:security" | dedup event_id
@@ -185,7 +186,7 @@ at once and asks for all missing acknowledgements together. It sends events at m
   Both are signs of a restart. The same applies to an acknowledgement that can also belong to an older request with the
   same number.
 - After two minutes without an acknowledgement. If Splunk confirms nothing at all in that time, Super first repeats one
-  batch only. If that never helps, later batches are sent only once until Splunk confirms something again.
+  batch only. If that never helps, later batches are sent only once until Splunk confirms something or restarts.
 
 Super stops asking after ten minutes, or earlier for the oldest events if more than 16 MB wait.
 

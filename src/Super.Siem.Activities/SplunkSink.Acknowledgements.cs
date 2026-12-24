@@ -72,6 +72,8 @@ internal sealed partial class SplunkSink
         internal long Bytes { get; } = events.Sum(static item => (long)item.Json.Length);
         /// <summary>Nothing will confirm this request, so its events go out again without a further wait.</summary>
         internal bool Lost { get; set; } = id == null;
+        /// <summary>Splunk counts from zero again. That proves a restart, also where acknowledgements never came.</summary>
+        internal bool Forgotten { get; set; }
     }
 
     private const int MaxCopies = 3, MaxQuestions = 8;
@@ -157,7 +159,7 @@ internal sealed partial class SplunkSink
         {
             // The numbers of a channel only grow. A lower one means that the indexer forgot every earlier request.
             if (id <= channel.Last)
-                foreach (var request in _waiting.Where(request => request.Channel == channel)) request.Lost = true;
+                foreach (var request in _waiting.Where(request => request.Channel == channel)) request.Lost = request.Forgotten = true;
             channel.Last = id ?? channel.Last;
             if (events.Count > 0)
             {
@@ -187,6 +189,9 @@ internal sealed partial class SplunkSink
             lock (_gate)
             {
                 if (stop.IsCancellationRequested) GiveUpAll();
+                // A copy of another batch can be on its way for minutes, so this does not wait for it.
+                long now = Environment.TickCount64;
+                foreach (var request in _waiting.Where(request => now >= request.Owner.Deadline).ToArray()) GiveUp(request);
                 if (_batches == 0)
                 {
                     _watching = false;
@@ -233,20 +238,21 @@ internal sealed partial class SplunkSink
 
     private async Task RepeatAsync(CancellationToken stop)
     {
-        Waiting[] due;
-        lock (_gate) due = [.. _waiting.Where(request => IsDue(request, Environment.TickCount64))];
-        foreach (var request in due)
+        while (true)
         {
+            Waiting? request;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
             lock (_gate)
             {
                 long now = Environment.TickCount64;
-                // It can have its result since an earlier one went out.
-                if (!_waiting.Contains(request) || !IsDue(request, now)) continue;
-                bool ended = now >= request.Owner.Deadline, silent = request.Confirmed == _confirmed;
-                if (ended || request.Copy >= Copies)
+                // Take only one at a time. The others can get their result while it is on its way, and then their events
+                // must not stay in memory.
+                request = _waiting.Find(item => IsDue(item, now));
+                if (request == null) return;
+                bool silent = request.Confirmed == _confirmed;
+                if (request.Copy >= (request.Forgotten ? MaxCopies : Copies))
                 {
-                    if (silent && !ended) _confirms = false;
+                    if (silent) _confirms = false;
                     GiveUp(request);
                     continue;
                 }
@@ -285,10 +291,11 @@ internal sealed partial class SplunkSink
         return due;
     }
 
-    /// <summary>Whether a request goes out again now or has used up its time.</summary>
+    /// <summary>Whether a request goes out again now or has used up its copies.</summary>
     private bool IsDue(Waiting request, long now)
     {
-        if (request.Lost || now >= request.Owner.Deadline) return true;
+        if (now >= request.Owner.Deadline) return false;
+        if (request.Lost) return true;
         // The answer to a question on its way can still confirm it.
         if (request.Channel.Asked || now - request.At < _limits.Acknowledge.TotalMilliseconds) return false;
         // Acknowledgements may not work here at all. One batch finds out, and the others wait for its result.
@@ -357,7 +364,7 @@ internal sealed partial class SplunkSink
         {
             // If a later request has the same number after a restart, the answer can mean either of them. Splunk gives it
             // only once, so the later one goes out again too.
-            foreach (var later in _waiting.Where(item => item.Channel == request.Channel && item.Id == request.Id)) later.Lost = true;
+            foreach (var later in _waiting.Where(item => item.Channel == request.Channel && item.Id == request.Id)) later.Lost = later.Forgotten = true;
             return;
         }
         _confirmed++;

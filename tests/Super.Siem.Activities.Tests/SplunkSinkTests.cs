@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Super.Extensions;
@@ -596,6 +597,91 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.False(results[0].IsCompleted);
         results.Add(await sink.SendAsync([Item()], default));
         Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
+    }
+
+    // Without working acknowledgements a missing one is no reason for a copy. A restart is.
+    [Fact]
+    public async Task ARestartIsAReasonForACopyAlsoWithoutWorkingAcknowledgements()
+    {
+        var numbers = new ConcurrentDictionary<string, long>();
+        var copies = new ConcurrentDictionary<string, int>();
+        bool restarted = false;
+        using var sink = Scripted((request, body, _) =>
+        {
+            // A confirmation before the copy would show that acknowledgements work.
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, _ => _sent.Count > 1 && copies.GetValueOrDefault(_sent[1]) > 1));
+            copies.AddOrUpdate(_sent.Single(body.Contains), 1, (_, count) => count + 1);
+            return Task.FromResult(Accepted(restarted ? 0 : numbers.AddOrUpdate(Channel(request), 1, (_, last) => last + 1)));
+        }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(800) });
+        Assert.False(await Export(sink, Item()));
+        var forgotten = await sink.SendAsync([Item()], default);
+        restarted = true;
+        var next = await sink.SendAsync([Item()], default);
+        Assert.All(await Task.WhenAll(forgotten, next).WaitAsync(Limit), Assert.True);
+        Assert.Equal([3, 2, 1], _sent.Select(id => copies[id]));
+    }
+
+    // A copy can be on its way until the time of its own batch is over. An older batch ends before that.
+    [Fact]
+    public async Task AStalledCopyDoesNotExtendTheTimeOfAnOlderBatch()
+    {
+        int posts = 0;
+        using var sink = Scripted(async (request, body, token) =>
+        {
+            if (IsQuestion(request)) return Confirmed(body, _ => false);
+            if (body.Contains(_sent[0])) return Accepted(5);
+            if (++posts > 1) await Task.Delay(Timeout.Infinite, token);
+            // Nobody can read this answer, so the events go out again.
+            return Reply("<");
+        }, Quick with { Batch = TimeSpan.FromSeconds(2), Acknowledge = 4 * Limit });
+        var old = await sink.SendAsync([Item()], default);
+        await Task.Delay(1000);
+        var next = await sink.SendAsync([Item()], default);
+        Assert.False(await old.WaitAsync(Limit));
+        Assert.False(next.IsCompleted);
+        Assert.False(await next.WaitAsync(Limit));
+        Assert.Equal(2, posts);
+    }
+
+    // While one copy is stuck, the limit in memory still removes the oldest events that wait. Then nothing may hold them.
+    [Fact]
+    public async Task AStalledCopyKeepsNoOtherEventsInMemory()
+    {
+        using var stop = new CancellationTokenSource();
+        var stuck = Signal();
+        using var sink = Scripted(async (request, body, token) =>
+        {
+            if (IsQuestion(request)) return Confirmed(body, _ => false);
+            if (!_sent.Take(2).Any(body.Contains)) return Accepted(Interlocked.Increment(ref _number));
+            if (Interlocked.Increment(ref _number) <= 2) return Reply("<");
+            stuck.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException();
+        }, Quick with { Batch = 4 * Limit, FirstPoll = TimeSpan.FromMilliseconds(200), Acknowledge = 4 * Limit });
+        var first = await sink.SendAsync([Item()], stop.Token);
+        var second = await sink.SendAsync([Item()], stop.Token);
+        var events = Waiting(sink, 1);
+        await stuck.Task.WaitAsync(Limit);
+        Assert.True(events.IsAlive);
+        var large = await sink.SendAsync(Items(300, size: 60_000), stop.Token);
+        Assert.False(await second.WaitAsync(Limit));
+        Assert.False(first.IsCompleted);
+        await Until(() =>
+        {
+            GC.Collect();
+            return !events.IsAlive;
+        });
+        stop.Cancel();
+        Assert.All(await Task.WhenAll(first, large).WaitAsync(Limit), Assert.False);
+    }
+
+    private long _number;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference Waiting(SplunkSink sink, int index)
+    {
+        var waiting = (System.Collections.IList)typeof(SplunkSink).GetField("_waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
+        return new(waiting[index]!.GetType().GetProperty("Events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(waiting[index]));
     }
 
     // After a restart nobody has noticed, the next request gets the number 0 again. An acknowledgement that comes before

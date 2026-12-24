@@ -54,6 +54,17 @@ public sealed class RunSummaryTests
         Assert.NotNull(sink.Summary);
     }
 
+    // However many destinations are stuck, half of the time stays for the last event.
+    [Fact]
+    public void StuckDestinationsLeaveAHealthyOneTimeForTheLastEvent()
+    {
+        using var sink = new Records();
+        var healthy = new Destination { Wait = name => TimeSpan.FromMilliseconds(name == "run.completed" ? 800 : 0) };
+        Run([.. Enumerable.Range(0, 4).Select(_ => new Destination { Wait = _ => Timeout.InfiniteTimeSpan }), healthy],
+            sink, registered: false, TimeSpan.FromSeconds(4));
+        Assert.Contains("run.completed", healthy.Done);
+    }
+
     // A destination can take the events of the activities and confirm them late. The last events of the run must not wait for that.
     [Fact]
     public void TheLastEventsLeaveAlthoughNothingIsConfirmed()
@@ -88,11 +99,13 @@ public sealed class RunSummaryTests
         internal Exception? Error { get; init; }
         /// <summary>How long a batch takes, from the name of its last record.</summary>
         internal Func<string, TimeSpan> Wait { get; init; } = _ => TimeSpan.Zero;
+        internal List<string> Done { get; } = [];
 
         public async ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
             await Task.Delay(Wait(NameOf(batch[^1])), cancellationToken);
             if (Error != null) throw Error;
+            Done.AddRange(batch.Select(NameOf));
         }
     }
 

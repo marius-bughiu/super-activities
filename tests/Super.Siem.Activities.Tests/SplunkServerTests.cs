@@ -38,7 +38,9 @@ public sealed class SplunkServerTests : IDisposable
         foreach (bool compress in new[] { false, true })
             await Export(await CreateToken(acknowledge: false), acknowledge: false, compress, Item(time));
 
+        // The search returns what it has when its time is over, and one of the two can be missing.
         var found = await Search(2);
+        Assert.Equal(2, found.Select(row => row["event_id"]).Distinct().Count());
         Assert.All(found, row => Assert.Equal((Index, "super:security", _run, "robot-host"),
             (row["index"], row["sourcetype"], row["source"], row["host"])));
         Assert.All(found, row => Assert.Equal(((DateTimeOffset)time).ToUnixTimeMilliseconds(),
