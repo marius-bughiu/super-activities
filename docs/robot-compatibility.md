@@ -208,7 +208,7 @@ outputs, save and reopen the output policy, and run once without network access.
 
 **Audit** references only `M.Super.Audit.Activities`. Restore checks the Audit archive
 and its Extensions, Core and Abstractions dependencies before the CLI analyzes and packs
-Super Initialize followed by Get Job Provenance. For licensed execution, check
+Super Initialize followed by Get Job Provenance and Write AI Audit Record. For licensed execution, check
 [cache location, package evidence and overhead](job-provenance.md) on both user and service accounts.
 
 **Json** references only `M.Super.Json.Activities`. The hosted CLI restores, analyzes and
@@ -667,6 +667,23 @@ package versions.
    With **Allow offline storage** on, restore the endpoint, run another job and expect the first request once.
 10. **Studio.** In 2024.10, 2025.10 and 2026.10 check **Capture exception messages** and **Legacy events** in Project
     Settings. Values must survive save and reopen for Debug and Run.
+## Verify AI audit records on a licensed test Robot
+
+None of these checks has been run. The automated tests run the [sample](../samples/ai-audit/README.md) with a stand-in for
+the Robot and a simulated model. Use synthetic prompts and record the Robot build and the package versions.
+
+| Check | Expected result |
+| --- | --- |
+| Run the sample once for each value of `in_Simulate` on Windows and in a cross-platform container, with Robot 24.10 and 2026.10 | One `ai.call` for each job, with the job key, process version, machine and user of the job in Orchestrator |
+| Look for `activity.id_ref` in the records of a published process and of a run from Studio | Note whether the field is there and matches the `IdRef` in the XAML file. It can get lost during compilation. |
+| Put the sample into a workflow that **Invoke Workflow File** calls, isolated and not isolated | Note where `activity.path` begins |
+| Replace the simulation with **Content Generation** of UiPath GenAI Activities | The object has a model, an ID and token counts under the names in the [mapping table](ai-audit-records.md#map-the-output-of-uipath-activities). Note any difference. |
+| Stop a job from Orchestrator during a call and kill another one | A custom activity that reports in `EndExecute` leaves a `canceled` record after the stop. The killed job leaves none. |
+| Open **Write AI Audit Record** in Studio 2024.10, 2025.10 and 2026.10 | Icon, labels, tooltips, the list of outcomes and the bindings survive saving and reopening. An activity without an outcome shows an error. |
+| Bind **Input tokens**, **Cost**, **Duration** and **Decision time** to nullable and to plain variables | Studio accepts both. An empty nullable variable leaves the field out. |
+| Set the Robot's log level to Verbose and run the sample | The log has no prompt and no answer from the steps that start with `Private:` |
+| Call a test address that answers with status 500 with **HTTP Request**, with **Continue on error** on and off | Note whether it throws an exception and what `StatusCode` holds. The [recipe](ai-audit-records.md#find-failures-that-the-activity-hides) writes `failed` in both cases. |
+| Rename the steps without `Private:` and turn on **AI text previews** in Project Settings | The records have previews of at most 256 characters without the test email address |
 
 ## Verify the event log on a licensed test Robot
 

@@ -24,7 +24,7 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
         ["file.write"] = 130, ["file.move"] = 131, ["file.delete"] = 132,
         ["process.start"] = 140, ["code.invoke"] = 141, ["powershell.invoke"] = 142, ["python.invoke"] = 143,
         ["database.execute"] = 150, ["ui.target"] = 160,
-        ["ai.invoke"] = 170, ["mcp.invoke"] = 171,
+        ["ai.invoke"] = 170, ["mcp.invoke"] = 171, [SecurityRecord.AiCallKind] = 172,
         ["business"] = 200, ["test"] = 201
     };
 
@@ -32,6 +32,7 @@ internal sealed record SecurityLogEntry(int Id, string Message, string Record)
     [
         ("Process", ServiceName), ("Version", ServiceVersion), ("Job", JobKey), ("Step", ActivityDisplayName),
         ("Activity", ActivityClrType), ("Exception", ExceptionType), ("Label", SecurityRecord.Label),
+        ("AI call", SecurityRecord.Ai + "outcome"), ("Model", "gen_ai.request.model"), ("Tool", "gen_ai.tool.name"),
         ("Folder", FolderName), ("Robot", RobotName), ("User", SecurityRecord.UserName), ("Machine", HostName),
         ("Executor PID", SecurityRecord.ExecutorPid), ("Executor created", SecurityRecord.ExecutorCreated),
         ("Fields left out", SecurityRecord.OmittedFields)

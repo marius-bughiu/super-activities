@@ -17,7 +17,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Extensions.Core` | `src/Super.Extensions.Core` | [Orchestrator API client](docs/orchestrator.md) and HTTP transport for .NET 6. Depends only on `M.Super.Extensions.Abstractions`. |
 | `M.Super.Extensions` | `src/Super.Extensions` | Extensibility framework, `Super Initialize`, `Super Scope`, `Get Super Status` and [trace context](docs/trace-context.md). **Depends on `M.Super.Extensions.Abstractions` and `M.Super.Extensions.Core`.** |
 | `M.Super.AppInsights.Activities` | `src/Super.AppInsights.Activities` | [App Insights transactions](docs/app-insights-transactions.md) and Track Event. **Depends on `M.Super.Extensions`.** |
-| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance and per-job provenance records. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Audit.Activities` | `src/Super.Audit.Activities` | Get Job Provenance, per-job provenance records and [Write AI Audit Record](docs/ai-audit-records.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.Calendar.Activities` | `src/Super.Calendar.Activities` | [Business days, deadlines and cron times](docs/business-calendar.md) without a dependency on another Super package. |
 | `M.Super.Config.Activities` | `src/Super.Config.Activities` | [Typed configuration](docs/configuration-activities.md) and validation. **Depends on `M.Super.Extensions` and `M.Super.Json.Activities`.** |
 | `M.Super.Coordination.Activities` | `src/Super.Coordination.Activities` | [Locks between robots](docs/coordination.md) and [Run Once](docs/run-once.md) without a dependency on another Super package. |
@@ -226,7 +226,7 @@ authentication and runtime checks are still pending on live systems. The query n
 DiagnosticSource is already loaded. Keep the .NET 6 dependency support warnings visible.
 
 Release **M.Super.Audit.Activities** after the version of **M.Super.Extensions** that supports
-provenance records. Check Get Job Provenance with and without a registered sink.
+provenance and AI records. Check Get Job Provenance and Write AI Audit Record with and without a registered sink.
 
 Release **M.Super.Calendar.Activities** at any time. It depends on no other Super package. Run the
 [sample](samples/sla-deadline/README.md) with both holiday files and record the

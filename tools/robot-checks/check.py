@@ -240,6 +240,8 @@ def project(output, kind, target, platform, version):
     elif kind == "Audit":
         main.set("xmlns:audit", "clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities")
         ET.SubElement(root, "audit:GetJobProvenance", DisplayName="Inspect job inventory")
+        ET.SubElement(root, "audit:WriteAiAuditRecord", DisplayName="Record the AI call", Outcome="Completed",
+                      Provider="example", Model="demo-model", Input="A synthetic question")
     elif kind == "Config":
         ET.SubElement(root, "config:GetConfigValue", DisplayName="Read retry count",
                       Key="Probe.RetryCount", ValueType="Integer", DefaultValue="3")

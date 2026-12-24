@@ -35,7 +35,7 @@ public sealed class SecuritySchemaTests
     [InlineData("run", "run.started")]
     [InlineData("activity", "credential.read")]
     [InlineData("chain", "http.request")]
-    [InlineData("ai", "ai.invoke")]
+    [InlineData("ai", "ai.call")]
     [InlineData("agent", "agent.command")]
     [InlineData("orchestrator", "orchestrator.audit")]
     public void EveryProducerSharesOneEnvelope(string name, string kind)
@@ -84,17 +84,45 @@ public sealed class SecuritySchemaTests
         var reserved = JsonNode.Parse(Schema)!["properties"]!.AsObject()
             .Where(field => field.Value!["description"]?.GetValue<string>() is { } text && text.StartsWith("Reserved for issue "))
             .ToLookup(field => field.Value!["description"]!.GetValue<string>().Split(' ', '.')[3], field => field.Key);
-        Assert.Equal(["44", "59"], reserved.Select(issue => issue.Key).Order());
+        Assert.Equal(["59"], reserved.Select(issue => issue.Key));
         string guide = File.ReadAllText(Path.Combine(Root, SecurityRecord.Version + ".md"));
-        foreach (var (issue, name) in new[] { ("59", "chain"), ("44", "ai") })
+        var example = Example("chain");
+        Assert.All(reserved["59"], field =>
         {
-            var example = Example(name);
-            Assert.All(reserved[issue], field =>
-            {
-                Assert.True(example.ContainsKey(field), field);
-                Assert.Contains($"`{field.Replace(TelemetrySchema.Prefix, "")}`", guide);
-            });
+            Assert.True(example.ContainsKey(field), field);
+            Assert.Contains($"`{field.Replace(TelemetrySchema.Prefix, "")}`", guide);
+        });
+    }
+
+    [Fact]
+    public void AnAiRecordSaysHowTheCallEndedAndCanJoinAChain()
+    {
+        const string ai = SecurityRecord.Ai;
+        var record = Example("ai");
+        var chained = record.DeepClone().AsObject();
+        foreach (var (name, value) in Example("chain").Where(field => field.Key.StartsWith(Chain))) chained[name] = value!.DeepClone();
+        Assert.True(IsValid(chained));
+
+        Rejects(record, ai + "outcome", "Closed");
+        // The hash of a short text without a key can be guessed. The form tells the two apart.
+        Rejects(record, ai + "input_hash", new string('a', 64));
+        Rejects(record, ai + "output_hash", "[redacted]");
+        Rejects(record, ai + "hash_state", "plain");
+        Rejects(record, ai + "input_preview", new string('a', 257));
+        foreach (var message in new[] { "Bad request", "顧客を要約できません", "{\"error\":\"x\"}", "https://example.org/x", new string('a', 257) })
+            Rejects(record, ai + "error_type", message);
+        Accepts(record, ai + "error_type", "Sample.Client+Error`1");
+        Rejects(record, ai + "cost_amount", -1);
+        Rejects(record, "gen_ai.usage.input_tokens", 1.5);
+        Rejects(record, ai + "decision_time", "yesterday");
+        foreach (var field in new[] { ai + "outcome", ai + "hash_state", ai + "cost_amount", ActivityId })
+        {
+            var partial = record.DeepClone().AsObject();
+            Assert.True(partial.Remove(field));
+            Assert.False(IsValid(partial), field);
         }
+        // The observer outside a call knows less about it.
+        Accepts(Example("activity"), SecurityRecord.Name, "ai.invoke");
     }
 
     [Fact]
@@ -140,16 +168,25 @@ public sealed class SecuritySchemaTests
         Assert.True(IsValid(record));
     }
 
-    [Fact]
-    public void ANewVersionOnlyAddsOptionalFields()
+    [Theory]
+    [InlineData("1.0.0")]
+    [InlineData("1.1.0")]
+    public void ANewVersionOnlyAddsOptionalFields(string version)
     {
-        var (first, current) = (JsonNode.Parse(FirstSchema)!, JsonNode.Parse(Schema)!);
+        var (first, current) = (JsonNode.Parse(File.ReadAllText(Path.Combine(Root, version + ".schema.json")))!, JsonNode.Parse(Schema)!);
+        // A description can change when an issue starts to write a reserved field.
+        static string? Rules(JsonNode? field)
+        {
+            var rules = field?.DeepClone().AsObject();
+            rules?.Remove("description");
+            return rules?.ToJsonString();
+        }
         Assert.Equal(first["required"]!.ToJsonString(), current["required"]!.ToJsonString());
         Assert.All(first["properties"]!.AsObject().Where(field => field.Key != SecurityRecord.Name), field =>
-            Assert.Equal(field.Value!.ToJsonString(), current["properties"]![field.Key]?.ToJsonString()));
-        // The guide of the first version names everything that came later.
+            Assert.Equal(Rules(field.Value), Rules(current["properties"]![field.Key])));
+        // The guide of an earlier version names everything that came later.
         var added = current["properties"]!.AsObject().Select(field => field.Key).Except(first["properties"]!.AsObject().Select(field => field.Key));
-        string guide = File.ReadAllText(Path.Combine(Root, "1.0.0.md"));
+        string guide = File.ReadAllText(Path.Combine(Root, version + ".md"));
         Assert.Equal(added.Order(), Regex.Matches(guide, "^- `(.+)`", RegexOptions.Multiline).Select(name => name.Groups[1].Value).Order());
     }
 

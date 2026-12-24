@@ -98,6 +98,9 @@ public static class SuperCode
     public static bool Track(string name, IReadOnlyDictionary<string, object?>? properties = null) =>
         Target.Track(name, properties);
 
+    /// <inheritdoc cref="CodedRun.TryRecordAiCall"/>
+    public static bool TryRecordAiCall(AiCall call) => Target.TryRecordAiCall(call);
+
     // Runs that could not attach count too. Otherwise their code would report to another run.
     internal static void Enter(CodedRun run, CodedRun.Frame? caller)
     {

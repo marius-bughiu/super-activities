@@ -10,7 +10,7 @@ namespace Super.Siem.Activities;
 
 /// <summary>Records classified workflow actions and the run's outcome. Off until the machine's operator enables it.</summary>
 public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticActivityFilter,
-    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer
+    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer, ISecurityRecordSink
 {
     private readonly SecuritySettings _settings;
     // One host-supplied extension can serve several jobs. Never share a queue or a file between them.
@@ -93,6 +93,10 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         record.Failure(session.UnhandledType);
         session.Offer(record);
     }
+
+    // The dispatcher gives AI records to the other extensions itself, so this must not publish them again.
+    bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) => _settings.Enabled &&
+        RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: false);
 
     void IBindingCleanup.Release(RunContext binding)
     {
@@ -202,16 +206,17 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         // Explicit admission skips latency sampling. The run's activity filters were applied before,
         // and its redaction policy to each text of the record. A project's rules for whole events must
         // not withhold the record from the operator's own destinations.
-        internal bool Offer(SecurityRecord record)
+        internal bool Offer(SecurityRecord record, bool publish = true)
         {
             if (Finish(record) is not { } item) return false;
-            bool wanted = settings.RegisteredSinks, accepted = false;
+            publish &= settings.RegisteredSinks;
+            bool wanted = publish, accepted = false;
             foreach (var pipeline in Takers(record))
             {
                 wanted |= pipeline != null;
                 accepted |= pipeline?.TryEnqueuePrepared(item) == true;
             }
-            if (settings.RegisteredSinks) accepted |= owner.TryPublishRecord(item);
+            if (publish) accepted |= owner.TryPublishRecord(item);
             Trace(record, item);
             // A destination that is missing or takes only runs is the operator's choice, not a failure.
             if (wanted && !accepted) RunHealth.Warn("SUPER-D008", "No destination accepted a security event.");
@@ -252,9 +257,10 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         private void Trace(SecurityRecord record, SinkEvent item)
         {
             // A failed configuration closes every queue for this record, so it must not reach ETW either.
-            if (RuntimeScope.Settings is not RunConfiguration { Failed: true } &&
-                settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind)))
-                SecurityTrace.Log.Write(item);
+            if (record.Traced || RuntimeScope.Settings is RunConfiguration { Failed: true } ||
+                !settings.Destinations.Any(destination => destination.Traced && destination.Takes(record.Kind))) return;
+            record.Traced = true;
+            SecurityTrace.Log.Write(item);
         }
 
         public void Dispose()

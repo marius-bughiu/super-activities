@@ -83,6 +83,9 @@ internal sealed class SecurityTrace : EventSource
     [Event(171, Level = EventLevel.Informational)]
     public void McpInvoke(string Message, string Record) => WriteEvent(171, Message, Record);
 
+    [Event(172, Level = EventLevel.Informational)]
+    public void AiCall(string Message, string Record) => WriteEvent(172, Message, Record);
+
     [Event(200, Level = EventLevel.Informational)]
     public void Business(string Message, string Record) => WriteEvent(200, Message, Record);
 

@@ -19,7 +19,7 @@ dotnet test tests/Super.Siem.Activities.Tests -c Release -f net10.0 --no-build -
 runs this workflow with stand-ins for the four UiPath activities. They have the
 same type names and do nothing. A Robot stand-in supplies the job. The test
 expects one record for each of the four steps, checks the job, process and host,
-and validates every line against the [schema](../../docs/telemetry/security/1.1.0.schema.json).
+and validates every line against the [schema](../../docs/telemetry/security/1.2.0.schema.json).
 
 A [separate check](../../tools/siem/README.md) finds the type names in the real
 packages without running them. This sample has not run on a licensed Robot.

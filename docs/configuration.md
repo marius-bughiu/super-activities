@@ -122,6 +122,7 @@ case-insensitive hosts.
 | `Super.Extensions.ProxyPassword` | `SUPER_EXTENSIONS_PROXY_PASSWORD` (asset reference only) |
 | `Super.Extensions.RedactionPolicy` | `SUPER_EXTENSIONS_REDACTION_POLICY` |
 | `Super.Extensions.RedactionHmacKey` | `SUPER_EXTENSIONS_REDACTION_HMAC_KEY` |
+| [`Super.Extensions.AiPreviews`](ai-audit-records.md#turn-on-previews) | `SUPER_EXTENSIONS_AI_PREVIEWS` |
 | [`Super.Siem.Enabled`](security-events.md#settings) | `SUPER_SIEM_ENABLED` |
 
 `TRACEPARENT` and `TRACESTATE` are not settings. They hold the

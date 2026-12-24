@@ -1,0 +1,102 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:audit="clr-namespace:Super.Audit.Activities;assembly=Super.Audit.Activities">
+  <x:Members>
+    <x:Property Name="in_Prompt" Type="InArgument(x:String)" />
+    <x:Property Name="in_Simulate" Type="InArgument(x:String)" />
+    <x:Property Name="out_Reply" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Main">
+    <super:SuperInitialize DisplayName="Super Initialize" />
+    <If DisplayName="Is the prompt allowed?" Condition="[in_Simulate = &quot;blocked&quot;]">
+      <If.Then>
+        <audit:WriteAiAuditRecord DisplayName="Private: Record the blocked call" Outcome="Blocked" Operation="chat"
+            Provider="example" Model="demo-model" Input="[in_Prompt]" Verdict="block" />
+      </If.Then>
+      <If.Else>
+        <Sequence DisplayName="Call the model">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="s:DateTime" Name="started" />
+            <Variable x:TypeArguments="x:Int32" Name="status" />
+            <Variable x:TypeArguments="s:Nullable(x:Int64)" Name="inputTokens" />
+            <Variable x:TypeArguments="s:Nullable(x:Int64)" Name="outputTokens" />
+          </Sequence.Variables>
+          <Assign DisplayName="Note the start">
+            <Assign.To><OutArgument x:TypeArguments="s:DateTime">[started]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="s:DateTime">[DateTime.UtcNow]</InArgument></Assign.Value>
+          </Assign>
+          <TryCatch DisplayName="Record a failure and pass it on">
+            <TryCatch.Try>
+              <Sequence DisplayName="Call the model and check the answer">
+                <Sequence DisplayName="Replace this with your AI activity">
+                  <If DisplayName="Simulate a failure" Condition="[in_Simulate = &quot;failed&quot;]">
+                    <If.Then>
+                      <Throw DisplayName="Fail" Exception="[New TimeoutException(&quot;The model did not answer.&quot;)]" />
+                    </If.Then>
+                  </If>
+                  <!-- An activity with Continue on error returns no response, so the status stays 0. -->
+                  <Assign DisplayName="Read the status code">
+                    <Assign.To><OutArgument x:TypeArguments="x:Int32">[status]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:Int32">[If(in_Simulate = "rejected", 429, If(in_Simulate = "hidden", 0, 200))]</InArgument></Assign.Value>
+                  </Assign>
+                  <Assign DisplayName="Simulate an answer">
+                    <Assign.To><OutArgument x:TypeArguments="x:String">[out_Reply]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:String">The customer asks for a refund.</InArgument></Assign.Value>
+                  </Assign>
+                  <Assign DisplayName="Read the reported input tokens">
+                    <Assign.To><OutArgument x:TypeArguments="s:Nullable(x:Int64)">[inputTokens]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="s:Nullable(x:Int64)">[412L]</InArgument></Assign.Value>
+                  </Assign>
+                  <Assign DisplayName="Read the reported output tokens">
+                    <Assign.To><OutArgument x:TypeArguments="s:Nullable(x:Int64)">[outputTokens]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="s:Nullable(x:Int64)">[38L]</InArgument></Assign.Value>
+                  </Assign>
+                </Sequence>
+                <If DisplayName="Did the call fail without an exception?" Condition="[status &lt; 200 OrElse status &gt; 299]">
+                  <If.Then>
+                    <Throw DisplayName="Report the failure" Exception="[New InvalidOperationException(&quot;The model returned status &quot; &amp; status.ToString())]" />
+                  </If.Then>
+                </If>
+              </Sequence>
+            </TryCatch.Try>
+            <TryCatch.Catches>
+              <Catch x:TypeArguments="s:Exception">
+                <ActivityAction x:TypeArguments="s:Exception">
+                  <ActivityAction.Argument>
+                    <DelegateInArgument x:TypeArguments="s:Exception" Name="failure" />
+                  </ActivityAction.Argument>
+                  <Sequence DisplayName="Record the failure">
+                    <audit:WriteAiAuditRecord DisplayName="Private: Record the failed call" Outcome="Failed" Operation="chat"
+                        Provider="example" Model="demo-model" Input="[in_Prompt]"
+                        Duration="[DateTime.UtcNow - started]" ErrorType="[failure.GetType().FullName]" />
+                    <Rethrow DisplayName="Pass the error on" />
+                  </Sequence>
+                </ActivityAction>
+              </Catch>
+            </TryCatch.Catches>
+          </TryCatch>
+          <audit:WriteAiAuditRecord DisplayName="Private: Record the completed call" Outcome="Completed" Operation="chat"
+              Provider="example" Model="demo-model" Input="[in_Prompt]" Output="[out_Reply]"
+              InputTokens="[inputTokens]" OutputTokens="[outputTokens]" Duration="[DateTime.UtcNow - started]"
+              Decision="approved" Approver="reviewer-01" DecisionTime="[DateTime.UtcNow]" />
+        </Sequence>
+      </If.Else>
+    </If>
+  </Sequence>
+</Activity>

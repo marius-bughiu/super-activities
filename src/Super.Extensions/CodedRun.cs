@@ -297,6 +297,17 @@ public sealed class CodedRun : IDisposable
     }
 
     /// <summary>
+    /// Write one audit record of a call to a model, a tool or an agent, for the step that runs this code. Call it in
+    /// a <c>finally</c> block. The same <paramref name="call"/> produces one record at most. Never throws because of
+    /// a problem with the record. Returns false if no sink accepted it.
+    /// </summary>
+    public bool TryRecordAiCall(AiCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        lock (_gate) return Observed && _dispatcher!.TryRecordAiCall(WorkflowInstanceId, Around().Info, call);
+    }
+
+    /// <summary>
     /// Report the end of the run and flush the sinks. Pass the exception that ended it, if any. A cancellation
     /// ends the run as Canceled, by the same rule as for a step. Later calls have no effect.
     /// </summary>
@@ -354,11 +365,7 @@ public sealed class CodedRun : IDisposable
         lock (_gate)
         {
             if (!Observed) return null;
-            // The closest frame of this run. Code inside a nested run, also when it is late, belongs to the step
-            // that began that run.
-            var around = SuperCode.Current;
-            while (around != null && around.Run != this) around = around.Outer;
-            var parent = Living(around ?? _root!);
+            var parent = Around();
             var item = Define(parent.Item, name, scope);
             item.Uses++;
             var frame = new Frame(this, parent, item,
@@ -367,6 +374,15 @@ public sealed class CodedRun : IDisposable
             Emit(State(frame, ActivityStates.Executing));
             return frame;
         }
+    }
+
+    // The closest frame of this run. Code inside a nested run, also when it is late, belongs to the step
+    // that began that run.
+    private Frame Around()
+    {
+        var around = SuperCode.Current;
+        while (around != null && around.Run != this) around = around.Outer;
+        return Living(around ?? _root!);
     }
 
     // Reports the given exception for the step. Without one, the first that no other step raised.

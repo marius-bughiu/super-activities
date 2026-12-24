@@ -7,7 +7,7 @@ events contain the job ID together with the process ID and creation time of the 
 can then [find the programs that a job started](#find-the-programs-that-a-job-started).
 
 The events come from the [Security Event Forwarder](security-events.md) in
-`M.Super.Siem.Activities` and use its [record format](telemetry/security/1.1.0.md). On Linux
+`M.Super.Siem.Activities` and use its [record format](telemetry/security/1.2.0.md). On Linux
 the forwarder can [write to standard output](#write-to-standard-output-on-linux).
 
 ## Set up a robot machine
@@ -93,6 +93,7 @@ The log is named `SuperActivities` and the source `M.Super.Siem`.
 | 160 | `ui.target` | Information | With all events |
 | 170 | `ai.invoke` | Information | With all events |
 | 171 | `mcp.invoke` | Information | With all events |
+| 172 | `ai.call` | Information | With all events |
 | 200 | `business` | Information | With all events |
 | 201 | `test` | Information | Always |
 
@@ -110,7 +111,7 @@ Which ID a Robot writes for a failed or a stopped job [has not been checked](rob
 Each event has two texts in this order:
 
 1. **Message**, a summary for people. Event Viewer shows this text.
-2. **Record**, the same [JSON record](telemetry/security/1.1.0.md) as in the file.
+2. **Record**, the same [JSON record](telemetry/security/1.2.0.md) as in the file.
 
 ```text
 run.started: Started
@@ -134,7 +135,7 @@ ID. The summary can change, so programs should read the record.
 - The [privacy rules](security-events.md#what-stays-out) of the forwarder apply. Inputs that you
   allowed are only in the record.
 - A record above 16,384 characters loses its longest inputs and business properties and then
-  other long texts. It says [how many fields are missing](telemetry/security/1.1.0.md#shortened-copies).
+  other long texts. It says [how many fields are missing](telemetry/security/1.2.0.md#shortened-copies).
   The file has the complete record.
 - Event Viewer replaces codes such as `%1` in every text. The record therefore contains `\u0025`,
   which JSON readers turn back into a percent sign. In the summary, a space follows the sign.

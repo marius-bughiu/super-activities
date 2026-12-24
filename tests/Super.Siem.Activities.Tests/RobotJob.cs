@@ -43,12 +43,14 @@ internal sealed class RobotJob : IDisposable
     internal static void Set(string name, string? value) => Environment.SetEnvironmentVariable("SUPER_SIEM_" + name, value);
 
     /// <summary>Run with the extensions of the project's packages or with these ones.</summary>
-    internal Exception? Run(Activity root, params IActivityExtension[] extensions)
+    internal Exception? Run(Activity root, params IActivityExtension[] extensions) => Invoke(root, [], extensions);
+
+    internal Exception? Invoke(Activity root, Dictionary<string, object> arguments, params IActivityExtension[] extensions)
     {
         var invoker = new WorkflowInvoker(root);
         if (extensions.Length > 0) invoker.UseSuperExtensions(root, extensions, projectSettings: new RunConfiguration(runtime: _runtime));
         invoker.Extensions.Add(_runtime);
-        return Record.Exception(() => invoker.Invoke(SecurityTestData.Limit));
+        return Record.Exception(() => invoker.Invoke(arguments, SecurityTestData.Limit));
     }
 
     public void Dispose()

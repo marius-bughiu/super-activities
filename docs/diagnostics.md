@@ -124,7 +124,7 @@ Counters continue after warnings stop. The final summary has its own line.
 | `SUPER-D005` | An extension callback or capability getter failed, including an invalid [scope decision](super-scope.md) | Locate the extension and method. Reproduce with synthetic inputs. |
 | `SUPER-D006` | The circuit breaker disabled an extension | Correct repeated callback failures before starting another run. |
 | `SUPER-D007` | Dispatcher failure | Check the reported stage, definition mapping, capture or drain callback. |
-| `SUPER-D008` | A destination rejected events | Compare drops with queue capacity, shutdown order and redaction settings. |
+| `SUPER-D008` | A destination rejected events | Compare drops with queue capacity, shutdown order and redaction settings. For an [AI record](ai-audit-records.md#choose-a-destination), check that a destination is turned on and that the event log and standard output have `AllEvents`. |
 | `SUPER-D009` | A sink failed to deliver events, or Application Insights or OpenTelemetry reported a delivery problem | Check endpoint health, authorization, retries and drain timeout. |
 | `SUPER-D010` | Tracking coverage, event subscriptions or timing was incomplete | Move initialization first and check the tracked root, profile and active instance count. |
 | `SUPER-D011` | Activity selection hit limits, fallback or a configuration change | Inspect volume counters before changing limits. |

@@ -52,7 +52,7 @@ fresh Windows and Linux checkouts.
 | Directory | What to change here |
 | --- | --- |
 | [Super.Activities](src/Super.Activities) | Standalone building blocks that meet the [package charter](docs/activities-charter.md), including [retries, polling and input validation](tests/Super.Activities.Tests) |
-| [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
+| [Super.Audit.Activities](src/Super.Audit.Activities) | [Job provenance](docs/job-provenance.md), [AI audit records](docs/ai-audit-records.md), package identity and [assembly inventory tests](tests/Super.Audit.Activities.Tests) |
 | [Super.Calendar.Activities](src/Super.Calendar.Activities) | Standalone [business calendar](docs/business-calendar.md) with holiday sources, deadlines, cron times and [workflow tests](tests/Super.Calendar.Activities.Tests) |
 | [Super.Config.Activities](src/Super.Config.Activities) | [Layered configuration](docs/configuration-activities.md), typed settings, validation and [workflow tests](tests/Super.Config.Activities.Tests) |
 | [Super.Coordination.Activities](src/Super.Coordination.Activities) | [Locks between robots](docs/coordination.md), [Run Once](docs/run-once.md), the [stores](docs/coordination-stores.md) behind them and their [tests](tests/Super.Coordination.Activities.Tests), some of which need a server |
@@ -64,7 +64,7 @@ fresh Windows and Linux checkouts.
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON queries, edits, comparison, JSON Lines and schema validation with their [workflow tests](tests/Super.Json.Activities.Tests) |
 | [Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | [OpenTelemetry traces](docs/opentelemetry.md), the [OTLP encoder](docs/opentelemetry-exporter.md) and its [receiver and collector tests](tests/Super.OpenTelemetry.Activities.Tests) |
 | [Super.SecOps.Activities](src/Super.SecOps.Activities) | [Indicators of compromise](docs/ioc-toolkit.md) and STIX 2.1 without a network, the [Public Suffix List](tools/secops/README.md) and the [labelled corpus](tests/Super.SecOps.Activities.Tests/Corpus) |
-| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.1.0.md), the [Windows event log](docs/event-log.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
+| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.2.0.md), the [Windows event log](docs/event-log.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |

@@ -40,7 +40,7 @@ Windows Event Forwarding. It also covers standard output on Linux.
 The [security events guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/security-events.md)
 lists the recorded activities and all settings. It explains how to allow selected
 inputs, change the classification and collect the files. The
-[record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.1.0.md)
+[record format](https://github.com/marius-bughiu/super-activities/blob/main/docs/telemetry/security/1.2.0.md)
 has a JSON schema and a compatibility policy.
 
 ## Know the limits

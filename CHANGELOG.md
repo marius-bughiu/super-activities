@@ -18,6 +18,10 @@ for affected and patched versions.
   needs **Activity hierarchy** under **Additional events** on every Super Initialize. Existing workflows log a
   `SUPER-D010` warning until you select them. Follow the
   [migration](docs/app-insights-transactions.md#move-from-the-events-of-version-1).
+- [AI audit records](docs/ai-audit-records.md) say which job and step called a model, a tool or an agent, how the
+  call ended and who approved it. **Write AI Audit Record** in M.Super.Audit.Activities covers calls of other
+  activities. Custom activities, extensions and coded workflows use `TryRecordAiCall`. A record contains a keyed
+  hash of the prompt and the answer, or nothing without a key. Try the [sample](samples/ai-audit/README.md).
 - [Trace context](docs/trace-context.md) connects jobs with their callers. Super Initialize continues the
   trace in `TRACEPARENT` or in a job argument. **Get Trace Context** and **Inject Trace Context** pass it
   to HTTP services, jobs and queues, and **Link Trace From Item** links a queue item to the job that added
@@ -62,7 +66,7 @@ for affected and patched versions.
   and compare JSON and to process large JSON Lines files in batches. Try the
   [order](samples/json-order) and [large file](samples/json-lines) samples.
 - [M.Super.Siem.Activities](docs/security-events.md) records selected workflow
-  actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.1.0.md)
+  actions and run outcomes as [versioned JSON lines](docs/telemetry/security/1.2.0.md)
   for a SIEM. Only the operator of the machine can enable it. **Send Security Event**
   adds business events and **Test Security Sink** checks the destinations.
 

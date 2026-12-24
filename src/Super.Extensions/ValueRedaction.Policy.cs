@@ -132,6 +132,10 @@ public sealed partial class ValueRedaction : IRedactionPolicy
         return PreparedResult(Rules.Credential is { } key ? Hash(text, matches, key) : RedactedText.Replace(text, matches));
     }
 
+    /// <summary>The keyed hash of a whole text, or null without an HMAC credential. Same form as Hash for Join.</summary>
+    internal string? Fingerprint(string text) =>
+        Rules.Credential is { } key && Token(key, text) is var token && token != RedactedValue ? token : null;
+
     private static string Hash(string text, IReadOnlyList<RedactionMatch> matches, ConfigurationValue key) =>
         RedactedText.Replace(text, matches, match => Token(key, text.AsSpan(match.Index, match.Length)));
 
