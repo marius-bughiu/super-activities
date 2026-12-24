@@ -228,6 +228,31 @@ public sealed class WorkflowReloadTests : IDisposable
         Assert.Contains(extension.Events, e => e.Name == "After" && e.State == "Closed");
     }
 
+    [Fact]
+    public async Task ASuperInitializeAfterAFailedResumeContinuesTheTrace()
+    {
+        Probe before = new(), after = new();
+        var root = new Sequence
+        {
+            Activities = { new SuperInitialize(), before, new WaitForSignal(), new SuperInitialize(), after }
+        };
+        var id = await Suspend(root);
+        var second = Create(root, out _);
+        var finished = WatchCompletion(second);
+        var resolver = LiveExecutionHook.Resolver;
+        try
+        {
+            LiveExecutionHook.Resolver = new FaultyResolver("_instance");
+            second.Load(id, Timeout);
+        }
+        finally { LiveExecutionHook.Resolver = resolver; }
+        Assert.Equal(SuperAttachState.Failed, SuperExtensions.GetAttachStatus(id)?.State);
+        await Resume(second, finished);
+        Assert.Equal(SuperAttachState.Attached, SuperExtensions.GetAttachStatus(id)?.State);
+        var (earlier, run) = (before.Snapshot.Run!, after.Snapshot.Run!);
+        Assert.Equal((earlier.TraceId, 2, earlier.SegmentId), (run.TraceId, run.Segment, run.PreviousSegmentId));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

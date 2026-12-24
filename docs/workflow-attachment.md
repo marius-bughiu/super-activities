@@ -166,7 +166,7 @@ and calls `WorkflowInstance.GetExtension<T>()` to resolve the current host's ser
 An incompatible lookup leaves a failed status. If the executor is inaccessible, check the
 [EventSource fallback](diagnostics.md). The project option to fail the job applies to the
 activity itself. A failed automatic rebind allows the workflow to load and preserves the
-marker for another attempt. A workflow that had attached by itself has to read its setting first. If the lookup
+marker for another attempt. If a Super Initialize runs later in the same part, it continues the trace. A workflow that had attached by itself has to read its setting first. If the lookup
 fails there, it logs `SUPER-D003`, continues without extensions and has no new status.
 
 ## Verification

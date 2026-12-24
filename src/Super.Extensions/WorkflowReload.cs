@@ -81,8 +81,9 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         if (!_previouslyBound && !counted || owner.Initialized) return;
         int ordinal = number is > 0 and < int.MaxValue ? (int)number : 1;
         _loaded = new(ordinal, Read(Span), Read(Caller));
-        if (!_previouslyBound) owner.Continue(_loaded);
-        else if (owner.MayResume()) SuperAttacher.Resume(owner, GetExtension, _loaded);
+        if (_previouslyBound && owner.MayResume()) SuperAttacher.Resume(owner, GetExtension, _loaded);
+        // The workflow can still run Super Initialize, also after a resume that failed.
+        if (!owner.Initialized) owner.Continue(_loaded);
 
         TraceContext? Read(XName name) => readWriteValues.TryGetValue(name, out var text) &&
             TraceContext.TryParse(text as string, null, out var context, out _) ? context : null;
