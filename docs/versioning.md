@@ -218,6 +218,9 @@ The [notice generator](../tools/release-checks/notices.py) uses the standard res
 runtime dependency graph. Regenerate with `--write` after dependency changes and review
 the result. The inventory includes transitive dependencies and excludes private build tools,
 host references and sibling packages. Review published license terms before redistribution.
+A tool ships its libraries, so its notices also hold their license and notice files. For a library
+whose package has no license file, add the text to `BUNDLED-NOTICES` in the project directory.
+The check names each library without one.
 
 ## Symbols and publication
 

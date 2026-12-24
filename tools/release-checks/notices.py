@@ -16,8 +16,13 @@ from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = "THIRD-PARTY-NOTICES"
-# Optional text for data that a project embeds, which no NuGet package describes.
+# Optional text for data that a project embeds and for libraries of a tool whose package has no license file.
 BUNDLED = "BUNDLED-NOTICES"
+LICENSE_FILE = re.compile(r"(?i)licen[cs]e(?:\.(?:txt|md))?")
+NOTICE_FILE = re.compile(r"(?i)(?:third-?party-?)?notices?(?:\.(?:txt|md))?")
+# A sentence near the end of each license proves that the text is there.
+LICENSE_TEXTS = {"Apache-2.0": "END OF TERMS AND CONDITIONS",
+                 "MIT": "shall be included in all copies or substantial portions of the Software."}
 # The lock file controls our restore, but only the nuspec constrains consumers.
 CORVUS_VERSION = "5.8.15"
 
@@ -61,7 +66,7 @@ def dependencies(assets):
     return public, sorted(resolved, key=lambda key: key.lower().split("/"))
 
 
-def license_row(key, folders):
+def manifest_path(key, folders):
     name, version = key.split("/")
     if not all(re.fullmatch(r"[\w][\w.+-]*", part) for part in (name, version)):
         raise ValueError(f"Invalid restored ID or version {key}")
@@ -69,6 +74,12 @@ def license_row(key, folders):
     path = next((Path(folder) / spec for folder in folders if (Path(folder) / spec).is_file()), None)
     if path is None:
         raise FileNotFoundError(f"Cannot find {spec} in the restored package folders")
+    return path
+
+
+def license_row(key, folders):
+    name, version = key.split("/")
+    path = manifest_path(key, folders)
     metadata = ET.parse(path).find("{*}metadata")
     if (metadata is None or metadata.findtext("{*}id", "").lower() != name.lower()
             or metadata.findtext("{*}version", "").lower() != version.lower()):
@@ -89,18 +100,38 @@ def license_row(key, folders):
     return " | ".join(" ".join(field.split()) for field in (name, version, terms, credit))
 
 
-def render(assets, resolved):
+def library_texts(assets, resolved, bundled):
+    """Return the licenses and notices of the libraries in a tool. Its users never see the packages of these."""
+    texts, words = {}, " ".join(bundled.split())
+    for key in resolved:
+        folders = assets["packageFolders"]
+        name, terms = license_row(key, folders).split(" | ")[0:3:2]
+        files = sorted(manifest_path(key, folders).parent.iterdir())
+        if not any(LICENSE_FILE.fullmatch(path.name) for path in files):
+            if not re.search(rf"(?<![\w.]){re.escape(name)}(?![\w.])", bundled) or LICENSE_TEXTS.get(terms, "\0") not in words:
+                raise ValueError(f"The package {key} has no license file. Add its name, its copyright notice and the text of {terms} to {BUNDLED}")
+        for path in files:
+            if LICENSE_FILE.fullmatch(path.name) or NOTICE_FILE.fullmatch(path.name):
+                text = "\n".join(line.rstrip() for line in path.read_text(encoding="utf-8-sig").split("\n")).strip("\n")
+                texts.setdefault(text, []).append(f"{path.name} of {key.replace('/', ' ')}")
+    # Packages of one release often have the same notices.
+    return "".join("\n{0}\n{1}\n{0}\n\n{2}\n".format("=" * 80, "\n".join(names), text) for text, names in texts.items())
+
+
+def render(assets, resolved, tool=False):
     name = assets["project"]["restore"]["projectName"]
     frameworks = ", ".join(sorted(assets["project"]["frameworks"]))
     lines = [f"Third-party notices for {name}", ""]
     if resolved:
         lines.extend([
+            f"Libraries in this tool for {frameworks}, including transitive packages.",
+            "Their licenses and additional notices follow.",
+        ] if tool else [
             f"Public NuGet runtime dependencies resolved for {frameworks}, including transitive",
             "packages and framework placeholders. The consumer may resolve different versions.",
             "See each dependency package for its own license and additional notices.",
-            "",
-            "Package | Version | Declared license or location | Attribution",
         ])
+        lines.extend(["", "Package | Version | Declared license or location | Attribution"])
         lines.extend(license_row(key, assets["packageFolders"]) for key in resolved)
     else:
         lines.append(f"No third-party NuGet runtime dependencies were resolved for {frameworks}.")
@@ -179,10 +210,14 @@ def check(root, *, write=False, packages=None):
         public, resolved = dependencies(assets)
         name = assets["project"]["restore"]["projectName"]
         notice = project.with_name(NOTICES)
-        text = render(assets, resolved)
+        tool = "<PackAsTool>true</PackAsTool>" in project.read_text(encoding="utf-8")
+        text = render(assets, resolved, tool)
         bundled = project.with_name(BUNDLED)
-        if bundled.is_file():
-            text += "\n" + bundled.read_text(encoding="utf-8")
+        extra = bundled.read_text(encoding="utf-8") if bundled.is_file() else ""
+        if extra:
+            text += "\n" + extra
+        if tool:
+            text += library_texts(assets, resolved, extra)
         if write:
             notice.write_bytes(text.encode("utf-8"))
         if not notice.is_file() or notice.read_text(encoding="utf-8") != text:
