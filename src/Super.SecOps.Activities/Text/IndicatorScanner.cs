@@ -37,7 +37,8 @@ internal sealed partial class IndicatorScanner
     /// <summary>Returns the indicator that fills the text. It can be uncertain, because its place says what it is.</summary>
     internal static Found? ReadWhole(SourceText text, PublicSuffixList suffixes)
     {
-        bool words = text.Source.Any(char.IsWhiteSpace);
+        // The spaces of "evil [.] com" belong to the dot and are gone here.
+        bool words = text.Slice(0, text.Length).Any(char.IsWhiteSpace);
         var scanner = new IndicatorScanner(text, suffixes, includeUncertain: true, whole: !words);
         var found = scanner.Run();
         return (found.Count == 1 && found[0].Start == 0 && found[0].End == text.Length) || (!words && scanner.TryMailbox()) ? found[0] : null;

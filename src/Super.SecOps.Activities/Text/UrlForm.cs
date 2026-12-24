@@ -79,7 +79,10 @@ internal static class UrlForm
 
     internal static string WithoutFragment(string url) => url.IndexOf('#') is var at and >= 0 ? url[..at] : url;
 
-    /// <summary>Decodes %65 in a host name, as browsers do. Returns null for bytes that are not UTF-8.</summary>
+    /// <summary>
+    /// Decodes %65 in a host name, as browsers do. An encoded full-width letter or ideographic dot has the same meaning
+    /// as a written one. Returns null for bytes that are not UTF-8.
+    /// </summary>
     internal static string? DecodeHost(string host)
     {
         if (!host.Contains('%'))
@@ -93,7 +96,7 @@ internal static class UrlForm
             }
             else
                 bytes.AddRange(Encoding.UTF8.GetBytes(host[i].ToString()));
-        try { return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes.ToArray()); }
+        try { return SourceText.Plain(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes.ToArray())); }
         catch (DecoderFallbackException) { return null; }
     }
 

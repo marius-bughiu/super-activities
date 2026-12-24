@@ -162,6 +162,13 @@ public sealed class ExtractionTests
     [InlineData("\U0001D421\U0001D42D\U0001D42D\U0001D429://\U0001D41E\U0001D42F\U0001D422\U0001D425.com/x", "http://evil.com/x")]
     [InlineData("http://\u2460\u2461\u2466.\u24EA.\u24EA.\u2460/x", "http://127.0.0.1/x")]
     [InlineData("http://evil\u00B2.com/x", "http://evil2.com/x")]
+    [InlineData("http://%65vil%2Ecom/x", "http://evil.com/x")]
+    [InlineData("http://example%E3%80%82com/x", "http://example.com/x")]
+    [InlineData("http://www%EF%BC%8Eexample%EF%BD%A1com/x", "http://www.example.com/x")]
+    [InlineData("http://example%E3%80%82com%E3%80%82:80/x", "http://example.com/x")]
+    [InlineData("http://%EF%BD%85xample%C2%AD.com/x", "http://example.com/x")]
+    [InlineData("http://127%E3%80%820%E3%80%820%E3%80%821/x", "http://127.0.0.1/x")]
+    [InlineData("http://%EF%BC%91%EF%BC%92%EF%BC%97.0.0.1/x", "http://127.0.0.1/x")]
     public void UrlsAreNormalized(string text, string expected)
     {
         var url = Assert.Single(Find(text));
@@ -354,6 +361,19 @@ public sealed class ExtractionTests
     [InlineData("a=b @example.com", null)]
     [InlineData("a==@localhost", null)]
     public void ATextOfItsOwnCanHaveEverySignInTheUserName(string text, string? expected) =>
+        Assert.Equal(expected, IndicatorScanner.Classify(text, PublicSuffixList.Bundled)?.Normalized);
+
+    /// <summary>Refang takes the spaces around a dot away, so the value is still one indicator.</summary>
+    [Theory]
+    [InlineData("example [.] com?x=1", "http://example.com/?x=1")]
+    [InlineData("example [.] com:8080", "http://example.com:8080/")]
+    [InlineData("example[ . ]com#a", "http://example.com/#a")]
+    [InlineData("a=b [@] example [.] com", "a=b@example.com")]
+    [InlineData("server [.] corp", "server.corp")]
+    [InlineData("example [.] com ?x=1", null)]
+    [InlineData("example [.] com or example [.] org", null)]
+    [InlineData("http://example.com%EF%BC%8Fa/x", null)]
+    public void SpacesAroundADefangedDotAreNoWords(string text, string? expected) =>
         Assert.Equal(expected, IndicatorScanner.Classify(text, PublicSuffixList.Bundled)?.Normalized);
 
     /// <summary>RFC 5322 has no such names. The host is still worth a look.</summary>

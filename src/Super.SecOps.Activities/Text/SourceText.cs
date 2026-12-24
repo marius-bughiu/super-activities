@@ -133,6 +133,9 @@ internal sealed class SourceText
     internal static bool IsInvisible(char c) => c is '\u00AD' or '\u034F' or '\u061C' or '\u180E' or '\uFEFF'
         or (>= '\u200B' and <= '\u200F') or (>= '\u202A' and <= '\u202E') or (>= '\u2060' and <= '\u2064') or (>= '\u2066' and <= '\u2069');
 
+    /// <summary>The characters that browsers read in a host: no invisible ones, plain letters and one kind of dot.</summary>
+    internal static string Plain(string text) => new(Clean(text).Text);
+
     private static (char[] Text, int[] Origin) Clean(string source)
     {
         int length = 0;
