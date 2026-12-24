@@ -174,6 +174,13 @@ public sealed class ExtractionTests
     // The layout of a page adds these to a long URL.
     [InlineData("https://example.com/a\u200Bb\u00ADc", "https://example.com/abc", HiddenCharacters)]
     [InlineData("https://example.com/a\u2011b", "https://example.com/a-b", None)]
+    // A full-width hyphen is a character of the address.
+    [InlineData("https://example.com/a\uFF0Db?c=\uFF0D", "https://example.com/a%EF%BC%8Db?c=%EF%BC%8D", None)]
+    // Browsers encode every sign and emoji.
+    [InlineData("https://example.com/a\u2764b", "https://example.com/a%E2%9D%A4b", None)]
+    [InlineData("https://example.com/\U0001F525\uFE0F/x?p=\u20AC5", "https://example.com/%F0%9F%94%A5%EF%B8%8F/x?p=%E2%82%AC5", None)]
+    [InlineData("https://example.com/\U0001F468\u200D\U0001F469/x", "https://example.com/%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9/x", HiddenCharacters)]
+    [InlineData("https://example.com/\U00020BB7", "https://example.com/%F0%A0%AE%B7", None)]
     [InlineData("https://example.com/a\u200Cb", "https://example.com/ab", HiddenCharacters)]
     // A joiner is a part of Persian words.
     [InlineData("https://example.com/\u0646\u0631\u0645\u200C\u0627\u0641", "https://example.com/%D9%86%D8%B1%D9%85%E2%80%8C%D8%A7%D9%81", HiddenCharacters)]
@@ -182,6 +189,27 @@ public sealed class ExtractionTests
         Assert.Equal((Url, expected, hints), Assert.Single(Find(text)) is var url ? (url.Type, url.Normalized, url.Hints) : default);
         Assert.Equal((expected, hints), IndicatorScanner.Classify(text, PublicSuffixList.Bundled) is { } whole ? (whole.Normalized, whole.Hints) : default);
         Assert.Equal(expected, Assert.Single(Find(IndicatorText.Defang(text, PublicSuffixList.Bundled, false))).Normalized);
+    }
+
+    /// <summary>Text can follow a URL without a space. An emoji in the middle belongs to the path and one at the end to the text.</summary>
+    [Theory]
+    [InlineData("See https://example.com/a\u2764b now", "https://example.com/a%E2%9D%A4b")]
+    [InlineData("https://example.com/offer\U0001F525\U0001F525!", "https://example.com/offer")]
+    [InlineData("https://example.com/a.\u2764\uFE0F", "https://example.com/a")]
+    [InlineData("https://example.com/\U0001F449\U0001F3FD now", "https://example.com/")]
+    [InlineData("https://example.com/1\uFE0F\u20E3", "https://example.com/1")]
+    [InlineData("\u2502https://example.com/a\u2502b\u2502", "https://example.com/a")]
+    [InlineData("\u201Chttps://example.com/a\u201D\u2014seen", "https://example.com/a")]
+    [InlineData("https://example.com/a\u2026", "https://example.com/a")]
+    [InlineData("https://example.com/a\u65E5\u672C", "https://example.com/a")]
+    [InlineData("https://example.com/a\U00020BB7", "https://example.com/a")]
+    [InlineData("https://example.com/a\uD83D b", "https://example.com/a")]
+    [InlineData("https://a.example/x\u2192https://b.example/y", "https://a.example/x https://b.example/y")]
+    [InlineData("https://a.example/x\U0001F525\U0001F525https://b.example/y", "https://a.example/x https://b.example/y")]
+    public void AUrlEndsWhereTheTextGoesOn(string text, string expected)
+    {
+        Assert.Equal(expected, string.Join(' ', Find(text).Select(one => one.Normalized)));
+        Assert.Equal(expected, string.Join(' ', Find(IndicatorText.Defang(text, PublicSuffixList.Bundled, false)).Select(one => one.Normalized)));
     }
 
     [Fact]
@@ -262,7 +290,20 @@ public sealed class ExtractionTests
     [InlineData("From: 'a@example.com'", "a@example.com")]
     [InlineData("-a@example.com", "a@example.com")]
     [InlineData("o'brien@example.com", "o'brien@example.com")]
+    [InlineData("It said...ana@example.com", "ana@example.com")]
+    [InlineData("It said....'ana'@example.com", "ana'@example.com")]
     public void EmailAddresses(string text, string expected) => Assert.Equal("Email:" + expected, Show(text));
+
+    /// <summary>RFC 5322 has no such names. The host is still worth a look.</summary>
+    [Theory]
+    [InlineData("first..last@example.com", "Domain:example.com")]
+    [InlineData("first.@example.com", "Domain:example.com")]
+    [InlineData("a..b...c@example.com", "Email:c@example.com")]
+    public void DotsInTheWrongPlaceMakeNoEmailAddress(string text, string expected)
+    {
+        Assert.Equal(expected, Show(text));
+        Assert.Null(IndicatorScanner.Read(Email, text, PublicSuffixList.Bundled));
+    }
 
     [Theory]
     [InlineData("10.0.0.1", true)]

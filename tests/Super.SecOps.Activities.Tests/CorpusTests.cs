@@ -51,6 +51,15 @@ public sealed class CorpusTests(ITestOutputHelper output)
             one => !one.IsDefanged && one.Type is not (IndicatorType.Md5 or IndicatorType.Sha1 or IndicatorType.Sha256 or IndicatorType.Cve or IndicatorType.AttackTechnique));
     }
 
+    /// <summary>Build STIX Bundle checks each value again, so it has to accept everything that Extract IOCs finds.</summary>
+    [Fact]
+    public void EveryFoundValueIsValidOnItsOwn()
+    {
+        foreach (string name in Names)
+            Assert.All(ExtractIocs.Find(File.ReadAllText(Path.Combine(Folder, name + ".txt")), PublicSuffixList.Bundled, includeUncertain: true), one =>
+                Assert.Equal((one.Type, one.Normalized), IndicatorScanner.Read(one.Type, one.Normalized, PublicSuffixList.Bundled) is { } again ? (again.Type, again.Normalized) : default));
+    }
+
     [Theory]
     [InlineData("tr-TR")] // Upper-case I has another lower-case form there.
     [InlineData("ar-SA")]

@@ -56,9 +56,22 @@ internal sealed partial class IndicatorScanner
         if (at is < 1 or > MaxLocalPart || ReadName(text, at + 1, suffixes, out var hints) is not { } domain)
             return null;
         string user = text.Slice(0, at).ToLowerInvariant();
-        // Mailing lists put the address of the reader in front, as in bounce+ana=example.com@list.example.
-        return user.Any(static c => c <= ' ' || c is '@' or '<' or '>' or '"' || char.IsWhiteSpace(c)) ? null
-            : Declared(IndicatorType.Email, text, $"{user}@{domain}", hints);
+        return IsMailbox(user) ? Declared(IndicatorType.Email, text, $"{user}@{domain}", hints) : null;
+    }
+
+    /// <summary>
+    /// Whether a text can stand in front of the at sign. RFC 5322 allows no dot at the ends and no two in a row. Mailing
+    /// lists put the address of the reader in front, as in bounce+ana=example.com@list.example. The form with
+    /// quotation marks is not supported.
+    /// </summary>
+    private static bool IsMailbox(string user)
+    {
+        if (user.Length == 0 || user[0] == '.' || user[^1] == '.' || user.Contains("..", StringComparison.Ordinal))
+            return false;
+        foreach (char c in user)
+            if (c < 128 ? !Ascii.IsLetterOrDigit(c) && !".!#$%&'*+-/=?^_`{|}~".Contains(c) : char.IsWhiteSpace(c) || char.IsControl(c))
+                return false;
+        return true;
     }
 
     /// <summary>Returns the ASCII form of a name that can have a single label. A suffix such as co.uk belongs to nobody.</summary>

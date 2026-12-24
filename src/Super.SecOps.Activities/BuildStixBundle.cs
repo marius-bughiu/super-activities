@@ -49,10 +49,10 @@ public sealed class BuildStixBundle : CodeActivity
     protected override void Execute(CodeActivityContext context)
     {
         var now = DateTime.UtcNow;
-        var from = ValidFrom.Get(context) is var start && start == default ? now : start.ToUniversalTime();
-        DateTime? until = ValidUntil.Get(context) is var end && end == default ? null : end.ToUniversalTime();
+        var from = StixFormat.Round(ValidFrom.Get(context) is var start && start == default ? now : start.ToUniversalTime());
+        DateTime? until = ValidUntil.Get(context) is var end && end == default ? null : StixFormat.Round(end.ToUniversalTime());
         if (until <= from)
-            throw new ArgumentException("Valid until must be later than Valid from.");
+            throw new ArgumentException("Valid until must be later than Valid from. The bundle has both times in milliseconds.");
         string? createdBy = CreatedBy.Get(context);
         if (string.IsNullOrWhiteSpace(createdBy))
             createdBy = null;
@@ -60,9 +60,11 @@ public sealed class BuildStixBundle : CodeActivity
             throw new ArgumentException("Created by must be a STIX identifier with a UUID of version 1 to 5, such as identity--c3f2a1b0-5d5e-4e0f-9f34-6d0f5f2b7a11.");
         if (!Enum.IsDefined(Tlp))
             throw new ArgumentException("The TLP label is unknown.");
-        var indicators = IndicatorInput.Read(Indicators.Get(context), "Indicators").Select(static one =>
-            one.Item as Indicator ?? IndicatorScanner.Classify((string)one.Item, PublicSuffixList.Bundled)
-            ?? throw new ArgumentException($"Item {one.Index} of Indicators is no indicator. The first item has the number 0."));
+        // A workflow can also create an indicator itself, so its value is checked like a text.
+        var indicators = IndicatorInput.Read(Indicators.Get(context), "Indicators").Select(static one => (one.Item is Indicator typed
+            ? IndicatorScanner.Read(typed.Type, typed.Normalized ?? "", PublicSuffixList.Bundled)
+            : IndicatorScanner.Classify((string)one.Item, PublicSuffixList.Bundled))
+            ?? throw new ArgumentException($"Item {one.Index} of Indicators is no {(one.Item is Indicator { Type: var type } ? $"valid {type} value" : "indicator")}. The first item has the number 0."));
         Bundle.Set(context, StixWriter.Write(indicators, new(Tlp, createdBy, now, from, until)));
     }
 }

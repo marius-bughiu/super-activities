@@ -15,7 +15,8 @@ pattern and a relationship between both. A CVE becomes a vulnerability and a tec
 An observable has the same identifier in every bundle and in other tools. The other objects get a new one in
 each run, so a platform sees a second bundle as new indicators.
 
-A text that is no indicator is an error. The message has its position and not the text.
+A text that is no indicator is an error, and so is an `Indicator` with an invalid value. The message has its
+position and not the text.
 
 ## Minimal XAML
 

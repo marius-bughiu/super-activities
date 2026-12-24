@@ -157,5 +157,8 @@ internal static class StixFormat
         return json.Append('"').ToString();
     }
 
+    /// <summary>Cuts a time to milliseconds, as <see cref="Time"/> writes it. Many tools cannot read more digits.</summary>
+    internal static DateTime Round(DateTime time) => time.AddTicks(-(time.Ticks % TimeSpan.TicksPerMillisecond));
+
     internal static string Time(DateTime time) => time.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 }

@@ -60,7 +60,7 @@ internal sealed class SourceText
                 foreach (char hidden in Source.AsSpan(_ends[i - 1], Math.Max(0, _starts[i] - _ends[i - 1])))
                     if (hidden is '\u200C' or '\u200D')
                         text.Append(hidden);
-            if (foreign && !IsDefanged(i) && _chars[i] != '-')
+            if (foreign && !IsDefanged(i) && raw[0] is not ('\u2010' or '\u2011'))
                 text.Append(raw);
             else
                 text.Append(_chars[i]);

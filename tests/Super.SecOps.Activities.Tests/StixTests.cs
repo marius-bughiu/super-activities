@@ -51,6 +51,25 @@ public sealed class StixTests
         Assert.Empty((string[])outputs["SkippedIds"]);
     }
 
+    /// <summary>STIX needs an end after the start, and the bundle has milliseconds.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(9_999, false)]
+    [InlineData(10_000, true)]
+    public void TheEndIsLaterInTheBundleToo(int ticks, bool allowed)
+    {
+        var start = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        string Run() => Build("example.com", configure: one => (one.ValidFrom, one.ValidUntil) = (start, start.AddTicks(ticks)));
+        if (!allowed)
+        {
+            Assert.Contains("milliseconds", Assert.Throws<ArgumentException>(Run).Message);
+            return;
+        }
+        string bundle = Run();
+        Assert.Contains("\"valid_from\": \"2026-12-01T00:00:00.000Z\"", bundle);
+        Assert.Contains("\"valid_until\": \"2026-12-01T00:00:00.001Z\"", bundle);
+    }
+
     /// <summary>The schemas must be able to fail, or the test above proves nothing.</summary>
     [Theory]
     [InlineData("\"spec_version\": \"2.1\"", "\"spec_version\": \"9.9\"")]
@@ -283,6 +302,14 @@ public sealed class StixTests
             Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, configure: one => one.CreatedBy = id));
         Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, (TlpLevel)9));
         Assert.Throws<ArgumentException>(() => Build(new[] { "example.com" }, configure: one => one.ValidUntil = new DateTime(2020, 1, 1)));
+        // An indicator from the workflow itself is checked like a text.
+        foreach (var one in new Indicator[]
+        {
+            new() { Type = IndicatorType.Email, Normalized = "first..last@example.com" }, new() { Type = IndicatorType.Email, Normalized = "ops,it@example.com" },
+            new() { Type = IndicatorType.Md5, Normalized = "123" }, new() { Type = IndicatorType.Cve }, new() { Type = IndicatorType.Url, Normalized = null! }
+        })
+            Assert.Contains($"Item 1 of Indicators is no valid {one.Type} value", Assert.Throws<ArgumentException>(() => Build(new object[] { "example.com", one })).Message);
+        Assert.Throws<ArgumentException>(() => Build("first..last@example.com"));
     }
 
     /// <summary>

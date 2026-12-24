@@ -36,6 +36,10 @@ internal sealed partial class IndicatorScanner
             while (at - start < MaxLocalPart && start > 0 && IsLocalPart(_text[start - 1]) && !_text.IsTaken(start - 1))
                 start--;
             bool cut = IsLocalPart(_text[start - 1]), half = _text.IsLetterPair(start - 2);
+            // The dots in "it said...ana@example.com" belong to the text in front.
+            int prose = _text.Slice(start, at).LastIndexOf("...", StringComparison.Ordinal);
+            if (prose >= 0)
+                (start, cut, half) = (start + prose + 3, false, false);
             // The quotation mark in 'user@example.com' does not belong to the name.
             while (start < at && _text[start] is '.' or '-' or '\'')
                 start++;
@@ -45,7 +49,7 @@ internal sealed partial class IndicatorScanner
             end = TrimEnd(at + 1, CutUnspacedText(at + 1, end));
             if (half)
                 _text.Take(start, end);
-            if (start == at || cut || half || _text[at - 1] == '.' || !TryDomain(at + 1, end, email: true, out string domain, out var hints))
+            if (cut || half || !IsMailbox(_text.Slice(start, at)) || !TryDomain(at + 1, end, email: true, out string domain, out var hints))
                 continue;
             // git@host.example:team/project is the address of a repository.
             if (_text[end] == ':' && _text.Slice(start, at) == "git")

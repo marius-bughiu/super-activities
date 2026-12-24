@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Super.SecOps.Activities;
 
@@ -260,12 +261,58 @@ internal sealed partial class IndicatorScanner
             // Logs and JSON write a line break as \n.
             else if (c == '\\' && _text[end + 1] is 'n' or 'r' or 't' or '"' or 'u') break;
             else if (c == '.' && _text.Raw(end)[0] == '\u3002') break;
-            else if (c >= 128 && (!SourceText.IsNameCharacter(c) || (IsUnspaced(c) && Ascii.IsLetterOrDigit(_text[end - 1])))) break;
+            else if (c >= 128)
+            {
+                int size = ForeignSize(end);
+                if (size == 0)
+                    break;
+                end += size - 1;
+            }
         }
-        while (end > from && _text[end - 1] is '.' or ',' or ';' or ':' or '!' or '?' or '\'' or '*' or '\\' or '(' or '[' or '{')
-            end--;
+        while (end > from)
+        {
+            int size = _text[end - 1] is '.' or ',' or ';' or ':' or '!' or '?' or '\'' or '*' or '\\' or '(' or '[' or '{' ? 1 : TrailingSign(from, end);
+            if (size == 0)
+                break;
+            end -= size;
+        }
         return end;
     }
+
+    /// <summary>
+    /// Returns the length of a letter or sign outside ASCII that belongs to a path, or 0. Browsers accept every
+    /// character there. In running text, quotation marks, brackets and dashes of all scripts end the URL.
+    /// </summary>
+    private int ForeignSize(int index)
+    {
+        char c = _text[index];
+        bool pair = char.IsSurrogatePair(c, _text[index + 1]);
+        if (!pair && char.IsSurrogate(c))
+            return 0;
+        int code = pair ? char.ConvertToUtf32(c, _text[index + 1]) : c, size = pair ? 2 : 1;
+        if (IsSign(code))
+            return StartsUrl(index + size) ? 0 : size;
+        bool unspaced = pair ? code >= 0x20000 : IsUnspaced(c);
+        return (pair ? Rune.IsLetterOrDigit(new Rune(code)) : SourceText.IsNameCharacter(c)) && !(unspaced && Ascii.IsLetterOrDigit(_text[index - 1])) ? size : 0;
+    }
+
+    /// <summary>Returns the length of an emoji or another sign at the end, or 0. Posts write it behind a URL without a space.</summary>
+    private int TrailingSign(int from, int end)
+    {
+        char c = _text[end - 1];
+        if (c is '\uFE0E' or '\uFE0F') // They choose between an emoji and its plain form.
+            return 1;
+        if (char.IsSurrogate(c))
+            return end - 2 >= from && char.IsSurrogatePair(_text[end - 2], c) && IsSign(char.ConvertToUtf32(_text[end - 2], c)) ? 2 : 0;
+        return IsSign(c) ? 1 : 0;
+    }
+
+    /// <summary>Emoji, currencies and other signs. An arrow stands between two URLs, and the lines of a table around one.</summary>
+    private static bool IsSign(int code) => code >= 128
+        && Rune.GetUnicodeCategory(new Rune(code)) is UnicodeCategory.MathSymbol or UnicodeCategory.CurrencySymbol
+            or UnicodeCategory.ModifierSymbol or UnicodeCategory.OtherSymbol or UnicodeCategory.EnclosingMark
+        && code is not ((>= 0x2190 and <= 0x21FF) or (>= 0x2500 and <= 0x259F) or (>= 0x2794 and <= 0x27BE) or (>= 0x27F0 and <= 0x27FF)
+            or (>= 0x2900 and <= 0x297F) or (>= 0x2B00 and <= 0x2B4F) or (>= 0x1F800 and <= 0x1F8FF));
 
     private bool StartsUrl(int start)
     {

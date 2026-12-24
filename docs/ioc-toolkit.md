@@ -80,6 +80,8 @@ Measure it on some of your own texts before you rely on it.
 | `2001:db8::1-2001:db8::9` | Left out. Only IPv4 ranges can have a hyphen. |
 | `https://a.example,ops@example.com` | One URL with the host `example.com`, as in browsers. Attackers hide the real host like this. Put spaces between the entries of a list. |
 | `https://a.example/?u=https://b.example/` | One URL. The address inside it is not listed on its own. |
+| `https://example.com/❤` + space | Reported without the heart. Posts often put an emoji directly behind a URL. In the middle, as in `/a❤b`, it stays. |
+| `first..last@example.com` | Only the domain is reported. Two dots in a row are not valid in front of the at sign. |
 | `Server.corp` | Left out, because `corp` is not a public ending. **Classify Indicator** accepts it. |
 
 Never block automatically what this activity finds. A report also names the victim, the vendor
@@ -158,6 +160,8 @@ The tests validate its output with the [OASIS JSON schemas](../tests/Super.SecOp
 - Observables have the [deterministic identifiers](security/cryptography.md#sha-1-in-stix-identifiers) of the
   standard. The same address has the same identifier in every tool that follows it. Other objects have random ones.
 - A range becomes a pattern with `ISSUBSET`.
+- Times have milliseconds, as most tools expect. **Valid until** has to be at least one millisecond after **Valid from**.
+- An `Indicator` that your workflow creates itself is checked again. An invalid value is an error.
 - The labels are the [TLP 2.0 objects](https://github.com/oasis-open/cti-stix-common-objects/tree/main/extension-definition-specifications/tlp-2.0)
   of OASIS. A platform that only knows TLP 1.0 can ignore them. Check this before you send restricted data.
 - An IPv6 address such as `::ffff:203.0.113.5` is written as `::ffff:cb00:7105`. The schemas reject the first form.
