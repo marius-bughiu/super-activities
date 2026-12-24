@@ -92,10 +92,15 @@ the pause, the code and the link. A suspended job on a Robot is **unverified**.
 | --- | --- |
 | `operation_Id` | The [trace ID](run-context.md#trace-identity-and-lifetime) of the run. It is the caller's, or the job key without hyphens. |
 | `operation_ParentId` | The scheduling activity, the job for its first activity, and the job for a custom event |
-| `operation_Name` | The process |
+| `operation_Name` | The process, except for exceptions |
 | `cloud_RoleName` | The process, otherwise `unknown_service:` and the program |
 | `cloud_RoleInstance` | The computer, or `unknown` if the redaction policy drops its name |
 | `application_Version` | The version of the process package |
+
+The [exporter](https://github.com/Azure/azure-sdk-for-net/blob/Azure.Monitor.OpenTelemetry.Exporter_1.10.0/sdk/monitor/Azure.Monitor.OpenTelemetry.Exporter/src/Customizations/Models/TelemetryItem.cs)
+does not copy `operation_Name` to an exception. **A filter by it hides every fault**, so filter exceptions by
+`cloud_RoleName` or `operation_Id`. A host that supplies no process name gets a request with the name of the root
+activity, and its other items have no `operation_Name`.
 
 The variables `APPLICATIONINSIGHTS_CLOUD_ROLE_NAME`, `APPLICATIONINSIGHTS_CLOUD_ROLE_INSTANCE` and
 `APPLICATIONINSIGHTS_COMPONENT_VERSION` replace the last three for the whole executor. The

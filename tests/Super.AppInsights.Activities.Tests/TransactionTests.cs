@@ -108,6 +108,8 @@ public sealed class TransactionTests
         Assert.Equal("Call the service", exception[Names.ActivityDisplayName]);
         Assert.Equal(source[Names.ActivityInstanceId], exception[Names.ActivityInstanceId]);
         Assert.Equal(source.Role, exception.Role);
+        // The exporter does not copy the name to an exception. Update the guide if it starts to.
+        Assert.Equal((ProcessName, (string?)null), (source.OperationName, exception.OperationName));
         var details = Assert.Single(exception.Data.GetProperty("exceptions").EnumerateArray());
         Assert.Equal(typeof(InvalidOperationException).FullName, details.GetProperty("typeName").GetString());
         Assert.Equal(SpanActivity.NoMessage, details.GetProperty("message").GetString());
