@@ -26,8 +26,8 @@ internal sealed record XamlTypeName(string Key, string Text)
         if (!name.StartsWith(Clr, StringComparison.Ordinal)) return name;
         var parts = name.Split(";assembly=", 2);
         if (parts.Length < 2) return name;
-        if (parts[1] == "System.Activities" && parts[0] is Clr + "System.Activities" or Clr + "System.Activities.Statements" or Clr + "System.Activities.Expressions")
-            return Activities;
+        if (parts[1] == "System.Activities" && parts[0] is Clr + "System.Activities" or Clr + "System.Activities.Statements" or Clr + "System.Activities.Expressions"
+            or Clr + "Microsoft.VisualBasic.Activities" or Clr + "Microsoft.CSharp.Activities") return Activities;
         return CoreAssemblies.Contains(parts[1]) ? parts[0] + Core : name;
     }
 

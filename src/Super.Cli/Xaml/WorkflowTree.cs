@@ -11,7 +11,10 @@ internal sealed class WorkflowNode(XamlObject source, WorkflowNode? parent, stri
 {
     internal XamlObject Source => source;
     internal WorkflowNode? Parent => parent;
-    /// <summary>The property of the parent that holds the activity, or empty for the default one.</summary>
+    /// <summary>
+    /// The property of the parent that holds the activity, or empty for the default one. With several lists or delegates in the
+    /// property it also has the key or the place, except for the first one, as in Handlers[1].
+    /// </summary>
     internal string Slot => slot;
     internal string Type => source.Type.Text;
     internal string? IdRef => source.IdRef;
@@ -86,8 +89,14 @@ internal sealed class WorkflowTree
             else if (owner != null && member.Key.StartsWith(owner, StringComparison.Ordinal)) defaults[member.Key[owner.Length..]] = member;
             else if (member.Key is not ("x:Class" or "x:Members" or "Implementation")) Properties.Add(member);
         }
-        foreach (var argument in root.Member("x:Members")?.Items.OfType<XamlObject>() ?? [])
+        var others = new XamlMember("x:Members", "x:Members");
+        foreach (var item in root.Member("x:Members")?.Items ?? [])
         {
+            if (item is not XamlObject { Type: { IsXaml: true, Text: "Property" } } argument)
+            {
+                others.Items.Add(item);
+                continue;
+            }
             string name = argument.Text("Name")?.Text ?? "";
             var type = argument.Text("Type");
             string direction = "Property", display = type?.Text ?? "", key = type?.Canonical ?? "";
@@ -97,31 +106,29 @@ internal sealed class WorkflowTree
             var properties = argument.Members.Where(member => member.Key is not ("Name" or "Type")).ToList();
             if (defaults.Remove(name, out var value))
             {
-                var member = new XamlMember("Default", "Default");
+                var member = new XamlMember("default value", "Default"); // No member of a file has a space in its key.
                 member.Items.AddRange(value.Items);
                 properties.Add(member);
             }
             Arguments.Add(new(name, direction, display, key, properties, argument.Annotation, argument.Line));
         }
         Properties.AddRange(defaults.Values);
+        if (others.Items.Count > 0) Properties.Add(others);
 
-        var content = root.Member("Implementation")?.Items ?? [];
-        foreach (var item in content)
+        // More than one activity is no workflow that Studio writes. Keep the rest visible instead of dropping it.
+        var rest = new XamlMember("Implementation", "Implementation");
+        foreach (var item in root.Member("Implementation")?.Items ?? [])
             if (item is XamlObject activity && Root == null) Root = Build(activity, null, "", null);
-            else
-            {
-                // Not a workflow that Studio writes. Keep the rest visible instead of dropping it.
-                var rest = new XamlMember("Implementation", "Implementation");
-                rest.Items.Add(item);
-                Properties.Add(rest);
-            }
+            else rest.Items.Add(item);
+        if (rest.Items.Count > 0) Properties.Add(rest);
     }
 
     private static IEnumerable<string> Strings(IEnumerable<XamlValue> items) => items.SelectMany(item => item switch
     {
         XamlText text => [text.Source],
-        XamlObject { Type.Text: "AssemblyReference" } reference => [(reference.Text(XamlObject.Content) ?? reference.Text("Assembly"))?.Text ?? ""],
-        XamlObject list => Strings(list.Member(XamlObject.Content)?.Items ?? []),
+        XamlObject { Type: { IsActivityType: true, Text: "AssemblyReference" } } reference => [(reference.Text(XamlObject.Content) ?? reference.Text("Assembly"))?.Text ?? ""],
+        XamlObject list when IsCollection(list) => Strings(list.Member(XamlObject.Content)?.Items ?? []),
+        XamlObject other => [$"{other.Type.Key} {string.Join(", ", Strings(other.Member(XamlObject.Content)?.Items ?? []))}"],
         _ => Enumerable.Empty<string>()
     });
 
@@ -137,7 +144,7 @@ internal sealed class WorkflowTree
 
     private WorkflowNode Build(XamlObject source, WorkflowNode? parent, string slot, WorkflowNode? graph)
     {
-        var node = new WorkflowNode(source, parent, slot) { DisplayName = source.Text("DisplayName")?.Source };
+        var node = new WorkflowNode(source, parent, slot) { DisplayName = source.Text("DisplayName")?.Verbatim };
         _nodes.TryAdd(source, node);
         Nodes.Add(node);
         parent?.Children.Add(node);
@@ -148,6 +155,19 @@ internal sealed class WorkflowTree
             var rest = Split(source, member, node, member.Key == XamlObjectReader.ContentMember(source.Type) ? "" : member.Name, graph);
             if (rest.Items.Count > 0) node.Properties.Add(rest);
         }
+        if (source.Type is { IsActivityType: true, Text: "StateMachine" })
+        {
+            // It refuses a state that only a transition names, and one that the list has twice.
+            var listed = (source.Member("States")?.Items ?? []).Select(item => item is XamlReference state ? state.Target : item).ToLookup(item => item);
+            foreach (var state in node.Children.Where(child => IsStep(child.Source)))
+            {
+                int times = listed[state.Source].Count();
+                if (times == 1) continue;
+                var member = new XamlMember("listed state", "In the list of states"); // No member of a file has a space in its key.
+                member.Items.Add(new XamlText(TextKind.Literal, $"{times} times") { Line = state.Line });
+                state.Properties.Add(member);
+            }
+        }
         return node;
     }
 
@@ -156,10 +176,17 @@ internal sealed class WorkflowTree
     {
         var rest = new XamlMember(member.Key, member.Name);
         bool steps = node.IsGraph && member.Key is "Nodes" or "States";
-        int index = 0, holders = member.Items.OfType<XamlObject>().Count(value => IsWrapper(value) && HoldsActivity(value));
+        var objects = member.Items.OfType<XamlObject>().ToArray();
+        // An empty branch still has its place between the others, because its condition can keep them from running.
+        var branches = objects.Where(value => !IsWrapper(value) && HoldsActivity(value)).Select(value => value.Type.Key).ToHashSet(StringComparer.Ordinal);
+        // What stands in a list between activities is one of them, also without a name.
+        bool activities = objects.Any(value => IsActivity(value, owner));
+        // Next to a delegate or a list, and not inside. Such a file does not load.
+        string beside = objects.Any(IsWrapper) ? $"{(slot.Length == 0 ? member.Name : slot)}[]" : slot;
+        int index = 0;
         foreach (var item in member.Items)
         {
-            if (item is XamlReference && steps) continue; // The step itself is written where another one leads to it.
+            if (item is XamlReference { Target: not null } && steps) continue; // The step itself is written where another one leads to it.
             if (item is not XamlObject value)
             {
                 if (item is XamlReference reference) _references.Add(reference);
@@ -184,11 +211,13 @@ internal sealed class WorkflowTree
                 value.Key = null;
             }
             // A branch with its own condition is a node, or an activity could change the branch without a trace.
-            else if (IsActivity(value, owner) || !IsWrapper(value) && HoldsActivity(value)) Build(value, node, slot, graph);
+            else if (IsActivity(value, owner) || branches.Contains(value.Type.Key) || activities && !IsWrapper(value)) Build(value, node, beside, graph);
             else
             {
-                // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up.
-                string place = holders < 2 || !HoldsActivity(value) ? slot : $"{(slot.Length == 0 ? member.Name : slot)}[{value.Key?.Source ?? $"{index++}"}]";
+                // An ActivityAction, a list or a settings object. Its own values stay, and its activities move up. Empty ones
+                // count for the place, or an activity could go from one to the other without a trace.
+                string name = slot.Length == 0 ? member.Name : slot, place = value.Key is { } key ? $"{name}[{key.Source}]" : index == 0 ? slot : $"{name}[{index}]";
+                index++;
                 var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line };
                 foreach (var part in value.Members)
                 {
@@ -202,8 +231,9 @@ internal sealed class WorkflowTree
     }
 
     /// <summary>An object that only carries activities for its owner. It has no meaning of its own.</summary>
-    private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || NotActivities.Contains(value.Type.Text)
-        || value.Type.Key.StartsWith("{clr-namespace:System.Collections.", StringComparison.Ordinal);
+    private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || NotActivities.Contains(value.Type.Text) || IsCollection(value);
+
+    private static bool IsCollection(XamlObject value) => value.Type.Key.StartsWith("{clr-namespace:System.Collections.", StringComparison.Ordinal);
 
     private bool HoldsActivity(XamlObject value)
     {

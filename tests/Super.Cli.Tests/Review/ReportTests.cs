@@ -177,6 +177,41 @@ public sealed class ReportTests : IDisposable
         Assert.Equal((20_003, 30_000), (value.GetProperty("text").GetString()!.Length, value.GetProperty("length").GetInt32()));
     }
 
+    // A type, markup and a step can look the same and be something else.
+    [Fact]
+    public async Task ValuesThatLookTheSameAreToldApart()
+    {
+        static string Method(string type) => Workflow($"<InvokeMethod MethodName=\"Parse\" TargetType=\"{type}\" />",
+            "xmlns:a=\"clr-namespace:System;assembly=mscorlib\" xmlns:b=\"clr-namespace:Contoso;assembly=Contoso\"");
+        string a = _folder.Write("a/Main.xaml", Method("a:Version")), b = _folder.Write("b/Main.xaml", Method("b:Version"));
+        Assert.Contains("TargetType: '{clr-namespace:System;core}Version' -> '{clr-namespace:Contoso;assembly=Contoso}Version'", await DiffAsync(1, a, b));
+        var property = await PropertyAsync(a, b);
+        Assert.Equal(["Version {clr-namespace:System;core}Version", "Version {clr-namespace:Contoso;assembly=Contoso}Version"],
+            new[] { "before", "after" }.Select(side => $"{property.GetProperty(side).GetProperty("text")} {property.GetProperty(side).GetProperty("canonical")}"));
+        // Different names speak for themselves.
+        string c = _folder.Write("c/Main.xaml", Method("b:Uri"));
+        Assert.Contains("TargetType: 'Version' -> 'Uri'", await DiffAsync(1, a, c));
+
+        // Long names that differ at the end.
+        static string Long(string end) => Method("b:Version").Replace("clr-namespace:Contoso", $"clr-namespace:{new string('n', 300)}{end}");
+        (a, b) = (_folder.Write("a/Main.xaml", Long("One")), _folder.Write("b/Main.xaml", Long("Two")));
+        Assert.Matches(@"TargetType: '\.{3}n{50}One;assembly=Contoso}Version' -> '\.{3}n{50}Two;assembly=Contoso}Version'", await DiffAsync(1, a, b));
+
+        // Two steps with one name.
+        static string Flow(int start) => Workflow($"""
+            <Flowchart><Flowchart.StartNode><x:Reference>s{start}</x:Reference></Flowchart.StartNode>
+              <FlowStep x:Name="s1"><WriteLine DisplayName="Log" Text="1" s:WorkflowViewState.IdRef="WriteLine_1" /></FlowStep>
+              <FlowStep x:Name="s2"><WriteLine DisplayName="Log" Text="2" s:WorkflowViewState.IdRef="WriteLine_2" /></FlowStep>
+            </Flowchart>
+            """);
+        (a, b) = (_folder.Write("a/Main.xaml", Flow(1)), _folder.Write("b/Main.xaml", Flow(2)));
+        Assert.Contains("StartNode: 'Log' (step in line 2) -> 'Log' (step in line 3)", await DiffAsync(1, a, b));
+        property = await PropertyAsync(a, b);
+        Assert.Equal(["Log 2 ", "Log 3 "], new[] { "before", "after" }.Select(side => $"{property.GetProperty(side).GetProperty("text")} {property.GetProperty(side).GetProperty("line")} "));
+
+        async Task<JsonElement> PropertyAsync(string before, string after) => (await JsonAsync(1, before, after)).GetProperty("files")[0].GetProperty("changes")[0].GetProperty("properties")[0];
+    }
+
     [Fact]
     public async Task ASecondDifferenceInALongValueIsNotHidden()
     {

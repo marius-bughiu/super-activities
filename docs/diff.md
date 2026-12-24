@@ -62,6 +62,11 @@ The [sample](../samples/workflow-review/README.md) has two versions of a project
 A few details:
 
 - White space inside an attribute counts, because XAML keeps it.
+- In the name of a type a prefix stands for its namespace, so another prefix is no change. In any other text, such as
+  the message of a Write Line, it is part of the text.
+- An empty property element counts like a missing one. An explicit null of a new or removed activity is not listed.
+- In `project.json` the kind of a value counts too. `["Private:*"]` is a list and not the same as `"Private:*"`.
+  Dependencies, entry points and test cases have names, so their order has no effect.
 - `mscorlib`, `System.Private.CoreLib`, `System.Runtime` and `netstandard` name the same core types. Migrating a project
   to Windows therefore does not report each type.
 - A reader cannot see from an attribute which type the property has. The element form states it. Such a pair is
@@ -70,8 +75,10 @@ A few details:
   `DesignTimeScaleFactor`, `InformativeScreenshot`, `IconBase64` and `ContentHash` are left out. UiPath does not
   document them. The selectors count.
 
-An activity that moved is one entry with its old and new place. A moved container takes its activities along
-without an entry for each. An argument or variable with a new name is **renamed** if its type and values stayed the
+An activity that moved is one entry with its old and new place. A moved container takes its activities along without an
+entry for each. If a container has several places, the entry names the right one. `Try Catch (Finally)` is the
+**Finally** part, and `Custom (Handlers[1])` is the second handler in `Handlers`. The cases of a **Switch** have a key,
+so their order has no effect. An argument or variable with a new name is **renamed** if its type and values stayed the
 same and either it is the only candidate or it kept its place in the list. Otherwise the report has one removed and one
 added item.
 
@@ -101,7 +108,9 @@ takes O(n log n) with a longest increasing subsequence, so only the activity tha
 [test](../tests/Super.Cli.Tests/Review/WorkflowDiffTests.cs) compares two files with 20,000 activities and fails after 20 seconds.
 
 The tests also rewrite every workflow in this repository at random in the ways of the left column and expect
-no change. They then change every value, one at a time, and expect a report.
+no change. They then change, remove, copy, rename and move single parts, thousands of times with and without IDs, and expect a
+report for each. A merge can leave a file that no longer loads, so this includes damaged files. The tests of `project.json` and of the
+Object Repository do the same.
 
 ## Untrusted content and secrets
 
@@ -127,7 +136,8 @@ XAML is read without DTDs and external entities. A file can have 32 MiB, 16 mill
 
 Studio stores each application, version, screen and element as a folder in `.objects`. The report lists added, removed,
 renamed and moved objects by their ID, and new values of their descriptors. Dates, users, hashes and pictures are
-left out.
+left out. A copied folder repeats the IDs of its objects. Each copy is then compared with one old object at most: the one in the
+same folder, or else one with the same content. A folder without a `.metadata` file appears as an `object` with the name of its path.
 
 UiPath does not document these files. The reader follows projects from Studio 23.10 and 26.x that are public. UiPath
 says that Studio [creates `.hash` and `.attributes`](https://forum.uipath.com/t/uipath-studio-git-pull-rebase-creates-untracked-objects-hash-attributes-files-and-causes-repository-issues/5761460)
@@ -138,7 +148,9 @@ by itself. A folder that Studio wrote is [not verified](robot-compatibility.md#v
 [diff.schema.json](diff.schema.json) describes `--format json`. `schemaVersion` is 1. It changes if a property is
 removed or gets another meaning. New optional properties can come without a new version, so ignore unknown ones.
 A text has at most 20,000 characters. A longer one starts near the first difference, and `length` has the full length.
-`moreDifferences` is `true` if the two versions also differ behind the shown part.
+`moreDifferences` is `true` if the two versions also differ behind the shown part. For a type, `canonical` has the name with its
+namespace, because `System.Version` and `Contoso.Version` have the same `text`. In `{clr-namespace:System;core}Version` the word
+`core` stands for the core library of .NET. For a step of a flowchart or a state machine, `line` and `idRef` say which one it is.
 
 ```json
 {

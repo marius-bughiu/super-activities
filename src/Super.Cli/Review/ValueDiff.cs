@@ -35,7 +35,8 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
             members.FirstOrDefault(member => member.Key == "To")?.Items is [XamlText target] ? target.Text : null;
     }
 
-    private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
+    // The items of a JSON list have no property name.
+    private static string Join(string path, string name) => path.Length == 0 ? name : name.Length == 0 ? path : $"{path}.{name}";
 
     private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, List<PropertyChange> result, (string? Old, string? New) subject)
     {
@@ -76,12 +77,17 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
         }
         else if (before is XamlObject || after is XamlObject)
         {
-            // Only one side is an object. Show its values, or its type if it has none.
+            // Only one side is an object. Show its values, and its type if it has none or replaces something else.
             int count = result.Count;
-            if (before is XamlObject removed) Members(path, removed.Members, [], result, subject);
-            if (after is XamlObject added) Members(path, [], added.Members, result, subject);
-            if (result.Count == count || before != null && after != null)
-                result.Add(new(path, before is XamlObject left ? TypeOf(left) : before, after is XamlObject right ? TypeOf(right) : after, subject.New, subject.Old));
+            bool both = before != null && after != null;
+            if (both) Whole();
+            if (before is XamlObject removed) Members(Inside(removed), removed.Members, [], result, subject);
+            if (after is XamlObject added) Members(Inside(added), [], added.Members, result, subject);
+            if (result.Count == count) Whole();
+
+            void Whole() => result.Add(new(path, before is XamlObject left ? TypeOf(left) : before, after is XamlObject right ? TypeOf(right) : after, subject.New, subject.Old));
+            // The only text of a list is not the list.
+            string Inside(XamlObject value) => both && value.Members is [{ Name: "", Items.Count: 1 }] ? path + "[0]" : path;
         }
         else if (before is XamlText first && after is XamlText second && first.Kind == second.Kind && first.Canonical == second.Canonical)
         {

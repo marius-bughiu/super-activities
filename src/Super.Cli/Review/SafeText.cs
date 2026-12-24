@@ -56,6 +56,9 @@ internal static class SafeText
         return null;
     }
 
+    /// <summary>The text, or a note instead of it if it looks like a secret.</summary>
+    internal static string Whole(string text) => Secret(text) is { } secret ? $"(hidden: {secret})" : text;
+
     // Both names count for both values. A new name for the target must not reveal the old value.
     internal static string? Secret(PropertyChange property, XamlValue? value) =>
         value is XamlText { Kind: not (TextKind.Type or TextKind.Null) } text ? Secret(text.Text, text.IsExpression, property.Name, property.Subject, property.OldSubject)

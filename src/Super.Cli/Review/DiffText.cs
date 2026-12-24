@@ -112,15 +112,12 @@ internal sealed class DiffText(bool markdown)
     {
         var (before, after) = (Value(property, property.Before), Value(property, property.After));
         string rest = "";
-        if (before.Text is { } old && after.Text is { } now)
+        if (before.Text != null && before.Text == after.Text) (before, after) = (Distinct(property.Before, before), Distinct(property.After, after));
+        if (before.Text is { } old && after.Text is { } now && old != now)
         {
-            if (old == now) (before, after) = (Distinct(property.Before, before), Distinct(property.After, after));
-            else
-            {
-                var (left, right, more) = SafeText.Excerpt(old, now, MaxValue);
-                if (more) rest = " (more differences behind this part, use --format json)";
-                (before, after) = (before with { Text = left }, after with { Text = right });
-            }
+            var (left, right, more) = SafeText.Excerpt(old, now, MaxValue);
+            if (more) rest = " (more differences behind this part, use --format json)";
+            (before, after) = (before with { Text = left }, after with { Text = right });
         }
         string name = Label(property.Name) + ": ";
         if (kind == ChangeKind.Added && property.Before == null) return name + Show(after);
@@ -138,6 +135,7 @@ internal sealed class DiffText(bool markdown)
         {
             XamlText { Kind: TextKind.Null } => (null, "(null)"),
             XamlText { Source: "" } => (null, "(empty)"),
+            XamlText { Kind: TextKind.Type, Canonical: "list" or "object" } json => (null, $"({json.Canonical})"),
             XamlText text => (text.Source, null),
             XamlReference reference => (reference.Label, null),
             _ => (null, "(object)")
@@ -147,8 +145,12 @@ internal sealed class DiffText(bool markdown)
     // The same characters can be a literal in one version and an expression or another type in the other one.
     private static (string? Text, string? Note) Distinct(XamlValue? value, (string? Text, string? Note) shown) => value switch
     {
-        XamlText { Kind: TextKind.Type } type => (type.Canonical, null),
-        XamlText text => (shown.Text, text.Kind switch { TextKind.CSharp => " (C# expression)", TextKind.VisualBasic => " (Visual Basic expression)", _ => " (text)" }),
+        XamlText { Kind: TextKind.Type } type => (SafeText.Whole(type.Canonical), null),
+        XamlText text => (SafeText.Whole(text.Canonical), text.Kind switch
+        {
+            TextKind.CSharp => " (C# expression)", TextKind.VisualBasic => " (Visual Basic expression)", TextKind.Markup => " (markup)", _ => " (text)"
+        }),
+        XamlReference { Target: { } step } => (shown.Text, string.Create(CultureInfo.InvariantCulture, $" (step in line {step.Line})")),
         XamlReference => (shown.Text, " (step)"),
         _ => shown
     };

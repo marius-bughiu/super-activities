@@ -4,7 +4,19 @@ using Super.Cli.Xaml;
 namespace Super.Cli.Review;
 
 /// <summary>An application, a version, a screen or an element with its descriptor.</summary>
-internal sealed record RepositoryObject(string Key, string Type, string Name, string Parent, IReadOnlyList<string> Container, IReadOnlyList<XamlMember> Properties);
+// id: The ID in the file. A copied folder repeats it.
+internal sealed class RepositoryObject(string id, string folder, string type, string name, RepositoryObject? parent, IReadOnlyList<XamlMember> properties)
+{
+    internal string Id => id;
+    internal string Folder => folder;
+    internal string Type => type;
+    internal string Name => name;
+    internal RepositoryObject? Parent => parent;
+    /// <summary>The names of the objects around this one, from the outside to the inside.</summary>
+    internal IReadOnlyList<string> Container { get; } = parent == null ? [] : [.. parent.Container, parent.Name];
+    internal IReadOnlyList<XamlMember> Properties => properties;
+    internal int Content { get; } = ValueDiff.Hash(properties);
+}
 
 /// <summary>
 /// The Object Repository of a project. Each object is a folder in .objects with a .metadata file, and its
@@ -23,34 +35,40 @@ internal static class ObjectRepository
     {
         var metadata = files.Where(file => file.Key == ".metadata" || file.Key.EndsWith("/.metadata", StringComparison.Ordinal))
             .ToDictionary(file => Folder(file.Key), file => JsonValues.Read(file.Value), StringComparer.Ordinal);
-        var contents = files.Where(file => file.Key.Contains(".data/", StringComparison.Ordinal))
-            .ToLookup(file => file.Key[..file.Key.IndexOf(".data/", StringComparison.Ordinal)].TrimEnd('/'), StringComparer.Ordinal);
-        var objects = new List<RepositoryObject>();
-        foreach (var (folder, data) in metadata.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        var contents = files.Where(file => !file.Key.EndsWith(".metadata", StringComparison.Ordinal))
+            .Select(file => (Place: Place(file.Key), file.Value)).ToLookup(file => file.Place.Owner, file => (file.Place.Kind, file.Value), StringComparer.Ordinal);
+        var objects = new Dictionary<string, RepositoryObject>(StringComparer.Ordinal);
+        // A parent comes before its children. A folder without a .metadata file is an object too, or its changes would be invisible.
+        var folders = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string path in metadata.Keys.Concat(contents.Select(group => group.Key)))
+            for (string folder = path; folders.Add(folder) && folder.Length > 0;) folder = Folder(folder);
+        if (!metadata.ContainsKey("") && !contents.Contains("")) folders.Remove("");
+        foreach (string folder in folders)
         {
-            var parents = new List<string>();
-            string parent = "";
-            for (string up = Folder(folder); up.Length > 0; up = Folder(up))
-                if (metadata.TryGetValue(up, out var above))
-                {
-                    if (parent.Length == 0) parent = Id(above, up);
-                    parents.Add(Text(above, "Name") ?? up);
-                }
-            parents.Reverse();
-            var properties = data.Members.Where(member => !Bookkeeping.Contains(member.Key)).ToList();
-            foreach (var file in contents[folder].OrderBy(file => file.Key, StringComparer.Ordinal)) properties.AddRange(Descriptor(file.Key, file.Value));
-            objects.Add(new(Id(data, folder), Text(data, "Type") ?? "object", Text(data, "Name") ?? Text(data, "Type") ?? folder, parent, parents, properties));
+            RepositoryObject? parent = null;
+            for (string up = Folder(folder); up.Length > 0 && parent == null; up = Folder(up)) parent = objects.GetValueOrDefault(up);
+            var data = metadata.GetValueOrDefault(folder) ?? JsonValues.NewObject();
+            // Two parts of a damaged object can have the same name. An object collects both.
+            var properties = JsonValues.NewObject();
+            foreach (var member in data.Members.Where(member => !Bookkeeping.Contains(member.Key)).Concat(contents[folder].OrderBy(file => file.Kind, StringComparer.Ordinal).SelectMany(file => Descriptor(file.Kind, file.Value))))
+                properties.Add(member.Key, member.Name).Items.AddRange(member.Items);
+            objects[folder] = new(Text(data, "Id") ?? folder, folder, Text(data, "Type") ?? "object", Text(data, "Name") ?? Text(data, "Type") ?? folder, parent, properties.Members);
         }
-        return objects;
+        return [.. objects.Values];
 
         static string Folder(string path) => path.LastIndexOf('/') is > 0 and var slash ? path[..slash] : "";
         static string? Text(XamlObject data, string name) => data.Text(name) is { Text.Length: > 0 } text ? text.Text : null;
-        static string Id(XamlObject data, string folder) => Text(data, "Id") ?? folder;
+        // The object that a descriptor belongs to, and the kind of data, such as ObjectRepositoryTargetData.
+        static (string Owner, string Kind) Place(string path)
+        {
+            const string data = "/.data/", file = "/.content";
+            int at = ("/" + path).IndexOf(data, StringComparison.Ordinal);
+            return at < 0 ? (Folder(path), "content") : (path[..Math.Max(0, at - 1)], ("/" + path)[(at + data.Length - 1)..^file.Length].TrimStart('/'));
+        }
     }
 
-    private static IEnumerable<XamlMember> Descriptor(string path, string text)
+    private static IEnumerable<XamlMember> Descriptor(string kind, string text)
     {
-        string kind = path.Split('/')[^2];
         if (!text.AsSpan().TrimStart().StartsWith("<"))
         {
             var plain = new XamlMember(kind, kind);
@@ -58,7 +76,14 @@ internal static class ObjectRepository
             yield return plain;
             yield break;
         }
-        foreach (var member in XamlObjectReader.Read(text).Members)
+        var root = XamlObjectReader.Read(text);
+        if (root.Type.Text != kind)
+        {
+            var type = new XamlMember(kind + " type", kind + " type");
+            type.Items.Add(new XamlText(TextKind.Type, root.Type.Text, canonical: root.Type.Key));
+            yield return type;
+        }
+        foreach (var member in root.Members)
         {
             if (member.Key == "Reference") continue;
             if (member.Key != "Data" || member.Items.Any(item => item.Key == null))
@@ -94,15 +119,21 @@ internal static class ObjectRepository
     {
         var changes = new List<ItemChange>();
         var values = new ValueDiff(static (first, second) => first.Name == second.Name);
-        var old = new Dictionary<string, RepositoryObject>(StringComparer.Ordinal);
-        foreach (var item in before) old.TryAdd(item.Key, item);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var (old, matched) = (new Dictionary<RepositoryObject, RepositoryObject>(), new HashSet<RepositoryObject>());
+        // A copied folder repeats the ID of each object in it. The one in the same folder is the original, then the one with
+        // the same content. Every object has one partner at most, so a missing or an additional copy stays visible.
+        Pair(item => (item.Id, item.Folder, item.Content, item.Name));
+        Pair(item => (item.Id, item.Folder));
+        Pair(item => (item.Id, item.Parent?.Id, item.Content, item.Name));
+        Pair(item => (item.Id, item.Content, item.Name));
+        Pair(item => (item.Id, item.Parent?.Id));
+        Pair(item => item.Id);
         foreach (var item in after)
         {
-            // A copied folder can repeat an ID. The second one is new.
-            var match = seen.Add(item.Key) ? old.GetValueOrDefault(item.Key) : null;
+            var match = old.GetValueOrDefault(item);
             var properties = values.Compare(match?.Properties ?? [], item.Properties);
-            bool moved = match != null && match.Parent != item.Parent, renamed = match != null && match.Name != item.Name;
+            bool moved = match != null && (match.Parent != null || item.Parent != null) && (item.Parent == null || match.Parent == null || old.GetValueOrDefault(item.Parent) != match.Parent);
+            bool renamed = match != null && match.Name != item.Name;
             if (match != null && match.Type != item.Type) properties.Insert(0, new("Type", ValueDiff.Text(match.Type), ValueDiff.Text(item.Type)));
             if (match != null && !moved && !renamed && properties.Count == 0) continue;
             changes.Add(new(match == null ? ChangeKind.Added : moved ? ChangeKind.Moved : renamed ? ChangeKind.Renamed : ChangeKind.Changed, ItemKind.Object, item.Name)
@@ -111,8 +142,19 @@ internal static class ObjectRepository
             });
         }
         foreach (var item in before)
-            if (!seen.Contains(item.Key))
+            if (!matched.Contains(item))
                 changes.Add(new(ChangeKind.Removed, ItemKind.Object, item.Name) { Type = item.Type, Container = item.Container, Properties = values.Compare(item.Properties, []) });
         return changes;
+
+        void Pair<TKey>(Func<RepositoryObject, TKey> key) where TKey : notnull
+        {
+            var open = before.Where(item => !matched.Contains(item)).GroupBy(key).ToDictionary(group => group.Key, group => new Queue<RepositoryObject>(group));
+            foreach (var item in after)
+            {
+                if (old.ContainsKey(item) || !open.TryGetValue(key(item), out var queue) || !queue.TryDequeue(out var match)) continue;
+                old[item] = match;
+                matched.Add(match);
+            }
+        }
     }
 }

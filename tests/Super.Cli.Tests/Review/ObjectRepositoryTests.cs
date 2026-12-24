@@ -1,4 +1,5 @@
 using System.Text;
+using Super.Cli.Review;
 using Xunit;
 using static Super.Cli.Tests.Review.ReviewFixture;
 
@@ -25,6 +26,12 @@ public sealed class ObjectRepositoryTests : IDisposable
         """)]);
 
     private Task<string> CompareAsync(int exit) => DiffAsync(exit, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+
+    private async Task<string> ChangesAsync()
+    {
+        string text = await CompareAsync(1);
+        return text[(text.IndexOf(".objects\n", StringComparison.Ordinal) + ".objects\n".Length)..].TrimEnd();
+    }
 
     [Fact]
     public async Task ObjectsKeepTheirIdentityWhenTheirFolderOrNameChanges()
@@ -55,6 +62,120 @@ public sealed class ObjectRepositoryTests : IDisposable
             - Added Element 'Copy' in 'Shop' > 'Orders'
             - Removed Element 'Gone' in 'Shop' > 'Login'
             """.ReplaceLineEndings("\n"), text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..].TrimEnd());
+    }
+
+    // Copies of a folder repeat the ID of each object.
+    [Fact]
+    public async Task EveryCopyOfAnObjectHasOnePartner()
+    {
+        foreach (string version in new[] { "a", "b" })
+        {
+            Add(version, "A", "app", "Shop", "App");
+            Add(version, "A/1", "same", "User", "Element");
+            Add(version, "A/2", "same", "User", "Element");
+            Add(version, "A/3", "same", "User", "Element", more: ", \"Description\": \"Third\"");
+        }
+        Assert.Contains("no changes", await CompareAsync(0));
+
+        // The one in the middle is gone. The others are still where they were.
+        Directory.Delete(Path.Combine(_folder.Root, "b", ".objects", "A", "2"), recursive: true);
+        Assert.Equal("- Removed Element 'User' in 'Shop'", await ChangesAsync());
+        // Another name for one copy says nothing about the others.
+        Add("b", "A/1", "same", "User name", "Element");
+        Assert.Equal("- Renamed Element 'User' -> 'User name' in 'Shop'\n- Removed Element 'User' in 'Shop'", await ChangesAsync());
+        // The folders of two copies have new names.
+        Add("b", "A/1", "same", "User", "Element");
+        Directory.Move(Path.Combine(_folder.Root, "b", ".objects", "A", "3"), Path.Combine(_folder.Root, "b", ".objects", "A", "0"));
+        Assert.Equal("- Removed Element 'User' in 'Shop'", await ChangesAsync());
+    }
+
+    // The name and the type come from a .metadata file. A merge can lose it.
+    [Fact]
+    public async Task ADescriptorWithoutItsObjectIsStillCompared()
+    {
+        foreach (string version in new[] { "a", "b" })
+        {
+            Add(version, "A", "app", "Shop", "App");
+            Target(version, "A/S", "&lt;webctrl id='a' /&gt;", "1");
+        }
+        Assert.Contains("no changes", await CompareAsync(0));
+        Target("b", "A/S", "&lt;webctrl id='b' /&gt;", "1");
+        Assert.Equal("- Changed object 'A/S' in 'Shop'\n  - TargetAnchorable.FullSelectorArgument: '<webctrl id='a' />' -> '<webctrl id='b' />'", await ChangesAsync());
+    }
+
+    [Fact]
+    public async Task DescriptorsWithTheSameNameInTwoFoldersAreBothCompared()
+    {
+        foreach (string version in new[] { "a", "b" })
+        {
+            Add(version, "A", "1", "Button", "Element");
+            _folder.Write(version + "/.objects/A/.data/One/Text/.content", "one");
+            _folder.Write(version + "/.objects/A/.data/Two/Text/.content", "two");
+        }
+        Assert.Contains("no changes", await CompareAsync(0));
+        _folder.Write("b/.objects/A/.data/Two/Text/.content", "three");
+        Assert.Equal("- Changed Element 'Button'\n  - Two/Text: 'two' -> 'three'", await ChangesAsync());
+    }
+
+    [Fact]
+    public void EveryChangeOfTheRepositoryIsReported()
+    {
+        const string metadata = "{ \"Name\": \"0\", \"Type\": \"1\", \"Id\": \"2\", \"Description\": \"d\", \"Tags\": [\"t\"] }";
+        static string Target(string type, string text) => $"""<{type} xmlns="http://schemas.uipath.com/workflow/activities/uix" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Version="1"><{type}.Data><Anchor x:Key="Target" Selector="{text}"><Rule Name="a" /><Rule Name="b" /></Anchor><Anchor x:Key="Other" /></{type}.Data></{type}>""";
+        var files = new Dictionary<string, string>();
+        // Shop/2 is a copy of Shop/1, and Shop/3 differs from both only by its content.
+        foreach (var (folder, id) in new[] { ("Shop", "a"), ("Shop/1", "b"), ("Shop/2", "b"), ("Shop/3", "b"), ("Bank", "c"), ("Bank/1", "d") })
+        {
+            files[folder + "/.metadata"] = metadata.Replace("0", "N" + id).Replace("1", folder.Contains('/') ? "Element" : "App").Replace("2", id);
+            if (folder.Contains('/')) files[folder + "/.data/Target/.content"] = Target("Target", folder == "Shop/3" ? "3" : id);
+        }
+        files["Bank/1/.data/Name/.content"] = "Plain text";
+        var before = ObjectRepository.Read(files);
+        var hidden = new List<string>();
+        int count = 0;
+
+        foreach (string path in files.Keys)
+        {
+            string text = files[path];
+            Check(path + " removed", copy => copy.Remove(path));
+            foreach (string part in new[] { "\"Nb", "\"Nd", "Element", "App", "\"b\"", "\"d\"", "\"t\"", "[\"t\"]", "Description", "Selector", "=\"b\"", "=\"3\"", "Version=\"1\"", "Rule Name=\"a\"", "x:Key=\"Target\"", "x:Key=\"Other\"", "<Rule Name=\"a\" />", "Plain" })
+                if (text.Contains(part)) Check($"{path} {part}", copy => copy[path] = text.Replace(part, part switch { "[\"t\"]" => "\"t\"", "<Rule Name=\"a\" />" => "", _ => part.Insert(part.LastIndexOfAny([.. "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"]), "X") }));
+            if (text.StartsWith("<Target ")) Check(path + " another type", copy => copy[path] = text.Replace("<Target", "<Other").Replace("</Target", "</Other"));
+        }
+        foreach (string folder in new[] { "Shop/1", "Shop/2", "Shop/3", "Bank/1", "Shop" })
+        {
+            Check(folder + " removed", copy => Move(copy, folder, null));
+            foreach (string target in new[] { "Bank/9", "Shop/9", "Bank/1/9", "9" })
+            {
+                Check($"{folder} copied to {target}", copy => Move(copy, folder, target, keep: true));
+                // The name of a folder has no meaning, only its place.
+                if (folder.LastIndexOf('/') < 0 && target == "9" || folder.Contains('/') && target.LastIndexOf('/') == folder.LastIndexOf('/') && target[..4] == folder[..4]) continue;
+                Check($"{folder} moved to {target}", copy => Move(copy, folder, target));
+            }
+        }
+        Assert.Empty(hidden);
+        Assert.InRange(count, 80, 500);
+        var renamed = new Dictionary<string, string>(files);
+        Move(renamed, "Shop", "Store");
+        Move(renamed, "Bank/1", "Bank/7");
+        Assert.Empty(ObjectRepository.Compare(before, ObjectRepository.Read(renamed)));
+
+        void Check(string name, Action<Dictionary<string, string>> change)
+        {
+            var copy = new Dictionary<string, string>(files);
+            change(copy);
+            var after = ObjectRepository.Read(copy);
+            if (ObjectRepository.Compare(before, after).Count == 0 || ObjectRepository.Compare(after, before).Count == 0) hidden.Add(name);
+            count++;
+        }
+        static void Move(Dictionary<string, string> files, string folder, string? target, bool keep = false)
+        {
+            foreach (string path in files.Keys.Where(path => path.StartsWith(folder + "/", StringComparison.Ordinal)).ToArray())
+            {
+                if (target != null) files[target + path[folder.Length..]] = files[path];
+                if (!keep) files.Remove(path);
+            }
+        }
     }
 
     [Fact]

@@ -76,9 +76,10 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
                 }
             Pair(file => file.Content);
             Projects();
+            // The name of a project says more than the name of a workflow, which can be Main.xaml in all of them.
+            await NamedProjectsAsync();
             Pair(file => file.Path[(file.Path.LastIndexOf('/') + 1)..]);
             Projects();
-            await NamedProjectsAsync();
 
             void Add(string one, string other)
             {
@@ -93,6 +94,15 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
                 foreach (var group in old.Where(file => missing.Contains(file.Path)).GroupBy(key).ToArray())
                     if (group.Take(2).ToArray() is [var one] && candidates[group.Key].Take(2).ToArray() is [var other])
                         Add(one.Path, other.Path);
+            }
+
+            // The files with the same path below both projects belong together too.
+            void Project(string one, string other)
+            {
+                Add(one, other);
+                var (from, to) = (Folder(one), Folder(other));
+                foreach (string path in missing.Where(path => path.StartsWith(from, StringComparison.Ordinal) && fresh.Contains(to + path[from.Length..])).ToArray())
+                    Add(path, to + path[from.Length..]);
             }
 
             // Every project.json has the same name. The folders that the workflows left and reached say which ones belong together.
@@ -116,10 +126,7 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
                 foreach (var (from, to) in moves)
                 {
                     // A project inside another one can be paired already.
-                    if (sources[from].Count() > 1 || targets[to].Count() > 1 || !missing.Contains(first[from]) || !fresh.Contains(second[to])) continue;
-                    Add(first[from], second[to]);
-                    foreach (string path in missing.Where(path => path.StartsWith(from, StringComparison.Ordinal) && fresh.Contains(to + path[from.Length..])).ToArray())
-                        Add(path, to + path[from.Length..]);
+                    if (sources[from].Count() == 1 && targets[to].Count() == 1 && missing.Contains(first[from]) && fresh.Contains(second[to])) Project(first[from], second[to]);
                 }
             }
 
@@ -127,7 +134,7 @@ internal sealed class Comparison(ReviewSource before, ReviewSource after)
             {
                 var (first, second) = (await NamesAsync(before, missing), await NamesAsync(after, fresh));
                 foreach (var group in first)
-                    if (group.Take(2).ToArray() is [var one] && second[group.Key].Take(2).ToArray() is [var other]) Add(one, other);
+                    if (group.Take(2).ToArray() is [var one] && second[group.Key].Take(2).ToArray() is [var other] && missing.Contains(one) && fresh.Contains(other)) Project(one, other);
             }
 
             async Task<ILookup<string, string>> NamesAsync(ReviewSource source, HashSet<string> paths)

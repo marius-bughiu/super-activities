@@ -21,7 +21,7 @@ internal sealed class NodeMatch
         foreach (var node in before.Nodes.Concat(after.Nodes).Reverse())
         {
             var action = node.Type == "FlowStep" ? node.Children.FirstOrDefault() : null;
-            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), string.Join('\n', node.Variables.Select(variable => variable.Name)),
+            _content[node] = HashCode.Combine(ValueDiff.Hash(node.Properties), node.Source.Key?.Canonical, string.Join('\n', node.Variables.Select(variable => variable.Name)),
                 action?.Type, action?.DisplayName, action == null ? 0 : _content[action]);
         }
 
@@ -55,7 +55,11 @@ internal sealed class NodeMatch
     internal bool Same(XamlReference before, XamlReference after)
     {
         var (old, now) = (_before.Find(before), _after.Find(after));
-        return old != null && now != null ? After(old) == now : old == null && now == null && before.Name == after.Name;
+        if (old != null || now != null) return old != null && now != null && After(old) == now;
+        // Not an activity. The label can move to another object.
+        return before.Name == after.Name && Content(before.Target) == Content(after.Target);
+
+        static (string?, int) Content(XamlObject? target) => target == null ? default : (target.Type.Key, ValueDiff.Hash(target.Members));
     }
 
     /// <summary>Whether a matched activity has another parent, another branch or another place in its list.</summary>
@@ -135,7 +139,8 @@ internal sealed class NodeMatch
         }
     }
 
-    // The longest run of children that kept their order stays. Only the others moved.
+    // The longest run of children that kept their order stays. Only the others moved. The entries of a dictionary, such as
+    // the cases of a Switch, have a key and no order.
     private void Order(WorkflowNode before)
     {
         if (before.IsGraph || After(before) is not { } after || before.Children.Count < 2) return;
@@ -143,7 +148,7 @@ internal sealed class NodeMatch
         foreach (var child in after.Children) positions[child] = positions.Count;
         foreach (var slot in before.Children.GroupBy(child => child.Slot))
         {
-            var kept = slot.Where(child => After(child) is { } match && match.Parent == after && match.Slot == child.Slot).ToArray();
+            var kept = slot.Where(child => child.Source.Key == null && After(child) is { } match && match.Parent == after && match.Slot == child.Slot).ToArray();
             // Patience sorting: tails[n] ends the lowest run of length n + 1.
             var tails = new List<int>();
             var previous = new int[kept.Length];

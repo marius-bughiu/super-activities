@@ -7,7 +7,7 @@ namespace Super.Cli.Review;
 /// <summary>Reads JSON into the values that the comparison uses for XAML.</summary>
 internal static class JsonValues
 {
-    private static readonly XamlTypeName Json = new("json", "object"), List = new("json list", "list");
+    private static readonly XamlTypeName Json = new("object", "object"), List = new("list", "list");
 
     internal static XamlObject Read(string text)
     {
@@ -15,27 +15,16 @@ internal static class JsonValues
         return document.RootElement.ValueKind == JsonValueKind.Object ? Object(document.RootElement) : throw new InvalidDataException("Expected a JSON object.");
     }
 
+    /// <summary>The object in a property, or null for any other value.</summary>
+    internal static XamlObject? ObjectIn(XamlObject parent, string name) => parent.Member(name) is { Items: [XamlObject value] } && value.Type == Json ? value : null;
+
+    internal static XamlObject NewObject() => new(Json);
+
     private static XamlObject Object(JsonElement element)
     {
-        var result = new XamlObject(Json);
-        foreach (var property in element.EnumerateObject())
-        {
-            var member = result.Add(property.Name, property.Name);
-            if (property.Value.ValueKind == JsonValueKind.Array) Fill(member, property.Value);
-            else member.Items.Add(Value(property.Value));
-        }
+        var result = NewObject();
+        foreach (var property in element.EnumerateObject()) result.Add(property.Name, property.Name).Items.Add(Value(property.Value));
         return result;
-    }
-
-    private static void Fill(XamlMember member, JsonElement array)
-    {
-        foreach (var element in array.EnumerateArray())
-        {
-            var value = Value(element);
-            // Entry points and test cases belong to a file. Their order has no effect.
-            if (value is XamlObject item) item.Key = item.Text("filePath") ?? item.Text("fileName");
-            member.Items.Add(value);
-        }
     }
 
     private static XamlValue Value(JsonElement element)
@@ -44,14 +33,21 @@ internal static class JsonValues
         {
             case JsonValueKind.Object: return Object(element);
             case JsonValueKind.Array:
+                // The list is a value too. Without it an empty list would be nothing, and a list with one text would be this text.
                 var list = new XamlObject(List);
-                Fill(list.Add(XamlObject.Content, "items"), element);
+                var items = list.Add(XamlObject.Content, "").Items;
+                foreach (var value in element.EnumerateArray().Select(Value))
+                {
+                    // Entry points and test cases belong to a file. Their order has no effect.
+                    if (value is XamlObject item) item.Key = item.Text("filePath") ?? item.Text("fileName");
+                    items.Add(value);
+                }
                 return list;
             case JsonValueKind.Null: return new XamlText(TextKind.Null, "");
-            case JsonValueKind.String: return new XamlText(TextKind.Literal, element.GetString()!, new("json string", "string"));
+            case JsonValueKind.String: return new XamlText(TextKind.Literal, element.GetString()!, new("string", "string"));
             default:
                 string type = element.ValueKind == JsonValueKind.Number ? "number" : "boolean";
-                return new XamlText(TextKind.Literal, element.GetRawText(), new("json " + type, type));
+                return new XamlText(TextKind.Literal, element.GetRawText(), new(type, type));
         }
     }
 }

@@ -51,17 +51,23 @@ internal static class DiffJson
     private static JsonObject Property(PropertyChange property)
     {
         var (before, after) = (Value(property, property.Before), Value(property, property.After));
-        // Two long texts can have the same start. Show the place where they differ, as the other formats do.
-        var (old, now, more) = SafeText.Excerpt((string?)before?["text"] ?? "", (string?)after?["text"] ?? "", MaxText);
-        foreach (var (item, text) in new[] { (before, old), (after, now) })
-            if ((string?)item?["text"] is { } full && full.Length > MaxText)
-            {
-                item["text"] = text;
-                item["length"] = full.Length;
-            }
+        bool more = Shorten("text", "length") | Shorten("canonical", null);
         var result = new JsonObject { ["name"] = Text(property.Name), ["before"] = before, ["after"] = after };
-        if (more && before?["text"] != null && after?["text"] != null) result["moreDifferences"] = true;
+        if (more) result["moreDifferences"] = true;
         return result;
+
+        // Two long texts can have the same start. Show the place where they differ, as the other formats do.
+        bool Shorten(string name, string? length)
+        {
+            var (old, now, rest) = SafeText.Excerpt((string?)before?[name] ?? "", (string?)after?[name] ?? "", MaxText);
+            foreach (var (item, text) in new[] { (before, old), (after, now) })
+                if ((string?)item?[name] is { } full && full.Length > MaxText)
+                {
+                    item[name] = text;
+                    if (length != null) item[length] = full.Length;
+                }
+            return rest && before?[name] != null && after?[name] != null;
+        }
     }
 
     private static JsonObject? Value(PropertyChange property, XamlValue? value)
@@ -80,11 +86,18 @@ internal static class DiffJson
         string text = value is XamlText { Kind: not TextKind.Null } content ? content.Text : value is XamlReference reference ? reference.Label : "";
         if (kind == "null" || kind == "object") return item;
         item["text"] = text;
+        // Two types can have the same short name, one prefix can stand for two namespaces, and two steps can have one name.
+        if (value is XamlText { Kind: TextKind.Type or TextKind.Markup } name && name.Canonical != name.Text) item["canonical"] = SafeText.Whole(name.Canonical);
+        if (value is XamlReference { Target: { } target })
+        {
+            item["line"] = target.Line;
+            if (target.IdRef is { } id) item["idRef"] = Text(id);
+        }
         return item;
     }
 
     // The JSON encoder escapes control characters, so only secrets need care here.
-    private static JsonNode Text(string text) => SafeText.Secret(text) is { } secret ? $"(hidden: {secret})" : SafeText.Cut(text, 0, MaxText);
+    private static JsonNode Text(string text) => SafeText.Cut(SafeText.Whole(text), 0, MaxText);
     private static JsonArray Array<T>(IEnumerable<T> items, Func<T, JsonNode?> convert) => new([.. items.Select(convert)]);
     private static string Camel<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 }

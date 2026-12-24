@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Super.Cli.Review;
 using Xunit;
 using static Super.Cli.Tests.Review.ReviewFixture;
@@ -299,6 +300,34 @@ public sealed class DiffCommandTests : IDisposable
         }
     }
 
+    // Every project starts with Main.xaml, so the name of the file says nothing about the project.
+    [Fact]
+    public async Task TwoMovedProjectsKeepTheirOwnWorkflows()
+    {
+        static string Main(string text, string more = "") => $"<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\"><WriteLine Text=\"{text}\" />{more}</Sequence>";
+        const string step = "<Delay Duration=\"00:00:01\" />";
+        foreach (string name in new[] { "Orders", "Refunds" })
+        {
+            _folder.Write($"a/{name}/project.json", $$"""{ "name": "{{name}}" }""");
+            _folder.Write($"b/Finance/{name}/project.json", $$"""{ "name": "{{name}}", "description": "New" }""");
+            _folder.Write($"a/{name}/Main.xaml", Main(name));
+            _folder.Write($"b/Finance/{name}/Main.xaml", Main(name, step));
+        }
+        var report = await JsonAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+        Assert.Equal(["Finance/Orders/Main.xaml < Orders/Main.xaml: added activity Delay", "Finance/Orders/project.json < Orders/project.json: added setting description",
+            "Finance/Refunds/Main.xaml < Refunds/Main.xaml: added activity Delay", "Finance/Refunds/project.json < Refunds/project.json: added setting description"], Files(report));
+
+        // One of them also has another name. Its only workflow has a unique name now, so both still belong together.
+        _folder.Write("b/Finance/Refunds/project.json", """{ "name": "Credits", "description": "New" }""");
+        report = await JsonAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+        Assert.Equal("Finance/Refunds/Main.xaml < Refunds/Main.xaml: added activity Delay", Files(report)[2]);
+        Assert.StartsWith("Finance/Refunds/project.json < Refunds/project.json: changed setting name", Files(report)[3]);
+
+        static string[] Files(JsonElement report) => [.. report.GetProperty("files").EnumerateArray().Select(file =>
+            $"{file.GetProperty("path")} < {(file.TryGetProperty("oldPath", out var old) ? old : "nothing")}: "
+            + string.Join(", ", file.GetProperty("changes").EnumerateArray().Select(change => $"{change.GetProperty("change")} {change.GetProperty("item")} {change.GetProperty("name")}")))];
+    }
+
     [Fact]
     public async Task ProjectsWithoutACommonWorkflowArePairedByTheirNameOnly()
     {
@@ -371,6 +400,100 @@ public sealed class DiffCommandTests : IDisposable
             """.ReplaceLineEndings("\n"), text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..].TrimEnd());
         Assert.Contains("no changes", await DiffAsync(0, _folder.Write("c/project.json", before), _folder.Write("d/project.json", before.Replace("\n", "\r\n    "))));
         Assert.Contains("added, project settings", await DiffAsync(1, Directory.CreateDirectory(Path.Combine(_folder.Root, "e")).FullName, Path.Combine(_folder.Root, "c")));
+    }
+
+    // Studio refuses or ignores a setting of another kind, so a list is not the same as the text inside.
+    [Theory]
+    [InlineData("""["Private:*"]""", "\"Private:*\"", "Changed setting 'runtimeOptions.a'\n  - Value: (list) -> 'Private:*'\n- Removed setting 'runtimeOptions.a[0]'\n  - Value: 'Private:*'")]
+    [InlineData("[]", null, "Removed setting 'runtimeOptions.a'\n  - Value: (list)")]
+    [InlineData(null, "[]", "Added setting 'runtimeOptions.a'\n  - Value: (list)")]
+    [InlineData(null, "{}", "Added setting 'runtimeOptions.a'\n  - Value: (object)")]
+    [InlineData("[]", "{}", "Changed setting 'runtimeOptions.a'\n  - Value: (list) -> (object)")]
+    [InlineData("""["a", ["b"]]""", """["a", "b"]""", "Changed setting 'runtimeOptions.a[1]'\n  - Value: (list) -> 'b'\n- Removed setting 'runtimeOptions.a[1][0]'\n  - Value: 'b'")]
+    [InlineData("\"\"", "null", "Changed setting 'runtimeOptions.a'\n  - Value: (empty) -> (null)")]
+    [InlineData("1", "\"1\"", "Changed setting 'runtimeOptions.a type'\n  - Value: 'number' -> 'string'")]
+    public async Task TheKindOfASettingCounts(string? before, string? after, string expected)
+    {
+        string Project(string name, string? value) => _folder.Write(name + "/project.json", $$"""{ "runtimeOptions": { {{(value == null ? "" : "\"a\": " + value)}} } }""");
+        string report = await DiffAsync(1, Project("a", before), Project("b", after));
+        Assert.EndsWith("project.json\n- " + expected + "\n", report);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("\"One\"")]
+    [InlineData("[{ \"One\": \"[1.0.0]\" }]")]
+    public async Task DependenciesOfAnotherKindStayVisible(string value)
+    {
+        string good = _folder.Write("a/project.json", """{ "dependencies": { "One": "[1.0.0]" } }"""), other = _folder.Write("b/project.json", $$"""{ "dependencies": {{value}} }""");
+        string report = await DiffAsync(1, good, other);
+        Assert.Contains("- Removed dependency 'One'\n", report);
+        Assert.Contains("- Changed setting 'dependencies", report);
+        Assert.Contains("- Added dependency 'One'\n", await DiffAsync(1, other, good));
+        // No dependencies and no entry for them differ too.
+        Assert.Contains("- Removed setting 'dependencies'", await DiffAsync(1, _folder.Write("a/project.json", """{ "dependencies": {} }"""), _folder.Write("b/project.json", "{}")));
+    }
+
+    [Fact]
+    public void EveryChangeOfAProjectFileIsReported()
+    {
+        string text = """
+            { "name": "A", "main": "Main.xaml", "description": null, "dependencies": { "One": "[1.0.0]", "Two": "[2.0.0]" }, "empty": {}, "arguments": { "input": [], "output": [["a"], "b"] },
+              "entryPoints": [ { "filePath": "Main.xaml", "input": [ { "name": "in_A", "required": true } ] }, { "filePath": "Other.xaml", "input": [] } ],
+              "runtimeOptions": { "isPausable": true, "retries": 3, "excludedLoggedData": [ "Private:*", "*password*", "Private:*" ] },
+              "fileInfoCollection": [ { "fileName": "Test.xaml", "testCaseType": "TestCase" }, { "fileName": "Data.xaml", "dataVariationFilePath": "" } ] }
+            """;
+        int count = Mutations(JsonNode.Parse(text)!).Count();
+        Assert.InRange(count, 150, 1000);
+        var hidden = new List<string>();
+        for (int i = 0; i < count; i++)
+        {
+            var copy = JsonNode.Parse(text)!;
+            var (name, change) = Mutations(copy).ElementAt(i);
+            change();
+            if (ProjectDiff.Compare(text, copy.ToJsonString()).Count == 0 || ProjectDiff.Compare(copy.ToJsonString(), text).Count == 0) hidden.Add(name);
+        }
+        Assert.Empty(hidden);
+
+        static IEnumerable<(string Name, Action Change)> Mutations(JsonNode node)
+        {
+            if (node is JsonObject item)
+                foreach (string name in item.Select(property => property.Key).ToArray())
+                {
+                    var value = item[name];
+                    string place = $"{node.GetPath()}.{name}";
+                    yield return (place + " removed", () => item.Remove(name));
+                    yield return (place + " renamed", () => { item.Remove(name); item[name + "X"] = value; });
+                    foreach (var other in Values(value)) yield return ($"{place} {other?.ToJsonString() ?? "null"}", () => item[name] = other);
+                    if (value != null)
+                        foreach (var inner in Mutations(value)) yield return inner;
+                }
+            if (node is not JsonArray list) yield break;
+            yield return (node.GetPath() + " longer", () => list.Add("new"));
+            for (int i = 0; i < list.Count; i++)
+            {
+                int index = i;
+                var value = list[index]!;
+                yield return (value.GetPath() + " removed", () => list.RemoveAt(index));
+                yield return (value.GetPath() + " twice", () => list.Insert(index, value.DeepClone()));
+                foreach (var other in Values(value)) yield return ($"{value.GetPath()} {other?.ToJsonString() ?? "null"}", () => list[index] = other);
+                // The order of entry points and test cases has no effect.
+                if (index > 0 && value is JsonValue && list[index - 1]!.ToJsonString() != value.ToJsonString()) yield return (value.GetPath() + " order", () => { list.RemoveAt(index); list.Insert(index - 1, value); });
+                foreach (var inner in Mutations(value)) yield return inner;
+            }
+        }
+
+        // Other values, and the same characters in another kind of value.
+        static IEnumerable<JsonNode?> Values(JsonNode? value)
+        {
+            string text = value?.ToJsonString() ?? "null";
+            return new JsonNode?[]
+            {
+                null, "", 0, false, new JsonObject(), new JsonArray(), text, new JsonArray(value?.DeepClone()), new JsonArray(value?.DeepClone(), value?.DeepClone()),
+                new JsonObject { ["filePath"] = value?.DeepClone() }, value is JsonArray { Count: > 0 } list ? list[0]?.DeepClone() : "other"
+            }.Where(other => (other?.ToJsonString() ?? "null") != text);
+        }
     }
 
     private static void Copy(string from, string to)
