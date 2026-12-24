@@ -45,6 +45,17 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("uip rpa \"$VERB\"", "deny")]
     [InlineData("uip r* analyze", "deny")]
     [InlineData("uip {rpa,publish}", "deny")]
+    // Options in front of the command. The value of one can bring other words when the shell completes it.
+    [InlineData("uip --output json rpa analyze", "allow")]
+    [InlineData("uip --output=json --verbose or jobs list", "allow")]
+    [InlineData("uip --output json orchestrator jobs list", "allow")]
+    [InlineData("uip --output json orchestrator jobs start", "ask")]
+    [InlineData("uip --output json or jobs start --help", "allow")]
+    [InlineData("uip --output json", "allow")]
+    [InlineData("uip --output json --new-option or jobs list", "deny")]
+    [InlineData("X='json or assets delete Key'; uip --output $X or jobs list", "deny")]
+    [InlineData("uip --output=$X or jobs list", "deny")]
+    [InlineData("uip or --output $X jobs list", "deny")]
     // The strictest call wins.
     [InlineData("uip rpa analyze; uip rpa publish", "ask")]
     [InlineData("uip rpa publish || uip or assets delete Key", "deny")]
@@ -92,6 +103,10 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("cmd /c uip rpa publish", "ask")]
     [InlineData("ls | xargs -n 1 uip or jobs start", "ask")]
     [InlineData("find . -name '*.nupkg' -exec uip or packages upload {} \\;", "ask")]
+    [InlineData("find . -exec echo a \\; -exec uip rpa publish \\;", "ask")]
+    [InlineData("find . -exec echo a + -exec uip rpa publish \\;", "ask")]
+    [InlineData("find . -exec echo -exec uip rpa publish \\;", "none")]
+    [InlineData("find . -exec echo $X -exec uip rpa publish \\;", "deny")]
     // An option behind uip belongs to uip, also when the package runner knows it.
     [InlineData("npx uip rpa publish -c Release", "ask")]
     [InlineData("npx uip or assets delete Key -c x", "deny")]
@@ -166,6 +181,21 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("ssh host \"$(echo \"$(echo 'uip rpa publish')\")\"", "deny")]
     [InlineData("ssh host `echo 'uip rpa publish'`", "deny")]
     [InlineData("bash -c \"echo 'uip rpa publish'\" | ssh host", "deny")]
+    // A format, a label or a separator is printed as well.
+    [InlineData("find . -maxdepth 0 -printf \"import os; os.system('uip rpa publish')\\n\" | python3 -", "deny")]
+    [InlineData("find . -maxdepth 0 -fprintf /dev/stdout 'uip rpa publish' | ssh host", "deny")]
+    [InlineData("stat -c 'uip rpa publish' a | ssh host", "deny")]
+    [InlineData("git log -1 --format='uip rpa publish' | ssh host", "deny")]
+    [InlineData("git log -1 --pretty='uip rpa publish' | ssh host", "deny")]
+    [InlineData("gh pr view 1 --json title --template 'uip rpa publish' | ssh host", "deny")]
+    [InlineData("gh pr view 1 --json title -q '\"uip rpa publish\"' | ssh host", "deny")]
+    [InlineData("rg a b --replace 'uip rpa publish' | ssh host", "deny")]
+    [InlineData("rg -Nor 'uip rpa publish' a b | ssh host", "deny")]
+    [InlineData("grep -H --label='uip rpa publish' a | ssh host", "deny")]
+    [InlineData("diff --label 'uip rpa publish' a b | ssh host", "deny")]
+    [InlineData("diff -L 'uip rpa publish' a b | ssh host", "deny")]
+    [InlineData("ls -l --time-style='+uip rpa publish' | ssh host", "deny")]
+    [InlineData("file -F 'uip rpa publish' a | ssh host", "deny")]
     [InlineData("source <(echo uip rpa publish)", "deny")]
     [InlineData(". <(echo uip rpa publish)", "deny")]
     // A program can start what a variable holds.
@@ -213,6 +243,10 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("gh pr create --title a --body \"$(cat <<'EOF'\nDocument uip rpa publish\nEOF\n)\"", "none")]
     [InlineData("cat <<'EOF' | tee notes.md | sort | head -1\nuip rpa publish\nEOF", "none")]
     [InlineData("echo 'uip rpa publish' | grep publish; dotnet build", "none")]
+    [InlineData("find . -name uip.json -printf '%p\\n' | sort", "none")]
+    [InlineData("git log --format='%h uip' | head -3", "none")]
+    [InlineData("git log --grep=uip | python3 count.py", "none")]
+    [InlineData("rg uip docs | ssh host", "none")]
     [InlineData("echo 'uip rpa publish' || dotnet build", "none")]
     [InlineData("for t in uip npm; do command -v $t; done | sort", "none")]
     [InlineData("if which uip; then dotnet build; fi", "none")]
@@ -302,6 +336,10 @@ public sealed class GuardDecisionTests : IDisposable
     [Fact]
     public void DeepNestingEndsInADenyInsteadOfACrash()
     {
+        // A closing word cannot end the bracket around it.
+        foreach (string part in new[] { "( } ", "( fi ", "$( done ", ">( } " })
+            Assert.Equal("deny", _guard.Decide("uip rpa analyze; " + string.Concat(Enumerable.Repeat(part, 40_000))));
+        Assert.Equal("ask", _guard.Decide("( { uip rpa publish; } )"));
         Assert.Equal("deny", _guard.Decide(new string('(', 50_000) + "uip rpa analyze" + new string(')', 50_000)));
         Assert.Equal("deny", _guard.Decide(string.Concat(Enumerable.Repeat("echo $(", 5000)) + "uip rpa analyze"));
         Assert.Equal("deny", _guard.Decide(string.Concat(Enumerable.Repeat("sudo ", 5000)) + "uip rpa analyze"));
@@ -312,13 +350,39 @@ public sealed class GuardDecisionTests : IDisposable
     public void ALongLineIsDecidedInTime()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        foreach (string part in new[] { "a", "-uip", "${", "${a:-\"", "{", "$(", "`", "'", "x=", "uip ", "\n<<E ", "sudo " })
+        foreach (string part in new[] { "a", "-uip", "${", "${a:-\"", "{", "$(", "`", "'", "x=", "uip ", "\n<<E ", "sudo ",
+            "[", "{a", "<<<a ", "-exec ", "@uipath/cli/" })
         {
             Assert.Equal("deny", _guard.Decide("uip " + string.Concat(Enumerable.Repeat(part, 2_000_000 / part.Length))));
             Assert.NotEqual("allow", _guard.Decide("uip rpa publish; " + string.Concat(Enumerable.Repeat(part, 200_000 / part.Length))));
         }
         Assert.Equal("none", _guard.Decide("cat <<E\n" + new string('a', 4_000_000) + "\nE"));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
+    // Copying the rest of the line for each part would take many gigabytes.
+    [Theory]
+    [InlineData("uip rpa publish x", "[")]
+    [InlineData("uip rpa publish ", "<<<a ")]
+    [InlineData("find . -exec uip rpa publish ", "-exec ")]
+    public void ALongLineIsReadWithoutCopyingItAgainAndAgain(string start, string part)
+    {
+        string line = start + string.Concat(Enumerable.Repeat(part, 240_000 / part.Length));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Single(UipCalls.Find(line, powerShell: false).Calls);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000);
+    }
+
+    [Fact]
+    public void ACommandThatTakesTooLongIsDenied()
+    {
+        var guard = new GuardCommand(AgentHook.All[0], null, _guard.Audit) { Limit = TimeSpan.Zero };
+        string payload = GuardFolder.Payload("claude-code", "uip rpa analyze" + new string(' ', 200_000) + "&& uip rpa analyze");
+        string answer = guard.Answer(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload)), DateTime.UtcNow)!;
+        Assert.Equal("deny", GuardFolder.Decision(answer));
+        Assert.Contains("takes too long", answer);
+        Assert.Equal(("deny", "unreadable"), (Assert.Single(_guard.Records())["agent.decision"], _guard.Records()[0]["agent.rule"]));
+        Assert.Equal("allow", _guard.Decide("uip rpa analyze" + new string(' ', 200_000) + "&& uip rpa analyze"));
     }
 
     [Fact]

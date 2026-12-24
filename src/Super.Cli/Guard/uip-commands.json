@@ -1,6 +1,6 @@
 {
   "source": [
-    "https://github.com/UiPath/skills/blob/2c7e867f31373070c12fd255154ebdb98bdbbbb3/assets/uip-catalog-snapshot.json",
+    "https://github.com/UiPath/skills/blob/cd01d875673912f1dbb777f7de4d1209096d5f6f/assets/uip-catalog-snapshot.json",
     "https://docs.uipath.com/uipath-cli/standalone/2026.10/user-guide"
   ],
   "cliVersions": "1.207 to 1.210",
@@ -676,6 +676,7 @@
       "maestro flow debug-instances status",
       "maestro flow debug-instances variables",
       "maestro flow debug-instances variables-all",
+      "maestro flow eval annotations get",
       "maestro flow eval documents export",
       "maestro flow eval documents list",
       "maestro flow eval runs compare",
@@ -884,6 +885,8 @@
       "rules executions list",
       "rules executions summary",
       "rules get",
+      "rules jobs get",
+      "rules jobs results",
       "rules list",
       "rules versions",
       "solution deploy config get",
@@ -1239,6 +1242,7 @@
       "maestro flow debug-instances continue",
       "maestro flow debug-instances create",
       "maestro flow debug-instances variables-set",
+      "maestro flow eval annotations update",
       "maestro flow eval documents create",
       "maestro flow eval runs start",
       "maestro flow eval sets upload",
@@ -1384,6 +1388,9 @@
       "rules create",
       "rules debug",
       "rules eval runs start",
+      "rules evaluate",
+      "rules jobs cancel",
+      "rules jobs start",
       "rules update",
       "solution deploy config link",
       "solution deploy config set",

@@ -22,8 +22,14 @@ internal static class GuardRecord
         "--solution-folder", "--output", "--log-level", "--limit", "--offset", "--version", "--package-version",
         "--release-key", "--job-key", "--process-key", "--queue-key", "--state"
     ];
-    // Options without a value.
-    private static readonly HashSet<string> Flags = ["--yes", "--force", "--all-folders", "--all-fields", "--dry-run", "--local", "--verbose"];
+    // Options without a value. Behind any other unknown option the next word counts as its value.
+    private static readonly HashSet<string> Flags =
+    [
+        "--yes", "--force", "--all", "--all-folders", "--all-fields", "--dry-run", "--local", "--remote", "--verbose", "--overwrite",
+        "--no-browser", "--include-prerelease", "--personal-workspace", "--shared-libraries", "--allow-any-feed", "--skip-build",
+        "--skip-validation", "--skip-analyze", "--skip-imports", "--skip-dependency-optimization", "--split-packages",
+        "--include-sources", "--no-include-sources", "--exclude-configured-sources", "--stop-on-rule-violation"
+    ];
     private static readonly string[] ProjectFiles = [".xaml", ".cs", ".uiproj", ".uipx", ".nupkg", ".flow", ".bpmn"];
     private static readonly Lazy<SecretScanner> Scanner = new(() => new());
 
@@ -39,8 +45,9 @@ internal static class GuardRecord
         Text(Agent + "tool_call.id", call?.CallId);
         Text(Agent + "cwd", call?.Folder);
         if (GitHead.Read(call?.Folder) is { } commit) fields[Agent + "git.commit"] = commit;
-        string text = string.Join("; ", commands.Select(Describe));
-        fields[Agent + "command"] = text.Length == 0 ? "(not readable)" : text.Length > MaxCommand ? text[..MaxCommand] : text;
+        var text = new StringBuilder();
+        for (int i = 0; i < commands.Count && text.Length < MaxCommand; i++) text.Append(i == 0 ? "" : "; ").Append(Describe(commands[i]));
+        fields[Agent + "command"] = text.Length == 0 ? "(not readable)" : text.ToString(0, Math.Min(text.Length, MaxCommand));
         if (kind is { } known) fields[Agent + "command_class"] = UipCommands.Name(known);
         fields[Agent + "decision"] = decision.ToString().ToLowerInvariant();
         fields[Agent + "rule"] = rule;
@@ -65,8 +72,8 @@ internal static class GuardRecord
         {
             text.Append(' ');
             string name = word.IndexOf('=') is > 0 and var equals ? word[..equals] : word;
-            // A word behind an unknown option can always be its value, also when it starts with a dash.
-            if (option == null ? IsOption(name) : Shown.Contains(name) || Flags.Contains(name))
+            // A word behind an option can always be its value, also when it looks like another option.
+            if (option == null && IsOption(name))
             {
                 text.Append(name);
                 bool joined = word.Length > name.Length;
@@ -87,7 +94,7 @@ internal static class GuardRecord
         }
         return text.ToString();
 
-        static string Value(string option, string value) => Shown.Contains(option) && IsHarmless(value) ? value : Hidden;
+        static string Value(string option, string value) => Shown.Contains(option) && value.Length <= MaxText && IsHarmless(value) ? value : Hidden;
     }
 
     // -phunter is an option with its value, so a short option must stand alone.
@@ -99,7 +106,7 @@ internal static class GuardRecord
 
     // Keys and paths of project files.
     private static bool IsReference(string word) => Guid.TryParse(word, out _) || word == "." ||
-        ProjectFiles.Any(extension => word.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && IsHarmless(word);
+        word.Length <= MaxText && ProjectFiles.Any(extension => word.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && IsHarmless(word);
 
     private static bool IsHarmless(string text) =>
         !text.Any(char.IsControl) && !text.Contains(ShellScript.Hole) && Scanner.Value.Find(text).Count == 0;

@@ -4,8 +4,8 @@
 --published reads the catalog that UiPath generates from the help of all its tools.
 
 A command that is missing from the table is denied by super guard until someone adds it with a class.
-UiPath could not read the help of some entries of its catalog. withoutHelp in the table lists the ones that
-somebody reviewed. Groups there have no class, so super guard denies them with all their subcommands.
+Some commands have no readable help, in the catalog of UiPath or on one operating system. withoutHelp in the table
+lists the ones that somebody reviewed. Groups there have no class, so super guard denies them with all their subcommands.
 """
 import argparse
 import json
@@ -47,10 +47,13 @@ def load_table(path=TABLE):
     return set(commands), table["aliases"], reviewed
 
 
+def groups_of(commands):
+    return {" ".join(words[:count]) for words in map(str.split, commands) for count in range(1, len(words))}
+
+
 def missing(found, commands, aliases, reviewed):
     """Names that the table holds neither as a command nor as a group of commands."""
-    groups = {" ".join(words[:count]) for words in map(str.split, commands) for count in range(1, len(words))}
-    groups.update(reviewed["groups"])
+    groups = groups_of(commands) | set(reviewed["groups"])
     return sorted(name for name in found if name not in commands and name not in groups and name not in aliases)
 
 
@@ -80,28 +83,35 @@ def subcommands(text):
 
 
 def run_help(path):
+    """The help text, or None if the command failed."""
     program = shutil.which("uip")
     if program is None:
         raise ValueError("uip is not on PATH.")
     result = subprocess.run([program, *path.split(), "--help", "--output", "json"], capture_output=True, text=True,
                             encoding="utf-8", timeout=120, env={**os.environ, **OFFLINE}, stdin=subprocess.DEVNULL)
-    return result.stdout if result.returncode == 0 else ""
+    return result.stdout if result.returncode == 0 else None
 
 
-def walk(help_text=run_help):
-    top = subcommands(help_text(""))
+def walk(commands, help_text=run_help):
+    """All names, and those whose help cannot be read. Such a name can hide subcommands."""
+    groups = groups_of(commands)
+    top = subcommands(help_text("") or "")
     if not top:
         raise ValueError("uip --help has no list of commands.")
-    found, pending = set(), [("", names) for names in top]
+    found, unread, pending = set(), set(), [("", names) for names in top]
     while pending:
         parent, names = pending.pop()
         found.update(f"{parent} {name}".strip() for name in names)
         path = f"{parent} {names[0]}".strip()
         if path.count(" ") > 6:
             raise ValueError("The help does not end.")
-        # A command without subcommands can answer with text.
-        pending.extend((path, child) for child in subcommands(help_text(path)) or [])
-    return found
+        text = help_text(path)
+        children = subcommands(text) if text is not None else None
+        # Only a known command without subcommands can answer with other text.
+        if text is None or path in groups and not children or children is None and path not in commands:
+            unread.add(path)
+        pending.extend((path, child) for child in children or [])
+    return found, unread
 
 
 def download(url=CATALOG):
@@ -129,7 +139,7 @@ def main():
     options = parser.parse_args()
     try:
         commands, aliases, reviewed = load_table()
-        found, unread = (walk(), set()) if options.installed else download()
+        found, unread = walk(commands) if options.installed else download()
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         print(f"Cannot compare the commands. {error}", file=sys.stderr)
         return 2

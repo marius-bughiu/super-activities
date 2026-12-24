@@ -48,6 +48,9 @@ public sealed class GuardAuditTests : IDisposable
     [InlineData("uip login --client-secret=plain-value-4821")]
     [InlineData("uip login --client-secret -plain-value-4821")]
     [InlineData("uip login --client-secret --plain-value-x4821")]
+    [InlineData("uip login --client-secret --tenant=plain-value-4821")]
+    [InlineData("uip login --client-secret --tenant plain-value-4821")]
+    [InlineData("uip login --client-secret --yes=plain-value-4821")]
     [InlineData("uip login --brand-new-secret plain-value-4821")]
     [InlineData("uip login -pplain-value-4821")]
     [InlineData("uip login 'plain-value-4821 with words'")]
@@ -72,6 +75,11 @@ public sealed class GuardAuditTests : IDisposable
     [Fact]
     public void ARecordShowsHarmlessArguments()
     {
+        _guard.Decide("uip rpa publish Orders.1.0.0.nupkg --personal-workspace --tenant Dev --brand-new-option --tenant Dev --output json");
+        Assert.Equal("uip rpa publish Orders.1.0.0.nupkg --personal-workspace --tenant Dev --brand-new-option *** *** --output json",
+            Assert.Single(_guard.Records())["agent.command"]);
+        Directory.Delete(_guard.Audit, recursive: true);
+
         _guard.Decide("uip or jobs start 5b1c5d3e-94a1-4d0c-9d0f-3c1c2f0a7a11 --folder-path 'Shared/Orders' --input-arguments '{}' --yes --tenant=Dev");
         Assert.Equal("uip or jobs start 5b1c5d3e-94a1-4d0c-9d0f-3c1c2f0a7a11 --folder-path Shared/Orders --input-arguments *** --yes --tenant=Dev",
             Assert.Single(_guard.Records())["agent.command"]);
@@ -82,6 +90,10 @@ public sealed class GuardAuditTests : IDisposable
     {
         _guard.Decide(string.Join(" && ", Enumerable.Repeat("uip or jobs list --folder-path Shared/Orders", 2000)));
         Assert.Equal(4096, Assert.Single(_guard.Records())["agent.command"].Length);
+        // A value that is too long for a name stays out.
+        Directory.Delete(_guard.Audit, recursive: true);
+        _guard.Decide("uip or jobs list --folder-path " + new string('a', 200_000));
+        Assert.Equal("uip or jobs list --folder-path ***", Assert.Single(_guard.Records())["agent.command"]);
     }
 
     [Fact]

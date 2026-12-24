@@ -5,8 +5,12 @@ namespace Super.Cli.Guard;
 /// <summary>Reads the common part of sh, Bash and zsh.</summary>
 internal sealed class BashScript(string text, int depth) : ShellScript(text, depth)
 {
+    // Each line of a document is compared with its marker.
+    private const int MaxMarker = 256;
+
     // Here-documents whose text starts on the next line.
     private readonly Queue<(ShellCommand Command, string End, bool Literal, bool Tabs, bool Return)> _pending = new();
+    private int _brace = -1;
 
     protected override void ReadList(char? close)
     {
@@ -141,14 +145,22 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
             else
             {
                 // A pattern or a brace list can stand for other text.
-                bool braces = c == '{' && !char.IsWhiteSpace(Peek(1)) && Source.IndexOf('}', Position) > Position + 1;
+                bool braces = c == '{' && !char.IsWhiteSpace(Peek(1)) && NextBrace() > Position + 1;
                 // [ and [[ are commands of their own.
-                bool pattern = c is '*' or '?' || c == '[' && !(word.ToString() is "" or "[" && Peek(1) is '[' or ' ');
+                bool command = word.Length == 0 || word.Length == 1 && word[0] == '[';
+                bool pattern = c is '*' or '?' || c == '[' && !(command && Peek(1) is '[' or ' ');
                 word.Append(pattern || braces ? Hole : c);
                 Position++;
             }
         }
         return word.ToString();
+    }
+
+    // Searching again for each opening brace would take too long in a line with many of them.
+    private int NextBrace()
+    {
+        if (_brace < Position && Source.IndexOf('}', Position) is var next) _brace = next < 0 ? int.MaxValue : next;
+        return _brace == int.MaxValue ? -1 : _brace;
     }
 
     private void ReadQuoted(StringBuilder word)
@@ -247,6 +259,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
         if (sign is "<<" or "<<-")
         {
+            if (target.Length > MaxMarker) throw new UnreadableCommandException("a here-document has a long end marker");
             command.Redirected = true;
             bool literal = Source.AsSpan(targetStart, Position - targetStart).IndexOfAny('\'', '"', '\\') >= 0;
             _pending.Enqueue((command, target, literal, sign == "<<-", Current == '\r'));
@@ -254,7 +267,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         else if (sign == "<<<")
         {
             command.Redirected = true;
-            command.Input += target + "\n";
+            command.AddInput(target + "\n");
         }
         // Joining the streams or dropping one changes nothing that matters here.
         else if (!(sign == ">&" && target is "1" or "2" || sign is ">" or "&>" && target == "/dev/null"))
@@ -290,7 +303,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 body.Append(line).Append('\n');
             }
             string text = body.ToString();
-            document.Command.Input += text;
+            document.Command.AddInput(text);
             // The shell runs substitutions in a document unless its end marker is quoted.
             if (!document.Literal && (text.Contains("$(", StringComparison.Ordinal) || text.Contains('`')))
                 throw new UnreadableCommandException("a here-document runs commands");

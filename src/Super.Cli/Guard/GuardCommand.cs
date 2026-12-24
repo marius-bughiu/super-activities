@@ -18,6 +18,12 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
         """;
     private const int MaxInput = 8 * 1024 * 1024;
 
+    /// <summary>
+    /// Time to read a command. Some agents run it if the hook does not answer in time, and the templates
+    /// give the hook 30 seconds.
+    /// </summary>
+    internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(10);
+
     internal static int Run(string[] args, Stream input, TextWriter output, TextWriter error)
     {
         if (args is ["guard", "--help" or "-h"])
@@ -60,7 +66,7 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
         return true;
     }
 
-    private string? Answer(Stream input, DateTime time)
+    internal string? Answer(Stream input, DateTime time)
     {
         AgentCall call;
         try { call = Hook.Read(ReadAll(input)); }
@@ -78,7 +84,10 @@ internal sealed record GuardCommand(AgentHook Hook, string? Policy, string? Audi
 
         // An agent that does not name its shell can use any of the shells of the system.
         bool[] shells = call.PowerShell is { } known ? [known] : OperatingSystem.IsWindows() ? [false, true] : [false];
-        var verdict = shells.Select(powerShell => Judge(text, powerShell, policy, commands)).MaxBy(item => item.Decision)!;
+        // The process ends after the answer, also while this still runs.
+        var judging = Task.Run(() => shells.Select(powerShell => Judge(text, powerShell, policy, commands)).MaxBy(item => item.Decision)!);
+        var verdict = judging.Wait(Limit) ? judging.Result
+            : new(policy.Unknown, "unreadable", "The command mentions uip, but takes too long to read. Run uip as a plain command of its own.");
         return verdict.Rule == "none" ? Hook.Write(Decision.None, "") : Finish(time, call, verdict);
     }
 

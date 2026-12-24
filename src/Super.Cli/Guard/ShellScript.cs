@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Super.Cli.Guard;
 
 /// <summary>A command line that this tool cannot read with certainty.</summary>
@@ -8,10 +10,13 @@ internal sealed class UnreadableCommandException(string reason) : Exception(reas
 /// </summary>
 internal sealed class ShellCommand
 {
+    private StringBuilder? _input;
+    private string? _text;
+
     internal List<string> Words { get; } = [];
     internal List<string> Assignments { get; } = [];
     /// <summary>Text of a here-document or here-string.</summary>
-    internal string? Input { get; set; }
+    internal string? Input => _text ??= _input?.ToString();
     /// <summary>Reads or writes a file or a stream.</summary>
     internal bool Redirected { get; set; }
     /// <summary>A PowerShell value, such as $items or 'text'. It starts no program.</summary>
@@ -27,7 +32,13 @@ internal sealed class ShellCommand
     /// <summary>Set by <see cref="UipCalls"/>: the command can print text that names uip.</summary>
     internal bool Prints { get; set; }
 
-    internal bool IsEmpty => Words.Count == 0 && Assignments.Count == 0 && Input == null && !Redirected;
+    internal bool IsEmpty => Words.Count == 0 && Assignments.Count == 0 && _input == null && !Redirected;
+
+    internal void AddInput(string text)
+    {
+        (_input ??= new()).Append(text);
+        _text = null;
+    }
 }
 
 /// <summary>The commands that pipes connect. UipCalls notes the last stage, and the last one that can do anything with its input.</summary>
@@ -48,6 +59,9 @@ internal abstract class ShellScript(string text, int depth)
 {
     internal const char Hole = '\0';
     private const int MaxDepth = 16;
+
+    // Groups that a word opened in the current list.
+    private int _groups;
 
     protected string Source { get; } = text;
     protected int Position { get; set; }
@@ -85,11 +99,12 @@ internal abstract class ShellScript(string text, int depth)
 
     private void ReadList(char close, PipeStage? outer)
     {
-        var (stage, reading, level) = (Stage, Reading, depth);
+        var (stage, reading, level, groups) = (Stage, Reading, depth, _groups);
         Enter();
         Stage = new(outer, new(), 0);
+        _groups = 0;
         ReadList(close);
-        (Stage, Reading, depth) = (stage, reading, level);
+        (Stage, Reading, depth, _groups) = (stage, reading, level, groups);
     }
 
     private void SetUser(int first)
@@ -110,13 +125,16 @@ internal abstract class ShellScript(string text, int depth)
     protected void OpenGroup()
     {
         Enter();
+        _groups++;
         Stage = new(Stage, new(), 0);
     }
 
     protected void CloseGroup()
     {
-        if (Stage.Outer == null) return;
-        Stage = Stage.Outer;
+        // It cannot end the bracket around it. The line would nest deeper than the count says.
+        if (_groups == 0) return;
+        _groups--;
+        Stage = Stage.Outer!;
         Leave();
     }
 

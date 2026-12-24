@@ -58,6 +58,12 @@ internal sealed class UipCommands
 
     internal ResolvedCommand Resolve(string[] words)
     {
+        const string Open = "The shell completes the command at run time.";
+        string path = "";
+        int start = 0;
+        for (int width; start < words.Length && (width = Width(words[start])) > 0; start += width)
+            if (words.Skip(start).Take(width).Any(IsOpen)) return Unknown(Open);
+        words = words[Math.Min(start, words.Length)..];
         if (words.Length == 0 || words is ["--version" or "-v"]) return new("", CommandClass.Local, [], IsHelp: true);
         // "uip orchestrator" is "uip or".
         if (_aliases.TryGetValue(words[0], out string? group)) words = [group, .. words[1..]];
@@ -65,19 +71,19 @@ internal sealed class UipCommands
         if (words[^1] is "--help" or "-h" && string.Join(' ', words[..^1]) is var topic && (topic.Length == 0 || Contains(topic)))
             return new(topic, CommandClass.Local, [], IsHelp: true);
 
-        string path = "";
         for (int i = 0; i < words.Length; i++)
         {
             string word = words[i];
-            if (word.Contains(ShellScript.Hole)) return Unknown("The shell completes the command at run time.");
+            if (IsOpen(word)) return Unknown(Open);
             if (word.StartsWith('-'))
             {
                 // "login" and "rpa debug" are commands and groups at once. Their options end the search.
                 if (_commands.TryGetValue(path, out var entry)) return new(path, entry, words[i..]);
-                int equals = word.IndexOf('=');
-                string name = equals < 0 ? word : word[..equals];
-                if (Valued.Contains(name)) i += equals < 0 ? 1 : 0;
-                else if (!Flags.Contains(word)) return Unknown("Write the command first and its options after it.");
+                int width = Width(word);
+                if (width == 0) return Unknown("Write the command first and its options after it.");
+                // A value that the shell completes can bring the words of another command.
+                if (width == 2 && i + 1 < words.Length && IsOpen(words[i + 1])) return Unknown(Open);
+                i += width - 1;
                 continue;
             }
             string next = Join(path, word);
@@ -89,6 +95,14 @@ internal sealed class UipCommands
         return _commands.TryGetValue(path, out var last) ? new(path, last, []) : Unknown("It needs a subcommand.");
 
         ResolvedCommand Unknown(string problem) => new(path, null, [], problem);
+        static bool IsOpen(string word) => word.Contains(ShellScript.Hole);
+    }
+
+    // How many words an option in front of the command takes. None if it is not a known one.
+    private static int Width(string word)
+    {
+        int equals = word.IndexOf('=');
+        return Valued.Contains(equals < 0 ? word : word[..equals]) ? equals < 0 ? 2 : 1 : Flags.Contains(word) ? 1 : 0;
     }
 
     private static string Join(string path, string word) => path.Length == 0 ? word : path + " " + word;

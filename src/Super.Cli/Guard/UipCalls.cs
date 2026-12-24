@@ -36,7 +36,7 @@ internal sealed partial class UipCalls
         "test-path", "write-output", "write-host", "out-null", "get-help"
     ];
     // These print their arguments. The others print a path, a file or nothing.
-    private static readonly HashSet<string> Printers = ["echo", "printf", "basename", "dirname", "date", "write-output"];
+    private static readonly HashSet<string> Printers = ["echo", "printf", "basename", "dirname", "date", "stat", "write-output"];
     // These read their input as data too, but options or arguments of some of them can run a program.
     private static readonly HashSet<string> Readers =
     [
@@ -88,8 +88,10 @@ internal sealed partial class UipCalls
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
-    [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z|[/\\]?@uipath[/\\]cli[/\\].*\.[cm]?js\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Package();
+    [GeneratedRegex(@"(?i)@uipath[/\\]cli[/\\]", RegexOptions.CultureInvariant)]
+    private static partial Regex PackageFolder();
 
     internal static UipCalls Find(string text, bool powerShell)
     {
@@ -186,9 +188,8 @@ internal sealed partial class UipCalls
         else if (IsInert(name, words))
         {
             command.Reads = true;
-            command.Prints |= command.Input is { } input && Mentions(input) || words.Any(Mentions) &&
-                (Printers.Contains(name) || name == "git" && words.Any(word => word.StartsWith("--format", StringComparison.Ordinal) ||
-                    word.StartsWith("--pretty", StringComparison.Ordinal)));
+            command.Prints |= command.Input is { } input && Mentions(input) ||
+                (Printers.Contains(name) || PrintsOption(name, words)) && words.Any(Mentions);
         }
         else
         {
@@ -197,6 +198,27 @@ internal sealed partial class UipCalls
             RefuseMention(command, [], name);
             command.Reads = Readers.Contains(name);
         }
+    }
+
+    // These options hold a format, a label or a separator, so the program prints their text too.
+    private static bool PrintsOption(string name, IReadOnlyList<string> words)
+    {
+        return name switch
+        {
+            "find" => Has("-printf", "-fprintf"),
+            "git" => Has("--format", "--pretty"),
+            "gh" => Has("--template", "--jq") || HasShort("tq"),
+            "grep" or "egrep" or "fgrep" => Has("--label"),
+            "rg" => Has("--replace", "--context-separator", "--field-") || HasShort("r"),
+            "diff" => words.Any(word => word.StartsWith("--", StringComparison.Ordinal) && (word.Contains("label") || word.Contains("format"))) || HasShort("L"),
+            "ls" or "ll" => Has("--time-style"),
+            "file" => Has("--separator") || HasShort("F"),
+            _ => false
+        };
+
+        bool Has(params string[] options) => words.Any(word => options.Any(option => word.StartsWith(option, StringComparison.Ordinal)));
+        // One dash can stand in front of several of them.
+        bool HasShort(string letters) => words.Any(word => word.Length > 1 && word[0] == '-' && word[1] != '-' && word.AsSpan().IndexOfAny(letters) > 0);
     }
 
     private static void RefuseMention(ShellCommand command, IEnumerable<string> words, string name)
@@ -279,10 +301,17 @@ internal sealed partial class UipCalls
     {
         for (int i = 1; i < words.Count; i++)
         {
-            if (words[i] is not ("-exec" or "-execdir" or "-ok" or "-okdir")) continue;
+            if (!Runs(words[i])) continue;
             var run = words.Skip(i + 1).TakeWhile(word => word is not (";" or "+")).Append(Hole.ToString()).ToArray();
+            // An option of the same name inside is an argument of that program, unless the shell puts the end in front of it.
+            if (run.Any(Runs) && run.SkipLast(1).Any(word => word.Contains(Hole)))
+                throw new UnreadableCommandException("the shell completes the command at run time");
             Inspect(command, run, depth + 1, direct: false);
+            i += run.Length;
         }
+        command.Prints |= PrintsOption("find", words) && words.Any(Mentions);
+
+        static bool Runs(string word) => word is "-exec" or "-execdir" or "-ok" or "-okdir";
     }
 
     private void InspectPackageRunner(ShellCommand command, IReadOnlyList<string> words, string name, int depth)
@@ -364,8 +393,8 @@ internal sealed partial class UipCalls
     }
 
     private static bool IsPackageOption(IReadOnlyList<string> words, int index) =>
-        words[index - 1] is "-p" or "--package" && Package().IsMatch(words[index]) ||
-        words[index].StartsWith("--package=", StringComparison.Ordinal) && Package().IsMatch(words[index]["--package=".Length..]);
+        words[index - 1] is "-p" or "--package" && IsPackage(words[index]) ||
+        words[index].StartsWith("--package=", StringComparison.Ordinal) && IsPackage(words[index]["--package=".Length..]);
 
     // The words between a wrapper and its command set variables and options.
     private static void RefuseSkipped(IReadOnlyList<string> words, int end, string name)
@@ -391,7 +420,11 @@ internal sealed partial class UipCalls
 
     private static bool IsDuration(string word) => word.Length > 0 && char.IsAsciiDigit(word[0]) && word.All(c => char.IsAsciiDigit(c) || "smhd.".Contains(c));
 
-    private static bool IsUip(string word) => BaseName(word) == "uip" || Package().IsMatch(word);
+    private static bool IsUip(string word) => BaseName(word) == "uip" || IsPackage(word);
+
+    // Its name in npm, or a script in its folder.
+    private static bool IsPackage(string word) => Package().IsMatch(word) || word.EndsWith("js", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetExtension(word).ToLowerInvariant() is ".js" or ".cjs" or ".mjs" && PackageFolder().IsMatch(word);
 
     // The program without folder and extension, or null when the shell completes the name at run time.
     private static string? BaseName(string word)

@@ -86,8 +86,8 @@ to `ssh`, `node` or `python3` is denied, because these programs could run it.
 to validate a project. `control` holds commands that change the sign-in or the CLI, run code of the
 project or pass on any request. `uip ... --help` never needs a question.
 
-The [command table](../src/Super.Cli/Guard/uip-commands.json) has 1,662 commands. It comes from UiPath's
-[published catalog](https://github.com/UiPath/skills/blob/2c7e867f31373070c12fd255154ebdb98bdbbbb3/assets/uip-catalog-snapshot.json)
+The [command table](../src/Super.Cli/Guard/uip-commands.json) has 1,669 commands. It comes from UiPath's
+[published catalog](https://github.com/UiPath/skills/blob/cd01d875673912f1dbb777f7de4d1209096d5f6f/assets/uip-catalog-snapshot.json)
 of the help of all `uip` tools for versions 1.207 to 1.210, read on 2026-12-24. We compared it with 130 of the 348 pages of the
 [2026.10 user guide](https://docs.uipath.com/uipath-cli/standalone/2026.10/user-guide), because the site refused the rest.
 **The classes are our reading of names and descriptions, not a statement of UiPath.** Please report a command in the
@@ -192,7 +192,9 @@ We read these pages on **2026-12-24** and tested the payloads and answers they d
   not say which version introduced `force_ask`. Update Antigravity and test the question first.
 
 The answer takes about 0.1 seconds, mostly for the start of .NET. [A test](../tests/Super.Cli.Tests/Guard/GuardLatencyTests.cs)
-fails when the 95th percentile of 40 starts reaches 500 ms on a CI runner.
+fails when the 95th percentile of 40 starts reaches 500 ms on a CI runner. A command that is longer than 256 Ki characters or takes
+more than 10 seconds to read is denied. The templates give the hook 30 seconds, because some agents run the command when a hook
+takes too long. Keep a limit of your own above 10 seconds.
 
 ## Limits
 
