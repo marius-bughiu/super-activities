@@ -145,7 +145,8 @@ workflow scope without an explicit context contributes only to the pipeline tota
 - `Dispose` stops admission and requests a drain. A preceding flush of the same events
   shares its deadline with disposal. Once the wait expires,
   cancellation runs off the caller thread. The caller does not wait for the sink to end. It only waits
-  for the warning in the Robot log, up to one second if the log hangs. An uncooperative sink can continue to occupy its
+  for the warning in the Robot log, up to one second if the log hangs. The warning says whether events may be lost or
+  only the cleanup of the sink is late. An uncooperative sink can continue to occupy its
   worker. The worker calls the sink's `IDisposable.Dispose` only after export finishes.
   `Completion` lets a host observe final cleanup after a timeout. It can remain incomplete
   while the sink is stuck. Keep any additional wait out of workflow callbacks.

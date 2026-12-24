@@ -388,7 +388,7 @@ public sealed class SinkPipeline : IDisposable
     public void Dispose()
     {
         long start = Environment.TickCount64;
-        bool report;
+        string? warning;
         lock (_gate)
         {
             if (_closing) return;
@@ -396,9 +396,9 @@ public sealed class SinkPipeline : IDisposable
             start = _accepted > 0 && _accepted == _flushThrough ? _flushStarted : StartOfWait(start);
             bool alreadyTimedOut = _timedOutThrough == _accepted;
             if (!alreadyTimedOut && Wait(_accepted, IsCompleted, start)) return;
-            report = !alreadyTimedOut && _processed < _accepted;
+            warning = alreadyTimedOut ? null : Unfinished("disposal");
         }
-        AwaitLog([GiveUp(report ? "Sink disposal timed out. Unsent telemetry may be lost." : null)]);
+        AwaitLog([GiveUp(warning)]);
     }
 
     internal void BeginClose()
@@ -427,14 +427,19 @@ public sealed class SinkPipeline : IDisposable
     /// <returns>Ends when the Robot log has the warning about a sink that is out of time.</returns>
     internal Task FinishShutdown(long start)
     {
-        bool report;
+        string? warning;
         lock (_gate)
         {
-            report = _timedOutThrough < _accepted;
+            bool alreadyTimedOut = _timedOutThrough >= _accepted;
             if (Wait(_accepted, IsCompleted, start)) return Task.CompletedTask;
+            warning = alreadyTimedOut ? null : Unfinished("shutdown");
         }
-        return GiveUp(report ? "Sink shutdown timed out. Unsent telemetry may be lost." : null);
+        return GiveUp(warning);
     }
+
+    // Call this under the lock. A sink that has every event can still be busy with its cleanup.
+    private string Unfinished(string step) => _processed < _accepted ? $"Sink {step} timed out. Unsent telemetry may be lost."
+        : "Sink cleanup timed out after all events were processed.";
 
     private Task GiveUp(string? warning)
     {

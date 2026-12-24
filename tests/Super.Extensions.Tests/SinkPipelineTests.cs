@@ -656,6 +656,67 @@ public sealed class SinkPipelineTests
         finally { stalled.Set(); }
     }
 
+    // Only an event that the sink does not have yet can be lost. Its cleanup can hang too.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AWarningTellsAHangingCleanupFromEventsThatMayBeLost(bool together, bool delivers)
+    {
+        using var stalled = new ManualResetEventSlim();
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var robot = (RecordingExecutorRuntime)runtime;
+        SinkPipeline pipeline;
+        using (new RuntimeScope(runtime, null))
+            pipeline = new(new Probe(async (_, token) => await Task.Delay(delivers ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, token), () => stalled.Wait(3 * Guard)),
+                new() { BatchDelay = TimeSpan.Zero, MaxRetries = 0, DrainTimeout = ShortDeadline });
+        try
+        {
+            Assert.True(pipeline.TryEnqueue(new("step")));
+            Assert.True(!delivers || SpinWait.SpinUntil(() => pipeline.ExportedCount == 1, Guard));
+            await Task.Run(() =>
+            {
+                if (together) SinkShutdown.Drain([pipeline]);
+                else pipeline.Dispose();
+            }).WaitAsync(Guard);
+            Assert.True(SpinWait.SpinUntil(() => { lock (robot.Messages) return robot.Messages.Count > 0; }, Guard));
+        }
+        finally { stalled.Set(); }
+        await pipeline.Completion.WaitAsync(Guard);
+        string message = Assert.Single(robot.Messages);
+        Assert.Equal(delivers, message.Contains("Sink cleanup timed out after all events were processed."));
+        Assert.Equal(!delivers, message.Contains("Unsent telemetry may be lost."));
+    }
+
+    // Two waits after each other would take a second longer. Only one of three attempts has to show that there is no other wait,
+    // because a busy machine can hold up each of them.
+    [Fact]
+    public async Task SinksAndARobotLogThatHangShareOneMoreSecond()
+    {
+        long best = long.MaxValue;
+        for (int i = 0; i < 3 && best > 1900; i++)
+        {
+            using var stalled = new ManualResetEventSlim();
+            var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+            ((RecordingExecutorRuntime)runtime).Logging = _ => stalled.Wait(3 * Guard);
+            SinkPipeline[] pipelines;
+            using (new RuntimeScope(runtime, null))
+                pipelines = [.. Enumerable.Range(0, 2).Select(_ => new SinkPipeline(new Probe((_, _) => { stalled.Wait(3 * Guard); return ValueTask.CompletedTask; }),
+                    new() { BatchDelay = TimeSpan.Zero, MaxRetries = 0, DrainTimeout = ShortDeadline }))];
+            try
+            {
+                Assert.All(pipelines, pipeline => Assert.True(pipeline.TryEnqueue(new("step"))));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                await Task.Run(() => SinkShutdown.Drain(pipelines, ends: true)).WaitAsync(Guard);
+                best = Math.Min(best, clock.ElapsedMilliseconds - (long)ShortDeadline.TotalMilliseconds);
+            }
+            finally { stalled.Set(); }
+            await Task.WhenAll(pipelines.Select(pipeline => pipeline.Completion)).WaitAsync(Guard);
+        }
+        Assert.InRange(best, 900, 1900);
+    }
+
     // The events before the last ones finish shortly before their time is over. The last ones get the rest and no new timeout.
     [Fact]
     public void ASlowSinkGetsOneTimeoutForTheWholeEndOfARun()

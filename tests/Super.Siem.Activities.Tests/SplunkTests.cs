@@ -336,8 +336,8 @@ public sealed class SplunkTests : IDisposable
     [InlineData("not a label", null, null, "short fixed event name")]
     [InlineData("AccessApproved", "_audit", null, "valid index and source type")]
     [InlineData("AccessApproved", null, "white space", "valid index and source type")]
-    [InlineData("AccessApproved", HecServer.Token, null, "repeats a credential")]
-    [InlineData("AccessApproved", null, HecServer.Token, "repeats a credential")]
+    [InlineData("AccessApproved", HecServer.Token, null, "The index for Send Splunk Event repeats a credential")]
+    [InlineData("AccessApproved", null, HecServer.Token, "The source type for Send Splunk Event repeats a credential")]
     public void SendSplunkEventRefusesNamesThatAreNotFixedAndSafe(string name, string? index, string? sourceType, string reason)
     {
         Assert.Null(Run(SendToSplunk(name, index, sourceType)));

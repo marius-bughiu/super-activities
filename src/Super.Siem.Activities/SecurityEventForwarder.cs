@@ -126,12 +126,16 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
                 problem = $"Send {(splunk == null ? "Security" : "Splunk")} Event needs a short fixed event name, such as AccessApproved.";
             else if (splunk?.IsValid == false)
                 problem = "Send Splunk Event needs a valid index and source type or none.";
-            else if (!record.Business(name, properties, sender._settings.Properties) ||
-                splunk is { Index: { } index } && !record.Allows(index) || splunk is { SourceType: { } type } && !record.Allows(type))
-                problem = "The name of a security event repeats a credential or matches the redaction policy.";
+            else if (Rejected() is { } input)
+                problem = $"The {input} repeats a credential or matches the redaction policy.";
             else return splunk == null ? session.Offer(record) : session.OfferSplunk(record, splunk);
             RunHealth.Warn("SUPER-D014", problem + " No event was sent.");
             return false;
+
+            // Says which one, because its text must not be in the log.
+            string? Rejected() => !record.Business(name, properties, sender._settings.Properties) ? "name of a security event"
+                : splunk is { Index: { } index } && !record.Allows(index) ? "index for Send Splunk Event"
+                : splunk is { SourceType: { } type } && !record.Allows(type) ? "source type for Send Splunk Event" : null;
         });
 
     internal static bool Test(ActivityContext context) =>
@@ -306,11 +310,9 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         public void Dispose()
         {
             Settle();
-            // Close them together. One after the other, each stuck destination would add its own wait to the run.
-            SinkPipeline[] pipelines = [.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()];
-            SinkShutdown.Drain(pipelines);
-            // Only a destination that is out of time knows what it lost, and it writes this to the log before it ends.
-            SinkPipeline.AwaitLog(pipelines.Select(pipeline => pipeline.Completion));
+            // Close them together. One after the other, each stuck destination would add its own wait to the run. Only a
+            // destination that is out of time knows what it lost, and it writes this to the log before it ends.
+            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()], ends: true);
         }
     }
 }

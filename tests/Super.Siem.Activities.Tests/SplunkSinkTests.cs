@@ -514,6 +514,23 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Empty(Reports);
     }
 
+    // The refused event has no number. The ones behind it go out again and wait for theirs.
+    [Fact]
+    public async Task EventsBehindARefusedOneAreConfirmedLater()
+    {
+        using var sink = Sink(acknowledge: true);
+        _server.IndexingPaused = true;
+        var batch = Items(3);
+        _server.Damaged = _sent[0];
+        var export = Export(sink, batch);
+        await Until(() => _server.Requests.Count(request => !request.IsEvents) > 1);
+        Assert.False(export.IsCompleted);
+        _server.ResumeIndexing();
+        Assert.False(await export);
+        Assert.Equal(_sent[1..], Received);
+        Assert.Contains("HTTP 400, code 6", Assert.Single(Reports));
+    }
+
     // The indexer has answered with success and stops before it wrote anything.
     [Fact]
     public async Task EventsThatAStoppedIndexerForgotAreSentAgainAndNoneIsLost()

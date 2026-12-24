@@ -193,7 +193,7 @@ internal sealed class HecServer : IDisposable
             id = state.Next;
             _channels[channel] = (state.Next + 1, state.Ready);
         }
-        if (IndexingPaused) _memory.Add((channel, id ?? 0, [.. events]));
+        if (events.Count > 0 && IndexingPaused) _memory.Add((channel, id ?? 0, [.. events]));
         else if (events.Count > 0) Finish(channel, id ?? 0, [.. events]);
         // The events before an invalid one have an acknowledgement too.
         return problem is { } found ? Code(400, found.Code, found.Text, found.Event, HideRefusedAcks ? null : id) : Code(200, 0, "Success", ack: id);
