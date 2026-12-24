@@ -77,10 +77,13 @@
       "type": ["object", "null"],
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["literal", "visualBasic", "csharp", "type", "markup", "null", "reference", "object"] },
+        "kind": {
+          "enum": ["literal", "visualBasic", "csharp", "type", "markup", "null", "reference", "object"],
+          "description": "markup is a text in braces that a reader of XAML does not accept. Valid markup is an object, and each argument is a property."
+        },
         "text": { "type": "string", "description": "An expression has no brackets. At most 20,000 characters and dots. A longer text starts near the first difference." },
         "length": { "type": "integer", "minimum": 0, "description": "The full length of a text that was cut." },
-        "canonical": { "type": "string", "description": "The full name of a type with its namespace, or markup with such names. The text has only the short names." },
+        "canonical": { "type": "string", "description": "The full name of a type with its namespace. The text has only the short name." },
         "line": { "type": "integer", "minimum": 1, "description": "The line of the step or object that a reference leads to. Two steps can have the same name." },
         "idRef": { "type": "string", "description": "The IdRef of the step that a reference leads to." },
         "hidden": { "type": "string", "description": "The kind of secret that the value looks like. The value has no text then." }

@@ -65,12 +65,16 @@ A few details:
 - In the name of a type a prefix stands for its namespace, so another prefix is no change. In any other text, such as
   the message of a Write Line, it is part of the text. The report cannot tell the two apart for the property of a custom
   activity. If its text has a prefix that now stands for another namespace, both namespaces are listed.
+- An attribute can hold [markup](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/markup-extensions-overview)
+  such as `{ui:Text Key=Title}`. Its spaces, quotes and the order of its named arguments are no change. The report names the
+  argument that is another one, as in `Label.Key`. Braces that no reader accepts are compared as they are.
 - An empty property element counts like a missing one. An explicit null of a new or removed activity is not listed.
 - A merge can leave a file that no longer loads, although each value in it is an old one. **Set twice** names a property that
   comes from both sides, **x:Name of another object** a label that two objects have, and **Not in mc:Ignorable** a
   namespace of the designer that the file uses without [listing its prefix](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/mc-ignorable-attribute).
 - Studio writes imports and references as two lists. An older file can have the attribute `VisualBasic.Settings` instead, which
-  takes them from the XML namespaces of the file. The report then lists every namespace that was added or removed.
+  takes them from the XML namespaces of the file. The report then lists every namespace that was added or removed. **Empty
+  list** names one of the two lists that is in the file without any entry.
 - In `project.json` the kind of a value counts too. `["Private:*"]` is a list and not the same as `"Private:*"`.
   Dependencies, entry points and test cases have names, so their order has no effect.
 - `mscorlib`, `System.Private.CoreLib`, `System.Runtime` and `netstandard` name the same core types. Migrating a project

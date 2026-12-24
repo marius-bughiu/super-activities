@@ -116,8 +116,12 @@ internal sealed class WorkflowTree(XamlObject source)
             var type = argument.Text("Type");
             string direction = "Property", display = type?.Text ?? "", key = type?.Canonical ?? "";
             foreach (string kind in (string[])["In", "Out", "InOut"])
-                if (display.StartsWith(kind + "Argument", StringComparison.Ordinal))
-                    (direction, display) = (kind, display.EndsWith(')') ? display[(kind.Length + 9)..^1] : "Object");
+            {
+                // A package can have a type with the same short name.
+                string wrapper = XamlTypeName.Of(XamlTypeName.Activities, kind + "Argument").Key;
+                if (key == wrapper) (direction, display) = (kind, "Object");
+                else if (key.StartsWith(wrapper + "(", StringComparison.Ordinal) && key.EndsWith(')')) (direction, display) = (kind, display[(kind.Length + 9)..^1]);
+            }
             var properties = Others(argument, label == null ? null : "Name", type == null ? null : "Type");
             if (defaults.Remove(name, out var value))
             {
@@ -145,10 +149,17 @@ internal sealed class WorkflowTree(XamlObject source)
     private void Import(XamlMember member, SortedSet<string> names, string type, Func<XamlValue, string?> name)
     {
         var rest = member;
-        // It makes no difference which of the two lists it is. An empty one is not the same as none, which leaves the default imports.
-        if (member.Items is [XamlObject { Type.Key: XamlTypeName.List or XamlTypeName.Collection } list] && list.Text(XamlObject.TypeArguments)?.Canonical == type
-            && list.Member(XamlObject.Content) is { } items)
+        // It makes no difference which of the two lists it is.
+        if (member.Items is [XamlObject { Type.Key: XamlTypeName.List or XamlTypeName.Collection } list] && list.Text(XamlObject.TypeArguments)?.Canonical == type)
         {
+            // An empty list is not the same as none.
+            var items = list.Member(XamlObject.Content);
+            if (items == null)
+            {
+                var empty = new XamlMember(member.Key + " empty", "Empty list"); // No member of a file has a space in its key.
+                empty.Items.Add(new XamlText(TextKind.Literal, member.Name) { Line = list.Line });
+                Properties.Add(empty);
+            }
             rest = new(member.Key, member.Name);
             var others = new XamlObject(list.Type) { Name = list.Name, Annotation = list.Annotation, Line = list.Line, Original = list };
             foreach (var part in list.Members)
@@ -271,7 +282,7 @@ internal sealed class WorkflowTree(XamlObject source)
                 // count for the place, or an activity could go from one to the other without a trace.
                 string name = slot.Length == 0 ? Slot(member) : slot, place = value.Key is { } key ? $"{name}[{key.Index}]" : index == 0 ? slot : $"{name}[{index}]";
                 index++;
-                var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, Line = value.Line, Original = value };
+                var copy = new XamlObject(value.Type) { Key = value.Key, Name = value.Name, Annotation = value.Annotation, IsMarkup = value.IsMarkup, Line = value.Line, Original = value };
                 bool same = true;
                 foreach (var part in value.Members)
                 {
@@ -305,6 +316,6 @@ internal sealed class WorkflowTree(XamlObject source)
 
     // Studio gives each activity an ID and a display name. Files from other tools can lack both, so a standard
     // type and any object inside a standard container count without them.
-    private static bool IsActivity(XamlObject value, XamlObject owner) => !IsPart(value.Type)
+    private static bool IsActivity(XamlObject value, XamlObject owner) => !value.IsMarkup && !IsPart(value.Type)
         && (value.IdRef != null || value.Member("DisplayName") != null || value.Type.IsActivityType || owner.Type.IsActivityType && !value.Type.IsXaml);
 }

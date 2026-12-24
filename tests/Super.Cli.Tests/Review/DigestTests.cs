@@ -57,6 +57,23 @@ public sealed class DigestTests : IDisposable
         Assert.Contains("\nMain.xaml: 6 activities\n", digest);
     }
 
+    // Upper and lower case mean nothing to Windows.
+    [Fact]
+    public async Task ThePathOfAProjectCanHaveOtherLetters()
+    {
+        string manifest = _folder.Write("Project.json", """{ "name": "Other", "main": "start.XAML" }""");
+        foreach (string name in new[] { "Start.xaml", "Always.xaml" }) _folder.Write(name, "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" />");
+        string digest = await DigestAsync(0, _folder.Root);
+        Assert.StartsWith("Project \"Other\" (Process, Windows - Legacy, VisualBasic), main start.XAML\nStart.xaml: 1 activity\n", digest);
+        Assert.Equal(digest, await DigestAsync(0, manifest));
+        // A folder on Linux can have both. The path says which one counts.
+        string second = _folder.Write("project.json", """{ "name": "Second" }""");
+        bool both = Directory.GetFiles(_folder.Root, "*.json").Length == 2;
+        Assert.StartsWith("Project \"Second\"", await DigestAsync(0, _folder.Root));
+        Assert.StartsWith("Project \"Second\"", await DigestAsync(0, second));
+        Assert.StartsWith(both ? "Project \"Other\"" : "Project \"Second\"", await DigestAsync(0, manifest));
+    }
+
     [Fact]
     public async Task ManyFilesAreCutBehindTheFirstOnes()
     {

@@ -18,6 +18,8 @@ internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = 
     internal TextKind Kind => kind;
     internal string Text => text;
     internal XamlTypeName? Type => type;
+    /// <summary>The text names several types.</summary>
+    internal bool IsList { get; init; }
     /// <summary>An attribute with the same text cannot mean this type, such as a number for a property that takes any object.</summary>
     internal bool HasOwnType { get; init; }
     /// <summary>
@@ -33,7 +35,7 @@ internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = 
     internal string Source => kind switch { TextKind.VisualBasic => $"[{text}]", TextKind.Null => "", _ => text };
     /// <summary>The value of a property that takes a text, where brackets are part of it. Null for null, a type or markup.</summary>
     internal string? Verbatim => kind is TextKind.Literal or TextKind.VisualBasic ? Canonical : null;
-    internal XamlText WithType(XamlTypeName? other, bool own = false) => new(kind, text, other, canonical) { Key = Key, Line = Line, HasOwnType = own, Namespaces = Namespaces };
+    internal XamlText WithType(XamlTypeName? other, bool own = false) => new(kind, text, other, canonical) { Key = Key, Line = Line, IsList = IsList, HasOwnType = own, Namespaces = Namespaces };
 }
 
 /// <summary>An x:Reference to an activity, a step or another object. Its name is only a label in the file, so the target counts.</summary>
@@ -60,6 +62,8 @@ internal sealed class XamlObject(XamlTypeName type) : XamlValue
     private readonly Dictionary<string, XamlMember> _members = new(StringComparer.Ordinal);
 
     internal XamlTypeName Type => type;
+    /// <summary>The text of an attribute, such as {ui:Text Key=Title}. It is a value and never an activity.</summary>
+    internal bool IsMarkup { get; init; }
     /// <summary>The x:Name that references use.</summary>
     internal string? Name { get; set; }
     internal string? IdRef { get; set; }

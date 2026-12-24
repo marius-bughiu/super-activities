@@ -15,7 +15,7 @@ public sealed class WorkflowDiffTests
     public static TheoryData<string, string> Rewrites()
     {
         var data = new TheoryData<string, string>();
-        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "Data/Review/ElseIf.xaml", "Data/Review/References.xaml", "workflow-review/after/Main.xaml" })
+        foreach (string file in new[] { "Data/Review/Framework.xaml", "Data/Review/Flowchart.xaml", "Data/Review/ElseIf.xaml", "Data/Review/References.xaml", "Data/Review/Markup.xaml", "workflow-review/after/Main.xaml" })
             foreach (string rewrite in XamlRewriter.Names) data.Add(file, rewrite);
         return data;
     }
@@ -38,7 +38,7 @@ public sealed class WorkflowDiffTests
     {
         string[] files = Corpus();
         Assert.True(files.Length > 60, $"Only {files.Length} files.");
-        files = [.. files, Fixture("ElseIf.xaml"), Fixture("References.xaml")];
+        files = [.. files, Fixture("ElseIf.xaml"), Fixture("References.xaml"), Fixture("Markup.xaml")];
         foreach (string file in files)
         {
             string text = File.ReadAllText(file);
@@ -59,7 +59,7 @@ public sealed class WorkflowDiffTests
     [Fact]
     public async Task EveryChangeThatARunCanNoticeIsReported()
     {
-        string[] fixtures = [Fixture("Framework.xaml"), Fixture("Flowchart.xaml"), Fixture("ElseIf.xaml"), Fixture("References.xaml")];
+        string[] small = [Fixture("References.xaml"), Fixture("Markup.xaml")], fixtures = [Fixture("Framework.xaml"), Fixture("Flowchart.xaml"), Fixture("ElseIf.xaml"), .. small];
         var files = Corpus().Concat(fixtures);
         var hidden = new ConcurrentBag<string>();
         int compared = 0;
@@ -72,7 +72,7 @@ public sealed class WorkflowDiffTests
             // All of them take minutes. The seed keeps the choice the same.
             var random = new Random(7);
             int count = Mutations(XDocument.Parse(text)).Count();
-            foreach (int i in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(item.File == Fixture("References.xaml") ? count : 200))
+            foreach (int i in Enumerable.Range(0, count).OrderBy(_ => random.Next()).Take(small.Contains(item.File) ? count : 200))
             {
                 var copy = XDocument.Parse(text);
                 var (name, change) = Mutations(copy).ElementAt(i);
@@ -122,6 +122,12 @@ public sealed class WorkflowDiffTests
                     yield return (label + " with another argument", () => attribute.Value = value[..^1] + " X}");
                     if (value.Contains(' ')) yield return (label + " with an unknown argument", () => attribute.Value = value.Insert(value.IndexOf(' ') + 1, "X="));
                 }
+                if (value.StartsWith('{') && !value.StartsWith("{}", StringComparison.Ordinal) && !value.Contains("Reference"))
+                    foreach (System.Text.RegularExpressions.Match word in System.Text.RegularExpressions.Regex.Matches(value, @"\w+"))
+                    {
+                        yield return ($"{label} with {word}X", () => attribute.Value = value.Insert(word.Index + word.Length, "X"));
+                        yield return ($"{label} with a brace at {word}", () => attribute.Value = value.Insert(word.Index + word.Length, "{"));
+                    }
                 if (attribute.Name == x + "Key" && value is "" or "{x:Null}") yield return (label + " null", () => attribute.Value = value.Length == 0 ? "{x:Null}" : "");
                 yield return (label + " as text", () => attribute.Value = "{}" + (value.StartsWith('{') ? value : $"{{{value}}}"));
                 if (attribute.Name.Namespace == XNamespace.None) yield return (label + " also as an element", () => element.AddFirst(new XElement(element.Name.Namespace + $"{element.Name.LocalName}.{attribute.Name.LocalName}", value)));
@@ -202,6 +208,8 @@ public sealed class WorkflowDiffTests
             foreach (var label in labels.Where(label => label.Parent!.Name.LocalName is not ("FlowStep" or "FlowDecision" or "FlowSwitch" or "State")))
                 yield return ($"a step leads to {label.Value}", () => step.Nodes().OfType<XText>().First().Value = label.Value);
         foreach (var label in labels.Skip(1)) yield return ($"{label.Value} named {labels[0].Value}", () => label.Value = labels[0].Value);
+        foreach (var label in labels) yield return ($"{label.Value} without a name", () => label.Value += "-");
+        foreach (var element in all.Where(element => element.Name == x + "Reference")) yield return ($"{element.Value} with a label", () => element.SetAttributeValue(x + "Name", "label"));
         // Two variables of one list that trade their places are no change.
         foreach (var (first, second) in from first in labels from second in labels where string.CompareOrdinal(first.Value, second.Value) < 0 select (first, second))
             if (used.Any(use => !use.Free && (use.Name == first.Value || use.Name == second.Value))) yield return ($"{first.Value} and {second.Value} traded", () => (first.Value, second.Value) = (second.Value, first.Value));
@@ -363,6 +371,49 @@ public sealed class WorkflowDiffTests
         Assert.Equal(["Changed Workflow Main, VisualBasic.Settings: Assembly references -> Assembly reference"], Changes(With(data, "Assembly references"), With(data, "Assembly reference")));
     }
 
+    // Studio writes one of two types of lists. An empty list is still a list, and not the same as none.
+    [Theory]
+    [InlineData("NamespacesForImplementation", "x:String", "<x:String>System</x:String>")]
+    [InlineData("ReferencesForImplementation", "AssemblyReference", "<AssemblyReference>System</AssemblyReference>")]
+    public void AnEmptyListOfImportsIsNotTheSameAsNone(string name, string type, string entry)
+    {
+        string With(string list, string content, string types) => Header.Replace("x:Class", """xmlns:l="clr-namespace:System.Collections.Generic;assembly=mscorlib" xmlns:c="clr-namespace:System.Collections.ObjectModel;assembly=mscorlib" x:Class""")
+            + $"<TextExpression.{name}><{list} x:TypeArguments=\"{types}\">{content}</{list}></TextExpression.{name}><Sequence /></Activity>";
+        string empty = With("l:List", "", type), none = Header + "<Sequence /></Activity>";
+        Assert.Empty(Diff(empty, With("c:Collection", "", type)));
+        Assert.Empty(Diff(With("l:List", entry, type), With("c:Collection", entry, type)));
+        foreach (var (before, after) in new[] { (none, empty), (empty, none) })
+        {
+            var change = Assert.Single(Diff(before, after));
+            var property = Assert.Single(change.Properties);
+            Assert.Equal((ItemKind.Workflow, "Empty list", "TextExpression." + name), (change.Item, property.Name, Source(property.Before ?? property.After)));
+        }
+        Assert.Equal([ItemKind.Workflow, name[0] == 'N' ? ItemKind.Import : ItemKind.Reference], Diff(With("l:List", entry, type), empty).Select(change => change.Item).Order());
+        // Any other list does not load.
+        Assert.NotEmpty(Diff(empty, With("l:List", "", "x:Int32")));
+        // Both can be empty.
+        string both = empty.Replace("<Sequence", string.Concat(new[] { "Namespaces", "References" }.Where(other => !name.StartsWith(other, StringComparison.Ordinal))
+            .Select(other => $"<TextExpression.{other}ForImplementation><l:List x:TypeArguments=\"{(other[0] == 'N' ? "x:String" : "AssemblyReference")}\" /></TextExpression.{other}ForImplementation>")) + "<Sequence");
+        Assert.Equal(2, Assert.Single(Diff(none, both)).Properties.Count);
+    }
+
+    // A package can have a type with the same short name as an argument.
+    [Theory]
+    [InlineData("InArgument(x:String)", "In", "String")]
+    [InlineData("wf:InOutArgument(ui:Order)", "InOut", "Order")]
+    [InlineData("OutArgument", "Out", "Object")]
+    [InlineData("ui:InArgument(x:String)", "Property", "InArgument(String)")]
+    [InlineData("InArgument(x:String)[]", "Property", "InArgument(String)[]")]
+    [InlineData("InArgumentOptions", "Property", "InArgumentOptions")]
+    [InlineData("InArgumentOptions(x:String)", "Property", "InArgumentOptions(String)")]
+    public void OnlyTheArgumentsOfAWorkflowHaveADirection(string type, string direction, string display)
+    {
+        string text = Header.Replace("x:Class", "xmlns:wf=\"clr-namespace:System.Activities;assembly=System.Activities\" x:Class") + $"""<x:Members><x:Property Name="a" Type="{type}" /></x:Members><Sequence /></Activity>""";
+        var argument = Assert.Single(WorkflowTree.Parse(text).Arguments);
+        Assert.Equal((direction, display), (argument.Direction, argument.Type));
+        Assert.Contains($"\n {(direction == "Property" ? "property" : direction.ToLowerInvariant())} a {display}\n", new Digest([], [new("Main.xaml", WorkflowTree.Parse(text), null)]).Write(4000));
+    }
+
     [Fact]
     public void AnActivityThatChangesToThePropertyOfAnotherPackageMoved()
     {
@@ -428,6 +479,34 @@ public sealed class WorkflowDiffTests
         var change = Assert.Single(Diff(With("two"), With("one")));
         Assert.Equal((ItemKind.Variable, "b", "x:Name of another object"), (change.Item, change.Name, Assert.Single(change.Properties).Name));
         Assert.Empty(Diff(With("two"), With("three")));
+    }
+
+    // Labels do not count, but a file with anything else than a name for one does not load.
+    [Theory]
+    [InlineData("a", false)]
+    [InlineData("__ReferenceID12", false)]
+    [InlineData("\u00E4\u0300_1", false)]
+    [InlineData("a b", true)]
+    [InlineData("a ", true)]
+    [InlineData("", true)]
+    [InlineData("1a", true)]
+    [InlineData("a.b", true)]
+    [InlineData("[a]", true)]
+    [InlineData("{x:Null}", true)]
+    public void ALabelHasToBeAName(string label, bool differs)
+    {
+        static string With(string label) => Header + $"<Sequence><Delay x:Name=\"{label}\" /></Sequence></Activity>";
+        foreach (var changes in new[] { Diff(With("one"), With(label)), Diff(With(label), With("one")) })
+            Assert.Equal(differs ? ["x:Name"] : [], changes.SelectMany(change => change.Properties).Select(property => property.Name));
+    }
+
+    [Fact]
+    public void AReferenceHasNoLabel()
+    {
+        static string With(string label) => Header + $"""<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" x:Name="one" Name="a" /></Sequence.Variables><ui:Custom><ui:Custom.Any><x:Reference {label}>one</x:Reference></ui:Custom.Any></ui:Custom></Sequence></Activity>""";
+        Assert.Empty(Diff(With(""), With("")));
+        Assert.NotEmpty(Diff(With(""), With("x:Name=\"two\"")));
+        Assert.NotEmpty(Diff(With("x:Name=\"two\""), With("")));
     }
 
     // A type has one namespace. With another one of the same assembly the file does not load.
@@ -870,6 +949,15 @@ public sealed class WorkflowDiffTests
         Assert.Empty(Diff(In("5"), In("""<Literal x:TypeArguments="x:Int32" Value="5" />""")));
         Assert.NotEmpty(Diff(In("5"), In("""<Literal x:TypeArguments="x:Int64" Value="5" />""")));
         Assert.NotEmpty(Diff(In("5"), In("<x:Int32>5</x:Int32>")));
+        // A file in which such a type has no type argument, or more than one, does not load.
+        foreach (string types in new[] { "", """x:TypeArguments="" """, """x:TypeArguments="x:Int32, x:Int64" """, """x:TypeArguments="1" """ })
+        {
+            Assert.NotEmpty(Diff(With("In=\"5\""), With("", $"<ui:Custom.In><InArgument {types}>5</InArgument></ui:Custom.In>")));
+            Assert.NotEmpty(Diff(With("In=\"{x:Null}\""), With("", $"<ui:Custom.In><InArgument {types} /></ui:Custom.In>")));
+            Assert.NotEmpty(Diff(In("5"), In($"<Literal {types} Value=\"5\" />")));
+            Assert.NotEmpty(Diff(In("[a]"), In($"<VisualBasicValue {types} ExpressionText=\"a\" />")));
+            Assert.NotEmpty(Diff(In("""<CSharpValue x:TypeArguments="x:Int32">a</CSharpValue>"""), In($"<CSharpValue {types}>a</CSharpValue>")));
+        }
         // A member has the value of a field and not its name.
         Assert.Equal("Kind", Assert.Single(Assert.Single(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("Kind=\"{x:Type ui:Level.Info}\""))).Properties).Name);
         Assert.Empty(Diff(With("Kind=\"{x:Static ui:Level.Info}\""), With("", "<ui:Custom.Kind><x:Static Member=\"ui:Level.Info\" /></ui:Custom.Kind>")));
@@ -912,7 +1000,7 @@ public sealed class WorkflowDiffTests
         const string prefix = """xmlns:s1="clr-namespace:System;assembly=mscorlib" xmlns:s2="clr-namespace:System;assembly=mscorlib" """;
         static string With(string activity) => Header.Replace("x:Class", prefix + "x:Class") + activity + "</Activity>";
         static string Text(string text) => With($"""<WriteLine Text="{text}" />""");
-        foreach (var (before, after) in new[] { ("s1:String", "s2:String"), ("[ a ]", "[a]"), (" [a] ", "[a]"), ("%[a]", "[a]"), ("a", "a "), ("{}{x:Null}", "{x:Null}"), ("{x:Null}", "{x:Null} ") })
+        foreach (var (before, after) in new[] { ("s1:String", "s2:String"), ("[ a ]", "[a]"), (" [a] ", "[a]"), ("%[a]", "[a]"), ("a", "a "), ("{}{x:Null}", "{x:Null}"), ("{x:Null}", "{x:Null} "), ("{x:Null}", " {x:Null}") })
             Assert.Equal("Text", Assert.Single(Assert.Single(Diff(Text(before), Text(after))).Properties).Name);
         // The braces only escape markup.
         Assert.Empty(Diff(Text("{}[a]"), Text("[a]")));
@@ -935,6 +1023,15 @@ public sealed class WorkflowDiffTests
     // The same short name in another library.
     [InlineData("s1:Version", "s3:Version", true)]
     [InlineData("s4:List(x:String)", "s4:List(x:Int32)", true)]
+    [InlineData("s1:String[]", "s2:String [ ]", false)]
+    [InlineData("s4:List(s1:String[])[]", "s4:List( s2:String[] )[]", false)]
+    [InlineData("s1:String[]", "s1:String[,]", true)]
+    // A file with one of these does not load.
+    [InlineData("s1:String[]", "x:String[]", true)]
+    [InlineData("s4:List(s1:Int32[])", "s4:List(x:Int32[])", true)]
+    [InlineData("s3:Order", "s3:1Order", true)]
+    [InlineData("Order", ":Order", true)]
+    [InlineData("s3:Order+Line", "s3:Order+Line ", true)]
     public void TypesAreComparedWithTheirNamespaces(string before, string after, bool differs)
     {
         string With(string type) => Header.Replace("x:Class", """xmlns:s1="clr-namespace:System;assembly=mscorlib" xmlns:s2="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:s3="clr-namespace:Contoso;assembly=Contoso" xmlns:s4="clr-namespace:System.Collections.Generic;assembly=mscorlib" x:Class""")
@@ -942,7 +1039,7 @@ public sealed class WorkflowDiffTests
         var changes = Diff(With(before), With(after));
         Assert.Equal(differs, changes.Count == 1);
         // A reader must see a difference between two types with the same short name.
-        if (after.StartsWith("s3")) Assert.Contains("Contoso", new DiffText(markdown: true).Write(Report([.. changes]), null));
+        if (after == "s3:Version") Assert.Contains("Contoso", new DiffText(markdown: true).Write(Report([.. changes]), null));
     }
 
     [Fact]
@@ -974,6 +1071,7 @@ public sealed class WorkflowDiffTests
         string steps = Header + "<Flowchart>" + string.Concat(Enumerable.Repeat("<FlowStep><FlowStep.Next>", 250)) + "<FlowStep />" + string.Concat(Enumerable.Repeat("</FlowStep.Next></FlowStep>", 250)) + "</Flowchart></Activity>";
         string settings = Header + "<Sequence><ui:Custom>" + string.Concat(Enumerable.Repeat("<ui:Settings.A><ui:Settings>", 250)) + "<Sequence />" + string.Concat(Enumerable.Repeat("</ui:Settings></ui:Settings.A>", 250)) + "</ui:Custom></Sequence></Activity>";
         string type = Header + $"""<Sequence x:TypeArguments="{string.Concat(Enumerable.Repeat("x:List(", 100_000))}" /></Activity>""";
+        string markup = deep.Replace("<Sequence></Sequence>", $"<ui:Custom Label=\"{string.Concat(Enumerable.Repeat("{ui:Text '", 1))}{string.Concat(Enumerable.Repeat("{ui:Text Key=", 31))}a{new string('}', 31)}'}}\" />");
         // A name in the file is short, and its namespace is long.
         string space = new('n', 1_900), Name = string.Join(", ", Enumerable.Repeat("o:T", 1_900));
         Assert.Throws<InvalidDataException>(() => WorkflowTree.Parse(Header.Replace("x:Class", $"xmlns:o=\"clr-namespace:{space}\" x:Class") + "<Sequence>" + string.Concat(Enumerable.Repeat($"<Sequence x:TypeArguments=\"{Name}\" />", 40)) + "</Sequence></Activity>"));
@@ -981,7 +1079,7 @@ public sealed class WorkflowDiffTests
         int count = 0;
         var thread = new Thread(() =>
         {
-            foreach (string text in new[] { deep, steps, settings, type })
+            foreach (string text in new[] { deep, steps, settings, type, markup })
             {
                 Assert.Empty(Diff(text, text));
                 Assert.NotEmpty(new Digest([], [new("Main.xaml", WorkflowTree.Parse(text), null)]).Write(4000));
@@ -990,7 +1088,7 @@ public sealed class WorkflowDiffTests
         }, 1024 * 1024);
         thread.Start();
         thread.Join();
-        Assert.Equal(4, count);
+        Assert.Equal(5, count);
     }
 
     private static string Source(XamlValue? value) => Assert.IsType<XamlText>(value).Source;

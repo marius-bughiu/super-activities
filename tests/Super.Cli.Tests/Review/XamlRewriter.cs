@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Super.Cli.Xaml;
 
 namespace Super.Cli.Tests.Review;
 
@@ -21,7 +22,7 @@ internal sealed class XamlRewriter(Random random)
     internal static readonly string[] Names =
     [
         nameof(ViewState), nameof(Prefixes), nameof(NamespaceOrder), nameof(AttributeOrder), nameof(ElementSyntax), nameof(AttributeSyntax),
-        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(EntryOrder), nameof(Ids), nameof(Quotes)
+        nameof(ExplicitContent), nameof(WhiteSpace), nameof(Comments), nameof(References), nameof(Definitions), nameof(MemberOrder), nameof(EntryOrder), nameof(Ids), nameof(Quotes), nameof(Markup)
     ];
 
     internal string Rewrite(string text, params string[] names)
@@ -46,6 +47,7 @@ internal sealed class XamlRewriter(Random random)
                 case nameof(EntryOrder): EntryOrder(root); break;
                 case nameof(Ids): Ids(root); break;
                 case nameof(Quotes): quotes = true; break;
+                case nameof(Markup): Markup(root); break;
                 default: throw new ArgumentException(name);
             }
         return quotes ? Quotes(root) : root.ToString(SaveOptions.DisableFormatting);
@@ -95,7 +97,8 @@ internal sealed class XamlRewriter(Random random)
             }
         foreach (var attribute in root.DescendantsAndSelf().Attributes().Where(attribute => !attribute.IsNamespaceDeclaration).ToArray())
             if (attribute.Name == Mc + "Ignorable") attribute.Value = string.Join(' ', attribute.Value.Split(' ').Select(prefix => names.GetValueOrDefault(prefix, prefix)));
-            else if (attribute.Name == X + "TypeArguments" || attribute.Name == "Type" && attribute.Parent!.Name == X + "Property" || attribute.Value.StartsWith("{x:", StringComparison.Ordinal))
+            else if (attribute.Name == X + "TypeArguments" || attribute.Name == "Type" && attribute.Parent!.Name == X + "Property" || IsMarkup(attribute)
+                || attribute.Parent!.Name.Namespace == X && attribute.Parent.Name.LocalName is "Type" or "Static" or "Array")
                 attribute.Value = Regex.Replace(attribute.Value, @"\b(\w+):(?=\w)", match => names.GetValueOrDefault(match.Groups[1].Value, match.Groups[1].Value) + ":");
     }
 
@@ -203,9 +206,51 @@ internal sealed class XamlRewriter(Random random)
         foreach (var element in named) element.SetAttributeValue(X + "Name", names[element.Attribute(X + "Name")!.Value]);
         foreach (var text in root.Descendants(X + "Reference").Nodes().OfType<XText>())
             if (names.TryGetValue(text.Value.Trim(), out string? name)) text.Value = name;
-        foreach (var attribute in root.DescendantsAndSelf().Attributes())
-            attribute.Value = Regex.Replace(attribute.Value, @"^\{(\w+):Reference (\w+)\}$", match =>
-                $"{{{match.Groups[1].Value}:Reference {(Chance() ? "Name=" : "")}{names.GetValueOrDefault(match.Groups[2].Value, match.Groups[2].Value)}}}");
+        foreach (var attribute in root.DescendantsAndSelf().Attributes().Where(IsMarkup))
+            attribute.Value = Regex.Replace(attribute.Value, @"(?<=:Reference\s+(?:Name\s*=\s*)?[\\'""]*)\w+(?!\s*=|\w)", match => names.GetValueOrDefault(match.Value, match.Value));
+    }
+
+    private static bool IsMarkup(XAttribute attribute) => !attribute.IsNamespaceDeclaration && attribute.Value.StartsWith('{') && !attribute.Value.StartsWith("{}", StringComparison.Ordinal);
+
+    // The spaces, quotes and escapes of markup, the order of its named arguments, and an element instead.
+    private void Markup(XElement root)
+    {
+        foreach (var attribute in root.DescendantsAndSelf().Attributes().Where(IsMarkup).ToArray())
+        {
+            var markup = MarkupExtension.Parse(attribute.Value, 1000)!;
+            var owner = attribute.Parent!;
+            string[] name = markup.Type.Split(':');
+            // The only argument of the constructor sets a property of these types.
+            string? only = owner.GetNamespaceOfPrefix(name[0]) != X ? null : name[^1] switch { "Null" => "", "Type" => "TypeName", "Static" => "Member", "Array" => "Type", _ => null };
+            if (only != null && attribute.Name.Namespace == XNamespace.None && markup.Arguments.All(argument => argument.Value is string) && Chance(0.3))
+            {
+                attribute.Remove();
+                owner.AddFirst(new XElement(owner.Name.Namespace + $"{owner.Name.LocalName}.{attribute.Name.LocalName}",
+                    new XElement(X + name[^1], markup.Arguments.Select(argument => new XAttribute(argument.Name ?? only, argument.Value)))));
+            }
+            else attribute.Value = Write(markup);
+        }
+
+        string Write(MarkupExtension markup)
+        {
+            var named = markup.Arguments.Where(argument => argument.Name != null).ToArray();
+            random.Shuffle(named);
+            var arguments = markup.Arguments.Where(argument => argument.Name == null).Concat(named)
+                .Select(argument => (argument.Name == null ? "" : $"{argument.Name}{Space()}={Space()}") + Value(argument.Value));
+            return $"{{{Space()}{markup.Type}{(markup.Arguments.Count == 0 ? "" : " ")}{Space()}{string.Join($"{Space()},{Space()}", arguments)}{Space()}}}";
+        }
+
+        string Value(object value)
+        {
+            string text = value as string ?? Write((MarkupExtension)value);
+            bool plain = value is string;
+            if (!plain && Chance()) return text;
+            if (plain && text.Length > 0 && text == text.Trim() && Chance()) return Regex.Replace(text, @"[\\,={}'""]", @"\$0");
+            string quote = Chance() ? "'" : "\"";
+            return quote + (plain && text.StartsWith('{') ? "{}" : "") + text.Replace(@"\", @"\\").Replace(quote, @"\" + quote) + quote;
+        }
+
+        string Space() => new(' ', Chance(0.7) ? 0 : random.Next(1, 3));
     }
 
     // A serializer defines an object where it meets it first. A new activity in front of it can move the definition.

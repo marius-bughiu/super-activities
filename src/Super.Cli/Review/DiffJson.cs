@@ -87,7 +87,7 @@ internal static class DiffJson
         if (kind == "null" || kind == "object") return item;
         item["text"] = text;
         // Two types can have the same short name, one prefix can stand for two namespaces, and two steps can have one name.
-        if (value is XamlText { Kind: TextKind.Type or TextKind.Markup } name && name.Canonical != name.Text) item["canonical"] = SafeText.Whole(name.Canonical);
+        if (value is XamlText { Kind: TextKind.Type } name && name.Canonical != name.Text) item["canonical"] = SafeText.Whole(name.Canonical);
         if (value is XamlReference { Target: { } target })
         {
             item["line"] = target.Line;

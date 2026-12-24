@@ -57,16 +57,18 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
 
     private async Task<Digest> ReadAsync(CancellationToken token)
     {
-        string target = Path.GetFileName(Target).Equals("project.json", StringComparison.OrdinalIgnoreCase) && File.Exists(Target)
-            ? Path.GetDirectoryName(Path.GetFullPath(Target))! : Target;
+        string name = Path.GetFileName(Target), target = Target;
+        if (IsManifest(name) && File.Exists(Target)) target = Path.GetDirectoryName(Path.GetFullPath(Target))!;
+        else name = "project.json";
         using var source = ReviewSource.Local(target, token) ?? throw new InvalidDataException("The file or folder does not exist.");
         List<string> project = [];
         var entries = new List<string>();
         if (!source.IsFile)
         {
-            if (!source.Files.ContainsKey("project.json")) throw new InvalidDataException("Expected a XAML file or a folder with a project.json.");
+            // Upper and lower case do not matter on Windows. A folder on Linux can have two of them.
+            string file = source.Files.Keys.Where(IsManifest).MaxBy(path => path == name) ?? throw new InvalidDataException("Expected a XAML file or a folder with a project.json.");
             byte[]? manifest;
-            try { manifest = await source.ReadAsync("project.json", token); }
+            try { manifest = await source.ReadAsync(file, token); }
             catch (InvalidDataException) { throw new InvalidDataException("project.json cannot be opened. Check its permissions and whether another program locks it."); }
             if (manifest == null) throw new InvalidDataException("project.json is larger than 32 MiB.");
             using var document = JsonDocument.Parse(SourceFile.Decode("project.json", manifest).Text, ManifestEntries.Options);
@@ -77,7 +79,7 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
         var files = new List<DigestFile>();
         // The outline starts where the process starts.
         foreach (string path in source.Files.Keys.Where(path => ReviewSource.Kind(path) == FileKind.Workflow)
-            .OrderBy(path => entries.IndexOf(path) is >= 0 and var index ? index : int.MaxValue).ThenBy(path => path, StringComparer.Ordinal))
+            .OrderBy(path => entries.FindIndex(entry => entry.Equals(path, StringComparison.OrdinalIgnoreCase)) is >= 0 and var index ? index : int.MaxValue).ThenBy(path => path, StringComparer.Ordinal))
         {
             token.ThrowIfCancellationRequested();
             try
@@ -89,6 +91,8 @@ internal sealed record DigestCommand(string Target, int MaxSize, string? Output)
         }
         return new(project, files);
     }
+
+    private static bool IsManifest(string name) => name.Equals("project.json", StringComparison.OrdinalIgnoreCase);
 
     private static List<string> Describe(JsonElement root)
     {

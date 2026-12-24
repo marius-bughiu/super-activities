@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Super.Cli.Xaml;
 
 /// <summary>
@@ -58,7 +60,8 @@ internal sealed record XamlTypeName(string Key, string Text)
     /// <summary>Reads a list such as "x:String, scg:List(x:Int32)". Returns null for any other text.</summary>
     internal static IReadOnlyList<XamlTypeName>? Parse(string text, Func<string, string?> prefixes)
     {
-        if (text.Length > MaxLength) return null;
+        // Only a name that stands alone can be a class inside another one, such as local:Order+Line.
+        if (text.Length > MaxLength || text.Contains('+') && !text.All(c => IsNameChar(c, first: false) || c is '.' or '+' or ':')) return null;
         int position = 0;
         var list = List(0);
         return position == text.Length ? list : null;
@@ -80,7 +83,7 @@ internal sealed record XamlTypeName(string Key, string Text)
             Space();
             string name = Word();
             string prefix = "";
-            if (position < text.Length && text[position] == ':')
+            if (name.Length > 0 && position < text.Length && text[position] == ':')
             {
                 position++;
                 (prefix, name) = (name, Word());
@@ -93,21 +96,24 @@ internal sealed record XamlTypeName(string Key, string Text)
                 if (List(depth + 1) is not { } arguments || position == text.Length || text[position++] != ')') return null;
                 type = type.With(arguments);
             }
+            Space();
             int start = position;
             while (position < text.Length && text[position] == '[')
             {
-                position = text.IndexOf(']', position) + 1;
-                if (position == 0) return null;
+                do position++;
+                while (position < text.Length && text[position] is ',' or ' ');
+                if (position == text.Length || text[position++] != ']') return null;
             }
-            string array = text[start..position];
+            string array = text[start..position].Replace(" ", "");
             Space();
-            return array.Length == 0 ? type : new(type.Key + array, type.Text + array);
+            // The address of XAML has no arrays. A file with x:String[] instead of s:String[] does not load.
+            return array.Length == 0 ? type : new((ns == Xaml ? $"{{{ns}}}{name}" : type.Key) + array, type.Text + array);
         }
 
         string Word()
         {
             int start = position;
-            while (position < text.Length && (char.IsLetterOrDigit(text[position]) || text[position] is '_' or '.' or '`' or '+')) position++;
+            while (position < text.Length && (IsNameChar(text[position], position == start) || position > start && text[position] is '.' or '+')) position++;
             return text[start..position];
         }
 
@@ -116,6 +122,12 @@ internal sealed record XamlTypeName(string Key, string Text)
             while (position < text.Length && text[position] is ' ' or '\t' or '\n' or '\r') position++;
         }
     }
+
+    /// <summary>Whether a reader of XAML accepts the text as the name of a type, a property or an object.</summary>
+    internal static bool IsName(string text) => text.Length > 0 && !text.Where((c, at) => !IsNameChar(c, at == 0)).Any();
+
+    private static bool IsNameChar(char value, bool first) => value == '_' || char.IsLetter(value)
+        || !first && (char.IsDigit(value) || char.GetUnicodeCategory(value) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark);
 
     internal XamlTypeName With(IReadOnlyList<XamlTypeName> arguments) =>
         new($"{Key}({string.Join(",", arguments.Select(type => type.Key))})", $"{Text}({string.Join(", ", arguments.Select(type => type.Text))})");
