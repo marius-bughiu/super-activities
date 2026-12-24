@@ -37,10 +37,13 @@ internal sealed class NuGetConfiguration
     }
 
     internal static bool SameFeed(string left, string right) =>
-        string.Equals(left.TrimEnd('/', '\\'), right.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Normal(left), Normal(right), StringComparison.OrdinalIgnoreCase);
 
     internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) =>
-        patterns.Any(pattern => Policy.Matches(pattern.TrimEnd('/', '\\'), feed.TrimEnd('/', '\\')));
+        patterns.Any(pattern => Policy.Matches(Normal(pattern), Normal(feed)));
+
+    // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
+    private static string Normal(string feed) => feed.Replace('\\', '/').TrimEnd('/');
 
     internal PackageSource? Find(string nameOrAddress) => Sources.FirstOrDefault(source =>
         source.Name.Equals(nameOrAddress, StringComparison.OrdinalIgnoreCase) || SameFeed(source.Source, nameOrAddress));

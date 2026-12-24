@@ -57,6 +57,12 @@ public sealed class SignatureTests : IDisposable
         </author></trustedSigners>
         """;
 
+    private string Repository(string feed, string owners = "") => $"""
+        <trustedSigners><repository name="mirror" serviceIndex="{feed}">
+          <certificate fingerprint="{Fingerprint(_repository)}" hashAlgorithm="SHA256" allowUntrustedRoot="true" />{owners}
+        </repository></trustedSigners>
+        """;
+
     [Fact]
     public async Task RequiredSignaturesRejectAnUnsignedPackageAndAcceptATrustedSigner()
     {
@@ -179,10 +185,15 @@ public sealed class SignatureTests : IDisposable
         set.Packages.Add(new(new("Sample.Mirrored", "1.0.0", null, "signed", "MIT", null, [], [])
             { ArchiveFile = Path.Combine(_fixture.Feed, "Sample.Mirrored.1.0.0.nupkg") }) { Feed = _fixture.Feed });
         using var client = new HttpClient(_fixture.Services, disposeHandler: false);
-        var direct = await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"}}"""),
-            new NuGetConfiguration(_fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/>"), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
-            .RunAsync("test", true, set, default);
-        Assert.Equal(["dependency-confusion"], direct.Findings.Select(finding => finding.Rule));
+        // That is also true if this computer trusts the certificate.
+        foreach (string trust in new[] { "", Repository(Audit.NuGetOrg) })
+        {
+            var direct = await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"}}"""),
+                new NuGetConfiguration(_fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/>", trust), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+                .RunAsync("test", true, set, default);
+            Assert.Equal(["dependency-confusion"], direct.Findings.Select(finding => finding.Rule));
+            if (mode == "accept") Assert.Equal(trust.Length > 0, Assert.Single(direct.Packages).Signature!.Trusted);
+        }
 
         async Task<(int, System.Text.Json.JsonElement)> MirrorAsync(string? certificate)
         {
@@ -217,18 +228,13 @@ public sealed class SignatureTests : IDisposable
     public async Task ChecksOwnersAndExpiryOfARepositorySignature()
     {
         string file = await SignAsync(_fixture.Package("Sample.Repository", "1.0.0"), author: false, owners: ["contoso"]);
-        async Task<PackageSignature> Check(string owners)
-        {
-            string config = _fixture.Config(more: $"""
-                <trustedSigners><repository name="nuget.org" serviceIndex="{Audit.NuGetOrg}">
-                  <certificate fingerprint="{Fingerprint(_repository)}" hashAlgorithm="SHA256" allowUntrustedRoot="true" />{owners}
-                </repository></trustedSigners>
-                """);
-            return await new SignatureCheck(new NuGetConfiguration(config, _fixture.Root).TrustedSigners).CheckAsync(file, default);
-        }
+        async Task<PackageSignature> Check(string owners, string feed = Audit.NuGetOrg) => await new SignatureCheck(
+            new NuGetConfiguration(_fixture.Config(more: Repository(feed, owners)), _fixture.Root).TrustedSigners).CheckAsync(file, default);
         Assert.True((await Check("")).Trusted);
         Assert.True((await Check("<owners>fabrikam;contoso</owners>")).Trusted);
         Assert.False((await Check("<owners>fabrikam</owners>")).Trusted);
+        // The same certificate can sign for another feed, and the entry names only one.
+        Assert.False((await Check("", "https://packages.example.com/v3/index.json")).Trusted);
         // An entry for an author does not cover a repository signature.
         Assert.False((await new SignatureCheck(new NuGetConfiguration(_fixture.Config(more: Trust(Fingerprint(_repository))), _fixture.Root).TrustedSigners)
             .CheckAsync(file, default)).Trusted);

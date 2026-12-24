@@ -88,7 +88,8 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
     }
 
     /// <summary>Adds every package in a folder, and the dependencies of the processes among them.</summary>
-    internal async Task AddFolderAsync(string folder, CancellationToken token)
+    // listed: The package that each file of a feed should be, or null for a folder of the user
+    internal async Task AddFolderAsync(string folder, CancellationToken token, IReadOnlyDictionary<string, (string Id, string Version)>? listed = null)
     {
         if (!Directory.Exists(folder)) throw new InvalidDataException("The feed folder does not exist.");
         var files = Directory.EnumerateFiles(folder, "*.nupkg", new EnumerationOptions
@@ -115,6 +116,12 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
                 Gaps.Add(new("package", name, "The archive cannot be read."));
                 continue;
             }
+            if (listed?[name] is var (id, version) && !(package.Name.Equals(id, StringComparison.OrdinalIgnoreCase)
+                && package.Version.Equals(NuGetRestore.Normalize(version), StringComparison.OrdinalIgnoreCase)))
+            {
+                Gaps.Add(new("package", $"{id} {version}", "The feed returned another package or version."));
+                continue;
+            }
             Add(new(package) { IsSubject = true, Origin = name });
             if (!package.IsAutomation) continue;
             // One process with a missing feed must not hide the findings of the others.
@@ -134,14 +141,14 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
         var (packages, more) = await feed.ListAsync(token);
         if (packages.Count == 0) throw new InvalidDataException("The feed has no packages.");
         if (more) Gaps.Add(new("feed", "feed", $"The feed has more packages than the {packages.Count} that it listed. The rest was not read."));
-        int read = 0;
+        var listed = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         foreach (var (id, version) in packages)
         {
-            string file = IOPath.Combine(folder, $"{id}.{version}.nupkg");
+            string name = $"{id}.{version}.nupkg", file = IOPath.Combine(folder, name);
             try
             {
                 await feed.DownloadAsync(id, version, file, token);
-                read++;
+                listed[name] = (id, version);
             }
             catch (UnavailableException error)
             {
@@ -149,7 +156,7 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
                 Gaps.Add(new("package", $"{id} {version}", error.Message));
             }
         }
-        if (read > 0) await AddFolderAsync(folder, token);
+        if (listed.Count > 0) await AddFolderAsync(folder, token, listed);
     }
 
     private void Add(AuditPackage package)

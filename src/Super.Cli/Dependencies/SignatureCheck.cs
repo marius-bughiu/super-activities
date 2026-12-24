@@ -70,12 +70,17 @@ internal sealed class SignatureCheck(IReadOnlyList<TrustedSignerItem> trusted)
         var item = trusted.SelectMany(signer => signer.Certificates, (signer, certificate) => (Signer: signer, Certificate: certificate))
             .Where(entry => entry.Signer is RepositoryItem == repository is not null
                 && Fingerprint(signature, entry.Certificate.HashAlgorithm).Equals(entry.Certificate.Fingerprint, StringComparison.OrdinalIgnoreCase)
-                && (entry.Signer is not RepositoryItem { Owners: { Count: > 0 } owners } || owners.Intersect(repository!.PackageOwners ?? []).Any()))
+                && (entry.Signer is not RepositoryItem item || Covers(item, repository!)))
             .Select(entry => entry.Certificate).FirstOrDefault();
         return new(repository == null ? "author" : "repository", Fingerprint(signature, HashAlgorithmName.SHA256).ToLowerInvariant(),
             repository?.V3ServiceIndexUrl, item != null,
             Problem(signature.SignerInfo, certificates, item is { AllowUntrustedRoot: true }));
     }
+
+    // NuGet compares the owners and not the address. Two feeds can share a certificate, and the entry names only one.
+    private static bool Covers(RepositoryItem item, IRepositorySignature signature) =>
+        signature.V3ServiceIndexUrl is { } index && NuGetConfiguration.SameFeed(item.ServiceIndex, index.AbsoluteUri)
+        && (item.Owners is not { Count: > 0 } owners || owners.Intersect(signature.PackageOwners ?? []).Any());
 
     private static string Fingerprint(Signature signature, HashAlgorithmName algorithm) =>
         signature.GetSigningCertificateFingerprint(algorithm);

@@ -77,6 +77,9 @@ public sealed class PolicyAndReportTests
     [InlineData("MIT OR GPL-3.0-only", "", "GPL-3.0-only", true)]
     [InlineData("GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0-only WITH Classpath-exception-2.0", "", true)]
     [InlineData("GPL-2.0-only WITH Classpath-exception-2.0", "", "GPL-2.0-only", false)]
+    // The entry for the pair is more precise than the one for the license.
+    [InlineData("GPL-2.0-only WITH Classpath-exception-2.0", "MIT;GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0-only", true)]
+    [InlineData("GPL-2.0-only", "MIT;GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0-only", false)]
     [InlineData("Apache-2.0+", "Apache-2.0", "", false)]
     [InlineData("LicenseRef-Company", "MIT", "", false)]
     [InlineData("LicenseRef-Company", "LicenseRef-Company", "", true)]
@@ -125,7 +128,7 @@ public sealed class PolicyAndReportTests
     public void KnownIdsIncludeEveryPackageOfThisRepository()
     {
         using var release = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "release.json")));
-        var known = Policy.Resource("known-ids.txt").Split('\n');
+        var known = Policy.Resource("known-ids.txt").Split('\n', StringSplitOptions.TrimEntries);
         Assert.All(release.RootElement.GetProperty("packages").EnumerateObject(), package => Assert.Contains(package.Name, known));
         var check = new IdCheck([]);
         Assert.All(known.Where(id => id.Length > 0), id => Assert.True(id[0] == '#' || check.Imitates(id) == null, id));
@@ -184,7 +187,7 @@ public sealed class PolicyAndReportTests
         var report = Report() with
         {
             Target = hostile, Findings = [new("GHSA-1", "Title", Severity.High, package, hostile, "Help")],
-            Packages = [new(package with { Requests = [(hostile, hostile)] }, "feed", "found", null)],
+            Packages = [new(package with { Requests = [(hostile, hostile)] }, hostile, "found", null)],
             Gaps = [new(hostile[..3], hostile, hostile)]
         };
         using var table = new StringWriter { NewLine = "\n" };

@@ -69,6 +69,10 @@ public sealed class AdvisoryTests : IDisposable
         Assert.True(advisory.Unread);
         _services.Reply(record, """{"id":"GHSA-other"}""");
         Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
+        // The report has its own text for an advisory without a summary.
+        _services.Reply(record, """{"id":"GHSA-8g4q-xg66-9fp4","summary":" ","database_specific":{"severity":"HIGH"}}""");
+        advisory = Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
+        Assert.Equal((Severity.High, null), (advisory.Severity, advisory.Summary));
         _services.Reply(record, """{"id":"GHSA-8g4q-xg66-9fp4","withdrawn":"2025-01-01T00:00:00Z"}""");
         Assert.Empty((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
     }
@@ -129,6 +133,8 @@ public sealed class AdvisoryTests : IDisposable
     [InlineData("not json")]
     [InlineData("""{"id":"\u001b","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["1.0.0"]}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":[{"introduced":"x"}]}]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":{"package":{"name":"A","ecosystem":"NuGet"},"versions":["1.0.0"]}}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":"1.0.0"}]}""")]
     public async Task ADamagedArchiveIsAFailedCheck(string record)
     {
         string file = Path.Combine(_root.FullName, "osv.zip");
@@ -148,9 +154,20 @@ public sealed class AdvisoryTests : IDisposable
         }
         _services.Reply(Audit.NuGetOrg, """{"resources":[]}""");
         await Assert.ThrowsAsync<UnavailableException>(() => NuGetAdvisories.DownloadAsync(web, new NuGetFeed(web, Audit.NuGetOrg, null), default));
-        using var broken = JsonDocument.Parse("""{"a":[{"url":"https://example.com/\u001b","severity":2,"versions":"*"}]}""");
-        IReadOnlyList<JsonElement> list = [broken.RootElement.Clone()];
-        await Assert.ThrowsAsync<UnavailableException>(() => new NuGetAdvisories("x", _ => Task.FromResult(list)).FindAsync([Package("A", "1.0.0")], default));
+    }
+
+    [Theory]
+    [InlineData("""{"a":[{"url":"https://example.com/\u001b","severity":2,"versions":"*"}]}""")]
+    [InlineData("""{"a":{"url":"https://github.com/advisories/GHSA-1","severity":2,"versions":"*"}}""")]
+    [InlineData("""{"a":null}""")]
+    [InlineData("""[{"a":[]}]""")]
+    [InlineData("7")]
+    [InlineData("null")]
+    public async Task AVulnerabilityPageOfAnotherShapeIsAFailedCheck(string page)
+    {
+        using var document = JsonDocument.Parse(page);
+        IReadOnlyList<JsonElement> pages = [document.RootElement];
+        await Assert.ThrowsAsync<UnavailableException>(() => new NuGetAdvisories("x", _ => Task.FromResult(pages)).FindAsync([Package("A", "1.0.0")], default));
     }
 
     private static void Archive(string file, params (string Name, string Text)[] entries)

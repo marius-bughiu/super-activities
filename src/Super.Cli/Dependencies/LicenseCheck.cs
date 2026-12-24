@@ -58,7 +58,8 @@ internal static partial class LicenseCheck
             }
             string license = Name();
             if (!Take("WITH")) return Permitted(license);
-            // An exception such as Classpath-exception-2.0 changes the terms, so a list can name the pair.
+            // An exception such as Classpath-exception-2.0 changes the terms, so a list can name the pair. That entry
+            // is more precise than one for the license, and it decides.
             string pair = $"{license} WITH {Name()}";
             return !Listed(policy.Deny, pair) && (Listed(policy.Allow, pair) || Permitted(license));
         }

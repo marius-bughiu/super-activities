@@ -26,7 +26,7 @@ internal static class AuditWriter
         }));
         Rows(output, "Packages", ["PACKAGE", "FEED", "LICENSE", "SIGNATURE", "ADVISORIES", "CAPABILITIES"], report.Packages.Select(result => new[]
         {
-            Package(result.Package), result.Feed ?? "-", License(result.Package.Package), Signature(result), result.Advisories,
+            Package(result.Package), Printable.Clean(result.Feed ?? "-", 100), License(result.Package.Package), Signature(result), result.Advisories,
             string.Join(", ", Capabilities(result.Package.Package)) is { Length: > 0 } list ? list : "-"
         }));
         Rows(output, "Not checked", ["CHECK", "REASON", "SUBJECTS"], Grouped(report.Gaps).Select(gap => new[]

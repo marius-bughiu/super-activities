@@ -15,7 +15,8 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         internal bool Public { get; set; }
         /// <summary>Why nobody can say whether it is a copy, or null.</summary>
         internal string? Unknown { get; set; }
-        internal PackageSigner? NuGetOrg => Signature.Signers.FirstOrDefault(signer => signer is { Kind: "repository", Repository: { } origin }
+        /// <summary>The signature says that nuget.org made it. Anyone with a certificate can write that.</summary>
+        internal bool NamesNuGetOrg => Signature.Signers.Any(signer => signer is { Kind: "repository", Repository: { } origin }
             && NuGetConfiguration.SameFeed(origin.AbsoluteUri, Audit.NuGetOrg));
     }
 
@@ -28,12 +29,7 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         foreach (var package in packages)
         {
             if (package.Feed == null) gaps.Add(new("confusion", $"{package.Id} {package.Version}", "Nothing records which feed the package came from."));
-            else if (!NuGetConfiguration.MatchesFeed(policy.PublicFeeds, package.Feed))
-            {
-                var candidate = new Candidate(package, await read(package));
-                // A mirror keeps the signature of nuget.org.
-                if (candidate.NuGetOrg is not { Problem: null }) candidates.Add(candidate);
-            }
+            else if (!NuGetConfiguration.MatchesFeed(policy.PublicFeeds, package.Feed)) candidates.Add(new(package, await read(package)));
         }
 
         // publicFeeds can also name a folder with copies of public packages. There is nothing to ask in it.
@@ -47,8 +43,8 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         {
             var candidate = answer.Key;
             string? unknown = candidate.Unknown;
-            if (candidate.NuGetOrg != null && !_nugetAnswered && answer.Any(entry => entry.Exists))
-                unknown ??= "The signature names nuget.org, but neither this computer nor nuget.org confirms it.";
+            if (candidate.NamesNuGetOrg && !_nugetAnswered && answer.Any(entry => entry.Exists))
+                unknown ??= "The signature names nuget.org, which gave no answer that could confirm it.";
             if (unknown != null) gaps.Add(new("confusion", $"{candidate.Package.Id} {candidate.Package.Version}", unknown));
             else foreach (var (_, source, exists) in answer) Report(candidate.Package, source, exists);
         }
@@ -59,7 +55,8 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         var feed = open(source.Source);
         if (candidates.Any(candidate => candidate.Signature.Signers.Any(signer => signer.Kind == "repository")))
         {
-            // The feed itself names its certificates. That also works where this computer does not trust an old one.
+            // A mirror keeps the signature of the public feed, and only that feed can say which certificates it uses.
+            // This also works where this computer does not trust an old one.
             var certificates = await feed.SigningCertificatesAsync(token);
             _nugetAnswered |= NuGetConfiguration.SameFeed(source.Source, Audit.NuGetOrg);
             foreach (var candidate in candidates)

@@ -79,10 +79,12 @@ internal sealed class NuGetAdvisories(string name, Func<CancellationToken, Task<
 
     private static PackageAdvisories Find(IReadOnlyList<JsonElement> pages, AuditPackage package)
     {
-        var entries = pages.Where(page => page.ValueKind == JsonValueKind.Object)
-            .Select(page => page.TryGetProperty(package.Id.ToLowerInvariant(), out var list) ? list : default)
-            .Where(list => list.ValueKind == JsonValueKind.Array).SelectMany(list => list.EnumerateArray()).ToArray();
-        return new(entries.Length > 0, entries
+        var entries = new List<JsonElement>();
+        // A page without entries can be an empty array. Every other shape throws, because data that nobody can read
+        // does not mean that there is no advisory.
+        foreach (var page in pages.Where(page => page.ValueKind != JsonValueKind.Array || page.GetArrayLength() > 0))
+            if (page.TryGetProperty(package.Id.ToLowerInvariant(), out var list)) entries.AddRange(list.EnumerateArray());
+        return new(entries.Count > 0, entries
             .Where(entry => VersionRange.Parse(entry.GetProperty("versions").GetString()!).Satisfies(package.Number))
             .Select(entry => new Advisory(Id(entry.GetProperty("url").GetString()), [], entry.GetProperty("severity").GetInt32() switch
             {
@@ -261,7 +263,7 @@ internal static class OsvRecord
                 "LOW" => Severity.Low, "MODERATE" or "MEDIUM" => Severity.Medium, "HIGH" => Severity.High, "CRITICAL" => Severity.Critical, _ => (Severity?)null
             };
         string? summary = record.TryGetProperty("summary", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
-        return new(id!, aliases!, severity, summary, "OSV");
+        return new(id!, aliases!, severity, string.IsNullOrWhiteSpace(summary) ? null : summary, "OSV");
     }
 
     internal static IEnumerable<Range> Affected(JsonElement record, Func<string, bool> wanted)
@@ -296,8 +298,9 @@ internal static class OsvRecord
 
     private static NuGetVersion Parse(string version) => NuGetVersion.TryParse(version, out var number) ? number : throw new FormatException();
 
+    // Throws if the value is no list.
     private static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
-        parent.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
+        parent.TryGetProperty(name, out var list) && list.ValueKind != JsonValueKind.Null ? list.EnumerateArray() : [];
 
     private static string? Text(JsonElement parent, string first, string second) =>
         parent.TryGetProperty(first, out var inner) && inner.ValueKind == JsonValueKind.Object

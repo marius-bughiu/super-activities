@@ -119,7 +119,9 @@ from its own configuration and environment.
 
 The check reads the SPDX expression in the package. For `MIT OR GPL-3.0-only`, one permitted side
 is enough. For `AND`, both must be permitted. A deny list applies to both parts of `AND` and to the
-license before `WITH`. It also covers `X+` if it names `X`, and the old names `GPL-3.0` and `GPL-3.0+` if it names
+license before `WITH`. If you want to permit a license only with an exception, put the pair into `licenses.allow`, such as
+`GPL-2.0-only WITH Classpath-exception-2.0`. The pair is then permitted even if `licenses.deny` has the license alone.
+A deny list also covers `X+` if it names `X`, and the old names `GPL-3.0` and `GPL-3.0+` if it names
 `GPL-3.0-only` and `GPL-3.0-or-later`. `denied-license` means that the lists do not permit the expression, or that a list is set and
 the expression is not valid.
 `unknown-license` means that there is no expression. The audit does not read license files.
@@ -128,8 +130,10 @@ the expression is not valid.
 
 The audit verifies that the content of a package matches its signature and that the certificate chain is
 valid. Then it compares the signer with [`trustedSigners`](https://learn.microsoft.com/en-us/nuget/consume-packages/installing-signed-packages)
-in the NuGet configuration, including the owners of a repository signature. This is the same
-configuration that the [Robot uses to verify packages](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
+in the NuGet configuration. This is the same configuration that the
+[Robot uses to verify packages](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification).
+For a repository signature, the owners must match as in NuGet. The audit also compares the `serviceIndex` of the entry with the
+address in the signature, which NuGet does not do.
 
 - `invalid-signature` is a changed or damaged package. It is reported in every mode except `off`.
 - `unsigned-package` and `untrusted-signer` appear if `signatureValidationMode` is `require`, or if the policy says so.
@@ -172,16 +176,16 @@ If a private and a public feed both have an ID, [NuGet can take the package from
 - `available-public-id` means that the ID is free on nuget.org.
 
 A copy of a public package is not private, so a mirror or a local folder with copies causes no finding. The audit recognizes a copy
-in three ways, also if `signatures.mode` is `off`.
+in two ways, also if `signatures.mode` is `off`.
 
-1. It has a valid repository signature of nuget.org.
-2. A public feed [names the certificate](https://learn.microsoft.com/en-us/nuget/api/repository-signatures-resource) of its repository
-   signature. nuget.org does. This also works where the computer does not trust an old certificate.
-3. The public feed has the same version with the same content. The audit downloads that version to compare it, without the signatures.
+1. A public feed [names the certificate](https://learn.microsoft.com/en-us/nuget/api/repository-signatures-resource) of its repository
+   signature. nuget.org does. This also works where the computer does not trust an old certificate. A signature that only
+   says that it is from nuget.org is not enough.
+2. The public feed has the same version with the same content. The audit downloads that version to compare it, without the signatures.
 
-The third way covers mirrors of the UiPath feed, which does not name its certificates, and unsigned packages. It can download a lot. If you trust
-the mirror or folder, add its address to `confusion.publicFeeds`. If a comparison fails, or nothing can confirm a signature that names
-nuget.org, the package is **not checked**.
+The second way covers mirrors of the UiPath feed, which does not name its certificates, and unsigned packages. It can download a lot. If you trust
+the mirror or folder, add its address to `confusion.publicFeeds`. If a comparison fails, or if a signature names nuget.org and
+nuget.org is not one of the feeds that answered, the package is **not checked**.
 
 The audit asks only feeds in the NuGet configuration that match `confusion.publicFeeds`. They learn the IDs that it asks for.
 

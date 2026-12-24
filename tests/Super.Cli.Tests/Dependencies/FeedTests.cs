@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -179,6 +180,38 @@ public sealed class FeedTests : IDisposable
     }
 
     [Fact]
+    public async Task AFeedThatDeliversAnotherPackageOrVersionLeavesAGap()
+    {
+        // The feed lists 8.0.4, which has a known vulnerability, and delivers 8.0.5.
+        File.Move(_fixture.Package("System.Text.Json", "8.0.5"), Path.Combine(_fixture.Feed, "System.Text.Json.8.0.4.nupkg"));
+        using (var archive = ZipFile.Open(_fixture.Package("Sample.Listed", "1.0.0"), ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("Sample.Listed.nuspec")!;
+            string text;
+            using (var reader = new StreamReader(entry.Open())) text = reader.ReadToEnd();
+            entry.Delete();
+            using var writer = new StreamWriter(archive.CreateEntry("Sample.Listed.nuspec").Open());
+            writer.Write(text.Replace("<id>Sample.Listed</id>", "<id>Sample.Delivered</id>"));
+        }
+        _fixture.Package("Sample.Right", "1.0.0");
+        using var server = new FeedServer(_fixture.Feed);
+        var (code, report) = await _fixture.ScanAsync("tenant", _fixture.Config($"<add key='tenant' value='{server.Index}' allowInsecureConnections='true' />"));
+        Assert.Equal(3, code);
+        Assert.Equal(["package Sample.Listed 1.0.0", "package System.Text.Json 8.0.4"], AuditFixture.Blocking(report).Order(StringComparer.Ordinal));
+        Assert.Equal(["Sample.Right"], report.GetProperty("packages").EnumerateArray().Select(package => package.GetProperty("id").GetString()));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\robot\Packages", @"C:\Users\robot\Packages\", true)]
+    [InlineData(@"\\server\feeds\*", @"\\server\feeds\public", true)]
+    [InlineData(@"C:\Packages\*", @"C:\Private\public", false)]
+    [InlineData("https://packages.example.com/*", "https://packages.example.com/v3/index.json", true)]
+    [InlineData("https://packages.example.com/v3/index.json/", "https://PACKAGES.example.com/v3/index.json", true)]
+    [InlineData("https://packages.example.com", "https://packages.example.com.contoso.com", false)]
+    public void AddressesAndWindowsFoldersMatchTheirPatterns(string pattern, string feed, bool matches) =>
+        Assert.Equal(matches, NuGetConfiguration.MatchesFeed([pattern], feed));
+
+    [Fact]
     public async Task AFeedThatCapsItsPagesIsReadToTheEnd()
     {
         foreach (int i in Enumerable.Range(0, 6)) _fixture.Package("Sample.Other" + i, "1.0.0");
@@ -256,7 +289,7 @@ public sealed class FeedTests : IDisposable
         static HttpContent Compressed(byte[] data)
         {
             using var stream = new MemoryStream();
-            using (var zip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionLevel.Fastest)) zip.Write(data);
+            using (var zip = new GZipStream(stream, CompressionLevel.Fastest)) zip.Write(data);
             return new ByteArrayContent(stream.ToArray()) { Headers = { ContentEncoding = { "gzip" } } };
         }
     }

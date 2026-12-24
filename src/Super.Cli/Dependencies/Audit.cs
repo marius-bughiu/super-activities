@@ -146,7 +146,7 @@ internal sealed class Audit(Policy policy, NuGetConfiguration configuration, Web
                 Add("untrusted-signer", "Package from an unknown signer", policy.Signatures.Untrusted, package,
                     signature.Signers.FirstOrDefault(signer => signer.Listed) is { } listed ? $"The {listed.Kind} signature is from a trusted signer, but {listed.Problem}."
                         : "No signer of the package is in trustedSigners. SHA-256 of the certificate: "
-                            + string.Join(", ", signature.Signers.Select(signer => $"{signer.Fingerprint} ({signer.Kind})")) + ".",
+                            + string.Join(", ", signature.Signers.Select(signer => $"{signer.Fingerprint} ({signer.Kind}{(signer.Repository is { } feed ? " " + feed.IdnHost : "")})")) + ".",
                     "Verify the certificate with its owner. Then add it to trustedSigners in the NuGet configuration of the Robot.");
         }
     }
