@@ -41,32 +41,37 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
 
     public async ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
     {
-        // The pipeline counts whole batches.
-        if (!await (await SendAsync(batch, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false))
+        if ((await (await SendAsync(batch, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Count > 0)
             throw new InvalidOperationException("The batch was not fully delivered.");
     }
 
-    public async ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+    public async ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
     {
         // After a flush gave up, the pipeline still hands over the remaining batches to count them.
         cancellationToken.ThrowIfCancellationRequested();
-        var events = batch.Select(settings.Encoder.Encode).ToArray();
+        var events = batch.Select((item, position) => settings.Encoder.Encode(item) with { Position = position }).ToArray();
         if (settings.Acknowledge) return await SendAndWatchAsync(events, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_limits.Batch);
-        return Task.FromResult(await PostEventsAsync(events, null, limit.Token).ConfigureAwait(false));
+        var missing = Positions(events);
+        await PostEventsAsync(events, missing, null, limit.Token).ConfigureAwait(false);
+        return Task.FromResult<IReadOnlySet<int>>(missing);
     }
 
-    /// <summary>False if Splunk does not have every event. With a shipment, acceptance alone is not the last word.</summary>
-    private async Task<bool> PostEventsAsync(IReadOnlyList<HecEvent> events, Shipment? shipment, CancellationToken limit)
+    private static HashSet<int> Positions(IEnumerable<HecEvent> events) => events.Select(static item => item.Position).ToHashSet();
+
+    /// <param name="events">What to send.</param>
+    /// <param name="missing">The positions of the events. Each one that Splunk takes leaves the set. With a shipment, that is not the last word.</param>
+    /// <param name="shipment">Set if acknowledgements follow.</param>
+    /// <param name="limit">Ends all attempts.</param>
+    private async Task PostEventsAsync(IReadOnlyList<HecEvent> events, HashSet<int> missing, Shipment? shipment, CancellationToken limit)
     {
-        bool complete = true;
         int refusals = 0, wrongIndexes = 0;
         // Splunk refuses a request with a wrong index, so each index has its own requests. The operator's comes first.
         foreach (var group in events.GroupBy(static item => item.Index).OrderBy(group => group.Key != settings.Encoder.Index))
         {
             // A workflow could name a wrong index with every event and hold back the next batch.
-            if (wrongIndexes >= MaxRefusals) return false;
+            if (wrongIndexes >= MaxRefusals) return;
             var open = new Queue<IReadOnlyList<HecEvent>>(SecurityHttp.Split(group, static item => item.Json.Length + 1, MaxRequestBytes));
             while (open.TryDequeue(out var part))
             {
@@ -78,7 +83,7 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                     channel = shipment == null ? null : Begin(shipment.Lane);
                     return channel?.Id;
                 }, limit, failed: answered => { if (channel != null) Fail(channel, answered); }).ConfigureAwait(false);
-                if (reply.Status == null) return false;
+                if (reply.Status == null) return;
                 var answer = Parse(reply.Body);
                 long? code = Number(answer, "code"), id = Number(answer, "ackId");
                 if (reply.Accepted)
@@ -86,20 +91,19 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                     // Without a readable answer nobody knows whether Splunk has the events. With acknowledgements they go out again.
                     bool taken = shipment == null ? code == 0 : answer == null || code == 0 && id != null;
                     if (shipment != null) Track(shipment, taken ? part : [], channel!, id, breaks);
-                    if (taken) continue;
-                    complete = false;
-                    http.Report(Explain(reply.Status.Value, code == 0 ? AckDisabled : null));
+                    if (taken) missing.ExceptWith(Positions(part));
+                    else http.Report(Explain(reply.Status.Value, code == 0 ? AckDisabled : null));
                     continue;
                 }
 
-                complete = false;
                 http.Report(Explain(reply.Status.Value, code));
                 HecEvent[] kept = [], later = [];
                 // Splunk names the first event that it cannot use, counted from zero, and keeps the ones before it.
                 if (code != InvalidIndex && Number(answer, "invalid-event-number") is { } number && number >= 0 && number < part.Count)
                     (kept, later) = ([.. part.Take((int)number)], [.. part.Skip((int)number + 1)]);
                 if (shipment != null) Track(shipment, kept, channel!, id, breaks);
-                if (reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
+                missing.ExceptWith(Positions(kept));
+                if (reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return;
                 if (code == InvalidIndex)
                 {
                     wrongIndexes++;
@@ -108,7 +112,6 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
                 if (later.Length > 0 && ++refusals <= MaxRefusals) open.Enqueue(later);
             }
         }
-        return complete;
     }
 
     private Task<SecurityHttp.Reply> PostAsync(Uri address, byte[] body, Func<string?> channel, CancellationToken limit,

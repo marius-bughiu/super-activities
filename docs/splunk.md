@@ -151,6 +151,8 @@ If Splunk cannot use one event, it names its position in the request. Super leav
 ones after it, up to ten times in a batch. Splunk's documentation does not say what happens to the events before it. In
 the published answers above, Splunk Enterprise 10.6.2 keeps them, and Super relies on that. With
 [acknowledgements](#ask-for-acknowledgements) it waits for theirs, or sends them again if Splunk gives them no number.
+The run summary and [Get Super Status](diagnostics.md) count only the events that Splunk refused or did not confirm as
+failed, not the others of their batch.
 
 Events count as delivered only if the answer is one of a collector, with `"code":0`. A proxy with a sign-in page can
 answer every request with HTTP 200.

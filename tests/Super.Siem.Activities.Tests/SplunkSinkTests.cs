@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -59,11 +60,32 @@ public sealed class SplunkSinkTests : IDisposable
         new { acks = JsonNode.Parse(question)!["acks"]!.AsArray().Select(id => (long)id!).ToDictionary(id => id.ToString(), done) }));
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private SplunkSink Sink(bool acknowledge = false, bool compress = false, string? token = null, string? index = null, SplunkSink.Limits? limits = null) =>
+    private SplunkSink Sink(bool acknowledge = false, bool compress = false, string? token = null, string? index = null, SplunkSink.Limits? limits = null,
+        bool patient = false) =>
         new(new(new Uri(_server.Address + "/services/collector/event"), token ?? (acknowledge ? HecServer.AckToken : HecServer.Token),
             new(index, "super:security", "robots", null), compress, acknowledge),
-            new SecurityHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }), "Splunk", (message, _) => _reports.Enqueue(message), firstWaitMs: 10),
+            new SecurityHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectCallback = patient ? Patient : null }), "Splunk",
+                (message, _) => _reports.Enqueue(message), firstWaitMs: 10),
             limits ?? Quick);
+
+    /// <summary>Like Windows, try a refused connection again for two seconds. The server can be back before that.</summary>
+    private static async ValueTask<Stream> Patient(SocketsHttpConnectionContext context, CancellationToken token)
+    {
+        for (long end = Environment.TickCount64 + 2000; ; await Task.Delay(100, token))
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(context.DnsEndPoint, token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException ex)
+            {
+                socket.Dispose();
+                if (ex.SocketErrorCode != SocketError.ConnectionRefused || Environment.TickCount64 >= end) throw;
+            }
+        }
+    }
 
     private SinkEvent Item(int size = 0, string? index = null)
     {
@@ -88,6 +110,14 @@ public sealed class SplunkSinkTests : IDisposable
             InvalidOperationException => false,
             var error => throw error
         };
+
+    /// <summary>Send a batch. The inner task tells whether all of it arrived.</summary>
+    private static async Task<Task<bool>> Send(SplunkSink sink, SinkEvent[] batch, CancellationToken token = default)
+    {
+        var missing = await sink.SendAsync(batch, token);
+        return Arrived();
+        async Task<bool> Arrived() => (await missing).Count == 0;
+    }
 
     private IEnumerable<string> Received => _server.Indexed.Select(item => item.Id);
 
@@ -350,6 +380,51 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Contains("HTTP 400, code 6", Assert.Single(_reports));
     }
 
+    // The counters of a run tell how many events are lost, not how many shared a batch with them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyTheRefusedEventsOfABatchCountAsFailed(bool acknowledge)
+    {
+        var pipeline = new SinkPipeline(Sink(acknowledge), SplunkSink.Options(Limit));
+        var batch = new[] { Item(), Item(index: "unknown"), Item(), Item(), Item(), Item(index: "security") };
+        _server.Damaged = _sent[3];
+        Assert.All(batch, item => Assert.True(pipeline.TryEnqueuePrepared(item)));
+        await Task.Run(pipeline.Dispose);
+        Assert.Equal((4L, 2L), (pipeline.ExportedCount, pipeline.FailedCount));
+        Assert.Equal(_sent.Where((_, i) => i is not (1 or 3)).Order(), Received.Order());
+        Assert.Equal(2, _reports.Count);
+    }
+
+    // Each index has a request of its own, and only one of them is ever confirmed.
+    [Fact]
+    public async Task OnlyTheUnconfirmedEventsOfABatchAreMissing()
+    {
+        var silent = new ConcurrentDictionary<long, bool>();
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, id => !silent[id]));
+            long id = Interlocked.Increment(ref _number);
+            silent[id] = body.Contains("\"index\":\"security\"");
+            return Task.FromResult(Accepted(id));
+        }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(300) });
+        var missing = await sink.SendAsync([Item(), Item(index: "security"), Item(), Item(index: "security")], default);
+        Assert.Equal([1, 3], (await missing.WaitAsync(Limit)).Order());
+    }
+
+    // The time for a batch ends while its second request is on the way.
+    [Fact]
+    public async Task EventsWithoutAnAnswerAreMissing()
+    {
+        using var sink = Scripted(async (_, body, token) =>
+        {
+            if (body.Contains("\"index\":\"security\"")) await Task.Delay(Timeout.Infinite, token);
+            return Reply("""{"code":0}""");
+        }, Quick with { Batch = TimeSpan.FromMilliseconds(500) }, acknowledge: false);
+        var missing = await sink.SendAsync([Item(index: "security"), Item(), Item(index: "security")], default);
+        Assert.Equal([0, 2], (await missing.WaitAsync(Limit)).Order());
+    }
+
     [Fact]
     public async Task ManyRefusedEventsEndTheRequestInsteadOfCausingOneEach()
     {
@@ -447,9 +522,9 @@ public sealed class SplunkSinkTests : IDisposable
             await Task.Delay(Timeout.Infinite, token);
             throw new InvalidOperationException();
         }, Quick with { Answer = Limit });
-        var first = await sink.SendAsync([Item()], stop.Token);
+        var first = await Send(sink, [Item()], stop.Token);
         await asked.Task.WaitAsync(Limit);
-        var second = await sink.SendAsync([Item()], stop.Token).AsTask().WaitAsync(Limit / 4);
+        var second = await Send(sink, [Item()], stop.Token).WaitAsync(Limit / 4);
         Assert.Equal(2, posts);
         stop.Cancel();
         Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), Assert.False);
@@ -473,11 +548,11 @@ public sealed class SplunkSinkTests : IDisposable
             await release.Task;
             return Accepted(0);
         }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(50) });
-        var old = await sink.SendAsync([Item()], default);
+        var old = await Send(sink, [Item()], default);
         await copied.Task.WaitAsync(Limit);
         for (int i = 0; i < 3; i++)
         {
-            var next = await sink.SendAsync([Item()], default).AsTask().WaitAsync(Limit / 4);
+            var next = await Send(sink, [Item()], default).WaitAsync(Limit / 4);
             Assert.True(await next.WaitAsync(Limit / 4));
         }
         Assert.False(old.IsCompleted);
@@ -501,10 +576,10 @@ public sealed class SplunkSinkTests : IDisposable
             failed.TrySetResult();
             throw new HttpRequestException("synthetic");
         }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(50) }, firstWaitMs: 60_000);
-        var old = await sink.SendAsync([Item()], stop.Token);
+        var old = await Send(sink, [Item()], stop.Token);
         await failed.Task.WaitAsync(Limit);
         await Task.Delay(100);
-        var next = await sink.SendAsync([Item()], stop.Token).AsTask().WaitAsync(Limit / 4);
+        var next = await Send(sink, [Item()], stop.Token).WaitAsync(Limit / 4);
         stop.Cancel();
         Assert.All(await Task.WhenAll(old, next).WaitAsync(Limit), Assert.False);
     }
@@ -527,8 +602,8 @@ public sealed class SplunkSinkTests : IDisposable
             // After a broken connection the next attempt uses a new channel.
             return ++posts == 2 ? throw new HttpRequestException("synthetic") : Accepted(7);
         }, Quick with { Answer = Limit, Acknowledge = 4 * Limit });
-        var old = await sink.SendAsync([Item()], stop.Token);
-        var next = await sink.SendAsync([Item()], stop.Token);
+        var old = await Send(sink, [Item()], stop.Token);
+        var next = await Send(sink, [Item()], stop.Token);
         Assert.True(await next.WaitAsync(Limit / 4));
         Assert.False(old.IsCompleted);
         stop.Cancel();
@@ -555,9 +630,9 @@ public sealed class SplunkSinkTests : IDisposable
             // The first request has its acknowledgement as soon as the second one has to wait.
             return Task.FromResult(IsQuestion(request) ? Confirmed(body, _ => refused.Task.IsCompleted) : Accepted(posts++));
         }, Quick with { Answer = Limit });
-        var first = await sink.SendAsync([Item()], stop.Token);
+        var first = await Send(sink, [Item()], stop.Token);
         if (question) await refused.Task.WaitAsync(Limit);
-        var second = sink.SendAsync([Item()], stop.Token).AsTask();
+        var second = Send(sink, [Item()], stop.Token);
         if (question) await second.WaitAsync(Limit / 4);
         else Assert.True(await first.WaitAsync(Limit / 4));
         Assert.Equal(question ? 2 : 1, posts);
@@ -574,7 +649,7 @@ public sealed class SplunkSinkTests : IDisposable
         for (long end = Environment.TickCount64 + (long)Limit.TotalMilliseconds; !_server.Requests.Any(request => !request.IsEvents); await Task.Delay(10))
         {
             Assert.True(Environment.TickCount64 < end);
-            await sink.SendAsync([Item()], default);
+            await Send(sink, [Item()], default);
         }
     }
 
@@ -591,11 +666,11 @@ public sealed class SplunkSinkTests : IDisposable
             return Task.FromResult(IsQuestion(request) ? Confirmed(body, id => !old || id > 0) : Accepted(old ? numbers.Dequeue() : 0));
         }, Quick with { Acknowledge = 4 * Limit });
         var results = new List<Task<bool>>();
-        for (int i = 0; i < 3; i++) results.Add(await sink.SendAsync([Item()], default));
+        for (int i = 0; i < 3; i++) results.Add(await Send(sink, [Item()], default));
         Assert.All(await Task.WhenAll(results.Skip(1)).WaitAsync(Limit), Assert.True);
         await Task.Delay(100);
         Assert.False(results[0].IsCompleted);
-        results.Add(await sink.SendAsync([Item()], default));
+        results.Add(await Send(sink, [Item()], default));
         Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
     }
 
@@ -614,11 +689,35 @@ public sealed class SplunkSinkTests : IDisposable
             return Task.FromResult(Accepted(restarted ? 0 : numbers.AddOrUpdate(Channel(request), 1, (_, last) => last + 1)));
         }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(800) });
         Assert.False(await Export(sink, Item()));
-        var forgotten = await sink.SendAsync([Item()], default);
+        var forgotten = await Send(sink, [Item()], default);
         restarted = true;
-        var next = await sink.SendAsync([Item()], default);
+        var next = await Send(sink, [Item()], default);
         Assert.All(await Task.WhenAll(forgotten, next).WaitAsync(Limit), Assert.True);
         Assert.Equal([3, 2, 1], _sent.Select(id => copies[id]));
+    }
+
+    // At the end of a job no later request can show the restart. The broken connection is the only sign.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABrokenConnectionIsAReasonForACopyAlsoWithoutWorkingAcknowledgements(bool question)
+    {
+        var numbers = new ConcurrentDictionary<string, long>();
+        var copies = new ConcurrentDictionary<string, int>();
+        int breaks = 0;
+        using var sink = Scripted((request, body, _) =>
+        {
+            if (IsQuestion(request) == question && Interlocked.Exchange(ref breaks, 0) == 1) throw new HttpRequestException("synthetic");
+            if (IsQuestion(request)) return Task.FromResult(Confirmed(body, _ => _sent.Count > 1 && copies.GetValueOrDefault(_sent[1]) > 1));
+            copies.AddOrUpdate(_sent.Single(body.Contains), 1, (_, count) => count + 1);
+            return Task.FromResult(Accepted(numbers.AddOrUpdate(Channel(request), 0, (_, last) => last + 1)));
+        }, Quick with { Acknowledge = TimeSpan.FromMilliseconds(800) });
+        Assert.False(await Export(sink, Item()));
+        var last = await Send(sink, [Item()]);
+        Volatile.Write(ref breaks, 1);
+        var next = question ? last : await Send(sink, [Item()]);
+        Assert.All(await Task.WhenAll(last, next).WaitAsync(Limit), Assert.True);
+        Assert.Equal((3, 2), (copies[_sent[0]], copies[_sent[1]]));
     }
 
     // A copy can be on its way until the time of its own batch is over. An older batch ends before that.
@@ -634,9 +733,9 @@ public sealed class SplunkSinkTests : IDisposable
             // Nobody can read this answer, so the events go out again.
             return Reply("<");
         }, Quick with { Batch = TimeSpan.FromSeconds(2), Acknowledge = 4 * Limit });
-        var old = await sink.SendAsync([Item()], default);
+        var old = await Send(sink, [Item()], default);
         await Task.Delay(1000);
-        var next = await sink.SendAsync([Item()], default);
+        var next = await Send(sink, [Item()], default);
         Assert.False(await old.WaitAsync(Limit));
         Assert.False(next.IsCompleted);
         Assert.False(await next.WaitAsync(Limit));
@@ -658,12 +757,12 @@ public sealed class SplunkSinkTests : IDisposable
             await Task.Delay(Timeout.Infinite, token);
             throw new InvalidOperationException();
         }, Quick with { Batch = 4 * Limit, FirstPoll = TimeSpan.FromMilliseconds(200), Acknowledge = 4 * Limit });
-        var first = await sink.SendAsync([Item()], stop.Token);
-        var second = await sink.SendAsync([Item()], stop.Token);
+        var first = await Send(sink, [Item()], stop.Token);
+        var second = await Send(sink, [Item()], stop.Token);
         var events = Waiting(sink, 1);
         await stuck.Task.WaitAsync(Limit);
         Assert.True(events.IsAlive);
-        var large = await sink.SendAsync(Items(300, size: 60_000), stop.Token);
+        var large = await Send(sink, Items(300, size: 60_000), stop.Token);
         Assert.False(await second.WaitAsync(Limit));
         Assert.False(first.IsCompleted);
         await Until(() =>
@@ -675,13 +774,41 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.All(await Task.WhenAll(first, large).WaitAsync(Limit), Assert.False);
     }
 
+    // A question without an answer still names the requests that the limit in memory has removed.
+    [Fact]
+    public async Task AStalledQuestionKeepsNoEventsInMemory()
+    {
+        using var stop = new CancellationTokenSource();
+        var stuck = Signal();
+        using var sink = Scripted(async (request, _, token) =>
+        {
+            if (!IsQuestion(request)) return Accepted(Interlocked.Increment(ref _number));
+            stuck.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException();
+        }, Quick with { Batch = 4 * Limit, Acknowledge = 4 * Limit, Answer = 4 * Limit });
+        var first = await Send(sink, [Item()], stop.Token);
+        await stuck.Task.WaitAsync(Limit);
+        var events = Waiting(sink, 0);
+        Assert.True(events.IsAlive);
+        var large = await Send(sink, Items(300, size: 60_000), stop.Token);
+        Assert.False(await first.WaitAsync(Limit));
+        await Until(() =>
+        {
+            GC.Collect();
+            return !events.IsAlive;
+        });
+        stop.Cancel();
+        Assert.False(await large.WaitAsync(Limit));
+    }
+
     private long _number;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static WeakReference Waiting(SplunkSink sink, int index)
     {
         var waiting = (System.Collections.IList)typeof(SplunkSink).GetField("_waiting", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sink)!;
-        return new(waiting[index]!.GetType().GetProperty("Events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(waiting[index]));
+        return new(waiting[index]!.GetType().GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(waiting[index]));
     }
 
     // After a restart nobody has noticed, the next request gets the number 0 again. An acknowledgement that comes before
@@ -715,8 +842,8 @@ public sealed class SplunkSinkTests : IDisposable
             await release.Task;
             return number is { } id ? Accepted(id) : throw new HttpRequestException("synthetic");
         }, Quick with { Acknowledge = 4 * Limit });
-        var old = await sink.SendAsync([Item()], default);
-        var sending = sink.SendAsync([Item()], default).AsTask();
+        var old = await Send(sink, [Item()], default);
+        var sending = Send(sink, [Item()], default);
         await confirmed.Task.WaitAsync(Limit);
         await Task.Delay(100);
         Assert.False(old.IsCompleted);
@@ -751,9 +878,9 @@ public sealed class SplunkSinkTests : IDisposable
             copies.AddOrUpdate(_sent.Single(body.Contains), 1, (_, count) => count + 1);
             return Accepted(old ? 0 : others.AddOrUpdate(Channel(request), 0, (_, last) => last + 1));
         }, Quick with { Answer = Limit, Acknowledge = 4 * Limit });
-        var first = await sink.SendAsync([Item()], default);
+        var first = await Send(sink, [Item()], default);
         await asked.Task.WaitAsync(Limit);
-        var second = await sink.SendAsync([Item()], default);
+        var second = await Send(sink, [Item()], default);
         release.SetResult();
         Assert.All(await Task.WhenAll(first, second).WaitAsync(Limit), Assert.True);
         Assert.Equal([2, 2], _sent.Select(id => copies[id]));
@@ -834,9 +961,9 @@ public sealed class SplunkSinkTests : IDisposable
     }
 
     /// <summary>A pipeline with the limits of a real job.</summary>
-    private SinkPipeline Pipeline(int flushSeconds = 30, SplunkSink.Limits? limits = null) =>
+    private SinkPipeline Pipeline(int flushSeconds = 30, SplunkSink.Limits? limits = null, bool patient = false) =>
         new(Sink(acknowledge: true, limits: limits ?? new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
-            TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5))), SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
+            TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)), patient: patient), SplunkSink.Options(TimeSpan.FromSeconds(flushSeconds)));
 
     // The first batch has no acknowledgement when the job ends. That must not keep the later ones from Splunk.
     [Theory]
@@ -882,12 +1009,13 @@ public sealed class SplunkSinkTests : IDisposable
 
     // The acknowledgement would be missing for two minutes. The broken connection or a repeated number shows it at once.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ARestartShortlyBeforeTheEndOfTheJobLosesNothing(bool seen)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ARestartShortlyBeforeTheEndOfTheJobLosesNothing(bool seen, bool patient)
     {
         _server.IndexingPaused = true;
-        var pipeline = Pipeline();
+        var pipeline = Pipeline(patient: patient);
         Assert.True(pipeline.TryEnqueuePrepared(Item()));
         await Until(() => _server.Posts.Length == 1);
         _server.Stop();
@@ -899,7 +1027,10 @@ public sealed class SplunkSinkTests : IDisposable
         await Task.Run(pipeline.Dispose);
         Assert.InRange(Environment.TickCount64 - start, 0, 25_000);
         Assert.Equal((3L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
-        Assert.Equal(_sent.Order(), Received.Order());
+        Assert.Equal(_sent.Order(), Received.Distinct().Order());
+        // A question that waits for its connection reaches the restarted server. The number in its answer can then mean the
+        // first request or a later one, so the later events go out once more.
+        Assert.InRange(Received.Count(), 3, patient || OperatingSystem.IsWindows() ? 5 : 3);
     }
 
     // While nothing is confirmed, one batch tests the acknowledgements. Copies of all others would only multiply them.
@@ -909,7 +1040,7 @@ public sealed class SplunkSinkTests : IDisposable
         _server.AcksForgotten = true;
         using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = TimeSpan.FromMilliseconds(600) });
         var results = new List<Task<bool>>();
-        for (int i = 0; i < 4; i++) results.Add(await sink.SendAsync([Item()], default));
+        for (int i = 0; i < 4; i++) results.Add(await Send(sink, [Item()], default));
         Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.False);
         Assert.Equal([3, 1, 1, 1], _sent.Select(id => Received.Count(item => item == id)));
 
@@ -918,7 +1049,7 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.True(await Export(sink, Item()));
         _server.AcksForgotten = true;
         results.Clear();
-        for (int i = 0; i < 3; i++) results.Add(await sink.SendAsync([Item()], default));
+        for (int i = 0; i < 3; i++) results.Add(await Send(sink, [Item()], default));
         _server.AcksForgotten = false;
         Assert.All(await Task.WhenAll(results).WaitAsync(Limit), Assert.True);
         Assert.Equal([2, 2, 2], _sent.TakeLast(3).Select(id => Received.Count(item => item == id)));
@@ -929,10 +1060,10 @@ public sealed class SplunkSinkTests : IDisposable
     {
         _server.IndexingPaused = true;
         using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = Limit });
-        var first = await sink.SendAsync(Items(100, size: 60_000), default);
-        var second = await sink.SendAsync(Items(100, size: 60_000), default);
+        var first = await Send(sink, Items(100, size: 60_000), default);
+        var second = await Send(sink, Items(100, size: 60_000), default);
         Assert.Empty(_reports);
-        var third = await sink.SendAsync(Items(100, size: 60_000), default);
+        var third = await Send(sink, Items(100, size: 60_000), default);
         // The oldest events have arrived in Splunk. Super only stops asking about them.
         Assert.Contains("did not confirm", Assert.Single(_reports));
         _server.ResumeIndexing();
@@ -948,7 +1079,7 @@ public sealed class SplunkSinkTests : IDisposable
     {
         _server.IndexingPaused = true;
         using var sink = Sink(acknowledge: true, limits: Quick with { Acknowledge = Limit });
-        var large = await sink.SendAsync(Items(300, size: 60_000), default);
+        var large = await Send(sink, Items(300, size: 60_000), default);
         Assert.Contains("did not confirm", Assert.Single(_reports));
         _server.ResumeIndexing();
         Assert.False(await large.WaitAsync(Limit));

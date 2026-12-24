@@ -8,8 +8,8 @@ internal interface IConfirmingSink : ISink
 {
     /// <summary>
     /// Send one batch. Calls never overlap. The outer task ends as soon as the next batch can follow, or fails like
-    /// ExportAsync. The inner one ends with whether the batch is delivered. It must end soon after a cancellation,
-    /// and the sink has to limit how much it keeps until then.
+    /// ExportAsync. The inner one ends with the positions of the events that are not delivered. It must end soon after a
+    /// cancellation, and the sink has to limit how much it keeps until then.
     /// </summary>
-    ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken);
+    ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken);
 }

@@ -12,7 +12,9 @@ public sealed class SinkPipeline : IDisposable
 {
     // The same event instance can be submitted by several runs to one shared pipeline.
     private readonly record struct Submission(SinkEvent Item, SinkDiagnostics.Counters? Counters);
-    private static readonly Task<bool> Delivered = Task.FromResult(true), Failed = Task.FromResult(false);
+    // The positions of the events that did not arrive. Without a result, none of the batch did.
+    private static readonly Task<IReadOnlySet<int>> Delivered = Task.FromResult<IReadOnlySet<int>>(new HashSet<int>()),
+        Failed = Task.FromCanceled<IReadOnlySet<int>>(new(canceled: true));
 
     /// <summary>A batch of an IConfirmingSink without a result, or a row of batches that have theirs and wait for an earlier one.</summary>
     private sealed class Unsettled(int count, SinkDiagnostics.Counters?[]? owners)
@@ -380,13 +382,24 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
+    /// <summary>Ask for the end without waiting for it.</summary>
+    /// <returns>The start of the time for <see cref="FinishShutdown"/>.</returns>
+    internal long BeginClose(long start)
+    {
+        lock (_gate)
+        {
+            BeginClose();
+            return StartOfWait(start);
+        }
+    }
+
     internal void FinishShutdown(long start)
     {
         bool report;
         lock (_gate)
         {
             report = _timedOutThrough < _accepted;
-            if (Wait(_accepted, closing: true, StartOfWait(start))) return;
+            if (Wait(_accepted, closing: true, start)) return;
         }
         CancelOutsideCaller();
         if (report) _log?.Invoke("Sink shutdown timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
@@ -507,7 +520,7 @@ public sealed class SinkPipeline : IDisposable
     // A flush waits for a prefix of the admitted events. A batch that overtakes an earlier one counts at once, but it
     // releases no flush. Until then only its size remains, and neighbors share one entry, because the earlier
     // confirmation can be missing for minutes.
-    private void Finish(LinkedListNode<Unsettled> entry, Task<bool> delivery)
+    private void Finish(LinkedListNode<Unsettled> entry, Task<IReadOnlySet<int>> delivery)
     {
         lock (_gate)
         {
@@ -529,18 +542,20 @@ public sealed class SinkPipeline : IDisposable
     }
 
     // Count the final outcome of a batch exactly once, before releasing flush waiters. The caller holds the lock.
-    private void Report(Task<bool> delivery, int count, SinkDiagnostics.Counters?[]? owners)
+    private void Report(Task<IReadOnlySet<int>> delivery, int count, SinkDiagnostics.Counters?[]? owners)
     {
-        bool exported = delivery.IsCompletedSuccessfully && delivery.Result;
-        Interlocked.Add(ref exported ? ref _exported : ref _failed, count);
+        var missing = delivery.IsCompletedSuccessfully ? delivery.Result : null;
+        int failed = missing?.Count ?? count;
+        Interlocked.Add(ref _failed, failed);
+        Interlocked.Add(ref _exported, count - failed);
         for (int i = 0; owners != null && i < count; i++)
         {
-            owners[i]?.Complete(exported);
+            owners[i]?.Complete(missing?.Contains(i) == false);
             owners[i] = null;
         }
     }
 
-    private Task<bool> Export(IReadOnlyList<SinkEvent> batch)
+    private Task<IReadOnlySet<int>> Export(IReadOnlyList<SinkEvent> batch)
     {
         var token = _stop.Token;
         var delay = _options.RetryDelay;

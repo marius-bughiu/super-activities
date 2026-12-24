@@ -14,8 +14,9 @@ internal sealed partial class SplunkSink
     private sealed class Delivery(long deadline)
     {
         internal long Deadline => deadline;
-        internal TaskCompletionSource<bool> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal bool Complete { get; set; } = true;
+        internal TaskCompletionSource<IReadOnlySet<int>> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>The positions of the events that Splunk refused or did not confirm.</summary>
+        internal HashSet<int> Missing { get; } = [];
         /// <summary>Requests without a result.</summary>
         internal int Open { get; set; } = 1;
     }
@@ -61,9 +62,9 @@ internal sealed partial class SplunkSink
     /// <param name="confirmed">The number of confirmed requests until then.</param>
     private sealed class Waiting(Shipment shipment, IReadOnlyList<HecEvent> events, Channel channel, long? id, int breaks, long confirmed)
     {
+        private IReadOnlyList<HecEvent> _events = events;
         internal Delivery Owner => shipment.Owner;
         internal int Copy => shipment.Copy;
-        internal IReadOnlyList<HecEvent> Events => events;
         internal Channel Channel => channel;
         internal long? Id => id;
         internal int Breaks => breaks;
@@ -72,8 +73,19 @@ internal sealed partial class SplunkSink
         internal long Bytes { get; } = events.Sum(static item => (long)item.Json.Length);
         /// <summary>Nothing will confirm this request, so its events go out again without a further wait.</summary>
         internal bool Lost { get; set; } = id == null;
-        /// <summary>Splunk counts from zero again. That proves a restart, also where acknowledgements never came.</summary>
+        /// <summary>
+        /// The indexer has restarted, or the connection broke and it can have. That is a reason for a copy also where
+        /// acknowledgements never came.
+        /// </summary>
         internal bool Forgotten { get; set; }
+
+        /// <summary>Hand over the events. A question on its way can name this request for longer and must not keep them.</summary>
+        internal IReadOnlyList<HecEvent> Release()
+        {
+            var released = _events;
+            _events = [];
+            return released;
+        }
     }
 
     private const int MaxCopies = 3, MaxQuestions = 8;
@@ -94,7 +106,7 @@ internal sealed partial class SplunkSink
     private int Copies => _confirms ? MaxCopies : 1;
 
     /// <summary>Send the events. The inner task ends when Splunk has confirmed all of them or when the sink gives up.</summary>
-    private async Task<Task<bool>> SendAndWatchAsync(IReadOnlyList<HecEvent> events, CancellationToken stop)
+    private async Task<Task<IReadOnlySet<int>>> SendAndWatchAsync(IReadOnlyList<HecEvent> events, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(_limits.Batch);
@@ -115,12 +127,12 @@ internal sealed partial class SplunkSink
 
     private async Task SendAsync(IReadOnlyList<HecEvent> events, Shipment shipment, CancellationToken limit)
     {
-        bool sent = false;
-        try { sent = await PostEventsAsync(events, shipment, limit).ConfigureAwait(false); }
+        var missing = Positions(events);
+        try { await PostEventsAsync(events, missing, shipment, limit).ConfigureAwait(false); }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
         lock (_gate)
         {
-            shipment.Owner.Complete &= sent;
+            shipment.Owner.Missing.UnionWith(missing);
             Close(shipment.Owner);
         }
     }
@@ -241,6 +253,7 @@ internal sealed partial class SplunkSink
         while (true)
         {
             Waiting? request;
+            IReadOnlyList<HecEvent> events;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
             lock (_gate)
             {
@@ -260,9 +273,9 @@ internal sealed partial class SplunkSink
                 // The channel may be the reason.
                 Leave(request.Channel);
                 limit.CancelAfter(TimeSpan.FromMilliseconds(request.Owner.Deadline - now));
-                _waiting.Remove(request);
+                events = Remove(request);
             }
-            await SendAsync(request.Events, new(request.Owner, request.Copy + 1, _repeated), limit.Token).ConfigureAwait(false);
+            await SendAsync(events, new(request.Owner, request.Copy + 1, _repeated), limit.Token).ConfigureAwait(false);
         }
     }
 
@@ -324,7 +337,7 @@ internal sealed partial class SplunkSink
             // Splunk forgets a number as soon as it has confirmed it.
             if (acks?[request.Id.ToString()!] is JsonValue value && value.TryGetValue(out bool done) && done) Confirm(request);
             // The connection broke after this request, so the indexer has probably restarted and forgotten it.
-            else if (request.Breaks != http.Breaks && request.Copy < Copies) request.Lost = true;
+            else if (request.Breaks != http.Breaks && request.Copy < MaxCopies) request.Lost = request.Forgotten = true;
         }
     }
 
@@ -333,7 +346,7 @@ internal sealed partial class SplunkSink
     {
         // After a restart it is the new number 0. An acknowledgement of 0 then proves nothing about the older request.
         channel.Early.RemoveWhere(static request => request.Id == 0);
-        foreach (var request in _waiting.Where(request => request.Channel == channel && request.Id == 0)) request.Lost = true;
+        foreach (var request in _waiting.Where(request => request.Channel == channel && request.Id == 0)) request.Lost = request.Forgotten = true;
         Leave(channel);
     }
 
@@ -360,13 +373,14 @@ internal sealed partial class SplunkSink
             request.Channel.Early.Add(request);
             return;
         }
-        if (request.Lost || !_waiting.Remove(request))
+        if (request.Lost || !_waiting.Contains(request))
         {
             // If a later request has the same number after a restart, the answer can mean either of them. Splunk gives it
             // only once, so the later one goes out again too.
             foreach (var later in _waiting.Where(item => item.Channel == request.Channel && item.Id == request.Id)) later.Lost = later.Forgotten = true;
             return;
         }
+        Remove(request);
         _confirmed++;
         _confirms = true;
         _probe = null;
@@ -382,9 +396,16 @@ internal sealed partial class SplunkSink
     {
         http.Report(problem ?? (request.Id == null ? Explain(HttpStatusCode.OK, null)
             : "accepted security events but did not confirm in time that it indexed them. They can be missing or appear twice."));
-        request.Owner.Complete = false;
-        _waiting.Remove(request);
+        request.Owner.Missing.UnionWith(Positions(Remove(request)));
         Close(request.Owner);
+    }
+
+    /// <summary>The request does not wait any more.</summary>
+    /// <returns>Its events, which nothing else in the sink holds from now on.</returns>
+    private IReadOnlyList<HecEvent> Remove(Waiting request)
+    {
+        _waiting.Remove(request);
+        return request.Release();
     }
 
     /// <summary>One request of the batch has its result.</summary>
@@ -393,6 +414,6 @@ internal sealed partial class SplunkSink
         if (--delivery.Open > 0) return;
         if (_probe == delivery) _probe = null;
         _batches--;
-        delivery.Result.TrySetResult(delivery.Complete);
+        delivery.Result.TrySetResult(delivery.Missing);
     }
 }

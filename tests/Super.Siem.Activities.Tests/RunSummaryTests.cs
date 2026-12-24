@@ -120,13 +120,13 @@ public sealed class RunSummaryTests
         internal List<string> Names { get; } = [];
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public async ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+        public async ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
             // A request takes a moment and ends with the time for the last events.
             await Task.Delay(100, cancellationToken);
             Names.AddRange(batch.Select(NameOf));
-            var result = new TaskCompletionSource<bool>();
-            cancellationToken.Register(() => result.TrySetResult(false));
+            var result = new TaskCompletionSource<IReadOnlySet<int>>();
+            cancellationToken.Register(() => result.TrySetCanceled());
             return result.Task;
         }
     }

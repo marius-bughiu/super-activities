@@ -72,16 +72,16 @@ public sealed class SinkPipelineTests
         var sink = new Confirming();
         var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
         for (int i = 0; i < 4; i++) Assert.True(pipeline.TryEnqueue(new("event" + i)));
-        await sink.All.Task.WaitAsync(Guard);
+        await sink.Sent.Task.WaitAsync(Guard);
         var flush = Task.Run(pipeline.Flush);
 
-        sink.Results[1].SetResult(true);
+        sink.Results[1].SetResult(Confirming.All);
         sink.Results[2].SetException(new InvalidOperationException());
         // The sink threw for the last one.
         Assert.True(SpinWait.SpinUntil(() => (pipeline.ExportedCount, pipeline.FailedCount) == (1L, 2L), Guard));
         await Task.Delay(50);
         Assert.False(flush.IsCompleted);
-        sink.Results[0].SetResult(false);
+        sink.Results[0].SetResult(Confirming.None);
         Assert.True(await flush.WaitAsync(Guard));
         Assert.Equal((1L, 3L), (pipeline.ExportedCount, pipeline.FailedCount));
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
@@ -96,9 +96,9 @@ public sealed class SinkPipelineTests
         var sink = new Confirming(batches);
         var pipeline = new SinkPipeline(sink, new() { BatchSize = 1, MaxRetries = 0, DrainTimeout = Guard });
         for (int i = 0; i <= batches; i++) Assert.True(pipeline.TryEnqueue(new("event" + i)));
-        await sink.All.Task.WaitAsync(Guard);
+        await sink.Sent.Task.WaitAsync(Guard);
         // In an order without neighbors at first: 7, 14, ..., 1, 8 and so on.
-        foreach (int index in Enumerable.Range(1, batches - 1).OrderBy(index => index % 7)) sink.Results[index].SetResult(index % 3 > 0);
+        foreach (int index in Enumerable.Range(1, batches - 1).OrderBy(index => index % 7)) sink.Results[index].SetResult(index % 3 > 0 ? Confirming.All : Confirming.None);
         Assert.True(SpinWait.SpinUntil(() => pipeline.ExportedCount + pipeline.FailedCount == batches, Guard));
         Assert.Equal((200L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
         object Field(string name) => typeof(SinkPipeline).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pipeline)!;
@@ -109,7 +109,7 @@ public sealed class SinkPipelineTests
         var flush = Task.Run(pipeline.Flush);
         await Task.Delay(50);
         Assert.False(flush.IsCompleted);
-        sink.Results[0].SetResult(true);
+        sink.Results[0].SetResult(Confirming.All);
         Assert.True(await flush.WaitAsync(Guard));
         Assert.Equal(0, Pending());
         Assert.Equal((201L, 100L), (pipeline.ExportedCount, pipeline.FailedCount));
@@ -144,7 +144,7 @@ public sealed class SinkPipelineTests
         var settled = Task.Run(() => pipeline.Settle(pipeline.BeginFlush(start), start));
         await Task.Delay(50);
         Assert.False(settled.IsCompleted);
-        sink.Results[0].SetResult(true);
+        sink.Results[0].SetResult(Confirming.All);
         await settled.WaitAsync(Guard);
         Assert.Equal((1L, 0L), (pipeline.ExportedCount, pipeline.FailedCount));
         await Task.Run(pipeline.Dispose).WaitAsync(Guard);
@@ -152,18 +152,21 @@ public sealed class SinkPipelineTests
 
     private sealed class Confirming(int results = 3) : IConfirmingSink, IDisposable
     {
+        /// <summary>The missing events of a batch with one event.</summary>
+        internal static readonly IReadOnlySet<int> All = new HashSet<int>(), None = new HashSet<int> { 0 };
         private int _sent;
-        internal TaskCompletionSource<bool>[] Results { get; } = [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<bool>())];
-        internal TaskCompletionSource All { get; } = Signal();
+        internal TaskCompletionSource<IReadOnlySet<int>>[] Results { get; } =
+            [.. Enumerable.Range(0, results).Select(_ => new TaskCompletionSource<IReadOnlySet<int>>())];
+        internal TaskCompletionSource Sent { get; } = Signal();
         internal bool Disposed { get; private set; }
 
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask<Task<bool>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
+        public ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken token)
         {
             if (_sent == Results.Length)
             {
-                All.SetResult();
+                Sent.SetResult();
                 throw new InvalidOperationException();
             }
             var result = Results[_sent++];
@@ -530,6 +533,26 @@ public sealed class SinkPipelineTests
             Assert.False(pipeline.Flush());
         });
         Assert.InRange(clock.ElapsedMilliseconds, 3900, 5500);
+    }
+
+    // Both get their close request at once. The wait for the first one is no time that the second one has lost.
+    [Fact]
+    public void SinksThatCloseTogetherHaveTheSameEnd()
+    {
+        var budget = new object();
+        SinkPipeline Queue(TimeSpan wait)
+        {
+            var queue = new SinkPipeline(new Probe(async (_, token) => await Task.Delay(wait, token)),
+                new() { BatchDelay = TimeSpan.Zero, MaxRetries = 0, DrainTimeout = TimeSpan.FromSeconds(2), ReportShutdownTimeout = false }) { Budget = budget };
+            Assert.True(queue.TryEnqueue(new("last")));
+            return queue;
+        }
+        using var first = Queue(TimeSpan.FromSeconds(1));
+        using var second = Queue(Timeout.InfiniteTimeSpan);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        SinkPipeline.ShareTimeouts(() => SinkShutdown.Drain([first, second]));
+        Assert.True(clock.ElapsedMilliseconds >= 1900, $"The second sink was given up after {clock.ElapsedMilliseconds} ms.");
+        Assert.Equal(1, first.ExportedCount);
     }
 
     [Fact]

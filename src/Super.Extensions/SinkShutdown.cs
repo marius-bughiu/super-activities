@@ -100,8 +100,9 @@ internal sealed class SinkShutdown
     internal static void Drain(SinkPipeline[] clients)
     {
         long start = Environment.TickCount64;
-        // All workers get their close request before any wait. Deadlines share the same origin.
-        foreach (var client in clients) client.BeginClose();
-        foreach (var client in clients.OrderBy(client => client.DrainTimeout)) client.FinishShutdown(start);
+        // All workers get their close request before any wait. Deadlines share the same origin. A wait for one sink runs
+        // during the time of the others, so it must not count against them.
+        var closing = Array.ConvertAll(clients, client => (Client: client, Start: client.BeginClose(start)));
+        foreach (var (client, began) in closing.OrderBy(item => item.Client.DrainTimeout)) client.FinishShutdown(began);
     }
 }

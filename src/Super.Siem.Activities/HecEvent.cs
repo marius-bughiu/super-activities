@@ -8,7 +8,11 @@ namespace Super.Siem.Activities;
 /// <summary>One event in the JSON format of the HTTP Event Collector.</summary>
 /// <param name="Json">UTF-8 text of the whole event object.</param>
 /// <param name="Index">The index it asks for, or null for the default of the token.</param>
-internal sealed record HecEvent(byte[] Json, string? Index);
+internal sealed record HecEvent(byte[] Json, string? Index)
+{
+    /// <summary>Where the event stands in its batch.</summary>
+    internal int Position { get; init; }
+}
 
 /// <summary>What one event asks for instead of the operator's settings.</summary>
 internal sealed record SplunkTarget(string? Index, string? SourceType)
