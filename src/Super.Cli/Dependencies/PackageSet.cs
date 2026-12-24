@@ -186,17 +186,19 @@ internal sealed class PackageSet(string workspace, AuditCommand options, NuGetCo
     // connected restore filled still has these records.
     private string? FeedOf(InventoryPackage package)
     {
-        string file = options.Packages == null ? IOPath.Combine(IOPath.GetDirectoryName(package.ArchiveFile)!, ".nupkg.metadata")
-            : IOPath.Combine(options.Packages, package.Name.ToLowerInvariant(), package.Version.ToLowerInvariant(), ".nupkg.metadata");
-        try
+        string id = package.Name.ToLowerInvariant(), version = package.Version.ToLowerInvariant();
+        string archive = options.Packages == null ? package.ArchiveFile!
+            : IOPath.Combine(options.Packages, id, version, $"{id}.{version}.nupkg");
+        foreach (string file in NuGetRestore.SourceFiles(archive))
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(file));
-            return document.RootElement.GetProperty("source").GetString();
+            try
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(file));
+                return document.RootElement.GetProperty("source").GetString();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                or KeyNotFoundException or InvalidOperationException) { }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
-            or KeyNotFoundException or InvalidOperationException)
-        {
-            return null;
-        }
+        return null;
     }
 }

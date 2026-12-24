@@ -107,6 +107,13 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
         return new(root, packages, options.Timestamp);
     }
 
+    // NuGet writes the source of a package into this file, and takes its presence as proof of a complete installation.
+    private const string Marker = ".nupkg.metadata";
+    private const string CopiedMarker = ".source.json";
+
+    /// <summary>The files that can name the feed of a package archive in a package folder.</summary>
+    internal static string[] SourceFiles(string archive) => [Path.Combine(Path.GetDirectoryName(archive)!, Marker), archive + CopiedMarker];
+
     private string LocatePackage(JsonElement assets, string id, string version)
     {
         string relative = Path.Combine(id, version, $"{id}.{version}.nupkg");
@@ -124,10 +131,13 @@ internal sealed partial class NuGetRestore(string directory, SbomCommand options
                 if (options.Cache == null) return candidate;
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 // A hierarchical local feed needs the manifest and hash next
-                // to the archive. Leave the SDK's extraction marker untouched.
+                // to the archive. Leave the SDK's extraction marker untouched,
+                // but keep the source that it names under another name.
                 string spec = Path.Combine(id, version, id + ".nuspec");
                 File.Copy(Path.Combine(folder.Name, spec), Path.Combine(_cache, spec));
                 File.Copy(candidate + ".sha512", destination + ".sha512");
+                string marker = Path.Combine(folder.Name, id, version, Marker);
+                if (File.Exists(marker)) File.Copy(marker, destination + CopiedMarker, overwrite: true);
                 File.Copy(candidate, destination);
                 return destination;
             }

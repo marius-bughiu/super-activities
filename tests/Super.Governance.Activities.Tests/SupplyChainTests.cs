@@ -54,6 +54,63 @@ public sealed class SupplyChainTests : IDisposable
         Assert.Equal(matches ? 0 : 1, Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)).Length);
     }
 
+    // The expected feeds are those that NuGet.Configuration 7.6.0 returns for the same file, except for the value "false".
+    [Theory]
+    [InlineData("<add key='team' value='true'/><clear/>", "team other")]
+    [InlineData("<clear/><add key='team' value='true'/>", "other")]
+    [InlineData("<clear/><add key='team' value='true'/><clear/>", "other")]
+    [InlineData("<Add key='team' value='TRUE'/>", "other")]
+    [InlineData("<add key='TEAM' value='true'/>", "team other")]
+    [InlineData("<add key='team' value='false'/>", "team other")]
+    [InlineData("<add key='team' value='true'/><remove key='team'/>", "other")]
+    [InlineData("</disabledPackageSources><disabledPackageSources><add key='team' value='true'/>", "team other")]
+    public void ReadsDisabledFeedsLikeNuGet(string disabled, string reported) => Assert.Equal(reported, Reported($"""
+        <configuration>
+          <packageSources><add key="team" value="https://a.example.com/index.json"/><add key="other" value="https://b.example.com/index.json"/></packageSources>
+          <disabledPackageSources>{disabled}</disabledPackageSources>
+        </configuration>
+        """));
+
+    [Theory]
+    [InlineData("<packageSources>{0}<clear/>{1}</packageSources>", "other")]
+    [InlineData("<packageSources>{0}<Clear/>{1}</packageSources>", "other")]
+    [InlineData("<packageSources><clear/>{0}<clear/>{1}</packageSources>", "team other")]
+    [InlineData("<packageSources>{0}</packageSources><packageSources><clear/>{1}</packageSources>", "team")]
+    [InlineData("<group><packageSources>{0}</packageSources></group><packageSources>{1}</packageSources>", "other")]
+    [InlineData("<x:packageSources xmlns:x='urn:x'>{0}</x:packageSources>", "team")]
+    [InlineData("<PackageSources>{0}</PackageSources>", "")]
+    [InlineData("<packageSources/>", "")]
+    public void ReadsFeedsLikeNuGet(string sections, string reported) => Assert.Equal(reported, Reported("<configuration>" + string.Format(sections,
+        "<Add key='team' value='https://a.example.com/index.json'/>", "<add key='other' value='https://b.example.com/index.json'/>") + "</configuration>"));
+
+    private string Reported(string configuration)
+    {
+        Write("nuget.config", configuration);
+        return string.Join(' ', Messages("SUPER-SUP-001", ("ApprovedFeeds", "x")).Select(message => message.Split(' ')[3]));
+    }
+
+    [Fact]
+    public void ReplacesVariablesInTheAddressOfAFeed()
+    {
+        const string name = "SUPER_TEST_FEED_ROOT";
+        Environment.SetEnvironmentVariable(name, @"C:\Packages\shared");
+        try
+        {
+            Write("nuget.config", $"<configuration><packageSources><add key='disk' value='%{name}%\\team'/></packageSources></configuration>");
+            Assert.Empty(Messages("SUPER-SUP-001", ("ApprovedFeeds", "C:/Packages/*")));
+            Assert.Equal(["nuget.config: the feed disk on a local folder is not approved."], Messages("SUPER-SUP-001", ("ApprovedFeeds", "C:/Other/*")));
+        }
+        finally { Environment.SetEnvironmentVariable(name, null); }
+    }
+
+    [Fact]
+    public void ReadsTheFileThatNuGetPrefers()
+    {
+        Write("NuGet.Config", "<configuration><packageSources><add key='ignored' value='https://a.example.com/index.json'/></packageSources></configuration>");
+        // Windows and macOS have one file for both names.
+        Assert.Equal("used", Reported("<configuration><packageSources><add key='used' value='https://b.example.com/index.json'/></packageSources></configuration>"));
+    }
+
     [Theory]
     [InlineData("<configuration><packageSources>")]
     [InlineData("<!DOCTYPE x [<!ENTITY a 'b'>]><configuration>&a;</configuration>")]

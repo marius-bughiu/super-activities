@@ -15,9 +15,9 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         internal bool Public { get; set; }
         /// <summary>Why nobody can say whether it is a copy, or null.</summary>
         internal string? Unknown { get; set; }
-        /// <summary>The signature says that nuget.org made it. Anyone with a certificate can write that.</summary>
-        internal bool NamesNuGetOrg => Signature.Signers.Any(signer => signer is { Kind: "repository", Repository: { } origin }
-            && NuGetConfiguration.SameFeed(origin.AbsoluteUri, Audit.NuGetOrg));
+        /// <summary>The signatures that say this feed made them. Anyone with a certificate can write that.</summary>
+        internal IEnumerable<PackageSigner> From(string feed) => Signature.Signers.Where(signer =>
+            signer is { Kind: "repository", Repository: { } origin } && NuGetConfiguration.SameFeed(origin.AbsoluteUri, feed));
     }
 
     private readonly List<(Candidate Candidate, PackageSource Source, bool Exists)> _answers = [];
@@ -43,7 +43,7 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
         {
             var candidate = answer.Key;
             string? unknown = candidate.Unknown;
-            if (candidate.NamesNuGetOrg && !_nugetAnswered && answer.Any(entry => entry.Exists))
+            if (!_nugetAnswered && candidate.From(Audit.NuGetOrg).Any() && answer.Any(entry => entry.Exists))
                 unknown ??= "The signature names nuget.org, which gave no answer that could confirm it.";
             if (unknown != null) gaps.Add(new("confusion", $"{candidate.Package.Id} {candidate.Package.Version}", unknown));
             else foreach (var (_, source, exists) in answer) Report(candidate.Package, source, exists);
@@ -53,14 +53,15 @@ internal sealed class ConfusionCheck(ConfusionPolicy policy, NuGetConfiguration 
     private async Task AskAsync(PackageSource source, List<Candidate> candidates, CancellationToken token)
     {
         var feed = open(source.Source);
-        if (candidates.Any(candidate => candidate.Signature.Signers.Any(signer => signer.Kind == "repository")))
+        if (candidates.Any(candidate => candidate.From(source.Source).Any()))
         {
             // A mirror keeps the signature of the public feed, and only that feed can say which certificates it uses.
-            // This also works where this computer does not trust an old one.
+            // This also works where this computer does not trust an old one. The certificate alone proves nothing,
+            // because a private feed on the same server can use it too.
             var certificates = await feed.SigningCertificatesAsync(token);
             _nugetAnswered |= NuGetConfiguration.SameFeed(source.Source, Audit.NuGetOrg);
             foreach (var candidate in candidates)
-                candidate.Public |= candidate.Signature.Signers.Any(signer => signer.Kind == "repository" && certificates.Contains(signer.Fingerprint));
+                candidate.Public |= candidate.From(source.Source).Any(signer => certificates.Contains(signer.Fingerprint));
         }
         foreach (var chunk in candidates.Where(candidate => !candidate.Public)
                      .GroupBy(candidate => candidate.Package.Id, StringComparer.OrdinalIgnoreCase).Chunk(8))

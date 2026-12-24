@@ -178,9 +178,10 @@ If a private and a public feed both have an ID, [NuGet can take the package from
 A copy of a public package is not private, so a mirror or a local folder with copies causes no finding. The audit recognizes a copy
 in two ways, also if `signatures.mode` is `off`.
 
-1. A public feed [names the certificate](https://learn.microsoft.com/en-us/nuget/api/repository-signatures-resource) of its repository
-   signature. nuget.org does. This also works where the computer does not trust an old certificate. A signature that only
-   says that it is from nuget.org is not enough.
+1. The repository signature names a public feed, and that feed
+   [confirms the certificate](https://learn.microsoft.com/en-us/nuget/api/repository-signatures-resource). nuget.org does.
+   This also works where the computer does not trust an old certificate. A signature that only says that it is from
+   nuget.org is not enough, and neither is a certificate that a private feed shares with a public one.
 2. The public feed has the same version with the same content. The audit downloads that version to compare it, without the signatures.
 
 The second way covers mirrors of the UiPath feed, which does not name its certificates, and unsigned packages. It can download a lot. If you trust

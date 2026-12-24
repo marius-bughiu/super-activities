@@ -293,8 +293,7 @@ internal static class OsvRecord
         {
             if (Text(affected, "package", "ecosystem") != "NuGet" || Text(affected, "package", "name") is not { } name
                 || !wanted(name)) continue;
-            var versions = Items(affected, "versions").Select(version => version.GetString() ?? "")
-                .Select(version => NuGetVersion.TryParse(version, out var number) ? number.ToNormalizedString() : version)
+            var versions = Items(affected, "versions").Select(version => Parse(version.GetString()).ToNormalizedString())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             yield return new(name, versions, Items(affected, "ranges")
                 .Where(range => range.GetProperty("type").GetString() is "ECOSYSTEM" or "SEMVER")

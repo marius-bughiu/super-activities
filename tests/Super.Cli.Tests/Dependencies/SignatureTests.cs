@@ -34,13 +34,17 @@ public sealed class SignatureTests : IDisposable
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
     }
 
-    private async Task<string> SignAsync(string file, bool author = true, X509Certificate2? certificate = null, params string[] owners)
+    private Task<string> SignAsync(string file, bool author = true, X509Certificate2? certificate = null, params string[] owners) =>
+        SignAsync(file, author, certificate, Audit.NuGetOrg, owners);
+
+    // feed: The address that a repository signature names
+    private async Task<string> SignAsync(string file, bool author, X509Certificate2? certificate, string feed, string[] owners)
     {
         string signed = file + ".signed";
         SignPackageRequest request = author
             ? new AuthorSignPackageRequest(new X509Certificate2(certificate ?? _author), HashAlgorithmName.SHA256)
             : new RepositorySignPackageRequest(new X509Certificate2(certificate ?? _repository), HashAlgorithmName.SHA256, HashAlgorithmName.SHA256,
-                new Uri(Audit.NuGetOrg), owners);
+                new Uri(feed), owners);
         using (request)
         using (var options = SigningOptions.CreateFromFilePaths(file, signed, overwrite: true, new X509SignatureProvider(null), NullLogger.Instance))
             await SigningUtility.SignAsync(options, request, default);
@@ -184,51 +188,78 @@ public sealed class SignatureTests : IDisposable
     [Theory]
     [InlineData("accept")]
     [InlineData("off")]
-    public async Task AMirroredPackageIsPublicIfTheFeedNamesTheCertificate(string mode)
+    public async Task AMirroredPackageIsPublicIfItsFeedConfirmsTheCertificate(string mode)
     {
         // Nobody trusts this certificate, like an old one of nuget.org on macOS.
         await SignAsync(_fixture.Package("Sample.Mirrored", "1.0.0"), author: false);
+        Answer(Audit.NuGetOrg, Fingerprint(_repository));
+        var report = await ConfusionAsync(mode, Audit.NuGetOrg);
+        Assert.Empty(report.Findings);
+        Assert.DoesNotContain(report.Gaps, gap => gap.Blocks);
+
+        // nuget.org answers and does not know the certificate, so the signature is somebody else's.
+        // That is also true if this computer trusts the certificate.
+        Answer(Audit.NuGetOrg, "00");
+        foreach (string trust in new[] { "", Repository(Audit.NuGetOrg) })
+        {
+            report = await ConfusionAsync(mode, Audit.NuGetOrg, trust);
+            Assert.Equal(["dependency-confusion"], report.Findings.Select(finding => finding.Rule));
+            if (mode == "accept") Assert.Equal(trust.Length > 0, Assert.Single(report.Packages).Signature!.Trusted);
+        }
+
+        // If nuget.org is not one of the feeds that answer, the audit does not guess. Another feed cannot confirm its signature,
+        // even if both use the certificate.
         string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
         AuditFixture.PackageIn(everyone, "Sample.Mirrored", "2.0.0");
         _fixture.AddProject(("Sample.Mirrored", "[1.0.0]"));
-
-        var (code, report) = await MirrorAsync(Fingerprint(_repository));
-        Assert.Equal((0, 0), (code, AuditFixture.Rules(report).Length));
-        // The signature claims to be from nuget.org. If no feed can confirm that, the audit does not guess.
-        (code, report) = await MirrorAsync(null);
-        Assert.Equal(3, code);
-        Assert.Empty(AuditFixture.Rules(report));
-        Assert.Equal(["confusion Sample.Mirrored 1.0.0"], AuditFixture.Blocking(report));
-
-        // nuget.org answers and does not know the certificate, so the signature is somebody else's.
-        const string root = "https://api.nuget.org/";
-        _fixture.Services.Reply(Audit.NuGetOrg, $$"""
-            {"resources":[{"@id":"{{root}}flat/","@type":"PackageBaseAddress/3.0.0"},{"@id":"{{root}}signatures","@type":"RepositorySignatures/4.7.0"},
-            {"@id":"{{root}}v3/vulnerabilities/index.json","@type":"VulnerabilityInfo/6.7.0"}]}
-            """);
-        _fixture.Services.Reply(root + "signatures", """{"signingCertificates":[{"fingerprints":{"2.16.840.1.101.3.4.2.1":"00"}}]}""");
-        _fixture.Services.Reply(root + "flat/sample.mirrored/index.json", """{"versions":["3.0.0"]}""");
-        var set = new PackageSet(_fixture.Root, null!, null!);
-        set.Packages.Add(new(new("Sample.Mirrored", "1.0.0", null, "signed", "MIT", null, [], [])
-            { ArchiveFile = Path.Combine(_fixture.Feed, "Sample.Mirrored.1.0.0.nupkg") }) { Feed = _fixture.Feed });
-        using var client = new HttpClient(_fixture.Services, disposeHandler: false);
-        // That is also true if this computer trusts the certificate.
-        foreach (string trust in new[] { "", Repository(Audit.NuGetOrg) })
-        {
-            var direct = await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"}}"""),
-                new NuGetConfiguration(_fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/>", trust), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
-                .RunAsync("test", true, set, default);
-            Assert.Equal(["dependency-confusion"], direct.Findings.Select(finding => finding.Rule));
-            if (mode == "accept") Assert.Equal(trust.Length > 0, Assert.Single(direct.Packages).Signature!.Trusted);
-        }
-
-        async Task<(int, System.Text.Json.JsonElement)> MirrorAsync(string? certificate)
+        foreach (string? certificate in new[] { null, Fingerprint(_repository) })
         {
             using var open = new FeedServer(everyone) { Certificate = certificate };
             string config = _fixture.Config($"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' />");
-            var result = await _fixture.AuditAsync($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""", config);
-            return (result.Code, result.Report);
+            var (code, mirror, _) = await _fixture.AuditAsync($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{open.Index}}}"]}}""", config);
+            Assert.Equal(3, code);
+            Assert.Empty(AuditFixture.Rules(mirror));
+            Assert.Equal(["confusion Sample.Mirrored 1.0.0"], AuditFixture.Blocking(mirror));
         }
+    }
+
+    [Theory]
+    [InlineData("accept")]
+    [InlineData("off")]
+    public async Task ACertificateThatTwoFeedsShareDoesNotMakeAPrivatePackagePublic(string mode)
+    {
+        const string everyone = "https://packages.example.com/public/index.json";
+        await SignAsync(_fixture.Package("Sample.Mirrored", "1.0.0"), author: false, null, "https://packages.example.com/private/index.json", []);
+        Answer(everyone, Fingerprint(_repository));
+        Assert.Equal(["dependency-confusion"], (await ConfusionAsync(mode, everyone)).Findings.Select(finding => finding.Rule));
+
+        await SignAsync(_fixture.Package("Sample.Copy", "1.0.0"), author: false, null, everyone, []);
+        Assert.Empty((await ConfusionAsync(mode, everyone, id: "Sample.Copy")).Findings);
+    }
+
+    /// <summary>A public feed that has version 3.0.0 of the packages and says which certificate it signs with.</summary>
+    private void Answer(string index, string certificate)
+    {
+        string root = index[..(index.LastIndexOf('/') + 1)] + "test/";
+        _fixture.Services.Reply(index, $$"""
+            {"resources":[{"@id":"{{root}}flat/","@type":"PackageBaseAddress/3.0.0"},{"@id":"{{root}}signatures","@type":"RepositorySignatures/4.7.0"},
+            {"@id":"https://api.nuget.org/v3/vulnerabilities/index.json","@type":"VulnerabilityInfo/6.7.0"}]}
+            """);
+        _fixture.Services.Reply(root + "signatures", $$$"""{"signingCertificates":[{"fingerprints":{"2.16.840.1.101.3.4.2.1":"{{{certificate}}}"}}]}""");
+        foreach (string id in new[] { "sample.mirrored", "sample.copy" })
+            _fixture.Services.Reply($"{root}flat/{id}/index.json", """{"versions":["3.0.0"]}""");
+    }
+
+    /// <summary>Audits a package that came from the private feed without a restore, because NuGet cannot reach the recorded feeds.</summary>
+    private async Task<AuditReport> ConfusionAsync(string mode, string everyone, string trust = "", string id = "Sample.Mirrored")
+    {
+        var set = new PackageSet(_fixture.Root, null!, null!);
+        set.Packages.Add(new(new(id, "1.0.0", null, "signed", "MIT", null, [], []) { ArchiveFile = Path.Combine(_fixture.Feed, id + ".1.0.0.nupkg") })
+            { Feed = _fixture.Feed });
+        using var client = new HttpClient(_fixture.Services, disposeHandler: false);
+        return await new Audit(Policy.Parse($$$"""{"signatures":{"mode":"{{{mode}}}"},"confusion":{"publicFeeds":["{{{everyone}}}"]}}"""),
+            new NuGetConfiguration(_fixture.Config($"<add key='everyone' value='{everyone}'/>", trust), _fixture.Root), new WebReader(client), null, AuditFixture.Now)
+            .RunAsync("test", true, set, default);
     }
 
     [Fact]

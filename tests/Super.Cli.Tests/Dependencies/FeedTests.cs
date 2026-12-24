@@ -119,6 +119,25 @@ public sealed class FeedTests : IDisposable
     }
 
     [Fact]
+    public async Task APackageOfAFallbackFolderKeepsTheFeedThatFilledIt()
+    {
+        string everyone = Directory.CreateDirectory(Path.Combine(_fixture.Root, "Public feed")).FullName;
+        AuditFixture.PackageIn(everyone, "Contoso.Shared", "99.0.0");
+        _fixture.Package("Contoso.Shared", "1.0.0");
+        _fixture.AddProject(("Contoso.Shared", "[1.0.0]"));
+        using var open = new FeedServer(everyone);
+        string policy = $$$"""{"confusion":{"publicFeeds":["{{{open.Index}}}"]},"feeds":{"approved":["{{{open.Index}}}"]}}""";
+        string sources = $"<add key='everyone' value='{open.Index}' allowInsecureConnections='true' />";
+        // A restore fills the folder and records the feed of the package.
+        string fallback = Path.Combine(_fixture.Root, "Fallback");
+        Assert.Equal(0, await Sbom.SbomCommand.RunAsync(["sbom", _fixture.Project, "--configfile", _fixture.Config(), "--cache", fallback], TextWriter.Null, TextWriter.Null, default));
+        string config = _fixture.Config(sources, $"<fallbackPackageFolders><add key='shared' value='{fallback}'/></fallbackPackageFolders>");
+        var (code, report, _) = await _fixture.AuditAsync(policy, config);
+        Assert.Empty(AuditFixture.Blocking(report));
+        Assert.Equal((1, "dependency-confusion Contoso.Shared, unapproved-feed Contoso.Shared"), (code, string.Join(", ", AuditFixture.Rules(report))));
+    }
+
+    [Fact]
     public async Task AFreeIdOnNuGetOrgIsReportedUnlessThePrefixIsReserved()
     {
         string config = _fixture.Config($"<add key='nuget.org' value='{Audit.NuGetOrg}'/><add key='down' value='https://packages.example.com/public'/>");
