@@ -31,7 +31,7 @@ A version is a file, a folder or a name that Git knows, such as a branch, a tag 
 | Option | Meaning |
 | --- | --- |
 | `--format` | `text` for a terminal (default), `markdown` for GitHub or `json`. |
-| `--max-size` | The most UTF-8 bytes of a text or Markdown report, at least 4000. Markdown has a limit of 60,000 without this option. A shorter report says how many changes are missing. |
+| `--max-size` | The most UTF-8 bytes of a text or Markdown report, at least 4000. Markdown has a limit of 60,000 without this option. A shorter report says how many changes are missing. Lines end with a line feed on every system. |
 | `--commits` | Read both versions from Git, whatever files and folders exist. |
 | `--repository` | The Git repository to read commits from. |
 | `--output` | A new file for the report. An existing file is never replaced. |
@@ -139,7 +139,9 @@ characters that change the reading direction appear as a code such as `\u{202E}`
 **A value that looks like a secret is replaced in every format**, for example with `(hidden: password)`. The check
 uses the formats and names of the [security rules](security-rules.md). The name of a value is its property, argument or
 variable, and for an **Assign** also the target, whether the file has it as an expression or as an object. It counts for
-everything inside the value. The check also looks at names, annotations and paths. No check finds every secret. Treat a
+everything inside the value, also for each text in an expression such as `"..." & suffix`. An expression that only names a
+password, such as `Config("DbPassword")`, stays visible. A key with another name, such as `row("Login")`, is hidden too.
+The check also looks at names, annotations, paths and the source in **Invoke Code**. No check finds every secret. Treat a
 report like the workflow itself and keep it out of public logs if the workflow is private.
 
 Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,

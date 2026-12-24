@@ -90,7 +90,8 @@ internal sealed record DiffCommand(string Base, string Head, string Format, int?
 
     internal static async Task SaveAsync(string text, string? file, TextWriter output, CancellationToken token)
     {
-        if (file == null) await output.WriteAsync(text.Replace("\n", output.NewLine).AsMemory(), token);
+        // The same line ends on every system. The limit of a report counts its bytes, and Windows would add one to each line.
+        if (file == null) await output.WriteAsync(text.AsMemory(), token);
         else await ReportFile.SaveAsync(file, Encoding.UTF8.GetBytes(text), token);
     }
 

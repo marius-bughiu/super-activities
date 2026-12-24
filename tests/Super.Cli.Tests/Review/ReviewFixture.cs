@@ -49,7 +49,8 @@ public sealed class ReviewFixture : IDisposable
 
     private static async Task<string> RunAsync(Func<string[], TextWriter, TextWriter, CancellationToken, Task<int>> command, int exit, string[] args)
     {
-        using var output = new StringWriter { NewLine = "\n" };
+        // As on Windows. A report has the same bytes everywhere, or it would exceed its limit there.
+        using var output = new StringWriter { NewLine = "\r\n" };
         using var error = new StringWriter { NewLine = "\n" };
         int code = await command(args, output, error, CancellationToken.None);
         Assert.True(code == exit, $"Exit code {code}: {error}{output}");

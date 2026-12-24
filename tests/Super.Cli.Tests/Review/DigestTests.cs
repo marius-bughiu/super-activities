@@ -21,6 +21,8 @@ public sealed class DigestTests : IDisposable
         Assert.InRange(source, 60_000, 80_000);
         Assert.True(size <= 9_000, $"{size} bytes from {source}.");
         Assert.DoesNotContain("Left out", digest);
+        // The file has no secret.
+        Assert.DoesNotContain("(hidden", digest);
         // Every activity, argument and variable is there.
         foreach (Match name in Regex.Matches(File.ReadAllText(Framework), "DisplayName=\"([^\"&]+)\"")) Assert.Contains($"\"{name.Groups[1].Value}\"", digest);
         Assert.Contains("\n in in_QueueName String\n", digest);

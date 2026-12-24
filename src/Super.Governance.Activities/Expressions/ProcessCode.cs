@@ -1,3 +1,5 @@
+using Super.Shared;
+
 namespace Super.Governance.Activities;
 
 // Finds the program starts and PowerShell scripts that the code of Invoke Code builds from values.

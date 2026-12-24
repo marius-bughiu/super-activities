@@ -17,33 +17,32 @@ internal static class SafeText
     private static readonly (SecretFormat Format, Regex Pattern)[] Formats = SecretFormats.All.Select(format =>
         (format, new Regex(format.Broad ?? format.Strict, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))).ToArray();
 
-    // Visual Basic doubles a quote inside a string, and C# escapes it.
-    private static readonly Regex[] Strings =
-    [
-        new(@"""(?:[^""]|"""")*""", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)),
-        new(@"""(?:[^""\\]|\\[\s\S])*""", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
-    ];
-
     /// <summary>The kind of credential in a text, or null.</summary>
+    // kind: Whether the text is code, and in which language.
     // names: What the text is assigned to.
-    internal static string? Secret(string text, bool expression = false, params ReadOnlySpan<string?> names)
+    internal static string? Secret(string text, TextKind kind = TextKind.Literal, params ReadOnlySpan<string?> names)
     {
         if (text.Length < 4) return null;
         if (text.Length > SecretScanner.MaxText) return "long text";
         try
         {
-            if (!expression) return Literal(text, names);
-            if (Scanner.Find(text) is [var kind, ..]) return kind;
-            foreach (var pattern in Strings)
-                foreach (Match match in pattern.Matches(text))
-                {
-                    // Only a name for the whole value says something about a single literal.
-                    var alone = match.Length == text.Trim().Length ? names : [];
-                    if (Literal(match.Value[1..^1], alone) is { } found) return found;
-                }
-            return null;
+            if (kind is not (TextKind.VisualBasic or TextKind.CSharp)) return Literal(text, names);
+            return Scanner.Find(text) is [var found, ..] ? found : Code(text, kind == TextKind.CSharp, names);
         }
         catch (RegexMatchTimeoutException) { return "unchecked text"; }
+    }
+
+    // One part of an expression can be the credential, as in "..." & suffix, so the names count for each text in it. The text
+    // in Config("DbPassword") is the name of a password and none itself.
+    private static string? Code(string source, bool csharp, ReadOnlySpan<string?> names)
+    {
+        foreach (var token in TokenReader.Read(source, csharp))
+            if (token.Kind is TokenKind.Text or TokenKind.Comment && Literal(token.Value, names) is { } found) return found;
+        // "password=" & "..." is one text, and the code can say what a text is, as in Connect(password:="...").
+        foreach (var literal in new Expression(source, csharp).Literals)
+            foreach (string part in literal.Text.Split(SecretScanner.Hole))
+                if (Literal(part, [literal.Name]) is { } found) return found;
+        return null;
     }
 
     private static string? Literal(string text, ReadOnlySpan<string?> names)
@@ -69,18 +68,23 @@ internal static class SafeText
     /// <summary>The part of a name that says whether it means a credential. A name can be a long expression.</summary>
     internal static string End(string name) => name.Length > 200 ? name[^200..] : name;
 
-    // The name of a type is no value, so the name of its property says nothing about it.
     internal static string? Secret(PropertyChange property, XamlValue? value) => value switch
     {
         XamlText { Kind: TextKind.Null } => null,
+        // The name of a type is no value, so the name of its property says nothing about it.
         XamlText { Kind: TextKind.Type } type => Secret(type.Text),
-        XamlText text => Secret(text.Text, text.IsExpression, IsName(property.Name) ? [property.Name] : [property.Name, .. property.Targets]),
+        // As a plain text, "password = Find();" would look like a part of a connection string.
+        XamlText { Kind: TextKind.Literal } source when property.Languages.Count > 0 =>
+            property.Languages.Select(language => Secret(source.Text, language, Names(property))).FirstOrDefault(found => found != null),
+        XamlText text => Secret(text.Text, text.Kind, Names(property)),
         XamlReference reference => Secret(reference.Label),
         _ => null
     };
 
     // System.Activities names a member or an argument with these, for example as the target of an assignment. A name is no credential.
-    private static bool IsName(string path) => path[(path.LastIndexOf('.') + 1)..] is "ArgumentName" or "FieldName" or "MethodName" or "PropertyName";
+    private static string?[] Names(PropertyChange property) =>
+        property.Name[(property.Name.LastIndexOf('.') + 1)..] is "ArgumentName" or "FieldName" or "MethodName" or "PropertyName"
+            ? [property.Name] : [property.Name, .. property.Targets];
 
     /// <summary>
     /// The text on one line with each invisible character as its code. Escape sequences, line breaks and marks

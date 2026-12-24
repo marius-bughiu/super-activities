@@ -10,6 +10,8 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
     /// both versions count, because one edit can change the target and the value.
     /// </summary>
     internal IReadOnlyCollection<string> Targets { get; init; } = [];
+    /// <summary>The languages of both versions if the value is the source in Invoke Code. The file has it as a plain text.</summary>
+    internal IReadOnlyCollection<TextKind> Languages { get; init; } = [];
 }
 
 /// <summary>
@@ -28,8 +30,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     {
         var result = new List<PropertyChange>();
         Members("", before?.Properties ?? [], after?.Properties ?? [], result, [.. Targets(before).Union(Targets(after))]);
+        if (Languages(before).Union(Languages(after)).ToArray() is { Length: > 0 } languages && result.FindIndex(property => property.Name == "Code") is >= 0 and var code)
+            result[code] = result[code] with { Languages = languages };
         return result;
     }
+
+    private static TextKind[] Languages(WorkflowNode? node) => node?.Type != "InvokeCode" ? []
+        : [node.Properties.Any(member => member.Name == "Language" && member.Items is [XamlText { Text: "CSharp" }]) ? TextKind.CSharp : TextKind.VisualBasic];
 
     internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
     {

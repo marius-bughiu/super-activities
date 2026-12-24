@@ -262,6 +262,18 @@ public sealed class ExpressionTests
         Assert.Equal("a", Assert.Single(new Expression(blanks + "a + b", csharp: true).Tokens, token => token.Kind == TokenKind.Word).Value);
     }
 
+    // A file from somebody else can hold any text. The time has to grow with its length only.
+    [Theory]
+    [InlineData("$", "$")]
+    [InlineData("\"", "x")]
+    [InlineData("@", "x")]
+    public async Task ReadsALongRunOfSignsQuickly(string sign, string end)
+    {
+        string run = string.Concat(Enumerable.Repeat(sign, 500_000)), source = run + end + run[1..] + end;
+        foreach (bool csharp in new[] { false, true })
+            Assert.NotEmpty(await Task.Run(() => TokenReader.Read(source, csharp)).WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
     // Studio analyzes while people type, so any fragment has to be readable.
     [Fact]
     public void ReadsUnfinishedAndRandomSource()

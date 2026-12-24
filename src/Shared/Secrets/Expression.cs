@@ -1,7 +1,6 @@
 using System.Text;
-using Super.Shared;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 // Text joins a literal with its neighbors. A hole replaces each value that is not constant, and
 // Dynamic says that part of the text comes from a variable, argument or call. Name is the
@@ -283,8 +282,10 @@ internal sealed class Expression
         internal bool Group, Chooses, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type, Compared;
         internal int Open, Argument, Chains, FirstLiteral;
         // Assigned receives the result of a condition, whatever names the condition itself contains.
-        internal string? Outer, Name, Assigned, Key, Target, Part;
-        internal readonly StringBuilder Text = new();
+        internal string? Outer, Name, Assigned, Key, Target;
+        // Text can take over the content of Part and the bracket around it that of Text. A text inside many brackets is not copied for each.
+        internal StringBuilder? Part;
+        internal StringBuilder Text = new();
     }
 
     private void ReadLiterals()
@@ -296,7 +297,7 @@ internal sealed class Expression
             var token = Tokens[i];
             var level = levels.Peek();
             if (token.Kind == TokenKind.Text)
-                (level.Part, level.Known) = (level.Part + token.Value, true);
+                (level.Part, level.Known) = ((level.Part ?? new()).Append(token.Value), true);
             else if (token.Kind == TokenKind.Word)
             {
                 (level.PartDynamic, level.Known) = (level.PartDynamic | IsReference(i) | IsExternal(i), true);
@@ -350,13 +351,13 @@ internal sealed class Expression
         {
             EndOperand(level);
             if (level.HasText)
-                parent.Part += level.Text;
+                parent.Part = parent.Part?.Append(level.Text) ?? level.Text;
             parent.PartDynamic |= level.Dynamic && !number;
             // (int)row["Id"] converts the operand that follows.
             parent.Number |= IsCast(index) && IsNumber(index - 1);
             return;
         }
-        string? key = level.Argument == 0 && level.Chains == 0 && level.Part is { } text && !level.PartDynamic ? text : null;
+        string? key = level.Argument == 0 && level.Chains == 0 && level.Part is { } text && !level.PartDynamic ? text.ToString() : null;
         EndText(level, "");
         if (Vocabulary.Builders.Contains(level.Call, _csharp) && level.AnyDynamic)
             for (int i = level.FirstLiteral; i < _literals.Count; i++)
@@ -384,7 +385,7 @@ internal sealed class Expression
     {
         level.PartDynamic &= !level.Number;
         if (level.Part is not null)
-            level.Text.Append(level.Part);
+            level.Text = level.Text.Length > 0 ? level.Text.Append(level.Part) : level.Part;
         else if (level.PartDynamic)
             level.Text.Append(SecretScanner.Hole);
         else if (level.Known)

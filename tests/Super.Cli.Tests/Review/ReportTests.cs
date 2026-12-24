@@ -176,6 +176,7 @@ public sealed class ReportTests : IDisposable
     [InlineData("password", "Kx7!rainy-Tulip", "userName", "bob-the-builder")]
     [InlineData("userName", "bob-the-builder", "password", "Kx7!rainy-Tulip")]
     [InlineData("password", "[&quot;Kx7!rainy-Tulip&quot;]", "userName", "[&quot;bob-the-builder&quot;]")]
+    [InlineData("userName", "[&quot;bob&quot; &amp; suffix]", "password", "[&quot;Kx7!rainy-Tulip&quot; &amp; suffix]")]
     public async Task ASecretStaysHiddenWhenItsTargetChanges(string oldTarget, string oldValue, string newTarget, string newValue)
     {
         static string Assign(string to, string value) => Workflow($"""
@@ -209,7 +210,7 @@ public sealed class ReportTests : IDisposable
     [InlineData("""<ui:SettingReference><ui:Setting x:Name="password" /></ui:SettingReference>""")]
     public async Task ASecretStaysHiddenWhenItsTargetIsAnObject(string target)
     {
-        foreach (string value in new[] { "{0}", "[&quot;{0}&quot;]", """<Literal x:TypeArguments="x:String" Value="{0}" />""", """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Decoded><ui:Text Content="{0}" /></ui:Decoded>""", """<ui:Text CodeName="{0}" />""" })
+        foreach (string value in new[] { "{0}", "[&quot;{0}&quot;]", "[&quot;{0}&quot; &amp; suffix]", """<CSharpValue x:TypeArguments="x:String">"{0}" + suffix</CSharpValue>""", """<Literal x:TypeArguments="x:String" Value="{0}" />""", """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Decoded><ui:Text Content="{0}" /></ui:Decoded>""", """<ui:Text CodeName="{0}" />""" })
             await HiddenAsync(value, text => $"""<Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String">{target}</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{text}</InArgument></Assign.Value></Assign>""");
     }
 
@@ -221,7 +222,7 @@ public sealed class ReportTests : IDisposable
     [InlineData("""<ui:Invoke DisplayName="Set"><ui:Invoke.Options><ui:Options><ui:Options.Password>{0}</ui:Options.Password></ui:Options></ui:Invoke.Options></ui:Invoke>""")]
     public async Task ASecretStaysHiddenInsideTheValueOfAnArgument(string activity)
     {
-        foreach (string value in new[] { """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Text Content="{0}" />""" })
+        foreach (string value in new[] { "[prefix &amp; &quot;{0}&quot;]", """<Add x:TypeArguments="x:String, x:String, x:String" Left="{0}" Right="{0}" />""", """<ui:Text Content="{0}" />""" })
             await HiddenAsync(value, text => activity.Replace("{0}", text));
     }
 
@@ -268,11 +269,110 @@ public sealed class ReportTests : IDisposable
         Assert.Contains("Value: (hidden: password) -> (hidden: password)", await DiffAsync(1, _folder.Write("a.xaml", With(60, "bob-the-builder")), _folder.Write("b.xaml", With(60, "alice-the-builder"))));
     }
 
+    // A transition also has a member To. It is the next state and no target.
+    [Fact]
+    public async Task TheNextStateHidesNothing()
+    {
+        static string File(string text) => Workflow($"""
+            <StateMachine><StateMachine.InitialState><State><State.Transitions><Transition>
+              <Transition.Action><WriteLine Text="{text}" /></Transition.Action>
+              <Transition.To><State IsFinal="True"><State.Entry>
+                <Assign><Assign.To><OutArgument x:TypeArguments="x:String">[password]</OutArgument></Assign.To></Assign>
+              </State.Entry></State></Transition.To>
+            </Transition></State.Transitions></State></StateMachine.InitialState></StateMachine>
+            """);
+        string a = _folder.Write("a.xaml", File("The first text")), b = _folder.Write("b.xaml", File("The second text"));
+        Assert.Contains("Text: 'The first text' -> 'The second text'", await DiffAsync(1, a, b));
+        Assert.Contains("Text=\"The second text\"", await DigestAsync(0, b));
+    }
+
+    // The credential is often only a part of the expression. Each language writes a text in several ways.
     [Theory]
-    [InlineData("Config(\"Password\").ToString")]
-    [InlineData("in_Password.Length > 8")]
-    [InlineData("\"The password is wrong.\"")]
-    public void AnExpressionThatOnlyNamesASecretStaysVisible(string text) => Assert.Null(SafeText.Secret(text, expression: true, "Value"));
+    [InlineData("VB", """ "Kx7!rainy-Tulip" & suffix """)]
+    [InlineData("VB", """ prefix & "Kx7!rainy-Tulip" """)]
+    [InlineData("VB", """ If(test, "Kx7!rainy-Tulip", other) """)]
+    [InlineData("VB", """ String.Concat("Kx7!rainy-Tulip", suffix) """)]
+    [InlineData("VB", """ "Kx7!rainy-Tulip".Trim() """)]
+    [InlineData("VB", """" "say ""Kx7!rainy""" & suffix """")]
+    [InlineData("VB", """ $"Kx7!rainy-Tulip{suffix}" """)]
+    [InlineData("VB", """ $"{Decode("Kx7!rainy-Tulip")}{suffix}" """)]
+    [InlineData("VB", " \u201CKx7!rainy-Tulip\u201D & suffix ")]
+    [InlineData("VB", """ "Kx7!rainy-Tulip & suffix """)]
+    [InlineData("VB", """ suffix & 20260724 """)]
+    [InlineData("C#", """ "Kx7!rainy-Tulip" + suffix """)]
+    [InlineData("C#", """ test ? "Kx7!rainy-Tulip" : other """)]
+    [InlineData("C#", """ "say \"Kx7!rainy\"" + suffix """)]
+    [InlineData("C#", """ @"Kx7!rainy-Tulip" """)]
+    [InlineData("C#", """ @"Kx7!rainy-Tulip\" + suffix """)]
+    [InlineData("C#", """ $"{prefix}Kx7!rainy-Tulip" """)]
+    [InlineData("C#", """" """Kx7!rainy-Tulip""" + suffix """")]
+    public void ATextInTheExpressionForACredentialIsHidden(string language, string expression)
+    {
+        Assert.Equal("password", SafeText.Secret(expression, Kind(language), "userName", "password"));
+        Assert.Null(SafeText.Secret(expression, Kind(language), "userName"));
+    }
+
+    // The expression itself says what the text is.
+    [Theory]
+    [InlineData("VB", """ "password=" & "Kx7!rainy-Tulip" & suffix """)]
+    [InlineData("VB", """ New NetworkCredential("bob", "Kx7!rainy-Tulip" & suffix).SecurePassword """)]
+    [InlineData("VB", """ Connect(password:="Kx7!rainy-Tulip") """)]
+    [InlineData("VB", """ "{ ""password"": ""Kx7!rainy-Tulip"" }" """)]
+    [InlineData("C#", """ Connect(password: "Kx7!rainy-Tulip") """)]
+    [InlineData("C#", """ "{ \"password\": \"Kx7!rainy-Tulip\" }" """)]
+    [InlineData("C#", """ new Login { Password = first ? "Kx7!rainy-Tulip" : other } """)]
+    public void ACredentialThatTheExpressionNamesIsHidden(string language, string expression) =>
+        Assert.Equal("password", SafeText.Secret(expression, Kind(language), "Text"));
+
+    [Theory]
+    [InlineData("VB", """ Config("DbPassword").ToString """)]
+    [InlineData("VB", """ row!Password.ToString.Trim """)]
+    [InlineData("VB", """ in_Password.Length > 8 """)]
+    [InlineData("VB", """ "The password is wrong." """)]
+    [InlineData("VB", """ prefix & in_Password & suffix """)]
+    [InlineData("VB", """ $"{user}-{domain}" """)]
+    [InlineData("VB", """ New NetworkCredential("", secure).Password """)]
+    [InlineData("C#", """ Config["DbPassword"].ToString() """)]
+    [InlineData("C#", """ $"{user}/{domain}" """)]
+    [InlineData("C#", """ test ? in_Password : null """)]
+    public void AnExpressionThatOnlyNamesASecretStaysVisible(string language, string expression)
+    {
+        foreach (string name in new[] { "Value", "password" }) Assert.Null(SafeText.Secret(expression, Kind(language), name));
+    }
+
+    // Invoke Code has its statements in a plain text.
+    [Theory]
+    [InlineData(true, "", "Dim password As String = \"Kx7!rainy-Tulip\"")]
+    [InlineData(true, "", "Dim user = \"bob\"\r\npassword &= \"Kx7!rainy-Tulip\"\r\n")]
+    [InlineData(true, "Language=\"VBNet\"", "Dim login = New NetworkCredential(\"bob\", \"Kx7!rainy-Tulip\")")]
+    [InlineData(true, "Language=\"VBNet\"", "Dim sql = \"DELETE FROM Orders;\r\nSELECT 1;\"\r\nDim password As String = \"Kx7!rainy-Tulip\"")]
+    [InlineData(true, "Language=\"VBNet\"", "connection.Open(\"Password=Kx7 rainy Tulip\")")]
+    [InlineData(true, "Language=\"CSharp\"", "string user = \"bob\";\r\nstring password = Prefix(user) + \"Kx7!rainy-Tulip\"; // first\r\n")]
+    [InlineData(true, "Language=\"CSharp\"", "string text = \"\\\"\";\npassword += \"Kx7!rainy-Tulip\";")]
+    [InlineData(false, "", "password = Config(\"DbPassword\").ToString 'the robot's vault\nDim text = \"Kx7!rainy-Tulip\" 'it's a plant")]
+    [InlineData(false, "Language=\"CSharp\"", "string password = Config[\"DbPassword\"]; // the robot's vault\nstring text = \"Kx7!rainy-Tulip\";")]
+    public async Task TheSourceInInvokeCodeIsReadLikeAnExpression(bool hidden, string language, string code)
+    {
+        string File(string code) => Workflow($"<ui:InvokeCode DisplayName=\"Run\" {language} Code=\"{System.Security.SecurityElement.Escape(code).Replace("\r", "&#xD;").Replace("\n", "&#xA;")}\" />", "xmlns:ui=\"http://schemas.uipath.com/workflow/activities\"");
+        string a = _folder.Write("a.xaml", File("Return")), b = _folder.Write("b.xaml", File(code));
+        foreach (string report in new[] { await DiffAsync(1, a, b), await DiffAsync(1, b, a, "--format", "markdown"), (await JsonAsync(1, a, b)).ToString(), await DigestAsync(0, b) })
+        {
+            Assert.Equal(hidden, report.Contains("hidden"));
+            Assert.Equal(!hidden, report.Contains("Tulip"));
+        }
+    }
+
+    [Fact]
+    public void ALongSourceIsCheckedToItsEnd()
+    {
+        string many = string.Concat(Enumerable.Repeat("total = total + 1\n", 10_000));
+        Assert.Equal("password", SafeText.Secret(many + "password = \"Kx7!rainy-Tulip\"", TextKind.VisualBasic, "Code"));
+        Assert.Equal("password", SafeText.Secret(many + "\"Kx7!rainy-Tulip\"", TextKind.VisualBasic, "password"));
+        Assert.Null(SafeText.Secret(many + "text = \"Kx7!rainy-Tulip\"", TextKind.VisualBasic, "Code"));
+        Assert.Equal("long text", SafeText.Secret(many + many, TextKind.VisualBasic, "Code"));
+    }
+
+    private static TextKind Kind(string language) => language == "VB" ? TextKind.VisualBasic : TextKind.CSharp;
 
     [Theory]
     [InlineData("text")]

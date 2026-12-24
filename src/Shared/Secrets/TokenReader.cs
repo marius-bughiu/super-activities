@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Super.Governance.Activities;
+namespace Super.Shared;
 
 internal enum TokenKind { None, Word, Text, Symbol, Comment }
 
@@ -83,7 +83,8 @@ internal sealed class TokenReader
     {
         int start = _index, dollars = 0;
         bool verbatim = !_csharp;
-        for (; Peek(0) is '$' or '@'; _index++)
+        // Without the limit, each sign of a long run would read the rest of it again.
+        for (; _index - start < MaxInterpolation && Peek(0) is '$' or '@'; _index++)
             if (Peek(0) == '$')
                 dollars++;
             else if (_csharp)
@@ -119,7 +120,13 @@ internal sealed class TokenReader
         while (_index < _source.Length)
         {
             char c = _source[_index];
-            if (raw ? c == '"' && Run('"') >= quotes : quote == '"' ? IsQuote(c) : c == quote)
+            // Fewer quotes than at the start belong to a raw text.
+            if (raw && c == '"' && Run('"') is var few && few < quotes)
+            {
+                text.Append('"', few);
+                _index += few;
+            }
+            else if (quote == '"' ? IsQuote(c) : c == quote)
             {
                 _index += quotes;
                 if (raw || !verbatim || !IsQuote(Peek(0)))
