@@ -11,6 +11,7 @@ public sealed class GuardAuditTests : IDisposable
     // Synthetic values in the format of a GitHub token and a JSON web token.
     private const string Token = "ghp_x7Kq2mVb9TzR4wLn8YcJ5sHd3fGa6pEu1oXi";
     private const string SmallToken = "glpat-nvrpkmwdhqsjtxbzlcfa";
+    private const string AccessKey = "AKIA" + "QYLPMN5HHHFPZAM2";
     private const string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0NzExIn0.c2lnbmF0dXJlLXZhbHVlLTEyMw";
 
     private readonly GuardFolder _guard = new();
@@ -67,6 +68,14 @@ public sealed class GuardAuditTests : IDisposable
     // A token without digits and capital letters looks like a command.
     [InlineData($"uip {SmallToken}")]
     [InlineData($"uip or {SmallToken} --{SmallToken}")]
+    // The answer names a program that the guard does not know.
+    [InlineData($"{SmallToken} uip")]
+    [InlineData($"./{SmallToken}.sh uip")]
+    [InlineData($"./{SmallToken}/run uip")]
+    [InlineData($"echo uip | {SmallToken}")]
+    [InlineData($"sudo {SmallToken} uip")]
+    [InlineData($"{AccessKey} uip")]
+    [InlineData($"{Token} uip")]
     public void SecretsStayOutOfTheRecordAndTheAnswer(string command)
     {
         string answer = _guard.Send(GuardFolder.Payload("claude-code", command));
@@ -74,7 +83,32 @@ public sealed class GuardAuditTests : IDisposable
         // A random ID or the time can hold these digits by chance.
         var record = Assert.Single(_guard.Records());
         foreach (string field in new[] { "security.id", "security.time" }) text = text.Replace(record[field], "");
-        foreach (string secret in new[] { Token, SmallToken, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
+        // A name in small letters would still give an access key away.
+        foreach (string secret in new[] { Token, SmallToken, AccessKey, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData($$$"""{"version":1,"commands":{"{{{SmallToken}}}":"allow"}}""")]
+    [InlineData($$$"""{"version":1,"classes":{"{{{Token}}}":"allow"}}""")]
+    [InlineData($$"""{"version":1,"{{AccessKey}}":1}""")]
+    [InlineData("""{"version":1,"commands":{"password=Kx7!rainy-Tulip-4821":"allow"}}""")]
+    public void SecretsInAnInvalidPolicyStayOutOfTheAnswer(string policy)
+    {
+        string answer = _guard.Send(GuardFolder.Payload("claude-code", "uip rpa analyze"), policy: _guard.Policy(policy));
+        Assert.Contains("an entry", answer);
+        Assert.Contains("\"deny\"", answer);
+        foreach (string secret in new[] { Token, SmallToken, AccessKey, "4821" }) Assert.DoesNotContain(secret, answer);
+    }
+
+    [Theory]
+    [InlineData($"uip rpa publish --tenant{SmallToken} a", "--tenant does not name an allowed tenant.")]
+    [InlineData($"uip rpa publish --yes --folder-{SmallToken} a", "Write --folder-path directly after the command.")]
+    [InlineData($"uip rpa publish --organization{SmallToken} a", "--organization can select another tenant.")]
+    public void SecretsInTheNameOfAnOptionStayOutOfTheAnswer(string command, string expected)
+    {
+        string answer = _guard.Send(GuardFolder.Payload("claude-code", command), policy: _guard.Policy("""{"version":1,"tenants":["Dev"],"folders":["Shared"]}"""));
+        Assert.Contains(expected, answer);
+        Assert.DoesNotContain(SmallToken, answer);
     }
 
     [Theory]

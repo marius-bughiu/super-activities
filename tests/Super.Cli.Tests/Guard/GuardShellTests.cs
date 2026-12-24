@@ -141,6 +141,11 @@ public sealed partial class GuardShellTests : IDisposable
         const string script = """
             $ErrorActionPreference = 'Stop'
             $ProgressPreference = 'SilentlyContinue'
+            function Get-Word($part) {
+                if ($part -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $part.Value }
+                elseif ($part -is [System.Management.Automation.Language.ConstantExpressionAst]) { $part.Extent.Text }
+                else { [string][char]0 }
+            }
             $result = [System.Collections.Generic.List[object]]::new()
             $lines = [System.IO.File]::ReadAllText($env:GUARD_LINES) | ConvertFrom-Json
             foreach ($line in $lines) {
@@ -150,10 +155,11 @@ public sealed partial class GuardShellTests : IDisposable
                 foreach ($command in $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
                     $words = [System.Collections.Generic.List[string]]::new()
                     foreach ($part in $command.CommandElements) {
-                        if ($part -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $words.Add($part.Value) }
-                        elseif ($part -is [System.Management.Automation.Language.ConstantExpressionAst]) { $words.Add($part.Extent.Text) }
-                        elseif ($part -is [System.Management.Automation.Language.CommandParameterAst] -and -not $part.Argument) { $words.Add($part.Extent.Text) }
-                        else { $words.Add([string][char]0) }
+                        if ($part -isnot [System.Management.Automation.Language.CommandParameterAst]) { $words.Add((Get-Word $part)) }
+                        elseif (-not $part.Argument) { $words.Add($part.Extent.Text) }
+                        # A program gets -name:value as one word, and as two with white space behind the colon.
+                        elseif ($part.ErrorPosition.EndOffset -eq $part.Argument.Extent.StartOffset) { $words.Add($part.ErrorPosition.Text + (Get-Word $part.Argument)) }
+                        else { $words.Add($part.ErrorPosition.Text); $words.Add((Get-Word $part.Argument)) }
                     }
                     $calls.Add($words)
                 }
@@ -176,7 +182,7 @@ public sealed partial class GuardShellTests : IDisposable
             var ((line, decision), tree) = item;
             // PowerShell runs nothing of a line with a syntax error.
             if (!tree.Valid) return;
-            var found = UipCalls.Find(line, powerShell: true).Calls;
+            var found = UipCalls.Mentions(line) ? UipCalls.Find(line, powerShell: true).Calls : [];
             foreach (string[] words in tree.Calls)
             {
                 string name = Path.GetFileNameWithoutExtension(words[0].Replace('\\', '/'));

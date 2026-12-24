@@ -97,7 +97,7 @@ internal sealed class GuardPolicy
                 if (name.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(name.GetString()) || !names.Add(name.GetString()!))
                     throw Invalid($"{entry.Name} must be a list of different names.");
         }
-        static string Show(string name) => name.Length is > 0 and <= 64 && !name.Any(char.IsControl) ? $"\"{name}\"" : "an entry";
+        static string Show(string name) => name.Length is > 0 and <= 64 && GuardRecord.IsHarmless(name) ? $"\"{name}\"" : "an entry";
         static InvalidDataException Invalid(string message) => new(message);
     }
 
@@ -154,16 +154,18 @@ internal sealed class GuardPolicy
             int equals = word.IndexOf('=');
             string name = equals < 0 ? word : word[..equals];
             if (name is "--profile" or "--authority" || name.StartsWith("--organization", StringComparison.Ordinal))
-                return (rule, $"{name} can select another tenant.");
+                return (rule, $"{(name[2] == 'o' ? "--organization" : name)} can select another tenant.");
             bool isTenant = name.StartsWith("--tenant", StringComparison.Ordinal);
             bool isFolder = name.Contains("folder", StringComparison.Ordinal) && name != "--solution-folder";
             if (!(isTenant && _tenants.Count > 0 || isFolder && _folders.Count > 0)) continue;
+            // Any text can follow the start of the name.
+            string shown = GuardRecord.Places.Contains(name) ? name : isTenant ? "--tenant" : "--folder-path";
             // The word could be the value of an option in front of it.
             if (i > 0 && words[i - 1].StartsWith('-') && !words[i - 1].Contains('='))
-                return (rule, $"Write {name} directly after the command.");
+                return (rule, $"Write {shown} directly after the command.");
             string? value = equals >= 0 ? word[(equals + 1)..] : i + 1 < words.Length ? words[i + 1] : null;
             if (value == null || !(isTenant ? _tenants : _folders).Contains(value))
-                return (isTenant ? "tenants" : "folders", $"{name} does not name an allowed {(isTenant ? "tenant" : "folder")}.");
+                return (isTenant ? "tenants" : "folders", $"{shown} does not name an allowed {(isTenant ? "tenant" : "folder")}.");
             tenant |= name == "--tenant";
             folder |= isFolder;
         }

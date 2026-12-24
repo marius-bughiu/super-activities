@@ -15,7 +15,7 @@ internal static class GuardRecord
     private const int MaxText = 512, MaxCommand = 4096;
 
     // Options whose value names a place, a format or the sign-in to use. Everything else is hidden.
-    private static readonly HashSet<string> Shown =
+    internal static readonly HashSet<string> Places =
     [
         "--tenant", "--tenant-id", "--folder", "--folder-id", "--folder-key", "--folder-path", "--target-folder-key",
         "--target-folder-path", "--parent-folder-key", "--parent-folder-path", "--project-dir", "--project-path",
@@ -94,7 +94,7 @@ internal static class GuardRecord
         }
         return text.ToString();
 
-        static string Value(string option, string value) => Shown.Contains(option) && value.Length <= MaxText && IsHarmless(value) ? value : Hidden;
+        static string Value(string option, string value) => Places.Contains(option) && value.Length <= MaxText && IsHarmless(value) ? value : Hidden;
     }
 
     // -phunter is an option with its value, so a short option must stand alone.
@@ -108,6 +108,7 @@ internal static class GuardRecord
     private static bool IsReference(string word) => Guid.TryParse(word, out _) || word == "." ||
         word.Length <= MaxText && ProjectFiles.Any(extension => word.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) && IsHarmless(word);
 
-    private static bool IsHarmless(string text) =>
+    /// <summary>Whether a word of the command or the policy can stand in a record or an answer.</summary>
+    internal static bool IsHarmless(string text) =>
         !text.Any(char.IsControl) && !text.Contains(ShellScript.Hole) && Scanner.Value.Find(text).Count == 0;
 }

@@ -314,9 +314,11 @@ internal sealed partial class UipCalls
         }
         else
         {
+            // The name has small letters only, which would hide a secret from the check.
+            string shown = name.Length <= 64 && GuardRecord.IsHarmless(words[0]) ? name : "the program";
             if (name == "export" ? words.Any(NamesUip) : words.Any(Mentions))
-                throw new UnreadableCommandException($"it is unclear what {name} does with uip");
-            RefuseMention(command, [], name);
+                throw new UnreadableCommandException($"it is unclear what {shown} does with uip");
+            RefuseMention(command, [], shown);
             command.Reads = Readers.Contains(name);
         }
     }
