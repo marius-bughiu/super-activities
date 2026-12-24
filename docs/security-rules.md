@@ -210,6 +210,9 @@ the name of the feed and its host, never the full address, because some feeds pu
 NuGet replaces environment variables in an address, such as `%FEEDS%\team`. The rule does the same with the variables of
 the computer that runs the analysis. If several feeds in the file have the same name, it checks the one that NuGet uses.
 
+For a folder, list its full path, such as `C:\Packages\*`. A relative path starts at the project folder, in the file and in
+your list. The rule resolves `..` before it compares, so `C:\Packages\..\Other` is not in `C:\Packages`.
+
 The rule does not know the feed that a package came from. In `UiPath.Activities.Api` 24.10.1, the interface `IDependency`
 gives a rule only the name and the assemblies of a dependency, not its version or feed. The rule also does not see the feeds that a user, a policy or Orchestrator adds to Studio. We found no
 documentation that says whether Studio reads a `nuget.config` in the project folder. The UiPath CLI and NuGet use one that a pipeline

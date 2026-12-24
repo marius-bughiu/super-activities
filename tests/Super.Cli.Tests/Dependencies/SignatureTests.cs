@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using NuGet.Common;
 using NuGet.Configuration;
 using NuGet.Packaging.Signing;
@@ -111,11 +112,37 @@ public sealed class SignatureTests : IDisposable
             string config = _fixture.Write("relative.config", $"""
                 <configuration><packageSources><clear /><add key="private" value="{value}" /></packageSources>{Trust(Fingerprint(_author))}</configuration>
                 """);
-            var (code, report, output) = await _fixture.AuditAsync(config: config);
+            var (code, report, output) = await _fixture.AuditAsync(Approve(folder), config);
             Assert.True(code == 0, output);
             Assert.Equal("Sample.Signed", Assert.Single(report.GetProperty("packages").EnumerateArray()).GetProperty("id").GetString());
+            // The policy compares the full path, whatever the configuration says.
+            (_, report, _) = await _fixture.AuditAsync(Approve(Path.Combine(_fixture.Root, "other")), config);
+            Assert.Equal(["unapproved-feed Sample.Signed"], AuditFixture.Rules(report));
         }
         finally { Environment.SetEnvironmentVariable(name, null); }
+    }
+
+    private static string Approve(string feed) => JsonSerializer.Serialize(new { feeds = new { approved = new[] { feed } } });
+
+    // NuGet records the address of a server as it is written, and so it does on Windows with a path that has a drive.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFeedCannotLeaveAnApprovedPlace(bool web)
+    {
+        _fixture.Package("Sample.Signed", "1.0.0");
+        _fixture.AddProject(("Sample.Signed", "[1.0.0]"));
+        using var server = new FeedServer(_fixture.Feed);
+        string feed = web ? server.Index : _fixture.Feed;
+        string approved = web ? new Uri(new Uri(server.Index), "/approved").AbsoluteUri : Directory.CreateDirectory(Path.Combine(_fixture.Root, "approved")).FullName;
+        string config = _fixture.Write("around.config", $"""
+            <configuration><packageSources><clear /><add key="private" value="{approved}/..{feed[approved.LastIndexOfAny(['/', '\\'])..]}" allowInsecureConnections="true" /></packageSources></configuration>
+            """);
+        var (_, report, output) = await _fixture.AuditAsync(Approve(approved + "/*"), config);
+        Assert.Contains("unapproved-feed Sample.Signed", AuditFixture.Rules(report));
+        (_, report, output) = await _fixture.AuditAsync(Approve(feed), config);
+        Assert.DoesNotContain("unapproved-feed Sample.Signed", AuditFixture.Rules(report));
+        Assert.Contains("Sample.Signed", output);
     }
 
     [Fact]

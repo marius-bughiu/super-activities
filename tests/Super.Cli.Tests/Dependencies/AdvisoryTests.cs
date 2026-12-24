@@ -163,6 +163,10 @@ public sealed class AdvisoryTests : IDisposable
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":[null]}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["0.9.0","latest"]}]}""")]
     [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":[1]}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":null}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":null}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"versions":["0.9.0"],"ranges":null}]}""")]
+    [InlineData("""{"id":"GHSA-1","affected":[{"package":{"name":"A","ecosystem":"NuGet"},"ranges":[{"type":"SEMVER","events":null}]}]}""")]
     public async Task ADamagedArchiveIsAFailedCheck(string record)
     {
         string file = Path.Combine(_root.FullName, "osv.zip");

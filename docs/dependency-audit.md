@@ -162,7 +162,8 @@ Know the limits.
 
 NuGet records the feed next to each package that it installs. `unapproved-feed` compares that address with
 `feeds.approved`. A package that was already in a folder given with `--cache` keeps the record
-from its first restore, so use a new folder for an audit.
+from its first restore, so use a new folder for an audit. For a folder, list its full path, such as `C:/Packages/*`. NuGet
+records the full path even if your configuration has a relative one.
 
 The report shows the name and the host of a feed. It never shows the full address, because some feeds
 put an access key into it.

@@ -54,6 +54,38 @@ public sealed class SupplyChainTests : IDisposable
         Assert.Equal(matches ? 0 : 1, Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)).Length);
     }
 
+    [Theory]
+    [InlineData("../packages")]
+    [InlineData(@"..\packages\")]
+    [InlineData("./x/../../packages")]
+    public void ARelativeFolderCountsFromTheConfiguration(string feed)
+    {
+        Write("nuget.config", $"""<configuration><packageSources><add key="disk" value="{feed}" /></packageSources></configuration>""");
+        string parent = Path.GetDirectoryName(_folder)!;
+        foreach (string approved in new[] { Path.Combine(parent, "packages"), Path.Combine(parent, "pack*"), "../packages", @"..\*", "*/packages" })
+            Assert.Empty(Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)));
+        foreach (string approved in new[] { Path.Combine(parent, "other"), Path.Combine(_folder, "*"), "packages", "./*" })
+            Assert.Single(Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Packages\..\Other", @"C:\Packages\*", false)]
+    [InlineData("/packages/../other", "/packages/*", false)]
+    [InlineData("packages/../../other", "packages/*", false)]
+    [InlineData("https://packages.example.com/team/../other/index.json", "https://packages.example.com/team/*", false)]
+    [InlineData("https://packages.example.com/team/%2e%2e/other/index.json", "https://packages.example.com/team/*", false)]
+    [InlineData("https://packages.example.com/other/../team/index.json", "https://packages.example.com/team/*", true)]
+    [InlineData("https://packages.example.com:443/My Team/index.json", "https://packages.example.com/My%20Team/*", true)]
+    [InlineData("https://packages.example.com/team/index.json", "https://*.example.com/*", true)]
+    [InlineData("file:///C:/Packages/team", @"C:\Packages\*", true)]
+    [InlineData("packages/team", "packages/*", true)]
+    [InlineData("packages/team", "*", true)]
+    public void ComparesTheAddressThatNuGetUses(string feed, string approved, bool matches)
+    {
+        Write("nuget.config", $"""<configuration><packageSources><add key="team" value="{feed}" /></packageSources></configuration>""");
+        Assert.Equal(matches ? 0 : 1, Messages("SUPER-SUP-001", ("ApprovedFeeds", approved)).Length);
+    }
+
     // The expected feeds are those that NuGet.Configuration 7.6.0 returns for the same file, except for the value "false".
     [Theory]
     [InlineData("<add key='team' value='true'/><clear/>", "team other")]

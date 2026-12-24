@@ -281,7 +281,7 @@ internal static class OsvRecord
         string? id = record.GetProperty("id").GetString();
         if (!AdvisoryId.IsValid(id) || expected != null && id != expected) throw new InvalidOperationException();
         // OSV also lists the IDs of other ecosystems. A reader searches for these.
-        var aliases = Items(record, "aliases").Select(alias => alias.GetString())
+        var aliases = Items(record, "aliases", orNull: true).Select(alias => alias.GetString())
             .Where(alias => AdvisoryId.IsValid(alias) && alias!.Split('-')[0] is "CVE" or "GHSA" or "MAL").Take(10).ToArray();
         Severity? severity = Known(id!)
             ?? Text(record, "database_specific", "severity")?.ToUpperInvariant() switch
@@ -294,7 +294,7 @@ internal static class OsvRecord
 
     internal static IEnumerable<AffectedPackage> Affected(JsonElement record, Func<string, bool> wanted)
     {
-        foreach (var affected in Items(record, "affected"))
+        foreach (var affected in Items(record, "affected", orNull: true))
         {
             if (Text(affected, "package", "ecosystem") != "NuGet" || Text(affected, "package", "name") is not { } name
                 || !wanted(name)) continue;
@@ -317,9 +317,9 @@ internal static class OsvRecord
 
     private static NuGetVersion Parse(string? version) => NuGetVersion.TryParse(version, out var number) ? number : throw new FormatException();
 
-    // Throws if the value is no list.
-    private static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
-        parent.TryGetProperty(name, out var list) && list.ValueKind != JsonValueKind.Null ? list.EnumerateArray() : [];
+    // Throws if the value is no list. The schema allows null for the lists of a record, but not for those that name versions.
+    private static IEnumerable<JsonElement> Items(JsonElement parent, string name, bool orNull = false) =>
+        parent.TryGetProperty(name, out var list) && !(orNull && list.ValueKind == JsonValueKind.Null) ? list.EnumerateArray() : [];
 
     private static string? Text(JsonElement parent, string first, string second) =>
         parent.TryGetProperty(first, out var inner) && inner.ValueKind == JsonValueKind.Object

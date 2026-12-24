@@ -227,6 +227,13 @@ public sealed class FeedTests : IDisposable
     [InlineData("https://packages.example.com/*", "https://packages.example.com/v3/index.json", true)]
     [InlineData("https://packages.example.com/v3/index.json/", "https://PACKAGES.example.com/v3/index.json", true)]
     [InlineData("https://packages.example.com", "https://packages.example.com.contoso.com", false)]
+    // ".." leads out of the approved place.
+    [InlineData(@"C:\Packages\*", @"C:\Packages\..\Private", false)]
+    [InlineData(@"C:\Packages\*", @"C:\Private\..\Packages\public", true)]
+    [InlineData("https://packages.example.com/team/*", "https://packages.example.com/team/../other/index.json", false)]
+    [InlineData("https://packages.example.com/team/*", "https://packages.example.com/other/%2e%2e/team/index.json", true)]
+    [InlineData("https://*.example.com/*", "https://packages.example.com:443/My Team/index.json", true)]
+    [InlineData("*", "https://packages.example.com/index.json", true)]
     public void AddressesAndWindowsFoldersMatchTheirPatterns(string pattern, string feed, bool matches) =>
         Assert.Equal(matches, NuGetConfiguration.MatchesFeed([pattern], feed));
 

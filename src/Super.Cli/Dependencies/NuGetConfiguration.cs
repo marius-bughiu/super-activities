@@ -42,8 +42,10 @@ internal sealed class NuGetConfiguration
     internal static bool MatchesFeed(IEnumerable<string> patterns, string feed) =>
         patterns.Any(pattern => Policy.Matches(Normal(pattern), Normal(feed)));
 
+    // The address that a request uses, because ".." can lead out of an approved place. NuGet has already resolved a relative folder.
     // In a pattern, a backslash changes the meaning of the next character. A Windows path has many of them.
-    private static string Normal(string feed) => feed.Replace('\\', '/').TrimEnd('/');
+    private static string Normal(string feed) =>
+        (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) ? feed : uri.IsFile ? uri.LocalPath : uri.AbsoluteUri).Replace('\\', '/').TrimEnd('/');
 
     internal PackageSource? Find(string nameOrAddress) => Sources.FirstOrDefault(source =>
         source.Name.Equals(nameOrAddress, StringComparison.OrdinalIgnoreCase) || SameFeed(source.Source, nameOrAddress));
