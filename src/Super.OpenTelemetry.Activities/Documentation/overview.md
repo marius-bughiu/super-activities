@@ -1,6 +1,6 @@
 Send each job as a trace to an OpenTelemetry collector or backend. The job is the root span. Its
-activities are the spans below it, nested as in the workflow. This package adds settings and no
-activities. Install it directly in a Windows or cross-platform project.
+activities are the spans below it, nested as in the workflow. Four activities add your own
+spans and values. Install the package directly in a Windows or cross-platform project.
 
 ## Send a first trace
 
@@ -8,6 +8,14 @@ Place **Super Initialize** first in the entry workflow. Under **Additional event
 **Activity hierarchy** and **Activity faults**. Set **Project Settings → OpenTelemetry → Endpoint** to
 the base address of the collector, such as `http://127.0.0.1:4318`. Run the process and look for
 `OpenTelemetry` in `sinks` on the Robot's startup line.
+
+## Add your own spans
+
+Put **Start Span** around steps that belong together, such as the work on one invoice. **Add Span
+Attributes**, **Add Span Event** and **Record Exception** add details to the span around them. The
+activities also work if `M.Super.AppInsights.Activities` is the only destination. Then set **Project
+Settings → OpenTelemetry → Enabled** to **False**. Without a destination they do nothing and warn
+once with `SUPER-D026`.
 
 ## Configure a job
 

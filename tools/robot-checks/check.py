@@ -45,8 +45,8 @@ FIXTURES = ROOT / "tests/Super.Extensions.Tests/AnalyzerFixtures"
 STANDALONE = ROOT / "tests/Super.AppInsights.Activities.Tests/Workflows/Child.xaml"
 # Each of these workflows needs only the standalone package.
 BUILDING_BLOCKS = {kind: ROOT / f"tools/robot-checks/{kind.lower()}/Main.xaml" for kind in ("Retry", "Poll", "Validate")}
-# Two of these packages have no activities. Calendar brings a sample as a second workflow.
-WITHOUT_WORKFLOW = {"Calendar", "Governance", "OpenTelemetry"}
+# Governance has no activities. Calendar brings a sample as a second workflow.
+WITHOUT_WORKFLOW = {"Calendar", "Governance"}
 SLA_DEADLINE = ROOT / "samples/sla-deadline/SlaDeadline.xaml"
 INVALID_ENTRIES = ("Late.xaml", "Branch.xaml", "FlowDisconnected.xaml", "MachineLate.xaml")
 PLACEMENT_ERRORS = (*INVALID_ENTRIES, "Tests/Late.xaml")
@@ -264,6 +264,17 @@ def project(output, kind, target, platform, version):
                       Document='[CObj("{""amount"":7}")]', Query="amount", Language="JmesPath")
         ET.SubElement(root, "json:CompareJson", DisplayName="Compare amounts", Expected='[CObj("7")]',
                       Actual='[CObj("7.0")]')
+    elif kind == "OpenTelemetry":
+        main.set("xmlns:otel", "clr-namespace:Super.OpenTelemetry.Activities;assembly=Super.OpenTelemetry.Activities")
+        span = ET.SubElement(root, "otel:StartSpan", DisplayName="Process one invoice", Name="Process invoice", Kind="Client")
+        ET.SubElement(span, "WriteLine", DisplayName="Read invoice", Text="Invoice")
+        for tag in ("StartSpan", "AddSpanAttributes", "AddSpanEvent"):
+            step = span if tag == "StartSpan" else ET.SubElement(
+                span, f"otel:{tag}", {"Target": "Root"} if tag == "AddSpanAttributes" else {"EventName": "Invoice approved"})
+            rows = ET.Element(f"otel:{tag}.Attributes")
+            ET.SubElement(rows, "InArgument", {"x:TypeArguments": "x:Int32", "x:Key": "invoice.lines"}).text = "[1 + 2]"
+            step.insert(0, rows)
+        ET.SubElement(span, "otel:RecordException", Exception='[New System.Exception("Synthetic failure")]', SetErrorStatus="True")
     elif kind in FEATURES and kind not in WITHOUT_WORKFLOW:
         raise ValueError(f"{Path(__file__).name} has no workflow with the activities of {package}")
     else:

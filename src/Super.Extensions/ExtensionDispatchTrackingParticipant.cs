@@ -350,6 +350,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
         var (activity, depth, _) = definition;
         _definitionDepth = depth;
+        _definitionActivity = activity;
         // A late attachment, a reload or a tracked subtree never sees the workflow's own root start.
         if (started && ReferenceEquals(activity, Instance?.WorkflowDefinition)) Timings.Begin();
         bool neverRan = Timings.NeverRan(key, asr.State);
@@ -564,7 +565,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
         if (!string.IsNullOrEmpty(activity.Id))
         {
             map[activity.Id] = new(activity, depth, parentId) { CaptureLevel = level };
-            if (activity is LinkTraceFromItem) _forSpans = WorkflowEvents.Hierarchy | WorkflowEvents.Faults;
+            // These need the exact parent and the exception that leaves their span.
+            if (activity is LinkTraceFromItem or ISpanStep or ISpanScope) _forSpans = WorkflowEvents.Hierarchy | WorkflowEvents.Faults;
             // Only the activities a scope schedules enter it. Its own argument
             // expressions, like the scope activity itself, belong to the outer scope.
             if (activity is SuperScope scope)

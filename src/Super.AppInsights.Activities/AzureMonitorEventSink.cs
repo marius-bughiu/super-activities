@@ -22,12 +22,15 @@ namespace Super.AppInsights.Activities;
 internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
 {
     private const string EventName = "microsoft.custom_event.name";
+    // The SDK's batch processor drops further records without an error once this many wait.
+    private const int QueueSize = 2048;
     private readonly DeliveryDiagnostics _diagnostics = new();
     private readonly AzureMonitorExporterOptions _options;
     private readonly AzureMonitorLogExporter _anchor;
     private readonly List<Activity> _spans = [];
     private Channel? _channel;
     private bool _failed;
+    private int _records;
     private readonly string _slot;
     private readonly string _cacheKey;
     private readonly bool _replacePipeline;
@@ -173,13 +176,15 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         {
             // The exporter interprets these log attributes as routing, identity or event metadata.
             // User properties must not select the destination, event kind or name.
-            var dimension = Reserved(key) ? AppInsightsDimensions.LegacyPropertyPrefix + key : key;
-            attributes.Add(new(dimension, value));
+            attributes.Add(new(Dimension(key), value));
         }
         attributes.Add(new(EventName, name));
         if (origin?.Operation is { } operation) attributes.Add(new(SpanActivity.OperationName, operation));
-        ChannelFor(origin?.Role ?? _channel?.Role ?? CloudRole.Unknown)
-            .Logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
+        var channel = ChannelFor(origin?.Role ?? _channel?.Role ?? CloudRole.Unknown);
+        // One span can have many events, so a batch of spans can need more room than the processor has.
+        if (_records == QueueSize) Drain();
+        _records++;
+        channel.Logger.Log(LogLevel.Information, default, attributes, null, static (_, _) => string.Empty);
     }
 
     /// <summary>Keep a converted span for the next <see cref="Flush"/>.</summary>
@@ -227,6 +232,9 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
         }
     }
 
+    /// <summary>The key for a name that a workflow chose.</summary>
+    internal static string Dimension(string key) => Reserved(key) ? AppInsightsDimensions.LegacyPropertyPrefix + key : key;
+
     private static bool Reserved(string key) =>
         key.StartsWith("microsoft.", StringComparison.OrdinalIgnoreCase) ||
         key.StartsWith("ai.", StringComparison.OrdinalIgnoreCase) ||
@@ -247,6 +255,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
     private void Drain()
     {
         if (_channel == null) return;
+        _records = 0;
         _failed |= !_channel.Send(_spans);
         _spans.Clear();
     }
@@ -271,7 +280,7 @@ internal sealed class AzureMonitorEventSink : IAppInsightsEventSink, IDisposable
             Role = role;
             var logs = new AzureMonitorLogExporter(options);
             _exporter = new SendingExporter(logs, lifetime);
-            _processor = new BatchLogRecordExportProcessor(_exporter);
+            _processor = new BatchLogRecordExportProcessor(_exporter, maxQueueSize: QueueSize);
             try
             {
                 _factory = LoggerFactory.Create(b => b.AddOpenTelemetry(o => o.SetResourceBuilder(role.Resource())

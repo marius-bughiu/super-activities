@@ -307,17 +307,25 @@ public sealed class AiCallTests
     public void WithoutSuperOrWhenItIsDisabledTheStepGoesOn()
     {
         SuperExtensions.Clear();
-        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
-        var step = new CallStep(Chat());
-        var invoker = new WorkflowInvoker(step);
-        invoker.Extensions.Add(runtime);
-        invoker.Invoke(TimeSpan.FromSeconds(15));
-        Assert.Equal([false], step.Results);
-        Assert.Contains(((RecordingExecutorRuntime)runtime).Messages, line => line.Contains("Super Initialize"));
+        string[] Messages()
+        {
+            var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+            var alone = new CallStep(Chat());
+            var invoker = new WorkflowInvoker(alone);
+            invoker.Extensions.Add(runtime);
+            invoker.Invoke(TimeSpan.FromSeconds(15));
+            Assert.Equal([false], alone.Results);
+            return [.. ((RecordingExecutorRuntime)runtime).Messages];
+        }
+        Assert.Contains(Messages(), line => line.Contains("Super Initialize"));
 
-        step = new CallStep(Chat());
+        var step = new CallStep(Chat());
         Environment.SetEnvironmentVariable("SUPER_DISABLED", "true");
-        try { Assert.Empty(Run(step).Records); }
+        try
+        {
+            Assert.Empty(Run(step).Records);
+            Assert.Empty(Messages());
+        }
         finally { Environment.SetEnvironmentVariable("SUPER_DISABLED", null); }
         Assert.Equal([false], step.Results);
 

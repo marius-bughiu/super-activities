@@ -27,6 +27,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private bool _filtered, _keepVolume, _rebindVolume;
     // Relative to the tracked root, independent of other observers' hierarchy subscriptions.
     private int _definitionDepth;
+    // Belongs to the same record as the depth.
+    private System.Activities.Activity? _definitionActivity;
     private Dictionary<IActivityExtension, Action>? _flushes;
     private DateTime? _firstEvent;
 
@@ -51,8 +53,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
 
     internal bool Stage(ExtensionExecutionContext context, SinkPipeline target, SinkEvent item)
     {
-        var activity = new Completed(context.TypeName, context.State, context.IsRoot, context.Duration,
-            context.Settings, context.Run);
+        var activity = new Completed(context.TypeName, SelectionState(context.InstanceId, context.State), context.IsRoot,
+            context.Duration, context.Settings, context.Run);
         if (!Eligible(activity)) return true;
         Offer(activity, Buffering ? Charge(item) : 0);
 
@@ -62,10 +64,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         return true;
     }
 
+    // The runtime cancels a Start Span if a handler around it takes a fault from inside. For the selection it failed.
+    private string SelectionState(string instance, string state) =>
+        state == ActivityStates.Canceled && _spans?.LeftByFault(instance) == true ? ActivityStates.Faulted : state;
+
     private bool Eligible(in Completed activity)
     {
         if (_group != null || _filtered) return !_filtered;
-        if (activity.Settings.ShouldEmit(activity.State) && Policy.Volume.Allows(activity.Type, activity.Root,
+        if (activity.Settings.ShouldEmit(activity.State) && SelectsSpan(_definitionActivity!, activity.Type, activity.Root,
             _definitionDepth, activity.Duration, activity.State == ActivityStates.Faulted)) return true;
         _filtered = true;
         Interlocked.Increment(ref activity.Run.Volume.Filters);
@@ -87,7 +93,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         }
 
         _group = new() { Span = span };
-        Tail(activity.Run).Add(_group, bytes, activity.Root, activity.State == ActivityStates.Faulted, activity.Duration);
+        Tail(activity.Run).Add(_group, bytes, activity.Root || _definitionActivity is ISpanScope,
+            activity.State == ActivityStates.Faulted, activity.Duration);
     }
 
     private ActivityTail<ActivityGroup> Tail(RunContext run)

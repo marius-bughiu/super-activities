@@ -45,6 +45,7 @@
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
     <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
     <None Include="../../samples/opentelemetry/*" LinkBase="Sample" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/custom-spans/Main.xaml" Link="CustomSpans/Main.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Workflows\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/rules.json;../../docs/RuleConfig.json;../../docs/governance.md;../../docs/security-rules.md"
           Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

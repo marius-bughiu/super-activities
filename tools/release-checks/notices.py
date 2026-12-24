@@ -145,7 +145,7 @@ def verify_archive(path, projects):
                     # The activities work without a network, so nothing else belongs here.
                     "m.super.secops.activities": {"system.activities.viewmodels"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
-                    "m.super.opentelemetry.activities": {"m.super.extensions"}}
+                    "m.super.opentelemetry.activities": {"m.super.extensions", "system.activities.viewmodels"}}
         if name in approved:
             allowed = approved[name]
             declared = {dep.attrib["id"].lower() for dep in metadata.findall(".//{*}dependency")}

@@ -48,8 +48,9 @@ changes to token outputs, cache isolation and expiry for compatibility.
 
 The [OpenTelemetry exporter](opentelemetry.md) uses `M.Super.OpenTelemetry.Activities-v` tags and
 starts at `1.0` without a validation baseline. Release the matching Extensions package first, because
-it supplies the span tree. Check setting names, their variables and the span fields for compatibility.
-Check that the archive depends on Extensions only, without an OpenTelemetry, protobuf or
+it supplies the span tree. Check setting names, their variables, the span fields and the
+[activities](custom-spans.md) for compatibility.
+Check that the archive depends on Extensions and the designer library only, without an OpenTelemetry, protobuf or
 DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) to a test collector.
 
 The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags and start at

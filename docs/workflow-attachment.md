@@ -96,7 +96,7 @@ Your own activity takes part if its `CacheMetadata` calls `SuperExtensions.Regis
 
 ## Persistence
 
-The dispatcher contributes a persistence participant. It saves up to four plain values in the namespace
+The dispatcher contributes a persistence participant. It saves a few plain values in the namespace
 `urn:super:extensions:v1`:
 
 | Name | Type | Content |
@@ -105,6 +105,7 @@ The dispatcher contributes a persistence participant. It saves up to four plain 
 | `Segment` | Integer | Number of the part that saved the workflow, starting at 1 |
 | `TraceParent` | Text | Trace ID and segment ID of that part |
 | `CallerTraceParent` | Text | The caller's span, only if the job has one |
+| `OpenSpans` | JSON text | IDs of each open activity and of the one around it, and the filtered name and kind of a [Start Span](custom-spans.md). Only if a destination takes spans |
 
 Workflows saved before their first successful initialization still need to execute Super Initialize. A
 snapshot of an earlier version has only the first value. Its next part has the number 2 and no link.

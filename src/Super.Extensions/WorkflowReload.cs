@@ -15,6 +15,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
     private static readonly XName Initialized = XName.Get("Initialized", Namespace);
     private static readonly XName Segment = XName.Get("Segment", Namespace);
     private static readonly XName Span = XName.Get("TraceParent", Namespace);
+    private static readonly XName OpenSpans = XName.Get("OpenSpans", Namespace);
     private static readonly XName Caller = XName.Get("CallerTraceParent", Namespace);
     private bool _previouslyBound;
     private SavedSegment? _loaded;
@@ -69,6 +70,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         readWriteValues[Span] = span.TraceParent;
         // The caller's trace state can hold vendor data, so it stays out of the store.
         if (segment.Caller is { } caller) readWriteValues[Caller] = caller.TraceParent;
+        if (segment.OpenSpans is { } open) readWriteValues[OpenSpans] = open;
     }
 
     protected override void PublishValues(IDictionary<XName, object> readWriteValues)
@@ -80,7 +82,7 @@ internal sealed class WorkflowReload(ExtensionDispatchTrackingParticipant owner)
         bool counted = readWriteValues.TryGetValue(Segment, out var number);
         if (!_previouslyBound && !counted || owner.Initialized) return;
         int ordinal = number is > 0 and < int.MaxValue ? (int)number : 1;
-        _loaded = new(ordinal, Read(Span), Read(Caller));
+        _loaded = new(ordinal, Read(Span), Read(Caller)) { OpenSpans = readWriteValues.TryGetValue(OpenSpans, out var open) ? open as string : null };
         if (_previouslyBound && owner.MayResume()) SuperAttacher.Resume(owner, GetExtension, _loaded);
         // The workflow can still run Super Initialize, also after a resume that failed.
         if (!owner.Initialized) owner.Continue(_loaded);

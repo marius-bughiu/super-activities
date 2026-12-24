@@ -47,8 +47,12 @@ internal sealed class SpanTree
         internal HashSet<Node>? Waiting { get; set; }
         /// <summary>Producers of the queue items that this activity processes. Makes it a consumer span.</summary>
         internal List<SpanLink>? Links { get; set; }
+        /// <summary>What the workflow added to this span.</summary>
+        internal SpanDetails? Details { get; set; }
+        /// <summary>The workflow asked for this span, so steps inside can change it.</summary>
+        internal bool IsExplicit => Links != null || Definition?.Activity is ISpanScope;
         /// <summary>
-        /// The last fault inside a consumer that no handler inside has taken yet. The runtime reports
+        /// The last fault inside an explicit span that no handler inside has taken yet. The runtime reports
         /// Canceled for an activity that a handler further out stopped.
         /// </summary>
         internal (string Source, string? Type)? Escaping { get; set; }
@@ -65,31 +69,56 @@ internal sealed class SpanTree
     internal sealed record Ending(DateTime Time, string State, string? Name = null, string? Milestone = null,
         IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false);
 
+    /// <summary>
+    /// An activity that was open when the job was suspended. The next part gets no record that names its parent.
+    /// </summary>
+    /// <param name="Activity">ID of its definition.</param>
+    /// <param name="Parent">Instance ID of the activity around it. Absent for the root and if it is unknown.</param>
+    /// <param name="Name">
+    /// Name that the workflow asked for. One that a rule changed is withheld, because the next part can know
+    /// other credentials and only finds them in a whole text.
+    /// </param>
+    /// <param name="Kind">Kind that the workflow asked for.</param>
+    internal sealed record Suspended(string Activity, string? Parent, string? Name = null, SpanKind Kind = SpanKind.Internal);
+
     private readonly Func<string, Definition?> _define;
     private readonly Func<Definition, bool> _mayExport;
     private readonly Func<Definition, (string Name, string? Milestone)> _label;
     private readonly Action<SpanRecord> _send;
+    private readonly Func<int> _secrets;
+    private readonly Func<string, string> _scrub;
     private readonly Dictionary<string, Node> _open = new(StringComparer.Ordinal);
+    // Open activities of the part before this one, by instance, until a record leads to them.
+    private Dictionary<string, Suspended> _suspended = new(StringComparer.Ordinal);
+    private int _resumedSecrets;
     // Faulted activities still waiting for their fault record or for a handler's decision. No more than MaxOpen.
     private readonly Dictionary<string, Node> _undecided = new(StringComparer.Ordinal);
     // Complete spans of the trace, which leave with the next commit.
     private readonly List<Node> _ready = new();
     private readonly List<SpanLink> _jobLinks = new();
+    // What running activities asked for, by instance. The record of the activity follows later.
+    private readonly Dictionary<string, SpanRequest> _requests = new(StringComparer.Ordinal);
+    private SpanDetails? _job;
     private RunContext? _origin;
     private string? _unhandled;
-    private bool _warned, _consumers, _linksFull;
+    private bool _warned, _explicit, _linksFull, _detailsFull;
 
     /// <param name="define">Looks up an activity definition by ID.</param>
     /// <param name="mayExport">Whether the rules and filters could keep a span that is still open.</param>
     /// <param name="label">Filters the name and the milestone of an activity with the current settings.</param>
     /// <param name="send">Receives each finished span once.</param>
+    /// <param name="secrets">How many credentials the run knows now.</param>
+    /// <param name="scrub">Withholds a text that contains one of them.</param>
     internal SpanTree(Func<string, Definition?> define, Func<Definition, bool> mayExport,
-        Func<Definition, (string Name, string? Milestone)> label, Action<SpanRecord> send)
+        Func<Definition, (string Name, string? Milestone)> label, Action<SpanRecord> send,
+        Func<int>? secrets = null, Func<string, string>? scrub = null)
     {
         _define = define;
         _mayExport = mayExport;
         _label = label;
         _send = send;
+        _secrets = secrets ?? (static () => 0);
+        _scrub = scrub ?? (static text => text);
     }
 
     internal int OpenCount => _open.Count;
@@ -112,17 +141,57 @@ internal sealed class SpanTree
         return found;
     }
 
-    // A reload, a late binding or a profile without hierarchy events hides the schedule record.
+    // A late binding, a profile without hierarchy events or a reload of an older state hides the schedule record.
     // The definition still names the parent, exactly unless several of its instances are open.
-    private Node? Find(ActivityInfo activity)
+    private Node? Find(ActivityInfo activity) =>
+        _open.TryGetValue(activity.InstanceId, out var node) ? node : Open(activity.InstanceId, activity.Id);
+
+    private Node? Open(string instance, string activity)
     {
-        if (_open.TryGetValue(activity.InstanceId, out var node)) return node;
-        if (_open.Remove(Placeholder(activity.Id), out node))
+        // Removing the entry first also ends the search in a damaged state that names an activity as its own parent.
+        if (_suspended.Remove(instance, out var saved) && saved.Activity != activity) saved = null;
+        if (_open.Remove(Placeholder(activity), out var node))
         {
-            node.Instance = activity.InstanceId;
-            return _open[activity.InstanceId] = node;
+            node.Instance = instance;
+            _open[instance] = node;
         }
-        return Add(activity.InstanceId, activity.Id, Infer(_define(activity.Id)?.ParentId));
+        else node = Add(instance, activity, Continue(saved?.Parent) ?? Infer(_define(activity)?.ParentId));
+        if (node != null && saved is { Name: not null } or { Kind: not SpanKind.Internal })
+            Add(node.Details ??= new(), new(saved.Name, saved.Kind, []) { Secrets = _resumedSecrets });
+        return node;
+    }
+
+    private Node? Continue(string? instance)
+    {
+        if (instance == null) return null;
+        if (_open.TryGetValue(instance, out var node)) return node;
+        return _suspended.TryGetValue(instance, out var saved) && _define(saved.Activity) != null ? Open(instance, saved.Activity) : null;
+    }
+
+    /// <summary>The open activities, for the next part of a suspended job.</summary>
+    internal Dictionary<string, Suspended> Suspend()
+    {
+        // Those that did nothing in this part are still open. The part can have learned a credential since they were read.
+        var open = _suspended.ToDictionary(static item => item.Key,
+            item => item.Value is { Name: { } name } saved ? saved with { Name = _scrub(name) } : item.Value, StringComparer.Ordinal);
+        foreach (var node in _open.Values)
+        {
+            if (node is not { Instance: { } instance, Definition: { } definition }) continue;
+            var details = definition.Activity is ISpanScope ? Details(node) : null;
+            open[instance] = new(definition.Id, node.Parent?.Instance,
+                details is { HasChangedName: true } ? ValueRedaction.RedactedValue : details?.Name, details?.Kind ?? SpanKind.Internal);
+        }
+        return open;
+    }
+
+    /// <summary>Continue the open activities of the part before. The first call wins, because the job can have gone on since.</summary>
+    /// <param name="open">What <see cref="Suspend"/> returned, with names that the current filter allows.</param>
+    /// <param name="secrets">How many credentials that filter knew.</param>
+    internal void Resume(Dictionary<string, Suspended> open, int secrets = 0)
+    {
+        if (_suspended.Count != 0 || _open.Count != 0) return;
+        _suspended = open;
+        _resumedSecrets = secrets;
     }
 
     private Node? Infer(string? definition)
@@ -136,7 +205,11 @@ internal sealed class SpanTree
     private Node? Add(string? instance, string definition, Node? parent)
     {
         if (_open.Count < MaxOpen)
-            return _open[instance ?? Placeholder(definition)] = new Node(instance, _define(definition), parent);
+        {
+            var node = new Node(instance, _define(definition), parent);
+            _explicit |= node.IsExplicit;
+            return _open[instance ?? Placeholder(definition)] = node;
+        }
         if (!_warned)
         {
             _warned = true;
@@ -147,7 +220,12 @@ internal sealed class SpanTree
     }
 
     /// <summary>Stop following an instance without a span of its own.</summary>
-    internal void Forget(string instance) => _open.Remove(instance);
+    internal void Forget(string instance)
+    {
+        _open.Remove(instance);
+        _requests.Remove(instance);
+        _suspended.Remove(instance);
+    }
 
     /// <summary>
     /// End an activity. A null ending hides it, and its children move to the next exported ancestor.
@@ -170,15 +248,18 @@ internal sealed class SpanTree
             if (_unhandled != null) node.ErrorType = _unhandled;
             else if (awaitFault && node.Stage != FaultStage.Decided && Wait(node)) return;
         }
-        // The fault record leads from a hidden activity to the consumer that failed because of it.
-        else if (faulted && awaitFault && node.Stage == FaultStage.None && InConsumer(node) && Wait(node)) return;
+        // The fault record leads from a hidden activity to the explicit span that failed because of it.
+        else if (faulted && awaitFault && node.Stage == FaultStage.None && InExplicit(node) && Wait(node)) return;
         Finish(node);
     }
 
-    private bool InConsumer(Node node)
+    /// <summary>A fault went through this open span, which the workflow asked for, and no handler inside took it.</summary>
+    internal bool LeftByFault(string instance) => _open.TryGetValue(instance, out var node) && node.Escaping != null;
+
+    private bool InExplicit(Node node)
     {
-        for (var item = _consumers ? node.Parent : null; item != null; item = item.Parent)
-            if (item is { Links: not null, Closed: false }) return true;
+        for (var item = _explicit ? node.Parent : null; item != null; item = item.Parent)
+            if (item is { IsExplicit: true, Closed: false }) return true;
         return false;
     }
 
@@ -232,8 +313,76 @@ internal sealed class SpanTree
         if (IsFull(links)) return;
         links.Add(link);
         if (owner == null) return;
-        _consumers = true;
+        _explicit = true;
         Keep(owner);
+    }
+
+    /// <summary>
+    /// The current span for the steps in <paramref name="node"/>: the innermost one that the workflow asked for, or
+    /// null for the job. The volume policy can leave out any other activity, so those never count.
+    /// </summary>
+    internal static Node? Current(Node? node, Func<Definition, bool> shown)
+    {
+        while (node != null && !(node is { IsExplicit: true, Definition: { } definition } && shown(definition))) node = node.Parent;
+        return node;
+    }
+
+    /// <summary>Remember what the running activity <paramref name="instance"/> asked for.</summary>
+    internal void Request(string instance, SpanRequest request)
+    {
+        // Records arrive soon. Only instances that the tracked definition does not have can stay here.
+        if (_requests.Count < MaxOpen) _requests[instance] = request;
+    }
+
+    /// <summary>A step ended. Change the span that it asked for.</summary>
+    internal void Apply(string instance, Node? step, Func<Definition, bool> shown)
+    {
+        if (!_requests.Remove(instance, out var request)) return;
+        var owner = request.OnRoot ? null : Current(step?.Parent, shown);
+        if (owner == null) Add(_job ??= new(), request);
+        else
+        {
+            // Its own request comes first, so that a step inside can replace a value.
+            Details(owner);
+            Add(owner.Details ??= new(), request);
+        }
+    }
+
+    /// <summary>
+    /// An activity with a span of its own ended. Rules can hide the span, and a full tree has none, but a request
+    /// that nobody takes would use up the room for later ones.
+    /// </summary>
+    internal void Take(string instance, Node? node)
+    {
+        if (node == null) _requests.Remove(instance);
+        else Details(node);
+    }
+
+    /// <summary>What the workflow added to the span of this activity so far.</summary>
+    internal SpanDetails? Details(Node node)
+    {
+        if (node.Instance is { } instance && _requests.Remove(instance, out var own)) Add(node.Details ??= new(), own);
+        return Checked(node.Details);
+    }
+
+    // The text of an open span can wait here for hours. The workflow can learn a credential in the meantime.
+    private SpanDetails? Checked(SpanDetails? details)
+    {
+        details?.Protect(_secrets(), _scrub);
+        return details;
+    }
+
+    private void Add(SpanDetails details, SpanRequest request)
+    {
+        // The new text has seen more credentials than the earlier one.
+        Checked(details);
+        // The fault record arrives before the one of the step that recorded the exception.
+        if (request is { Origin.Restricted: true, Event: { Exception: { } fault } item })
+            request = request with { Event = item with { Exception = fault with { Message = null } } };
+        if (details.Add(request) || _detailsFull) return;
+        _detailsFull = true;
+        RunHealth.Warn(CustomSpans.DiagnosticCode, $"A span has room for {SpanDetails.MaxAttributes} attributes, " +
+            $"{SpanDetails.MaxEvents} events and {SpanDetails.MaxCharacters} characters from the workflow. Super ignores the rest.");
     }
 
     private bool IsFull(List<SpanLink> links)
@@ -246,9 +395,9 @@ internal sealed class SpanTree
 
     private void Escape(Node node, string source, string? type)
     {
-        if (!_consumers) return;
+        if (!_explicit) return;
         for (var item = node.Parent; item != null; item = item.Parent)
-            if (item is { Links: not null, Closed: false }) item.Escaping = (source, type);
+            if (item is { IsExplicit: true, Closed: false }) item.Escaping = (source, type);
     }
 
     /// <summary>A fault starts or passes another handler. A null fault comes from a source that rules hide.</summary>
@@ -274,8 +423,8 @@ internal sealed class SpanTree
     internal void FaultDecided(string source, bool handled, SpanFault? fault)
     {
         if (!handled) _unhandled ??= fault?.Type ?? OtherError;
-        // A consumer that is still open contains the handler.
-        else if (_consumers)
+        // An explicit span that is still open contains the handler.
+        else if (_explicit)
             foreach (var open in _open.Values)
                 if (open.Escaping?.Source == source) open.Escaping = null;
         if (FaultSource(source) is { } node)
@@ -343,24 +492,39 @@ internal sealed class SpanTree
             attributes.Add(new(Names.FaultKind, fault.Kind.ToString()));
             if (fault.Handled is { } handled) attributes.Add(new(Names.FaultHandled, handled));
         }
+        var details = Details(node);
         bool failed = ending.State == ActivityStates.Faulted ||
             ending.State == ActivityStates.Canceled && node.Escaping != null;
-        if (failed) attributes.Add(new(Names.ErrorType, node.Fault?.Type ?? node.ErrorType ?? node.Escaping?.Type ?? OtherError));
+        var error = failed ? node.Fault?.Type ?? node.ErrorType ?? node.Escaping?.Type ?? OtherError : details?.ErrorType;
+        if (error != null) attributes.Add(new(Names.ErrorType, error));
         var start = node.Start!.Value;
         // Trace backends reject or mislabel a span without a name.
         var name = string.IsNullOrWhiteSpace(label) ? shortName : label;
         if (node.Links != null) name = Consumer(node.Links, attributes);
+        name = details?.Name ?? name;
+        AddOwn(attributes, details);
         run.Trace.Use();
         return new(run, node.SpanId, ParentId(node, run), name, start, Later(start, ending.Time))
         {
             Origin = _origin ??= run,
             Links = node.Links?.ToArray() ?? [],
             IsConsumer = node.Links != null,
-            Failed = failed,
+            Kind = node.Links != null ? SpanKind.Consumer : details?.Kind ?? SpanKind.Internal,
+            Events = details?.Events ?? [],
+            Failed = error != null,
             Fault = node.Fault,
             Attributes = attributes,
             Arguments = ending.Arguments,
         };
+    }
+
+    // Super's own fields win. A repeated key would make the span invalid.
+    private static void AddOwn(List<KeyValuePair<string, object>> attributes, SpanDetails? details)
+    {
+        if (details == null) return;
+        int fixedCount = attributes.Count;
+        foreach (var pair in details.Attributes)
+            if (attributes.FindIndex(0, fixedCount, existing => existing.Key == pair.Key) < 0) attributes.Add(pair);
     }
 
     // The process span of the messaging conventions, named after the operation and the queue.
@@ -398,19 +562,24 @@ internal sealed class SpanTree
         bool stopped = outcome is RunOutcome.Faulted or RunOutcome.Terminated or RunOutcome.Aborted;
         // The host can cancel a run after an unhandled fault. The job still failed.
         bool failed = stopped || unhandled || _unhandled != null;
-        if (failed) attributes.Add(new(Names.ErrorType, _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString()));
+        var own = Checked(_job);
+        var error = failed ? _unhandled ?? (stopped ? outcome!.Value : RunOutcome.Faulted).ToString() : own?.ErrorType;
+        if (error != null) attributes.Add(new(Names.ErrorType, error));
         var trace = run.Trace.Use();
         if (suspended || trace.Segment > 1) attributes.Add(new(Names.RunSegment, trace.Segment));
         if (suspended) attributes.Add(new(Names.RunSuspended, true));
         // The trace had already started when this caller became known.
         if (trace.Late is { } late) PutFirst(late);
         if (trace.Previous is { } previous) PutFirst(previous);
+        AddOwn(attributes, own);
         return new(run, trace.SpanId, trace.Parent?.SpanId, name, start, Later(start, end))
         {
             Origin = _origin ??= run,
             Links = _jobLinks.ToArray(),
             IsJob = true,
-            Failed = failed,
+            Kind = SpanKind.Server,
+            Events = own?.Events ?? [],
+            Failed = error != null,
             Attributes = attributes,
         };
     }
@@ -432,6 +601,10 @@ internal sealed class SpanTree
     internal void Reset(bool paused)
     {
         Forget(_jobLinks);
+        _requests.Clear();
+        _job = null;
+        _suspended = paused ? new(StringComparer.Ordinal) : _suspended.ToDictionary(static item => item.Key,
+            static item => new Suspended(item.Value.Activity, item.Value.Parent), StringComparer.Ordinal);
         // When such a parent leaves, it can name any of its own ancestors.
         var needed = new HashSet<Node>();
         foreach (var node in _ready.Concat(_undecided.Values).Concat(_open.Values))
@@ -439,6 +612,7 @@ internal sealed class SpanTree
             {
                 item.Fault = null;
                 item.ErrorType = null;
+                item.Details = null;
                 item.Escaping = item.Escaping is { } fault ? (fault.Source, null) : null;
                 Forget(item.Links);
                 if (item.End is { } end) item.End = new(end.Time, end.State, NeverRan: end.NeverRan);
@@ -454,6 +628,7 @@ internal sealed class SpanTree
         foreach (var (key, node) in _open)
         {
             node.Fault = null;
+            node.Details = null;
             node.Escaping = node.Escaping is { } fault ? (fault.Source, null) : null;
             Forget(node.Links);
             if (paused && !needed.Contains(node)) _open.Remove(key);

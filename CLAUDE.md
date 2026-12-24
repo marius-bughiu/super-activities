@@ -26,7 +26,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Governance.Activities` | `src/Super.Governance.Activities` | [Security rules](docs/security-rules.md) for Workflow Analyzer. No activities and no dependency on another Super package. |
 | `M.Super.Guardrails.Activities` | `src/Super.Guardrails.Activities` | [Offline guardrails](docs/guardrails.md) for prompts and outputs. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
-| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP. **Depends on `M.Super.Extensions`.** |
+| `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
 | `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core and Abstractions. |
@@ -264,8 +264,9 @@ Verify [token acquisition and cache clearing](docs/oauth.md) with a local test e
 Check the ProtectedData dependency and confirm that the package restores without UiPath.WebAPI.Activities.
 
 Release **M.Super.OpenTelemetry.Activities** after its **M.Super.Extensions** dependency.
-Check that the archive depends only on Extensions, send the [sample](samples/opentelemetry/README.md)
-to a test collector and compare the trace.
+Check that the archive depends only on Extensions and the designer library, send the
+[sample](samples/opentelemetry/README.md) and the [custom spans](samples/custom-spans/README.md)
+to a test collector and compare the traces.
 
 Release **M.Super.SecOps.Activities** independently. It depends on no other Super package.
 First [refresh the Public Suffix List](tools/secops/README.md) and check that the archive has its

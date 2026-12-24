@@ -15,7 +15,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private readonly List<(IWorkflowEventExtension Listener, WorkflowEvents Kinds)> _listeners = new();
     private WorkflowEvents _subscribed;
     private WorkflowEvents _requested;
-    // Link Trace From Item needs the exact container and the faults that leave it, whatever the workflow selects.
+    // Link Trace From Item and custom spans need the exact container and the faults that leave it, whatever the workflow selects.
     private WorkflowEvents _forSpans;
     internal bool CapturingFailures { get; private set; }
     internal bool ProtectingRecords { get; private set; }

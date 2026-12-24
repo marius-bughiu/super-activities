@@ -4,7 +4,8 @@
 The job is the root span. Its activities are the spans below it, nested as in the workflow.
 Use any collector or backend that accepts OTLP over HTTP.
 
-The package adds no activities. **Super Initialize** finds it through the project's dependencies.
+**Super Initialize** finds the package through the project's dependencies. Four activities add
+[your own spans, attributes and events](custom-spans.md) to the trace.
 
 ## Send a first trace
 
@@ -107,7 +108,8 @@ Any of these variables turns the exporter off without a warning:
 - `OTEL_SDK_DISABLED=true`. This also turns [Application Insights](app-insights-transactions.md#limits) off, with a warning
 - `OTEL_TRACES_EXPORTER` without `otlp` in its list, such as `none`
 
-`OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans. Their status and
+`OTEL_SEMCONV_EXCEPTION_SIGNAL_OPT_IN=logs` removes exception events from spans, also those of
+[Record Exception](custom-spans.md#record-exception). Their status and
 `error.type` stay. Super cannot send exceptions as log records
 [yet](https://github.com/marius-bughiu/super-activities/issues/138). With `logs/dup` or without
 the variable, spans keep their exception events.
@@ -139,12 +141,15 @@ Values leave exactly as you enter them, so keep secrets out.
 ## Read a trace
 
 The [conventions](telemetry/1.2.0.md#spans) list the name, kind and attributes of each span.
-A workflow with [Link Trace From Item](trace-context.md#connect-queue-items) always records both event
-categories below for the trace.
+A workflow with [Link Trace From Item](trace-context.md#connect-queue-items) or one of the activities for
+[your own spans](custom-spans.md#faults-and-nesting-without-a-selection) always records both event categories below
+for the trace.
 
 - **Nesting.** The parent of a span is the nearest activity around it that is also in the trace,
   otherwise the job. Without **Activity hierarchy** the parent comes from the workflow definition.
   It can then be wrong if several instances of the same activity run at once.
+- **Your own spans.** [Start Span](custom-spans.md) has the name and kind that you choose. The steps inside
+  are its children.
 - **Time.** A span starts when its activity or the first of its arguments starts and includes all
   waits.
 - **Failure.** A faulted activity has the status Error, and the job does too if nothing handled the
@@ -208,6 +213,8 @@ A failed activity is eligible even if it is a nested sequence. Spans that left b
 appear beside it instead of inside it. This can happen with `successPercent` 100 and in jobs of more
 than a minute. An empty `exclude` avoids it.
 
+A [Start Span](custom-spans.md) is sent even if the policy leaves out ordinary successful activities.
+
 To send everything during a test, set **Project Settings → Super Extensions → Volume policy** to
 `{"successPercent":100,"exclude":[]}`.
 
@@ -247,7 +254,7 @@ name and the resource fields above. Activity names can contain business data. Th
 
 **Capture arguments** adds filtered argument values. It also makes them visible to other
 extensions of the job. Read the [capture rules](telemetry-capture.md) first. **Capture exception
-messages** adds the filtered message to failed spans. Both are off by default. Super never
+messages** adds the filtered message to failed spans and to exceptions that you record. Both are off by default. Super never
 sends a stack trace. With either switch on, a text that repeats a credential from Super's own
 settings reads `Configuration details withheld.`, and an input that holds an exception is left out.
 Header values with fewer than eight characters are not checked, because they would match other text.

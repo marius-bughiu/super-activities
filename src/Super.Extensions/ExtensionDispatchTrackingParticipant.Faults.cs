@@ -52,6 +52,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     {
         if (!EnsureMap().TryGetValue(step, out var definition) ||
             !SuppressesCapture(definition.Activity) && !Policy.Excludes(definition.Activity)) return;
+        RestrictChain(raised);
+    }
+
+    // A workflow can also record the cause of a private step's exception on its own.
+    private void RestrictChain(IEnumerable<Exception> raised)
+    {
         var seen = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
         var open = new Stack<Exception>(raised);
         while (open.TryPop(out var error))
@@ -70,27 +76,14 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private PendingFault SnapshotFault(TrackingRecord record, DateTime time, ActivityInfo source, string? handler, Exception error)
     {
         var type = error.GetType();
-        var kind = FaultKind.System;
-        for (var current = type; current != null; current = current.BaseType)
-        {
-            // UiPath.System.Activities is optional and loaded by the Robot.
-            if (current.FullName == "UiPath.Core.BusinessRuleException")
-            {
-                kind = FaultKind.Business;
-                break;
-            }
-        }
-
         int sensitiveValueCount = Configuration?.SensitiveValueCount ?? 0;
         string? message = null;
         bool known = EnsureMap().TryGetValue(source.Id, out var definition);
         bool restricted = known && (SuppressesCapture(definition.Activity) || Policy.Excludes(definition.Activity));
-        if (IsCode)
-        {
-            // Another step can raise the exception of a private one again, for example by awaiting its task.
-            var identity = (_faultKeys ??= new()).GetValue(error, static _ => new FaultIdentity());
-            restricted = identity.Restricted |= restricted;
-        }
+        // Another step can raise the exception of a private one again or record it on a span.
+        var identity = (_faultKeys ??= new()).GetValue(error, static _ => new FaultIdentity());
+        restricted |= identity.Restricted;
+        if (restricted) RestrictChain([error]);
         if (Ready && known && !restricted &&
             !Policy.Redaction.IsSensitiveType(type) && !Policy.Redaction.IsSensitiveName("ExceptionMessage") &&
             // Its message repeats those of the inner exceptions, which a step in the code can withhold.
@@ -106,8 +99,16 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             catch (Exception) { }
         }
         var info = new ExceptionInfo(type.FullName ?? type.Name, message);
-        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, kind, info, sensitiveValueCount,
+        return new PendingFault(record.InstanceId, time, record.RecordNumber, Identity(source), handler, KindOf(type), info, sensitiveValueCount,
             Ready ? CaptureEvidence(source, error, info, time, sensitiveValueCount) : null);
+    }
+
+    private static FaultKind KindOf(Type type)
+    {
+        // UiPath.System.Activities is optional and loaded by the Robot.
+        for (var current = type; current != null; current = current.BaseType)
+            if (current.FullName == "UiPath.Core.BusinessRuleException") return FaultKind.Business;
+        return FaultKind.System;
     }
 
     private void NoteFault(string source, string? handler, long number, DateTime time, Func<PendingFault> snapshot)

@@ -758,6 +758,12 @@ Super.Extensions.AiCallOutcome.Completed = 1 -> Super.Extensions.AiCallOutcome
 Super.Extensions.AiCallOutcome.Failed = 2 -> Super.Extensions.AiCallOutcome
 Super.Extensions.AiCallOutcome.Unspecified = 0 -> Super.Extensions.AiCallOutcome
 Super.Extensions.CodedRun.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
+Super.Extensions.SpanKind
+Super.Extensions.SpanKind.Client = 2 -> Super.Extensions.SpanKind
+Super.Extensions.SpanKind.Consumer = 4 -> Super.Extensions.SpanKind
+Super.Extensions.SpanKind.Internal = 0 -> Super.Extensions.SpanKind
+Super.Extensions.SpanKind.Producer = 3 -> Super.Extensions.SpanKind
+Super.Extensions.SpanKind.Server = 1 -> Super.Extensions.SpanKind
 const Super.Extensions.SuperExtensionsSettingKeys.AiPreviews = "Super.Extensions.AiPreviews" -> string!
 static Super.Extensions.SuperCode.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
 static Super.Extensions.SuperExtensions.TryRecordAiCall(Super.Extensions.ExtensionExecutionContext! context, Super.Extensions.AiCall! call) -> bool

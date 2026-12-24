@@ -558,13 +558,27 @@ public sealed class SpanTreeTests
         Assert.Equal(BookmarkResumptionResult.Success, resumed.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout));
         await finished.WaitAsync(Timeout);
 
-        // The new host never saw the open activities start. Their definitions still give the parents.
+        // The new host never saw the open activities start. The saved state names their parents.
         job = AssertOneTree(second.Spans);
         Assert.Equal("Closed", Value(job, Names.RunOutcome));
         Assert.Equal(["Main"], ChildrenOf(second.Spans, job));
         Assert.Equal(["Inner"], ChildrenOf(second.Spans, "Main"));
         Assert.Equal(["After", "Wait"], ChildrenOf(second.Spans, "Inner").Order());
         Assert.Empty(first.Spans.Select(span => span.SpanId).Intersect(second.Spans.Select(span => span.SpanId)));
+    }
+
+    [Fact]
+    public void NewSettingsDropTheNamesOfASavedStateAndAPauseDropsItsActivities()
+    {
+        var tree = new SpanTree(_ => null, _ => true, _ => ("", null), _ => { });
+        tree.Resume(new() { ["5"] = new("1.1", "3", "Approve", SpanKind.Producer) });
+        // The activities could have moved on since the first call.
+        tree.Resume(new() { ["6"] = new("1.2", "3") });
+        Assert.Equal(new() { ["5"] = new("1.1", "3", "Approve", SpanKind.Producer) }, tree.Suspend());
+        tree.Reset(paused: false);
+        Assert.Equal(new() { ["5"] = new("1.1", "3") }, tree.Suspend());
+        tree.Reset(paused: true);
+        Assert.Empty(tree.Suspend());
     }
 
     [Theory]
@@ -722,6 +736,21 @@ public sealed class SpanTreeTests
         tree.Commit(run);
         Assert.Equal(0, tree.OpenCount);
         Assert.Equal(SpanTree.MaxOpen + extra, sent.Count);
+    }
+
+    [Fact]
+    public void ARequestWithoutASpanLeavesRoomForLaterOnes()
+    {
+        var tree = Tree([], out var leaf, out _);
+        SpanRequest request = new("Name", SpanKind.Internal, []);
+        for (int i = 0; i < SpanTree.MaxOpen; i++)
+        {
+            tree.Request(i.ToString(), request);
+            if (i % 2 == 0) tree.Take(i.ToString(), null);
+            else tree.Forget(i.ToString());
+        }
+        tree.Request("Last", request);
+        Assert.Equal("Name", tree.Details(tree.Observe(leaf("Last"), DateTime.UtcNow)!)!.Name);
     }
 
     [Fact]
@@ -1329,5 +1358,33 @@ public sealed class SpanTreeTests
         void ISpanSink.OnSpan(SpanRecord span) => Spans.Add(span);
         void ISpanSink.FlushSpans() { }
         public bool AppliesTo(Activity activity) => false;
+    }
+
+    // A Start Span can stay open for hours and repeat a request, so the limits must also hold for what it remembers.
+    [Fact]
+    public void ASpanRemembersNoTextThatItNoLongerHas()
+    {
+        var details = new SpanDetails();
+        for (int i = 0; i < 1000; i++) Assert.True(details.Add(Request("name" + i, "state", "value" + i)));
+        Assert.Equal(["name999", "value999"], details.Changed.Order());
+        // The same text in another place stays.
+        Assert.True(details.Add(Request("name999", "other", "value999")));
+        Assert.True(details.Add(new(null, SpanKind.Internal, [new("state", 7L)])));
+        Assert.Equal(["name999", "value999"], details.Changed.Order());
+
+        string large = new('a', 100_000);
+        SpanEvent Event(string value) => new("event", DateTime.UnixEpoch, [new("text", value)], new("System.Exception", default, DateTime.UnixEpoch, Message: value + "!"));
+        Assert.False(details.Add(new(null, SpanKind.Internal, [], Event(large)) { Changed = [large, large + "!"] }));
+        Assert.True(details.Add(new(null, SpanKind.Internal, [], Event("small")) { Changed = ["event", "small", "small!"] }));
+        Assert.Equal(["event", "name999", "small", "small!", "value999"], details.Changed.Order());
+
+        details.Protect(1, text => text);
+        Assert.Empty(details.Changed);
+        Assert.Equal(ValueRedaction.RedactedValue, details.Name);
+        Assert.Equal([7L, ValueRedaction.RedactedValue], details.Attributes.Select(pair => pair.Value));
+        var item = Assert.Single(details.Events);
+        Assert.Equal((ValueRedaction.RedactedValue, ValueRedaction.RedactedValue), (item.Name, item.Exception!.Message));
+
+        static SpanRequest Request(string name, string key, string value) => new(name, SpanKind.Internal, [new(key, value)]) { Changed = [name, value] };
     }
 }

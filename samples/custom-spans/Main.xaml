@@ -1,0 +1,52 @@
+<Activity x:Class="Main"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+    xmlns:super="clr-namespace:Super.Extensions;assembly=Super.Extensions"
+    xmlns:otel="clr-namespace:Super.OpenTelemetry.Activities;assembly=Super.OpenTelemetry.Activities">
+  <Sequence DisplayName="Import invoices">
+    <super:SuperInitialize DisplayName="Attach monitoring" AdditionalEvents="Hierarchy, Faults" />
+    <otel:StartSpan DisplayName="Process one invoice" Name="Process invoice">
+      <otel:StartSpan.Attributes>
+        <InArgument x:TypeArguments="x:String" x:Key="invoice.id">INV-1042</InArgument>
+        <InArgument x:TypeArguments="s:Decimal" x:Key="invoice.amount">[129.95D]</InArgument>
+      </otel:StartSpan.Attributes>
+      <otel:StartSpan DisplayName="Call the supplier service" Name="Look up supplier" Kind="Client">
+        <TryCatch DisplayName="Try the service">
+          <TryCatch.Try>
+            <Throw DisplayName="Call the service"
+                Exception="[New System.TimeoutException(&quot;Synthetic timeout&quot;)]" />
+          </TryCatch.Try>
+          <TryCatch.Catches>
+            <Catch x:TypeArguments="s:TimeoutException">
+              <ActivityAction x:TypeArguments="s:TimeoutException">
+                <ActivityAction.Argument>
+                  <DelegateInArgument x:TypeArguments="s:TimeoutException" Name="problem" />
+                </ActivityAction.Argument>
+                <Sequence DisplayName="Use the local list">
+                  <otel:RecordException Exception="[problem]" SetErrorStatus="True" />
+                  <otel:AddSpanEvent EventName="Local list used">
+                    <otel:AddSpanEvent.Attributes>
+                      <InArgument x:TypeArguments="x:Int32" x:Key="supplier.list.age_days">3</InArgument>
+                    </otel:AddSpanEvent.Attributes>
+                  </otel:AddSpanEvent>
+                </Sequence>
+              </ActivityAction>
+            </Catch>
+          </TryCatch.Catches>
+        </TryCatch>
+      </otel:StartSpan>
+      <WriteLine DisplayName="Save the invoice" Text="Saved" />
+      <otel:AddSpanAttributes>
+        <otel:AddSpanAttributes.Attributes>
+          <InArgument x:TypeArguments="x:Boolean" x:Key="invoice.approved">True</InArgument>
+        </otel:AddSpanAttributes.Attributes>
+      </otel:AddSpanAttributes>
+    </otel:StartSpan>
+    <otel:AddSpanAttributes DisplayName="Count the invoices" Target="Root">
+      <otel:AddSpanAttributes.Attributes>
+        <InArgument x:TypeArguments="x:Int32" x:Key="invoices.processed">1</InArgument>
+      </otel:AddSpanAttributes.Attributes>
+    </otel:AddSpanAttributes>
+  </Sequence>
+</Activity>

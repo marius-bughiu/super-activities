@@ -1,4 +1,41 @@
 {
   "AssemblyRelativePath": "Super.OpenTelemetry.Activities.dll",
-  "Activities": []
+  "Activities": [
+    {
+      "FullName": "Super.OpenTelemetry.Activities.StartSpan",
+      "ShortName": "StartSpan",
+      "DisplayNameKey": "Start Span",
+      "DescriptionKey": "Runs its steps within a named span of the job's trace. A failed step gives the span the status Error.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "StartSpan.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.StartSpanViewModel"
+    },
+    {
+      "FullName": "Super.OpenTelemetry.Activities.AddSpanAttributes",
+      "ShortName": "AddSpanAttributes",
+      "DisplayNameKey": "Add Span Attributes",
+      "DescriptionKey": "Adds attributes to the current span or to the span of the job. The step has no span of its own.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "AddSpanAttributes.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.AddSpanAttributesViewModel"
+    },
+    {
+      "FullName": "Super.OpenTelemetry.Activities.AddSpanEvent",
+      "ShortName": "AddSpanEvent",
+      "DisplayNameKey": "Add Span Event",
+      "DescriptionKey": "Adds a named event with the current time to the current span. The step has no span of its own.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "AddSpanEvent.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.AddSpanEventViewModel"
+    },
+    {
+      "FullName": "Super.OpenTelemetry.Activities.RecordException",
+      "ShortName": "RecordException",
+      "DisplayNameKey": "Record Exception",
+      "DescriptionKey": "Records an exception on the current span, for example inside a Catch. The exception and its stack trace stay unchanged.",
+      "CategoryKey": "OpenTelemetry",
+      "IconKey": "RecordException.svg",
+      "ViewModelType": "Super.OpenTelemetry.Activities.ViewModels.RecordExceptionViewModel"
+    }
+  ]
 }

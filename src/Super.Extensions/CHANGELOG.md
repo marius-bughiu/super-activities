@@ -2,6 +2,9 @@
 
 ## Migration from 1.0.1
 
+- The span tree accepts [custom spans](https://github.com/marius-bughiu/super-activities/blob/main/docs/custom-spans.md) from M.Super.OpenTelemetry.Activities. The enum `SpanKind`
+  is new. The message of an exception from a private activity now stays out also if another activity throws it again or
+  records it or one of its inner exceptions.
 - [AI audit records](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
   for custom activities, extensions and coded workflows. Fill in an `AiCall` and pass it to
   `SuperExtensions.TryRecordAiCall` or `SuperCode.TryRecordAiCall`. The new project setting
@@ -14,7 +17,7 @@
   caller's trace ID if there is one. SUPER-008 accepts Inject Trace Context as evidence.
 - [Suspended jobs](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#persistence)
   keep their trace. `RunContext` has `Segment`, `SegmentId` and `PreviousSegmentId`. The saved workflow
-  contains four plain values and no telemetry object. Sinks get up to two seconds to send before a save.
+  contains a few plain values and no telemetry object. Sinks get up to two seconds to send before a save.
 - A workflow without Super Initialize [attaches by itself](https://github.com/marius-bughiu/super-activities/blob/main/docs/workflow-attachment.md#attach-without-super-initialize)
   if it contains an activity that registers with Super and the caller passes a trace context in `in_TraceParent`.
   The setting **Automatic attach** can extend this to every such workflow or turn it off. Custom

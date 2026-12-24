@@ -29,7 +29,9 @@ The [sample](../samples/opentelemetry/README.md) has a small workflow and the tr
 
 Without **Activity hierarchy** Super works out the parents from the order of the records. Parallel branches
 can then have the wrong parent. Without **Activity faults** there are no exceptions, and a failed job has
-no exception type. Super logs one `SUPER-D010` warning in both cases.
+no exception type. Super logs one `SUPER-D010` warning in both cases. A workflow that contains
+[Link Trace From Item](trace-context.md#connect-queue-items) or an activity for
+[custom spans](custom-spans.md#faults-and-nesting-without-a-selection) sends both without a selection.
 
 ## What the job looks like
 
@@ -38,11 +40,14 @@ no exception type. Super logs one `SUPER-D010` warning in both cases.
 | The run in which Super Initialize runs | `requests` | `name` is the process, or the root activity if there is no process name. `resultCode` is the outcome, such as `Closed` or `Faulted`, or [`Unfinished`](#jobs-that-pause). `success` is false after a fault that nobody caught, an abort or a termination. |
 | An activity | `dependencies` | `name` is the display name, `type` is `InProc` and `resultCode` is the state. `success` is false if the activity faulted. |
 | A fault | `exceptions` | `type` is the exception class. The exception belongs to the dependency of the activity that threw it. |
+| [Start Span](custom-spans.md#application-insights) | `dependencies` | An activity with the name and the attributes that you choose |
+| **Add Span Event** and **Record Exception** | `customEvents` and `exceptions` | They belong to the dependency of the Start Span around them |
 | **Track Event**, records of other Super packages | `customEvents` | As before, now with the fields below |
 
 - A fault that a **Try Catch** handles gives an exception with `fault.handled` set to `true` and a
   successful request. The activity that threw it is a failed dependency.
-- One fault gives one exception, although every container around it can fail too.
+- One fault gives one exception, although every container around it can fail too. Each
+  [Record Exception](custom-spans.md#record-exception) adds one more.
 - A canceled job or activity is not a failure. Its `resultCode` is `Canceled`.
 - The container of a [queue item](trace-context.md) is a dependency with a link to the job that added the
   item. It is not a request, so the number of requests stays the number of runs.
@@ -124,7 +129,7 @@ apply to the names of the process and the computer.
 | --- | --- |
 | All three | `schema.version`, `job.key` |
 | Request | `run.outcome`, `run.segment`, `run.suspended`, `workflow.file`, `workflow.instance.id`, `process.key`, and `folder.name`, `robot.name`, `tenant.name` and `organization.id` if you enter them on Super Initialize |
-| Dependency | `activity.type`, `activity.clr_type`, `activity.id`, `activity.instance.id`, `activity.state`, `activity.milestone` |
+| Dependency | `activity.type`, `activity.clr_type`, `activity.id`, `activity.instance.id`, `activity.state`, `activity.milestone`, and [your own attributes](custom-spans.md) |
 | Exception | The dimensions of its dependency, `activity.display_name`, `workflow.file`, `fault.kind` and `fault.handled` |
 
 A failed request or dependency also has `error.type`, without the prefix. `fault.kind` is `Business` for a
@@ -140,7 +145,7 @@ role and the version again. To stop it, set the machine variable
 | --- | --- |
 | Display names | After the [redaction rules](telemetry-capture.md). An activity rule with the level `Off` hides the activity and its name. |
 | Argument values | Only with **Capture arguments**, as `activity.argument.` plus the name |
-| Exception type | With **Activity faults** |
+| Exception type | With **Activity faults**, or without it in a workflow with [custom spans or Link Trace From Item](#look-at-a-first-job) |
 | Exception message | Only with **Capture exception messages**, after the redaction rules. Otherwise the text is `The message was not captured.`, because the exporter drops an exception without one. |
 | Stack trace | Never. A stack can contain paths and values, and no setting of this package permits it. |
 

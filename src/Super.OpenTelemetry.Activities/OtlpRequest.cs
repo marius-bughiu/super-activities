@@ -62,7 +62,7 @@ internal static class OtlpRequest
         return request.Written.ToArray();
     }
 
-    /// <summary>Write a string, Boolean or integer attribute. False and empty text still need their value field.</summary>
+    /// <summary>Write a string, Boolean, integer or floating-point attribute. False and empty text still need their value field.</summary>
     internal static void Attribute(ProtoWriter writer, int field, string key, object value)
     {
         int attribute = writer.Begin(field);
@@ -70,6 +70,7 @@ internal static class OtlpRequest
         int start = writer.Begin(2);
         if (value is bool flag) writer.Varint(2, flag ? 1u : 0u);
         else if (value is int or long) writer.Varint(3, (ulong)Convert.ToInt64(value));
+        else if (value is double number) writer.Fixed64(4, (ulong)BitConverter.DoubleToInt64Bits(number));
         else writer.Text(1, (string)value);
         writer.End(start);
         writer.End(attribute);

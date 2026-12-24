@@ -678,6 +678,10 @@ class RobotCheckTests(unittest.TestCase):
                     self.assertIsNotNone(main.find(".//{*}ClearTokenCache"))
                 if folder.name.startswith("SuperOpenTelemetry"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Hierarchy, Faults")
+                    span = main.find(".//{*}StartSpan")
+                    self.assertEqual([step.tag.split("}")[1] for step in span], [
+                        "StartSpan.Attributes", "WriteLine", "AddSpanAttributes", "AddSpanEvent", "RecordException"])
+                    self.assertEqual(len(span.findall(".//{*}InArgument")), 3)
                 if folder.name.startswith("SuperSiem"):
                     self.assertEqual(main.find(".//{*}SuperInitialize").get("AdditionalEvents"), "Lifecycle, Faults")
                     self.assertEqual(main.find(".//{*}SendSecurityEvent").get("EventName"), "AccessApproved")

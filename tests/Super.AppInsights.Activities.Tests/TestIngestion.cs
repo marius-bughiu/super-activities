@@ -14,6 +14,7 @@ internal sealed class TestIngestion : IDisposable
     internal ConcurrentQueue<JsonElement> Events { get; } = new();
     internal ConcurrentQueue<string?> Authorization { get; } = new();
     internal HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+    internal TimeSpan Delay { get; init; }
 
     /// <summary>The envelopes of one type, such as RequestData.</summary>
     internal JsonElement[] All(string kind) => Events
@@ -36,6 +37,7 @@ internal sealed class TestIngestion : IDisposable
     {
         Destinations.Enqueue(request.RequestUri!);
         Authorization.Enqueue(request.Headers.Authorization?.ToString());
+        if (Delay > TimeSpan.Zero) await Task.Delay(Delay, token);
         var body = await request.Content!.ReadAsStringAsync(token);
         foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {

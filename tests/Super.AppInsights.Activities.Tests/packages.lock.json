@@ -571,7 +571,8 @@
       "M.Super.OpenTelemetry.Activities": {
         "type": "Project",
         "dependencies": {
-          "M.Super.Extensions": "[1.0.0, )"
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.SecOps.Activities": {
@@ -1330,7 +1331,8 @@
       "M.Super.OpenTelemetry.Activities": {
         "type": "Project",
         "dependencies": {
-          "M.Super.Extensions": "[1.0.0, )"
+          "M.Super.Extensions": "[1.0.0, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
         }
       },
       "M.Super.SecOps.Activities": {

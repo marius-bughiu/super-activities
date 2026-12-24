@@ -164,8 +164,8 @@ CI restores, analyzes and packs this project without executing it. These checks
 provide no evidence of a token exchange with a live identity provider.
 
 **OpenTelemetry** references only `M.Super.OpenTelemetry.Activities`. Super Initialize
-requests the hierarchy and fault events, then the workflow runs the 20 numbered steps.
-The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
+requests the hierarchy and fault events. The workflow compiles the four activities for
+[custom spans](custom-spans.md). The CLI checks restore, analysis and packaging. The fixture sets no collector address, so the
 exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
@@ -634,6 +634,20 @@ runtime, loaded `System.Diagnostics.DiagnosticSource` version and package versio
    proxy in the Windows settings of the account that runs the job.
 10. **Backends.** Send the sample to each backend that you support. Check the tree, the status, the
     exception event and the resource fields.
+
+### Verify custom spans
+
+**Every check below is unverified.** Use the [custom span sample](../samples/custom-spans/README.md) with synthetic data.
+
+1. **Designer.** In Studio 2024.10, 2025.10 and 2026.10 drag **Start Span**, **Add Span Attributes**, **Add Span
+   Event** and **Record Exception** into a workflow. Drop two steps into Start Span. Add rows with text, a number and an
+   expression, choose a kind and a target, save and reopen. Check the order of the steps, the rows, the icons and
+   the tooltips. Enter the name `otel.test` and expect a validation error.
+2. **Robot.** Run the sample on Robot 24.10 and 2026.10 and compare the trace with its README. Let a step in Start Span fail
+   without a handler. The job must fail with the original exception and stack trace.
+3. **Application Insights.** Run the sample with the App Insights package and compare the tables and the queries
+   with the [guide](custom-spans.md#application-insights).
+4. **Pause.** Put a **Wait for** activity of a long-running workflow into Start Span. Expect one span with the same name in each part.
 
 ## Verify Application Insights transactions
 
