@@ -67,6 +67,8 @@ A line that names `uip` and that the guard cannot read is denied, or asked if th
 in a variable, `ssh`, a script in another language and another package that gets the name, such as `npx some-tool uip`. So are
 a variable that names `uip`, such as `PAGER='uip ...' git log`, `${X:=uip ...}` or `$path = (Get-Command uip).Source`, and a
 value in a PowerShell function or method call. In `${X:-uip ...}` the guard reads the text as if it stood there without the variable.
+Text about `uip` can also enter a variable through `read`, `for`, `select`, `set` or `$_`. The line is then
+denied if a program that could run the text gets this variable.
 
 In PowerShell the guard also denies `--%`, classes with methods and typographic quotes and dashes that PowerShell reads like plain
 ones. A backtick continues a line only behind white space. Without it the line end becomes a part of the word, so the guard denies
@@ -150,10 +152,11 @@ keeps its default.
   something, publishes or reads a credential. A read can leave the folder out, but cannot name another one
   or use `--all-folders`.
 
-With tenants or folders the guard also refuses variables in arguments, `--profile`, `--organization`, short options with `t` or `f`,
-`UIPATH_` variables and an environment variable in front of the call. Write these options directly after the command. A
-command without a `--tenant` option then fails in `uip`. The documentation of `uip or`, `solution`, `admin` and
-`platform` describes that option.
+With tenants or folders the guard refuses every option with `tenant` or `folder` in its name that it does
+not know, because it could reach more than one of them. It also refuses variables in arguments, `--profile`,
+`--organization`, short options with `t` or `f`, `UIPATH_` variables and an environment variable in front of
+the call. Write these options directly after the command. A command without a `--tenant` option then fails in
+`uip`. The documentation of `uip or`, `solution`, `admin` and `platform` describes that option.
 
 A file with a syntax error, a duplicate or unknown entry, or a command that is not in the table is invalid. The guard
 then denies every `uip` command and says what is wrong.
@@ -224,7 +227,8 @@ does not respond. Then there can be no record. The templates give the hook 30 se
 ## Limits
 
 - **The guard sees only the text of the command.** A script file, a package script, a build step, an alias from a
-  profile, a copy of `uip` under another name, or text that is encoded or built from variables can call `uip` unseen.
+  profile, a copy of `uip` under another name, or text that is encoded, built from variables or read from a file can call
+  `uip` unseen.
 - **It covers only the shell tools of the agent.** MCP servers, including `uip mcp serve`, file edits and requests to the
   Orchestrator API pass by. So does the older Python command `uipath`.
 - **Users can turn hooks off.** Use the managed settings of the agent if your organization must enforce them.

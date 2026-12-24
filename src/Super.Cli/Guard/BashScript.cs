@@ -267,6 +267,9 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
             if (content.Length > 0 && content[0] == '(' && UipCalls.Mentions(content.ToString())) throw new UnreadableCommandException("it uses an unsupported bracket");
             // The text behind the name can become the value, as in ${X:-uip}. ${X:=uip} also stores it for other programs.
             var name = Parameter().Match(content.ToString());
+            Use(name.Groups["name"].Value);
+            // Another variable or a flag of zsh can name the variable.
+            if (name.Groups["flags"].Value is ['!' or '(', ..]) Use("!");
             string sign = name.Groups["sign"].Value, value = content.ToString(name.Length, content.Length - name.Length);
             if (sign is not ("#" or "%") && UipCalls.Mentions(value))
             {
@@ -304,9 +307,14 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
             return;
         }
         else if (c == '[') throw new UnreadableCommandException("it uses arithmetic");
-        else if (IsName(c)) while (IsName(Current)) Position++;
+        else if (IsName(c)) Use(ReadName());
         // The last four are flags of zsh in front of a name.
-        else if (c is '@' or '*' or '#' or '?' or '-' or '$' or '!' or '=' or '~' or '^' or '+') Position++;
+        else if (c is '@' or '*' or '#' or '?' or '-' or '$' or '!' or '=' or '~' or '^' or '+')
+        {
+            int start = ++Position;
+            if (c is not ('#' or '?' or '-' or '$' or '!')) Use(c is '@' or '*' ? "@" : ReadName());
+            Position = start;
+        }
         else
         {
             word.Append('$');
@@ -314,6 +322,16 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
         }
         word.Append(Hole);
     }
+
+    private string ReadName()
+    {
+        int start = Position;
+        while (IsName(Current)) Position++;
+        return Source[start..Position];
+    }
+
+    // $1 and ${@} are arguments of the shell.
+    private void Use(string name) => Reading.Variables.Add(name.Length == 0 || name[0] is '@' or '*' || char.IsAsciiDigit(name[0]) ? "@" : name);
 
     // stream: Its number in front of the sign.
     private void ReadRedirect(ShellCommand command, char stream = '\0')
@@ -376,7 +394,9 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
             // Unless the end marker is quoted, the shell joins the lines and runs substitutions.
             string text = document.Literal ? body.ToString() : body.Replace("\\\n", "").ToString();
             document.Command.AddInput(text);
-            if (!document.Literal && Substitution().IsMatch(text)) throw new UnreadableCommandException("a here-document runs commands");
+            if (document.Literal) continue;
+            if (Substitution().IsMatch(text)) throw new UnreadableCommandException("a here-document runs commands");
+            foreach (Match variable in Variable().Matches(text)) document.Command.Variables.Add(variable.Groups["name"].Value);
         }
 
         static bool IsMarker(string line, string end) => line.AsSpan().TrimEnd('\r').SequenceEqual(end.AsSpan().TrimEnd('\r'));
@@ -388,8 +408,10 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
     private static partial Regex SplitOperator();
     [GeneratedRegex(@"\$\(|`|\$\{[\s|({]", RegexOptions.CultureInvariant)]
     private static partial Regex Substitution();
+    [GeneratedRegex(@"\$\{?(?<name>[A-Za-z_][A-Za-z0-9_]*)", RegexOptions.CultureInvariant)]
+    private static partial Regex Variable();
     // The start of ${..}: flags of zsh, a name, a number or a special character, and the sign in front of the text. Behind
     // # and % the text is a pattern that the shell cuts off.
-    [GeneratedRegex(@"\A(?:\([^)]*\))?[#!=~^+]*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])?(?<sign>:?[-=+?]|[#%])?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?<flags>(?:\([^)]*\))?[#!=~^+]*)(?<name>[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])?(?<sign>:?[-=+?]|[#%])?", RegexOptions.CultureInvariant)]
     private static partial Regex Parameter();
 }

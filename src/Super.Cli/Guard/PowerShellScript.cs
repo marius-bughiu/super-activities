@@ -181,9 +181,9 @@ internal sealed partial class PowerShellScript(string text, int depth) : ShellSc
         }
     }
 
-    // The parameters OutVariable and PipelineVariable of every cmdlet and Variable of Tee-Object. The command set is Set-Variable,
-    // and any later command can call a function.
-    [GeneratedRegex(@"(?i)\A-(?:ov|pv|outv[a-z]*|pi[a-z]*|va[a-z]*)(?::|\z)", RegexOptions.CultureInvariant)]
+    // The parameters OutVariable, PipelineVariable and the ones for the other streams of every cmdlet, and Variable of Tee-Object.
+    // The command set is Set-Variable, and any later command can call a function.
+    [GeneratedRegex(@"(?i)\A-(?:[eiopw]v|(?:error|information|out|warning)v[a-z]*|pi[a-z]*|va[a-z]*)(?::|\z)", RegexOptions.CultureInvariant)]
     private static partial Regex KeepsOutput();
     [GeneratedRegex(@"\G-(?:not|bnot|[ci]?split|join)(?![a-z])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Sign();

@@ -153,19 +153,21 @@ internal sealed class GuardPolicy
             }
             int equals = word.IndexOf('=');
             string name = equals < 0 ? word : word[..equals];
-            if (name is "--profile" or "--authority" || name.StartsWith("--organization", StringComparison.Ordinal))
-                return (rule, $"{(name[2] == 'o' ? "--organization" : name)} can select another tenant.");
-            bool isTenant = name.StartsWith("--tenant", StringComparison.Ordinal);
+            bool known = name is "--profile" or "--authority";
+            if (known || name.Contains("organization", StringComparison.Ordinal))
+                return (rule, $"{(known ? name : "--organization")} can select another tenant.");
+            bool isTenant = name.Contains("tenant", StringComparison.Ordinal);
             bool isFolder = name.Contains("folder", StringComparison.Ordinal) && name != "--solution-folder";
             if (!(isTenant && _tenants.Count > 0 || isFolder && _folders.Count > 0)) continue;
-            // Any text can follow the start of the name.
-            string shown = GuardRecord.Places.Contains(name) ? name : isTenant ? "--tenant" : "--folder-path";
+            // An option such as --all-folders has no value, and the next word says nothing about it.
+            if (!GuardRecord.Places.Contains(name))
+                return (isTenant ? "tenants" : "folders", $"Use {(isTenant ? "--tenant" : "--folder-path")}. Other options can reach every {(isTenant ? "tenant" : "folder")}.");
             // The word could be the value of an option in front of it.
             if (i > 0 && words[i - 1].StartsWith('-') && !words[i - 1].Contains('='))
-                return (rule, $"Write {shown} directly after the command.");
+                return (rule, $"Write {name} directly after the command.");
             string? value = equals >= 0 ? word[(equals + 1)..] : i + 1 < words.Length ? words[i + 1] : null;
             if (value == null || !(isTenant ? _tenants : _folders).Contains(value))
-                return (isTenant ? "tenants" : "folders", $"{shown} does not name an allowed {(isTenant ? "tenant" : "folder")}.");
+                return (isTenant ? "tenants" : "folders", $"{name} does not name an allowed {(isTenant ? "tenant" : "folder")}.");
             tenant |= name == "--tenant";
             folder |= isFolder;
         }

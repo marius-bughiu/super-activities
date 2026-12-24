@@ -37,10 +37,19 @@ internal sealed class ShellCommand
     }
     /// <summary>Where the command stands in its pipeline and in the pipelines of the groups around it.</summary>
     internal PipeStage Stage { get; set; } = null!;
+    /// <summary>
+    /// The variables whose value the shell inserts, for Bash only. "@" stands for the arguments of the shell and "!" for any
+    /// variable, as in ${!NAME}.
+    /// </summary>
+    internal HashSet<string> Variables { get; } = new(StringComparer.Ordinal);
     /// <summary>The command that receives the output through a substitution.</summary>
     internal ShellCommand? User { get; set; }
     /// <summary>Set by <see cref="UipCalls"/>: the command only reads its input as data.</summary>
     internal bool Reads { get; set; }
+    /// <summary>Set by <see cref="UipCalls"/>: the output can repeat an argument.</summary>
+    internal bool Repeats { get; set; }
+    /// <summary>Set by <see cref="UipCalls"/>: the variables that get the input or the arguments, such as the names behind read.</summary>
+    internal IReadOnlyList<string> Fills { get; set; } = [];
     /// <summary>Set by <see cref="UipCalls"/>: the command can print text that names uip.</summary>
     internal bool Prints { get; set; }
 
@@ -57,6 +66,8 @@ internal sealed class ShellCommand
 internal sealed class Pipeline
 {
     internal int LastUnknown { get; set; } = -1;
+    /// <summary>The commands that keep their input in a variable, with their position.</summary>
+    internal List<(int Index, ShellCommand Command)> Keepers { get; } = [];
     /// <summary>A variable keeps the output.</summary>
     internal bool Assigned { get; set; }
 }

@@ -123,6 +123,12 @@ internal sealed partial class UipCalls
     ];
 
     private readonly List<UipCall> _calls = [];
+    // All commands, also those in the text for another shell.
+    private readonly List<ShellCommand> _commands = [];
+    // The variable that read fills if it gets no name.
+    private const string Reply = "REPLY";
+    // The variables that can hold text about uip, although no assignment names it.
+    private readonly HashSet<string> _kept = new(StringComparer.Ordinal);
     // Whether error messages can reach another program. They can quote each argument of the command.
     private bool _errors;
 
@@ -202,6 +208,10 @@ internal sealed partial class UipCalls
         if (text.Length > MaxText) throw new UnreadableCommandException("it is longer than 256 Ki characters");
         var result = new UipCalls();
         result.ReadCommands(text, powerShell, 0);
+        // An assignment can hand it on under another name.
+        if (result._commands.Any(command => result.UsesKept(command) &&
+            (command.Words.Count > 0 && !command.Reads || command.Assignments.Any(static text => text.Contains(Hole)))))
+            throw new UnreadableCommandException("it passes text about uip in a variable to something that could run it");
         return result;
     }
 
@@ -211,19 +221,37 @@ internal sealed partial class UipCalls
         if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
         var commands = ShellScript.Read(text, powerShell, out bool errors);
         _errors |= errors || Joined().IsMatch(text);
+        _commands.AddRange(commands);
         foreach (var command in commands)
         {
             // Many programs start what a variable names, such as an editor or a pager.
             if (command.Assignments.Any(NamesUip)) throw new UnreadableCommandException("a variable names uip");
             Inspect(command, command.Words, depth, direct: true);
             command.Reads &= !command.Invokes;
+            // The next command finds the last argument in $_.
+            if (command.Words is [.., var last] && Mentions(last)) _kept.Add("_");
             for (var stage = command.Stage; stage != null; stage = stage.Outer)
             {
                 if (!command.Reads) stage.Pipeline.LastUnknown = Math.Max(stage.Pipeline.LastUnknown, stage.Index);
+                if (command.Fills is [.., Reply]) stage.Pipeline.Keepers.Add((stage.Index, command));
             }
         }
-        // A command stands behind the substitutions inside it, so one pass follows the text to its last user.
-        foreach (var command in commands.Where(command => command.Prints)) FollowText(command);
+        // A command stands behind the substitutions inside it, so one pass follows the text to its last user. A variable can take
+        // it to any command of the line.
+        int known;
+        do
+        {
+            known = _kept.Count;
+            foreach (var command in commands)
+            {
+                bool uses = UsesKept(command);
+                if (uses) _kept.Add("_");
+                command.Prints |= uses && command.Repeats;
+                if (uses || command.Prints) _kept.UnionWith(command.Fills);
+                if (command.Prints) FollowText(command);
+            }
+        }
+        while (_kept.Count > known);
         return commands.Any(command => command.Prints);
     }
 
@@ -232,7 +260,11 @@ internal sealed partial class UipCalls
     {
         // In a variable or a method call nobody knows what happens to it.
         bool unclear = command.Assigned || command.Expression && !command.Reads;
-        for (var stage = command.Stage; stage != null; stage = stage.Outer) unclear |= stage.Pipeline.LastUnknown > stage.Index;
+        for (var stage = command.Stage; stage != null; stage = stage.Outer)
+        {
+            unclear |= stage.Pipeline.LastUnknown > stage.Index;
+            foreach (var (index, keeper) in stage.Pipeline.Keepers) keeper.Prints |= index > stage.Index;
+        }
         if (command.User is { } user)
         {
             unclear |= !user.Reads;
@@ -240,6 +272,28 @@ internal sealed partial class UipCalls
             user.Prints |= !user.Condition;
         }
         if (unclear) throw new UnreadableCommandException("it passes text about uip to something that could run it");
+    }
+
+    private bool UsesKept(ShellCommand command) => _kept.Count > 0 && command.Variables.Count > 0 &&
+        (command.Variables.Contains("!") || _kept.Contains("!") || command.Variables.Overlaps(_kept));
+
+    // The variables that a command of the shell fills with its input or its arguments.
+    private static IReadOnlyList<string> FilledBy(string name, IReadOnlyList<string> words)
+    {
+        return name switch
+        {
+            "read" => [.. words.Skip(1).SelectMany(Names), Reply],
+            "for" or "select" => [.. words.Skip(1).TakeWhile(static word => word != "in")],
+            // For ksh and zsh, set -A fills an array.
+            "set" => [.. words.SkipWhile(static word => word is not ("-A" or "+A")).Skip(1).Take(1), "@"],
+            // The operator is =~, but in zsh a word that starts with an equals sign can be a path.
+            "[[" when words.Any(static word => word is [_, '~']) => ["BASH_REMATCH", "MATCH", "match"],
+            _ => []
+        };
+
+        // The name can follow the letter of an option, as in -ra and -raNAME, or stand in front of a prompt, as in NAME?text.
+        static IEnumerable<string> Names(string word) => word.Contains(Hole) ? ["!"]
+            : word is ['-', ..] ? Enumerable.Range(1, Math.Min(word.Length - 1, 8)).Select(start => word[start..]) : [word.Split('?')[0]];
     }
 
     // Values with operators between them, as in (Get-Command uip).Source or $null -eq $x. Without one, the second value holds
@@ -310,7 +364,12 @@ internal sealed partial class UipCalls
         else if (IsInert(name, words))
         {
             command.Reads = true;
+            command.Repeats = !Checks.Contains(name);
+            command.Fills = FilledBy(name, words);
+            // Without a list, the loop takes the arguments of the shell.
+            if (name is "for" or "select" && !words.Contains("in")) command.Variables.Add("@");
             command.Prints |= command.Input is { } input && Mentions(input) || words.Any(Mentions) && (_errors || PrintsArgument(name, words));
+            if (name == "[[" && words.Any(Mentions)) _kept.UnionWith(command.Fills);
         }
         else
         {
@@ -319,7 +378,10 @@ internal sealed partial class UipCalls
             if (name == "export" ? words.Any(NamesUip) : words.Any(Mentions))
                 throw new UnreadableCommandException($"it is unclear what {shown} does with uip");
             RefuseMention(command, [], shown);
-            command.Reads = Readers.Contains(name);
+            command.Reads = command.Repeats = Readers.Contains(name);
+            command.Fills = FilledBy(name, words);
+            // They name a variable without the dollar sign.
+            if (name is "export" or "declare" or "typeset") command.Variables.UnionWith(words.Skip(1));
         }
     }
 

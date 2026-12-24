@@ -101,9 +101,10 @@ public sealed class GuardAuditTests : IDisposable
     }
 
     [Theory]
-    [InlineData($"uip rpa publish --tenant{SmallToken} a", "--tenant does not name an allowed tenant.")]
-    [InlineData($"uip rpa publish --yes --folder-{SmallToken} a", "Write --folder-path directly after the command.")]
+    [InlineData($"uip rpa publish --tenant{SmallToken} a", "Use --tenant. Other options can reach every tenant.")]
+    [InlineData($"uip rpa publish --yes --folder-{SmallToken} a", "Use --folder-path. Other options can reach every folder.")]
     [InlineData($"uip rpa publish --organization{SmallToken} a", "--organization can select another tenant.")]
+    [InlineData($"uip rpa publish --a{SmallToken}-organization a", "--organization can select another tenant.")]
     public void SecretsInTheNameOfAnOptionStayOutOfTheAnswer(string command, string expected)
     {
         string answer = _guard.Send(GuardFolder.Payload("claude-code", command), policy: _guard.Policy("""{"version":1,"tenants":["Dev"],"folders":["Shared"]}"""));

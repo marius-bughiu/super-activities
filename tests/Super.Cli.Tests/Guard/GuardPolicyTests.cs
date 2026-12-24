@@ -77,6 +77,12 @@ public sealed class GuardPolicyTests : IDisposable
     [InlineData("uip --profile other or jobs list --tenant Dev", "deny")]
     [InlineData("uip or jobs list --tenant Dev --folder-path Finance", "deny")]
     [InlineData("uip or jobs list --tenant Dev --all-folders", "deny")]
+    // A word behind an option without a value says nothing about it.
+    [InlineData("uip or jobs list --tenant Dev --all-folders Shared/Agents", "deny")]
+    [InlineData("uip or jobs list --tenant Dev --all-folders=Shared/Agents", "deny")]
+    [InlineData("uip or jobs start Key --tenant Dev --all-folders Shared/Agents --folder-path Shared/Agents", "deny")]
+    [InlineData("uip or jobs list --tenant Dev --all-tenants Dev", "deny")]
+    [InlineData("uip or jobs list --tenant Dev --solution-folder src", "allow")]
     [InlineData("uip or jobs start Key --tenant Dev", "deny")]
     // The first option takes "--tenant" as its value here, so the session tenant would be used.
     [InlineData("uip or jobs start Key --folder-path Shared/Agents --reason --tenant Dev", "deny")]
