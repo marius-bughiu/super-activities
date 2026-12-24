@@ -15,6 +15,9 @@ public class RecordingExecutorRuntime : DispatchProxy
     /// <summary>Every logged line with its level.</summary>
     public List<(System.Diagnostics.TraceEventType Level, string Message)> Entries { get; } = new();
 
+    /// <summary>Called with each message before it counts. It can block like a Robot log that hangs.</summary>
+    public Action<string>? Logging { get; set; }
+
     /// <summary>What the runtime returns as the run's project settings, as the Robot does.</summary>
     public IActivitiesSettingsReader? Settings { get; set; }
 
@@ -29,8 +32,13 @@ public class RecordingExecutorRuntime : DispatchProxy
 
         if (targetMethod?.Name == nameof(IExecutorRuntime.LogMessage) && args?.Length > 0 && args[0] is LogMessage message)
         {
-            Messages.Add(message.Message);
-            Entries.Add((message.EventType, message.Message));
+            Logging?.Invoke(message.Message);
+            // Sinks write their warnings on threads of their own.
+            lock (Messages)
+            {
+                Messages.Add(message.Message);
+                Entries.Add((message.EventType, message.Message));
+            }
         }
 
         if (targetMethod?.Name == "get_" + nameof(IExecutorRuntime.Settings))

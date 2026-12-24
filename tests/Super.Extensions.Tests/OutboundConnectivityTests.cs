@@ -275,6 +275,39 @@ public sealed class OutboundConnectivityTests
             Assert.Single(run.Health.Sinks.Snapshot(), s => s.Name == name).Connectivity;
     }
 
+    // Each destination has a pipeline and a name of its own.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExtensionCanRegisterSeveralDestinations(bool fails)
+    {
+        using var first = Listen();
+        using var second = Listen();
+        var run = Run("""{"proxyMode":"none","requestTimeoutMs":1500}""");
+        var dispatcher = new ExtensionDispatchTrackingParticipant(new Sequence(), false,
+            new ExtensionFailureTracker(1), supplied: ExtensionRegistry.ForHost([new SeveralDestinations(fails, Endpoint(first), Endpoint(second))]));
+        var check = OutboundHttp.CheckRegisteredAsync(run, dispatcher: dispatcher);
+        if (!fails) await Task.WhenAll(Respond(first, 204), Respond(second, 405));
+        await check.WaitAsync(Limit);
+        Assert.Equal(fails ? [] : [("Destination1", 204), ("Destination2", 405)],
+            run.Health.Sinks.Snapshot().Select(sink => (sink.Name, sink.Connectivity!.StatusCode!.Value)).Order());
+        Assert.False(first.Pending() || second.Pending());
+    }
+
+    private sealed class SeveralDestinations(bool fails, params Uri[] endpoints) : IActivityExtension, IConnectivitySource
+    {
+        public string Name => "Several";
+        public bool AppliesTo(Activity activity) => false;
+        public void OnActivityStarted(ExtensionExecutionContext context) { }
+        public void OnActivityClosed(ExtensionExecutionContext context) { }
+
+        public void RegisterConnectivity(RunConfiguration settings)
+        {
+            for (int i = 0; i < endpoints.Length; i++) OutboundHttp.Resolve(settings).RegisterSink(settings, $"Destination{i + 1}", endpoints[i]);
+            if (fails) throw new InvalidOperationException();
+        }
+    }
+
     private sealed class ChangingObserver(Uri endpoint) : IActivityObserver, ISinkExtension
     {
         public string Name => "Changing";

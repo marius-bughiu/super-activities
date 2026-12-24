@@ -177,7 +177,7 @@ public sealed class SecurityActivityTests
         Assert.Equal("Approved", Assert.Single(job.Records, record => record.Kind() == "business").Text(Security + "label"));
         var reasons = job.Messages.Where(message => message.Contains("SUPER-D014")).ToArray();
         Assert.Equal(2, reasons.Length);
-        Assert.Contains("matches the redaction policy", reasons[0]);
+        Assert.Contains("The name of a security event repeats a credential or matches the redaction policy.", reasons[0]);
         Assert.Contains("needs a short fixed event name", reasons[1]);
         Assert.DoesNotContain(job.Messages, message => message.Contains("Jane"));
     }

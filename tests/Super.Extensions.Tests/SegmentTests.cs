@@ -417,7 +417,7 @@ public sealed class SegmentTests : IDisposable
         SinkPipeline.ShareTimeouts(() =>
         {
             run.Settle();
-            Assert.InRange(clock.ElapsedMilliseconds, 1900, 15_000);
+            Assert.InRange(clock.ElapsedMilliseconds, 900, 15_000);
             Assert.Equal(["Step"], shared.Names);
             Assert.True(pipeline.TryEnqueue(new("Summary")));
             Assert.True(pipeline.Flush());

@@ -30,7 +30,7 @@ and 10 on both Windows and Linux. The [Super CLI](docs/cli.md) and its tests tar
 `net10.0`. After building, try
 `dotnet run --project src/Super.Cli -c Release --no-build -- --help`.
 The tests run without Studio or a Robot. The [integration tests](tools/integration/README.md) need a
-real server, such as the OpenTelemetry Collector. CI runs them on Linux and this command skips them.
+real server, such as the OpenTelemetry Collector or Splunk. CI runs them on Linux and this command skips them.
 When changing a dependency, edit [central versions](Directory.Packages.props)
 and follow the [lock file procedure](CLAUDE.md#restoring-and-updating-dependencies).
 
@@ -64,7 +64,7 @@ fresh Windows and Linux checkouts.
 | [Super.Json.Activities](src/Super.Json.Activities) | Standalone JSON queries, edits, comparison, JSON Lines and schema validation with their [workflow tests](tests/Super.Json.Activities.Tests) |
 | [Super.OpenTelemetry.Activities](src/Super.OpenTelemetry.Activities) | [OpenTelemetry traces](docs/opentelemetry.md), the [custom span activities](docs/custom-spans.md), the [OTLP encoder](docs/opentelemetry-exporter.md) and its [receiver and collector tests](tests/Super.OpenTelemetry.Activities.Tests) |
 | [Super.SecOps.Activities](src/Super.SecOps.Activities) | [Indicators of compromise](docs/ioc-toolkit.md) and STIX 2.1 without a network, the [Public Suffix List](tools/secops/README.md) and the [labelled corpus](tests/Super.SecOps.Activities.Tests/Corpus) |
-| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.2.0.md), the [Windows event log](docs/event-log.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
+| [Super.Siem.Activities](src/Super.Siem.Activities) | [Security events](docs/security-events.md), their [record format](docs/telemetry/security/1.2.0.md), the [Windows event log](docs/event-log.md), the [Splunk destination](docs/splunk.md) and [workflow tests](tests/Super.Siem.Activities.Tests). The [activity map](src/Super.Extensions/SecurityActivityMap.cs) is in Extensions and [pinned to UiPath packages](tools/siem/README.md). |
 | [Super.TestFixtures](tests/Super.TestFixtures) | Shared non-packable activities and designers for workflow tests |
 | [Super.Extensions.Abstractions](src/Super.Extensions.Abstractions) | Versioned observer and sink contracts without UiPath or designer dependencies |
 | [Super.Extensions.Core](src/Super.Extensions.Core) | [Orchestrator API client](docs/orchestrator.md) and outbound HTTP transport shared by the CLI and Extensions. Keep [workflow dependencies in Extensions](docs/orchestrator-client.md). |

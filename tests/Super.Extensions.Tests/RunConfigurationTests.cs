@@ -129,12 +129,42 @@ public sealed class RunConfigurationTests
     [InlineData("Super.Orchestrator.ClientSecret")]
     [InlineData("Super.Orchestrator.PersonalAccessToken")]
     [InlineData("Super.OpenTelemetry.Headers")]
+    [InlineData("Super.Siem.Splunk.Token")]
     public void CredentialKeysRejectPlainDefaultsEvenForGenericLookups(string key)
     {
         var settings = new DictionarySettingsReader(new() { [key] = Secret });
         var resolver = new RunConfiguration(settings, _runtime, environment: _ => null);
         Assert.False(resolver.TryGetValue(key, out string _));
         Assert.Null(new RunConfiguration(inputs: new() { [key] = Secret }, environment: _ => null).Resolve(key));
+    }
+
+    [Fact]
+    public void AnOperatorsSecretComesFromTheEnvironmentOrAnAssetThatTheOperatorNames()
+    {
+        const string key = "Super.Siem.Splunk.Token";
+        string? Read(string? environment, string? machine = null, Dictionary<string, string>? project = null, IConfigurationPolicy? policy = null,
+            Func<string, string?>? assets = null)
+        {
+            var run = new RunConfiguration(new DictionarySettingsReader(project?.ToDictionary(p => p.Key, p => (object)p.Value) ?? []), _runtime, project,
+                provider: new Provider(assets ?? (name => name == "Token" ? Secret : null)), policy: policy,
+                environment: name => name == RunConfiguration.Variable(key) ? environment : null,
+                machine: () => machine == null ? new Dictionary<string, string>() : new Dictionary<string, string> { [key] = machine });
+            try { return run.ResolveOperatorSecret(key); }
+            // A problem with this one setting never turns the other extensions off.
+            finally { Assert.False(run.Failed); }
+        }
+
+        Assert.Equal(Secret, Read(Secret));
+        Assert.Equal(Secret, Read("asset:Token"));
+        Assert.Equal(Secret, Read(null, "asset:Token"));
+        // The machine file is plain text, and a project has no say.
+        Assert.Null(Read(null, Secret));
+        Assert.Null(Read(null, project: new() { [key] = "asset:Token" }));
+        Assert.Throws<ConfigurationFailure>(() => Read("asset:Missing"));
+        Assert.DoesNotContain(Secret, Assert.Throws<ConfigurationFailure>(() =>
+            Read("asset:Token", assets: _ => throw new InvalidOperationException(Secret))).ToString());
+        Assert.DoesNotContain(Secret, Assert.Throws<ConfigurationFailure>(() => Read("asset:Token", policy: new Reject())).ToString());
+        Assert.All(Host.Messages, line => Assert.DoesNotContain(Secret, line));
     }
 
     [Theory]

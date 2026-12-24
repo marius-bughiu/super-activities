@@ -26,6 +26,18 @@ public sealed class DesignerTests
         }, "Send Security Event", ("EventName", "Event Name", true), ("EventProperties", "Event Properties", false),
             ("Accepted", "Accepted", false));
 
+    [Fact]
+    public Task SendToSplunkAlsoOffersAnIndexAndASourceType() =>
+        Verify<SendSplunkEventViewModel>(new SendSplunkEvent
+        {
+            EventName = new InArgument<string>(new Variable<string>("businessEvent")),
+            EventProperties = { ["Region"] = new InArgument<string>(new Variable<string>("region")) },
+            Index = new InArgument<string>(new Variable<string>("index")),
+            SourceType = new InArgument<string>(new Variable<string>("sourceType")),
+            Accepted = new OutArgument<bool>(new Variable<bool>("queued"))
+        }, "Send Splunk Event", ("EventName", "Event Name", true), ("EventProperties", "Event Properties", false),
+            ("Index", "Index", false), ("SourceType", "Source Type", false), ("Accepted", "Accepted", false));
+
     // The same rows as in Track Event, so that they can be copied between both activities.
     [Fact]
     public async Task EventPropertiesAreRowsWithAFixedKeyAndATypedExpression()

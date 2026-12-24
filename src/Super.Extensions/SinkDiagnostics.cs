@@ -84,7 +84,8 @@ internal sealed class SinkDiagnostics
     /// Wait until the events of the run have left its queues, so that the counters are final. The waits overlap.
     /// Each sink has its own drain timeout, and a wait that follows gets only the rest of it.
     /// </summary>
-    internal void Settle()
+    /// <param name="sent">Whether it is enough that the sinks have sent the events. Some destinations confirm them later.</param>
+    internal void Settle(bool sent = false)
     {
         // The last events follow. A sink that is stuck must not use up the time that an unload has for them.
         if (SinkPipeline.Remaining is { } left) SinkPipeline.RunWithin(left / 2, Wait);
@@ -93,7 +94,7 @@ internal sealed class SinkDiagnostics
         void Wait()
         {
             long start = Environment.TickCount64;
-            foreach (var (pipeline, through) in BeginFlush()) pipeline.Settle(through, start);
+            foreach (var (pipeline, through) in BeginFlush()) pipeline.Settle(through, start, sent);
         }
     }
 

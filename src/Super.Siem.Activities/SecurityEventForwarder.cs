@@ -10,7 +10,7 @@ namespace Super.Siem.Activities;
 
 /// <summary>Records classified workflow actions and the run's outcome. Off until the machine's operator enables it.</summary>
 public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticActivityFilter,
-    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer, ISecurityRecordSink
+    IBindingCleanup, IFaultTypeListener, IProtectedRecordConsumer, ISecurityRecordSink, IConnectivitySource
 {
     private readonly SecuritySettings _settings;
     // One host-supplied extension can serve several jobs. Never share a queue or a file between them.
@@ -98,6 +98,12 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     bool ISecurityRecordSink.TryOffer(RunContext run, SecurityRecord record) => _settings.Enabled &&
         RuntimeScope.Dispatcher is { } owner && For(owner, run).Offer(record, publish: false);
 
+    void IConnectivitySource.RegisterConnectivity(RunConfiguration settings)
+    {
+        foreach (var destination in _settings.Destinations)
+            if (destination.Route is { } route) route.Transport.RegisterSink(settings, route.Name, route.Endpoint);
+    }
+
     void IBindingCleanup.Release(RunContext binding)
     {
         if (!_sessions.TryGetValue(binding, out var session)) return;
@@ -111,17 +117,25 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         if (_sessions.TryGetValue(binding, out var session)) session.Settle();
     }
 
-    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties) =>
+    /// <summary>Record a business event at every destination, or only in Splunk if a target is given.</summary>
+    internal static bool Send(ActivityContext context, string? name, Dictionary<string, object?> properties, SplunkTarget? splunk = null) =>
         Report(context, "business", (sender, session, record) =>
         {
-            string problem = "Send Security Event needs a short fixed event name, such as AccessApproved.";
-            if (SecurityRecord.ValidName(name))
-            {
-                if (record.Business(name, properties, sender._settings.Properties)) return session.Offer(record);
-                problem = "The name of a security event repeats a credential or matches the redaction policy.";
-            }
+            string problem;
+            if (!SecurityRecord.ValidName(name))
+                problem = $"Send {(splunk == null ? "Security" : "Splunk")} Event needs a short fixed event name, such as AccessApproved.";
+            else if (splunk?.IsValid == false)
+                problem = "Send Splunk Event needs a valid index and source type or none.";
+            else if (Rejected() is { } input)
+                problem = $"The {input} repeats a credential or matches the redaction policy.";
+            else return splunk == null ? session.Offer(record) : session.OfferSplunk(record, splunk);
             RunHealth.Warn("SUPER-D014", problem + " No event was sent.");
             return false;
+
+            // Says which one, because its text must not be in the log.
+            string? Rejected() => !record.Business(name, properties, sender._settings.Properties) ? "name of a security event"
+                : splunk is { Index: { } index } && !record.Allows(index) ? "index for Send Splunk Event"
+                : splunk is { SourceType: { } type } && !record.Allows(type) ? "source type for Send Splunk Event" : null;
         });
 
     internal static bool Test(ActivityContext context) =>
@@ -152,14 +166,25 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
     // The destinations of one run. A further destination is one more entry in the settings.
     private sealed class Session(ExtensionDispatchTrackingParticipant owner, SecuritySettings settings) : IDisposable
     {
-        private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations =
-            settings.Destinations.Select(destination => (destination, destination.Open?.Invoke())).ToArray();
+        private readonly (SecurityDestination Settings, SinkPipeline? Pipeline)[] _destinations = Open(settings.Destinations);
         // Actions that have started and not ended, with the number of values known to be secret at that time.
         private readonly Dictionary<string, (ExtensionExecutionContext Start, string Kind, int Secrets)> _running = new(StringComparer.Ordinal);
         private (SecurityRecord Record, string Instance)? _fault;
         internal string? UnhandledType { get; set; }
 
         private int Secrets => owner.Configuration?.SensitiveValueCount ?? 0;
+
+        private static (SecurityDestination, SinkPipeline?)[] Open(IEnumerable<SecurityDestination> destinations)
+        {
+            // The setting for the end of a run is one limit for all of them.
+            var budget = new object();
+            return destinations.Select(destination =>
+            {
+                var pipeline = destination.Open?.Invoke();
+                if (pipeline != null) pipeline.Budget = budget;
+                return (destination, pipeline);
+            }).ToArray();
+        }
 
         internal void Started(ExtensionExecutionContext context, string kind)
         {
@@ -229,18 +254,31 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
             return accepted;
         }
 
+        /// <summary>Offer a business event to Splunk alone.</summary>
+        internal bool OfferSplunk(SecurityRecord record, SplunkTarget target)
+        {
+            if (_destinations.FirstOrDefault(destination => destination.Settings.Route?.Name == SplunkSink.Name).Pipeline is not { } pipeline)
+            {
+                RunHealth.Warn("SUPER-D014", "Send Splunk Event needs a working Splunk destination in the Super.Siem settings. No event was sent.");
+                return false;
+            }
+            if (Finish(record) is not { } item) return false;
+            bool accepted = pipeline.TryEnqueuePrepared(target.Apply(item));
+            if (!accepted) RunHealth.Warn("SUPER-D008", "The queue for Splunk did not accept a security event.");
+            return accepted;
+        }
+
         /// <summary>Whether every destination has written the record. A registered sink can only confirm admission.</summary>
         internal bool Deliver(SecurityRecord record)
         {
             if (Finish(record) is not { } item) return false;
-            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Failed: pipeline?.FailedCount,
-                Accepted: pipeline?.TryEnqueuePrepared(item) == true)).ToArray();
+            var sent = Takers(record).Select(pipeline => (Pipeline: pipeline, Number: pipeline?.TryEnqueueForReceipt(item))).ToArray();
             // Ask every destination before waiting for one, so that they all share the same time limit.
             long start = Environment.TickCount64;
-            foreach (var (pipeline, _, _) in sent) pipeline?.BeginFlush(start);
+            foreach (var (pipeline, _) in sent) pipeline?.BeginFlush(start);
             bool delivered = settings.Destinations.All(destination => destination.Confirms);
-            foreach (var (pipeline, failed, accepted) in sent)
-                delivered &= accepted && pipeline!.Flush(start) && pipeline.FailedCount == failed;
+            // An earlier event that is missing or not confirmed yet says nothing about this one.
+            foreach (var (pipeline, number) in sent) delivered &= number != null && pipeline!.AwaitReceipt(number.Value, start);
             if (settings.RegisteredSinks) delivered &= owner.TryPublishRecord(item, everySink: true);
             Trace(record, item);
             if (!delivered) RunHealth.Warn("SUPER-D009", "A security event destination did not confirm the test event.");
@@ -272,8 +310,9 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         public void Dispose()
         {
             Settle();
-            // Close them together. One after the other, each stuck destination would add its own wait to the run.
-            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()]);
+            // Close them together. One after the other, each stuck destination would add its own wait to the run. Only a
+            // destination that is out of time knows what it lost, and it writes this to the log before it ends.
+            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()], ends: true);
         }
     }
 }

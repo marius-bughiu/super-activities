@@ -294,6 +294,45 @@ jobs:
             --filter FullyQualifiedName~CollectorTests \
             -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
 
+      - name: Report the skipped Splunk check
+        if: vars.SUPER_SPLUNK_LICENSE != 'accepted'
+        run: |
+          text="Splunk Enterprise was not tested. The repository variable SUPER_SPLUNK_LICENSE is not set to accepted. See tools/integration/README.md."
+          echo "::notice title=Splunk not tested::$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+
+  splunk:
+    # Starting the container accepts the Splunk General Terms. Only the owner of a repository can do that, by
+    # setting its variable. Without it this job is skipped. See tools/integration/README.md.
+    name: Integration tests (Splunk Enterprise)
+    if: vars.SUPER_SPLUNK_LICENSE == 'accepted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the security event tests
+        run: |
+          dotnet restore tests/Super.Siem.Activities.Tests --locked-mode --configfile nuget.config -warnaserror:NU1603
+          dotnet build tests/Super.Siem.Activities.Tests -f net10.0 -c Release --no-restore
+
+      - name: Send security events to Splunk Enterprise
+        env:
+          SUPER_SPLUNK_LICENSE: ${{ vars.SUPER_SPLUNK_LICENSE }}
+        run: |
+          bash tools/integration/run.sh splunk \
+            dotnet test tests/Super.Siem.Activities.Tests -f net10.0 -c Release --no-build \
+            --filter FullyQualifiedName~SplunkServerTests \
+            -- RunConfiguration.TreatNoTestsAsError=true xUnit.FailSkips=true
+
   lint-workflows:
     # Keeps the workflows safe to change: actionlint, no expression expanded inside a run block (values reach
     # scripts through env:), and every action pinned to a full commit SHA (Dependabot keeps the pins current).

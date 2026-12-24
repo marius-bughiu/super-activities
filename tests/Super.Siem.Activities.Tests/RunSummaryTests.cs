@@ -35,18 +35,61 @@ public sealed class RunSummaryTests
     {
         using var sink = new Records();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        Run(new Destination { Delay = Timeout.InfiniteTimeSpan }, sink, registered: false, TimeSpan.FromMilliseconds(1500));
+        Run(new Destination { Wait = _ => Timeout.InfiniteTimeSpan }, sink, registered: false, TimeSpan.FromMilliseconds(1500));
         Assert.InRange(clock.ElapsedMilliseconds, 1400, 2900);
         Assert.NotNull(sink.Summary);
     }
 
-    private static void Run(Destination target, Records sink, bool registered, TimeSpan drain)
+    // One destination is slow at first, and the other one takes everything except the last event. The setting is one
+    // limit for both.
+    [Fact]
+    public void TwoDestinationsShareOneDrainTimeout()
+    {
+        using var sink = new Records();
+        int slow = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Run([new Destination { Wait = _ => ++slow == 1 ? TimeSpan.FromMilliseconds(1800) : TimeSpan.Zero },
+            new Destination { Wait = name => name == "run.completed" ? Timeout.InfiniteTimeSpan : TimeSpan.Zero }], sink, registered: false, TimeSpan.FromSeconds(4));
+        Assert.InRange(clock.ElapsedMilliseconds, 3900, 5500);
+        Assert.NotNull(sink.Summary);
+    }
+
+    // However many destinations are stuck, half of the time stays for the last event.
+    [Fact]
+    public void StuckDestinationsLeaveAHealthyOneTimeForTheLastEvent()
+    {
+        using var sink = new Records();
+        var healthy = new Destination { Wait = name => TimeSpan.FromMilliseconds(name == "run.completed" ? 800 : 0) };
+        Run([.. Enumerable.Range(0, 4).Select(_ => new Destination { Wait = _ => Timeout.InfiniteTimeSpan }), healthy],
+            sink, registered: false, TimeSpan.FromSeconds(4));
+        Assert.Contains("run.completed", healthy.Done);
+    }
+
+    // A destination can take the events of the activities and confirm them late. The last events of the run must not wait for that.
+    [Fact]
+    public void TheLastEventsLeaveAlthoughNothingIsConfirmed()
+    {
+        var target = new Unconfirmed();
+        using var sink = new Records();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Run(target, sink, registered: false, TimeSpan.FromMilliseconds(1500));
+        Assert.InRange(clock.ElapsedMilliseconds, 1400, 5000);
+        Assert.Equal(["run.started", "process.start", "run.completed"], target.Names);
+        using var json = JsonDocument.Parse(sink.Summary!);
+        var counters = json.RootElement.GetProperty("health"u8).GetProperty("sinks"u8).EnumerateArray().Single(item => item.GetProperty("name"u8).GetString() == "Target");
+        Assert.Equal((3, 0), (counters.GetProperty("accepted"u8).GetInt64(), counters.GetProperty("exported"u8).GetInt64()));
+    }
+
+    private static void Run(ISink target, Records sink, bool registered, TimeSpan drain) => Run([target], sink, registered, drain);
+
+    private static void Run(ISink[] targets, Records sink, bool registered, TimeSpan drain)
     {
         using var job = new RobotJob();
         var forwarder = new SecurityEventForwarder(new SecuritySettings
         {
             Enabled = true, RegisteredSinks = registered,
-            Destinations = [new(() => new(target, new() { DiagnosticName = "Target", MaxRetries = 0, BatchDelay = TimeSpan.Zero, DrainTimeout = drain }))]
+            Destinations = [.. targets.Select(target => new SecurityDestination(() =>
+                new(target, new() { DiagnosticName = "Target", MaxRetries = 0, BatchDelay = TimeSpan.Zero, DrainTimeout = drain })))]
         });
         Assert.Null(job.Run(new StartProcess(), new RunSummaryExtension(), forwarder, sink));
     }
@@ -54,12 +97,37 @@ public sealed class RunSummaryTests
     private sealed class Destination : ISink
     {
         internal Exception? Error { get; init; }
-        internal TimeSpan Delay { get; init; }
+        /// <summary>How long a batch takes, from the name of its last record.</summary>
+        internal Func<string, TimeSpan> Wait { get; init; } = _ => TimeSpan.Zero;
+        internal List<string> Done { get; } = [];
 
         public async ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
-            await Task.Delay(Delay, cancellationToken);
+            await Task.Delay(Wait(NameOf(batch[^1])), cancellationToken);
             if (Error != null) throw Error;
+            Done.AddRange(batch.Select(NameOf));
+        }
+    }
+
+    private static string NameOf(SinkEvent item)
+    {
+        using var record = JsonDocument.Parse(item.Properties["Record"]);
+        return record.RootElement.GetProperty(SecurityRecord.Name).GetString()!;
+    }
+
+    private sealed class Unconfirmed : IConfirmingSink
+    {
+        internal List<string> Names { get; } = [];
+        public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public async ValueTask<Task<IReadOnlySet<int>>> SendAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
+        {
+            // A request takes a moment and ends with the time for the last events.
+            await Task.Delay(100, cancellationToken);
+            Names.AddRange(batch.Select(NameOf));
+            var result = new TaskCompletionSource<IReadOnlySet<int>>();
+            cancellationToken.Register(() => result.TrySetCanceled());
+            return result.Task;
         }
     }
 

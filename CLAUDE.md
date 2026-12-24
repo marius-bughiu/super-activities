@@ -28,7 +28,7 @@ Drop the leading `M.` for the project and assembly name, as in `M.Super.Activiti
 | `M.Super.Http.Activities` | `src/Super.Http.Activities` | [OAuth 2.0 token acquisition and caching](docs/oauth.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.OpenTelemetry.Activities` | `src/Super.OpenTelemetry.Activities` | [OpenTelemetry traces](docs/opentelemetry.md) over OTLP/HTTP and [custom spans](docs/custom-spans.md). **Depends on `M.Super.Extensions`.** |
 | `M.Super.SecOps.Activities` | `src/Super.SecOps.Activities` | [Offline IOC toolkit](docs/ioc-toolkit.md) without a dependency on another Super package. |
-| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM. **Depends on `M.Super.Extensions`.** |
+| `M.Super.Siem.Activities` | `src/Super.Siem.Activities` | [Security events](docs/security-events.md) for a SIEM, with a [Splunk](docs/splunk.md) destination. **Depends on `M.Super.Extensions`.** |
 | `M.Super.Cli` | `src/Super.Cli` | Unreleased [.NET 10 tool](docs/cli.md) with `PackAsTool=true` and `ToolCommandName=super`. Bundles Core, Abstractions and the NuGet client libraries. |
 
 ## Versioning (MinVer)
@@ -107,6 +107,9 @@ an isolated project with `dotnet list package --deprecated`.
   and compares it with the runtime's own records. Its version and SHA-256 are pinned in
   [service.sh](tools/integration/otel-collector/service.sh). Update both by hand. Releases reuse this
   workflow, so a failed download blocks them too. See [the runner](tools/integration/README.md).
+  The `splunk` job does the same with a Splunk Enterprise container. It is skipped until the owner accepts Splunk's
+  terms with the repository variable [`SUPER_SPLUNK_LICENSE`](tools/integration/README.md#splunk-enterprise).
+  Report the skipped job as unverified.
 - **`.github/workflows/benchmarks.yml`** runs the [workflow benchmarks](bench/README.md)
   every Tuesday, on demand and on changes to the harness. The required Ubuntu .NET 10 CI job
   also checks allocations on framework PRs. Run `python3 -B bench/run.py --dispatch-only`
@@ -279,6 +282,7 @@ Release **M.Super.Siem.Activities** after its **M.Super.Extensions** dependency.
 Check **Test Security Sink** and one classified [security event](docs/security-events.md), and confirm
 that nothing is written while the forwarder is disabled. On a Windows machine, run the packed
 `tools/Register-SuperEventLog.ps1`, check one [event](docs/event-log.md) and remove the log again.
+Before announcing the Splunk destination, run the [checks with a real instance](docs/robot-compatibility.md#verify-the-splunk-destination).
 
 **Release each changed dependency first.** For a separate release, confirm its version is listed
 on NuGet.org before tagging the consumer. A single consumer dry run exercises this same

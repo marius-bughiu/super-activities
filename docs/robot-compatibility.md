@@ -170,7 +170,7 @@ exporter would stay dormant in a run.
 
 **Siem** (`SuperSiem{platform}{major}`) references only `M.Super.Siem.Activities`. It requests
 the lifecycle and fault events on Super Initialize and compiles
-[Send Security Event and Test Security Sink](security-events.md). The fixture enables no
+[Send Security Event, Send Splunk Event and Test Security Sink](security-events.md). The fixture enables no
 destination and contains no classified activity. The [live checks](#verify-security-events-on-a-licensed-test-robot)
 have not been run.
 **Coordination** references only `M.Super.Coordination.Activities`. It compiles all
@@ -613,8 +613,25 @@ each result.
 | Run several jobs at once with a small MaxFiles value | No running job loses its file. The number of files falls to the limit afterwards. |
 | Read, move and delete files with a log collector on Windows | The collector can read a file while the job writes. The job continues in a new file after a move. |
 | Inspect the folder permissions on Windows and in a Linux container | Only the Robot user, the collector and administrators can read the files |
-| Open both activity cards in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
+| Open the activity cards of this package in Studio 2024.10, 2025.10 and 2026.10 | Icons, labels, tooltips, the note and the bindings survive saving and reopening. **Event Properties** opens the dictionary editor and keeps a text row and an integer row. **Project Settings → Super Security Events** shows two settings and rejects invalid text. |
 | Call a coded workflow that uses these services | Document whether any record appears. The [adapter](coded-workflows.md) records steps, not the activities of a service. |
+
+## Verify the Splunk destination
+
+**Every check below is unverified.** The automated tests of the [Splunk destination](splunk.md) use a model of
+the collector, written from Splunk's documentation and from answers of version 10.6.2 that others published. The [container job](../tools/integration/README.md#splunk-enterprise)
+in CI covers the first three rows as soon as the repository owner accepts Splunk's terms. Until then it is skipped.
+
+| Check | Expected result |
+| --- | --- |
+| Send events to Splunk Enterprise with a configured index, source type and host, with and without gzip | All names match and `_time` equals the time of the event to the millisecond |
+| Restart Splunk Enterprise while events wait for an acknowledgement. Repeat with `kill -9` for `splunkd` and with a restart in the last seconds of a job. | Each event is present after `dedup event_id`. The Robot log has no loss. For the last seconds, record how long Splunk is away and which events are missing. |
+| Use a disabled token and an unknown index | The documented codes 1 and 7. Events before and after the refused one arrive. Record the `invalid-event-number` of code 7, which counts from one in version 10.6.2. |
+| Repeat with a token of Splunk Cloud Platform on AWS and on Azure or Google Cloud, without acknowledgements | The address works and requests of up to 1 MB are accepted |
+| Turn HEC off in its global settings | One message. Record whether the port closes or answers with a code. |
+| Put two indexers behind a load balancer and turn on acknowledgements | Every event arrives also without a rule. Record the rule that keeps a client on one indexer |
+| Run an unattended job with Robot 24.10 and 2026.10. Supply the token through **Credentials**. | **Delivered** is true and the token is neither in the Robot log at Verbose level nor in the job details |
+| Search in Splunk Enterprise Security after mapping the [field names](splunk.md#field-names) | The events appear in the named data models |
 
 ## Verify OpenTelemetry traces
 

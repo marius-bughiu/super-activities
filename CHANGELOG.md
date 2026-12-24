@@ -64,6 +64,9 @@ for affected and patched versions.
   to standard output. Each one has the process ID and creation time of the executor, so a query can
   find the job behind an alert of an endpoint product. The [samples](samples/event-log) cover Azure
   Monitor Agent, Splunk, Windows Event Forwarding and Microsoft Defender.
+- Security events can go to [Splunk Enterprise and Splunk Cloud](docs/splunk.md) through the HTTP Event
+  Collector, with an optional check that they are indexed. **Send Splunk Event** sends business events to Splunk
+  alone. The tests use a model of the collector. A real instance has not been tested yet.
 - [M.Super.Calendar.Activities](docs/business-calendar.md) adds eight activities for
   business days, business hours, SLA deadlines and cron times. They share one calendar with
   a time zone and holidays from files, tables, downloaded text or an Orchestrator calendar.
