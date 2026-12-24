@@ -131,13 +131,19 @@ public sealed partial class GuardShellTests : IDisposable
 
     // PowerShell only parses the lines here. It runs none of them.
     [ShellFact("pwsh")]
-    public async Task PowerShellReadsNoOtherCall()
+    public Task PowerShellReadsNoOtherCall() => CompareTrees("pwsh");
+
+    [ShellFact("powershell")]
+    public Task WindowsPowerShellReadsNoOtherCall() => CompareTrees("powershell");
+
+    private async Task CompareTrees(string shell)
     {
         const string script = """
             $ErrorActionPreference = 'Stop'
             $ProgressPreference = 'SilentlyContinue'
             $result = [System.Collections.Generic.List[object]]::new()
-            foreach ($line in (Get-Content -Raw -Encoding utf8 -LiteralPath $env:GUARD_LINES | ConvertFrom-Json)) {
+            $lines = [System.IO.File]::ReadAllText($env:GUARD_LINES) | ConvertFrom-Json
+            foreach ($line in $lines) {
                 $errors = $null
                 $tree = [System.Management.Automation.Language.Parser]::ParseInput($line, [ref] $null, [ref] $errors)
                 $calls = [System.Collections.Generic.List[object]]::new()
@@ -158,7 +164,7 @@ public sealed partial class GuardShellTests : IDisposable
         var lines = Lines(nameof(GuardDecisionTests.ClaudeCodeFollowsTheDefaultPolicyInPowerShell)).ToArray();
         string input = Path.Combine(_guard.Root, "lines.json"), result = Path.Combine(_guard.Root, "result.json");
         File.WriteAllText(input, JsonSerializer.Serialize(lines.Select(item => item.Line)));
-        string output = await Run("pwsh", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))],
+        string output = await Run(shell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))],
             _guard.Root, ("GUARD_LINES", input), ("GUARD_RESULT", result));
         Assert.True(File.Exists(result), output);
 
@@ -212,7 +218,7 @@ public sealed partial class GuardShellTests : IDisposable
         };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         // PowerShell needs the variables of the system, and it runs none of the lines.
-        if (program != "pwsh") start.Environment.Clear();
+        if (program is not ("pwsh" or "powershell")) start.Environment.Clear();
         foreach (var (name, value) in variables) start.Environment[name] = value;
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         using var process = Process.Start(start)!;
@@ -241,7 +247,7 @@ internal sealed class ShellFactAttribute : FactAttribute
     public ShellFactAttribute(string shell)
     {
         // Bash and zsh of Windows see other paths and another uip.
-        if (shell != "pwsh" && OperatingSystem.IsWindows()) Skip = $"{shell} is only checked on Linux and macOS.";
+        if (shell is not ("pwsh" or "powershell") && OperatingSystem.IsWindows()) Skip = $"{shell} is only checked on Linux and macOS.";
         else if (Find(shell) == null) Skip = $"{shell} is not installed.";
     }
 

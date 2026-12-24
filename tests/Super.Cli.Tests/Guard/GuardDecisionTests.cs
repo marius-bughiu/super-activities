@@ -703,6 +703,77 @@ public sealed class GuardDecisionTests : IDisposable
     [InlineData("if ([Diagnostics.Process]::Start((gcm uip).Source, 'rpa publish')) { 'yes' }", "deny")]
     [InlineData("Get-ChildItem -Recurse", "none")]
     [InlineData("Write-Host 'uip rpa publish'", "none")]
+    // The first end closes a comment. A line end behind a backtick is a part of the word, so this is no call of uip.
+    [InlineData("<# <# #> #> uip rpa publish", "none")]
+    [InlineData("<# <# #>\nuip rpa publish", "ask")]
+    [InlineData("<#> #> uip rpa publish", "ask")]
+    [InlineData("u`\nip rpa publish", "none")]
+    [InlineData("ui`\r\np rpa publish", "none")]
+    [InlineData("uip rpa analyze --name a`\r\nRemove-Item foo", "deny")]
+    [InlineData("uip rpa analyze --name a `\r\n  --verbose", "allow")]
+    [InlineData("\"cd x`\nuip rpa publish\" | iex", "deny")]
+    [InlineData("Write-Host x\ruip rpa publish", "ask")]
+    [InlineData("uip rpa analyze\rRemove-Item foo", "none")]
+    [InlineData("uip rpa analyze\u00a0--verbose", "allow")]
+    // Quotes and brackets at the start of a word end it. In the middle they do not.
+    [InlineData("& 'uip'\"rpa\" publish", "ask")]
+    [InlineData("& 'uip'rpa publish", "ask")]
+    [InlineData("Write-Host 'a'#'\nuip rpa publish #'", "ask")]
+    [InlineData("Write-Host (1)#'\nuip rpa publish #'", "ask")]
+    [InlineData("Write-Host $x.y#'\nuip rpa publish #'", "ask")]
+    [InlineData("Write-Host a#'\nuip rpa publish #'", "none")]
+    [InlineData("Write-Host a<#\nuip rpa publish #>", "ask")]
+    [InlineData("Write-Host 'a'<#\nuip rpa publish #>", "none")]
+    [InlineData("Write-Host ]#'\nuip rpa publish #'", "ask")]
+    [InlineData("Write-Host -a[#'\nuip rpa publish #'", "none")]
+    [InlineData("Write-Host -Object:<# #> a; uip rpa publish", "ask")]
+    [InlineData("Write-Host -Object:#'\nuip rpa publish #'", "ask")]
+    [InlineData("dotnet test -- -p:A=B; uip rpa publish", "ask")]
+    [InlineData("uip rpa publish -a: -b:c", "ask")]
+    [InlineData("uip rpa publish --a: -b:c", "ask")]
+    [InlineData("uip rpa analyze --name :a'; uip rpa publish #'", "deny")]
+    [InlineData("+=<#; uip rpa publish ##>", "deny")]
+    [InlineData("uip rpa analyze --name \"a\"[0]", "none")]
+    [InlineData("uip rpa analyze u>$null", "none")]
+    [InlineData("uip rpa analyze; > $null", "deny")]
+    // An expression has its own rules for the same characters.
+    [InlineData("$x.y#'\nuip rpa publish #'", "ask")]
+    [InlineData("1#'\nuip rpa publish #'", "ask")]
+    [InlineData("$x[1 #'\n]; uip rpa publish #'", "ask")]
+    [InlineData("'uip' rpa publish", "deny")]
+    [InlineData("${a`}'}; uip rpa publish #'", "deny")]
+    [InlineData("Write-Host 'a\u2019; uip rpa publish #'", "deny")]
+    [InlineData("git commit -m \"It\u2019s about uip\"", "none")]
+    [InlineData("git commit -m 'It\u2019s about uip'", "deny")]
+    [InlineData("Write-Host \"$(')')\"; uip rpa publish #)\"", "deny")]
+    [InlineData("Write-Host \"$(Write-Output ''uip'')\"", "none")]
+    [InlineData("Write-Host @' \nit's\n'@; uip rpa publish #'", "ask")]
+    [InlineData("Write-Host @\"\nuip is at $((gcm uip).Source)\n\"@", "none")]
+    [InlineData("Write-Host @\"\n$(uip rpa publish)\n\"@", "ask")]
+    // A command can follow a sign of assignment, a keyword or the last bracket of a statement.
+    [InlineData("$x.y=uip rpa publish", "ask")]
+    [InlineData("$x, $y = uip rpa publish", "ask")]
+    [InlineData("[string]$x = uip rpa publish", "ask")]
+    [InlineData("${x} += uip rpa publish", "ask")]
+    [InlineData("$x =\n  uip rpa publish", "ask")]
+    [InlineData("@{ file = uip rpa publish }", "ask")]
+    [InlineData("@{\n  'a' = 1\n  b = uip rpa publish\n}", "ask")]
+    [InlineData("foreach ($x in uip rpa publish) { $x }", "ask")]
+    [InlineData("if ($x) { 1 } uip rpa publish", "ask")]
+    [InlineData("if ($x) { 1 }.\\uip rpa publish", "ask")]
+    [InlineData("do { 1 } while ($x) uip rpa publish", "ask")]
+    [InlineData("function Test-It { 1 } uip rpa publish", "ask")]
+    [InlineData("param($x) uip rpa publish", "ask")]
+    [InlineData("switch ($x) { 1 { 2 } default { uip rpa publish } }", "ask")]
+    [InlineData("throw uip rpa publish", "ask")]
+    [InlineData("exit uip rpa publish", "ask")]
+    [InlineData("return uip rpa publish", "ask")]
+    // Common ways to write a script must stay readable.
+    [InlineData("if (Test-Path a)\n{\n    uip rpa analyze\n}\nelse\n{\n    'uip has nothing to do'\n}", "none")]
+    [InlineData("try\n{\n    uip rpa analyze\n}\ncatch [System.Exception]\n{\n    throw 'uip has failed'\n}", "none")]
+    [InlineData("function Test-It\n{\n    [CmdletBinding()]\n    param([Parameter(Mandatory = $true)][string]$Name)\n    uip rpa analyze --name $Name\n}", "none")]
+    [InlineData("[pscustomobject]@{ Name = 'uip'; Found = [bool](gcm uip) } | ConvertTo-Json", "none")]
+    [InlineData("$text = if ($x) { 1 }\nelse { 'uip rpa publish' }; [Diagnostics.Process]::Start($text)", "deny")]
     public void ClaudeCodeFollowsTheDefaultPolicyInPowerShell(string command, string expected) =>
         Assert.Equal(expected, _guard.Decide(command, tool: "PowerShell"));
 
@@ -843,8 +914,9 @@ public sealed class GuardDecisionTests : IDisposable
         string answer = guard.AnswerInTime(input)!;
         Assert.Equal("deny", GuardFolder.Decision(answer));
         Assert.Contains("did not finish in time", answer);
-        // Let the thread that waits for the pipe end.
+        // Let the thread that waits for the pipe end. Its late record must not come while the folder is deleted.
         await File.WriteAllTextAsync(pipe, "{}");
+        for (int i = 0; i < 100 && !(Directory.Exists(_guard.Audit) && Directory.EnumerateFiles(_guard.Audit).Any(file => new FileInfo(file).Length > 0)); i++) await Task.Delay(100);
     }
 
     private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);

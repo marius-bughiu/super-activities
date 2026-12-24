@@ -56,7 +56,6 @@ internal sealed partial class UipCalls
             "abovenormal", "affinity:", "b", "belownormal", "d:", "high", "i", "low", "machine:", "max", "min", "node:", "normal",
             "realtime", "separate", "shared", "w", "wait"
         ]),
-        ["return"] = ("", []),
         ["."] = ("", []),
         ["source"] = ("", [])
     };
@@ -71,7 +70,7 @@ internal sealed partial class UipCalls
     [
         "echo", "printf", "basename", "dirname", "date", "stat", "true", "false", "grep", "egrep", "fgrep", "rg",
         "select-string", "sls", "write-output", "write-host", "write-error", "write-warning", "write-information", "write-verbose",
-        "write-debug", "throw", "get-help"
+        "write-debug", "get-help"
     ];
     // The arguments of these are names, numbers or conditions.
     private static readonly HashSet<string> NameCommands =
@@ -183,7 +182,7 @@ internal sealed partial class UipCalls
     // Short options can stand together, and a long one can be cut as long as it stays clear.
     [GeneratedRegex(@"(?s)\A(?:-[0oprtx]*(?<kind>[IJi])(?<value>.*)|--r[a-z]*(?:=(?<value>.*))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();
-    [GeneratedRegex(@"(?i)\A(?:[!+]|\[(?:bool|string|void)\]|-(?:not|and|or|xor|is|isnot|as|join|f|[ci]?(?:eq|ne|[gl][te]|(?:not)?(?:like|match|contains|in)|replace|split)))\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)\A(?:[!+,]|\.\.|\[(?:bool|string|void|pscustomobject|ordered)\]|-(?:not|and|or|xor|is|isnot|as|join|f|[ci]?(?:eq|ne|[gl][te]|(?:not)?(?:like|match|contains|in)|replace|split)))\z", RegexOptions.CultureInvariant)]
     private static partial Regex Operator();
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*=", RegexOptions.CultureInvariant)]
     private static partial Regex Assignment();
@@ -217,6 +216,7 @@ internal sealed partial class UipCalls
             // Many programs start what a variable names, such as an editor or a pager.
             if (command.Assignments.Any(NamesUip)) throw new UnreadableCommandException("a variable names uip");
             Inspect(command, command.Words, depth, direct: true);
+            command.Reads &= !command.Invokes;
             for (var stage = command.Stage; stage != null; stage = stage.Outer)
             {
                 if (!command.Reads) stage.Pipeline.LastUnknown = Math.Max(stage.Pipeline.LastUnknown, stage.Index);

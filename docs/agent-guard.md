@@ -54,7 +54,8 @@ agent, so the guard gives it only when nothing else runs with the command.
 
 For Bash, sh and zsh it reads quotes, escapes, comments, `;`, `&&`, `||`, `|`, `&`, subshells, command and process
 substitutions, here-documents, redirections, assignments in front of a command, and `if`, `for` and `while`. For
-PowerShell it reads quotes, backtick escapes, the call operator, assignments, script blocks, subexpressions and here-strings.
+PowerShell it reads quotes, backtick escapes, comments, the call operator, assignments, hash tables, statements such as `if`,
+`foreach`, `switch`, `try` and `function`, script blocks, subexpressions and here-strings.
 
 It finds `uip` by its full path, with a Windows extension, in any case, as `@uipath/cli` and behind
 `env`, `sudo`, `command`, `exec`, `time`, `timeout`, `nice`, `nohup`, `xargs`, `find -exec`, `start`, `npx`, `npm exec`, `pnpm dlx`,
@@ -62,15 +63,20 @@ It finds `uip` by its full path, with a Windows extension, in any case, as `@uip
 An option of such a program that the guard does not know makes the line unclear, because its value could be the next word.
 
 A line that names `uip` and that the guard cannot read is denied, or asked if the policy says so. Examples are
-`case`, functions, `alias`, arithmetic, `${ uip ...; }`, which newer shells run, an encoded PowerShell command, a command name in a variable, `ssh`, a script in
-another language and another package that gets the name, such as `npx some-tool uip`. So are a variable that names `uip`,
-such as `PAGER='uip ...' git log`, `${X:=uip ...}` or `$path = (Get-Command uip).Source`, and a value in a PowerShell
-function or method call. In `${X:-uip ...}` the guard reads the text as if it stood there without the variable.
+`case`, functions, `alias`, arithmetic, `${ uip ...; }`, which newer shells run, an encoded PowerShell command, a command name
+in a variable, `ssh`, a script in another language and another package that gets the name, such as `npx some-tool uip`. So are
+a variable that names `uip`, such as `PAGER='uip ...' git log`, `${X:=uip ...}` or `$path = (Get-Command uip).Source`, and a
+value in a PowerShell function or method call. In `${X:-uip ...}` the guard reads the text as if it stood there without the variable.
+
+In PowerShell the guard also denies `--%`, classes with methods and typographic quotes and dashes that PowerShell reads like plain
+ones. A backtick continues a line only behind white space. Without it the line end becomes a part of the word, so the guard denies
+such a line too.
+
 Tell the agent to run `uip` as a plain command of its own. To look for `uip` first, it can run `Get-Command uip` or
 `if (Get-Command uip) { ... }`.
 
 [A test](../tests/Super.Cli.Tests/Guard/GuardShellTests.cs) runs the lines of the other tests in Bash, zsh and dash with a
-stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes a call that the guard did not find.
+stand-in for `uip` and lets PowerShell 7 and Windows PowerShell parse them. It fails when a shell makes a call that the guard did not find.
 
 Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `Get-Command`, `git commit` and `gh pr create`
 can mention `uip` without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes,

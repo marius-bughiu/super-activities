@@ -23,6 +23,8 @@ internal sealed class ShellCommand
     internal bool Expression { get; set; }
     /// <summary>An if or while of PowerShell. It checks the value in its brackets and does nothing else with it.</summary>
     internal bool Condition { get; set; }
+    /// <summary>A value in PowerShell calls a method, which can do anything with its arguments.</summary>
+    internal bool Invokes { get; set; }
     /// <summary>The output becomes the value of a variable, on its own or as part of a group.</summary>
     internal bool Assigned
     {
