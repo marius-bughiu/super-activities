@@ -591,6 +591,29 @@ public sealed class RunSummaryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public void ASummaryThatWasOffForATimeHasAGap(string loaded)
+    {
+        const string Enabled = "Super.Diagnostics.RunSummary.Enabled";
+        var configuration = new Dictionary<string, string> { [Enabled] = "true" };
+        var root = new Sequence
+        {
+            Activities =
+            {
+                Work("Before"), new Load(new() { [Enabled] = loaded }), Work("Between"),
+                new SuperInitialize { Configuration = new InArgument<Dictionary<string, string>>(_ => configuration) }, Work("After")
+            }
+        };
+        new WorkflowInvoker(root).UseSuperExtensions(root, [new RunSummaryExtension(), _sink]).Invoke(Limit);
+        var summary = Summary();
+        Assert.Equal(loaded == "false", summary.GetProperty("gaps"u8).GetBoolean());
+        // New settings hide the names from before them. "Between" and the end of the step that loads are missing.
+        var names = summary.GetProperty("slowest"u8).EnumerateArray().Select(Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal<string?>(["After", "Super Initialize", .. Enumerable.Repeat("[redacted]", loaded == "false" ? 1 : 3)], names);
+    }
+
+    [Theory]
     [InlineData(RunOutcome.Canceled)]
     [InlineData(RunOutcome.Terminated)]
     [InlineData(RunOutcome.Aborted)]

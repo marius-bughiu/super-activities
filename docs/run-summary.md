@@ -69,7 +69,8 @@ the rest and `truncated` is `true`.
 | `hidden` | Started activities with the capture level `Off` or `Summary`. |
 
 A run that ends early can have more starts than ends. A resumed run can have more ends than starts.
-`gaps` is `true` if Super lost records, for example because Super Initialize ran late and the buffer was full.
+`gaps` is `true` if Super lost records, for example because Super Initialize ran late and the buffer was full, or if
+the summary was off for a part of the run.
 
 ### The slowest activities
 

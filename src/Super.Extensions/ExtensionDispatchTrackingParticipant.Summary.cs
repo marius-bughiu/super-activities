@@ -26,8 +26,12 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private IRunSummarySource? _summarizer;
     private bool _paused;
 
-    private static IRunSummarySource? SummarySource(ExtensionRegistry registry) =>
-        registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
+    // Later settings can turn the summary on again. What it already counted then has a gap.
+    private void SelectSummary(ExtensionRegistry registry)
+    {
+        _summarizer = registry.OfType<IRunSummarySource>().FirstOrDefault(static source => source.Summarizes);
+        if (_summarizer == null && SummaryState != null) _paused = true;
+    }
 
     /// <summary>
     /// Follow settings that arrive without a new registry, for example from Load Configuration in a self-hosted
@@ -36,7 +40,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private void BindSummary()
     {
         using var scope = new RuntimeScope(_runtime, _settings, dispatcher: this);
-        _summarizer = SummarySource(Extensions);
+        SelectSummary(Extensions);
         _subscribed = WorkflowEvents.None;
         for (int i = 0; i < _listeners.Count; i++)
         {
@@ -55,7 +59,9 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     /// <summary>Position among the tracked parts of a workflow that was suspended, starting at one.</summary>
     internal int Segment => _metadata?.Trace.Segment ?? 1;
 
-    /// <summary>Records were lost before Super was attached or while its configuration was invalid.</summary>
+    /// <summary>
+    /// Records were lost before Super was attached, while its configuration was invalid or while the summary was off.
+    /// </summary>
     internal bool MissedRecords => _dropped > 0 || _paused;
 
     internal RunContext? CurrentRun => SpanRun();
