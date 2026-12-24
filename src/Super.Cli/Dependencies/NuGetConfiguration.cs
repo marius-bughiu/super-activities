@@ -48,6 +48,10 @@ internal sealed class NuGetConfiguration
     internal PackageSource? Find(string nameOrAddress) => Sources.FirstOrDefault(source =>
         source.Name.Equals(nameOrAddress, StringComparison.OrdinalIgnoreCase) || SameFeed(source.Source, nameOrAddress));
 
+    /// <summary>The folder of a local feed, or null for any other feed.</summary>
+    internal string? Folder(string nameOrAddress) => Find(nameOrAddress) is not { IsLocal: true } source ? null
+        : source.Source.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ? source.TrySourceAsUri?.LocalPath : source.Source;
+
     /// <summary>Names a feed for people. The address stays out, because some feeds put an access key into it.</summary>
     internal string Describe(string feed)
     {

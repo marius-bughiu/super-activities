@@ -317,6 +317,28 @@ public sealed class AuditCommandTests : IDisposable
         Assert.Contains("damaged", (await _fixture.RunAsync(offline)).Error);
     }
 
+    [Theory]
+    [InlineData("private")]
+    [InlineData("by path")]
+    [InlineData("by address")]
+    public async Task AnOfflineFeedServesTheDependenciesOfItsProcesses(string feed)
+    {
+        AddOsvArchive();
+        string snapshot = Path.Combine(_fixture.Root, "snapshot"), json = Path.Combine(_fixture.Root, "feed.json");
+        Assert.Equal(0, (await _fixture.RunAsync("snapshot", snapshot, "--configfile", _fixture.Config())).Code);
+        _fixture.Package("System.Text.Json", "8.0.4");
+        _fixture.Process("OrderProcess", ("System.Text.Json", "[8.0.4]"));
+        string config = _fixture.Config();
+        if (feed == "by address") File.WriteAllText(config, File.ReadAllText(config).Replace(_fixture.Feed, new Uri(_fixture.Feed).AbsoluteUri));
+        var (_, _, error) = await _fixture.RunAsync("audit", "--feed", feed == "by path" ? _fixture.Feed : "private", "--configfile", config,
+            "--offline", snapshot, "--json", json);
+        Assert.Empty(error);
+        using var report = JsonDocument.Parse(File.ReadAllText(json));
+        // Without the packages of the feed, the audit could not follow the dependencies of the process.
+        Assert.DoesNotContain(AuditFixture.Blocking(report.RootElement), gap => gap.StartsWith("dependencies", StringComparison.Ordinal));
+        Assert.Contains("GHSA-8g4q-xg66-9fp4 System.Text.Json", AuditFixture.Rules(report.RootElement));
+    }
+
     // Runs the real tool. A proxy in the environment gets every connection that .NET or NuGet opens.
     [Fact]
     public async Task AnOfflineProcessOpensNoConnection()

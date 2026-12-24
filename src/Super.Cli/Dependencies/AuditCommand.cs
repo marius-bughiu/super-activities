@@ -43,13 +43,7 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         string? feed = values.GetValueOrDefault("--feed");
         string? snapshot = FileOption("--offline"), packages = FileOption("--packages");
         if (target == null == (feed == null) || snapshot == null && packages != null || snapshot != null && values.ContainsKey("--cache")
-            || feed != null && values.ContainsKey("--repository")) throw new ArgumentException();
-        if (audit && snapshot != null)
-        {
-            // The packages of the feed are the best guess for what its processes need.
-            if (feed != null) packages ??= Path.GetFullPath(feed);
-            if (packages == null) throw new ArgumentException();
-        }
+            || feed != null && values.ContainsKey("--repository") || snapshot != null && feed == null && packages == null) throw new ArgumentException();
         return new(args[1], target, feed, FileOption("--policy"), FileOption("--configfile"), values.GetValueOrDefault("--rid"),
             FileOption("--cache"), FileOption("--repository"), FileOption("--json"), FileOption("--sarif"), snapshot, packages);
 
@@ -121,7 +115,9 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         var configuration = new NuGetConfiguration(ConfigFile, workspace);
         using var client = snapshot == null ? connect() : null;
         var web = client == null ? null : new WebReader(client);
-        var set = new PackageSet(workspace, this, configuration);
+        string? folder = Feed == null ? null : Directory.Exists(Feed) ? Path.GetFullPath(Feed) : configuration.Folder(Feed);
+        // Without a network, the packages of the feed are the best guess for what its processes need.
+        var set = new PackageSet(workspace, Snapshot == null ? this : this with { Packages = Packages ?? folder }, configuration);
 
         string name;
         (string, string)? manifest = null;
@@ -136,7 +132,6 @@ internal sealed record AuditCommand(string Verb, string? Target, string? Feed, s
         else
         {
             var source = configuration.Find(Feed!);
-            string? folder = Directory.Exists(Feed) ? Path.GetFullPath(Feed) : source is { IsLocal: true } ? source.Source : null;
             name = "feed " + (folder != null ? Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) : source?.Name);
             if (folder != null) await set.AddFolderAsync(folder, token);
             else if (source == null) throw new InvalidDataException("The feed is no folder and no enabled source in the NuGet configuration.");
