@@ -24,8 +24,8 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
     // The service description of Splunk Cloud Platform limits a request to 1 MB. Splunk Enterprise accepts more.
     internal const int MaxRequestBytes = 1_000_000;
     private const int MaxRefusals = 10;
-    private const int InvalidData = 6, InvalidIndex = 7, ChannelMissing = 10, EventMissing = 12, EventBlank = 13, AckDisabled = 14, InvalidFields = 15,
-        QueueAlmostFull = 24, AcksAlmostFull = 25;
+    private const int InvalidData = 6, InvalidIndex = 7, Busy = 9, ChannelMissing = 10, EventMissing = 12, EventBlank = 13, AckDisabled = 14, InvalidFields = 15,
+        QueuesFull = 18, AcksUnavailable = 19, BothUnavailable = 20, ShuttingDown = 23, QueueAlmostFull = 24, AcksAlmostFull = 25, QueueFull = 26, AcksFull = 27;
     private static readonly Limits Default = new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(2),
         TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     private readonly Limits _limits = limits ?? Default;
@@ -120,13 +120,28 @@ internal sealed partial class SplunkSink(SplunkSettings settings, SecurityHttp h
         }
     }
 
+    /// <param name="address">Where to send the request.</param>
+    /// <param name="body">The request before compression.</param>
+    /// <param name="channel">Gives each attempt its channel, if it has one.</param>
+    /// <param name="limit">Ends all attempts.</param>
+    /// <param name="poll">Whether the request is a question.</param>
+    /// <param name="failed">Called after each attempt without a final answer. False means that Splunk can have taken the request anyway.</param>
     private Task<SecurityHttp.Reply> PostAsync(Uri address, byte[] body, Func<string?> channel, CancellationToken limit,
         bool poll = false, Action<bool>? failed = null) =>
         http.PostAsync(address, body, settings.Compress, headers =>
         {
             headers.Authorization = new AuthenticationHeaderValue("Splunk", settings.Token);
             if (channel() is { } id) headers.Add("X-Splunk-Request-Channel", id);
-        }, limit, poll, failed);
+        }, limit, poll, !settings.Acknowledge ? null : reply =>
+        {
+            long? code = Parse(reply.Body)?.Code;
+            // Splunk stops, or a proxy finds no server. That is the same sign of a restart as a connection that breaks.
+            if (code == ShuttingDown || code == null && reply.Status is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable)
+                lock (_gate) _restarts++;
+            // With these codes Splunk says that it did not take the request. After an internal error it does not know, and a proxy
+            // can answer with the same status after it has handed over the request.
+            failed?.Invoke(code is Busy or QueuesFull or AcksUnavailable or BothUnavailable or ShuttingDown or QueueFull or AcksFull);
+        });
 
     // Fixed texts only. The codes are listed under "Possible error codes" in the Splunk documentation. Success without
     // one means that the answer is unreadable or comes from something else.

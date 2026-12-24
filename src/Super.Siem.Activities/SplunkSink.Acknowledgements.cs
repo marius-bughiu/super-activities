@@ -103,7 +103,7 @@ internal sealed partial class SplunkSink
     // Batches without a result, and questions on their way.
     private int _batches, _questions;
     private bool _watching;
-    // How often the number of a request showed that the indexer had restarted.
+    // How often an answer showed that the indexer had restarted.
     private int _restarts;
     private long _confirmed;
     // False after no acknowledgement came for all copies of a batch. Resending every later batch would only multiply the events.

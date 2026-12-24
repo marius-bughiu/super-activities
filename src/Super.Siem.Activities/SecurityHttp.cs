@@ -67,9 +67,9 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     /// <param name="limit">Ends all attempts.</param>
     /// <param name="poll">True for a question that the caller stops asking after a while. The end of the limit is then no problem of the server,
     /// and its waits do not hold back other requests.</param>
-    /// <param name="failed">Called after each attempt without a final answer. False means that the server can have taken the request anyway.</param>
+    /// <param name="failed">Called after each attempt without a final answer, with its reply. The status is null if no whole one arrived.</param>
     internal async Task<Reply> PostAsync(Uri address, byte[] json, bool compress, Action<HttpRequestHeaders> addHeaders,
-        CancellationToken limit, bool poll = false, Action<bool>? failed = null)
+        CancellationToken limit, bool poll = false, Action<Reply>? failed = null)
     {
         if (compress) json = Compress(json);
         string? problem = poll ? null : "did not answer in time";
@@ -79,7 +79,8 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         for (int failures = 1; ; failures++)
         {
             double wait = Math.Min(MaxWaitMs, firstWaitMs * Math.Pow(2, Math.Min(failures - 1, 20))) / 2 * (1 + Random.Shared.NextDouble());
-            bool sent = false, answered = false;
+            bool sent = false;
+            var refusal = new Reply(null, []);
             try
             {
                 // The server can ask another request for a longer wait in the meantime.
@@ -98,11 +99,10 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
                     return new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
                 problem = $"returned HTTP {(int)response.StatusCode}";
-                // These two come from a proxy that knows nothing about the server behind it.
-                answered = response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout);
                 var after = response.Headers.RetryAfter;
                 double asked = after?.Delta?.TotalMilliseconds ?? (after?.Date - DateTimeOffset.UtcNow)?.TotalMilliseconds ?? 0;
                 lock (_notBefore) _notBefore[endpoint] = Math.Max(_notBefore[endpoint], Environment.TickCount64 + (long)Math.Min(MaxRetryAfterMs, asked));
+                if (failed != null) refusal = new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
             }
             // Without the whole answer nobody knows what the server did with the request.
             catch (Exception ex) when (ex is HttpRequestException or IOException)
@@ -115,11 +115,11 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
             catch (OperationCanceledException) when (!limit.IsCancellationRequested) { problem = "did not answer in time"; }
             catch (OperationCanceledException)
             {
-                if (sent) failed?.Invoke(false);
+                if (sent) failed?.Invoke(refusal);
                 if (problem != null) ReportFailure(problem);
                 return new(null, []);
             }
-            failed?.Invoke(answered);
+            failed?.Invoke(refusal);
             next = Environment.TickCount64 + (long)wait;
             // One failure is ordinary while a server restarts.
             if (failures == 2) ReportFailure(problem);

@@ -76,7 +76,12 @@ public sealed class SplunkSinkTests : IDisposable
     private static string Channel(HttpRequestMessage request) => request.Headers.GetValues("X-Splunk-Request-Channel").Single();
     private static HttpResponseMessage Reply(string json, int status = 200) => new((System.Net.HttpStatusCode)status) { Content = new StringContent(json) };
     private static HttpResponseMessage Accepted(long id) => Reply($$"""{"text":"Success","code":0,"ackId":{{id}}}""");
-    private static HttpResponseMessage Busy() => new(System.Net.HttpStatusCode.ServiceUnavailable) { Headers = { RetryAfter = new(TimeSpan.FromMinutes(1)) } };
+    private static HttpResponseMessage Busy()
+    {
+        var busy = Reply("""{"text":"Server is busy","code":9}""", 503);
+        busy.Headers.RetryAfter = new(TimeSpan.FromMinutes(1));
+        return busy;
+    }
     /// <summary>Confirm these requests out of the ones in the question.</summary>
     private static HttpResponseMessage Confirmed(string question, Func<long, bool> done) => Reply(JsonSerializer.Serialize(
         new { acks = JsonNode.Parse(question)!["acks"]!.AsArray().Select(id => (long)id!).ToDictionary(id => id.ToString(), done) }));
@@ -889,6 +894,21 @@ public sealed class SplunkSinkTests : IDisposable
     [InlineData(400, """{"text":"Invalid data format","code":6}""", 2, 1)]
     [InlineData(400, "<", 2, 1)]
     [InlineData(400, """{"text":"Invalid data format","code":6,"invalid-event-number":0}""", 1, 1)]
+    // With these codes Splunk says that it did not take the request.
+    [InlineData(429, """{"text":"HEC queue at capacity","code":26}""", 1, 2)]
+    [InlineData(503, """{"text":"Server is busy","code":9}""", 1, 2)]
+    [InlineData(503, """{"text":"Server is shutting down","code":23}""", 1, 2)]
+    // Splunk does not know, or a proxy answers that can have handed over the request.
+    [InlineData(500, """{"text":"Internal server error","code":8}""", 2, 2)]
+    [InlineData(500, "", 2, 2)]
+    [InlineData(503, """{"text":"Success","code":0}""", 2, 2)]
+    [InlineData(503, """{"text":"A code of a later version","code":99}""", 2, 2)]
+    [InlineData(408, "", 2, 2)]
+    [InlineData(429, "slow down", 2, 2)]
+    [InlineData(502, "<html>", 2, 2)]
+    [InlineData(503, "upstream connect error or disconnect/reset before headers", 2, 2)]
+    [InlineData(503, """{"message":"no healthy upstream"}""", 2, 2)]
+    [InlineData(504, "", 2, 2)]
     public async Task AnAcknowledgementWaitsForTheAnswerToTheNextRequest(int status, string answer, int oldCopies, int newCopies)
     {
         var confirmed = Signal();
@@ -909,7 +929,8 @@ public sealed class SplunkSinkTests : IDisposable
             if (body.Contains(_sent[0])) first++;
             else second++;
             if (Channel(request) != channel) return Accepted(others.AddOrUpdate(Channel(request), 0, (_, last) => last + 1));
-            if (second == 0) return Accepted(0);
+            // Only the first attempt fails.
+            if (second != 1) return Accepted(second == 0 ? 0 : 1);
             next = true;
             await release.Task;
             return status > 0 ? Reply(answer, status) : throw new HttpRequestException("synthetic");
@@ -926,6 +947,58 @@ public sealed class SplunkSinkTests : IDisposable
         Assert.Equal(arrives, await (await sending.WaitAsync(Limit)).WaitAsync(Limit));
         Assert.Equal((oldCopies, newCopies), (first, second));
         Assert.Equal(arrives ? 0 : 1, Reports.Count);
+    }
+
+    // A direct connection breaks when Splunk stops. Behind a proxy the connection stays, and only an answer shows the same.
+    [Theory]
+    [InlineData(false, 503, """{"text":"Server is shutting down","code":23}""", true)]
+    [InlineData(true, 503, """{"text":"Server is shutting down","code":23}""", true)]
+    [InlineData(false, 502, "<html>", true)]
+    [InlineData(false, 503, "no healthy upstream", true)]
+    [InlineData(true, 502, "", true)]
+    [InlineData(true, 503, "<html>", true)]
+    // Splunk is there, or it is only slow.
+    [InlineData(false, 503, """{"text":"Server is busy","code":9}""", false)]
+    [InlineData(false, 500, """{"text":"Internal server error","code":8}""", false)]
+    [InlineData(false, 429, "slow down", false)]
+    [InlineData(false, 504, "", false)]
+    [InlineData(true, 503, """{"text":"Server is busy","code":9}""", false)]
+    [InlineData(true, 504, "", false)]
+    public async Task AnAnswerCanBeASignOfARestart(bool question, int status, string answer, bool copied)
+    {
+        int posts = 0, waiting = 0, questions = 0;
+        bool failed = false, stopped = false;
+        var others = new ConcurrentDictionary<string, long>();
+        string? channel = null;
+        using var sink = Scripted((request, body, _) =>
+        {
+            channel ??= Channel(request);
+            if (IsQuestion(request))
+            {
+                if (stopped) questions++;
+                // Splunk has written the first request and has forgotten the second one.
+                if (!question || !stopped || failed) return Task.FromResult(Confirmed(body, id => Channel(request) != channel || id == 0));
+                failed = true;
+                return Task.FromResult(Reply(answer, status));
+            }
+            posts++;
+            if (_sent.Count > 1 && body.Contains(_sent[1])) waiting++;
+            if (question || !stopped || failed) return Task.FromResult(Accepted(Channel(request) == channel ? posts - 1 : others.AddOrUpdate(Channel(request), 0, (_, last) => last + 1)));
+            failed = true;
+            return Task.FromResult(Reply(answer, status));
+        }, Quick with { Acknowledge = 4 * Limit });
+        Assert.True(await (await Send(sink, [Item()], default)).WaitAsync(Limit));
+        var second = await Send(sink, [Item()], default);
+        stopped = true;
+        if (!question) _ = await Send(sink, [Item()], default);
+        if (copied) Assert.True(await second.WaitAsync(Limit));
+        else
+        {
+            await Until(() => questions > 5);
+            Assert.False(second.IsCompleted);
+        }
+        Assert.True(failed);
+        Assert.Equal(copied ? 2 : 1, waiting);
     }
 
     // The same accident, but the answer to a question from before the restart is late. It arrives when the next request

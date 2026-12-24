@@ -186,9 +186,10 @@ Splunk Cloud supports acknowledgements only for certain clients, and Super is no
 New events never wait for the acknowledgement of earlier ones, also not while Splunk is slow to answer. Super sends them
 at once and asks for all missing acknowledgements together. It sends events at most three times:
 
-- At once, if the connection broke after they were accepted or if Splunk starts to count from zero again.
-  Both are signs of a restart. Super then asks about all requests again and repeats those that Splunk does not confirm.
-  An acknowledgement does not count if it can also belong to an older request with the same number.
+- At once, if there is a sign of a restart after they were accepted. The connection breaks, Splunk says that it is
+  shutting down, a proxy answers 502 or 503 because it finds no server, or Splunk starts to count from zero again.
+  Super then asks about all requests again and repeats those that Splunk does not confirm. An acknowledgement does not
+  count if it can also belong to an older request with the same number.
 - After two minutes without an acknowledgement. If Splunk confirms nothing at all in that time, Super first repeats one
   batch only. If that never helps, later batches are sent only once until Splunk confirms something or restarts.
 
@@ -198,7 +199,7 @@ Super stops asking after ten minutes, or earlier for the oldest events if more t
 Events that Splunk accepted are lost if it stops before it wrote them and
 
 - it is not back within the flush limit, or
-- it restarts so that Super sees no sign of it, for example behind a proxy that keeps the connection open.
+- it restarts so that Super sees no sign of it, for example behind a proxy that holds back requests in the meantime.
 
 The run summary counts all events without an acknowledgement as failed, although most of them can be in Splunk. If you
 cannot accept this gap, keep the [files](security-events.md#read-the-files) as well.
@@ -221,7 +222,7 @@ Problems never change the outcome of a job. The Robot log names each cause once 
 | `Splunk accepted security events but is close to its capacity limit` | The events arrived. Splunk can refuse the next ones for a while, and Super repeats those. Check the load on the indexer |
 | `Splunk accepted security events but did not confirm in time` | They were sent and can be missing or appear twice. Check the load on the indexer and the rule of the load balancer |
 | `Splunk could not be reached`, `broke off its answer` or `did not answer in time` | Run **Check Super Connections**. Check the port, the proxy and the certificate. |
-| `Splunk returned HTTP 503` or another number | Splunk is busy or stopping. Super repeats the request. |
+| `Splunk returned HTTP 503` or another number | Splunk is busy or stopping, or a proxy cannot reach it. Super repeats the request. |
 | `Splunk sent no usable answer` | Something else answers at this address, such as a proxy. Check `SUPER_SIEM_SPLUNK_URL`. |
 
 The number after `code` is from Splunk's
