@@ -294,6 +294,8 @@ public sealed class RunOnceTests
         await job.IsCanceled();
         Assert.Contains("could not record that. The server did not answer in time.", Assert.Single(_robot.Texts(TraceEventType.Error)));
 
+        // The attempt that was due at the limit has to fail first. Otherwise it succeeds and starts no other timer.
+        await _clock.Parked();
         Volatile.Write(ref away, false);
         await _clock.Advance(1);
         await ManualClock.Eventually(() => _server.AllClosed);
