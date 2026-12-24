@@ -148,7 +148,7 @@ Check [**Set Capture Level**](capture-level.md) with a step inside and a step af
 Compare [**Get Run Summary**](run-summary.md) at the end of a workflow with the record that a sink receives.
 
 `M.Super.Governance.Activities` has no activities and no feature label. Verify that Studio
-lists its [eight rules](security-rules.md) with their parameters, that a finding opens the
+lists its [ten rules](security-rules.md) with their parameters, that a finding opens the
 activity, and that a policy can change the severity. Check that Studio does not remove the
 package as unused.
 

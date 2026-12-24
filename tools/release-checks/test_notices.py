@@ -124,6 +124,38 @@ class NoticeTests(unittest.TestCase):
             for name in ("Super.Cli", "Super.Extensions.Core", "Super.Extensions.Abstractions"):
                 archive.writestr(f"tools/net10.0/any/{name}.dll", "test")
         self.verify(packages=self.root)
+        with ZipFile(self.root / "Tool.nupkg", "a") as archive:
+            archive.writestr("tools/net10.0/any/Some.Library.dll", "test")
+        with self.assertRaisesRegex(ValueError, "some.library"):
+            self.verify(packages=self.root)
+
+    def test_a_tool_carries_the_licenses_and_notices_of_its_libraries(self):
+        (self.src / "Super.Example.csproj").write_text("<Project><PackAsTool>true</PackAsTool></Project>")
+        self.manifest("Api", '<license type="expression">MIT</license>')
+        api, shared = (self.cache / name / "1.0.0" for name in ("api", "shared"))
+        shared.joinpath("LICENSE.TXT").write_bytes("\ufeffTerms of Shared  \r\nUse it.\r\n".encode())
+        for folder in (api, shared):
+            folder.joinpath("THIRD-PARTY-NOTICES.TXT").write_text("Notice for both\n")
+        shared.joinpath("README.md").write_text("Not a license")
+        permission = "The above notice shall be included in all copies or\nsubstantial portions of the Software.\n"
+        for text in ("", "Api\n", permission, "Api.Other\n" + permission):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "Api/1.0.0 has no license file.*MIT"):
+                self.src.joinpath(BUNDLED).write_text(text)
+                self.verify(write=True)
+        self.src.joinpath(BUNDLED).write_text("Api\nCopyright Example\n" + permission)
+        self.verify(write=True)
+        text = self.notice.read_text()
+        self.assertIn("Copyright Example", text)
+        self.assertIn("LICENSE.TXT of Shared 1.0.0\n" + "=" * 80 + "\n\nTerms of Shared\nUse it.\n", text)
+        self.assertIn("THIRD-PARTY-NOTICES.TXT of Api 1.0.0\nTHIRD-PARTY-NOTICES.TXT of Shared 1.0.0\n", text)
+        self.assertEqual(1, text.count("Notice for both"))
+        self.assertNotIn("Not a license", text)
+        self.assertNotIn("consumer", text)
+        self.verify()
+
+        shared.joinpath("LICENSE.TXT").write_text("New terms")
+        with self.assertRaisesRegex(ValueError, "--write"):
+            self.verify()
 
     def test_wrong_identity_and_missing_license_fail(self):
         self.manifest("Api", "")

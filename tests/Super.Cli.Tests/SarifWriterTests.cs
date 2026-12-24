@@ -116,6 +116,22 @@ public sealed class SarifWriterTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("Project.JSON")]
+    [InlineData("project.json")]
+    [InlineData("")]
+    public void AManifestKeepsItsSpellingOnTheDisk(string argument)
+    {
+        // Linux finds a file only by its exact name.
+        if (argument != "Project.JSON" && OperatingSystem.IsLinux()) return;
+        File.Move(Path.Combine(_project, "project.json"), Path.Combine(_project, "Project.JSON"));
+        var map = new SourceMap(Path.Combine(_project, argument), null);
+        Assert.Equal("Project.JSON", map.Manifest);
+        foreach (string path in new[] { "project.json", ".", "" })
+            AssertLocation(Assert.Single(Run(Write(map, Finding with { FilePath = path })).GetProperty("results").EnumerateArray()),
+                "Project.JSON", 1, "file");
+    }
+
     [Fact]
     public void RejectsUnmappableOrOutOfScopeFilesInsteadOfDroppingFindings()
     {

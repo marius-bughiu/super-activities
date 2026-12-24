@@ -3,9 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- The Corvus analyzer recommends UTF-8 literals for unrelated assertions. -->
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
     <DefineConstants>$(DefineConstants);SUPER_CLI</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Validates SARIF against the official schema. -->
+    <PackageReference Include="Corvus.Text.Json" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -13,6 +17,8 @@
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
+    <None Include="../../docs/dependency-policy.schema.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Super.Extensions.Tests/AnalyzerFixtures/*.xaml" Link="AnalyzerFixtures/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

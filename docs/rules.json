@@ -28,6 +28,8 @@
     { "id": "SUPER-SEC-005", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-005" },
     { "id": "SUPER-SEC-006", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Warning", "doc": "security-rules.md#super-sec-006" },
     { "id": "SUPER-SEC-007", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-007" },
-    { "id": "SUPER-SEC-008", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-008" }
+    { "id": "SUPER-SEC-008", "package": "M.Super.Governance.Activities", "scope": "Workflow", "level": "Info", "doc": "security-rules.md#super-sec-008" },
+    { "id": "SUPER-SUP-001", "package": "M.Super.Governance.Activities", "scope": "Project", "level": "Warning", "doc": "security-rules.md#super-sup-001" },
+    { "id": "SUPER-SUP-002", "package": "M.Super.Governance.Activities", "scope": "Project", "level": "Warning", "doc": "security-rules.md#super-sup-002" }
   ]
 }

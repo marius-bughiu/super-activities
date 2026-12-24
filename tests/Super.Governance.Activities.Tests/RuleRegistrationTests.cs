@@ -14,7 +14,7 @@ public sealed class RuleRegistrationTests
     public void EveryRuleHasTheTextThatStudioShows()
     {
         var rules = RuleRunner.Rules();
-        Assert.Equal(8, rules.Count);
+        Assert.Equal(10, rules.Count);
         Assert.All(rules, rule =>
         {
             Assert.Contains(rule.DefaultErrorLevel, new[] { TraceLevel.Warning, TraceLevel.Info });
@@ -166,7 +166,14 @@ public sealed class RuleRegistrationTests
             IInspectionObject model = rule is Rule<IProjectModel>
                 ? For<IProjectModel>((_, _) => throw new InvalidOperationException(Password))
                 : For<IWorkflowModel>((_, _) => throw new InvalidOperationException(Password));
-            var result = RuleRunner.Run(rule.Id, model);
+            // Without these the two package rules have nothing to compare and never read the project.
+            (string, string?)[] parameters = rule.Id switch
+            {
+                "SUPER-SUP-001" => [("ApprovedFeeds", "x")],
+                "SUPER-SUP-002" => [("ProductionProjects", "*")],
+                _ => []
+            };
+            var result = RuleRunner.Run(rule.Id, model, parameters);
             Assert.True(result.HasErrors);
             string rest = model is IProjectModel ? "the project files" : "this workflow";
             Assert.Equal([$"{rule.Id} could not finish (InvalidOperationException). Check {rest} yourself."],

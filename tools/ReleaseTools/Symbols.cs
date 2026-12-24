@@ -31,7 +31,9 @@ internal static class Symbols
         bool tool = identity.Id == "M.Super.Cli";
         string prefix = tool ? "tools/net10.0/any/" : "lib/";
         var assemblies = binaries.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) &&
-            e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+            e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+            // The tool also ships libraries of others, without their symbols. check-docs.py has the exact list.
+            (!tool || e.Name.StartsWith("Super.", StringComparison.OrdinalIgnoreCase))).ToArray();
         if (assemblies.Length == 0) throw new InvalidDataException($"Missing library in {package}.");
         foreach (var assembly in assemblies)
         {

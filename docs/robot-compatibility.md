@@ -426,8 +426,8 @@ UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity
 [rule ID](security-rules.md) must be reported by that rule, and no other activity may be.
 
 - With the sample policy, the CLI must exit 0 and list each finding with its level, file and activity.
-- With every security rule at Error, one approved host and suppressions for all findings but one, it must exit 1
-  with exactly that finding.
+- With every rule at Error, one approved host and suppressions for all activities but one, it must exit 1
+  with exactly that finding, an unapproved feed (SUPER-SUP-001) and the prerelease build of the package itself (SUPER-SUP-002).
 - No response may contain the synthetic credentials.
 
 Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
@@ -436,13 +436,15 @@ run on Windows only.
 **State on 2026-12-24:** passed for both languages on Windows and Linux in
 [this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
 analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
+That run is older than SUPER-SUP-001 and SUPER-SUP-002. Both are tested with a model of the project only, until CI runs the check again.
 
 Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`
 with the local feed enabled. For the last three rows use a test policy.
 
 | Check | Studio 2024.10 | Studio 2025.10 | Studio 2026.10 |
 | --- | --- | --- | --- |
-| **Workflow Analyzer Settings** lists all eight SUPER-SEC rules with their parameters | Unverified | Unverified | Unverified |
+| **Workflow Analyzer Settings** lists all SUPER-SEC and SUPER-SUP rules with their parameters | Unverified | Unverified | Unverified |
+| With `ApprovedFeeds` and `ProductionProjects` set, SUPER-SUP-001 and SUPER-SUP-002 report the feed and the prerelease package | Unverified | Unverified | Unverified |
 | **Analyze Project** reports the marked activities, and a click on a finding opens the activity | Unverified | Unverified | Unverified |
 | A changed parameter and a suppression take effect and survive a restart | Unverified | Unverified | Unverified |
 | `UiPath.Studio.CommandLine.exe analyze` prints the same findings | Unverified | Unverified | Unverified |
@@ -451,7 +453,25 @@ with the local feed enabled. For the last three rows use a test policy.
 | The rules load from the **Workflow Analyzer Rules Location** | Unverified | Unverified | Unverified |
 | Automation Ops sets severity, parameters and suppressions, and an Error [blocks publishing](governance.md#verify-the-publish-gate-in-studio) | Unverified | Unverified | Unverified |
 
-Repeat the first two rows in a Studio that does not use English. The rules know the English labels only.
+Repeat the first three rows in a Studio that does not use English. The rules know the English labels only.
+
+## Dependency audit
+
+Tests of [`super deps audit`](dependency-audit.md) use local feeds, recorded answers and certificates that they create. CI runs them
+on Windows and Linux. These checks need a system that CI does not have.
+
+| Check | State |
+| --- | --- |
+| On Windows, a UiPath package with an author signature and a nuget.org package pass with `signatureValidationMode` set to `require` and the owners in `trustedSigners` | Unverified |
+| The same `NuGet.config` in the [Robot folder](https://docs.uipath.com/robot/standalone/latest/admin-guide/package-signature-verification) makes the Robot refuse the packages that the audit reports as unsigned or untrusted | Unverified |
+| On Windows with the network disconnected, `--offline` finishes and a firewall log shows no attempt to connect. Certificate checks of Windows belong to this | Unverified |
+| `--feed` reads the tenant feed and a folder feed of Orchestrator with credentials from the configuration | Unverified |
+| Studio and the Robot take a package only from the feed that `packageSourceMapping` names | Unverified |
+| The packages in the local folder of Studio have the same content as those on the Official feed, so they cause no `dependency-confusion` | Unverified |
+| On Windows, a changed package in a project ends the audit with exit code 2, and the message names the package | Covered by a test that has not run on Windows yet |
+| GitHub code scanning accepts an uploaded report, shows the line in `project.json` and closes an accepted finding | Unverified |
+
+On macOS, NuGet and the audit both refuse the old timestamp certificates of some packages. Use Windows or Linux for the first row.
 
 ## Verify execution on a licensed test Robot
 

@@ -36,6 +36,9 @@ internal static class Sbom
         var framework = project.GetProperty("frameworks").EnumerateObject().Single().Name;
         var target = restore.RootElement.GetProperty("targets").GetProperty(framework);
         var direct = Dependencies(metadata, framework);
+        // The archive of a tool contains its libraries, and the nuspec does not name them.
+        if (root.Type == Component.Classification.Application)
+            direct = References(project.GetProperty("frameworks").GetProperty(framework));
 
         var bom = new Bom
         {
@@ -90,6 +93,12 @@ internal static class Sbom
         return (group?.Elements(ns + "dependency") ?? []).ToDictionary(
             d => d.Attribute("id")!.Value, d => d.Attribute("version")!.Value, StringComparer.OrdinalIgnoreCase);
     }
+
+    private static Dictionary<string, string> References(JsonElement framework) =>
+        !framework.TryGetProperty("dependencies", out var references) ? [] : references.EnumerateObject()
+            .Where(item => item.Value.GetProperty("target").GetString() == "Package" &&
+                !(item.Value.TryGetProperty("suppressParent", out var hidden) && hidden.GetString() == "All"))
+            .ToDictionary(item => item.Name, item => item.Value.GetProperty("version").GetString()!, StringComparer.OrdinalIgnoreCase);
 
     // Transitive project nodes have placeholder versions too. Read the actual minimum
     // from the packed parent rather than the newest tag or the current project version.

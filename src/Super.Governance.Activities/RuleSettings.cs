@@ -12,17 +12,23 @@ internal sealed class RuleSettings
     internal const string SensitiveNames = "SensitiveNames";
     internal const string EntropyThreshold = "EntropyThreshold";
     internal const string AllowedHosts = "AllowedHosts";
+    internal const string FeedsParameter = "ApprovedFeeds";
+    internal const string ProductionParameter = "ProductionProjects";
     internal const string Suppressions = "Suppressions";
 
     private readonly (string Path, string? Item)[] _suppressions;
 
     internal SecretScanner Scanner { get; }
     internal IReadOnlyList<string> Hosts { get; }
+    internal IReadOnlyList<string> ApprovedFeeds { get; }
+    internal IReadOnlyList<string> ProductionProjects { get; }
 
     internal RuleSettings(Rule rule)
     {
         Scanner = new(Items(Value(rule, SensitiveNames)), Threshold(Value(rule, EntropyThreshold)));
         Hosts = Items(Value(rule, AllowedHosts));
+        ApprovedFeeds = Items(Value(rule, FeedsParameter));
+        ProductionProjects = Items(Value(rule, ProductionParameter));
         _suppressions = Items(Value(rule, Suppressions)).Select(entry =>
         {
             var parts = entry.Split('|', 2, StringSplitOptions.TrimEntries);
@@ -38,6 +44,8 @@ internal sealed class RuleSettings
             SensitiveNames => "Credential names",
             EntropyThreshold => "Entropy threshold",
             AllowedHosts => "Allowed hosts",
+            FeedsParameter => "Approved feeds",
+            ProductionParameter => "Production projects",
             _ => "Suppressions",
         },
         DefaultValue = key switch

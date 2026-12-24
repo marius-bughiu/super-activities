@@ -14,6 +14,11 @@ CLI = "M.Super.Cli"
 CORE = "M.Super.Extensions.Core"
 ABSTRACTIONS = "M.Super.Extensions.Abstractions"
 CLI_BUNDLE = (CORE, ABSTRACTIONS)
+# NuGet's own readers for configurations, licenses, versions and signatures in super deps audit.
+CLI_LIBRARIES = ("Newtonsoft.Json.dll", "NuGet.Common.dll", "NuGet.Configuration.dll", "NuGet.Frameworks.dll",
+                 "NuGet.Packaging.dll", "NuGet.Versioning.dll", "System.Security.Cryptography.Pkcs.dll",
+                 "System.Security.Cryptography.ProtectedData.dll",
+                 "runtimes/win/lib/net10.0/System.Security.Cryptography.Pkcs.dll")
 PACKAGE = re.compile(r"M\.Super(?:\.[A-Z][A-Za-z0-9]*)+")
 NUMBER = r"(?:0|[1-9][0-9]*)"
 IDENTIFIER = rf"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"

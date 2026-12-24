@@ -70,7 +70,7 @@ class RuleTests(unittest.TestCase):
 
         levels = rules.write_policy(path, rules.ENFORCED)
         for rule in json.loads(path.read_bytes())["Rules"]:
-            if not rule["Id"].startswith("SUPER-SEC-"):
+            if not rule["Id"].startswith(rules.RULES):
                 self.assertEqual(rule["ErrorLevel"], SAMPLE[rule["Id"]]["ErrorLevel"])
                 continue
             self.assertEqual((rule["ErrorLevel"], levels[rule["Id"]]), ("Error", "Error"))
@@ -81,7 +81,7 @@ class RuleTests(unittest.TestCase):
 
     def run_analysis(self, change=lambda case, findings: findings):
         """Answer like the CLI, with paths from the platform and the descriptions of the real rules."""
-        folder = rules.project(self.root, "Windows", "CSharp", "2.0.0")
+        folder = rules.project(self.root, "Windows", "CSharp", "2.0.0-ci.1")
 
         def run(args, **kwargs):
             self.assertEqual(args[:4], ["uip", "rpa", "analyze", str(folder)])
@@ -89,8 +89,8 @@ class RuleTests(unittest.TestCase):
             levels = {rule["Id"]: rule["ErrorLevel"].replace("Info", "Information") for rule in policy["Rules"]}
             blocked = levels["SUPER-SEC-001"] == "Error"
             findings = []
-            for level, code, path, subject, designer in rules.expected(folder, levels):
-                if blocked and subject != rules.REMAINING:
+            for level, code, path, subject, designer in rules.expected(folder, levels) + (rules.packages(folder, levels) if blocked else []):
+                if blocked and subject != rules.REMAINING and not code.startswith("SUPER-SUP-"):
                     continue
                 findings.append({
                     "Level": level, "ErrorCode": code, "FilePath": str(folder / path).replace("/", "\\"),
@@ -138,6 +138,12 @@ class RuleTests(unittest.TestCase):
                 for problem, word in zip(problems, words):
                     self.assertIn(word, problem)
                     self.assertIn("SuperRulesCSharpWindows8", problem)
+
+    def test_expects_the_prerelease_finding_only_for_a_prerelease(self):
+        levels = {"SUPER-SUP-001": "Error", "SUPER-SUP-002": "Error"}
+        for version, count in (("2.0.0", 1), ("2.0.0-ci.1", 2)):
+            with self.subTest(version), tempfile.TemporaryDirectory() as folder:
+                self.assertEqual(len(rules.packages(rules.project(Path(folder), "Portable", "CSharp", version), levels)), count)
 
     def test_a_suppression_that_is_ignored_fails_the_check(self):
         other = {"Level": "Error", "ErrorCode": "SUPER-SEC-004", "FilePath": "Main.xaml", "Description": '"SUPER-SEC-004 joined value": x'}

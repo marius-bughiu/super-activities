@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Governance.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Governance.Activities-v</MinVerTagPrefix>
-    <Description>Workflow Analyzer rules for UiPath projects. Find hardcoded secrets, insecure transport, SQL and commands built from values, and credentials that reach logs. Runs in Studio and the UiPath CLI.</Description>
+    <Description>Workflow Analyzer rules for UiPath projects. Find hardcoded secrets, insecure transport, SQL and commands built from values, credentials that reach logs, unapproved package feeds and prerelease dependencies. Runs in Studio and the UiPath CLI.</Description>
     <PackageTags>UiPathActivities UiPath RPA workflow analyzer governance security rules secrets</PackageTags>
   </PropertyGroup>
   <ItemGroup>

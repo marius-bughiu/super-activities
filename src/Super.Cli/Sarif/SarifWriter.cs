@@ -1,19 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Super.Cli.Sarif;
 
 internal static class SarifWriter
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        NewLine = "\n",
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
     internal static byte[] Write(AnalyzerReport report, SourceMap map, string policy)
     {
         var findings = report.Findings.Select(f => (Finding: f, Location: map.Locate(f)))
@@ -31,7 +23,6 @@ internal static class SarifWriter
             .ThenBy(x => x.Finding.DocumentationLink, StringComparer.Ordinal).ToArray();
         var groups = findings.GroupBy(x => x.Finding.RuleId, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal).ToArray();
-        var indices = groups.Select((group, i) => (group.Key, i)).ToDictionary(x => x.Key, x => x.i);
         var perFindingHelp = groups.Where(group => group.Any(x => x.Finding.Level == "note") ||
             group.Select(x => x.Finding.Recommendation).Distinct(StringComparer.Ordinal).Skip(1).Any())
             .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
@@ -45,15 +36,8 @@ internal static class SarifWriter
             if (title.Length > 1024) title = rule.RuleId;
             string help = perFindingHelp.Contains(rule.RuleId) || string.IsNullOrWhiteSpace(rule.Recommendation)
                 ? title : rule.Recommendation;
-            return new
-            {
-                id = rule.RuleId,
-                shortDescription = new { text = title },
-                fullDescription = new { text = help.Length <= 1024 ? help : title },
-                help = new { text = help },
-                helpUri = PublicLink(rule.DocumentationLink),
-                defaultConfiguration = new { level = rule.Level == "none" ? "note" : rule.Level }
-            };
+            return new SarifRule(rule.RuleId, title, help.Length <= 1024 ? help : title, help,
+                PublicLink(rule.DocumentationLink), rule.Level == "none" ? "note" : rule.Level);
         }).ToArray();
 
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -82,49 +66,14 @@ internal static class SarifWriter
                 message += $" ({finding.ItemType ?? "Item"} {finding.ItemName})";
             if (perFindingHelp.Contains(finding.RuleId) && !string.IsNullOrWhiteSpace(finding.Recommendation))
                 message += "\n" + finding.Recommendation;
-            // SARIF uses numbered message arguments. Analyzer text is literal.
-            message = message.Replace("{", "{{").Replace("}", "}}");
             if (location.Kind == "file") message += " (File-level finding.)";
-            return new
-            {
-                ruleId = finding.RuleId,
-                ruleIndex = indices[finding.RuleId],
-                level = finding.Level,
-                kind = finding.Level == "none" ? "informational" : "fail",
-                message = new { text = message },
-                locations = new[]
-                {
-                    new
-                    {
-                        physicalLocation = new
-                        {
-                            artifactLocation = new { uri = location.Uri, uriBaseId = "SRCROOT" },
-                            region = new
-                            {
-                                startLine = location.Line, startColumn = location.Column,
-                                endLine = location.Line, endColumn = location.EndColumn
-                            }
-                        }
-                    }
-                },
-                partialFingerprints = new Dictionary<string, string> { ["superActivity/v1"] = Convert.ToHexStringLower(digest) },
-                properties = new { locationKind = location.Kind, itemType = finding.ItemType, itemName = finding.ItemName }
-            };
+            return new SarifResult(finding.RuleId, finding.Level, message, location.Uri,
+                new(location.Line, location.Column, location.EndColumn),
+                new Dictionary<string, string> { ["superActivity/v1"] = Convert.ToHexStringLower(digest) },
+                new { locationKind = location.Kind, itemType = finding.ItemType, itemName = finding.ItemName });
         }).ToArray();
-        var run = new
-        {
-            columnKind = "utf16CodeUnits",
-            tool = new { driver = new { name = "UiPath Workflow Analyzer", rules } },
-            originalUriBaseIds = new { SRCROOT = new { description = new { text = "Repository root" } } },
-            properties = new { analyzerSource = report.Source, effectivePolicy = policy },
-            results
-        };
-        return JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
-        {
-            ["$schema"] = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
-            ["version"] = "2.1.0",
-            ["runs"] = new[] { run }
-        }, Options);
+        return new SarifLog("UiPath Workflow Analyzer", "Repository root", rules, results,
+            new { analyzerSource = report.Source, effectivePolicy = policy }).Write();
     }
 
     private static string? PublicLink(string? value) =>

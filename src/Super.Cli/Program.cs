@@ -16,15 +16,16 @@ internal static class Program
         super jobs --help    List jobs in one Orchestrator folder as JSON.
         super sbom --help    Inventory UiPath packages and assemblies as CycloneDX or SPDX.
         super sarif --help   Convert UiPath Workflow Analyzer JSON to SARIF 2.1.0.
+        super deps --help    Audit the packages of an automation or a feed against a policy.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
-        No command pushes commits. Only sbom restores workflow dependencies.
+        No command pushes commits. Only sbom and deps restore workflow dependencies.
         """;
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is not ["jobs" or "sbom" or "sarif", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif" or "deps", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -37,6 +38,7 @@ internal static class Program
             return args[0] switch
             {
                 "sbom" => await Sbom.SbomCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "deps" => await Dependencies.AuditCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
             };

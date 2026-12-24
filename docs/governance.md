@@ -6,7 +6,8 @@ UiPath project of a team. Two packages supply the rules. Each works alone.
 - `M.Super.Extensions` supplies SUPER-001 to SUPER-009. They check how a
   project uses Super.
 - `M.Super.Governance.Activities` supplies the [security rules](security-rules.md)
-  SUPER-SEC-001 to SUPER-SEC-008. They look for exposed credentials and unsafe calls.
+  SUPER-SEC-001 to SUPER-SEC-008, SUPER-SUP-001 and SUPER-SUP-002. They look for exposed credentials,
+  unsafe calls, unapproved package feeds and prerelease packages.
 
 Two errors in the sample protect different steps of Super coverage.
 [ST-USG-027](https://docs.uipath.com/studio/standalone/latest/user-guide/st-usg-027)

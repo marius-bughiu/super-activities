@@ -27,6 +27,11 @@ inventory the project's dependencies and embedded DLLs. The default output is
 CycloneDX 1.6 JSON. See the [inventory guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/project-sbom.md)
 for offline feeds, fixed timestamps, SPDX 2.3 and signature checks.
 
+Check those packages for known vulnerabilities, licenses, signatures and risky feeds with
+`super deps audit ./Orders --configfile ./nuget.config`. It exits 1 for a finding and 3 if a check could not run.
+Public databases hold few advisories for UiPath packages, so read the
+[audit guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/dependency-audit.md) before you rely on a clean result.
+
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)
 before making a request. The tool bundles M.Super.Extensions.Core and M.Super.Extensions.Abstractions.

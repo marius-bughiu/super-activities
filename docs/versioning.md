@@ -208,15 +208,19 @@ done
 ```
 
 For `M.Super.Cli`, [check-docs.py](../tools/release-checks/check-docs.py) checks the
-`super` command and all three DLLs under `tools/net10.0/any/`. The release checks verify
-each assembly's XML documentation and match each installed PDB to the copy in the
-`.snupkg`. The inventory records all three DLLs by hash. All libraries keep their
+`super` command and the exact list of DLLs under `tools/net10.0/any/`. Three are from this
+repository, and the others are the NuGet libraries that `super deps audit` uses. The release checks verify
+the XML documentation of each of the three and match each installed PDB to the copy in the
+`.snupkg`. The inventory records every DLL by hash and names the bundled packages. All libraries keep their
 assemblies under `lib/net6.0/`. Only activity packages have Studio pages under `content/docs/`.
 
 The [notice generator](../tools/release-checks/notices.py) uses the standard restore's
 runtime dependency graph. Regenerate with `--write` after dependency changes and review
 the result. The inventory includes transitive dependencies and excludes private build tools,
 host references and sibling packages. Review published license terms before redistribution.
+A tool ships its libraries, so its notices also hold their license and notice files. For a library
+whose package has no license file, add the text to `BUNDLED-NOTICES` in the project directory.
+The check names each library without one.
 
 ## Symbols and publication
 

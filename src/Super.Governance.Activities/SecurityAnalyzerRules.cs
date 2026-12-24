@@ -4,10 +4,10 @@ using UiPath.Studio.Activities.Api.Analyzer;
 
 namespace Super.Governance.Activities;
 
-/// <summary>Registers Workflow Analyzer rules for credentials, transport, SQL and commands.</summary>
+/// <summary>Registers Workflow Analyzer rules for credentials, transport, SQL, commands and package feeds and versions.</summary>
 public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
 {
-    /// <summary>Registers SUPER-SEC-001 through SUPER-SEC-008 with the host's Workflow Analyzer.</summary>
+    /// <summary>Registers SUPER-SEC-001 through SUPER-SEC-008, SUPER-SUP-001 and SUPER-SUP-002 with the host's Workflow Analyzer.</summary>
     public void Initialize(IAnalyzerConfigurationService service)
     {
         service.AddWorkflowRule("SUPER-SEC-001", "Hardcoded secret in a workflow", TraceLevel.Warning,
@@ -36,5 +36,11 @@ public sealed class SecurityAnalyzerRules : IRegisterAnalyzerConfiguration
         service.AddWorkflowRule("SUPER-SEC-008", "Protected credential converted to text", TraceLevel.Info,
             "Pass the SecureString or credential to an activity that accepts it. If an API needs text, convert it at the call and store no copy.",
             SecureStringConversion.Inspect);
+        service.AddProjectRule("SUPER-SUP-001", "Unapproved package feed", TraceLevel.Warning,
+            "Remove the feed from nuget.config, or ask the owner of the policy to approve it.",
+            PackageSources.Inspect, RuleSettings.FeedsParameter);
+        service.AddProjectRule("SUPER-SUP-002", "Prerelease dependency in a production project", TraceLevel.Warning,
+            "Choose a stable version in Manage Packages.",
+            PrereleasePackages.Inspect, RuleSettings.ProductionParameter);
     }
 }

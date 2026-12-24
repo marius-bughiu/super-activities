@@ -77,6 +77,7 @@ def check(package, src=SRC):
             if package_id == manifest.CLI:
                 check_cli(archive, metadata)
                 expected = [TOOL + name.removeprefix("M.") + ".dll" for name in (manifest.CLI, *manifest.CLI_BUNDLE)]
+                expected += [TOOL + name for name in manifest.CLI_LIBRARIES]
             dlls = [name for name in archive.namelist() if name.lower().endswith(".dll")]
             if sorted(dlls) != sorted(expected):
                 raise ValueError(f"{package_id} must ship exactly {expected}")

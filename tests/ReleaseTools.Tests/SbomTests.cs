@@ -62,9 +62,13 @@ public sealed class SbomTests : IDisposable
                 """);
         }
         File.WriteAllText(Assets, """
-            {"project":{"restore":{"projectName":"M.Super.Cli"},"frameworks":{"net10.0":{}}},
+            {"project":{"restore":{"projectName":"M.Super.Cli"},"frameworks":{"net10.0":{"dependencies":{
+                "Library":{"target":"Package","version":"[2.0.0, )"},
+                "MinVer":{"target":"Package","version":"[5.0.0, )","suppressParent":"All"}}}}},
              "targets":{"net10.0":{
                 "MinVer/5.0.0":{"type":"package"},
+                "Library/2.0.0":{"type":"package","dependencies":{"Inner":"1.0.0"}},
+                "Inner/1.0.0":{"type":"package"},
                 "M.Super.Extensions.Core/1.0.0":{"type":"project","dependencies":{"M.Super.Extensions.Abstractions":"1.0.0"}},
                 "M.Super.Extensions.Abstractions/1.0.0":{"type":"project"}}}}
             """);
@@ -74,9 +78,11 @@ public sealed class SbomTests : IDisposable
         Assert.Equal("application", root.GetProperty("type").GetString());
         Assert.Equal("M.Super.Cli", root.GetProperty("name").GetString());
         var files = bom.GetProperty("components").EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!);
-        Assert.Equal(dlls.Length, files.Count);
-        var direct = Assert.Single(bom.GetProperty("dependencies").EnumerateArray());
+        Assert.Equal(["Inner", "Library"], files.Keys.Except(dlls).Order());
+        var direct = Assert.Single(bom.GetProperty("dependencies").EnumerateArray(),
+            item => item.GetProperty("ref").GetString() == root.GetProperty("bom-ref").GetString());
         var children = direct.GetProperty("dependsOn").EnumerateArray().Select(c => c.GetString()).ToArray();
+        Assert.Contains("pkg:nuget/Library@2.0.0", children);
         foreach (var dll in dlls)
         {
             Assert.Equal("file", files[dll].GetProperty("type").GetString());

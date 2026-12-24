@@ -39,6 +39,11 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Checksums of packages and DLLs in a report | None | None | Platform | CLI | [PackageArchive.cs](../../src/Super.Cli/Sbom/PackageArchive.cs) | #113 |
 | SHA-256 | ID of a report, derived from its content | None | None | Platform | CLI | [SbomWriter.cs](../../src/Super.Cli/Sbom/SbomWriter.cs) | #113 |
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
+| CMS | Checks the author, repository and timestamp signatures of [audited packages](../dependency-audit.md#signatures) | Set by the signer | Public certificates in the package | `System.Security.Cryptography.Pkcs` | CLI | [SignatureCheck.cs](../../src/Super.Cli/Dependencies/SignatureCheck.cs) | #114 |
+| X.509 | Builds the chain of a signer and of its timestamp, without a revocation check | Set by the certificates, with no minimum in Super | System store, or the root list of the .NET SDK outside Windows | Platform | CLI | [SignatureCheck.cs](../../src/Super.Cli/Dependencies/SignatureCheck.cs) | #114 |
+| SHA-256 | Compares signer certificates with `trustedSigners`, which can also ask for SHA-384 or SHA-512 | None | None | Platform | CLI | [SignatureCheck.cs](../../src/Super.Cli/Dependencies/SignatureCheck.cs) | #114 |
+| SHA-256 | Fingerprint that follows an audit finding across reports | None | None | Platform | CLI | [AuditWriter.cs](../../src/Super.Cli/Dependencies/AuditWriter.cs) | #114 |
+| SHA-256 | Finds a damaged copy of an advisory snapshot | None | None | Platform | CLI | [Snapshot.cs](../../src/Super.Cli/Dependencies/Snapshot.cs) | #114 |
 | SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md) or [step](../run-once.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70 |
@@ -110,6 +115,11 @@ The check only reads names in source text. Review these yourself:
     client sends that name back. No trust decision depends on it. For SQL Server and PostgreSQL,
     each project adds its own driver, which brings its own TLS. Npgsql uses TLS by default only if the
     server offers it.
+  - CLI: `NuGet.Packaging` 7.6.0 with `NuGet.Common` and `NuGet.Configuration` (certificates, CMS signatures, RFC 3161 timestamps,
+    CNG keys, SHA-1, SHA-256 and random numbers), `Newtonsoft.Json` (SHA-256), `System.Security.Cryptography.Pkcs` 10.0.16 and
+    `System.Security.Cryptography.ProtectedData` 8.0.0 (DPAPI), which reads feed passwords on Windows.
+    `NuGet.Packaging` also computes the SHA-512 content hash that compares an [audited package](../dependency-audit.md#dependency-confusion)
+    with the one on a public feed.
   - JSON and Config: `Corvus.Text.Json` 5.8.15 (random numbers). `System.Text.Json` 10.0.16, which
     most packages restore, uses them too.
 
@@ -127,7 +137,7 @@ The check only reads names in source text. Review these yourself:
   The build rule cannot see this. To avoid these hashes, change the methods that the proxy offers.
 - **Random identifiers.** GUIDs, trace IDs and span IDs only have to be unique. Super never uses one
   as a key or a secret.
-- **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`. The Robot,
+- **Other programs.** `super sbom` starts `dotnet restore` and `dotnet nuget verify`, and `super deps audit` starts `dotnet restore`. The Robot,
   Studio and Orchestrator protect credential assets and their own connections.
 
 ## Planned
@@ -149,7 +159,6 @@ that the issue leaves it open. Key sizes are open too, except where the algorith
 | [#59](https://github.com/marius-bughiu/super-activities/issues/59) | SHA-256 hash chain, HMAC fingerprints, signed checkpoints and optional RFC 3161 timestamps | Checkpoints: a KMS, so that the key never reaches the Robot, or a local certificate store as a weaker mode. HMAC: not decided | Platform. The KMS signs checkpoints | Robot and KMS, CLI checks |
 | [#90](https://github.com/marius-bughiu/super-activities/issues/90) | TLS for the syslog sink | Super's [network settings](../outbound-http.md) | Platform | Robot |
 | [#97](https://github.com/marius-bughiu/super-activities/issues/97) | DPAPI for the offline outbox on Windows. Elsewhere an optional key | Windows user or machine profile. Elsewhere a configured key | Windows DPAPI. Not decided elsewhere | Robot |
-| [#114](https://github.com/marius-bughiu/super-activities/issues/114) | Signature checks of NuGet packages | Trusted signers in the NuGet settings | Not decided | CLI |
 | [#128](https://github.com/marius-bughiu/super-activities/issues/128), [#153](https://github.com/marius-bughiu/super-activities/issues/153), [#154](https://github.com/marius-bughiu/super-activities/issues/154) | TLS and sign-in for message brokers | Credential assets for sign-in. TLS is not decided | The client library of each broker. Kafka's [bundles OpenSSL](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md), so it needs a decision record | Robot |
 | [#144](https://github.com/marius-bughiu/super-activities/issues/144) | SHA-256 of evidence files, HMAC of sealed values and a signed package | Not decided | Platform for the hashes. The signature is not decided | Robot, CLI checks |
 | [#148](https://github.com/marius-bughiu/super-activities/issues/148) | CMS signatures in PDF files, with optional RFC 3161 timestamps | PFX file, Windows certificate store or asset | Not decided. It depends on the PDF library | Robot |
