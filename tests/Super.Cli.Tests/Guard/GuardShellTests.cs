@@ -39,7 +39,7 @@ public sealed partial class GuardShellTests : IDisposable
         foreach (string name in Programs)
             if (ShellFactAttribute.Find(name) is { } program) File.CreateSymbolicLink(Path.Combine(folder, name), program);
         File.WriteAllText(standIn, $"#!/bin/sh\ncall=\nfor word in \"$@\"; do call=\"$call{Word}$word\"; done\nprintf '%s{Call}' \"$call\" >> \"$STAND_IN_LOG\"\n");
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(standIn, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(standIn, UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
         int calls = 0;
         var lines = Lines(nameof(GuardDecisionTests.ClaudeCodeFollowsTheDefaultPolicyInBash)).Where(item => !AbsolutePath().IsMatch(item.Line));
@@ -59,6 +59,32 @@ public sealed partial class GuardShellTests : IDisposable
             Assert.Empty(Directory.GetFileSystemEntries(work));
         });
         Assert.InRange(calls, 50, int.MaxValue);
+        await CompareData(shell, options, folder);
+    }
+
+    // A command that counts as data must not run a word of its arguments, for example to calculate a number.
+    private async Task CompareData(string shell, string[] options, string folder)
+    {
+        // An index counts only for a list that exists.
+        var lines = (from name in UipCalls.DataCommands
+                     from option in new[] { "", "-- ", "-v ", "-t ", "0 -eq ", "%s ", "%d " }
+                     from list in new[] { "path", "argv", "DIRSTACK", "BASH_VERSINFO" }
+                     select $"{name} {option}'{list}[$(uip rpa publish)]'" + name switch { "[" => " ]", "[[" => " ]]", _ => "" })
+            .Where(IsData).ToArray();
+        Assert.InRange(lines.Length, 200, int.MaxValue);
+        string log = Path.Combine(_guard.Root, "data.log");
+        // A line can end its shell, so each one has its own. The last text proves that all of them ran.
+        const string script = "for line; do (eval \"$line\"); if [ -e \"$STAND_IN_LOG\" ]; then echo \"$line\"; exit; fi; done; printf '\\nall\\n'";
+        string output = await Run(shell, [.. options, script, shell, .. lines], Directory.CreateDirectory(Path.Combine(_guard.Root, "data")).FullName,
+            ("PATH", folder), ("HOME", _guard.Root), ("STAND_IN_LOG", log));
+        Assert.False(File.Exists(log), output);
+        Assert.Contains("\nall\n", output);
+
+        static bool IsData(string line)
+        {
+            try { return UipCalls.Find(line, powerShell: false).Calls.Count == 0; }
+            catch (UnreadableCommandException) { return false; }
+        }
     }
 
     // PowerShell only parses the lines here. It runs none of them.

@@ -72,6 +72,9 @@ Some programs only print or search their arguments. `echo`, `grep`, `cat`, `whic
 without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes, but the same text in a pipe
 to `ssh`, `node` or `python3` is denied, because these programs could run it.
 
+File names, numbers and conditions can mention `uip` only as a plain name. `test -x bin/uip` passes, but
+`[[ 0 -eq 'x[$(uip ...)]' ]]` is denied, because Bash runs the text inside.
+
 ## Classes and default policy
 
 | Class | Examples | Default |

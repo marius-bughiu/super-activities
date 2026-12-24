@@ -270,12 +270,15 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         }
         else if (c == '"' && !quoted)
         {
+            // Only Bash drops the dollar sign.
+            word.Append(Hole);
             ReadQuoted(word);
             return;
         }
         else if (c == '[') throw new UnreadableCommandException("it uses arithmetic");
         else if (IsName(c)) while (IsName(Current)) Position++;
-        else if (c is '@' or '*' or '#' or '?' or '-' or '$' or '!') Position++;
+        // The last four are flags of zsh in front of a name.
+        else if (c is '@' or '*' or '#' or '?' or '-' or '$' or '!' or '=' or '~' or '^' or '+') Position++;
         else
         {
             word.Append('$');
@@ -306,6 +309,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
             command.Redirected = true;
             command.AddInput(target + "\n");
         }
+        else if (UipCalls.IsCode(target)) throw new UnreadableCommandException("the name of a file could be code");
         // Joining the streams or dropping one changes nothing that matters here.
         else if (!(sign == ">&" && target is "1" or "2" || sign is ">" or "&>" && target == "/dev/null"))
             command.Redirected = true;

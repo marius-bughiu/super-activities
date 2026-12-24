@@ -226,7 +226,9 @@ internal sealed class PowerShellScript(string text, int depth) : ShellScript(tex
         }
         while (Current is ' ' or '\t') Position++;
         int start = Position;
-        if (ReadWord().Length == 0) throw new UnreadableCommandException("a redirection has no target");
+        string target = ReadWord();
+        if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
+        if (UipCalls.IsCode(target)) throw new UnreadableCommandException("the name of a file could be code");
         if (!Source.AsSpan(start, Position - start).Equals("$null", StringComparison.OrdinalIgnoreCase)) command.Redirected = true;
     }
 }

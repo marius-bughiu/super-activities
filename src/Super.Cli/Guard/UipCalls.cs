@@ -26,17 +26,24 @@ internal sealed partial class UipCalls
     [
         "eval", "iex", "invoke-expression", "icm", "invoke-command", "start-process", "saps", "start-job", "sajb"
     ];
-    // These treat their arguments as data, so a search for uip or a message about it passes.
-    private static readonly HashSet<string> Inert =
+    // The arguments of these are text, such as a search for uip or a message about it.
+    private static readonly HashSet<string> TextCommands =
     [
-        "echo", "printf", "cat", "ls", "ll", "cd", "pushd", "pwd", "mkdir", "touch", "grep", "egrep", "fgrep", "rg", "head",
-        "tail", "wc", "which", "whereis", "type", "true", "false", "test", "[", "[[", "set", "unset", "sleep", "tee",
-        "for", "select", "wait", "exit", "file", "stat", "basename", "dirname", "realpath", "readlink", "date", "diff",
-        "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "select-string", "sls",
-        "test-path", "write-output", "write-host", "out-null", "get-help"
+        "echo", "printf", "basename", "dirname", "date", "stat", "true", "false", "grep", "egrep", "fgrep", "rg",
+        "select-string", "sls", "write-output", "write-host", "get-help"
+    ];
+    // The arguments of these are names, numbers or conditions.
+    private static readonly HashSet<string> NameCommands =
+    [
+        "cat", "ls", "ll", "cd", "pushd", "pwd", "mkdir", "touch", "head", "tail", "wc", "which", "whereis", "type", "test", "[",
+        "[[", "set", "unset", "sleep", "tee", "for", "select", "wait", "exit", "file", "realpath", "readlink", "diff",
+        "get-command", "gcm", "get-content", "gc", "get-childitem", "gci", "dir", "set-location", "sl", "test-path", "out-null"
     ];
     // These print their arguments. The others print a path, a file or nothing.
-    private static readonly HashSet<string> Printers = ["echo", "printf", "basename", "dirname", "date", "stat", "write-output"];
+    private static readonly HashSet<string> Printers =
+    [
+        "echo", "printf", "basename", "dirname", "date", "stat", "ls", "ll", "get-childitem", "gci", "dir", "write-output", "write-host"
+    ];
     // These read their input as data too, but options or arguments of some of them can run a program.
     private static readonly HashSet<string> Readers =
     [
@@ -64,6 +71,8 @@ internal sealed partial class UipCalls
     /// <summary>True when the line holds nothing but bare calls of uip.</summary>
     internal bool OnlyCalls { get; private set; } = true;
     internal IReadOnlyList<UipCall> Calls => _calls;
+    /// <summary>The commands that treat their arguments as data.</summary>
+    internal static IEnumerable<string> DataCommands => TextCommands.Concat(NameCommands);
 
     /// <summary>
     /// Whether the text names the UiPath CLI. Quotes and escape characters inside the name do not hide it.
@@ -82,11 +91,22 @@ internal sealed partial class UipCalls
             (text.Contains("${", StringComparison.Ordinal) || text.Contains("$-", StringComparison.Ordinal)) && AfterDash().IsMatch(text));
     }
 
+    /// <summary>
+    /// Whether a name, a number or a condition mentions uip and could be more than that. Several shells run the substitution
+    /// in [[ 0 -eq 'x[$(uip)]' ]], whereis passes its arguments to a shell, and a file name can be a program for the reader
+    /// of a list.
+    /// </summary>
+    internal static bool IsCode(string word) =>
+        word.Any(static c => !char.IsLetterOrDigit(c) && c != Hole && !"_.:@~+=*?/\\-".Contains(c)) && Mentions(word);
+
+    // printf of zsh calculates the value of a number.
+    [GeneratedRegex(@"%[-+ #0-9.]*[^-+ #0-9.sbqc%]", RegexOptions.CultureInvariant)]
+    private static partial Regex Number();
     [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
     private static partial Regex AfterDash();
     // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip. For env -S the value
-    // can start with an option again.
-    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z]{1,8}){1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    // can start with an option again. The shell can complete the letters at run time.
+    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z\0]{1,8}){1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[$]?[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
@@ -169,7 +189,7 @@ internal sealed partial class UipCalls
         string? name = BaseName(words[0]);
         if (IsUip(words[0]))
         {
-            bool bare = direct && depth == 0 && words[0] == "uip" && command is { Redirected: false, Assignments.Count: 0 };
+            bool bare = direct && depth == 0 && words[0] == "uip" && command is { Redirected: false, Assigned: false, Assignments.Count: 0 };
             OnlyCalls &= bare;
             command.Reads = true;
             _calls.Add(new(words.Skip(1).ToArray(), bare, command.Assignments));
@@ -215,9 +235,6 @@ internal sealed partial class UipCalls
             "gh" => Has("--template", "--jq") || HasShort("tq"),
             "grep" or "egrep" or "fgrep" => Has("--label"),
             "rg" => Has("--replace", "--context-separator", "--field-") || HasShort("r"),
-            "diff" => words.Any(word => word.StartsWith("--", StringComparison.Ordinal) && (word.Contains("label") || word.Contains("format"))) || HasShort("L"),
-            "ls" or "ll" => Has("--time-style"),
-            "file" => Has("--separator") || HasShort("F"),
             _ => false
         };
 
@@ -238,11 +255,9 @@ internal sealed partial class UipCalls
         "git" => words.Count > 1 && InertGit.Contains(words[1]),
         "gh" => words.Count > 1 && InertGitHub.Contains(words[1]),
         // It can write into a variable that another program runs.
-        "printf" => words.Count < 2 || !words[1].StartsWith("-v", StringComparison.Ordinal),
-        // The commands of a loop can run a value with more than one word.
-        "for" or "select" => !words.Any(word => word.Contains(' ') && Mentions(word)),
+        "printf" => (words.Count < 2 || !words[1].StartsWith("-v", StringComparison.Ordinal)) && !(words.Any(IsCode) && words.Any(Number().IsMatch)),
         "rg" => !words.Any(word => word.StartsWith("--pre", StringComparison.Ordinal) || word.Contains(Hole)),
-        _ => Inert.Contains(name)
+        _ => TextCommands.Contains(name) || NameCommands.Contains(name) && !words.Any(IsCode)
     };
 
     private void InspectShell(ShellCommand command, IReadOnlyList<string> words, int depth)
@@ -304,6 +319,12 @@ internal sealed partial class UipCalls
 
     private void InspectFind(ShellCommand command, IReadOnlyList<string> words, int depth)
     {
+        // It prints the folders where it starts.
+        foreach (string folder in words.Skip(1).TakeWhile(word => word is not ['-' or '(' or '!', ..]))
+        {
+            if (IsCode(folder)) throw new UnreadableCommandException("it is unclear what find does with uip");
+            command.Prints |= Mentions(folder);
+        }
         for (int i = 1; i < words.Count; i++)
         {
             if (!Runs(words[i])) continue;

@@ -10,6 +10,7 @@ public sealed class GuardAuditTests : IDisposable
 {
     // Synthetic values in the format of a GitHub token and a JSON web token.
     private const string Token = "ghp_x7Kq2mVb9TzR4wLn8YcJ5sHd3fGa6pEu1oXi";
+    private const string SmallToken = "glpat-nvrpkmwdhqsjtxbzlcfa";
     private const string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0NzExIn0.c2lnbmF0dXJlLXZhbHVlLTEyMw";
 
     private readonly GuardFolder _guard = new();
@@ -63,13 +64,16 @@ public sealed class GuardAuditTests : IDisposable
     [InlineData("TOKEN=" + Token + " uip rpa publish")]
     [InlineData("curl -H 'Authorization: Bearer " + Token + "' x | uip rpa publish")]
     [InlineData("ssh host uip login --client-secret plain-value-4821")]
+    // A token without digits and capital letters looks like a command.
+    [InlineData($"uip {SmallToken}")]
+    [InlineData($"uip or {SmallToken} --{SmallToken}")]
     public void SecretsStayOutOfTheRecordAndTheAnswer(string command)
     {
         string answer = _guard.Send(GuardFolder.Payload("claude-code", command));
         string text = answer + string.Concat(Directory.GetFiles(_guard.Audit).Select(File.ReadAllText));
         // A random ID can hold these digits by chance.
         text = text.Replace(Assert.Single(_guard.Records())["security.id"], "");
-        foreach (string secret in new[] { Token, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
+        foreach (string secret in new[] { Token, SmallToken, Jwt, "4821", "plain-value", "with words" }) Assert.DoesNotContain(secret, text);
     }
 
     [Theory]
@@ -86,6 +90,7 @@ public sealed class GuardAuditTests : IDisposable
     [InlineData("uip or --output=json jobs --verbose list --limit 5", "uip or jobs list --output=json --verbose --limit 5")]
     [InlineData("uip --profile \"$TOKEN\" or jobs list", "uip --profile *** or *** ***")]
     [InlineData("uip --client-secret plain-value-4821 or jobs list", "uip --client-secret *** or *** ***")]
+    [InlineData("uip unknown-word", "uip unknown-word")]
     public void ARecordShowsEveryPartOfTheCall(string command, string expected)
     {
         _guard.Decide(command);

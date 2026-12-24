@@ -75,7 +75,7 @@ internal static class GuardRecord
             // A word behind an option can always be its value, also when it looks like another option.
             if (option == null && IsOption(name))
             {
-                text.Append(name);
+                text.Append(IsHarmless(name) ? name : Hidden);
                 bool joined = word.Length > name.Length;
                 if (joined) text.Append('=').Append(Value(name, word[(name.Length + 1)..]));
                 option = joined || Flags.Contains(name) ? null : name;
@@ -101,8 +101,8 @@ internal static class GuardRecord
     private static bool IsOption(string word) => word.Length == 2 && word[0] == '-' && char.IsAsciiLetter(word[1])
         || word.Length is > 2 and <= 64 && word.StartsWith("--", StringComparison.Ordinal) && word.All(c => c is >= 'a' and <= 'z' or '-');
 
-    // The unknown word is the reason for the decision. Digits would make it look like a token.
-    private static bool IsWord(string word) => word.Length is > 0 and <= 32 && word[0] != '-' && word.All(c => c is >= 'a' and <= 'z' or '-');
+    // The unknown word is the reason for the decision. Some tokens have only small letters.
+    private static bool IsWord(string word) => word.Length is > 0 and <= 32 && word[0] != '-' && word.All(c => c is >= 'a' and <= 'z' or '-') && IsHarmless(word);
 
     // Keys and paths of project files.
     private static bool IsReference(string word) => Guid.TryParse(word, out _) || word == "." ||
