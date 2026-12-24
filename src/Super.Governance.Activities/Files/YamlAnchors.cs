@@ -49,7 +49,13 @@ internal sealed class YamlAnchors
         while (at < line.Length && line[at] == '-' && (at + 1 == line.Length || char.IsWhiteSpace(line[at + 1])))
             (column, at) = (at, SkipSpaces(line, at + 1));
         if (NameEnd(line, at) is >= 0 and var end)
+        {
+            // In front of a name the anchor stands for the name.
+            int name = SkipProperties(line, at, out string? ofName);
+            if (ofName is not null)
+                Set(ofName, line[name..(end - 1)].Trim().Trim('"', '\''));
             (column, at) = (at, SkipSpaces(line, end));
+        }
         string value = line[SkipProperties(line, at, out string? anchor)..];
         if (ConfigurationText.Comment(value) is >= 0 and var comment)
             value = value[..comment];

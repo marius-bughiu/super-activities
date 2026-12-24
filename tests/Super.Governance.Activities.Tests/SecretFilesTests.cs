@@ -251,7 +251,11 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a: [&orders 'a, @@password@@']\npassword:\n  - x\n  - password: *orders", "password")]
     [InlineData("- &orders @@password@@\n- password: *orders", "password")]
     [InlineData("\"a: b\" : &orders @@password@@\npassword: *orders", "password")]
-    [InlineData("db: {&orders user: a, password: *orders}", "password")] // The password is "user".
+    // Here the anchor belongs to the name.
+    [InlineData("db: {&orders user: a, password: *orders}", "password")]
+    [InlineData("db:\n  &orders user: \"\"\npassword: *orders", "password")]
+    [InlineData("- !!str &orders \"@@password@@\" : a\n- password: *orders", "password")]
+    [InlineData("a: &orders @@password@@\n&orders ~: b\npassword: *orders", null)]
     // The last anchor above counts.
     [InlineData("a: &orders @@password@@\npassword: *orders\nb: &orders \"\"", "password")]
     [InlineData("a: &orders @@password@@\nb: &orders\npassword: *orders", null)]
