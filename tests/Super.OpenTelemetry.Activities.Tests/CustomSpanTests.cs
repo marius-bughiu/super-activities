@@ -175,6 +175,23 @@ public sealed class CustomSpanTests
     }
 
     [Fact]
+    public void AnObjectBecomesJsonEvenIfItCannotDescribeItself()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Run(Workflow(Span("Order", new AddSpanAttributes { Attributes = Rows(("order", new Order(7)), ("total", 12)) })));
+        var span = One(receiver, "Order").Attributes;
+        Assert.Equal(("{\"Number\":7}", 12L), (span["order"], span["total"]));
+        Assert.Empty(job.Warnings);
+    }
+
+    private sealed class Order(int number)
+    {
+        public int Number { get; } = number;
+        public override string ToString() => throw new InvalidOperationException("synthetic");
+    }
+
+    [Fact]
     public void EveryRoundOfALoopHasASpanWithItsOwnValues()
     {
         using var receiver = new Receiver();

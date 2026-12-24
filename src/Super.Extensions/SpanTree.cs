@@ -264,12 +264,12 @@ internal sealed class SpanTree
         if (_requests.Count < MaxOpen) _requests[instance] = request;
     }
 
-    /// <summary>The names and kinds of the open spans that a workflow asked for, by instance.</summary>
-    internal IEnumerable<(string Instance, string Name, SpanKind Kind)> OpenNames()
+    /// <summary>The names and kinds of the open spans that a workflow asked for, by instance. The defaults need no entry.</summary>
+    internal IEnumerable<(string Instance, string? Name, SpanKind Kind)> OpenNames()
     {
         foreach (var node in _open.Values)
-            if (node is { Instance: { } id, Definition.Activity: ISpanScope } && Details(node) is { Name: { } name, Kind: var kind })
-                yield return (id, name, kind);
+            if (node is { Instance: { } id, Definition.Activity: ISpanScope } && Details(node) is { } details &&
+                (details.Name != null || details.Kind != SpanKind.Internal)) yield return (id, details.Name, details.Kind);
     }
 
     /// <summary>A step ended. Change the span that it asked for.</summary>

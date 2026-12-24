@@ -99,8 +99,9 @@ internal static class CustomAttributes
         {
             var given = typed[pair.Key];
             var text = scrub(pair.Value);
-            bool unchanged = text == Convert.ToString(given, CultureInfo.InvariantCulture);
-            return new KeyValuePair<string, object>(pair.Key, unchanged && Typed(given) is { } value ? value : text);
+            // Only numbers and Booleans become text again here. ToString of any other object can fail.
+            return new KeyValuePair<string, object>(pair.Key,
+                Typed(given) is { } value && text == Convert.ToString(given, CultureInfo.InvariantCulture) ? value : text);
         }).ToArray();
     }
 

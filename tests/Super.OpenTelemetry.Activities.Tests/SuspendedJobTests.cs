@@ -127,6 +127,35 @@ public sealed class SuspendedJobTests
         Assert.Empty(job.Warnings);
     }
 
+    [Fact]
+    public async Task ManyOpenSpansAndUnnamedOnesContinueToo()
+    {
+        // The names of the inner ones come from the workflow. The outer one has none that telemetry can use.
+        const int Depth = 70;
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        Activity Definition()
+        {
+            Activity inner = new WaitForSignal { DisplayName = "Wait" };
+            for (int i = Depth; i > 0; i--)
+            {
+                int number = i;
+                inner = new StartSpan { Name = new InArgument<string>(_ => $"Level {number}"), Kind = SpanKind.Producer, Activities = { inner } };
+            }
+            return Workflow(new StartSpan { DisplayName = "Unnamed", Name = new InArgument<string>(_ => " "), Kind = SpanKind.Client, Activities = { inner } });
+        }
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+
+        var spans = receiver.Spans.Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").ToArray();
+        Assert.Equal(2 * (Depth + 1), spans.Length);
+        foreach (var name in Enumerable.Range(1, Depth).Select(i => $"Level {i}"))
+            Assert.Equal([4, 4], spans.Where(span => span.Name == name).Select(span => span.Kind));
+        Assert.Equal([3, 3], spans.Where(span => span.Name == "Unnamed").Select(span => span.Kind));
+        Assert.Empty(job.Warnings);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]

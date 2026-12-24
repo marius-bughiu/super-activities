@@ -6,9 +6,6 @@ namespace Super.Extensions;
 
 internal sealed partial class ExtensionDispatchTrackingParticipant
 {
-    // Enough for any sensible nesting, and small in the workflow's saved state.
-    private const int MaxSavedNames = 64;
-
     /// <summary>A bound sink takes spans and the caller records the trace.</summary>
     internal bool BuildsSpans => _spans != null;
 
@@ -67,10 +64,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private bool SelectsSpan(Activity activity, string type, bool root, int depth, TimeSpan? duration, bool faulted) =>
         activity is ISpanScope ? !Policy.Volume.Invalid : Policy.Volume.Allows(type, root, depth, duration, faulted);
 
-    /// <summary>Text for the saved workflow. The next part continues the open spans under the same names.</summary>
+    /// <summary>
+    /// Text for the saved workflow. The next part continues the open spans under the same names. The state of the
+    /// workflow holds each of these activities anyway, so the text needs no limit of its own.
+    /// </summary>
     private string? SaveSpanNames()
     {
-        var names = _spans?.OpenNames().Take(MaxSavedNames).ToDictionary(static span => span.Instance, static span => new SavedSpan(span.Name, span.Kind));
+        var names = _spans?.OpenNames().ToDictionary(static span => span.Instance, static span => new SavedSpan(span.Name, span.Kind));
         return names is { Count: > 0 } ? JsonSerializer.Serialize(names) : null;
     }
 
@@ -80,12 +80,13 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         try
         {
             // Another version or another policy can have written this text.
-            foreach (var (instance, span) in JsonSerializer.Deserialize<Dictionary<string, SavedSpan>>(saved)!.Take(MaxSavedNames))
-                if (Policy.Redaction.RedactEventName(span.Name) is { } name && Enum.IsDefined(span.Kind))
-                    _spans.Request(instance, new(name, span.Kind, []));
+            foreach (var (instance, span) in JsonSerializer.Deserialize<Dictionary<string, SavedSpan>>(saved)!)
+                if (Enum.IsDefined(span.Kind))
+                    _spans.Request(instance, new(span.Name == null ? null : Policy.Redaction.RedactEventName(span.Name), span.Kind, []));
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or NullReferenceException) { }
     }
 
-    private sealed record SavedSpan(string Name, SpanKind Kind);
+    // Without a name the span has the display name of the activity, which the definition still has.
+    private sealed record SavedSpan(string? Name, SpanKind Kind);
 }
