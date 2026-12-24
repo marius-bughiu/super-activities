@@ -74,7 +74,8 @@ is `SUPER_EXTENSIONS_AUTOMATIC_ATTACH`.
 - **Settings.** The workflow uses the same [sources](configuration.md) as Super Initialize without inputs: the
   environment, the machine file and the project settings of the process that runs it. Nothing comes from the
   caller except the trace context. With **Load Configuration** in the workflow, Super attaches after
-  that step has installed its settings, and not at all if the step fails.
+  that step has installed its settings, and not at all if the step fails. The loaded settings can turn the attach off
+  but not on, because the runtime selects the events of a workflow before its first activity.
 - **Separate from the workflow.** Super keeps the settings of such an attach apart from those that activities
   read. A missing exporter asset does not affect **Get OAuth Token** or **Get Config Value**, and the workflow can
   run Load Configuration [again after a resume](configuration-activities.md).

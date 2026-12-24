@@ -148,6 +148,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         finally
         {
             var binding = _failedBinding ?? Configuration;
+            // The process can end after an unload. Activities such as Track Event ask for no flush at the end of a run.
+            if (_unloaded) binding?.Health.Sinks.Flush();
             binding?.Health.Finish(binding, fromDispatcher: true);
             ValueRedaction.Report(binding);
         }

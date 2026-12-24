@@ -111,7 +111,7 @@ public static partial class SuperExtensions
         }
         state.Current = prepared;
         state.HostOnly = false;
-        context.GetExtension<ExtensionDispatchTrackingParticipant>()?.ConfigurationLoaded();
+        context.GetExtension<ExtensionDispatchTrackingParticipant>()?.ConfigurationLoaded(state);
     }
 
     /// <summary>Whether this run has disabled the specified extension or failed configuration checks.</summary>

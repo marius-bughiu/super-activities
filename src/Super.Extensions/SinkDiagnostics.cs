@@ -56,9 +56,17 @@ internal sealed class SinkDiagnostics
     {
         SinkPipeline[] pipelines;
         lock (_sinks) pipelines = _pipelines.ToArray();
-        long start = Environment.TickCount64;
-        foreach (var pipeline in pipelines) pipeline.BeginFlush(start);
+        SinkPipeline.BeginFlush(pipelines);
         return pipelines;
+    }
+
+    /// <summary>
+    /// Wait until all queues of the run are empty, each for its drain timeout at most. Nothing is closed, because
+    /// a queue can belong to the host or to other runs.
+    /// </summary>
+    internal void Flush()
+    {
+        foreach (var pipeline in BeginFlush()) pipeline.Flush();
     }
 
     /// <summary>

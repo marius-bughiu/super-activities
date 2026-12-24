@@ -94,7 +94,8 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private static void WarnNotAttached(Exception ex) => RunHealth.Warn("SUPER-D003",
         $"Super could not decide whether to attach automatically ({ex.GetType().FullName}), so this workflow runs without extensions.");
 
-    private AutomaticAttach ReadAutomaticAttach()
+    /// <param name="loaded">The settings of Load Configuration, if it has run.</param>
+    private AutomaticAttach ReadAutomaticAttach(RunConfigurationState? loaded = null)
     {
         T? Service<T>() where T : class => _persistence!.GetExtension(typeof(T)) as T;
         var runtime = Service<IExecutorRuntime>();
@@ -102,7 +103,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         _runtime ??= runtime;
 #pragma warning disable SUPEREXP001
         // Do not install this resolver. Load Configuration or the attach itself does that.
-        var settings = new RunConfiguration(runtime: runtime, provider: Service<IConfigurationAssetProvider>(),
+        var settings = loaded?.Current?.Copy(loaded) ?? new RunConfiguration(runtime: runtime, provider: Service<IConfigurationAssetProvider>(),
             policy: Service<IConfigurationPolicy>(), state: Service<RunConfigurationState>(),
             getProject: () => runtime?.HasFeature(ExecutorFeatureKeys.Settings) == true ? runtime.Settings : null);
 #pragma warning restore SUPEREXP001
@@ -138,7 +139,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
             Decline();
             return;
         }
-        if (mode == AutomaticAttach.Linked && !TraceContext.TryParse(trace.TraceParent, null, out _, out _))
+        if (!Allows(mode, trace))
         {
             if (!string.IsNullOrWhiteSpace(trace.TraceParent))
                 RunHealth.Warn(TraceContextSource.DiagnosticCode, "Super ignored a malformed trace context from " +
@@ -149,12 +150,22 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         else AttachAutomatically(trace);
     }
 
-    /// <summary>Load Configuration has installed the settings that an automatic attach waits for.</summary>
-    internal void ConfigurationLoaded()
+    private static bool Allows(AutomaticAttach mode, TraceInputs trace) => mode == AutomaticAttach.Always ||
+        mode == AutomaticAttach.Linked && TraceContext.TryParse(trace.TraceParent, null, out _, out _);
+
+    /// <summary>
+    /// Load Configuration has installed the settings that an automatic attach waits for. They can turn it off. They
+    /// cannot turn it on, because the runtime selects the events of a workflow before its first activity.
+    /// </summary>
+    internal void ConfigurationLoaded(RunConfigurationState state)
     {
         if (_awaitingConfiguration is not { } trace || Initialized) return;
         _awaitingConfiguration = null;
-        AttachAutomatically(trace);
+        var mode = AutomaticAttach.Never;
+        try { mode = ReadAutomaticAttach(state); }
+        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { WarnNotAttached(ex); }
+        if (Allows(mode, trace)) AttachAutomatically(trace);
+        else Decline();
     }
 
     private void AttachAutomatically(TraceInputs trace)

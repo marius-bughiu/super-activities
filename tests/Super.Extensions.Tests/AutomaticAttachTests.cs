@@ -258,6 +258,28 @@ public sealed class AutomaticAttachTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Linked", true, null, true)]
+    [InlineData("Linked", true, "Always", true)]
+    [InlineData("Linked", true, "Never", false)]
+    [InlineData("Linked", true, "asset:Missing", false)]
+    [InlineData("Always", false, null, true)]
+    [InlineData("Always", false, "Linked", false)]
+    [InlineData("Always", true, "Linked", true)]
+    // The runtime has already left out the events that an attach needs.
+    [InlineData("Linked", false, "Always", false)]
+    [InlineData("Never", true, "Always", false)]
+    public void LoadedSettingsCanTurnTheAttachOffButNotOn(string setting, bool linked, string? loaded, bool attached)
+    {
+        _settings[SuperExtensionsSettingKeys.AutomaticAttach] = setting;
+        Invoke(Child("in_TraceParent", new Load { Valid = true, Mode = loaded }), "in_TraceParent", linked ? Parent : null);
+        Assert.Equal(attached, _listener != null);
+        Assert.Equal(attached ? 1 : 0, _robot.Messages.Count(m => m.Contains("binding=automatic status=Attached")));
+        if (loaded == "asset:Missing") Assert.Contains("SUPER-D004", Assert.Single(Warnings));
+        else Assert.Empty(Warnings);
+        if (attached) Assert.Equal(["RunStarted", "Main:Executing", "Before:Executing"], _listener!.Seen.Take(3));
+    }
+
+    [Theory]
     [InlineData("Linked", true)]
     [InlineData("Never", false)]
     public async Task AResumedChildFollowsTheSettingOfItsNewHost(string setting, bool attached)
@@ -387,6 +409,7 @@ public sealed class AutomaticAttachTests : IDisposable
     private sealed class Load : CodeActivity, ILoadsConfiguration
     {
         internal required bool Valid { get; init; }
+        internal string? Mode { get; init; }
 
         protected override void Execute(CodeActivityContext context)
         {
@@ -394,8 +417,9 @@ public sealed class AutomaticAttachTests : IDisposable
             var state = SuperExtensions.StateFor(context);
             _ = SuperExtensions.SettingsForRun(context);
             var original = state.Current!;
-            var prepared = new RunConfiguration(original.Project, original.Runtime,
-                new() { [SuperExtensionsSettingKeys.FailureThreshold] = "1" }, state: state);
+            var loaded = new Dictionary<string, string> { [SuperExtensionsSettingKeys.FailureThreshold] = "1" };
+            if (Mode != null) loaded[SuperExtensionsSettingKeys.AutomaticAttach] = Mode;
+            var prepared = new RunConfiguration(original.Project, original.Runtime, loaded, state: state);
             SuperExtensions.InstallConfiguration(context, original, prepared);
         }
     }

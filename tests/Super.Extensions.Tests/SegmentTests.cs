@@ -165,15 +165,14 @@ public sealed class SegmentTests : IDisposable
     [InlineData(true)]
     public async Task ASaveSendsWhatIsQueuedFirst(bool unload)
     {
-        // Without a flush the batch would wait for half a minute.
-        var sink = new Sink();
+        // Without a flush the batch would wait for half a minute. The process can end after an unload, so both wait for the sink.
+        var sink = new Sink { Delay = TimeSpan.FromMilliseconds(300) };
         var pipeline = new SinkPipeline(sink, new() { BatchDelay = TimeSpan.FromSeconds(30) });
         var app = Create(Queueing(pipeline));
         await RunToBookmark(app);
         Assert.Empty(sink.Names);
         if (unload) await Unload(app);
         else app.Persist(Timeout);
-        if (unload) SpinWait.SpinUntil(() => sink.Names.Length > 0, Timeout);
         Assert.Equal(["Order"], sink.Names);
         Assert.False(pipeline.IsClosing);
         if (!unload) await Unload(app);
@@ -240,6 +239,50 @@ public sealed class SegmentTests : IDisposable
         // The limit ends with the action.
         Assert.All(pipelines, pipeline => Assert.True(pipeline.Flush()));
         foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
+    // The limit of the host can be much longer than the timeouts of the sinks.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheTimeoutsOfStuckSinksDoNotAddUp(bool close)
+    {
+        var sinks = Enumerable.Range(0, 4).Select(_ => new Sink { Block = true }).ToArray();
+        var pipelines = sinks.Select(sink => new SinkPipeline(sink, new() { DrainTimeout = TimeSpan.FromSeconds(1) })).ToArray();
+        foreach (var pipeline in pipelines) Assert.True(pipeline.TryEnqueue(new("Order")));
+        var clock = Stopwatch.StartNew();
+        SinkPipeline.RunWithin(Timeout, () =>
+        {
+            SinkPipeline.BeginFlush(pipelines);
+            foreach (var pipeline in pipelines)
+                if (close) pipeline.Dispose();
+                else Assert.False(pipeline.Flush());
+        });
+        Assert.InRange(clock.ElapsedMilliseconds, 900, 2900);
+        foreach (var sink in sinks) sink.Release();
+        // Later flushes have their own time again.
+        if (!close) Assert.All(pipelines, pipeline => Assert.True(pipeline.Flush()));
+        foreach (var pipeline in pipelines) pipeline.Dispose();
+    }
+
+    [Fact]
+    public void ACheckpointDoesNotWaitForEventsOfAnotherRun()
+    {
+        var sink = new Sink { Delay = TimeSpan.FromMilliseconds(200) };
+        var pipeline = new SinkPipeline(sink, new() { BatchDelay = TimeSpan.FromSeconds(30) });
+        for (int save = 1; save <= 2; save++)
+        {
+            Assert.True(pipeline.TryEnqueue(new("Mine")));
+            pipeline.BeginFlush(Environment.TickCount64);
+            Assert.True(SpinWait.SpinUntil(() => sink.Exporting, Timeout));
+            Assert.True(pipeline.TryEnqueue(new("Other")));
+            var clock = Stopwatch.StartNew();
+            pipeline.AwaitCheckpoint(Environment.TickCount64 + 10_000);
+            Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
+            // The second save sends the other event of the first one too. No wait was skipped.
+            Assert.Equal(save, sink.Names.Count(name => name == "Mine"));
+        }
+        pipeline.Dispose();
     }
 
     private static Sequence Queueing(params SinkPipeline[] pipelines) => new()
@@ -311,13 +354,18 @@ public sealed class SegmentTests : IDisposable
         private readonly ManualResetEventSlim _answer = new();
         private readonly List<string> _names = [];
         internal bool Block { get; init; }
+        internal TimeSpan Delay { get; init; }
+        internal bool Exporting { get; private set; }
         internal string[] Names { get { lock (_names) return [.. _names]; } }
         internal void Release() => _answer.Set();
 
         public ValueTask ExportAsync(IReadOnlyList<SinkEvent> batch, CancellationToken cancellationToken)
         {
+            Exporting = true;
             if (Block) _answer.Wait(Timeout, CancellationToken.None);
+            if (Delay > TimeSpan.Zero) Thread.Sleep(Delay);
             lock (_names) _names.AddRange(batch.Select(static item => item.Name));
+            Exporting = false;
             return ValueTask.CompletedTask;
         }
 
