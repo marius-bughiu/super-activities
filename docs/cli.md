@@ -15,6 +15,8 @@ known vulnerabilities, licenses, signatures and risky feeds.
 Use [`super sarif`](sarif.md) to turn Workflow Analyzer JSON into SARIF 2.1.0.
 The [GitHub action](../.github/actions/super-sarif) can analyze one project and
 upload the report to code scanning.
+Use [`super guard`](agent-guard.md) as a hook of Claude Code, Codex and other coding
+agents. It allows, asks or denies their `uip` commands and records each decision.
 
 ## Try one project
 

@@ -66,7 +66,8 @@ public sealed class EventLogContractTests
     {
         Assert.Equal((Log, Provider), (SecurityEventLogSink.Log, SecurityEventLogSink.Source));
         var names = JsonNode.Parse(Schema)!["properties"]![SecurityRecord.Name]!["examples"]!.AsArray().Select(name => name!.GetValue<string>());
-        Assert.Equal(names.Order(), Published.Select(line => line.Kind).Distinct().Order());
+        // The CLI writes the commands of coding agents to its own files and never to this log.
+        Assert.Equal(names.Where(name => name != "agent.command").Order(), Published.Select(line => line.Kind).Distinct().Order());
         Assert.Distinct(Ids);
         Assert.Equal(Published.Where(line => line.Id != 103).Select(line => (line.Id, line.Kind)),
             SecurityLogEntry.Ids.Select(pair => (pair.Value, pair.Key)).Order());

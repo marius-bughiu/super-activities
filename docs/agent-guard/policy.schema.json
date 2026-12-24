@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/agent-guard/policy.schema.json",
+  "title": "Super guard policy",
+  "description": "Which uip commands a coding agent may run. super guard also refuses command names that its table does not hold.",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "classes": {
+      "description": "Answer for each class of commands. A class that is left out keeps its default.",
+      "type": "object",
+      "properties": {
+        "local": { "description": "Works on local files. Default allow.", "$ref": "#/$defs/answer" },
+        "read": { "description": "Reads from the tenant. Default allow.", "$ref": "#/$defs/answer" },
+        "credentialRead": { "description": "Can print a credential or a signed address. Default deny.", "$ref": "#/$defs/answer" },
+        "tenantWrite": { "description": "Changes or starts something in the tenant. Default ask.", "$ref": "#/$defs/answer" },
+        "publish": { "description": "Publishes, deploys or upgrades. Default ask.", "$ref": "#/$defs/answer" },
+        "destructive": { "description": "Deletes or revokes something in the tenant. Default deny.", "$ref": "#/$defs/answer" },
+        "control": { "description": "Changes the sign-in or the CLI, or runs code of its own. Default ask.", "$ref": "#/$defs/answer" }
+      },
+      "additionalProperties": false
+    },
+    "commands": {
+      "description": "Answer for one command or for a group, such as \"or jobs start\" or \"or jobs\". The longest name wins over its class.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$" },
+      "additionalProperties": { "$ref": "#/$defs/answer" }
+    },
+    "unknown": {
+      "description": "Answer for a command that is not in the table or that cannot be read. Default deny.",
+      "enum": ["ask", "deny"]
+    },
+    "tenants": {
+      "description": "Names of the only tenants to use. Each command that reaches a tenant must then have --tenant.",
+      "$ref": "#/$defs/names"
+    },
+    "folders": {
+      "description": "Paths, keys or IDs of the only folders to use. Each command that changes something must then name one.",
+      "$ref": "#/$defs/names"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "answer": { "enum": ["allow", "ask", "deny"] },
+    "names": { "type": "array", "items": { "type": "string", "pattern": "\\S" }, "uniqueItems": true }
+  }
+}

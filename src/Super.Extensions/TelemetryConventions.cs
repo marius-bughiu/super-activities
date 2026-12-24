@@ -4,11 +4,11 @@ namespace Super.Extensions;
 public static class TelemetrySchema
 {
     /// <summary>Semantic version of the attribute names, types and units used by versioned events.</summary>
-    public const string Version = "1.2.0";
+    public const string Version = Shared.SecurityEnvelope.TelemetryVersion;
     /// <summary>Address of the OpenTelemetry schema file for <see cref="Version"/>.</summary>
     public const string Url = "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/schemas/" + Version;
     /// <summary>Namespace for Super-defined attributes, including the trailing dot.</summary>
-    public const string Prefix = "io.github.marius_bughiu.super.";
+    public const string Prefix = Shared.SecurityEnvelope.Prefix;
 }
 
 /// <summary>

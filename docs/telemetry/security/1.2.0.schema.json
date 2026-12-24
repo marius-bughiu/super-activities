@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/marius-bughiu/super-activities/main/docs/telemetry/security/1.2.0.schema.json",
   "title": "Super security event",
-  "description": "One flat record of a workflow action, a run outcome or an explicit report. See 1.2.0.md for the meaning of each field and the compatibility policy.",
+  "description": "One flat record of a workflow action, a run outcome, an AI call, an agent command or an explicit report. See 1.2.0.md for the meaning of each field and the compatibility policy.",
   "type": "object",
   "required": [
     "io.github.marius_bughiu.super.security.time",
@@ -32,7 +32,7 @@
         "file.write", "file.move", "file.delete", "process.start",
         "code.invoke", "powershell.invoke", "python.invoke", "database.execute",
         "ui.target", "ai.invoke", "mcp.invoke", "ai.call",
-        "run.started", "run.completed", "run.faulted", "business", "test"
+        "agent.command", "run.started", "run.completed", "run.faulted", "business", "test"
       ]
     },
     "io.github.marius_bughiu.super.security.category_uid": {
@@ -110,6 +110,46 @@
       "$ref": "#/$defs/text"
     },
 
+    "io.github.marius_bughiu.super.agent.name": {
+      "description": "Coding agent whose hook asked. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.agent.session.id": {
+      "description": "Session ID that the agent supplied. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.agent.tool_call.id": {
+      "description": "ID of the tool call that the agent supplied. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.agent.cwd": {
+      "description": "Folder in which the agent works. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
+    "io.github.marius_bughiu.super.agent.git.commit": {
+      "description": "Commit that was checked out in that folder. Since 1.2.0.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "io.github.marius_bughiu.super.agent.command": {
+      "description": "The checked commands. Three asterisks replace each value that is not known to be harmless. Since 1.2.0.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "io.github.marius_bughiu.super.agent.command_class": {
+      "description": "Class of the strictest command. Since 1.2.0.",
+      "enum": ["local", "read", "credentialRead", "tenantWrite", "publish", "destructive", "control"]
+    },
+    "io.github.marius_bughiu.super.agent.decision": {
+      "description": "Answer to the agent. None leaves the decision to the agent. Since 1.2.0.",
+      "enum": ["allow", "none", "ask", "deny"]
+    },
+    "io.github.marius_bughiu.super.agent.rule": {
+      "description": "Rule that gave the answer. Since 1.2.0.",
+      "$ref": "#/$defs/text"
+    },
     "io.github.marius_bughiu.super.audit.chain.id": {
       "description": "Reserved for issue 59. Identifies one hash chain.",
       "$ref": "#/$defs/uuid"

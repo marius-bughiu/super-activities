@@ -1,0 +1,29 @@
+name: uip command table
+
+# UiPath builds its catalog from the help of all its tools, also before a release. This job reads
+# that file, so it neither installs those tools nor signs in. The nightly run of robot-compatibility.yml
+# walks the help of the CLI that the repository installs.
+on:
+  schedule:
+    - cron: '52 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/uip-commands.yml
+      - src/Super.Cli/Guard/uip-commands.json
+      - tools/guard/**
+
+permissions:
+  contents: read
+
+jobs:
+  published:
+    name: Published uip commands
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the command table with the catalog of UiPath
+        run: python3 -B tools/guard/check_commands.py --published

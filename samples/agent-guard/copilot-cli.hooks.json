@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "bash|powershell",
+        "command": "super guard --agent copilot-cli",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}

@@ -157,6 +157,14 @@
           "M.Super.Extensions.Abstractions": "[1.0.0, )"
         }
       },
+      "M.Super.Json.Activities": {
+        "type": "Project",
+        "dependencies": {
+          "Corvus.Text.Json": "[5.8.15, 5.8.15]",
+          "Newtonsoft.Json": "[13.0.3, )",
+          "System.Activities.ViewModels": "[1.20251103.2, )"
+        }
+      },
       "NuGet.Packaging": {
         "type": "CentralTransitive",
         "requested": "[7.6.0, )",
@@ -174,6 +182,12 @@
         "requested": "[7.6.0, )",
         "resolved": "7.6.0",
         "contentHash": "TpZxfOoQBQk/0r/2uc1A1qNYIKHkJGgOrWP+ax3nsNAUN/1BOQMDrgmGADogSA4hOXH1ZJiyeYg4Ca+vUW0sEg=="
+      },
+      "System.Activities.ViewModels": {
+        "type": "CentralTransitive",
+        "requested": "[1.20251103.2, )",
+        "resolved": "1.20251103.2",
+        "contentHash": "6F7OIIM/wpYGUDMdUXvQ/CU1gVgPX47vJZddFY0MJ51wD0v4mfwf0gXmnnvVP1LqhbsSb/PnvkMskH+FcRuXdw=="
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "CentralTransitive",

@@ -31,6 +31,9 @@ Check those packages for known vulnerabilities, licenses, signatures and risky f
 `super deps audit ./Orders --configfile ./nuget.config`. It exits 1 for a finding and 3 if a check could not run.
 Public databases hold few advisories for UiPath packages, so read the
 [audit guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/dependency-audit.md) before you rely on a clean result.
+Use `super guard --agent claude-code` as a hook that checks the `uip` commands of a coding agent and
+records each decision. The [guard guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/agent-guard.md)
+has the default policy, templates for five agents and the limits. A hook is a guardrail and no security boundary.
 
 Use `super jobs --help` to list jobs in one Orchestrator folder. Check the
 [deployment and credential requirements](https://github.com/marius-bughiu/super-activities/blob/main/docs/cli.md#list-orchestrator-jobs)

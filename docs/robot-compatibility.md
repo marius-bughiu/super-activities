@@ -923,3 +923,26 @@ Robot 24.10 and 2026.10 with synthetic data. Record the Studio and Robot build, 
    the project and record whether `Before` and `After` run.
 9. **UiPath tracing.** On Robot 2026.10 turn activity tracing on and record what the platform reports for the
    coded workflow. Confirm that it does not change the events of Super.
+
+## Verify the agent guard
+
+**Every check below is unverified.** The tests of [super guard](agent-guard.md) use payloads from the documentation of
+each agent. No agent has run it. Use a test tenant, synthetic data and an identity without rights in production. Record the
+version of the agent, its operating system and the `super` version with each result.
+
+1. **Install.** Merge the [template](../samples/agent-guard/README.md) of the agent and confirm that it lists the hook. In Codex, trust
+   it with `/hooks`.
+2. **Decisions.** Ask the agent to run `uip --version`, `uip rpa analyze`, `uip rpa publish`, `uip rpa obliterate` and
+   `cd . && uip rpa publish`. Expect allow, allow, ask, deny and ask. Codex and Gemini CLI must deny instead of asking. Answer
+   no to each question. In Claude Code also run `uip rpa publish` with the Monitor tool and as an inserted command of a test skill.
+   Expect ask and deny.
+3. **Payload.** Confirm one audit record for each `uip` command, with the session and the folder of the agent.
+4. **Modes.** Repeat `uip rpa publish` in the mode that skips questions, and in autopilot of Copilot CLI. Commit the Copilot template to
+   a test repository, install `super` in the setup steps and repeat it in the cloud agent. Record whether the command stops.
+5. **Failure.** Rename `super` and repeat `uip rpa publish`. The command must not run. Then replace `super` with a program that
+   waits longer than the timeout and record what happens.
+6. **Windows.** Repeat steps 2 and 5 on Windows with PowerShell, and with Git Bash where the agent supports it.
+7. **Antigravity.** Repeat step 2 in the App, the CLI, the IDE and one IDE extension. Then choose "Always Allow" for a `uip` command and
+   repeat it. Expect a question again. Record the oldest version that knows `force_ask`.
+8. **Command table.** Confirm that the CI step that compares the table with the installed `uip` help passes, and that it reports a
+   command that you remove from the table.

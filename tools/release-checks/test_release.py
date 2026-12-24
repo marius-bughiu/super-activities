@@ -141,7 +141,7 @@ class TrainTests(unittest.TestCase):
             history = self.root / "src" / package.removeprefix("M.") / "obj/package-history"
             history.mkdir(parents=True)
         for file, expected in (("Analyzer/AnalyzerModels.cs", {CORE, release.GOVERNANCE}),
-                               ("Secrets/SecretScanner.cs", {release.GOVERNANCE}),
+                               ("Secrets/SecretScanner.cs", {release.GOVERNANCE, CLI}),
                                ("Secrets/SecretFormats.cs", {release.GOVERNANCE, API, CLI})):
             with self.subTest(file=file):
                 for package in packages:

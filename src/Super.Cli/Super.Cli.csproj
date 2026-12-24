@@ -7,8 +7,8 @@
     <PackageId>M.Super.Cli</PackageId>
     <MinVerTagPrefix>M.Super.Cli-v</MinVerTagPrefix>
     <GenerateStudioDocs>false</GenerateStudioDocs>
-    <Description>Check or add Super Initialize in UiPath workflows, export analyzer findings to SARIF, list Orchestrator jobs, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
-    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit vulnerabilities</PackageTags>
+    <Description>Check or add Super Initialize in UiPath workflows, export analyzer findings to SARIF, list Orchestrator jobs, check the uip commands of coding agents, inventory automation packages and DLLs as CycloneDX or SPDX, and audit dependencies for vulnerabilities, licenses, signatures and feeds.</Description>
+    <PackageTags>UiPath RPA XAML workflow analyzer Super CLI dotnet-tool SBOM CycloneDX SPDX SARIF dependency audit vulnerabilities coding agent hook</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Super.Cli.Tests" />
@@ -20,5 +20,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <EmbeddedResource Include="Dependencies/default-policy.json" LogicalName="default-policy.json" />
     <EmbeddedResource Include="Dependencies/known-ids.txt" LogicalName="known-ids.txt" />
+    <Compile Include="../Shared/Secrets/*.cs" Link="Shared/Secrets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Guard/uip-commands.json" LogicalName="uip-commands.json" />
   </ItemGroup>
 </Project>

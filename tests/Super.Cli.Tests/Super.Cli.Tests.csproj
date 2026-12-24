@@ -6,6 +6,8 @@
     <!-- The Corvus analyzer recommends UTF-8 literals for unrelated assertions. -->
     <NoWarn>$(NoWarn);CTJ001</NoWarn>
     <DefineConstants>$(DefineConstants);SUPER_CLI</DefineConstants>
+    <!-- The analyzers of the JSON Schema engine come with Super.Json.Activities. These tests do not use its API. -->
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- Validates SARIF against the official schema. -->
@@ -14,6 +16,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../src/Super.Cli/Super.Cli.csproj" />
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
@@ -21,5 +24,7 @@
     <None Include="Data/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Super.Extensions.Tests/AnalyzerFixtures/*.xaml" Link="AnalyzerFixtures/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/agent-guard/*.json;../../docs/agent-guard/*.json;../../docs/telemetry/security/1.*.schema.json"
+          Link="guard/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

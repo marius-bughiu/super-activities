@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          {
+            "name": "super-guard",
+            "type": "command",
+            "command": "super guard --agent gemini-cli || exit 2",
+            "timeout": 30000
+          }
+        ]
+      }
+    ]
+  }
+}

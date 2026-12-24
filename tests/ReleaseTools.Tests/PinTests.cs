@@ -127,7 +127,7 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Extensions-v", "Shared/Secrets", false)]
     [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Secrets", false)]
     [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Secrets", true, "SecretFormats.cs")]
-    [InlineData("M.Super.Cli-v", "Shared/Secrets", false)]
+    [InlineData("M.Super.Cli-v", "Shared/Secrets", true)]
     [InlineData("M.Super.Cli-v", "Shared/Secrets", true, "SecretFormats.cs")]
     public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource,
         string file = "Workflow.cs")

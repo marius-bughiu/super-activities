@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Super.Shared;
 using static Super.Extensions.TelemetryConventions;
 
 namespace Super.Extensions;
@@ -16,8 +17,8 @@ internal sealed partial class SecurityRecord
 {
     internal const string Version = "1.2.0";
     internal const string Prefix = TelemetrySchema.Prefix + "security.";
-    internal const string Name = Prefix + "event";
-    internal const string Outcome = Prefix + "outcome";
+    internal const string Name = SecurityEnvelope.Event;
+    internal const string Outcome = SecurityEnvelope.Outcome;
     internal const string Label = Prefix + "label";
     internal const string OmittedFields = Prefix + "omitted_fields";
     internal const string UserName = "user.name";
@@ -33,7 +34,7 @@ internal sealed partial class SecurityRecord
     private readonly ExtensionDispatchTrackingParticipant _owner;
     private readonly RunContext _run;
     private readonly DateTime _time;
-    private readonly JsonObject _fields = new();
+    private readonly JsonObject _fields;
 
     internal string Kind { get; }
 
@@ -43,15 +44,7 @@ internal sealed partial class SecurityRecord
     internal SecurityRecord(ExtensionDispatchTrackingParticipant owner, RunContext run, DateTime time, string kind, string outcome)
     {
         (_owner, _run, _time, Kind) = (owner, run, time, kind);
-        // Keep the time and the routing fields first. Some collectors look for them near the start of a line.
-        // A fixed number of decimals also lets the text sort by time.
-        _fields[Prefix + "time"] = time.ToString("O", CultureInfo.InvariantCulture);
-        _fields[Prefix + "id"] = Guid.NewGuid();
-        _fields[Name] = kind;
-        _fields[Prefix + "category_uid"] = Category(kind);
-        _fields[Outcome] = outcome;
-        _fields[Prefix + "version"] = Version;
-        _fields[SchemaVersion] = TelemetrySchema.Version;
+        _fields = SecurityEnvelope.Create(time, kind, Category(kind), outcome, Version);
         _fields[WorkflowInstanceId] = run.WorkflowInstanceId;
         _fields[TraceId] = run.TraceId;
         if (run.JobId is { } job) _fields[JobKey] = job;
