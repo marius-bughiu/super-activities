@@ -67,8 +67,12 @@ public sealed class AdvisoryTests : IDisposable
         var advisory = Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
         Assert.Null(advisory.Severity);
         Assert.True(advisory.Unread);
-        _services.Reply(record, """{"id":"GHSA-other"}""");
-        Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
+        foreach (string other in new[] { """{"id":"GHSA-other"}""", """{"id":"GHSA-other","withdrawn":"2025-01-01T00:00:00Z"}""", """{"withdrawn":"2025-01-01T00:00:00Z"}""" })
+        {
+            _services.Reply(record, other);
+            advisory = Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
+            Assert.Equal(("GHSA-8g4q-xg66-9fp4", true), (advisory.Id, advisory.Unread));
+        }
         // The report has its own text for an advisory without a summary.
         _services.Reply(record, """{"id":"GHSA-8g4q-xg66-9fp4","summary":" ","database_specific":{"severity":"HIGH"}}""");
         advisory = Assert.Single((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);

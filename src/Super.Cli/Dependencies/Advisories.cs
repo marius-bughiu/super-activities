@@ -181,7 +181,12 @@ internal sealed class OsvApi(WebReader web, IReadOnlyList<string> privateIds) : 
         try
         {
             using var record = await web.JsonAsync(new Uri("https://api.osv.dev/v1/vulns/" + id), null, token);
-            if (record != null) return OsvRecord.IsWithdrawn(record.RootElement) ? null : OsvRecord.Read(record.RootElement, id);
+            if (record != null)
+            {
+                // Reading checks the ID, so the record of another advisory withdraws nothing.
+                var advisory = OsvRecord.Read(record.RootElement, id);
+                return OsvRecord.IsWithdrawn(record.RootElement) ? null : advisory;
+            }
         }
         catch (Exception error) when (error is UnavailableException or InvalidOperationException or KeyNotFoundException) { }
         return new(id, [], OsvRecord.Known(id), null, "OSV") { Unread = true };
