@@ -18,6 +18,13 @@
   connects it to `IBeforeAfterRun`. A run continues the trace of its caller, and
   `CodedRun.TraceParent` passes it on. `IRunRecordSink` implementations also receive the events
   of `SuperCode.Track`, which have no `Record` property.
+- [Redaction](https://github.com/marius-bughiu/super-activities/blob/main/docs/redaction-policy.md)
+  also masks passwords in connection strings and URLs, and tokens of more providers.
+
+- SUPER-005 now also recognizes Get Username/Password, and Get Credential from
+  UiPath.Credentials.Activities. The rule had a type name for Get Username/Password that
+  UiPath.System.Activities does not contain.
+
 - [OpenTelemetry traces](https://github.com/marius-bughiu/super-activities/blob/main/docs/opentelemetry.md)
   use a span tree that this package builds once per run. SUPER-005 and SUPER-006 also
   check the capture switch and the headers setting of the OpenTelemetry package.

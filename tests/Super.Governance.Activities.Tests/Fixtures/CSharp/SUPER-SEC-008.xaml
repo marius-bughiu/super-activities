@@ -1,0 +1,69 @@
+<Activity x:Class="Conversions"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:ss="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Protected" Type="InArgument(ss:SecureString)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="ss:SecureString" Name="protectedValue" />
+      <Variable x:TypeArguments="ui:PasswordCredentials" Name="login" />
+    </Sequence.Variables>
+    <ui:InvokeCode DisplayName="Review: conversion in code" Language="CSharp"
+        Code="IntPtr pointer = Marshal.SecureStringToGlobalAllocUnicode(protectedValue);&#xA;text = Marshal.PtrToStringUni(pointer);" />
+    <ui:InvokeCode DisplayName="Review: conversion in brackets" Language="CSharp"
+        Code="text = (new System.Net.NetworkCredential(&quot;&quot;, protectedValue)).Password;" />
+    <Assign DisplayName="Review: password of a login">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <mca:CSharpReference x:TypeArguments="x:String">text</mca:CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">login.Password</mca:CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="Review: value from a dictionary">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <mca:CSharpReference x:TypeArguments="x:String">text</mca:CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">new System.Net.NetworkCredential("", (SecureString)secrets["OrderSystem"]).Password</mca:CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="ST-SEC-009 reports this argument">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <mca:CSharpReference x:TypeArguments="x:String">text</mca:CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">new System.Net.NetworkCredential("", in_Protected).Password</mca:CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:InvokeCode DisplayName="Disabled conversion" Language="CSharp" Code="text = Marshal.PtrToStringUni(Marshal.SecureStringToBSTR(protectedValue));" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <WriteLine DisplayName="User name">
+      <WriteLine.Text>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">login.Username</mca:CSharpValue>
+        </InArgument>
+      </WriteLine.Text>
+    </WriteLine>
+    <ui:InvokeCode DisplayName="Other code" Language="CSharp" Code="var credential = new NetworkCredential(user, protectedValue);" />
+  </Sequence>
+</Activity>

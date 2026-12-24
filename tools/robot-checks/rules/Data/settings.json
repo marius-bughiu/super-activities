@@ -1,0 +1,7 @@
+{
+  "OrderSystem": {
+    "Endpoint": "https://orders.contoso.com/api",
+    "LoginAsset": "OrderSystemPassword",
+    "Password": "@@password@@"
+  }
+}

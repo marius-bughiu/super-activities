@@ -189,6 +189,30 @@ public sealed class PrivacyTests
         Assert.DoesNotContain("Jane", _memory.Text);
     }
 
+    // Super did not resolve these values. Only their format shows what they are.
+    [Fact]
+    public void ARecognizedCredentialNeverReachesARecord()
+    {
+        string token = "glpat-" + new string('x', 20);
+        var accepted = new List<bool>();
+        Run(new Sequence
+        {
+            Activities =
+            {
+                new GetRobotCredential { DisplayName = "Read " + token, AssetName = "Asset " + token },
+                new NetHttpRequest { RequestUrl = "https://orders:synthetic@intranet/export" },
+                new SendMail { Body = "Server=db;User Id=orders;Password=synthetic;Encrypt=true" },
+                SecurityActivityTests.Send(token, accepted)
+            }
+        }, rules: """[{"displayName":"*","arguments":["AssetName","RequestUrl","Body"]}]""");
+        Assert.Equal(("Read [redacted]", "Asset [redacted]"), (_memory.Actions[0].Step(), _memory.Actions[0].Input("AssetName")));
+        Assert.Equal("https://orders:[redacted]@intranet/export", _memory.Actions[1].Input("RequestUrl"));
+        Assert.Equal("Server=db;User Id=orders;Password=[redacted];Encrypt=true", _memory.Actions[2].Input("Body"));
+        // A masked label would no longer name the event, so the event stays out.
+        Assert.Equal([false], accepted);
+        Assert.Equal(3, _memory.Actions.Length);
+    }
+
     [Fact]
     public void ExceptionTextsInInputsAreHiddenFromEveryExtensionWhileInputsAreRecorded()
     {

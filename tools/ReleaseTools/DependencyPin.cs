@@ -50,13 +50,16 @@ internal static class DependencyPin
             var tag = tagPrefix + version;
             var path = "src/" + id["M.".Length..];
             // Keep in sync with release.py. PackAsTool ships its referenced project outputs too.
-            const string shared = ":(glob)src/Shared/*.cs";
+            const string shared = ":(glob)src/Shared/*.cs", analyzer = ":(glob)src/Shared/Analyzer/*.cs",
+                formats = "src/Shared/Secrets/SecretFormats.cs";
             string[] inputs = id switch
             {
-                "M.Super.Extensions" => [path, shared, ":(glob)src/Shared/Analyzer/*.cs"],
+                "M.Super.Extensions" => [path, shared, analyzer],
+                "M.Super.Extensions.Abstractions" => [path, formats],
+                "M.Super.Governance.Activities" => [path, shared, analyzer, ":(glob)src/Shared/Secrets/*.cs"],
                 "M.Super.Guardrails.Activities" => [path, ":(glob)src/Shared/Guardrails/*.cs"],
                 "M.Super.Activities" or "M.Super.Json.Activities" => [path, ":(glob)src/Shared/Business/*.cs"],
-                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions"],
+                "M.Super.Cli" => [path, shared, "src/Super.Extensions.Core", "src/Super.Extensions.Abstractions", formats],
                 _ => [path]
             };
             if (Changed(repository, tag, inputs))

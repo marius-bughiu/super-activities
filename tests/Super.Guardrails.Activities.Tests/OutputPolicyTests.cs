@@ -79,6 +79,7 @@ public sealed class OutputPolicyTests
     [InlineData("Use .NET 8.0, e.g. version 8.0.14.")]
     [InlineData("Résultat vérifié.\n確認しました。")]
     [InlineData("Order\u200B received\u200B. Next item.")]
+    [InlineData("Leave the method early with if (password == null) return;")]
     public void OrdinaryProsePassesWithoutConfiguration(string text)
     {
         Assert.Empty(OutputPolicy.Read(null).Check(text));

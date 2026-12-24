@@ -28,7 +28,8 @@ internal static class AnalyzerModels
     internal static IEnumerable<IActivityModel> Active(IWorkflowModel workflow) =>
         Walk(workflow).Select(step => step.Activity);
 
-    internal static IEnumerable<(IActivityModel Activity, bool InLoop)> Walk(IWorkflowModel workflow)
+    // Content of Comment Out never runs, but the published package still contains it.
+    internal static IEnumerable<(IActivityModel Activity, bool InLoop)> Walk(IWorkflowModel workflow, bool disabled = false)
     {
         if (workflow.Root is not { } root) yield break;
         var seen = new HashSet<IActivityModel>(ReferenceEqualityComparer.Instance);
@@ -37,7 +38,7 @@ internal static class AnalyzerModels
         while (pending.TryPop(out var step))
         {
             var activity = step.Activity;
-            if (!seen.Add(activity) || Placement.IsDisabled(activity.Type)) continue;
+            if (!seen.Add(activity) || !disabled && Placement.IsDisabled(activity.Type)) continue;
             yield return step;
             bool loop = step.InLoop || TypeName(activity) is
                 "System.Activities.Statements.While" or "System.Activities.Statements.DoWhile" or

@@ -1,16 +1,24 @@
-# Enforce Super coverage before publishing
+# Enforce Workflow Analyzer rules before publishing
 
-Use the [shared Workflow Analyzer rules](RuleConfig.json) for teams that
-require Super in their UiPath projects. Two errors protect different steps.
+Use the [sample ruleset](RuleConfig.json) to apply the same checks to every
+UiPath project of a team. Two packages supply the rules. Each works alone.
+
+- `M.Super.Extensions` supplies SUPER-001 to SUPER-009. They check how a
+  project uses Super.
+- `M.Super.Governance.Activities` supplies the [security rules](security-rules.md)
+  SUPER-SEC-001 to SUPER-SEC-008. They look for exposed credentials and unsafe calls.
+
+Two errors in the sample protect different steps of Super coverage.
 [ST-USG-027](https://docs.uipath.com/studio/standalone/latest/user-guide/st-usg-027)
 requires the `M.Super.Extensions` dependency. That package supplies SUPER-001,
 which checks the placement of **Super Initialize** in each XAML entry point.
+Remove the ST-USG-027 entry if you only want the security rules.
 Install a version containing the rules you want to enforce. Listing a rule
 in a policy does not install its implementation.
 
 ## Rules
 
-Studio loads the nine rules from `M.Super.Extensions`. Policy severity
+Studio loads these nine rules from `M.Super.Extensions`. Policy severity
 overrides the defaults below. Use **Analyze Project** to include checks
 that need the whole project, including isolated targets.
 
@@ -79,11 +87,19 @@ trace format or confirm that the child uses it. Member names such as
 `Isolated` and `Workflow file name` were checked in English. A localized
 or third-party designer can expose different names.
 
-For new extension packages in this repository, link
-[AnalyzerModels.cs](../src/Shared/Analyzer/AnalyzerModels.cs) and
-[Placement.cs](../src/Shared/Placement.cs) with the host-supplied Studio
-API. The shared helpers walk enabled activities once and read model
-members without evaluating expressions.
+## Make the rules available
+
+Studio loads custom rules from three places. SUPER-001 to SUPER-009 need the
+first one, because they check a project that uses `M.Super.Extensions`.
+
+| Source of the rules | Use it for | What to do |
+| --- | --- | --- |
+| Project dependency | A single project, and CI | Install the package in the project. The published process includes it. ST-USG-010 can report `M.Super.Governance.Activities` as [unused](security-rules.md#start-with-one-project). |
+| Policy | All projects of a team, without a dependency in each one | Follow UiPath's steps to [deploy a rule package with a policy](https://docs.uipath.com/sdk/other/latest/developer-guide/building-workflow-analyzer-rules#at-global-level). Use a feed that Studio can read without credentials. |
+| Rules folder | Machines without access to a feed | Copy `lib/net6.0/Super.Governance.Activities.dll` from the package to a folder that only administrators can change. Enter it under **Location → Workflow Analyzer Rules Location** in the policy. UiPath advises against this way, because antivirus software can block the file. |
+
+The last two are possible because `M.Super.Governance.Activities` depends on no other
+package. We have [not verified](robot-compatibility.md#security-rules-in-studio) them in Studio.
 
 ## Configure a Studio policy in Automation Ops
 
@@ -93,8 +109,13 @@ members without evaluating expressions.
    other rules and counters. For an existing ST-USG-027, append
    `M.Super.Extensions` to the comma-separated `RequiredPackages` value if
    missing. Keep any stricter package version constraint. The sample alone
-   can disable other checks. Store the merged file at a stable path all
+   can disable other checks, including the UiPath rules ST-SEC-007 to ST-SEC-009.
+   Store the merged file at a stable path all
    Studio clients can read and only policy maintainers can write.
+   A `null` parameter keeps the default of the rule. Set `ErrorLevel` to
+   `Error` for each [security rule](security-rules.md) that must block publishing.
+   Use its `Suppressions` and other [parameters](security-rules.md#parameters) for
+   approved exceptions.
 2. **Choose the Studio profile.** In Automation Ops, open **Governance →
    Policies**. Duplicate the existing Studio policy or create a product
    policy using a template compatible with your Studio version. The
@@ -126,6 +147,8 @@ dependencies after each package change. Run **Analyze Project**, then try
 | A plain sequence with Write Line and no Super dependency | ST-USG-027 blocks publishing. |
 | Add `M.Super.Extensions` as a direct dependency, leaving the sequence unchanged | SUPER-001 blocks publishing. |
 | Place an enabled Super Initialize before Write Line in each entry point | Both errors clear. With no other errors, publishing can proceed. |
+| Install `M.Super.Governance.Activities`, set SUPER-SEC-001 to Error and enter a made-up password in the **Password** of an HTTP Request | SUPER-SEC-001 blocks publishing and does not show the password. |
+| Add the workflow and the display name of that activity to **Suppressions** | The error clears. |
 
 Repeat with a second entry point or test case missing initialization to
 check that the policy covers the whole project. Cancel before uploading
@@ -137,6 +160,10 @@ Projects created outside Studio need their own check. Pin the [UiPath CLI
 and RPA tool](../tools/robot-checks/package.json) to `1.208.0` and use a
 Windows runner for Windows projects. The analyzer can load project
 dependencies. Use trusted sources and keep raw reports private.
+The CLI loads the security rules if the project depends on
+`M.Super.Governance.Activities`. To keep that dependency out of the published
+process, add it to a temporary copy of the project in the CI job. See the
+[state of our own CLI check](robot-compatibility.md#security-rules-in-studio).
 
 To test the sample in Bash, use a signed-out runner with the required
 packages available. Run from a checkout containing `Orders/project.json`
@@ -163,3 +190,40 @@ A signed-in tenant's published policy takes precedence over a requested
 file. Repeat the negative tests under the identity used by CI. A successful
 [SARIF conversion](sarif.md) only verifies the report. The CLI tests cannot
 confirm that Studio has applied a policy or blocked publishing.
+
+On a Windows machine with Studio, `UiPath.Studio.CommandLine.exe` runs the
+same analysis with the same file. We have not checked this command yet.
+
+```powershell
+UiPath.Studio.CommandLine.exe analyze -p "C:\Orders\project.json" -c "C:\Policies\RuleConfig.json"
+```
+
+## Add a rule
+
+[rules.json](rules.json) lists every rule ID with its package, scope, default
+severity and guide. Change it together with the rule, the table in the guide and
+[RuleConfig.json](RuleConfig.json). The [registry test](../tests/Super.AppInsights.Activities.Tests/RuleRegistryTests.cs)
+compares all four with the rules that the packages register. It fails if two rules
+share an ID, if an ID starts with a UiPath prefix, if its family is not reserved
+and if a package is missing from the list of assemblies that it loads. A family
+without rules is reserved for planned work.
+
+For a security rule, add an unsafe and a safe example to the
+[VB and C# fixtures](../tests/Super.Governance.Activities.Tests/Fixtures) and to the
+[workflows that the UiPath CLI analyzes](../tools/robot-checks/rules). Never put a matched value into
+a message. [Measure the false positives](security-rules.md#results-on-public-samples) again.
+
+UiPath documents rules with the prefixes ST, UI, UX, SY, TA, XL and MA. Its packages
+contain more: WB in WebAPI 1.21.1 and 2.5.3, and RT, HA and PT in UI Automation
+24.10.20 and 26.10.11. UiPath can add others, so check before you reserve a family.
+
+Compile the [analyzer helpers](../src/Shared/Analyzer) and [Placement.cs](../src/Shared/Placement.cs)
+into a package with rules and reference the host-supplied Studio API privately. The
+helpers walk enabled activities once and read model members without evaluating
+expressions. [SecretScanner.cs](../src/Shared/Secrets/SecretScanner.cs) decides whether
+text is a credential. [Add a new credential format](redaction-policy.md#build-an-extension) to
+[SecretFormats.cs](../src/Shared/Secrets/SecretFormats.cs), which redaction uses for every exported value.
+
+`M.Super.Governance.Activities` compiles these files too and references no Super package.
+None of its rules needs the settings or the runtime of `M.Super.Extensions`. A rule
+that reads Super settings, such as SUPER-005, belongs in `M.Super.Extensions`.

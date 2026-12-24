@@ -32,6 +32,7 @@ Older versions and prereleases do not receive backports. Reports on any version 
 | [M.Super.Config.Activities](src/Super.Config.Activities) | Unreleased |
 | [M.Super.Coordination.Activities](src/Super.Coordination.Activities) | Unreleased |
 | [M.Super.Diagnostics.Activities](src/Super.Diagnostics.Activities) | Unreleased |
+| [M.Super.Governance.Activities](src/Super.Governance.Activities) | Unreleased |
 | [M.Super.Guardrails.Activities](src/Super.Guardrails.Activities) | Unreleased |
 | [M.Super.Http.Activities](src/Super.Http.Activities) | Unreleased |
 | [M.Super.Json.Activities](src/Super.Json.Activities) | Unreleased |

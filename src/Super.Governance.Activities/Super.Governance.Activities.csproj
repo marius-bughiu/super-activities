@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.Governance.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.Governance.Activities-v</MinVerTagPrefix>
+    <Description>Workflow Analyzer rules for UiPath projects. Find hardcoded secrets, insecure transport, SQL and commands built from values, and credentials that reach logs. Runs in Studio and the UiPath CLI.</Description>
+    <PackageTags>UiPathActivities UiPath RPA workflow analyzer governance security rules secrets</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Analyzer/*.cs" Link="Shared/Analyzer/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Secrets/*.cs" Link="Shared/Secrets/%(Filename)%(Extension)" />
+    <!-- Studio and the CLI supply the analyzer. The rules need no other package. -->
+    <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />
+    <InternalsVisibleTo Include="Super.Governance.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+  </ItemGroup>
+</Project>

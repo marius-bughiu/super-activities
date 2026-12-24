@@ -16,6 +16,7 @@ import verify
 from package_history import ROOT, git
 
 CHECKS = ROOT / "tools/release-checks"
+GOVERNANCE = "M.Super.Governance.Activities"
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 
@@ -25,10 +26,14 @@ def tags(versions):
 
 def source_paths(package):
     paths = ["src/" + package.removeprefix("M.")]
-    if package in ("M.Super.Extensions", manifest.CLI):
+    if package in ("M.Super.Extensions", GOVERNANCE, manifest.CLI):
         paths.append(":(glob)src/Shared/*.cs")
-    if package == "M.Super.Extensions":
+    if package in ("M.Super.Extensions", GOVERNANCE):
         paths.append(":(glob)src/Shared/Analyzer/*.cs")
+    if package == GOVERNANCE:
+        paths.append(":(glob)src/Shared/Secrets/*.cs")
+    if package in (manifest.ABSTRACTIONS, manifest.CLI):
+        paths.append("src/Shared/Secrets/SecretFormats.cs")
     if package == "M.Super.Guardrails.Activities":
         paths.append(":(glob)src/Shared/Guardrails/*.cs")
     if package in ("M.Super.Activities", "M.Super.Json.Activities"):

@@ -1,0 +1,64 @@
+<Activity x:Class="Conversions"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:ss="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_Protected" Type="InArgument(ss:SecureString)" />
+  </x:Members>
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="ss:SecureString" Name="protectedValue" />
+      <Variable x:TypeArguments="ui:PasswordCredentials" Name="login" />
+    </Sequence.Variables>
+    <ui:InvokeCode DisplayName="Review: conversion in code" Language="VBNet"
+        Code="text = New System.Net.NetworkCredential(String.Empty, protectedValue).Password" />
+    <ui:InvokeCode DisplayName="Review: conversion in brackets" Language="VBNet"
+        Code="Return (New System.Net.NetworkCredential(&quot;&quot;, protectedValue)).Password" />
+    <Assign DisplayName="Review: password of a login">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[text]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[login.Password]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="Review: value from a dictionary">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[text]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[New NetworkCredential("", DirectCast(secrets("OrderSystem"), SecureString)).Password]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Sequence DisplayName="Review: default value">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="copy" Default="[login.Password]" />
+      </Sequence.Variables>
+    </Sequence>
+    <Assign DisplayName="ST-SEC-009 reports this variable">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[text]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[New NetworkCredential("", protectedValue).Password]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <Assign DisplayName="ST-SEC-009 reports this argument">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[text]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[Marshal.PtrToStringBSTR(Marshal.SecureStringToBSTR(in_Protected))]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <WriteLine DisplayName="Disabled conversion" Text="[login.Password]" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:HttpClient DisplayName="Protected value" EndPoint="https://orders.contoso.com/api" SecurePassword="[login.SecurePassword]" />
+    <WriteLine DisplayName="User name" Text="[login.Username]" />
+    <ui:InvokeCode DisplayName="Other code" Language="VBNet" Code="Dim credential = New NetworkCredential(user, protectedValue)" />
+  </Sequence>
+</Activity>

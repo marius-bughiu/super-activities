@@ -105,7 +105,7 @@ All JSON fields are optional. A policy can look like this.
 | --- | --- |
 | `output.length` | Reply exceeds `maxLength`. Set a limit from 1 through 65,536. |
 | `output.url` | A recognized link or domain is malformed or outside the allow-list, or matching timed out. |
-| `output.sensitive` | A [shared detector](../src/Super.Extensions.Abstractions/RedactionDetectors.cs) matched or its safety budget was exhausted. |
+| `output.sensitive` | A [shared detector](redaction-policy.md#check-what-ran) matched or its safety budget was exhausted. |
 | `output.invalid-policy` | The reader failed, Super settings were disabled, or the policy is invalid. |
 
 Invalid configuration or excess length stops the check early. The two other

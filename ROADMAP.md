@@ -1,6 +1,6 @@
 # Super Activities roadmap
 
-> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 16 existing and 19 proposed packages<!-- /GEN:COUNTS -->
+> **Status:** proposal for discussion · **Last reviewed:** 2026-12-16 · <!-- GEN:COUNTS -->20 epics, 167 items, 17 existing and 18 proposed packages<!-- /GEN:COUNTS -->
 >
 > Every item below is a GitHub issue with type, area, package, priority, horizon and size labels. Epics are parent issues
 > and the items are their sub-issues. Comment on an issue to discuss it; this file is the overview.
@@ -348,7 +348,7 @@ The [CLI](docs/cli.md) bundles Core and Abstractions in its tool archive.
 | `M.Super.Sentry.Activities` | Proposed | Sentry error tracking for robot failures. | `M.Super.Extensions` | [`pkg/sentry`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/sentry) |
 | `M.Super.Siem.Activities` | Existing | [Security events](docs/security-events.md) in local JSON Lines files and the [Windows event log](docs/event-log.md). SIEM sinks (Sentinel, Splunk HEC, syslog CEF/LEEF, Elastic) and an Orchestrator audit-log forwarder remain proposed. | `M.Super.Extensions` | [`pkg/siem`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/siem) |
 | `M.Super.Audit.Activities` | Existing | [Get Job Provenance](docs/job-provenance.md). Tamper-evident audit trails, evidence sealing and entitlement reports remain proposed. | `M.Super.Extensions` | [`pkg/audit`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/audit) |
-| `M.Super.Governance.Activities` | Proposed | Security and best-practice analyzer rules, runtime policy guard, guarded scope, compliance manifest and AI usage budgets. | `M.Super.Extensions` | [`pkg/governance`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/governance) |
+| `M.Super.Governance.Activities` | Existing | [Security analyzer rules](docs/security-rules.md). Best-practice rules, runtime policy guard, guarded scope, compliance manifest and AI usage budgets remain proposed. | — | [`pkg/governance`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/governance) |
 | `M.Super.DataProtection.Activities` | Proposed | Redaction, tokenization, masking and KMS-backed field encryption activities. | `M.Super.Extensions.Abstractions` | [`pkg/data-protection`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/data-protection) |
 | `M.Super.SecOps.Activities` | Proposed | Activities for security teams: IOC toolkit, threat and vulnerability intel, evidence queries, identity containment, email triage, certificates. | — | [`pkg/secops`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/secops) |
 | `M.Super.Templates` | Proposed | `dotnet new` templates for activity packages and Super extensions, and Studio process templates with Super preconfigured. | — | [`pkg/templates`](https://github.com/marius-bughiu/super-activities/issues?q=is%3Aissue%20is%3Aopen%20label%3Apkg/templates) |
@@ -543,7 +543,7 @@ Tracking issue: [#175](https://github.com/marius-bughiu/super-activities/issues/
 ### Governance: policy guard and analyzer rules
 
 <!-- GEN:EPIC:GOV -->
-Let security and CoE teams define and enforce what automations may contain and do, for workflows written by people and by coding agents. The package provides SUPER-SEC and best-practice analyzer rules, coverage rules that stop Super-based controls from silently going dark, a runtime Policy Guard with monitor and enforce modes, a Guarded Scope for prevention, and signed, centrally managed policy.
+Let security and CoE teams define and enforce what automations may contain and do, for workflows written by people and by coding agents. `M.Super.Governance.Activities` provides [security analyzer rules](docs/security-rules.md) and Extensions provides [coverage rules](docs/governance.md) that stop Super-based controls from silently going dark. Further proposals include best-practice rules, a runtime Policy Guard with monitor and enforce modes, a Guarded Scope for prevention, and signed, centrally managed policy.
 
 Tracking issue: [#176](https://github.com/marius-bughiu/super-activities/issues/176)
 

@@ -1,0 +1,156 @@
+<Activity x:Class="Main" mc:Ignorable="sap2010" sap2010:ExpressionActivityEditor.ExpressionActivityEditor="C#"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:db="clr-namespace:UiPath.Database.Activities;assembly=UiPath.Database.Activities"
+    xmlns:http="clr-namespace:UiPath.Web.Activities.Http;assembly=UiPath.Web.Activities"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:ss="clr-namespace:System.Security;assembly=System.Private.CoreLib"
+    xmlns:ui="clr-namespace:UiPath.Core.Activities;assembly=UiPath.System.Activities"
+    xmlns:web="clr-namespace:UiPath.Web.Activities;assembly=UiPath.Web.Activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_ApiToken" Type="InArgument(x:String)" />
+    <x:Property Name="in_Customer" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Process order" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="ss:SecureString" Name="orderLogin" />
+      <Variable x:TypeArguments="x:String" Name="plainText" />
+      <Variable x:TypeArguments="x:String" Name="databasePassword" />
+    </Sequence.Variables>
+    <ui:GetRobotCredential DisplayName="Private: read the login" AssetName="OrderSystem" sap2010:WorkflowViewState.IdRef="GetRobotCredential_1">
+      <ui:GetRobotCredential.Password>
+        <OutArgument x:TypeArguments="ss:SecureString">
+          <CSharpReference x:TypeArguments="ss:SecureString">orderLogin</CSharpReference>
+        </OutArgument>
+      </ui:GetRobotCredential.Password>
+    </ui:GetRobotCredential>
+    <Sequence DisplayName="SUPER-SEC-001 default value" sap2010:WorkflowViewState.IdRef="Sequence_2">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Default="@@github@@" Name="session" />
+      </Sequence.Variables>
+    </Sequence>
+    <Assign DisplayName="SUPER-SEC-001 password in Assign" sap2010:WorkflowViewState.IdRef="Assign_2">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <CSharpReference x:TypeArguments="x:String">databasePassword</CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">@@password@@</InArgument>
+      </Assign.Value>
+    </Assign>
+    <web:HttpClient DisplayName="SUPER-SEC-001 password" EndPoint="https://orders.contoso.com/api" Username="orders" sap2010:WorkflowViewState.IdRef="HttpClient_1">
+      <web:HttpClient.Password>
+        <InArgument x:TypeArguments="x:String">
+          <CSharpValue x:TypeArguments="x:String">@"@@password@@"</CSharpValue>
+        </InArgument>
+      </web:HttpClient.Password>
+    </web:HttpClient>
+    <web:HttpClient DisplayName="SUPER-SEC-003 address" EndPoint="http://orders.contoso.com/api"
+        sap2010:WorkflowViewState.IdRef="HttpClient_2" />
+    <web:HttpClient DisplayName="SUPER-SEC-003 older switch" EndPoint="https://orders.contoso.com/api" EnableSSLVerification="False"
+        sap2010:WorkflowViewState.IdRef="HttpClient_3" />
+    <http:NetHttpRequest DisplayName="SUPER-SEC-003 current switch" RequestUrl="https://orders.contoso.com/api"
+        sap2010:WorkflowViewState.IdRef="NetHttpRequest_1">
+      <http:NetHttpRequest.DisableSslVerification>
+        <InArgument x:TypeArguments="x:Boolean">
+          <CSharpValue x:TypeArguments="x:Boolean">true</CSharpValue>
+        </InArgument>
+      </http:NetHttpRequest.DisableSslVerification>
+    </http:NetHttpRequest>
+    <web:HttpClient DisplayName="Local service" EndPoint="http://localhost:8080/api" EnableSSLVerification="True"
+        sap2010:WorkflowViewState.IdRef="HttpClient_4" />
+    <http:NetHttpRequest DisplayName="Verified service" RequestUrl="https://orders.contoso.com/api" DisableSslVerification="False"
+        sap2010:WorkflowViewState.IdRef="NetHttpRequest_2" />
+    <db:ExecuteQuery DisplayName="SUPER-SEC-004 joined value" ProviderName="Microsoft.Data.SqlClient"
+        ConnectionString="Server=db.contoso.com;Database=orders;Integrated Security=true" sap2010:WorkflowViewState.IdRef="ExecuteQuery_1">
+      <db:ExecuteQuery.Parameters>
+        <scg:Dictionary x:TypeArguments="x:String, Argument" />
+      </db:ExecuteQuery.Parameters>
+      <db:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Customer = '" + in_Customer + "'"</CSharpValue>
+        </InArgument>
+      </db:ExecuteQuery.Sql>
+    </db:ExecuteQuery>
+    <db:ExecuteNonQuery DisplayName="SUPER-SEC-004 interpolated value" ProviderName="Microsoft.Data.SqlClient"
+        ConnectionString="Server=db.contoso.com;Database=orders;Integrated Security=true" sap2010:WorkflowViewState.IdRef="ExecuteNonQuery_1">
+      <db:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <CSharpValue x:TypeArguments="x:String">$"DELETE FROM Orders WHERE Customer = '{in_Customer}'"</CSharpValue>
+        </InArgument>
+      </db:ExecuteNonQuery.Sql>
+    </db:ExecuteNonQuery>
+    <db:ExecuteQuery DisplayName="Query with a parameter" ProviderName="Microsoft.Data.SqlClient"
+        ConnectionString="Server=db.contoso.com;Database=orders;Integrated Security=true" sap2010:WorkflowViewState.IdRef="ExecuteQuery_2">
+      <db:ExecuteQuery.Parameters>
+        <InArgument x:TypeArguments="x:String" x:Key="customer">
+          <CSharpValue x:TypeArguments="x:String">in_Customer</CSharpValue>
+        </InArgument>
+      </db:ExecuteQuery.Parameters>
+      <db:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders " + "WHERE Customer = @customer AND Region = '" + plainText + "'"</CSharpValue>
+        </InArgument>
+      </db:ExecuteQuery.Sql>
+    </db:ExecuteQuery>
+    <ui:InvokeCode DisplayName="SUPER-SEC-005 process in code" Language="CSharp"
+        Code="System.Diagnostics.Process.Start(&quot;archive&quot;, &quot;/customer &quot; + customer);"
+        sap2010:WorkflowViewState.IdRef="InvokeCode_1">
+      <ui:InvokeCode.Arguments>
+        <InArgument x:TypeArguments="x:String" x:Key="customer">
+          <CSharpValue x:TypeArguments="x:String">in_Customer</CSharpValue>
+        </InArgument>
+      </ui:InvokeCode.Arguments>
+    </ui:InvokeCode>
+    <ui:InvokeCode DisplayName="Constant process in code" Language="CSharp" Code="System.Diagnostics.Process.Start(&quot;archive&quot;);"
+        sap2010:WorkflowViewState.IdRef="InvokeCode_2" />
+    <ui:LogMessage DisplayName="SUPER-SEC-006 message" sap2010:WorkflowViewState.IdRef="LogMessage_1">
+      <ui:LogMessage.Message>
+        <InArgument x:TypeArguments="x:Object">
+          <CSharpValue x:TypeArguments="x:Object">"Token " + in_ApiToken</CSharpValue>
+        </InArgument>
+      </ui:LogMessage.Message>
+    </ui:LogMessage>
+    <ui:AddLogFields DisplayName="SUPER-SEC-006 log field" sap2010:WorkflowViewState.IdRef="AddLogFields_1">
+      <ui:AddLogFields.Fields>
+        <InArgument x:TypeArguments="x:String" x:Key="session">
+          <CSharpValue x:TypeArguments="x:String">in_ApiToken</CSharpValue>
+        </InArgument>
+      </ui:AddLogFields.Fields>
+    </ui:AddLogFields>
+    <ui:LogMessage DisplayName="Length of the token" sap2010:WorkflowViewState.IdRef="LogMessage_2">
+      <ui:LogMessage.Message>
+        <InArgument x:TypeArguments="x:Object">
+          <CSharpValue x:TypeArguments="x:Object">$"Characters: {in_ApiToken.Length}"</CSharpValue>
+        </InArgument>
+      </ui:LogMessage.Message>
+    </ui:LogMessage>
+    <ui:InvokeCode DisplayName="SUPER-SEC-008 conversion in code" Language="CSharp"
+        Code="text = new System.Net.NetworkCredential(string.Empty, login).Password;"
+        sap2010:WorkflowViewState.IdRef="InvokeCode_3">
+      <ui:InvokeCode.Arguments>
+        <InArgument x:TypeArguments="ss:SecureString" x:Key="login">
+          <CSharpValue x:TypeArguments="ss:SecureString">orderLogin</CSharpValue>
+        </InArgument>
+        <OutArgument x:TypeArguments="x:String" x:Key="text">
+          <CSharpReference x:TypeArguments="x:String">plainText</CSharpReference>
+        </OutArgument>
+      </ui:InvokeCode.Arguments>
+    </ui:InvokeCode>
+    <Assign DisplayName="Conversion for ST-SEC-009" sap2010:WorkflowViewState.IdRef="Assign_1">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <CSharpReference x:TypeArguments="x:String">plainText</CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">
+          <CSharpValue x:TypeArguments="x:String">new System.Net.NetworkCredential(string.Empty, orderLogin).Password</CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+  </Sequence>
+</Activity>

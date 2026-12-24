@@ -115,14 +115,24 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Json.Activities-v", "Shared", false)]
     [InlineData("M.Super.Extensions-v", "Shared/Business", false)]
     [InlineData("M.Super.Cli-v", "Shared/Business", false)]
-    public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource)
+    [InlineData("M.Super.Governance.Activities-v", "Shared", true)]
+    [InlineData("M.Super.Governance.Activities-v", "Shared/Analyzer", true)]
+    [InlineData("M.Super.Governance.Activities-v", "Shared/Secrets", true)]
+    [InlineData("M.Super.Governance.Activities-v", "Shared/Guardrails", false)]
+    [InlineData("M.Super.Extensions-v", "Shared/Secrets", false)]
+    [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Secrets", false)]
+    [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Secrets", true, "SecretFormats.cs")]
+    [InlineData("M.Super.Cli-v", "Shared/Secrets", false)]
+    [InlineData("M.Super.Cli-v", "Shared/Secrets", true, "SecretFormats.cs")]
+    public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource,
+        string file = "Workflow.cs")
     {
         CommitFirstVersion();
         Git("tag", prefix + "1.0.1");
         string Check() => DependencyPin.Select(_repo.FullName, prefix, "2.0.0", checkSource: true);
         CommitFile(directory, "README.md");
         Assert.Equal("1.0.1", Check());
-        CommitFile(directory, "Workflow.cs");
+        CommitFile(directory, file);
         if (usesSharedSource)
             Assert.Contains("changed since", Assert.Throws<InvalidOperationException>(() => Check()).Message);
         else

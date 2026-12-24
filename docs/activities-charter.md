@@ -126,7 +126,7 @@ for all sinks. Keep exporters and vendor SDKs in their integration packages.
   BSD-3-Clause or Apache-2.0.
 - Use `Super.Activities` for activity types. Choose distinct type and display names
   that avoid UiPath names and the `uip` namespace. Give each Workflow Analyzer rule
-  a unique, stable `SUPER-` ID. `SUPER-001` already belongs to Extensions.
+  a unique, stable `SUPER-` ID and list it in the [rule registry](governance.md#add-a-rule).
 - Follow the [designer and testing checklist](../CONTRIBUTING.md#add-an-activity).
   Exercise success, failure and cancellation where applicable. Verify that optional
   integrations can be absent.

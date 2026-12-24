@@ -1,0 +1,185 @@
+<Activity x:Class="Queries"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:mca="clr-namespace:Microsoft.CSharp.Activities;assembly=System.Activities"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence DisplayName="Main">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="customer" />
+      <Variable x:TypeArguments="x:Int32" Name="limit" />
+      <Variable x:TypeArguments="x:String" Name="deleteOrders" />
+      <Variable x:TypeArguments="x:String" Name="updateOrders" />
+      <Variable x:TypeArguments="x:String" Name="listOrders" Default="SELECT Id FROM Orders" />
+    </Sequence.Variables>
+    <ui:ExecuteQuery DisplayName="Review: joined value">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Customer = '" + customer + "'"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Review: format">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">string.Format(@"SELECT * FROM Orders WHERE Customer = '{0}'", customer)</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteNonQuery DisplayName="Review: interpolated text">
+      <ui:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$@"DELETE FROM Orders WHERE Customer = '{customer}'"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteNonQuery.Sql>
+      <ui:ExecuteNonQuery.AffectedRecords>
+        <OutArgument x:TypeArguments="x:Int32">
+          <mca:CSharpReference x:TypeArguments="x:Int32">limit</mca:CSharpReference>
+        </OutArgument>
+      </ui:ExecuteNonQuery.AffectedRecords>
+    </ui:ExecuteNonQuery>
+    <ui:ExecuteQuery DisplayName="Review: text from a row">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Id = " + (string)row["Id"]</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <Assign DisplayName="Build the query">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">
+          <mca:CSharpReference x:TypeArguments="x:String">deleteOrders</mca:CSharpReference>
+        </OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"DELETE FROM Orders WHERE Customer = '" + customer + "'"</mca:CSharpValue>
+        </InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:ExecuteNonQuery DisplayName="Review: query from a variable">
+      <ui:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">deleteOrders</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteNonQuery.Sql>
+    </ui:ExecuteNonQuery>
+    <ui:MultipleAssign DisplayName="Build another query">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">user</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">"orders"</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">
+                <mca:CSharpReference x:TypeArguments="x:String">updateOrders</mca:CSharpReference>
+              </OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">
+                <mca:CSharpValue x:TypeArguments="x:String">$"UPDATE Orders SET Open = 0 WHERE Customer = '{customer}'"</mca:CSharpValue>
+              </InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:ExecuteNonQuery DisplayName="Review: query from Multiple Assign">
+      <ui:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">updateOrders</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteNonQuery.Sql>
+    </ui:ExecuteNonQuery>
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <ui:ExecuteNonQuery DisplayName="Disabled query">
+          <ui:ExecuteNonQuery.Sql>
+            <InArgument x:TypeArguments="x:String">
+              <mca:CSharpValue x:TypeArguments="x:String">"DELETE FROM Orders WHERE Id = " + customer</mca:CSharpValue>
+            </InArgument>
+          </ui:ExecuteNonQuery.Sql>
+        </ui:ExecuteNonQuery>
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <ui:ExecuteQuery DisplayName="Parameters">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT * FROM {table} WHERE Customer = @customer"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+      <ui:ExecuteQuery.Parameters>
+        <InArgument x:TypeArguments="x:String" x:Key="customer">
+          <mca:CSharpValue x:TypeArguments="x:String">customer</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Parameters>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Constant text">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders " + Environment.NewLine + "WHERE Status = 'New'"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Literal" Sql="SELECT * FROM Orders" />
+    <ui:ExecuteQuery DisplayName="Number">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT TOP {limit} * FROM Orders"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Parsed number">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT * FROM Orders WHERE Id = {int.Parse(in_Id)}"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Number from a row">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">"SELECT * FROM Orders WHERE Id = " + (int)row["Id"]</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Row count">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">$"SELECT TOP {dt_Orders.Rows.Count} * FROM Orders"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Constant variable">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">listOrders</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteQuery DisplayName="Unknown variable">
+      <ui:ExecuteQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">in_Query</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteQuery.Sql>
+    </ui:ExecuteQuery>
+    <ui:ExecuteNonQuery DisplayName="Stored procedure" CommandType="StoredProcedure">
+      <ui:ExecuteNonQuery.Sql>
+        <InArgument x:TypeArguments="x:String">
+          <mca:CSharpValue x:TypeArguments="x:String">schema + ".delete_orders"</mca:CSharpValue>
+        </InArgument>
+      </ui:ExecuteNonQuery.Sql>
+    </ui:ExecuteNonQuery>
+  </Sequence>
+</Activity>

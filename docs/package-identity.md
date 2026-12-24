@@ -146,6 +146,11 @@ in Windows and cross-platform projects. Compare the [recording](flight-recorder.
 an explicit flush and after a failure. Check the destination and the data it contains.
 Check [**Set Capture Level**](capture-level.md) with a step inside and a step after the scope.
 
+`M.Super.Governance.Activities` has no activities and no feature label. Verify that Studio
+lists its [eight rules](security-rules.md) with their parameters, that a finding opens the
+activity, and that a policy can change the severity. Check that Studio does not remove the
+package as unused.
+
 For `M.Super.Guardrails.Activities`, verify the [four activities](guardrails.md) with the
 network disabled. Check the project settings and confirm that the package restores without
 a JSON Schema library. Record the evaluation results and describe examples of missed

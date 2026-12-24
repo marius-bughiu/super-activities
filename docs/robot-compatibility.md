@@ -124,6 +124,8 @@ python3 tools/robot-checks/check.py --feed artifacts/feed --version 2.0.101 \
   --platform Portable --output artifacts/robot --target net6.0 --target net8.0 --target net10.0
 python3 -B tools/robot-checks/inject.py --feed artifacts/feed --version 2.0.101 \
   --platform Portable --output artifacts/inject
+python3 -B tools/robot-checks/rules.py --feed artifacts/feed --version 2.0.101 \
+  --platform Portable --output artifacts/rules
 ```
 
 Both the hosted and licensed checks inspect the CLI's `.local/AllDependencies.json`
@@ -184,6 +186,11 @@ resolved Newtonsoft.Json version. In Studio, bind the protected and typed
 outputs, save, reopen and run the [migration sample](../samples/reframework-config/README.md)
 against two folders. Compare workflow and sink values and verify the source
 names. Check failure reports and Robot logs with synthetic credentials only.
+
+**Governance** references only `M.Super.Governance.Activities`, which has no activities and no
+package dependencies. Restore checks that no other Super package enters the graph. The CLI
+must then analyze and pack 20 Write Line steps without an error. The
+[rule check](#security-rules-in-studio) covers the findings.
 
 **Guardrails** references only `M.Super.Guardrails.Activities`. It compiles
 [all four offline activities](guardrails.md) after Super Initialize. The restore
@@ -356,8 +363,8 @@ has been changed on that basis.
 
 ## Workflow Analyzer
 
-See [coverage rules and governance](governance.md) for all nine rule IDs
-and their defaults. The [CLI tests](../tools/robot-checks/inject.py) run
+See [rules and governance](governance.md) for SUPER-001 to SUPER-009 and
+their defaults. The [CLI tests](../tools/robot-checks/inject.py) run
 the sample policy with `--stop-on-rule-violation`. They require exit 1 for
 a missing dependency or missing initializer and exit 0 for a clean project
 and one with SUPER-002, SUPER-004 and SUPER-009 advisories.
@@ -401,6 +408,41 @@ Before a release, repeat the check in the target Studio version. Disable the fir
 in First.xaml and check for SUPER-001. Add an enabled copy immediately after the disabled block and
 check that the error clears. Also check a coded entry point with Info messages visible. Record
 the Studio build, policy and results separately from CLI runs.
+
+### Security rules in Studio
+
+The [rule check](../tools/robot-checks/rules.py) runs in CI and creates a Visual Basic and a C# project from
+[these workflows](../tools/robot-checks/rules). They use UiPath.System.Activities 26.10.2,
+UiPath.WebAPI.Activities 2.5.3 and UiPath.Database.Activities 3.1.0. An activity whose name starts with a
+[rule ID](security-rules.md) must be reported by that rule, and no other activity may be.
+
+- With the sample policy, the CLI must exit 0 and list each finding with its level, file and activity.
+- With every security rule at Error, one approved host and suppressions for all findings but one, it must exit 1
+  with exactly that finding.
+- No response may contain the synthetic credentials.
+
+Portable projects have no **Private** option, no Invoke PowerShell and no Multiple Assign. The checks for these
+run on Windows only.
+
+**State on 2026-12-24:** passed for both languages on Windows and Linux in
+[this run](https://github.com/marius-bughiu/super-activities/actions/runs/51463592359). UiPath does not document how the
+analyzer names the fields of **Assign** and the rows of **Multiple Assign**. The run shows that the rules can read both.
+
+Studio itself is not covered. Before a release, run the check on Windows and open the projects in `artifacts/rules`
+with the local feed enabled. For the last three rows use a test policy.
+
+| Check | Studio 2024.10 | Studio 2025.10 | Studio 2026.10 |
+| --- | --- | --- | --- |
+| **Workflow Analyzer Settings** lists all eight SUPER-SEC rules with their parameters | Unverified | Unverified | Unverified |
+| **Analyze Project** reports the marked activities, and a click on a finding opens the activity | Unverified | Unverified | Unverified |
+| A changed parameter and a suppression take effect and survive a restart | Unverified | Unverified | Unverified |
+| `UiPath.Studio.CommandLine.exe analyze` prints the same findings | Unverified | Unverified | Unverified |
+| The project publishes, although the package has no activities | Unverified | Unverified | Unverified |
+| The rules load from a package that the policy deploys | Unverified | Unverified | Unverified |
+| The rules load from the **Workflow Analyzer Rules Location** | Unverified | Unverified | Unverified |
+| Automation Ops sets severity, parameters and suppressions, and an Error [blocks publishing](governance.md#verify-the-publish-gate-in-studio) | Unverified | Unverified | Unverified |
+
+Repeat the first two rows in a Studio that does not use English. The rules know the English labels only.
 
 ## Verify execution on a licensed test Robot
 

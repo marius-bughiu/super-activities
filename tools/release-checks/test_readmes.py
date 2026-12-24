@@ -53,6 +53,7 @@ class PackageReadmeTests(unittest.TestCase):
         self.verify("M.Super.Json.Activities", links=(), notes="")
         self.verify("M.Super.Calendar.Activities", links=(), notes="")
         self.verify("M.Super.Coordination.Activities", links=(), notes="")
+        self.verify("M.Super.Governance.Activities", links=(), notes="")
         self.verify("M.Super.Extensions.Core", links=(), notes="")
         self.verify("M.Super.Cli", links=(), notes="")
 
@@ -61,8 +62,8 @@ class PackageReadmeTests(unittest.TestCase):
                            "M.Super.Json.Activities", "M.Super.Audit.Activities", "M.Super.Calendar.Activities",
                            "M.Super.Guardrails.Activities", "M.Super.Config.Activities",
                            "M.Super.Coordination.Activities", "M.Super.Diagnostics.Activities",
-                           "M.Super.Http.Activities", "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities",
-                           "M.Super.Cli"):
+                           "M.Super.Governance.Activities", "M.Super.Http.Activities",
+                           "M.Super.OpenTelemetry.Activities", "M.Super.Siem.Activities", "M.Super.Cli"):
             with self.subTest(package_id=package_id), self.assertRaisesRegex(SystemExit, "own README"):
                 self.verify(package_id, packed=f"{logo}\n\n# Super Activities for UiPath\n")
 

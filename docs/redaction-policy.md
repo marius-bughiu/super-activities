@@ -92,10 +92,21 @@ can lose the summary.
 | `iban` | Two letters, two check digits and an alphanumeric body, 15–34 characters ignoring spaces, with a valid MOD 97 remainder. No national registry lookup. |
 | `email` | Common address forms with a dotted domain. |
 | `jwt`, `pem` | Common compact JWTs and delimited PEM blocks. |
-| `cloud-key`, `github`, `sas` | Recognized AWS and Google prefixes, labeled account or AWS secrets, GitHub token prefixes and Azure signature parameters. |
+| `cloud-key`, `github`, `sas` | AWS and Google prefixes, values after `AccountKey=`, `SharedAccessKey=` or `aws_secret_access_key=`, signed Azure keys, GitHub token prefixes and Azure signature parameters. |
+| `token` | Tokens of [other providers](security-rules.md#recognized-formats), such as GitLab, Slack, Stripe, OpenAI, Anthropic, npm and UiPath. |
+| `password` | The value after `Password=` or `Pwd=` with its quotes or braces, and the password in `://user:password@host`. A value without quotes or braces ends at a semicolon or the end of the line, so the mask can cover the rest of a form body. |
 | `regex-1` through `regex-8` | Additional culture-invariant .NET regular expressions in configuration order. Each must consume the text to protect, with at most 512 characters per pattern. |
 | `overlap` | Intersecting matches coalesce. A partial card mask cannot expose an overlapping match. |
 | `limit` | Withhold the whole input on over 1,000,000 characters, over 256 candidates, a zero-width match or a regex timeout. |
+
+Some unusual passwords can stay readable, completely or in part:
+
+- an ODBC password without braces that starts with `=` or a quote,
+- a quoted password in source code that doubles the quotes, if the password starts with a quote, a space or a
+  separator such as `;`,
+- a URL password with characters that a URL has to escape, for example `/` at the start.
+
+If your data has one of these forms, add the name of the argument or property to **More sensitive names**.
 
 Regex operations have a [50 ms timeout](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex).
 Use patterns from a trusted source. See [table, JSON and output limits](telemetry-capture.md#limits).
@@ -106,8 +117,14 @@ separately. Super only controls data passed through its own APIs.
 
 The experimental `IRedactionPolicy` and `RedactionDetectors` live in
 [M.Super.Extensions.Abstractions](extension-contracts.md). Use `RedactionDetectors.Default.Find(text)`
-to inspect ranges or add a shared recognizer in [the detector library](../src/Super.Extensions.Abstractions/RedactionDetectors.cs).
-Ranges refer to the original UTF-16 input. Never log matched text.
+to inspect ranges. Ranges refer to the original UTF-16 input. Never log matched text.
+
+Add a new credential format to [SecretFormats.cs](../src/Shared/Secrets/SecretFormats.cs). The
+[Workflow Analyzer rules](security-rules.md) use the same list. Every exported name and value is checked against it.
+Give the format a character and a short text that each match contains, so that ordinary text does not reach its pattern.
+Add an example to [Synthetic.cs](../tests/Super.Governance.Activities.Tests/Synthetic.cs) and run the
+[dispatch benchmark](../bench/README.md). Other recognizers, such as card numbers, belong in
+[RedactionDetectors.cs](../src/Super.Extensions.Abstractions/RedactionDetectors.cs).
 
 Use the string snapshots in `context.Arguments` directly. For a custom event, check
 `context.Redaction.RedactEventName` and skip the event if it returns null. Format extra named data

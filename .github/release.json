@@ -15,6 +15,7 @@
     "M.Super.Http.Activities": ["M.Super.Extensions"],
     "M.Super.OpenTelemetry.Activities": ["M.Super.Extensions"],
     "M.Super.Siem.Activities": ["M.Super.Extensions"],
+    "M.Super.Governance.Activities": [],
     "M.Super.Cli": []
   },
   "train": {}

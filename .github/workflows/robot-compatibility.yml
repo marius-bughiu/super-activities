@@ -13,7 +13,7 @@ jobs:
   package:
     name: UiPath CLI (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +67,12 @@ jobs:
         run: |
           python -B tools/robot-checks/inject.py --feed artifacts/feed --version "$PROBE_VERSION" \
             --platform "$UIP_PROJECT_PLATFORM" --output artifacts/inject
+      - name: Check the security rules in VB and C# projects
+        env:
+          UIP_PROJECT_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python -B tools/robot-checks/rules.py --feed artifacts/feed --version "$PROBE_VERSION" \
+            --platform "$UIP_PROJECT_PLATFORM" --output artifacts/rules
       - name: Check GitHub and Azure Pipelines task inputs
         run: node --test tools/sbom/test-action.js
       - name: Test NuGet authentication on a loopback feed
@@ -95,6 +101,7 @@ jobs:
           path: |
             artifacts/robot/*.json
             artifacts/inject/*.json
+            artifacts/rules/*.json
           retention-days: 14
           if-no-files-found: warn
       - name: Report execution separately from compilation

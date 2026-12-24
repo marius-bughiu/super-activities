@@ -1,0 +1,120 @@
+<Activity x:Class="Secrets" this:Secrets.in_Passphrase="@@password@@"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+    xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+    xmlns:this="clr-namespace:"
+    xmlns:ui="http://schemas.uipath.com/workflow/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_ApiToken" Type="InArgument(x:String)" />
+    <x:Property Name="in_Passphrase" Type="InArgument(x:String)" />
+  </x:Members>
+  <Sequence DisplayName="Review: default value of an argument">
+    <Sequence DisplayName="Review: default value of a variable">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="databasePassword" Default="@@password@@" />
+      </Sequence.Variables>
+    </Sequence>
+    <Assign DisplayName="Review: token in Assign">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[apiToken]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">["@@random@@"]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:MultipleAssign DisplayName="Review: password in Multiple Assign">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[user]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">orders</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[databasePassword]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">@@password@@</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:HttpClient DisplayName="Review: token in a header" EndPoint="https://api.contoso.com/orders">
+      <ui:HttpClient.Headers>
+        <InArgument x:TypeArguments="x:String" x:Key="Authorization">["Bearer " &amp; "@@random@@"]</InArgument>
+      </ui:HttpClient.Headers>
+    </ui:HttpClient>
+    <ui:HttpClient DisplayName="Review: password property" EndPoint="https://api.contoso.com/orders" Password="@@password@@" />
+    <ui:ExecuteQuery DisplayName="Review: password in a connection string" Sql="SELECT 1"
+        ConnectionString="[&quot;Server=&quot; &amp; server &amp; &quot;;User Id=orders;Password=@@password@@&quot;]" />
+    <ui:InvokeCode DisplayName="Review: password in code" Language="VBNet"
+        Code="' Sign in before the export&#xA;Dim user = New NetworkCredential(&quot;orders&quot;, &quot;@@password@@&quot;)" />
+    <ui:InvokeCode DisplayName="Review: key in a comment" Language="VBNet" Code="Dim total = 1 ' was @@openai@@" />
+    <WriteLine DisplayName="Review: token in an annotation" Text="Done" sap2010:Annotation.AnnotationText="Sign in with @@github@@" />
+    <WriteLine DisplayName="Review: URL with a password" Text="https://orders:@@password@@@files.contoso.com/export" />
+    <ui:CommentOut DisplayName="Disabled">
+      <ui:CommentOut.Body>
+        <WriteLine DisplayName="Review: key in a disabled activity" Text="@@aws@@" />
+      </ui:CommentOut.Body>
+    </ui:CommentOut>
+    <Sequence DisplayName="Placeholders and references">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="password" />
+        <Variable x:TypeArguments="x:String" Name="apiToken" Default="&lt;your token&gt;" />
+        <Variable x:TypeArguments="x:String" Name="passwordAsset" Default="OrderSystemLogin" />
+        <Variable x:TypeArguments="x:String" Name="clientSecret" Default="asset:OrderSystem" />
+        <Variable x:TypeArguments="x:String" Name="requestToken" Default="6f9619ff-8b86-d011-b42d-00c04fc964ff" />
+        <Variable x:TypeArguments="x:String" Name="fileHash" Default="9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" />
+        <Variable x:TypeArguments="x:Boolean" Name="isPassword" Default="True" />
+      </Sequence.Variables>
+    </Sequence>
+    <ui:GetRobotCredential DisplayName="Asset name" AssetName="OrderSystemPassword" />
+    <Assign DisplayName="Value from the configuration">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[apiToken]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">[Config("OrderSystemApiToken").ToString]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <ui:MultipleAssign DisplayName="Harmless values">
+      <ui:MultipleAssign.AssignOperations>
+        <scg:List x:TypeArguments="ui:AssignOperation" Capacity="4">
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[user]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">orders</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+          <ui:AssignOperation>
+            <ui:AssignOperation.To>
+              <OutArgument x:TypeArguments="x:String">[databasePassword]</OutArgument>
+            </ui:AssignOperation.To>
+            <ui:AssignOperation.Value>
+              <InArgument x:TypeArguments="x:String">[Config("OrderSystemPassword").ToString]</InArgument>
+            </ui:AssignOperation.Value>
+          </ui:AssignOperation>
+        </scg:List>
+      </ui:MultipleAssign.AssignOperations>
+    </ui:MultipleAssign>
+    <ui:HttpClient DisplayName="Header from an argument" EndPoint="https://api.contoso.com/orders">
+      <ui:HttpClient.Headers>
+        <InArgument x:TypeArguments="x:String" x:Key="Authorization">["Bearer " &amp; in_ApiToken]</InArgument>
+      </ui:HttpClient.Headers>
+    </ui:HttpClient>
+    <ui:ExecuteQuery DisplayName="Connection string without a password" Sql="SELECT 1"
+        ConnectionString="Server=db.contoso.com;Database=orders;Integrated Security=true" />
+    <ui:ExecuteQuery DisplayName="Password from a variable" Sql="SELECT 1"
+        ConnectionString="[&quot;Server=db;User Id=orders;Password=&quot; &amp; password]" />
+    <ui:LogMessage DisplayName="Prose" Message="Password expired for the user. Ask for a new token." />
+    <If DisplayName="Comparison" Condition="[in_ApiToken = &quot;&quot;]" />
+  </Sequence>
+</Activity>

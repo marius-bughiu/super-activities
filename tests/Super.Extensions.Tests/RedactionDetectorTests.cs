@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Xunit;
 
 namespace Super.Extensions.Tests;
@@ -34,9 +35,11 @@ public sealed class RedactionDetectorTests
     [InlineData("iban", "NO93 8601 1117 947")]
     [InlineData("jwt", "eyJheader.eyJbody.example")]
     [InlineData("jwt", "eyJheader..iv.body.tag")]
+    [InlineData("jwt", "ewogheader.eyJbody.example")]
     [InlineData("pem", "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----")]
     [InlineData("cloud-key", "AccountKey=example+/=")]
     [InlineData("cloud-key", "AWS_SECRET_ACCESS_KEY = example")]
+    [InlineData("cloud-key", "AccountKey=\"example")]
     [InlineData("github", "github_pat_example_test")]
     [InlineData("github", "ghs_app_eyJheader.eyJbody.example")]
     [InlineData("github", "ghp_example")]
@@ -52,7 +55,11 @@ public sealed class RedactionDetectorTests
     [Theory]
     [InlineData("AKIA", 16)]
     [InlineData("ASIA", 16)]
+    [InlineData("ABIA", 16)]
+    [InlineData("ACCA", 16)]
     [InlineData("AIza", 35)]
+    [InlineData("AQ.", 40)]
+    [InlineData("SharedAccessKey=", 44)]
     public void CloudIdentifiers(string prefix, int count)
     {
         string text = prefix + new string('X', count);
@@ -61,6 +68,98 @@ public sealed class RedactionDetectorTests
     }
 
     [Theory]
+    [InlineData("glpat-", 20)]
+    [InlineData("xoxb-", 20)]
+    [InlineData("hooks.slack.com/services/", 20)]
+    [InlineData("sk_live_", 16)]
+    [InlineData("sk-ant-api03-", 20)]
+    [InlineData("sk-proj-", 40)]
+    [InlineData("npm_", 36)]
+    [InlineData("SG.", 66)]
+    [InlineData("a1b2Q~", 31)]
+    [InlineData("rt_", 32)]
+    public void ProviderTokens(string prefix, int count)
+    {
+        string token = prefix + new string('a', count);
+        Assert.Equal(new RedactionMatch("token", 4, token.Length),
+            Assert.Single(RedactionDetectors.Default.Find($"Use {token} today")));
+        Assert.Empty(RedactionDetectors.Default.Find($"Use {token[..(prefix.Length + 4)]} today"));
+    }
+
+    [Theory]
+    [InlineData("Server=db;Password=", "example", ";Encrypt=true")]
+    [InlineData("pwd = ", "'example; with a separator'", " next")]
+    [InlineData("https://orders:", "example", "@db/export")]
+    [InlineData("https://orders:", "exam@ple", "@db/export")]
+    [InlineData("https://orders:", "exam/p@le", "@db/export")]
+    [InlineData("<add password=", "\"example\"", " user=\"orders\"/>")]
+    [InlineData("Sign in(password=", "'example'", ", user='orders')")]
+    [InlineData("Password=", "exam&amp;ple", ";Encrypt=true")]
+    [InlineData("Password=", "&quot;exam;ple&quot;", ";Encrypt=true")]
+    [InlineData("{\"db\":\"Password=", "\\\"exam;p\\\"\\\"le\\\"", ";Encrypt=true\"}")]
+    [InlineData("{\"db\":\"Password=", "\\u0022exam;p\\u0022\\u0022le\\u0022", ";Encrypt=true\"}")]
+    [InlineData("db = @\"Password=", "\"\"exam;ple\"\"", ";Encrypt=true\"")]
+    [InlineData("Password=", "\"exam;ple", "")]
+    [InlineData("Pwd=", "{exam;ple", "")]
+    [InlineData("Pwd=", "=example", ";Encrypt=true")]
+    [InlineData("user=orders&password=", "example&\"more\"", "\nnext line")]
+    public void PasswordsKeepTheTextAroundThem(string before, string password, string after) =>
+        Assert.Equal(new RedactionMatch("password", before.Length, password.Length),
+            Assert.Single(RedactionDetectors.Default.Find(before + password + after)));
+
+    // ADO.NET puts an unusual value in quotes and doubles the quotes inside it. ODBC uses braces.
+    [Theory]
+    [InlineData("exam\"ple'17")]
+    [InlineData("exam&ple17")]
+    [InlineData("exam;ple17")]
+    [InlineData("=exam ple17")]
+    [InlineData("\"exam\"ple17")]
+    [InlineData("'exam;ple'17")]
+    [InlineData("''example17")]
+    [InlineData("\"exam'ple;17")]
+    [InlineData("}exam;ple17")]
+    [InlineData("{}example17")]
+    [InlineData("{example}),17")]
+    [InlineData("{exam};ple}17")]
+    [InlineData("exam}};{{ple17")]
+    public void ConnectionStringsNeverKeepAPartOfThePassword(string password)
+    {
+        foreach (bool odbc in new[] { false, true })
+        {
+            string text = "Sign-in failed. " + new DbConnectionStringBuilder(odbc)
+            {
+                ["Server"] = "db", ["Password"] = password, ["Encrypt"] = "true"
+            }.ConnectionString;
+            var match = Assert.Single(RedactionDetectors.Default.Find(text));
+            Assert.Equal("password", match.Detector);
+            Assert.Equal("Sign-in failed. Server=db;Password=;Encrypt=true", text.Remove(match.Index, match.Length));
+        }
+    }
+
+    [Fact]
+    public void AValueThatRunsIntoTheNextLabelDoesNotHideIt() => Assert.Equal(new RedactionMatch("overlap", 0, 44),
+        Assert.Single(RedactionDetectors.Default.Find("SharedAccessKey=example=AccountKey = example")));
+
+    [Fact]
+    public void ACustomPatternMasksItsWholeMatch() => Assert.Equal(new RedactionMatch("regex-1", 0, 8),
+        Assert.Single(new RedactionDetectors([@"order (?<value>\d+)"]).Find("order 17")));
+
+    [Theory]
+    [InlineData("Password=")]
+    [InlineData("Password=;Pwd=\"\";Password='';Pwd={};Encrypt=true")]
+    [InlineData("Open(password=\"\", user=\"orders\", pwd='')")]
+    [InlineData("<add connection='User=orders;Password=\"\"' />")]
+    [InlineData("if (password == null || pwd==null) return;")]
+    [InlineData("password == \"\" ? 1 : pwd === 'x'")]
+    [InlineData("if (password==expected) return;")]
+    [InlineData("if (password==expected){")]
+    [InlineData("Assert.True(password==form.Password);")]
+    [InlineData("valid = (pwd==Current())&&password==args[0] || password==other||x")]
+    [InlineData("pwd==other ? 1 : 2")]
+    [InlineData("return accountKey == other;")]
+    [InlineData("https://contoso.test:8080/@orders")]
+    [InlineData("https://contoso.test:8080?sort=@orders")]
+    [InlineData("task-list sk-1 npm_config")]
     [InlineData("4111 1111 1111 1112")]
     [InlineData("4111 - 1111  1111 - 1112")]
     [InlineData("11111111111111111111")]

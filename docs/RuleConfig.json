@@ -55,6 +55,122 @@
       "Parameters": []
     },
     {
+      "Id": "SUPER-SEC-001",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "SensitiveNames",
+          "Value": null
+        },
+        {
+          "Name": "EntropyThreshold",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-002",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "SensitiveNames",
+          "Value": null
+        },
+        {
+          "Name": "EntropyThreshold",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-003",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "AllowedHosts",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-004",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-005",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-006",
+      "IsEnabled": true,
+      "ErrorLevel": "Warning",
+      "Parameters": [
+        {
+          "Name": "SensitiveNames",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-007",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": [
+        {
+          "Name": "SensitiveNames",
+          "Value": null
+        },
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
+      "Id": "SUPER-SEC-008",
+      "IsEnabled": true,
+      "ErrorLevel": "Info",
+      "Parameters": [
+        {
+          "Name": "Suppressions",
+          "Value": null
+        }
+      ]
+    },
+    {
       "Id": "ST-USG-027",
       "IsEnabled": true,
       "ErrorLevel": "Error",
