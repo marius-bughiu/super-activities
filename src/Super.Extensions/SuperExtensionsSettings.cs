@@ -63,6 +63,12 @@ public static class SuperExtensionsSettingKeys
     public const string RedactionHmacKey = "Super.Extensions.RedactionHmacKey";
 
     /// <summary>
+    /// When true, AI records contain a short redacted preview of the text that a call sent and received. False
+    /// (the default): only its keyed hash.
+    /// </summary>
+    public const string AiPreviews = "Super.Extensions.AiPreviews";
+
+    /// <summary>
     /// More name fragments that mark an argument or property as secret, separated by commas or semicolons, in
     /// addition to password, pwd, secret, token, key, credential, authorization and cookie.
     /// </summary>

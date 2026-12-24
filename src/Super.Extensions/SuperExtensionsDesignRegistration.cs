@@ -143,6 +143,14 @@ public sealed class SuperExtensionsDesignRegistration : IRegisterWorkflowDesignA
                 ? string.Empty : "Enter only asset:Name.",
         });
 
+        settings.AddSetting(category, new SingleValueEditorDescription<bool>
+        {
+            Key = SuperExtensionsSettingKeys.AiPreviews,
+            Label = "AI text previews",
+            Description = "Adds up to 256 redacted characters of the input and the output to each AI record. Redaction can miss personal data. Off by default.",
+            DefaultValue = false,
+        });
+
         settings.AddSetting(category, new SingleValueEditorDescription<string>
         {
             Key = SuperExtensionsSettingKeys.SensitiveNames,

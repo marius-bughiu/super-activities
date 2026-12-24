@@ -5,16 +5,16 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Super.Extensions;
 using static Super.Extensions.TelemetryConventions;
 
-namespace Super.Siem.Activities;
+namespace Super.Extensions;
 
-// One flat record of the docs/telemetry/security schema. Every text is filtered before it is
-// added, so the finished JSON can cross the queue without another rewrite.
-internal sealed class SecurityRecord
+// One flat record of the docs/telemetry/security schema. The security event forwarder of the Siem
+// package and the AI records share it. Every text is filtered before it is added, so the finished
+// JSON can cross the queue without another rewrite.
+internal sealed partial class SecurityRecord
 {
-    internal const string Version = "1.1.0";
+    internal const string Version = "1.2.0";
     internal const string Prefix = TelemetrySchema.Prefix + "security.";
     internal const string Name = Prefix + "event";
     internal const string Outcome = Prefix + "outcome";
@@ -36,6 +36,9 @@ internal sealed class SecurityRecord
     private readonly JsonObject _fields = new();
 
     internal string Kind { get; }
+
+    /// <summary>Whether ETW has this record. It confirms nothing, so a second attempt must not write it again.</summary>
+    internal bool Traced { get; set; }
 
     internal SecurityRecord(ExtensionDispatchTrackingParticipant owner, RunContext run, DateTime time, string kind, string outcome)
     {
@@ -87,7 +90,7 @@ internal sealed class SecurityRecord
         "credential.read" or "asset.read" or "secret.read" => 3,
         "http.request" or "mail.send" => 4,
         "run.started" or "run.completed" or "run.faulted" or
-            "database.execute" or "ai.invoke" or "mcp.invoke" => 6,
+            "database.execute" or "ai.invoke" or "mcp.invoke" or AiCallKind => 6,
         _ => 0
     };
 
@@ -96,11 +99,11 @@ internal sealed class SecurityRecord
     /// <summary>The spelling of a label, or of the last part of a field name. Log stores read a dot as nesting.</summary>
     internal static bool ValidName([NotNullWhen(true)] string? name) => name != null && Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_-]{0,63}\z");
 
-    internal void Activity(ActivityInfo info, string clrType, TimeSpan? duration)
+    internal void Activity(ActivityInfo info, string clrType, TimeSpan? duration, bool named = true)
     {
         Text(ActivityId, info.Id);
         Text(ActivityInstanceId, info.InstanceId);
-        Text(ActivityDisplayName, info.Name);
+        if (named) Text(ActivityDisplayName, info.Name);
         Text(ActivityClrType, clrType);
         if (duration is { } elapsed) _fields[ActivityDurationMs] = elapsed.TotalMilliseconds;
     }
@@ -162,9 +165,13 @@ internal sealed class SecurityRecord
     // The schema names these fields, so the project's list of sensitive names does not apply to them.
     private void Text(string key, string? value)
     {
+        if (Filter(value) is { Length: <= MaxTextLength } text) _fields[key] = text;
+    }
+
+    private string? Filter(string? value)
+    {
         using var scope = PolicyScope();
-        if (!string.IsNullOrWhiteSpace(value) && !Discloses(value) &&
-            Policy.Redact(value) is { Length: > 0 and <= MaxTextLength } text) _fields[key] = text;
+        return !string.IsNullOrWhiteSpace(value) && !Discloses(value) && Policy.Redact(value) is { Length: > 0 } text ? text : null;
     }
 
     // While failure snapshots are on, the policy hides every text that repeats a setting from an asset. Even a

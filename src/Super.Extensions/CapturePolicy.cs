@@ -142,12 +142,15 @@ internal sealed class CapturePolicy
 
     private Plan BuildPlan(Activity activity)
     {
-        if (activity is ISuppressArgumentCapture || IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty))
+        if (activity is ISuppressArgumentCapture || HidesText(activity))
         {
             return new Plan(Excluded: true, Inputs: new HashSet<string>());
         }
         return new Plan(Excluded: false, Inputs: InputNames(activity));
     }
+
+    /// <summary>Whether the project keeps the texts of this step private, by its flag or by its display name.</summary>
+    internal bool HidesText(Activity activity) => IsPrivate(activity) || MatchesExclusion(activity.DisplayName ?? string.Empty);
 
     private bool MatchesExclusion(string displayName)
     {

@@ -16,7 +16,8 @@ query results, difference pointers and [document limits](json-activities.md) for
 
 The [Audit activities](../src/Super.Audit.Activities) use `M.Super.Audit.Activities-v` tags
 and start at `1.0` without a validation baseline. Release the matching Extensions package first.
-Check the provenance record schema and activity outputs for compatibility.
+Check the provenance record schema and activity outputs for compatibility. The [AI records](ai-audit-records.md)
+use the [record schema](telemetry/security/1.2.0.md#compatibility) of the security events.
 
 The [business calendar](business-calendar.md) uses `M.Super.Calendar.Activities-v` tags and
 starts at `1.0` without a validation baseline. It needs no other Super package. Treat a
@@ -53,7 +54,7 @@ DiagnosticSource package. Send the [sample](../samples/opentelemetry/README.md) 
 
 The [security events](security-events.md) use `M.Super.Siem.Activities-v` tags and start at
 `1.0` without a validation baseline. Release the matching Extensions package first. The
-[record schema](telemetry/security/1.1.0.md#compatibility) has its own version. Treat a type
+[record schema](telemetry/security/1.2.0.md#compatibility) has its own version. Treat a type
 that is removed from the default activity map or gets another event as a breaking change.
 The [IDs, levels and field order](event-log.md#events) of the Windows events, the name of the log and
 the ETW provider never change after a release. Before a release, check **Test Security Sink** and

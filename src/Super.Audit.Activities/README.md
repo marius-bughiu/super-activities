@@ -7,6 +7,11 @@ Use it to check which process package and assembly files the Robot could see.
 A signer fingerprint identifies a certificate. Verify signatures and trust
 separately when installing packages.
 
+**Write AI Audit Record** keeps one record of a call to a model, a tool or an agent
+that another activity made. By default the record has no text of the prompt or the
+answer. The project setting **AI text previews** adds a short redacted part of both. See
+[Audit records for AI calls](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md).
+
 ## Record an inventory
 
 1. Enable the [UiPath Official feed](https://pkgs.uipath.com/official/index.json)

@@ -684,6 +684,7 @@ class RobotCheckTests(unittest.TestCase):
                 if folder.name.startswith("SuperAudit"):
                     self.assertIsNotNone(main.find(".//{*}SuperInitialize"))
                     self.assertIsNotNone(main.find(".//{*}GetJobProvenance"))
+                    self.assertEqual(main.find(".//{*}WriteAiAuditRecord").get("Outcome"), "Completed")
             if verb == "restore":
                 restore_assets(folder, self.root, "2.0.0")
             if verb == "analyze":

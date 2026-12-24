@@ -690,3 +690,62 @@ static Super.Extensions.SuperExtensions.RegisterConfiguration(System.Activities.
 const Super.Extensions.SuperExtensionsSettingKeys.AutomaticAttach = "Super.Extensions.AutomaticAttach" -> string!
 const Super.Extensions.TelemetryConventions.RunSegment = "io.github.marius_bughiu.super.run.segment" -> string!
 const Super.Extensions.TelemetryConventions.RunSuspended = "io.github.marius_bughiu.super.run.suspended" -> string!
+Super.Extensions.AiCall
+Super.Extensions.AiCall.Agent.get -> string?
+Super.Extensions.AiCall.Agent.set -> void
+Super.Extensions.AiCall.AiCall() -> void
+Super.Extensions.AiCall.Approver.get -> string?
+Super.Extensions.AiCall.Approver.set -> void
+Super.Extensions.AiCall.ConversationId.get -> string?
+Super.Extensions.AiCall.ConversationId.set -> void
+Super.Extensions.AiCall.Cost.get -> decimal?
+Super.Extensions.AiCall.Cost.set -> void
+Super.Extensions.AiCall.CostCurrency.get -> string?
+Super.Extensions.AiCall.CostCurrency.set -> void
+Super.Extensions.AiCall.Decision.get -> string?
+Super.Extensions.AiCall.Decision.set -> void
+Super.Extensions.AiCall.DecisionTime.get -> System.DateTimeOffset?
+Super.Extensions.AiCall.DecisionTime.set -> void
+Super.Extensions.AiCall.Duration.get -> System.TimeSpan?
+Super.Extensions.AiCall.Duration.set -> void
+Super.Extensions.AiCall.ErrorType.get -> string?
+Super.Extensions.AiCall.ErrorType.set -> void
+Super.Extensions.AiCall.Input.get -> string?
+Super.Extensions.AiCall.Input.set -> void
+Super.Extensions.AiCall.InputTokens.get -> long?
+Super.Extensions.AiCall.InputTokens.set -> void
+Super.Extensions.AiCall.McpMethod.get -> string?
+Super.Extensions.AiCall.McpMethod.set -> void
+Super.Extensions.AiCall.Model.get -> string?
+Super.Extensions.AiCall.Model.set -> void
+Super.Extensions.AiCall.Operation.get -> string?
+Super.Extensions.AiCall.Operation.set -> void
+Super.Extensions.AiCall.Outcome.get -> Super.Extensions.AiCallOutcome
+Super.Extensions.AiCall.Outcome.set -> void
+Super.Extensions.AiCall.Output.get -> string?
+Super.Extensions.AiCall.Output.set -> void
+Super.Extensions.AiCall.OutputTokens.get -> long?
+Super.Extensions.AiCall.OutputTokens.set -> void
+Super.Extensions.AiCall.Provider.get -> string?
+Super.Extensions.AiCall.Provider.set -> void
+Super.Extensions.AiCall.ResponseId.get -> string?
+Super.Extensions.AiCall.ResponseId.set -> void
+Super.Extensions.AiCall.ResponseModel.get -> string?
+Super.Extensions.AiCall.ResponseModel.set -> void
+Super.Extensions.AiCall.Server.get -> string?
+Super.Extensions.AiCall.Server.set -> void
+Super.Extensions.AiCall.Tool.get -> string?
+Super.Extensions.AiCall.Tool.set -> void
+Super.Extensions.AiCall.Verdict.get -> string?
+Super.Extensions.AiCall.Verdict.set -> void
+Super.Extensions.AiCallOutcome
+Super.Extensions.AiCallOutcome.Blocked = 4 -> Super.Extensions.AiCallOutcome
+Super.Extensions.AiCallOutcome.Canceled = 3 -> Super.Extensions.AiCallOutcome
+Super.Extensions.AiCallOutcome.Completed = 1 -> Super.Extensions.AiCallOutcome
+Super.Extensions.AiCallOutcome.Failed = 2 -> Super.Extensions.AiCallOutcome
+Super.Extensions.AiCallOutcome.Unspecified = 0 -> Super.Extensions.AiCallOutcome
+Super.Extensions.CodedRun.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
+const Super.Extensions.SuperExtensionsSettingKeys.AiPreviews = "Super.Extensions.AiPreviews" -> string!
+static Super.Extensions.SuperCode.TryRecordAiCall(Super.Extensions.AiCall! call) -> bool
+static Super.Extensions.SuperExtensions.TryRecordAiCall(Super.Extensions.ExtensionExecutionContext! context, Super.Extensions.AiCall! call) -> bool
+static Super.Extensions.SuperExtensions.TryRecordAiCall(System.Activities.ActivityContext! context, System.Activities.Activity! caller, Super.Extensions.AiCall! call) -> bool

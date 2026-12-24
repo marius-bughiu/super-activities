@@ -18,7 +18,8 @@ internal static class SecurityTestData
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
     internal static readonly string Root = Path.Combine(AppContext.BaseDirectory, "siem");
     internal static readonly string Schema = File.ReadAllText(Path.Combine(Root, SecurityRecord.Version + ".schema.json"));
-    internal static readonly string FirstSchema = File.ReadAllText(Path.Combine(Root, "1.0.0.schema.json"));
+    private static readonly string[] EarlierSchemas =
+        [.. new[] { "1.0.0", "1.1.0" }.Select(version => File.ReadAllText(Path.Combine(Root, version + ".schema.json")))];
     internal static readonly string Guide = File.ReadAllText(Path.Combine(Root, "security-events.md")).ReplaceLineEndings("\n");
     internal static readonly string[] Settings = ["Enabled", "File.Directory", "File.MaxFiles", "File.RetentionDays",
         "EventLog.Enabled", "EventLog.AllEvents", "StandardOutput.Enabled", "StandardOutput.AllEvents",
@@ -41,8 +42,8 @@ internal static class SecurityTestData
     internal static JsonElement Validate(string json)
     {
         Assert.Empty(JsonSchemaValidator.Validate(json, Schema));
-        // A collector that knows only the first version must accept every record.
-        Assert.Empty(JsonSchemaValidator.Validate(json, FirstSchema));
+        // A collector that knows only an earlier version must accept every record.
+        Assert.All(EarlierSchemas, schema => Assert.Empty(JsonSchemaValidator.Validate(json, schema)));
         return JsonSerializer.Deserialize<JsonElement>(json);
     }
 

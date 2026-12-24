@@ -3,8 +3,8 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Audit.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Audit.Activities-v</MinVerTagPrefix>
-    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials.</Description>
-    <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM</PackageTags>
+    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials. Write AI Audit Record keeps one record of each AI call, by default without the text of its prompt or answer.</Description>
+    <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM AI GenAI</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />

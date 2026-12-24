@@ -535,7 +535,11 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
 
     private bool SuppressesCapture(Activity activity)
     {
-        if (activity is ISuppressArgumentCapture) return true;
+        return activity is ISuppressArgumentCapture || InExcludedContainer(activity);
+    }
+
+    private bool InExcludedContainer(Activity activity)
+    {
         while (_captureParents != null && _captureParents.TryGetValue(activity, out var owner))
         {
             if (Policy.Excludes(owner)) return true;

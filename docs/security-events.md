@@ -41,7 +41,7 @@ named `SecurityEventLog` and `SecurityOutput`.
 
 Every record has a time, an event name and an outcome. It names the job, the process with its
 version, the machine and the user, and has the process ID and creation time of the executor. An
-action also names its activity and duration. The [envelope reference](telemetry/security/1.1.0.md)
+action also names its activity and duration. The [envelope reference](telemetry/security/1.2.0.md)
 lists every field.
 
 | Event | Activity classes in the default map |
@@ -68,7 +68,8 @@ Studio shows other labels. For example, `NetHttpRequest` is **HTTP Request**,
 The map matches the full type name, so a renamed step keeps its event.
 [packages.json](../tools/siem/packages.json) lists each full name and the package
 versions in which it was found. **Assign**, **Sequence** and all other activities
-produce no records.
+produce no records. A workflow or an activity can also report an AI call itself. The files then have
+one `ai.call` with its [provider, model, result and approval](ai-audit-records.md).
 
 ### What stays out
 
@@ -231,9 +232,9 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `File.MaxFiles` | `SUPER_SIEM_FILE_MAX_FILES` | `1000` | Files to keep, 1 to 10,000 |
 | `File.RetentionDays` | `SUPER_SIEM_FILE_RETENTION_DAYS` | `7` | Days to keep a file, 1 to 3,650 |
 | `EventLog.Enabled` | `SUPER_SIEM_EVENT_LOG_ENABLED` | `false` | Write to the [Windows event log](event-log.md) and ETW |
-| `EventLog.AllEvents` | `SUPER_SIEM_EVENT_LOG_ALL_EVENTS` | `false` | Write actions and business events there too, not only runs and tests |
+| `EventLog.AllEvents` | `SUPER_SIEM_EVENT_LOG_ALL_EVENTS` | `false` | Write actions, business events and [AI records](ai-audit-records.md) there too, not only runs and tests |
 | `StandardOutput.Enabled` | `SUPER_SIEM_STANDARD_OUTPUT_ENABLED` | `false` | Write to [standard output](event-log.md#write-to-standard-output-on-linux) on Linux |
-| `StandardOutput.AllEvents` | `SUPER_SIEM_STANDARD_OUTPUT_ALL_EVENTS` | `false` | Write actions and business events there too, not only runs and tests |
+| `StandardOutput.AllEvents` | `SUPER_SIEM_STANDARD_OUTPUT_ALL_EVENTS` | `false` | Write actions, business events and [AI records](ai-audit-records.md) there too, not only runs and tests |
 | `RegisteredSinks` | `SUPER_SIEM_REGISTERED_SINKS` | `false` | Also give records to other Super extensions that accept them |
 | `CaptureInputs` | `SUPER_SIEM_CAPTURE_INPUTS` | `false` | [Record selected inputs](#record-selected-inputs) |
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |

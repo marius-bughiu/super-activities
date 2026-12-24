@@ -2,6 +2,10 @@
 
 ## Migration from 1.0.1
 
+- [AI audit records](https://github.com/marius-bughiu/super-activities/blob/main/docs/ai-audit-records.md)
+  for custom activities, extensions and coded workflows. Fill in an `AiCall` and pass it to
+  `SuperExtensions.TryRecordAiCall` or `SuperCode.TryRecordAiCall`. The new project setting
+  **AI text previews** is off by default. `IRunRecordSink` implementations also receive these records.
 - [Trace context](https://github.com/marius-bughiu/super-activities/blob/main/docs/trace-context.md)
   connects a job with its caller, with HTTP services, other jobs and queue items. Super Initialize
   reads the inputs **Trace parent** and **Trace state**, the arguments `in_TraceParent` and

@@ -104,7 +104,8 @@ internal sealed class OutboundTestServer : IAsyncDisposable
                 catch (SocketException) { }
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        // Windows can report a canceled accept as an aborted socket operation.
+        catch (Exception ex) when (token.IsCancellationRequested && ex is OperationCanceledException or SocketException) { }
     }
 
     private async Task<bool> AcceptTunnelAsync(NetworkStream stream, CancellationToken token)

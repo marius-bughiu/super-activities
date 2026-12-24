@@ -19,6 +19,7 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
     <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
     <None Include="../../docs/security-events.md;../../docs/event-log.md"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
@@ -27,6 +28,7 @@
     <None Include="../../docs/telemetry/security/examples/*.json"
           Link="siem/examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/security-events/Main.xaml" Link="siem/Main.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/ai-audit/Main.xaml" Link="siem/ai-audit/Main.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/event-log/*" Link="siem/event-log/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Super.Siem.Activities/tools/*.ps1"
           Link="siem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

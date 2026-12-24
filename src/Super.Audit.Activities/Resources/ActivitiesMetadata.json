@@ -9,6 +9,15 @@
       "CategoryKey": "Audit",
       "IconKey": "GetJobProvenance.svg",
       "ViewModelType": "Super.Audit.Activities.ViewModels.GetJobProvenanceViewModel"
+    },
+    {
+      "FullName": "Super.Audit.Activities.WriteAiAuditRecord",
+      "ShortName": "WriteAiAuditRecord",
+      "DisplayNameKey": "Write AI Audit Record",
+      "DescriptionKey": "Writes one audit record of an AI call that another activity made. By default it has no text of the prompt or the answer.",
+      "CategoryKey": "Audit",
+      "IconKey": "WriteAiAuditRecord.svg",
+      "ViewModelType": "Super.Audit.Activities.ViewModels.WriteAiAuditRecordViewModel"
     }
   ]
 }

@@ -508,6 +508,7 @@ public sealed class FailureIsolationTests : IDisposable
         Assert.Equal("Linked", automatic.DefaultValue);
         Assert.All(["Linked", "always", " Never "], value => Assert.Empty(automatic.Validate(value)));
         Assert.All(["", "1", "Sometimes"], value => Assert.NotEmpty(automatic.Validate(value)));
-        Assert.Equal(16, settings.Settings.Count);
+        Assert.False(bools[SuperExtensionsSettingKeys.AiPreviews].DefaultValue);
+        Assert.Equal(17, settings.Settings.Count);
     }
 }
