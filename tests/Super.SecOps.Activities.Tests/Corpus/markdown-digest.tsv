@@ -1,0 +1,15 @@
+Url	https://updates.example.com/fake_(v2).html
+Url	https://ads.example.net/banner
+Domain	evil.example.org
+Domain	worse.example.org
+Domain	bad.example.org
+Url	http://one.example.com/a
+Url	http://two.example.com/b
+Url	http://three.example.com/c
+Url	http://ip.example.net/json
+Url	http://beacon.example.net/api/v1/ping
+Url	http://cnc.example.org/%25s/%25d
+AttackTechnique	T1583.001
+AttackTechnique	T0817
+Email	intel+tips@example.org
+Url	https://git.example.org/team/rules.git

@@ -550,6 +550,25 @@ class RobotCheckTests(unittest.TestCase):
         path.write_text(json.dumps(assets))
         with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
             check.check_restore(folder, "DataProtection", hashes)
+    def test_secops_is_an_independent_package_that_compiles_every_activity(self):
+        package, version = check.FEATURES["SecOps"], "2.0.0-probe.5"
+        folder = check.project(self.root, "SecOps", "net8.0", "Windows", version)
+        manifest = json.loads((folder / "project.json").read_text())
+        self.assertEqual(manifest["dependencies"], {package: f"[{version}]"})
+        main = ET.parse(folder / manifest["main"])
+        self.assertIn("Super.SecOps.Activities", [item.text for item in main.findall(".//{*}AssemblyReference")])
+        catalog = json.loads((check.ROOT / "src/Super.SecOps.Activities/Resources/ActivitiesMetadata.json").read_text())
+        self.assertEqual({step.tag.partition("}")[2] for step in main.iter() if "Super.SecOps" in step.tag},
+                         {item["ShortName"] for item in catalog["Activities"]})
+        (self.root / f"{package}.{version}.nupkg").write_bytes(b"fixture")
+        hashes = check.package_hashes(self.root, version, (package,))
+        path = restore_assets(folder, self.root, version)
+        check.check_restore(folder, "SecOps", hashes)
+        assets = json.loads(path.read_text())
+        assets["targets"]["net8.0"][f"{package}/{version}"]["dependencies"][check.EXTENSIONS] = version
+        path.write_text(json.dumps(assets))
+        with self.assertRaisesRegex(ValueError, "Unexpected dependencies"):
+            check.check_restore(folder, "SecOps", hashes)
 
     def test_observer_feed_contains_only_the_test_library_and_its_exact_dependency(self):
         source = self.root / "probe.dll"

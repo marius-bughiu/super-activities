@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from notices import CORVUS_VERSION, NOTICES, check, dependencies, license_row, verify_archive
+from notices import BUNDLED, CORVUS_VERSION, NOTICES, check, dependencies, license_row, verify_archive
 
 
 class NoticeTests(unittest.TestCase):
@@ -97,6 +97,15 @@ class NoticeTests(unittest.TestCase):
         self.verify(write=True)
         self.assertIn("COPYING in the dependency package", self.notice.read_text())
         self.verify()
+
+    def test_notices_of_embedded_data_follow_the_packages(self):
+        self.verify(write=True)
+        packages = self.notice.read_text()
+        self.src.joinpath(BUNDLED).write_text("Example data\nLicense: MPL-2.0\n")
+        with self.assertRaisesRegex(ValueError, "--write"):
+            self.verify()
+        self.verify(write=True)
+        self.assertEqual(packages + "\nExample data\nLicense: MPL-2.0\n", self.notice.read_text())
 
     def test_bundled_project_outputs_are_first_party_and_need_no_third_party_license_rows(self):
         cli = self.src.with_name("Super.Cli")
@@ -308,6 +317,15 @@ class NoticeTests(unittest.TestCase):
                 verify(approved | {extra})
         with self.assertRaisesRegex(ValueError, "only its activity assembly"):
             verify(approved, "StackExchange.Redis")
+
+    def test_secops_depends_on_the_designer_library_only(self):
+        approved = {"System.Activities.ViewModels"}
+        self.verify_activity_dependencies("SecOps", approved, approved)
+        for extra in ("M.Super.Extensions", "M.Super.Json.Activities", "System.Text.Json", "Nager.PublicSuffix"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "SecOps dependency"):
+                self.verify_activity_dependencies("SecOps", approved, approved | {extra})
+        with self.assertRaisesRegex(ValueError, "only its activity assembly"):
+            self.verify_activity_dependencies("SecOps", approved, approved, "Super.Json.Activities")
 
     def test_opentelemetry_has_no_dependency_besides_extensions(self):
         approved = {"M.Super.Extensions"}

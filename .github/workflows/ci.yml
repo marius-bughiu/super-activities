@@ -124,6 +124,7 @@ jobs:
           done
           python -B -m unittest discover tools/coverage
           python -B -m unittest discover tools/coordination
+          python -B -m unittest discover tools/secops
           python -B tools/release-checks/test-package-ids.py
           python -B -m unittest discover tools/release-checks
 

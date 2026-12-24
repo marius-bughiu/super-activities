@@ -14,7 +14,8 @@ follow a FIPS policy. Super is not FIPS validated or certified.
 - Do not ship MD5, SHA-1, DES, TripleDES or RC2.
   [CA5350](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5350) and
   [CA5351](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5351)
-  are errors in every shipped project. The only exception is [SHA-1 in SPDX reports](#sha-1-in-spdx-reports).
+  are errors in every shipped project. The only exceptions are SHA-1 [in SPDX reports](#sha-1-in-spdx-reports)
+  and [in STIX identifiers](#sha-1-in-stix-identifiers), where a public format names the algorithm.
 - Name the algorithm in the code. `HashAlgorithm.Create("MD5")` would hide it from the build and
   from this page. So would an `Rfc2898DeriveBytes` constructor, which can default to SHA-1, and
   `Export(X509ContentType.Pfx)`, which can default to
@@ -38,6 +39,7 @@ and Apple's libraries on macOS. **Robot** is the process that runs the workflow.
 | SHA-256 | Checksums of packages and DLLs in a report | None | None | Platform | CLI | [PackageArchive.cs](../../src/Super.Cli/Sbom/PackageArchive.cs) | #113 |
 | SHA-256 | ID of a report, derived from its content | None | None | Platform | CLI | [SbomWriter.cs](../../src/Super.Cli/Sbom/SbomWriter.cs) | #113 |
 | SHA-1 | [Checksums that the SPDX format requires](#sha-1-in-spdx-reports) | None | None | Platform | CLI | [SpdxSha1.cs](../../src/Super.Cli/Sbom/SpdxSha1.cs) | #113 |
+| SHA-1 | [Identifiers that STIX 2.1 requires](#sha-1-in-stix-identifiers) | None | None | Platform | Robot | [StixSha1.cs](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) | #163 |
 | TLS | Requests for leases in Azure Blob Storage. Super refuses a plain HTTP address outside the machine | Negotiated | TLS handshake | Platform | Robot | [BlobStore.cs](../../src/Super.Coordination.Activities/Stores/BlobStore.cs) | #69 |
 | SHA-256 | Names a [locked resource](../coordination.md) or [step](../run-once.md) on the server and in the log, so its own name stays on the Robot | None | None | Platform | Robot | [ResourceKey.cs](../../src/Super.Coordination.Activities/Stores/ResourceKey.cs) | #69, #70 |
 | HMAC-SHA-256 | [Pseudonyms](../redaction-policy.md) in telemetry and from [Hash for Join](../data-protection.md) | 256 bits | Orchestrator credential asset | Platform | Robot | [Pseudonym.cs](../../src/Shared/Redaction/Pseudonym.cs) | #108, #57 |
@@ -171,6 +173,20 @@ Super signs nothing with these values and trusts nothing because of them. Each l
 
 NIST plans to [end SHA-1 for cryptographic protection](https://csrc.nist.gov/news/2022/nist-transitioning-away-from-sha-1-for-all-apps)
 by December 31, 2030.
+
+## SHA-1 in STIX identifiers
+
+**Build STIX Bundle** gives an address, domain, URL, email address or file hash the identifier that
+[STIX 2.1](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html) describes in section 2.9. It is a
+[version 5 UUID](https://www.rfc-editor.org/rfc/rfc9562#section-5.5), which is a SHA-1 of a fixed namespace and
+the value. Other tools compute the same identifier for the same value, so another hash would break the exchange.
+[One small file](../../src/Super.SecOps.Activities/Stix/StixSha1.cs) computes it and turns off CA5350 for that line.
+
+- The identifier is a public name. It protects nothing and Super trusts nothing because of it.
+- Two different values with the same identifier would be shown as one object by a platform. An attacker could
+  prepare such a pair, but the pattern and the value in the bundle stay correct.
+- If the operating system refuses SHA-1, the activity fails. It never uses another hash.
+- **Extract IOCs** recognizes MD5 and SHA-1 values in a text by their length. It computes no hash.
 
 ## Windows FIPS policy
 

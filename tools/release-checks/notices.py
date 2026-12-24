@@ -16,6 +16,8 @@ from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = "THIRD-PARTY-NOTICES"
+# Optional text for data that a project embeds, which no NuGet package describes.
+BUNDLED = "BUNDLED-NOTICES"
 # The lock file controls our restore, but only the nuspec constrains consumers.
 CORVUS_VERSION = "5.8.15"
 
@@ -140,6 +142,8 @@ def verify_archive(path, projects):
                     "m.super.coordination.activities": {"system.activities.viewmodels", "stackexchange.redis"},
                     # Governance rules also load from a folder or a policy, where nothing restores a dependency.
                     "m.super.governance.activities": set(),
+                    # The activities work without a network, so nothing else belongs here.
+                    "m.super.secops.activities": {"system.activities.viewmodels"},
                     # The OpenTelemetry SDK needs a newer DiagnosticSource than executors load.
                     "m.super.opentelemetry.activities": {"m.super.extensions"}}
         if name in approved:
@@ -171,6 +175,9 @@ def check(root, *, write=False, packages=None):
         name = assets["project"]["restore"]["projectName"]
         notice = project.with_name(NOTICES)
         text = render(assets, resolved)
+        bundled = project.with_name(BUNDLED)
+        if bundled.is_file():
+            text += "\n" + bundled.read_text(encoding="utf-8")
         if write:
             notice.write_bytes(text.encode("utf-8"))
         if not notice.is_file() or notice.read_text(encoding="utf-8") != text:

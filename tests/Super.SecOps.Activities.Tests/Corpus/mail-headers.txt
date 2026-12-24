@@ -1,0 +1,13 @@
+Analysis of a forwarded mail
+
+Received: from relay.example.net ([IPv6:2001:db8:77::25]) by mx.example.org with ESMTPS; Thu, 3 Dec 2026 08:12:44 +0000
+Authentication-Results: mx.example.org; spf=fail smtp.mailfrom='invoice@pay.example.net'
+SPF record: v=spf1 ip4:198.51.100.0/27 ip6:2001:db8:77::/48 -all
+
+The sender first used 198.51.100.4 and later moved to 198.51.100.19. The IPv6 relay is 2001:db8:77::26. It was new on that day.
+Block 203.0.113.64/26: the whole range belongs to the campaign. The log has src:2001:db8:77::31 and Mail Gateway 8.4.2.1 and later, as expected.
+
+The button opens https://redirect.example.com/url?q=https://login.example.net/verify&sa=D. An older mail used
+login.example.net/start?user=jane.doe@example.org without a scheme. A third one tried
+https://www.example.com;session=1@login.example.net/a to look like the real shop.
+The visible text says 𝐥𝐨𝐠𝐢𝐧.example.com, written with bold letters.

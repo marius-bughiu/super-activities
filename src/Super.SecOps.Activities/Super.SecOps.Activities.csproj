@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>M.Super.SecOps.Activities</PackageId>
+    <MinVerTagPrefix>M.Super.SecOps.Activities-v</MinVerTagPrefix>
+    <Description>Offline activities for security teams. Extract, defang, refang, normalize and match indicators of compromise in UiPath workflows, and exchange them as STIX 2.1 bundles.</Description>
+    <PackageTags>UiPathActivities UiPath RPA security SOC IOC indicators defang refang STIX threat intelligence</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
+    <PackageReference Include="System.Activities.ViewModels" />
+    <InternalsVisibleTo Include="Super.SecOps.Activities.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/ActivitiesMetadata.json" />
+    <EmbeddedResource Include="Resources/Icons/*.svg" />
+    <!-- Unchanged copy under MPL-2.0. tools/secops/update_psl.py replaces it. -->
+    <EmbeddedResource Include="Data/public_suffix_list.dat" />
+  </ItemGroup>
+</Project>

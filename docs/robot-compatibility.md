@@ -183,6 +183,10 @@ Robot. [What only a Robot can show](#check-the-coordination-activities) is still
 [data protection activities](data-protection.md) in a branch that never runs, so it needs no key. The
 restore check fails if the package starts to need anything from Super except Abstractions.
 
+**SecOps** references only `M.Super.SecOps.Activities`. It compiles all eight
+[IOC activities](ioc-toolkit.md) with expressions that use their types, in a branch that never runs.
+The [open checks](#check-the-ioc-activities) need Studio and a Robot.
+
 **Config** references only `M.Super.Config.Activities`. It loads a snapshot
 before Super Initialize, reads two typed defaults and applies a schema.
 The CLI checks both direct Super pins, YAML and schema assemblies and the
@@ -462,6 +466,25 @@ all callbacks fired.
 5. For each verified tracing state, warm both workflows and alternate at least 20 paired runs on the same host. Record elapsed job time from execution start to completion including the root flush. Exclude queue time and report cold starts separately. Calculate each pair's added time as Probe minus Control. Report the median and p95 of paired differences, the median Control time, outcomes and event counts. Record any timeouts separately. No live timing data has been collected yet.
 
 Attach a sanitized summary to [#101](https://github.com/marius-bughiu/super-activities/issues/101) before marking a cell verified. Include the date, commit, package versions, CLI, Studio and Robot builds, project target, OS, execution mode, runtime fingerprint, effective trace state, run count, outcomes, timings, event counts and any differences. Retain the source evidence with the test environment.
+
+## Check the IOC activities
+
+The [tests](../tests/Super.SecOps.Activities.Tests) run every activity and the
+[sample](../samples/ioc-report/README.md) in a test host. None of the following checks has been done.
+Attach the Studio and Robot versions with the result to
+[#101](https://github.com/marius-bughiu/super-activities/issues/101).
+
+1. **Studio.** Check the icons, tooltips and required fields of all eight activities and the **TLP label** list.
+   Create a variable for **Indicators** from the property. It must have the type
+   `Super.SecOps.Activities.Indicator[]`. Use it in **For Each** and read `item.Normalized`. Save, close
+   and reopen the workflow.
+2. **Robot without a network.** Run the sample on a Windows and on a Linux Robot whose network is off after the
+   job has started. Compare the summary with the README.
+3. **Languages.** Run the sample on Windows with the display languages Turkish and Japanese. The result must be the
+   same. The [tests](../tests/Super.SecOps.Activities.Tests/ExtractionTests.cs) switch the culture of one process only.
+4. **Threat platform.** Import a bundle from **Build STIX Bundle** into test instances of MISP, OpenCTI and Microsoft
+   Sentinel. Check the values, the validity and the TLP 2.0 label. Import it twice and note which objects are
+   duplicated. Export a bundle from each and read it with **Parse STIX Bundle**.
 
 ## Check the coordination activities
 

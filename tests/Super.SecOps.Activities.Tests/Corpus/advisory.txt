@@ -1,0 +1,11 @@
+ADVISORY 2026-117: exploitation of a file transfer server
+
+Affected: Transfer Server 11.2.0.4 and earlier, fixed in 11.2.0.5. See section 4.1.2.7 of the manual.
+CVE-2026-31337 allows an unauthenticated upload. Attackers chain it with cve-2025-0042 and, on old systems, CVE‑2019‑19781.
+
+Scans came from 192.0.2.0/28, 198.51.100.77 and 203.0.113.9-203.0.113.11. IPv6 scans used 2001:DB8:0:0:8:800:200C:417A/64.
+Internal relays such as 10.20.30.40 and fe80::1ff:fe23:4567:890a%eth0 also show up in the logs of affected companies.
+
+Upgrade with `dotnet add package Contoso.Transfer --version 11.2.0.5` or run setup.sh. Read README.md first.
+The patch is commit e7dce20a0535cf0234306a8f7d7736de99ad9ab2. Its SHA-256 is 0d2fedc024a704f7cbc4d3b3b5fef391ddad18dd49873d07900a285e300cc46c.
+Questions: security@example.com, PGP 0x7F3A11C9D2E4B601.

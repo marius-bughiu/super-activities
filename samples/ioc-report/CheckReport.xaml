@@ -1,0 +1,44 @@
+<Activity x:Class="CheckReport"
+    xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib"
+    xmlns:data="clr-namespace:System.Data;assembly=System.Data.Common"
+    xmlns:super="clr-namespace:Super.SecOps.Activities;assembly=Super.SecOps.Activities">
+  <x:Members>
+    <x:Property Name="in_Report" Type="InArgument(x:String)" />
+    <x:Property Name="in_Blocklist" Type="InArgument(data:DataTable)" />
+    <x:Property Name="out_Summary" Type="OutArgument(x:String)" />
+    <x:Property Name="out_Bundle" Type="OutArgument(x:String)" />
+  </x:Members>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Super.SecOps.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Check a threat report">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="super:Indicator[]" Name="found" />
+      <Variable x:TypeArguments="super:Indicator[]" Name="unknown" />
+      <Variable x:TypeArguments="super:IndicatorMatch[]" Name="known" />
+      <Variable x:TypeArguments="x:String" Name="summary" />
+    </Sequence.Variables>
+    <super:ExtractIocs DisplayName="Find the indicators" Text="[in_Report]" Indicators="[found]" />
+    <super:MatchIndicators DisplayName="Compare with the block list" Indicators="[found]"
+        List="[in_Blocklist]" Column="Value" Matches="[known]" Unmatched="[unknown]" />
+    <Assign DisplayName="Write the summary">
+      <Assign.To>
+        <OutArgument x:TypeArguments="x:String">[summary]</OutArgument>
+      </Assign.To>
+      <Assign.Value>
+        <InArgument x:TypeArguments="x:String">["The report has " &amp; found.Length &amp; " indicators. The block list covers " &amp; known.Length &amp; "." &amp; System.Environment.NewLine &amp; "New: " &amp; System.String.Join(", ", System.Array.ConvertAll(unknown, Function(one) one.Normalized))]</InArgument>
+      </Assign.Value>
+    </Assign>
+    <super:DefangIndicators DisplayName="Make the summary safe to read" Text="[summary]" Result="[out_Summary]" />
+    <super:BuildStixBundle DisplayName="Write the new ones for the threat platform" Indicators="[unknown]"
+        Tlp="Amber" ValidUntil="[System.DateTime.UtcNow.AddDays(30)]" Bundle="[out_Bundle]" />
+  </Sequence>
+</Activity>

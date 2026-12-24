@@ -1,0 +1,8 @@
+How the campaign hides its links
+
+The mail uses hxxp://3405803789/ and http://0xCB.0x00.0x71.0x0D/x, both of which open 203.0.113.13. A second variant has
+http://0313.0.0161.015/. The visible text says https://bank.example.com@login.example.net/session.
+One sample splits the name as sec​ure.example.com. The look-alike pаyments.example.com has a Cyrillic letter, and
+bücher.example.org is a normal German word.
+Full-width text also works: ｗｗｗ．ｅｘａｍｐｌｅ．ｃｏｍ.
+In JSON the same link is "http:\/\/cdn.example.com\/x.js".

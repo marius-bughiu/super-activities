@@ -1,0 +1,8 @@
+Email	billing@invoices.example.com
+Email	accounts@mailer.example.net
+Url	https://portal.example.com/login.php?id=4471&next=%2Fhome
+Url	http://203.0.113.45:8080/gate.php
+Url	https://www.example.org/
+Md5	eddc242b60af31cad6bb81e1863dd992
+AttackTechnique	T1566.002
+AttackTechnique	T1056.003

@@ -1,0 +1,11 @@
+Url	http://cdn.assets.example/dl/update.ps1
+Sha256	a94efe42b12aeb799b6be6fed321adf3f560dc2aa3ae757acf00fa1dc7f79c20
+Sha256	7063bde79a73ff8ee5996c863a9ea368a96cd9ceff9076608dc7d605354780bb
+Sha256	beb7e4d40b3cdfe2ed6c5eeb4d7217b8012dc93eb1715f3e477c7799097bdf52
+Domain	c2-one.example.org
+IPv4	198.51.100.23
+IPv6	2001:db8:85a3::8a2e:370:7334
+AttackTechnique	T1059.001
+AttackTechnique	T1204.002
+AttackTechnique	T1071.001
+AttackTechnique	T1027

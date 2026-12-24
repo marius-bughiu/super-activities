@@ -97,7 +97,7 @@ Keep old versions restorable. NuGet [does not support permanent deletion](https:
 Target the Studio Activities panel hierarchy **Marius Bughiu → Super → Feature**.
 Use **Extensions**, **App Insights**, **Audit**, **Building Blocks**, **Calendar**, **Configuration**,
 **Coordination**, **Data Protection**, **Diagnostics**, **Guardrails**, **HTTP**, **JSON**,
-**OpenTelemetry** and **Security** as feature labels.
+**OpenTelemetry**, **Security** and **Security Operations** as feature labels.
 The current categories are flat. Implement the category metadata with the descriptions
 and icons in [#82](https://github.com/marius-bughiu/super-activities/issues/82) and verify
 the rendered hierarchy in Studio. Keep the `SUPER-` analyzer prefix.
@@ -177,6 +177,10 @@ and the database drivers in a new project. Explain that the user provides the se
 For `M.Super.DataProtection.Activities`, run the [sample](../samples/data-protection/README.md) with
 synthetic values. Check all five designers, a wrong key and the Verbose log. State which data the
 detectors miss, and that the package is not FIPS validated.
+
+For `M.Super.SecOps.Activities`, run the [sample](../samples/ioc-report/README.md) with the network
+disabled. Check the eight designers and the TLP list. Name the bundled Public Suffix List with its
+license, and describe the [known mistakes](ioc-toolkit.md#know-the-mistakes) of the extraction.
 
 For each candidate, also complete these shared checks.
 

@@ -1,0 +1,325 @@
+#nullable enable
+Super.SecOps.Activities.BuildStixBundle
+Super.SecOps.Activities.BuildStixBundle.BuildStixBundle() -> void
+Super.SecOps.Activities.BuildStixBundle.Bundle.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.BuildStixBundle.Bundle.set -> void
+Super.SecOps.Activities.BuildStixBundle.CreatedBy.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.BuildStixBundle.CreatedBy.set -> void
+Super.SecOps.Activities.BuildStixBundle.Indicators.get -> System.Activities.InArgument<object!>!
+Super.SecOps.Activities.BuildStixBundle.Indicators.set -> void
+Super.SecOps.Activities.BuildStixBundle.Tlp.get -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.BuildStixBundle.Tlp.set -> void
+Super.SecOps.Activities.BuildStixBundle.ValidFrom.get -> System.Activities.InArgument<System.DateTime>!
+Super.SecOps.Activities.BuildStixBundle.ValidFrom.set -> void
+Super.SecOps.Activities.BuildStixBundle.ValidUntil.get -> System.Activities.InArgument<System.DateTime>!
+Super.SecOps.Activities.BuildStixBundle.ValidUntil.set -> void
+Super.SecOps.Activities.ClassifyIndicator
+Super.SecOps.Activities.ClassifyIndicator.ClassifyIndicator() -> void
+Super.SecOps.Activities.ClassifyIndicator.Indicator.get -> System.Activities.OutArgument<Super.SecOps.Activities.Indicator?>!
+Super.SecOps.Activities.ClassifyIndicator.Indicator.set -> void
+Super.SecOps.Activities.ClassifyIndicator.IsIndicator.get -> System.Activities.OutArgument<bool>!
+Super.SecOps.Activities.ClassifyIndicator.IsIndicator.set -> void
+Super.SecOps.Activities.ClassifyIndicator.SuffixListPath.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.ClassifyIndicator.SuffixListPath.set -> void
+Super.SecOps.Activities.ClassifyIndicator.Value.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.ClassifyIndicator.Value.set -> void
+Super.SecOps.Activities.DefangIndicators
+Super.SecOps.Activities.DefangIndicators.DefangIndicators() -> void
+Super.SecOps.Activities.DefangIndicators.IncludeUncertain.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.DefangIndicators.IncludeUncertain.set -> void
+Super.SecOps.Activities.DefangIndicators.Result.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.DefangIndicators.Result.set -> void
+Super.SecOps.Activities.DefangIndicators.SuffixListPath.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.DefangIndicators.SuffixListPath.set -> void
+Super.SecOps.Activities.DefangIndicators.Text.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.DefangIndicators.Text.set -> void
+Super.SecOps.Activities.ExtractIocs
+Super.SecOps.Activities.ExtractIocs.ExcludeNonPublic.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.ExtractIocs.ExcludeNonPublic.set -> void
+Super.SecOps.Activities.ExtractIocs.ExtractIocs() -> void
+Super.SecOps.Activities.ExtractIocs.IncludeDuplicates.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.ExtractIocs.IncludeDuplicates.set -> void
+Super.SecOps.Activities.ExtractIocs.IncludeUncertain.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.ExtractIocs.IncludeUncertain.set -> void
+Super.SecOps.Activities.ExtractIocs.Indicators.get -> System.Activities.OutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.ExtractIocs.Indicators.set -> void
+Super.SecOps.Activities.ExtractIocs.SuffixListPath.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.ExtractIocs.SuffixListPath.set -> void
+Super.SecOps.Activities.ExtractIocs.Table.get -> System.Activities.OutArgument<System.Data.DataTable!>!
+Super.SecOps.Activities.ExtractIocs.Table.set -> void
+Super.SecOps.Activities.ExtractIocs.Text.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.ExtractIocs.Text.set -> void
+Super.SecOps.Activities.Indicator
+Super.SecOps.Activities.Indicator.<Clone>$() -> Super.SecOps.Activities.Indicator!
+Super.SecOps.Activities.Indicator.Equals(Super.SecOps.Activities.Indicator? other) -> bool
+Super.SecOps.Activities.Indicator.Hints.get -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.Indicator.Hints.init -> void
+Super.SecOps.Activities.Indicator.Indicator() -> void
+Super.SecOps.Activities.Indicator.IsDefanged.get -> bool
+Super.SecOps.Activities.Indicator.IsDefanged.init -> void
+Super.SecOps.Activities.Indicator.Normalized.get -> string!
+Super.SecOps.Activities.Indicator.Normalized.init -> void
+Super.SecOps.Activities.Indicator.Offset.get -> int
+Super.SecOps.Activities.Indicator.Offset.init -> void
+Super.SecOps.Activities.Indicator.Type.get -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.Indicator.Type.init -> void
+Super.SecOps.Activities.Indicator.Value.get -> string!
+Super.SecOps.Activities.Indicator.Value.init -> void
+Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.AssumedScheme = 512 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.HiddenCharacters = 256 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.InternationalName = 64 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.LikelyCodeOrProse = 16 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.LikelyFileName = 4 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.LikelyVersion = 8 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.MixedScripts = 128 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.NonPublicHost = 1 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.None = 0 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.UnlistedSuffix = 2 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorHints.UnusualAddressForm = 32 -> Super.SecOps.Activities.IndicatorHints
+Super.SecOps.Activities.IndicatorMatch
+Super.SecOps.Activities.IndicatorMatch.<Clone>$() -> Super.SecOps.Activities.IndicatorMatch!
+Super.SecOps.Activities.IndicatorMatch.Entry.get -> string!
+Super.SecOps.Activities.IndicatorMatch.Entry.init -> void
+Super.SecOps.Activities.IndicatorMatch.EntryIndex.get -> int
+Super.SecOps.Activities.IndicatorMatch.EntryIndex.init -> void
+Super.SecOps.Activities.IndicatorMatch.Equals(Super.SecOps.Activities.IndicatorMatch? other) -> bool
+Super.SecOps.Activities.IndicatorMatch.Indicator.get -> Super.SecOps.Activities.Indicator!
+Super.SecOps.Activities.IndicatorMatch.Indicator.init -> void
+Super.SecOps.Activities.IndicatorMatch.IndicatorMatch() -> void
+Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.AttackTechnique = 9 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Cve = 8 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Domain = 2 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Email = 4 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.IPv4 = 0 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.IPv6 = 1 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Md5 = 5 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Sha1 = 6 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Sha256 = 7 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.IndicatorType.Url = 3 -> Super.SecOps.Activities.IndicatorType
+Super.SecOps.Activities.MatchIndicators
+Super.SecOps.Activities.MatchIndicators.Column.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.MatchIndicators.Column.set -> void
+Super.SecOps.Activities.MatchIndicators.IncludeSubdomains.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.MatchIndicators.IncludeSubdomains.set -> void
+Super.SecOps.Activities.MatchIndicators.Indicators.get -> System.Activities.InArgument<object!>!
+Super.SecOps.Activities.MatchIndicators.Indicators.set -> void
+Super.SecOps.Activities.MatchIndicators.List.get -> System.Activities.InArgument<object!>!
+Super.SecOps.Activities.MatchIndicators.List.set -> void
+Super.SecOps.Activities.MatchIndicators.MatchIndicators() -> void
+Super.SecOps.Activities.MatchIndicators.Matches.get -> System.Activities.OutArgument<Super.SecOps.Activities.IndicatorMatch![]!>!
+Super.SecOps.Activities.MatchIndicators.Matches.set -> void
+Super.SecOps.Activities.MatchIndicators.Unmatched.get -> System.Activities.OutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.MatchIndicators.Unmatched.set -> void
+Super.SecOps.Activities.MatchIndicators.Unrecognized.get -> System.Activities.OutArgument<string![]!>!
+Super.SecOps.Activities.MatchIndicators.Unrecognized.set -> void
+Super.SecOps.Activities.NormalizeUrl
+Super.SecOps.Activities.NormalizeUrl.Host.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.NormalizeUrl.Host.set -> void
+Super.SecOps.Activities.NormalizeUrl.IsValid.get -> System.Activities.OutArgument<bool>!
+Super.SecOps.Activities.NormalizeUrl.IsValid.set -> void
+Super.SecOps.Activities.NormalizeUrl.NormalizeUrl() -> void
+Super.SecOps.Activities.NormalizeUrl.NormalizedUrl.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.NormalizeUrl.NormalizedUrl.set -> void
+Super.SecOps.Activities.NormalizeUrl.RegistrableDomain.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.NormalizeUrl.RegistrableDomain.set -> void
+Super.SecOps.Activities.NormalizeUrl.RemoveFragment.get -> System.Activities.InArgument<bool>!
+Super.SecOps.Activities.NormalizeUrl.RemoveFragment.set -> void
+Super.SecOps.Activities.NormalizeUrl.SuffixListPath.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.NormalizeUrl.SuffixListPath.set -> void
+Super.SecOps.Activities.NormalizeUrl.Url.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.NormalizeUrl.Url.set -> void
+Super.SecOps.Activities.ParseStixBundle
+Super.SecOps.Activities.ParseStixBundle.Bundle.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.ParseStixBundle.Bundle.set -> void
+Super.SecOps.Activities.ParseStixBundle.Indicators.get -> System.Activities.OutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.ParseStixBundle.Indicators.set -> void
+Super.SecOps.Activities.ParseStixBundle.ParseStixBundle() -> void
+Super.SecOps.Activities.ParseStixBundle.Patterns.get -> System.Activities.OutArgument<Super.SecOps.Activities.StixIndicator![]!>!
+Super.SecOps.Activities.ParseStixBundle.Patterns.set -> void
+Super.SecOps.Activities.ParseStixBundle.Relationships.get -> System.Activities.OutArgument<Super.SecOps.Activities.StixRelationship![]!>!
+Super.SecOps.Activities.ParseStixBundle.Relationships.set -> void
+Super.SecOps.Activities.ParseStixBundle.SkippedIds.get -> System.Activities.OutArgument<string![]!>!
+Super.SecOps.Activities.ParseStixBundle.SkippedIds.set -> void
+Super.SecOps.Activities.ParseStixBundle.Tlp.get -> System.Activities.OutArgument<Super.SecOps.Activities.TlpLevel>!
+Super.SecOps.Activities.ParseStixBundle.Tlp.set -> void
+Super.SecOps.Activities.RefangIndicators
+Super.SecOps.Activities.RefangIndicators.RefangIndicators() -> void
+Super.SecOps.Activities.RefangIndicators.Result.get -> System.Activities.OutArgument<string!>!
+Super.SecOps.Activities.RefangIndicators.Result.set -> void
+Super.SecOps.Activities.RefangIndicators.SuffixListPath.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.RefangIndicators.SuffixListPath.set -> void
+Super.SecOps.Activities.RefangIndicators.Text.get -> System.Activities.InArgument<string!>!
+Super.SecOps.Activities.RefangIndicators.Text.set -> void
+Super.SecOps.Activities.StixIndicator
+Super.SecOps.Activities.StixIndicator.<Clone>$() -> Super.SecOps.Activities.StixIndicator!
+Super.SecOps.Activities.StixIndicator.Confidence.get -> int?
+Super.SecOps.Activities.StixIndicator.Confidence.init -> void
+Super.SecOps.Activities.StixIndicator.Description.get -> string!
+Super.SecOps.Activities.StixIndicator.Description.init -> void
+Super.SecOps.Activities.StixIndicator.Equals(Super.SecOps.Activities.StixIndicator? other) -> bool
+Super.SecOps.Activities.StixIndicator.Id.get -> string!
+Super.SecOps.Activities.StixIndicator.Id.init -> void
+Super.SecOps.Activities.StixIndicator.IndicatorTypes.get -> string![]!
+Super.SecOps.Activities.StixIndicator.IndicatorTypes.init -> void
+Super.SecOps.Activities.StixIndicator.IsRevoked.get -> bool
+Super.SecOps.Activities.StixIndicator.IsRevoked.init -> void
+Super.SecOps.Activities.StixIndicator.Name.get -> string!
+Super.SecOps.Activities.StixIndicator.Name.init -> void
+Super.SecOps.Activities.StixIndicator.Pattern.get -> string!
+Super.SecOps.Activities.StixIndicator.Pattern.init -> void
+Super.SecOps.Activities.StixIndicator.PatternType.get -> string!
+Super.SecOps.Activities.StixIndicator.PatternType.init -> void
+Super.SecOps.Activities.StixIndicator.StixIndicator() -> void
+Super.SecOps.Activities.StixIndicator.Tlp.get -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.StixIndicator.Tlp.init -> void
+Super.SecOps.Activities.StixIndicator.ValidFrom.get -> System.DateTime?
+Super.SecOps.Activities.StixIndicator.ValidFrom.init -> void
+Super.SecOps.Activities.StixIndicator.ValidUntil.get -> System.DateTime?
+Super.SecOps.Activities.StixIndicator.ValidUntil.init -> void
+Super.SecOps.Activities.StixIndicator.Value.get -> Super.SecOps.Activities.Indicator?
+Super.SecOps.Activities.StixIndicator.Value.init -> void
+Super.SecOps.Activities.StixRelationship
+Super.SecOps.Activities.StixRelationship.<Clone>$() -> Super.SecOps.Activities.StixRelationship!
+Super.SecOps.Activities.StixRelationship.Equals(Super.SecOps.Activities.StixRelationship? other) -> bool
+Super.SecOps.Activities.StixRelationship.Id.get -> string!
+Super.SecOps.Activities.StixRelationship.Id.init -> void
+Super.SecOps.Activities.StixRelationship.SourceId.get -> string!
+Super.SecOps.Activities.StixRelationship.SourceId.init -> void
+Super.SecOps.Activities.StixRelationship.StixRelationship() -> void
+Super.SecOps.Activities.StixRelationship.TargetId.get -> string!
+Super.SecOps.Activities.StixRelationship.TargetId.init -> void
+Super.SecOps.Activities.StixRelationship.Type.get -> string!
+Super.SecOps.Activities.StixRelationship.Type.init -> void
+Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.Amber = 3 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.AmberStrict = 4 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.Clear = 1 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.Green = 2 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.None = 0 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.TlpLevel.Red = 5 -> Super.SecOps.Activities.TlpLevel
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.BuildStixBundleViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Bundle.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Bundle.set -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.CreatedBy.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.CreatedBy.set -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Indicators.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Indicators.set -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Tlp.get -> System.Activities.DesignViewModels.DesignProperty<Super.SecOps.Activities.TlpLevel>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.Tlp.set -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidFrom.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidFrom.set -> void
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidUntil.get -> System.Activities.DesignViewModels.DesignInArgument<System.DateTime>!
+Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel.ValidUntil.set -> void
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.ClassifyIndicatorViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.Indicator.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.Indicator?>!
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.Indicator.set -> void
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.IsIndicator.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.IsIndicator.set -> void
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.SuffixListPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.SuffixListPath.set -> void
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.Value.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel.Value.set -> void
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.DefangIndicatorsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.IncludeUncertain.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.IncludeUncertain.set -> void
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.Result.set -> void
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.SuffixListPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.SuffixListPath.set -> void
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel.Text.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.ExcludeNonPublic.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.ExcludeNonPublic.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.ExtractIocsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.IncludeDuplicates.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.IncludeDuplicates.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.IncludeUncertain.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.IncludeUncertain.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Indicators.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Indicators.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.SuffixListPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.SuffixListPath.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Table.get -> System.Activities.DesignViewModels.DesignOutArgument<System.Data.DataTable!>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Table.set -> void
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.ExtractIocsViewModel.Text.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Column.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Column.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.IncludeSubdomains.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.IncludeSubdomains.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Indicators.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Indicators.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.List.get -> System.Activities.DesignViewModels.DesignInArgument<object!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.List.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.MatchIndicatorsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Matches.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.IndicatorMatch![]!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Matches.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Unmatched.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Unmatched.set -> void
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Unrecognized.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel.Unrecognized.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.Host.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.Host.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.IsValid.get -> System.Activities.DesignViewModels.DesignOutArgument<bool>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.IsValid.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.NormalizeUrlViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.NormalizedUrl.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.NormalizedUrl.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.RegistrableDomain.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.RegistrableDomain.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.RemoveFragment.get -> System.Activities.DesignViewModels.DesignInArgument<bool>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.RemoveFragment.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.SuffixListPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.SuffixListPath.set -> void
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.Url.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel.Url.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Bundle.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Bundle.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Indicators.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.Indicator![]!>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Indicators.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.ParseStixBundleViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Patterns.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.StixIndicator![]!>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Patterns.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Relationships.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.StixRelationship![]!>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Relationships.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.SkippedIds.get -> System.Activities.DesignViewModels.DesignOutArgument<string![]!>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.SkippedIds.set -> void
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Tlp.get -> System.Activities.DesignViewModels.DesignOutArgument<Super.SecOps.Activities.TlpLevel>!
+Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel.Tlp.set -> void
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.RefangIndicatorsViewModel(System.Activities.DesignViewModels.IDesignServices! services) -> void
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Result.get -> System.Activities.DesignViewModels.DesignOutArgument<string!>!
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Result.set -> void
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.SuffixListPath.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.SuffixListPath.set -> void
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Text.get -> System.Activities.DesignViewModels.DesignInArgument<string!>!
+Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel.Text.set -> void
+override Super.SecOps.Activities.Indicator.Equals(object? obj) -> bool
+override Super.SecOps.Activities.Indicator.GetHashCode() -> int
+override Super.SecOps.Activities.Indicator.ToString() -> string!
+override Super.SecOps.Activities.IndicatorMatch.Equals(object? obj) -> bool
+override Super.SecOps.Activities.IndicatorMatch.GetHashCode() -> int
+override Super.SecOps.Activities.IndicatorMatch.ToString() -> string!
+override Super.SecOps.Activities.StixIndicator.Equals(object? obj) -> bool
+override Super.SecOps.Activities.StixIndicator.GetHashCode() -> int
+override Super.SecOps.Activities.StixIndicator.ToString() -> string!
+override Super.SecOps.Activities.StixRelationship.Equals(object? obj) -> bool
+override Super.SecOps.Activities.StixRelationship.GetHashCode() -> int
+override Super.SecOps.Activities.StixRelationship.ToString() -> string!
+static Super.SecOps.Activities.Indicator.operator !=(Super.SecOps.Activities.Indicator? left, Super.SecOps.Activities.Indicator? right) -> bool
+static Super.SecOps.Activities.Indicator.operator ==(Super.SecOps.Activities.Indicator? left, Super.SecOps.Activities.Indicator? right) -> bool
+static Super.SecOps.Activities.IndicatorMatch.operator !=(Super.SecOps.Activities.IndicatorMatch? left, Super.SecOps.Activities.IndicatorMatch? right) -> bool
+static Super.SecOps.Activities.IndicatorMatch.operator ==(Super.SecOps.Activities.IndicatorMatch? left, Super.SecOps.Activities.IndicatorMatch? right) -> bool
+static Super.SecOps.Activities.StixIndicator.operator !=(Super.SecOps.Activities.StixIndicator? left, Super.SecOps.Activities.StixIndicator? right) -> bool
+static Super.SecOps.Activities.StixIndicator.operator ==(Super.SecOps.Activities.StixIndicator? left, Super.SecOps.Activities.StixIndicator? right) -> bool
+static Super.SecOps.Activities.StixRelationship.operator !=(Super.SecOps.Activities.StixRelationship? left, Super.SecOps.Activities.StixRelationship? right) -> bool
+static Super.SecOps.Activities.StixRelationship.operator ==(Super.SecOps.Activities.StixRelationship? left, Super.SecOps.Activities.StixRelationship? right) -> bool

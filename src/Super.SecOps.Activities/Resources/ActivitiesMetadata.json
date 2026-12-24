@@ -1,0 +1,77 @@
+{
+  "AssemblyRelativePath": "Super.SecOps.Activities.dll",
+  "Activities": [
+    {
+      "FullName": "Super.SecOps.Activities.ExtractIocs",
+      "ShortName": "ExtractIocs",
+      "DisplayNameKey": "Extract IOCs",
+      "DescriptionKey": "Finds IP addresses, domains, URLs, email addresses, hashes, CVE IDs and ATT&CK techniques in a text, including defanged ones. Makes no network calls.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "ExtractIocs.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.ExtractIocsViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.DefangIndicators",
+      "ShortName": "DefangIndicators",
+      "DisplayNameKey": "Defang Indicators",
+      "DescriptionKey": "Makes the URLs, domains, IP addresses and email addresses in a text harmless to click, for example hxxps://login[.]example. The rest of the text stays as it is.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "DefangIndicators.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.DefangIndicatorsViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.RefangIndicators",
+      "ShortName": "RefangIndicators",
+      "DisplayNameKey": "Refang Indicators",
+      "DescriptionKey": "Restores the live form of defanged indicators in a text, such as hxxp, [.], (dot) and [@]. The rest of the text stays as it is.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "RefangIndicators.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.RefangIndicatorsViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.NormalizeUrl",
+      "ShortName": "NormalizeUrl",
+      "DisplayNameKey": "Normalize URL",
+      "DescriptionKey": "Writes a URL in one standard form and returns its host and registered domain. Accepts defanged URLs. Never opens the URL.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "NormalizeUrl.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.NormalizeUrlViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.ClassifyIndicator",
+      "ShortName": "ClassifyIndicator",
+      "DisplayNameKey": "Classify Indicator",
+      "DescriptionKey": "Tells which kind of indicator one text is and returns its normalized value. Accepts defanged values. Makes no network calls.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "ClassifyIndicator.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.ClassifyIndicatorViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.MatchIndicators",
+      "ShortName": "MatchIndicators",
+      "DisplayNameKey": "Match Indicators",
+      "DescriptionKey": "Compares indicators with a list or DataTable column. Understands IP ranges, *.example.com and defanged values on both sides.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "MatchIndicators.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.MatchIndicatorsViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.BuildStixBundle",
+      "ShortName": "BuildStixBundle",
+      "DisplayNameKey": "Build STIX Bundle",
+      "DescriptionKey": "Writes indicators as a STIX 2.1 bundle with observables, detection patterns and a Traffic Light Protocol label. Sends nothing.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "BuildStixBundle.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.BuildStixBundleViewModel"
+    },
+    {
+      "FullName": "Super.SecOps.Activities.ParseStixBundle",
+      "ShortName": "ParseStixBundle",
+      "DisplayNameKey": "Parse STIX Bundle",
+      "DescriptionKey": "Reads values, detection patterns and relationships from a STIX 2.1 bundle. Opens no link and evaluates no pattern.",
+      "CategoryKey": "Security Operations",
+      "IconKey": "ParseStixBundle.svg",
+      "ViewModelType": "Super.SecOps.Activities.ViewModels.ParseStixBundleViewModel"
+    }
+  ]
+}

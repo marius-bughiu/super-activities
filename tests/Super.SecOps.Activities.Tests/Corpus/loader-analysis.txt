@@ -1,0 +1,24 @@
+# Loader analysis
+
+The archive `documents.zip` holds a shortcut `Scan 14.lnk` that starts powershell.exe with a hidden window. The script
+downloads `update.ps1` from `cdn.assets[.]example/dl/update.ps1` and saves it as C:\Users\Public\svchost.exe.
+It calls System.Net.WebClient and [System.Text.Encoding]::UTF8 before it loads the next stage with Invoke-Expression.
+
+| File | SHA-256 |
+| --- | --- |
+| documents.zip | a94efe42b12aeb799b6be6fed321adf3f560dc2aa3ae757acf00fa1dc7f79c20 |
+| update.ps1 | 7063BDE79A73FF8EE5996C863A9EA368A96CD9CEFF9076608DC7D605354780BB |
+| helper.dll | beb7e4d40b3cdfe2ed6c5eeb4d7217b8012dc93eb1715f3e477c7799097bdf52 |
+
+The DLL has the version 10.0.19041.1 and imports kernel32.dll, ws2_32.dll and wininet.dll. The PDB path is
+D:\work\loader\Release\helper.pdb. The mutex is Global\7f3a-11c9. The build uses .NET 8.0.11 and Newtonsoft.Json.
+
+## Command and control
+
+The loader tries these servers in order
+
+- c2-one(.)example(.)org on port 443/tcp
+- 198.51.100[.]23:4443
+- [2001:db8:85a3::8a2e:370:7334]:8443
+
+ATT&CK: T1059.001, T1204.002, T1071.001 and T1027.

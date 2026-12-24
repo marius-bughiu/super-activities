@@ -68,7 +68,9 @@ ALGORITHMS = {
 }
 # CA5350 and CA5351 stop the build for these types, but miss HashAlgorithmName.MD5 and OaepSHA1.
 FORBIDDEN = {"DES", "MD5", "RC2", "SHA-1", "TripleDES", "an unnamed algorithm"}
-EXCEPTION = ("src/Super.Cli/Sbom/SpdxSha1.cs", "SHA-1")
+# Formats that name SHA-1. Each file does nothing else and has a section in the page.
+EXCEPTIONS = {("src/Super.Cli/Sbom/SpdxSha1.cs", "SHA-1"),
+              ("src/Super.SecOps.Activities/Stix/StixSha1.cs", "SHA-1")}
 # Well-known libraries and native Windows functions. Allow one here after its decision record.
 OUTSIDE = (r"(?:\w+\.)*(?:(?<!System\.Security\.)Cryptography|BouncyCastle|IdentityModel|Jose|Sodium|BCrypt"
            r"|[BN]?Crypt[A-Z]\w+)")
@@ -162,7 +164,7 @@ def scan(root):
         for name, pattern in ALGORITHMS.items():
             if not contains(pattern, code):
                 continue
-            if name in FORBIDDEN and (file, name) != EXCEPTION:
+            if name in FORBIDDEN and (file, name) not in EXCEPTIONS:
                 errors.append(f"{file} uses {name}. The rules in {PAGE} forbid it in shipped code.")
             else:
                 used.add((file, name))
