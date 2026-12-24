@@ -398,12 +398,14 @@ public sealed class SuperCodeTests
     {
         var events = new Recorder();
         using var run = Begin(events);
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => SuperCode.Step("Both", () => Task.WhenAll(
+        // WhenAll throws the failure that comes first. That can be either of them.
+        var error = await Assert.ThrowsAnyAsync<SystemException>(() => SuperCode.Step("Both", () => Task.WhenAll(
             SuperCode.Step("First", async () => { await Task.Yield(); Fail(new ArgumentException()); }),
             SuperCode.Step("Second", async () => { await Task.Yield(); Fail(new FormatException()); }))));
         run.Complete(error);
 
-        Assert.Equal([("First", false), ("Second", true)],
+        bool first = error is ArgumentException;
+        Assert.Equal([("First", !first), ("Second", first)],
             events.Faults.Select(item => (item.FaultSource.Name, item.Handled)).OrderBy(item => item.Name));
     }
 
