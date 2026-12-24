@@ -114,6 +114,25 @@ public sealed class CustomSpanTests
         Assert.All(names, name => Assert.Equal("https://suppliers.example/v1", One(items, "EventData", "Asked")[name]));
     }
 
+    // Link Trace From Item adds its own fields to the span around it.
+    [Fact]
+    public async Task TheAttributesOfAQueueConsumerChangeNoColumnEither()
+    {
+        string[] names = ["messaging.system", "messaging.url", "messaging.batch.message_count"];
+        var item = new Dictionary<string, object> { [TraceContext.TraceParentKey] = "00-11111111111111111111111111111111-2222222222222222-01" };
+        var span = Span("Process invoice", new LinkTraceFromItem
+        {
+            SpecificContent = new InArgument<Dictionary<string, object>>(_ => item),
+            QueueName = "Invoices", ItemId = "42",
+        });
+        span.Attributes = names.Append(Names.MessagingSystemName).ToDictionary(static name => name, static _ => (InArgument)new InArgument<string>("own"));
+        var dependency = One(await new TransactionJob().Run(Workflow(span)), "RemoteDependencyData", "Process invoice");
+        Assert.Equal(("InProc", "Closed"), (dependency.Data.GetProperty("type").GetString(), dependency.Data.GetProperty("resultCode").GetString()));
+        Assert.All(names, name => Assert.Equal("own", dependency["super.property." + name]));
+        Assert.Equal(("uipath_orchestrator", "Invoices", "42"),
+            (dependency[Names.MessagingSystemName], dependency[Names.QueueName], dependency[Names.MessagingMessageId]));
+    }
+
     [Fact]
     public async Task TheMessageOfARecordedExceptionNeedsTheOptionOfThisDestination()
     {

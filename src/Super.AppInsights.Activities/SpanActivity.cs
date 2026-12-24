@@ -144,19 +144,23 @@ internal static class SpanActivity
     private static readonly string[] Conventions =
         ["az.", "client.", "db.", "gen_ai.", "http.", "messaging.", "net.", "network.", "peer.", "rpc.", "server.", "url."];
 
+    // Link Trace From Item adds these to a consumer span. The exporter has no use for them and sends them unchanged.
+    private static readonly string[] ConsumerFields =
+        [Names.MessagingSystemName, Names.MessagingOperationName, Names.MessagingOperationType, Names.MessagingMessageId];
+
     private static string Dimension(string key) => Conventions.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         ? AppInsightsDimensions.LegacyPropertyPrefix + key : AzureMonitorEventSink.Dimension(key);
 
     private static Dictionary<string, object?> Dimensions(SpanRecord span)
     {
         var result = Common(span);
-        // The exporter consumes the standard name of the queue without sending it.
         foreach (var (key, value) in span.Attributes)
         {
             // The custom event of the run summary has the document. A copy would cost up to 16 KB for each job.
             if (key == Names.RunSummary) continue;
-            var name = !span.IsConsumer || !key.StartsWith("messaging.", StringComparison.Ordinal) ? Dimension(key)
-                : key == Names.MessagingDestinationName ? Names.QueueName : key;
+            // The exporter consumes the standard name of the queue without sending it.
+            var name = !span.IsConsumer ? Dimension(key) : key == Names.MessagingDestinationName ? Names.QueueName
+                : ConsumerFields.Contains(key) ? key : Dimension(key);
             result[name] = Text(value);
         }
         return result;

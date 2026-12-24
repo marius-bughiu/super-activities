@@ -70,6 +70,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
         ApplyLink(record.Activity.InstanceId, node);
         bool step = definition.Activity is ISpanStep;
         if (step) _spans.Apply(record.Activity.InstanceId, node, Shown);
+        else _spans.Take(record.Activity.InstanceId, node);
         if (node == null) return;
         if (step && record.State != ActivityStates.Faulted)
         {

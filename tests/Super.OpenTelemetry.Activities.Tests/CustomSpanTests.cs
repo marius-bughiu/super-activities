@@ -417,6 +417,26 @@ public sealed class CustomSpanTests
         Assert.Equal(1L, Job(receiver).Attributes["a"]);
     }
 
+    // A loop can hide more spans than the tree has room for requests.
+    [Theory]
+    [InlineData("Off")]
+    [InlineData("Errors")]
+    public void HiddenSpansLeaveRoomForLaterOnes(string level)
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        job.Settings[SuperExtensionsSettingKeys.ActivityRules] = $$"""[{"displayName":"Scope of Hidden","level":"{{level}}"}]""";
+        job.Run(Workflow(new ForEach<int>
+        {
+            Values = new InArgument<IEnumerable<int>>(static _ => Enumerable.Range(0, SpanTree.MaxOpen + 1)),
+            Body = new() { Handler = Span("Hidden") },
+        }, Span("Visible", Set("a", 1), new AddSpanEvent { EventName = "Checked" })));
+        Assert.DoesNotContain(receiver.Spans, static span => span.Name.Contains("Hidden"));
+        var visible = One(receiver, "Visible");
+        Assert.Equal(1L, visible.Attributes["a"]);
+        Assert.Equal("Checked", Assert.Single(visible.Events).Get<string>("name"));
+    }
+
     [Fact]
     public void ACaptureLevelAppliesToTheSteps()
     {

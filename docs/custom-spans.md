@@ -128,8 +128,9 @@ failed in the trace although it succeeded. OpenTelemetry's variable `OTEL_SEMCON
 
 On requests, dependencies and exceptions, names that start with `az.`, `client.`, `db.`, `gen_ai.`, `http.`,
 `messaging.`, `net.`, `network.`, `peer.`, `rpc.`, `server.` or `url.` get the prefix `super.property.`. The Azure
-exporter would otherwise use them to replace the name and the type of the item and drop the value. The
-[names that Track Event changes](app-insights-connection.md) get the prefix on all items.
+exporter would otherwise use them to replace the name and the type of the item and drop the value. The fields that
+[Link Trace From Item](trace-context.md) adds stay without it. The [names that Track Event changes](app-insights-connection.md)
+get the prefix on all items.
 
 Compare the invoices that were slow:
 

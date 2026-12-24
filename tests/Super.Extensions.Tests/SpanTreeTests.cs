@@ -725,6 +725,21 @@ public sealed class SpanTreeTests
     }
 
     [Fact]
+    public void ARequestWithoutASpanLeavesRoomForLaterOnes()
+    {
+        var tree = Tree([], out var leaf, out _);
+        SpanRequest request = new("Name", SpanKind.Internal, []);
+        for (int i = 0; i < SpanTree.MaxOpen; i++)
+        {
+            tree.Request(i.ToString(), request);
+            if (i % 2 == 0) tree.Take(i.ToString(), null);
+            else tree.Forget(i.ToString());
+        }
+        tree.Request("Last", request);
+        Assert.Equal("Name", tree.Details(tree.Observe(leaf("Last"), DateTime.UtcNow)!)!.Name);
+    }
+
+    [Fact]
     public void ALongLoopKeepsNoClosedActivity()
     {
         int peak = 0, sent = 0;

@@ -158,7 +158,11 @@ internal sealed class SpanTree
     }
 
     /// <summary>Stop following an instance without a span of its own.</summary>
-    internal void Forget(string instance) => _open.Remove(instance);
+    internal void Forget(string instance)
+    {
+        _open.Remove(instance);
+        _requests.Remove(instance);
+    }
 
     /// <summary>
     /// End an activity. A null ending hides it, and its children move to the next exported ancestor.
@@ -287,6 +291,16 @@ internal sealed class SpanTree
             Details(owner);
             Add(owner.Details ??= new(), request);
         }
+    }
+
+    /// <summary>
+    /// An activity with a span of its own ended. Rules can hide the span, and a full tree has none, but a request
+    /// that nobody takes would use up the room for later ones.
+    /// </summary>
+    internal void Take(string instance, Node? node)
+    {
+        if (node == null) _requests.Remove(instance);
+        else Details(node);
     }
 
     /// <summary>What the workflow added to the span of this activity so far.</summary>
