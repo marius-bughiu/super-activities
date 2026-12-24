@@ -52,7 +52,60 @@ public sealed class PolicyAndReportTests
     [InlineData("""{"accepted":[{"rule":"A","package":"*","reason":"x"}]}""")]
     [InlineData("""{"accepted":[{"rule":"A","package":"A","reason":" "}]}""")]
     [InlineData("""{"accepted":[{"rule":"A","package":"A"}]}""")]
+    [InlineData("""{"accepted":[null]}""")]
     public void AMistakeNeverWeakensThePolicySilently(string text) => Assert.Throws<InvalidDataException>(() => Policy.Parse(text));
+
+    // An entry without an effect looks like protection. The message has its place and not its text.
+    [Theory]
+    [InlineData("advisories.nuget", "[null]", true)]
+    [InlineData("advisories.nuget", "[\"nuget.org\"]", true)]
+    [InlineData("advisories.nuget", "[\"file:///srv/feed\"]", true)]
+    [InlineData("advisories.privateIds", "[null]", true)]
+    [InlineData("advisories.privateIds", "[\"\"]", true)]
+    [InlineData("advisories.privateIds", "[\"Acme *\"]", true)]
+    [InlineData("advisories.privateIds", "[\"Acme.*,Contoso.*\"]", false)]
+    [InlineData("licenses.allow", "[null]", true)]
+    [InlineData("licenses.allow", "[\" MIT\"]", true)]
+    [InlineData("licenses.deny", "[null]", true)]
+    [InlineData("licenses.deny", "[\"MIT \"]", true)]
+    [InlineData("licenses.deny", "[\"GLP-3.0-only\"]", false)]
+    [InlineData("licenses.deny", "[\"GPL-3.0-only OR MIT\"]", false)]
+    [InlineData("licenses.deny", "[\"GPL-2.0-only WITH Classpath\"]", false)]
+    [InlineData("licenses.deny", "[\"LicenseRef-\"]", false)]
+    [InlineData("feeds.approved", "[null]", true)]
+    [InlineData("feeds.approved", "[\"  \"]", true)]
+    [InlineData("confusion.publicFeeds", "[null]", true)]
+    [InlineData("confusion.publicFeeds", "[\"https://feed.example/index.json \"]", true)]
+    [InlineData("confusion.reservedIds", "[null]", true)]
+    [InlineData("confusion.reservedIds", "[\"Acme .*\"]", true)]
+    [InlineData("typosquats.knownIds", "[null]", true)]
+    [InlineData("typosquats.knownIds", "[\"Acme.*\"]", false)]
+    public void AnEntryThatCanNeverMatchIsRefused(string setting, string entries, bool shape)
+    {
+        string[] names = setting.Split('.');
+        string text = $$$"""{"{{{names[0]}}}":{"{{{names[1]}}}":{{{entries}}}}}""";
+        string message = Assert.Throws<InvalidDataException>(() => Policy.Parse(text)).Message;
+        Assert.StartsWith($"The policy has an invalid entry at {setting}[0]. It must be ", message);
+        Assert.DoesNotContain("Acme", message);
+        using var schema = Compile(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "dependency-policy.schema.json")), JsonSchemaDialect.Draft202012);
+        // The schema has the form of an entry. It cannot have the list of licenses.
+        Assert.Equal(!shape, schema.Evaluate(text));
+    }
+
+    [Theory]
+    [InlineData("GPL-3.0-only")]
+    [InlineData("gpl-3.0-ONLY")]
+    [InlineData("GPL-3.0")]
+    [InlineData("GPL-3.0+")]
+    [InlineData("MPL-2.0+")]
+    [InlineData("GPL-2.0-only WITH Classpath-exception-2.0")]
+    [InlineData("LicenseRef-Acme")]
+    public void ADenyListTakesEveryNameThatAPackageCanHave(string license)
+    {
+        var policy = Policy.Parse($$$"""{"licenses":{"deny":["{{{license}}}"]}}""");
+        Assert.False(LicenseCheck.Permits(policy.Licenses, license));
+        Assert.True(LicenseCheck.Permits(policy.Licenses, "MIT"));
+    }
 
     // Two names in one value once turned the check off.
     [Fact]

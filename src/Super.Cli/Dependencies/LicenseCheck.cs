@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using NuGet.Packaging.Licenses;
 
 namespace Super.Cli.Dependencies;
 
@@ -19,6 +20,23 @@ internal static partial class LicenseCheck
         try { return new Reader(policy, Token().Matches(expression).Select(match => match.Value).ToArray()).Read(); }
         // Nobody can say what a damaged text permits. Only a literal entry can allow it.
         catch (FormatException) { return Listed(policy.Allow, expression); }
+    }
+
+    private static readonly HashSet<string> Licenses = new(NuGetLicenseData.LicenseList.Keys, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Exceptions = new(NuGetLicenseData.ExceptionList.Keys, StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\A(?<license>\S+?)\+?(?: WITH (?<exception>\S+))?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Entry();
+
+    /// <summary>Whether an entry names a license, alone or with an exception. Nobody would notice a misspelled one in a deny list.</summary>
+    internal static bool IsKnown(string entry)
+    {
+        var match = Entry().Match(entry);
+        return match.Success && (Licenses.Contains(match.Groups["license"].Value) || Custom(match.Groups["license"].Value, "LicenseRef-"))
+            && (!match.Groups["exception"].Success || Exceptions.Contains(match.Groups["exception"].Value) || Custom(match.Groups["exception"].Value, "AdditionRef-"));
+
+        static bool Custom(string name, string prefix) =>
+            name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && name.Length > prefix.Length && Identifier().IsMatch(name);
     }
 
     private static bool Listed(string[] list, string license) => list.Contains(license, StringComparer.OrdinalIgnoreCase);

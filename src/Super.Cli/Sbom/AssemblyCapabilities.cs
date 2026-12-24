@@ -33,21 +33,32 @@ internal static class AssemblyCapabilities
             var member = metadata.GetMemberReference(handle);
             if (member.Parent.Kind != HandleKind.TypeReference) continue;
             var type = metadata.GetTypeReference((TypeReferenceHandle)member.Parent);
-            found |= Known(metadata.GetString(type.Namespace), metadata.GetString(type.Name), metadata.GetString(member.Name));
+            found |= (metadata.GetString(type.Namespace), metadata.GetString(type.Name), metadata.GetString(member.Name)) switch
+            {
+                ("System.Diagnostics", "Process", "Start") or
+                ("Microsoft.VisualBasic", "Interaction", "Shell") => Capabilities.ProcessStart,
+                ("System.Reflection", "Assembly", "Load" or "LoadFrom" or "LoadFile" or "LoadModule" or "LoadWithPartialName" or "UnsafeLoadFrom"
+                    or "ReflectionOnlyLoad" or "ReflectionOnlyLoadFrom") or
+                ("System.Runtime.Loader", "AssemblyLoadContext", "LoadFromAssemblyName" or "LoadFromAssemblyPath" or "LoadFromStream"
+                    or "LoadFromNativeImagePath") or
+                ("System", "AppDomain", "Load" or "ExecuteAssembly" or "ExecuteAssemblyByName" or "CreateInstance" or "CreateInstanceAndUnwrap"
+                    or "CreateInstanceFrom" or "CreateInstanceFromAndUnwrap") or
+                ("System", "Activator", "CreateInstanceFrom" or "CreateComInstanceFrom") => Capabilities.DynamicLoading,
+                ("System", "Activator", "CreateInstance") when ReturnsHandle(metadata, member) => Capabilities.DynamicLoading,
+                ("System.Runtime.InteropServices", "NativeLibrary", "Load" or "TryLoad") or
+                ("System.Runtime.Loader", "AssemblyLoadContext", "LoadUnmanagedDllFromPath") => Capabilities.PInvoke,
+                _ => Capabilities.None
+            };
         }
         return found;
     }
 
-    private static Capabilities Known(string space, string type, string member) => (space, type, member) switch
+    // Activator.CreateInstance takes a type, or the names of an assembly and a type. Only the second form returns an ObjectHandle.
+    private static bool ReturnsHandle(MetadataReader metadata, MemberReference member)
     {
-        ("System.Diagnostics", "Process", "Start") => Capabilities.ProcessStart,
-        ("System.Reflection", "Assembly", "Load" or "LoadFrom" or "LoadFile" or "LoadWithPartialName" or "UnsafeLoadFrom") or
-        ("System.Runtime.Loader", "AssemblyLoadContext", "LoadFromAssemblyName" or "LoadFromAssemblyPath" or "LoadFromStream"
-            or "LoadFromNativeImagePath") or
-        ("System", "AppDomain", "Load" or "ExecuteAssembly" or "ExecuteAssemblyByName" or "CreateInstanceFrom"
-            or "CreateInstanceFromAndUnwrap") or
-        ("System", "Activator", "CreateInstanceFrom") => Capabilities.DynamicLoading,
-        ("System.Runtime.InteropServices", "NativeLibrary", "Load" or "TryLoad") => Capabilities.PInvoke,
-        _ => Capabilities.None
-    };
+        var signature = metadata.GetBlobReader(member.Signature);
+        if (signature.ReadSignatureHeader().IsGeneric) return false;
+        signature.ReadCompressedInteger();
+        return signature.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle;
+    }
 }

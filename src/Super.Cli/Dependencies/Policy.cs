@@ -2,6 +2,8 @@ using System.IO.Enumeration;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using NuGet.Packaging;
 
 namespace Super.Cli.Dependencies;
 
@@ -32,7 +34,7 @@ internal sealed record TyposquatPolicy(Severity Similar, string[] KnownIds);
 internal sealed record AcceptedFinding(string Rule, string Package, string Reason, DateOnly? Until = null);
 
 // default-policy.json holds every default. A policy file only names what it changes.
-internal sealed record Policy([property: JsonPropertyName("$schema")] string? Schema, Severity FailOn, AdvisoryPolicy Advisories,
+internal sealed partial record Policy([property: JsonPropertyName("$schema")] string? Schema, Severity FailOn, AdvisoryPolicy Advisories,
     LicensePolicy Licenses, SignaturePolicy Signatures, VersionPolicy Versions, FeedPolicy Feeds,
     ConfusionPolicy Confusion, TyposquatPolicy Typosquats, AcceptedFinding[] Accepted)
 {
@@ -98,13 +100,32 @@ internal sealed record Policy([property: JsonPropertyName("$schema")] string? Sc
     {
         if (Advisories.MaxSnapshotAgeDays is < 1 or > 3650)
             throw new InvalidDataException("advisories.maxSnapshotAgeDays must be between 1 and 3650.");
+        Check("advisories.nuget", Advisories.Nuget, "the address of a feed",
+            static entry => Uri.TryCreate(entry, UriKind.Absolute, out var address) && (address.Scheme == Uri.UriSchemeHttps || address.Scheme == Uri.UriSchemeHttp));
+        Check("advisories.privateIds", Advisories.PrivateIds, "a package ID, also with * and ?", IdPattern().IsMatch);
+        Check("licenses.allow", Licenses.Allow, "a license");
+        Check("licenses.deny", Licenses.Deny, "an identifier from the SPDX license list or one that starts with LicenseRef-", LicenseCheck.IsKnown);
+        Check("feeds.approved", Feeds.Approved, "the address of a feed");
+        Check("confusion.publicFeeds", Confusion.PublicFeeds, "the address of a feed");
+        Check("confusion.reservedIds", Confusion.ReservedIds, "a package ID, also with * and ?", IdPattern().IsMatch);
+        Check("typosquats.knownIds", Typosquats.KnownIds, "a package ID", PackageIdValidator.IsValidPackageId);
         if (Licenses.Allow.Intersect(Licenses.Deny, StringComparer.OrdinalIgnoreCase).Any())
             throw new InvalidDataException("A license cannot be in both licenses.allow and licenses.deny.");
         // An exception that covers everything, or that nobody can explain later, is a mistake.
-        if (Accepted.Any(entry => string.IsNullOrWhiteSpace(entry.Reason) || entry.Rule.Trim('*', '?', ' ').Length == 0
+        if (Accepted.Any(entry => entry is null || string.IsNullOrWhiteSpace(entry.Reason) || entry.Rule.Trim('*', '?', ' ').Length == 0
                 || entry.Package.Trim('*', '?', ' ').Length == 0))
             throw new InvalidDataException("Each accepted finding needs a rule, a package and a reason.");
     }
+
+    // An entry that can never match looks like protection and gives none. The serializer lets null through in a list.
+    private static void Check(string setting, string?[] entries, string expected, Predicate<string>? valid = null)
+    {
+        int wrong = Array.FindIndex(entries, entry => string.IsNullOrWhiteSpace(entry) || entry != entry.Trim() || valid?.Invoke(entry) == false);
+        if (wrong >= 0) throw new InvalidDataException($"The policy has an invalid entry at {setting}[{wrong}]. It must be {expected}.");
+    }
+
+    [GeneratedRegex(@"\A[\w.*?-]+\z")]
+    private static partial Regex IdPattern();
 
     internal AcceptedFinding? Accepts(string rule, string package, DateOnly today) => Accepted.FirstOrDefault(entry =>
         Matches(entry.Rule, rule) && Matches(entry.Package, package) && (entry.Until == null || today <= entry.Until));

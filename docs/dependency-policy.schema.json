@@ -26,7 +26,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^https?://\\S+$"
           },
           "uniqueItems": true,
           "description": "Service indexes of NuGet feeds that publish vulnerability data."
@@ -35,7 +35,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S+$"
           },
           "uniqueItems": true,
           "description": "ID patterns that are never sent to OSV."
@@ -68,7 +68,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S(.*\\S)?$"
           },
           "uniqueItems": true,
           "description": "If not empty, only these licenses are permitted."
@@ -77,10 +77,10 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S(.*\\S)?$"
           },
           "uniqueItems": true,
-          "description": "Licenses that are not permitted."
+          "description": "Licenses that are not permitted, from the SPDX license list or with a name that starts with LicenseRef-."
         },
         "denied": {
           "$ref": "#/$defs/severity",
@@ -140,7 +140,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S(.*\\S)?$"
           },
           "uniqueItems": true,
           "description": "Address patterns of approved feeds. Empty turns the check off."
@@ -160,7 +160,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S(.*\\S)?$"
           },
           "uniqueItems": true,
           "description": "Address patterns of feeds that anyone can read."
@@ -177,7 +177,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S+$"
           },
           "uniqueItems": true,
           "description": "ID patterns that only one owner can publish on nuget.org."
@@ -197,7 +197,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\S+$"
           },
           "uniqueItems": true,
           "description": "More known IDs, for example of your own packages."

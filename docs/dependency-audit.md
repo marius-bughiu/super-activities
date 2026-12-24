@@ -95,6 +95,10 @@ every setting. An unknown name or a wrong value stops the audit with exit code 2
 `feeds` and `confusion.publicFeeds` match the address of a feed. IDs and rules in `accepted` can use
 `*` and `?`, but not `*` alone. An accepted finding stays in the table and in the JSON report.
 
+An entry that could never match also stops the audit. Examples are an empty text, an ID with a blank and a misspelled license in
+`licenses.deny`. That list takes identifiers from the [SPDX license list](https://spdx.org/licenses/) and names of your own that start
+with `LicenseRef-`. To refuse every other name, use `licenses.allow`.
+
 ## What each check means
 
 ### Vulnerabilities
@@ -205,12 +209,13 @@ The table lists what the assemblies of each package can do, from their metadata.
 | Name | Meaning |
 | --- | --- |
 | `p-invoke` | Declares a call into a native library or loads one with `NativeLibrary`. |
-| `process-start` | Refers to `Process.Start`. |
-| `dynamic-loading` | Refers to a method that loads an assembly from a file, a name or bytes. |
+| `process-start` | Refers to `Process.Start` or to `Shell` of Visual Basic. |
+| `dynamic-loading` | Refers to a method that loads an assembly from a file, a name or bytes, such as `Assembly.Load`. |
 | `native-code` | The file is native code, so nothing else is known. |
 
 This is a list for a review, not a verdict. Many good packages do all of this. An empty entry proves
-nothing, because code can use reflection to hide a call.
+nothing, because code can use reflection to hide a call. `Type.GetType` is not in the list. It can load an assembly by its name,
+but most packages use it for types that are already there.
 
 ## Audit a feed
 
