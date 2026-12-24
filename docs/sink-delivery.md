@@ -144,13 +144,15 @@ workflow scope without an explicit context contributes only to the pipeline tota
   A later batch cannot extend the caller's wait. A timeout leaves the work eligible to finish.
 - `Dispose` stops admission and requests a drain. A preceding flush of the same events
   shares its deadline with disposal. Once the wait expires,
-  cancellation runs off the caller thread. An uncooperative sink can continue to occupy its
+  cancellation runs off the caller thread. The caller does not wait for the sink to end. It only waits
+  for the warning in the Robot log, up to one second if the log hangs. An uncooperative sink can continue to occupy its
   worker. The worker calls the sink's `IDisposable.Dispose` only after export finishes.
   `Completion` lets a host observe final cleanup after a timeout. It can remain incomplete
   while the sink is stuck. Keep any additional wait out of workflow callbacks.
 - Unloading a plugin stops its pipelines. At normal process exit, pipelines sharing a
   loaded copy of Extensions start draining together against one clock, with the shortest
-  deadlines checked first. Separate runtime copies have independent shutdown handlers.
+  deadlines checked first. All of them are cancelled before any warning is written.
+  Separate runtime copies have independent shutdown handlers.
   A forced process kill can lose pending data. The queue lives in memory.
   Shutdown drains only admitted queue entries. Even a normal exit before workflow
   completion can lose unselected activity snapshots in the dispatcher's memory.

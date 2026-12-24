@@ -398,8 +398,7 @@ public sealed class SinkPipeline : IDisposable
             if (!alreadyTimedOut && Wait(_accepted, IsCompleted, start)) return;
             report = !alreadyTimedOut && _processed < _accepted;
         }
-        CancelOutsideCaller();
-        if (report) _log?.Invoke("Sink disposal timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
+        AwaitLog([GiveUp(report ? "Sink disposal timed out. Unsent telemetry may be lost." : null)]);
     }
 
     internal void BeginClose()
@@ -425,17 +424,31 @@ public sealed class SinkPipeline : IDisposable
         }
     }
 
-    internal void FinishShutdown(long start)
+    /// <returns>Ends when the Robot log has the warning about a sink that is out of time.</returns>
+    internal Task FinishShutdown(long start)
     {
         bool report;
         lock (_gate)
         {
             report = _timedOutThrough < _accepted;
-            if (Wait(_accepted, IsCompleted, start)) return;
+            if (Wait(_accepted, IsCompleted, start)) return Task.CompletedTask;
         }
-        CancelOutsideCaller();
-        if (report) _log?.Invoke("Sink shutdown timed out. Unsent telemetry may be lost.", TraceEventType.Warning);
+        return GiveUp(report ? "Sink shutdown timed out. Unsent telemetry may be lost." : null);
     }
+
+    private Task GiveUp(string? warning)
+    {
+        CancelOutsideCaller();
+        return warning == null ? Task.CompletedTask : Warn(warning);
+    }
+
+    // The Robot log can hang, and the end of a process may find no free thread in the pool.
+    private Task Warn(string warning) => _log is not { } log ? Task.CompletedTask : Task.Factory.StartNew(
+        () => log(warning, TraceEventType.Warning), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    /// <summary>Wait for the last warnings, because the run or the process can end now. A Robot log that hangs gets one second for all.</summary>
+    internal static void AwaitLog(IEnumerable<Task> warnings) =>
+        Task.WaitAny([Task.WhenAll(warnings)], (int)Math.Min(1000, Remaining?.TotalMilliseconds ?? 1000));
 
     private bool IsCompleted() => Completion.IsCompleted;
 
@@ -546,7 +559,7 @@ public sealed class SinkPipeline : IDisposable
             }, (this, entry), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
         try { (_sink as IDisposable)?.Dispose(); }
-        catch (Exception) { _log?.Invoke("Could not dispose the sink.", TraceEventType.Warning); }
+        catch (Exception) { AwaitLog([Warn("Could not dispose the sink.")]); }
         _shutdown.Unregister(this);
         lock (_gate)
         {

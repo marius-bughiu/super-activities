@@ -184,6 +184,24 @@ public sealed class SplunkTests : IDisposable
         Assert.Empty(_server.Requests);
     }
 
+    // These settings are for all sinks of the run, but the files need none of them.
+    [Theory]
+    [InlineData("asset:Missing")]
+    [InlineData("""{"proxyMode":"explicit","proxyUrl":"http://proxy.example.org:8080","proxyUsername":"robot"}""")]
+    [InlineData("secret-value")]
+    public void BrokenHttpSettingsCostOnlySplunk(string settings)
+    {
+        _job.ProjectSettings[SuperExtensionsSettingKeys.OutboundHttp] = settings;
+        _job.ProjectSettings[SuperExtensionsSettingKeys.ProxyPassword] = "asset:Missing";
+        Assert.Null(Run(Test(_results)));
+        Assert.Equal([false], _results);
+        Assert.Equal(["run.started", "test", "run.completed"], _job.Records.Select(record => record.Kind()));
+        Assert.EndsWith("Check the outbound HTTP settings. Other destinations are not affected. [SUPER-D014]", Warnings("SUPER-D014")[0]);
+        Assert.Empty(Warnings("SUPER-D004"));
+        Assert.DoesNotContain(_job.Messages, message => message.Contains("secret-value"));
+        Assert.Empty(_server.Requests);
+    }
+
     [Theory]
     [InlineData("token")]
     [InlineData("disabled")]
@@ -237,6 +255,8 @@ public sealed class SplunkTests : IDisposable
         RobotJob.Set("SPLUNK_TOKEN", HecServer.AckToken);
         RobotJob.Set("SPLUNK_ACKNOWLEDGE", "true");
         RobotJob.Set("FLUSH_TIMEOUT_SECONDS", "2");
+        // This warning comes only when the time is over. The job still waits for it.
+        _job.Logging = message => Thread.Sleep(message.Contains("did not confirm in time") ? 200 : 0);
         Assert.Null(Run(Test(_results), Send("AccessApproved", _results)));
         // The test waited for a confirmation. The other event only had to enter the queue.
         Assert.Equal([false, true], _results);

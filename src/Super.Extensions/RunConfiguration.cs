@@ -300,6 +300,15 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     internal string? ResolveOptional(string key) =>
         ResolveCore(key, secret: false, environmentVariable: null, optional: true)?.GetValue();
 
+    /// <summary>The same settings for one of several destinations. One that cannot be read then costs this destination alone.</summary>
+    internal IConfigurationResolver Optional => new OptionalResolver(this);
+
+    private sealed class OptionalResolver(RunConfiguration run) : IConfigurationResolver
+    {
+        public ConfigurationValue? Resolve(string key, bool secret = false, string? environmentVariable = null) =>
+            run.ResolveCore(key, secret, environmentVariable, optional: true);
+    }
+
     private ConfigurationValue? ResolveCore(string key, bool secret, string? environmentVariable, bool optional = false)
     {
         if (key is null || !MachineConfiguration.ValidKey(key) ||

@@ -614,6 +614,48 @@ public sealed class SinkPipelineTests
         Assert.EndsWith("[SUPER-D019]", Assert.Single(((RecordingExecutorRuntime)runtime).Messages));
     }
 
+    // Each sink has a warning for a Robot log that hangs: its time is over, or it cannot close. The other ones still learn
+    // that their time is over, and the caller goes on.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ARobotLogThatHangsKeepsNoSinkAlive(bool together, bool delivers)
+    {
+        using var stalled = new ManualResetEventSlim();
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        var robot = (RecordingExecutorRuntime)runtime;
+        int waiting = 0;
+        robot.Logging = _ =>
+        {
+            Interlocked.Increment(ref waiting);
+            stalled.Wait(3 * Guard);
+        };
+        SinkPipeline[] Open()
+        {
+            using var scope = new RuntimeScope(runtime, null);
+            return [.. Enumerable.Range(0, 3).Select(_ => new SinkPipeline(
+                new Probe(async (_, token) => await Task.Delay(delivers ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, token),
+                    delivers ? () => throw new InvalidOperationException("synthetic") : null),
+                new() { BatchDelay = TimeSpan.Zero, MaxRetries = 0, DrainTimeout = ShortDeadline }))];
+        }
+        var pipelines = Open();
+        try
+        {
+            Assert.All(pipelines, pipeline => Assert.True(pipeline.TryEnqueue(new("step"))));
+            await Task.Run(() =>
+            {
+                if (together) SinkShutdown.Drain(pipelines);
+                else foreach (var pipeline in pipelines) pipeline.Dispose();
+            }).WaitAsync(Guard);
+            await Task.WhenAll(pipelines.Select(pipeline => pipeline.Completion)).WaitAsync(Guard);
+            Assert.All(pipelines, pipeline => Assert.Equal(delivers ? (1, 0) : (0, 1), (pipeline.ExportedCount, pipeline.FailedCount)));
+            Assert.True(waiting >= 3);
+            Assert.Empty(robot.Messages);
+        }
+        finally { stalled.Set(); }
+    }
+
     // The events before the last ones finish shortly before their time is over. The last ones get the rest and no new timeout.
     [Fact]
     public void ASlowSinkGetsOneTimeoutForTheWholeEndOfARun()

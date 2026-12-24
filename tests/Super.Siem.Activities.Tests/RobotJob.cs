@@ -18,6 +18,8 @@ internal sealed class RobotJob : IDisposable
     internal DirectoryInfo Output => new(Path.Combine(_root.FullName, "events"));
     internal JsonElement[] Records => Output.Exists ? SecurityTestData.Read(Output) : [];
     internal List<string> Messages => ((RecordingExecutorRuntime)_runtime).Messages;
+    /// <summary>Called with each message before it counts.</summary>
+    internal Action<string> Logging { set => ((RecordingExecutorRuntime)_runtime).Logging = value; }
     internal Dictionary<string, string> ProjectSettings { get; } = [];
     internal Dictionary<string, string> Assets { get; } = [];
 

@@ -103,6 +103,9 @@ internal sealed class SinkShutdown
         // All workers get their close request before any wait. Deadlines share the same origin. A wait for one sink runs
         // during the time of the others, so it must not count against them.
         var closing = Array.ConvertAll(clients, client => (Client: client, Start: client.BeginClose(start)));
-        foreach (var (client, began) in closing.OrderBy(item => item.Client.DrainTimeout)) client.FinishShutdown(began);
+        // A warning that hangs must not keep the next sink from learning that its time is over, so they all come last.
+        var warnings = new List<Task>();
+        foreach (var (client, began) in closing.OrderBy(item => item.Client.DrainTimeout)) warnings.Add(client.FinishShutdown(began));
+        SinkPipeline.AwaitLog(warnings);
     }
 }

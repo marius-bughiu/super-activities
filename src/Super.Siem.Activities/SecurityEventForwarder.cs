@@ -307,7 +307,10 @@ public sealed class SecurityEventForwarder : IWorkflowEventExtension, IStaticAct
         {
             Settle();
             // Close them together. One after the other, each stuck destination would add its own wait to the run.
-            SinkShutdown.Drain([.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()]);
+            SinkPipeline[] pipelines = [.. _destinations.Select(destination => destination.Pipeline).OfType<SinkPipeline>()];
+            SinkShutdown.Drain(pipelines);
+            // Only a destination that is out of time knows what it lost, and it writes this to the log before it ends.
+            SinkPipeline.AwaitLog(pipelines.Select(pipeline => pipeline.Completion));
         }
     }
 }

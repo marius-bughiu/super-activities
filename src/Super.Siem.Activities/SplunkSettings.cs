@@ -20,7 +20,7 @@ internal sealed record SplunkSettings(Uri Endpoint, string Token, HecEncoder Enc
             if (run.ResolveOperator(Prefix + "Url") is not { } address) return null;
             var settings = Read(run, address);
             problem = "Check the outbound HTTP settings.";
-            var transport = OutboundHttp.Resolve(run).For(settings.Endpoint);
+            var transport = OutboundHttp.ResolveOptional(run).For(settings.Endpoint);
             return new(() => new SinkPipeline(new SplunkSink(settings, new SecurityHttp(transport.CreateClient(), "Splunk",
                 SuperExtensions.CaptureLogger("SUPER-D009"))), SplunkSink.Options(flushTimeout)),
                 Route: new(SplunkSink.Name, transport, settings.Endpoint));

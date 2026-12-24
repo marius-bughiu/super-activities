@@ -10,18 +10,14 @@ internal sealed partial class SplunkSink
 {
     /// <summary>One batch and the requests that carry it.</summary>
     /// <param name="deadline">When the batch counts as failed, in milliseconds of the tick count.</param>
-    /// <param name="stop">Ends the sink.</param>
-    private sealed class Delivery(long deadline, CancellationToken stop)
+    private sealed class Delivery(long deadline)
     {
         internal long Deadline => deadline;
-        internal CancellationToken Stop => stop;
         internal TaskCompletionSource<IReadOnlySet<int>> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>The positions of the events that Splunk refused or did not confirm.</summary>
         internal HashSet<int> Missing { get; } = [];
         /// <summary>Requests without a result.</summary>
         internal int Open { get; set; } = 1;
-        /// <summary>The reports about this batch. There are only a few different ones.</summary>
-        internal HashSet<Task> Reports { get; } = [];
     }
 
     /// <summary>
@@ -127,7 +123,7 @@ internal sealed partial class SplunkSink
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(_limits.Batch);
-        var delivery = new Delivery(Environment.TickCount64 + (long)_limits.Batch.TotalMilliseconds, stop);
+        var delivery = new Delivery(Environment.TickCount64 + (long)_limits.Batch.TotalMilliseconds);
         lock (_gate)
         {
             _batches++;
@@ -145,13 +141,11 @@ internal sealed partial class SplunkSink
     private async Task SendAsync(IReadOnlyList<HecEvent> events, Shipment shipment, CancellationToken limit)
     {
         var missing = Positions(events);
-        var reports = new HashSet<Task>();
-        try { await PostEventsAsync(events, missing, reports, shipment, limit).ConfigureAwait(false); }
+        try { await PostEventsAsync(events, missing, shipment, limit).ConfigureAwait(false); }
         catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
         lock (_gate)
         {
             shipment.Owner.Missing.UnionWith(missing);
-            shipment.Owner.Reports.UnionWith(reports);
             Close(shipment.Owner);
         }
     }
@@ -234,7 +228,8 @@ internal sealed partial class SplunkSink
                 // A copy of another batch can be on its way for minutes, so this does not wait for it.
                 long now = Environment.TickCount64;
                 foreach (var request in _waiting.Where(request => now >= request.Owner.Deadline).ToArray()) GiveUp(request);
-                if (_batches == 0)
+                // Until its last copy has returned, a watcher for the next batch could send another one at the same time.
+                if (_batches == 0 && repeating.IsCompleted)
                 {
                     _watching = false;
                     return;
@@ -358,7 +353,6 @@ internal sealed partial class SplunkSink
     /// <param name="requests">The requests that had the numbers when the question went out.</param>
     private void Read(SecurityHttp.Reply reply, Waiting[] requests)
     {
-        foreach (var request in requests) request.Owner.Reports.UnionWith(reply.Reports);
         if (reply.Status is not { } status) return;
         var answer = Parse(reply.Body);
         if (!reply.Accepted)
@@ -432,8 +426,8 @@ internal sealed partial class SplunkSink
 
     private void GiveUp(Waiting request, string? problem = null)
     {
-        request.Owner.Reports.Add(http.Report(problem ?? (request.Id == null ? Explain(HttpStatusCode.OK, null)
-            : "accepted security events but did not confirm in time that it indexed them. They can be missing or appear twice.")));
+        http.Report(problem ?? (request.Id == null ? Explain(HttpStatusCode.OK, null)
+            : "accepted security events but did not confirm in time that it indexed them. They can be missing or appear twice."));
         request.Owner.Missing.UnionWith(Positions(Remove(request)));
         Close(request.Owner);
     }
@@ -454,13 +448,6 @@ internal sealed partial class SplunkSink
         if (--delivery.Open > 0) return;
         if (_probe == delivery) _probe = null;
         _batches--;
-        _ = FinishAsync();
-
-        // The result can end the run, so it comes after the warnings.
-        async Task FinishAsync()
-        {
-            await SecurityHttp.WrittenAsync(delivery.Reports, delivery.Stop).ConfigureAwait(false);
-            delivery.Result.TrySetResult(delivery.Missing);
-        }
+        delivery.Result.TrySetResult(delivery.Missing);
     }
 }

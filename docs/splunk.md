@@ -213,7 +213,7 @@ Problems never change the outcome of a job. The Robot log names each cause once 
 
 | Message | What to do |
 | --- | --- |
-| `Splunk gets no security events in this run` (`SUPER-D014`) | A setting is missing or invalid. The message names it. Other destinations continue. |
+| `Splunk gets no security events in this run` (`SUPER-D014`) | A setting or the [outbound HTTP configuration](outbound-http.md) is missing or invalid. The message names it. Other destinations continue. |
 | `Splunk refused the token` (`SUPER-D009`) | Check the token, whether it is enabled and whether HEC is enabled in its global settings |
 | `Splunk refused an index` | Create the index or add it to the allowed ones of the token |
 | `Splunk requires acknowledgements for this token` | Set `SUPER_SIEM_SPLUNK_ACKNOWLEDGE=true` or turn the option off for the token |

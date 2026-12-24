@@ -22,13 +22,11 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
     internal readonly record struct Reply(HttpStatusCode? Status, byte[] Body)
     {
         internal bool Accepted => (int?)Status is >= 200 and < 300;
-        /// <summary>The reports about this request, as <see cref="Report"/> returns them.</summary>
-        internal IReadOnlyList<Task> Reports { get; init; } = [];
     }
 
     private const double MaxWaitMs = 30_000, MaxRetryAfterMs = 5 * 60_000;
     private const int MaxReplyBytes = 256 * 1024;
-    private readonly Dictionary<string, Task> _reported = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
     // The latest report. Each one follows the one before it.
     private Task _latest = Task.CompletedTask;
     // The wait that a server asked for also holds back other requests. Questions go to another endpoint and wait on their own.
@@ -76,7 +74,6 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         if (compress) json = Compress(json);
         string? problem = poll ? null : "did not answer in time";
         int endpoint = poll ? 1 : 0;
-        var reports = new List<Task>();
         // Only this request waits longer after each failure. Another one can get through.
         long next = 0;
         for (int failures = 1; ; failures++)
@@ -99,7 +96,7 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt.Token).ConfigureAwait(false);
                 if (response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError or
                     HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
-                    return new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false)) { Reports = reports };
+                    return new(response.StatusCode, await ReadAsync(response, attempt.Token).ConfigureAwait(false));
                 problem = $"returned HTTP {(int)response.StatusCode}";
                 // These two come from a proxy that knows nothing about the server behind it.
                 answered = response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout);
@@ -119,41 +116,33 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
             catch (OperationCanceledException)
             {
                 if (sent) failed?.Invoke(false);
-                if (problem != null) reports.Add(ReportFailure(problem));
-                return new(null, []) { Reports = reports };
+                if (problem != null) ReportFailure(problem);
+                return new(null, []);
             }
             failed?.Invoke(answered);
             next = Environment.TickCount64 + (long)wait;
             // One failure is ordinary while a server restarts.
-            if (failures == 2) reports.Add(ReportFailure(problem));
+            if (failures == 2) ReportFailure(problem);
         }
     }
 
-    private Task ReportFailure(string problem) => Report($"{problem}. Super repeats the request for a limited time. Security events can be lost.");
+    private void ReportFailure(string problem) => Report($"{problem}. Super repeats the request for a limited time. Security events can be lost.");
 
     /// <summary>
-    /// Report a problem of the destination, the same one only once. The Robot log can take its time or hang, and no request
-    /// may wait for it.
+    /// Report a problem of the destination, the same one only once. The Robot log can take its time or hang, and neither a
+    /// request nor the result of a batch may wait for it.
     /// </summary>
     /// <param name="problem">A fixed text that follows the name of the destination.</param>
-    /// <returns>Ends when the problem is in the log.</returns>
-    internal Task Report(string problem)
+    internal void Report(string problem)
     {
         lock (_reported)
-            return _reported.TryGetValue(problem, out var report) ? report : _reported[problem] = _latest = _latest.ContinueWith(
-                _ => log($"{name} {problem}", TraceEventType.Warning), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            if (_reported.Add(problem))
+                _latest = _latest.ContinueWith(_ => log($"{name} {problem}", TraceEventType.Warning), CancellationToken.None,
+                    TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    /// <summary>Wait until the reports are in the log. After <paramref name="stop"/> a log that hangs gets only a moment.</summary>
-    internal static async Task WrittenAsync(IEnumerable<Task> reports, CancellationToken stop)
-    {
-        var written = Task.WhenAll(reports);
-        if (written.IsCompleted) return;
-        using var limit = new CancellationTokenSource();
-        using var ending = stop.Register(static state => ((CancellationTokenSource)state!).CancelAfter(1000), limit);
-        try { await written.WaitAsync(limit.Token).ConfigureAwait(false); }
-        catch (Exception ex) when (!ExceptionGuard.IsFatal(ex)) { }
-    }
+    /// <summary>Ends when all reports until now are in the log.</summary>
+    internal Task Written { get { lock (_reported) return _latest; } }
 
     private static byte[] Compress(byte[] body)
     {
@@ -176,5 +165,10 @@ internal sealed class SecurityHttp(HttpClient client, string name, Action<string
         return body.ToArray();
     }
 
-    public void Dispose() => client.Dispose();
+    /// <summary>The run can end with its sinks, so the reports come first. A log that hangs gets only a moment.</summary>
+    public void Dispose()
+    {
+        client.Dispose();
+        Task.WaitAny([Written], 1000);
+    }
 }

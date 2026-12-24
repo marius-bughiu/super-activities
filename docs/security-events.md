@@ -178,10 +178,10 @@ Some versions of Orchestrator can [set variables for a process](configuration.md
 They win over the machine file. Treat the right to edit them like the right to change every
 setting in this guide.
 
-Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map
-and the property list, a Super setting that refers to a missing asset stops all Super extensions for
-the run and logs `SUPER-D004`. Set `SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to
-[fail such a job](configuration.md).
+Some gaps remain. A project can leave out the package or **Super Initialize**. Apart from the map,
+the property list and the settings for Splunk, a Super setting that refers to a missing asset stops
+all Super extensions for the run and logs `SUPER-D004`. Set
+`SUPER_EXTENSIONS_FAIL_JOB_ON_ATTACH_FAILURE=true` to [fail such a job](configuration.md).
 Compare the jobs in Orchestrator with the records to find the others.
 
 A project's sensitive names still hide inputs and business properties with these names. The
@@ -250,8 +250,9 @@ Add `Super.Siem.` to each key. Changes apply to the next job.
 | `ActivityMap` | `SUPER_SIEM_ACTIVITY_MAP` | Default map | JSON object of type names and events, up to 256 entries |
 | `Properties` | `SUPER_SIEM_PROPERTIES` | None | Comma-separated names for business properties, up to 16 |
 
-An invalid value for a `Splunk.` key turns off Splunk alone for the run. Any other key except the last
-two turns the whole forwarder off. A map or
+An invalid value for a `Splunk.` key turns off Splunk alone for the run. So does a mistake or a missing asset
+in the [outbound HTTP settings](outbound-http.md), unless another extension needs these settings too. Any other
+key except the last two turns the whole forwarder off. A map or
 property list that is invalid or refers to a missing asset falls back to its default, and recording
 continues. All cases log `SUPER-D014` without the value.
 
@@ -288,7 +289,9 @@ KV_MODE = json
 
 Recording never changes the outcome of a job. Records wait in memory for up to 100 ms and are
 then written and flushed to disk. Splunk gets them [after a second](splunk.md#delivery). The end of the run
-waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit. Other Super extensions have limits of their own.
+waits up to five seconds for the last ones, for all destinations together. `FlushTimeoutSeconds` changes this limit.
+Super then cancels what is left and gives the destinations up to one more second to log what they lost. Other Super
+extensions have limits of their own.
 **Delivered** of **Test Security Sink** is true only if every destination accepted the test event. Other events that got
 lost or still wait for a confirmation do not change it.
 
