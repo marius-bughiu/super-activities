@@ -141,9 +141,11 @@ internal sealed partial class UipCalls
     {
         if (Named(text)) return true;
         if (text.AsSpan().IndexOfAny("\"'\\`^\u2018\u2019\u201a\u201b\u201c\u201d\u201e") < 0) return false;
-        // A backslash escapes a character in one shell and separates folders in another.
+        // A backslash escapes a character in one shell and separates folders in another. In '\nu\ip' the first one
+        // belongs to an escape sequence and must stay.
         string plain = Quotes().Replace(text, "");
-        return Named(plain) || Named(plain.Replace("\\", "", StringComparison.Ordinal));
+        return Named(plain) || Named(plain.Replace("\\", "", StringComparison.Ordinal)) ||
+            Named(Inside().Replace(text, "")) || Named(Inside().Replace(plain, ""));
 
         // A dash joins words, as in my-uip. In ${X-uip} it starts a default value, and $- is a variable.
         static bool Named(string text) => text.Contains("uip", StringComparison.OrdinalIgnoreCase) && (Name().IsMatch(text) ||
@@ -175,6 +177,9 @@ internal sealed partial class UipCalls
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[$]?[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
+    // Quotes, escape characters and escaped line ends between the letters of the name.
+    [GeneratedRegex("(?i)(?:(?<=u)(?>(?:\\\\\\r?\\n|[$]?[\"'`^\\\\\u2018-\u201e])+)(?=i)|(?<=i)(?>(?:\\\\\\r?\\n|[$]?[\"'`^\\\\\u2018-\u201e])+)(?=p))", RegexOptions.CultureInvariant)]
+    private static partial Regex Inside();
     // Short options can stand together, and a long one can be cut as long as it stays clear.
     [GeneratedRegex(@"(?s)\A(?:-[0oprtx]*(?<kind>[IJi])(?<value>.*)|--r[a-z]*(?:=(?<value>.*))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();
@@ -182,9 +187,9 @@ internal sealed partial class UipCalls
     private static partial Regex Operator();
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*=", RegexOptions.CultureInvariant)]
     private static partial Regex Assignment();
-    // 2>&1, |&, &>, 2>/dev/stdout and 2> >(..). An escaped end of the line can stand between the signs.
-    [GeneratedRegex(@">(?:\\\r?\n|\s)*[&(]|&(?:\\\r?\n)*>|\|(?:\\\r?\n)*&|/dev/(?!null\b)|/proc/", RegexOptions.CultureInvariant)]
-    private static partial Regex Errors();
+    // 2>&1, |&, &> and 2> >(..). The readers notice a file for the error messages.
+    [GeneratedRegex(@">\s*[&(]|&>|\|&", RegexOptions.CultureInvariant)]
+    private static partial Regex Joined();
     // Only these characters mean the same to cmd.exe and to Bash. Quotes, comments and variables do not. In uip=x, cmd.exe calls uip.
     [GeneratedRegex(@"(?i)\A(?!.*\buip=)[\w\s./\\:@+&|<>~*?=,-]*\z", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex CmdText();
@@ -205,8 +210,8 @@ internal sealed partial class UipCalls
     private bool ReadCommands(string text, bool powerShell, int depth)
     {
         if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
-        _errors |= Errors().IsMatch(text);
-        var commands = ShellScript.Read(text, powerShell);
+        var commands = ShellScript.Read(text, powerShell, out bool errors);
+        _errors |= errors || Joined().IsMatch(text);
         foreach (var command in commands)
         {
             // Many programs start what a variable names, such as an editor or a pager.

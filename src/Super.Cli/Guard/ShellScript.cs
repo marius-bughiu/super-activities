@@ -80,12 +80,16 @@ internal abstract class ShellScript(string text, int depth)
     protected PipeStage Stage { get; set; } = new(null, new(), 0);
     /// <summary>The command that the reader works on.</summary>
     protected ShellCommand Reading { get; set; } = new();
+    /// <summary>Error messages go to a file. It can be /dev/stdout, also under another name.</summary>
+    protected bool Errors { get; set; }
 
-    internal static List<ShellCommand> Read(string text, bool powerShell, int depth = 0)
+    // errors: Whether error messages go to a file.
+    internal static List<ShellCommand> Read(string text, bool powerShell, out bool errors, int depth = 0)
     {
         if (depth > MaxDepth) throw new UnreadableCommandException("it nests too many commands");
         ShellScript script = powerShell ? new PowerShellScript(text, depth) : new BashScript(text, depth);
         script.ReadList(null);
+        errors = script.Errors;
         return script.Commands;
     }
 
@@ -160,7 +164,8 @@ internal abstract class ShellScript(string text, int depth)
     protected void ReadText(string nested, bool powerShell)
     {
         int first = Commands.Count;
-        Commands.AddRange(Read(nested, powerShell, depth + 1));
+        Commands.AddRange(Read(nested, powerShell, out bool errors, depth + 1));
+        Errors |= errors;
         SetUser(first);
     }
 

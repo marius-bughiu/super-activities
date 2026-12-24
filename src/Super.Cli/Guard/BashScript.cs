@@ -15,6 +15,7 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
 
     protected override void ReadList(char? close)
     {
+        if (close == null && SplitOperator().IsMatch(Source)) throw new UnreadableCommandException("a line ends inside an operator");
         var command = Reading = new();
         // The next line continues a line that ends in a pipe.
         bool piped = false;
@@ -86,8 +87,10 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
                 // The output of a substitution becomes the value of a variable.
                 if (IsAssignment(word)) for (int i = first; i < Commands.Count; i++) Commands[i].Stage.Pipeline.Assigned = true;
                 bool reserved = plain == int.MaxValue && !started;
-                // Only Bash takes a longer number for a stream.
-                if (Current is '<' or '>' && plain == int.MaxValue && word is [>= '0' and <= '9']) ReadRedirect(command);
+                bool number = Current is '<' or '>' && plain == int.MaxValue && word.Length > 0 && word.All(char.IsAsciiDigit);
+                // Only Bash takes a longer number for a stream, such as 02.
+                Errors |= number && word.Length > 1;
+                if (number && word.Length == 1) ReadRedirect(command, word[0]);
                 else if (split) throw new UnreadableCommandException("a word follows &>, which not every shell reads as a redirection");
                 else if (command.Words.Count > 0) command.Words.Add(word);
                 else if (IsAssignment(word) && word.IndexOf('=') < plain) command.Assignments.Add(word);
@@ -246,6 +249,8 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
         {
             Enter();
             Position++;
+            // Bash 5.3, ksh and new versions of zsh run the text in ${ ..; }, ${| ..; } or ${{name} ..; }.
+            if (char.IsWhiteSpace(Current) || Current is '|' or '{') throw new UnreadableCommandException("it runs commands in ${ ..; }");
             var content = new StringBuilder();
             while (Current != '}')
             {
@@ -258,6 +263,8 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
             }
             Position++;
             Leave();
+            // In zsh a bracket holds flags, and in ksh commands.
+            if (content.Length > 0 && content[0] == '(' && UipCalls.Mentions(content.ToString())) throw new UnreadableCommandException("it uses an unsupported bracket");
             // The text behind the name can become the value, as in ${X:-uip}. ${X:=uip} also stores it for other programs.
             var name = Parameter().Match(content.ToString());
             string sign = name.Groups["sign"].Value, value = content.ToString(name.Length, content.Length - name.Length);
@@ -276,8 +283,15 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
                 if (AtEnd) throw new UnreadableCommandException("a quote or bracket is not closed");
                 // A plain sh ends the text here and reads the rest as commands.
                 if (At("\\'")) throw new UnreadableCommandException("it escapes a quote in $'..'");
-                word.Append(Current == '\\' ? Hole : Current);
-                if (Current == '\\') Position++;
+                if (Current == '\\')
+                {
+                    // In front of any other character zsh drops the backslash and Bash keeps it. The same goes for \u without a number.
+                    Position++;
+                    bool sequence = char.IsAsciiDigit(Current) || "abcefnrtvxCEMU\\\"?\n".Contains(Current);
+                    if (sequence || Current == 'u') word.Append(Hole);
+                    if (sequence || Current == 'u' && char.IsAsciiHexDigit(Peek(1))) continue;
+                }
+                word.Append(Current);
             }
             Position++;
             return;
@@ -301,7 +315,8 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
         word.Append(Hole);
     }
 
-    private void ReadRedirect(ShellCommand command)
+    // stream: Its number in front of the sign.
+    private void ReadRedirect(ShellCommand command, char stream = '\0')
     {
         int start = Position;
         while (Current is '<' or '>' or '&' or '|') Position++;
@@ -310,6 +325,7 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
         while (Current is ' ' or '\t') Position++;
         string target = ReadWord(out int plain);
         if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
+        Errors |= stream == '2' && target != "/dev/null";
         // Bash closes the stream at the dash and reads the rest as another word.
         if (sign.EndsWith('&') && target.Length > 1 && target[0] == '-') throw new UnreadableCommandException("a word follows a closed stream");
         if (sign is "<<" or "<<-")
@@ -346,8 +362,8 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
                 string whole = joined + line;
                 if (joined != null && (IsMarker(whole, document.End) || IsMarker(line, document.End)))
                     throw new UnreadableCommandException("a here-document has an unclear end");
-                // The start of a longer line is enough to tell it from the marker.
-                joined = document.Literal || !line.EndsWith('\\') ? null
+                // The start of a longer line is enough to tell it from the marker. A backslash can also escape the next one.
+                joined = document.Literal || (line.Length - line.AsSpan().TrimEnd('\\').Length) % 2 == 0 ? null
                     : whole.Length > document.End.Length + 1 ? whole[..(document.End.Length + 1)] : whole[..^1];
                 if (IsMarker(line, document.End))
                 {
@@ -357,16 +373,21 @@ internal sealed partial class BashScript(string text, int depth) : ShellScript(t
                 }
                 body.Append(line).Append('\n');
             }
-            string text = body.ToString();
+            // Unless the end marker is quoted, the shell joins the lines and runs substitutions.
+            string text = document.Literal ? body.ToString() : body.Replace("\\\n", "").ToString();
             document.Command.AddInput(text);
-            // The shell runs substitutions in a document unless its end marker is quoted.
-            if (!document.Literal && (text.Contains("$(", StringComparison.Ordinal) || text.Contains('`')))
-                throw new UnreadableCommandException("a here-document runs commands");
+            if (!document.Literal && Substitution().IsMatch(text)) throw new UnreadableCommandException("a here-document runs commands");
         }
 
         static bool IsMarker(string line, string end) => line.AsSpan().TrimEnd('\r').SequenceEqual(end.AsSpan().TrimEnd('\r'));
     }
 
+    // The parts of |&, &>, <<- and 2> on two lines. Not every shell joins them, and a wrong guess would lose the end of a document,
+    // an argument or the next program of a pipe.
+    [GeneratedRegex(@"\|(?:\\\n)+&|&(?:\\\n)+>|<(?:\\\n)+-|[0-9](?:\\\n)+[<>]", RegexOptions.CultureInvariant)]
+    private static partial Regex SplitOperator();
+    [GeneratedRegex(@"\$\(|`|\$\{[\s|({]", RegexOptions.CultureInvariant)]
+    private static partial Regex Substitution();
     // The start of ${..}: flags of zsh, a name, a number or a special character, and the sign in front of the text. Behind
     // # and % the text is a pattern that the shell cuts off.
     [GeneratedRegex(@"\A(?:\([^)]*\))?[#!=~^+]*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])?(?<sign>:?[-=+?]|[#%])?", RegexOptions.CultureInvariant)]

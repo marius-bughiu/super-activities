@@ -86,7 +86,7 @@ internal sealed partial class PowerShellScript(string text, int depth) : ShellSc
                 if (Current == '>' && Source.AsSpan(start, Position - start) is "*" or [>= '1' and <= '6'])
                 {
                     command.Expression &= !first;
-                    ReadRedirect(command);
+                    ReadRedirect(command, errors: word is "2" or "\0");
                 }
                 else
                 {
@@ -229,7 +229,7 @@ internal sealed partial class PowerShellScript(string text, int depth) : ShellSc
         Position = end + 3;
     }
 
-    private void ReadRedirect(ShellCommand command)
+    private void ReadRedirect(ShellCommand command, bool errors = false)
     {
         bool input = Current == '<';
         while (Current is '<' or '>') Position++;
@@ -244,6 +244,8 @@ internal sealed partial class PowerShellScript(string text, int depth) : ShellSc
         string target = ReadWord();
         if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
         if (UipCalls.IsCode(target)) throw new UnreadableCommandException("the name of a file could be code");
-        if (!Source.AsSpan(start, Position - start).Equals("$null", StringComparison.OrdinalIgnoreCase)) command.Redirected = true;
+        if (Source.AsSpan(start, Position - start).Equals("$null", StringComparison.OrdinalIgnoreCase)) return;
+        command.Redirected = true;
+        Errors |= errors;
     }
 }

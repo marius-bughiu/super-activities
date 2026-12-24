@@ -62,7 +62,7 @@ It finds `uip` by its full path, with a Windows extension, in any case, as `@uip
 An option of such a program that the guard does not know makes the line unclear, because its value could be the next word.
 
 A line that names `uip` and that the guard cannot read is denied, or asked if the policy says so. Examples are
-`case`, functions, `alias`, arithmetic, an encoded PowerShell command, a command name in a variable, `ssh`, a script in
+`case`, functions, `alias`, arithmetic, `${ uip ...; }`, which newer shells run, an encoded PowerShell command, a command name in a variable, `ssh`, a script in
 another language and another package that gets the name, such as `npx some-tool uip`. So are a variable that names `uip`,
 such as `PAGER='uip ...' git log`, `${X:=uip ...}` or `$path = (Get-Command uip).Source`, and a value in a PowerShell
 function or method call. In `${X:-uip ...}` the guard reads the text as if it stood there without the variable.
@@ -77,7 +77,8 @@ can mention `uip` without a decision. The guard follows the text that they print
 but the same text in a pipe to `ssh`, `node` or `python3` is denied, because these programs could run it. This also covers
 paths, such as those from `command -v uip`, `Get-Command uip` and `find . -name uip`, the name of a file, as in
 `wc -l uip`, and the message of `git commit`. The text of a search does not count, so `grep -rn uip docs | python3 count.py`
-passes. With `2>&1` or another way to pass error messages on it is denied, because such a message can quote the text.
+passes. An error message can quote the text, though. With `2>&1`, or with a file for the messages such as `2>errors.txt`, the
+text counts like the output. With `2>/dev/null` it does not.
 `awk` and `sed` can start programs, so only a plain `awk '{print $1}'` or `sed 's/a/b/'` passes.
 
 `cmd.exe` reads quotes, comments and variables differently from Bash. If a line mentions `uip`, the text after `cmd /c` can
