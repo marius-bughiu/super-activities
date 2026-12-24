@@ -64,7 +64,8 @@ This rule needs the whole project. It reads `project.json` and files with these 
 A finding names the key, the cell or the line. The checks are the same as in SUPER-SEC-001. In JSON and XML,
 a key called `value` takes the name next to it or the name of its parent, as in `"adminPassword": { "value": "..." }`.
 In YAML, a value can also start on the line below a credential name, plain or after `|` or `>`. The rule reads each value
-in `{ user: orders, password: ... }` on one line, and the same in TOML and `.env` files.
+in `{ user: orders, password: ... }` on one line, and the same in TOML and `.env` files. In a list such as
+`password: [ ... ]`, each value has the name of the list.
 
 The rule also reads comments, because an old credential in a comment still ships with the package. It finds entries of JSON
 and XML that somebody commented out. In a comment of any other file, only a [recognized format](#recognized-formats) gives a finding.

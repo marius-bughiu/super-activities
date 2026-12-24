@@ -162,6 +162,24 @@ public sealed class SecretFilesTests : IDisposable
     [InlineData("a.toml", "db = { user = \"orders\", password = \"@@password@@\" }", "password")]
     [InlineData("a.env", "DB={\"user\":\"orders\",\"password\":\"@@password@@\"}", "password")]
     [InlineData("a.json", "{ \"db\": { \"password\": \"@@password@@\" },\n broken", "password")]
+    [InlineData("a.env", "export DB={\"password\":48217596}", "password")]
+    [InlineData("a.env", "export PASSWORD=[\"@@password@@\"]", "PASSWORD")]
+    [InlineData("a.yaml", "x: {password: @@password@@}", "password")]
+    [InlineData("a.yaml", "x: {p: 1, y: {password: @@password@@}}", "password")]
+    [InlineData("a.yaml", "db: &default {password: @@password@@}", "password")]
+    [InlineData("a.yaml", "password: !!seq [@@password@@]", "password")]
+    [InlineData("a.yaml", "\"orders db\": {password: @@password@@}", "password")]
+    [InlineData("a.yaml", "password:\n  {password: @@password@@}", "password")]
+    [InlineData("a.yaml", "password:\n  {user: orders,\n  pwd: @@password@@}", "pwd")]
+    [InlineData("a.yaml", "password:\n  [null,\n  @@password@@] # until May", "password")]
+    [InlineData("a.yaml", "password:\n  {region: [@@password@@]}", null)]
+    [InlineData("a.yaml", "db: {greeting: 'it''s # fine', password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {greeting: 'a'', {b', password: @@password@@}", "password")]
+    [InlineData("a.yaml", "db: {greeting: '''', password: 'a''@@password@@'}", "password")]
+    [InlineData("a.yaml", "password: 'a''s #@@password@@' # until May", "password")]
+    [InlineData("a.yaml", "db: [password: @@password@@]", "password")]
+    [InlineData("a.yaml", "db: [\"password\":@@password@@]", "password")]
+    [InlineData("a.yaml", "db: [password:@@password@@]", null)] // One value with a colon in it.
     [InlineData("a.yaml", "db: {password: \"${PASSWORD}\", user: orders}", null)]
     [InlineData("a.yaml", "db: {password: null, user: @@password@@}", null)]
     [InlineData("a.yaml", "password: {{ orders_password }}", null)]
@@ -170,6 +188,21 @@ public sealed class SecretFilesTests : IDisposable
     {
         Write(file, Synthetic.Fill(text));
         Assert.Equal(location is null ? [] : [$"{file}: hardcoded password in {location}."], Messages());
+    }
+
+    // The part before "://" is not the name of the value, also outside braces.
+    [Theory]
+    [InlineData("a.yaml", "db: [\"@@url@@\"]", "db")]
+    [InlineData("a.yaml", "db: [ @@url@@, b ]", "db")]
+    [InlineData("a.yaml", "db: {url: @@url@@}", "url")]
+    [InlineData("a.yaml", "db:\n  - \"@@url@@\"", "line 2")]
+    [InlineData("a.yaml", "db:\n  - @@url@@", "line 2")]
+    [InlineData("a.toml", "db = [\"@@url@@\"]", "db")]
+    [InlineData("a.ini", "@@url@@", "line 1")]
+    public void KeepsAnAddressWhole(string file, string text, string location)
+    {
+        Write(file, text.Replace("@@url@@", $"https://orders:{Synthetic.Fill("@@password@@")}@files.contoso.com/export"));
+        Assert.Equal([$"{file}: hardcoded URL password in {location}."], Messages());
     }
 
     // Each token gives one finding, wherever it is on the line.

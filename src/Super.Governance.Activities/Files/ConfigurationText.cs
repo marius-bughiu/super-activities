@@ -13,9 +13,9 @@ internal readonly record struct FileEntry(string Location, string? Name, string 
 // password, so it is read line by line like the simple formats.
 internal static class ConfigurationText
 {
-    // A line can be as long as the file, so no part of it is tried twice.
+    // A line can be as long as the file, so no part of it is tried twice. https://... is no pair.
     private static readonly Regex Assignment = new(
-        @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)[:=](?>\s*)(?<value>\S.*)",
+        @"\A(?>-\s+|export\s+)?[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*)(?:=|:(?!//))(?>\s*)(?<value>\S.*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     // A YAML key whose value starts on the next line, plain or as a block after "|" or ">".
@@ -23,9 +23,17 @@ internal static class ConfigurationText
         @"\A(?<indent>(?>\s*)(?>(?:-\s+)*))[""']?(?<name>[\w.-]{2,64})[""']?(?>\s*):(?>\s*)(?>(?:[!&]\S*\s+)*)(?<block>[|>][-+0-9]{0,2})?(?>\s*)(?:#.*)?\z",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    // The start of { ... } or [ ... ], alone, in a list or behind a name.
+    // In braces a name can be one letter, and a quoted name can have any character.
+    private const string Name = @"(?:""(?<name>[^""]{1,64})""|'(?<name>[^']{1,64})'|(?<name>[\w.-]{1,64}))(?>\s*)";
+
+    // The start of { ... } or [ ... ], alone, in a list or behind a name. YAML allows a tag or an anchor in between.
     private static readonly Regex Braces = new(
-        @"\A(?>(?:-\s+)*)(?:[""']?[\w.-]{2,64}[""']?(?>\s*)[:=](?>\s*))?[\[{]",
+        @"\A(?>(?:-\s+)*)(?>(?:export\s+)?)(?:" + Name + @"[:=](?>\s*))?(?>(?:[!&]\S*\s+)*)[\[{]",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // One pair in braces. A list holds values such as C:\Data or https://..., so a pair in it needs ": ".
+    private static readonly Regex Pair = new(@"\A" + Name + @"[:=](?>\s*)(?<value>\S.*)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex ListPair = new(@"\A" + Name + @"(?:(?<=[""']\s*):|:(?=\s))(?>\s*)(?<value>\S.*)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     internal static List<FileEntry> Read(string fileName, string text, SecretScanner names)
@@ -197,43 +205,44 @@ internal static class ConfigurationText
 
     // Reads { user: robot, password: Tulip } in YAML, { user = "robot" } in TOML and JSON on one line. Each pair gets
     // an entry of its own, and the name in front of a list names its values. A quoted value that goes on in
-    // the next line leaves the whole line to the caller.
-    private static bool ReadBraces(string line, string location, List<FileEntry> entries)
+    // the next line leaves the whole line to the caller. name is the key around the text, if it has one.
+    private static bool ReadBraces(string line, string location, List<FileEntry> entries, string? name = null)
     {
         if (!Braces.IsMatch(line))
             return false;
         int count = entries.Count, start = 0;
-        var outer = new Stack<string?>();
-        string? list = null;
-        char quote = '\0', previous = '\0';
+        var outer = new Stack<(bool List, string? Name)>();
+        (bool List, string? Name) inside = (false, name);
+        char previous = '\0';
         for (int i = 0; i <= line.Length; i++)
         {
             char c = i < line.Length ? line[i] : '\0';
             bool comment = c == '#' && i > 0 && char.IsWhiteSpace(line[i - 1]);
-            if (quote != '\0' && i < line.Length)
-            {
-                if (c == '\\' && quote == '"')
-                    i++;
-                else if (c == quote)
-                    (quote, previous) = ('\0', c);
-            }
             // Inside a word, as in it's, the sign is no quotation mark.
-            else if (c is '"' or '\'' && previous is '\0' or ':' or '=')
-                quote = c;
+            if (c is '"' or '\'' && previous is '\0' or ':' or '=')
+            {
+                int end = QuoteEnd(line, i);
+                if (end < 0)
+                {
+                    entries.RemoveRange(count, entries.Count - count);
+                    return false;
+                }
+                (i, previous) = (end - 1, c);
+            }
             else if (c is '{' or '[' or '}' or ']' or ',' or '\0' || comment)
             {
                 string part = line[start..i].Trim();
                 if (c is '{' or '[')
                 {
-                    outer.Push(list);
-                    list = c == '{' ? null : part.Length > 1 && part[^1] is ':' or '=' ? part[..^1].TrimStart('-', ' ').Trim(' ', '"', '\'') : list;
+                    outer.Push(inside);
+                    inside = (c == '[', c == '{' ? null : Braces.Match(part + " [").Groups["name"] is { Success: true } list ? list.Value : inside.Name);
                 }
-                else if (Assignment.Match(part) is { Success: true } pair)
+                else if ((inside.List ? ListPair : Pair).Match(part) is { Success: true } pair)
                     entries.Add(new(pair.Groups["name"].Value, pair.Groups["name"].Value, pair.Groups["value"].Value.Trim('"', '\'')));
                 else if (part.Length > 0)
-                    entries.Add(new(list ?? location, list, part.Trim('"', '\'')));
-                if (c is '}' or ']')
-                    outer.TryPop(out list);
+                    entries.Add(new(inside.Name ?? location, inside.Name, part.Trim('"', '\'')));
+                if (c is '}' or ']' && outer.TryPop(out var around))
+                    inside = around;
                 (start, previous) = (i + 1, '\0');
                 if (comment)
                 {
@@ -244,10 +253,7 @@ internal static class ConfigurationText
             else if (!char.IsWhiteSpace(c))
                 previous = c;
         }
-        if (quote == '\0')
-            return true;
-        entries.RemoveRange(count, entries.Count - count);
-        return false;
+        return true;
     }
 
     // Reads the indented text below a credential name as its value and moves to the last line of it.
@@ -285,7 +291,8 @@ internal static class ConfigurationText
         if (text.Count == 0)
             return false;
         string name = key.Groups["name"].Value;
-        entries.Add(new(name, name, string.Join('\n', text).Trim('"', '\'')));
+        if (block || !ReadBraces(string.Join(' ', text), name, entries, name))
+            entries.Add(new(name, name, string.Join('\n', text).Trim('"', '\'')));
         // An old credential can still stand in a comment. Later lines are read after this value.
         foreach (int i in comments)
             if (i <= last && lines[i].IndexOf('#') is >= 0 and var start)
@@ -297,10 +304,23 @@ internal static class ConfigurationText
     // Start of the comment behind a value, or -1. A quoted value can contain the sign.
     private static int Comment(string value)
     {
-        int from = value.Length > 0 && value[0] is '"' or '\'' ? value.IndexOf(value[0], 1) + 1 : 0;
+        int from = value.Length > 0 && value[0] is '"' or '\'' ? Math.Max(0, QuoteEnd(value, 0)) : 0;
         for (int i = value.IndexOf('#', from); i >= 0; i = value.IndexOf('#', i + 1))
             if (i == 0 || char.IsWhiteSpace(value[i - 1]))
                 return i;
+        return -1;
+    }
+
+    // Position behind the closing quotation mark, or -1. A backslash escapes the next character in "...", and ''
+    // is an apostrophe in '...'.
+    private static int QuoteEnd(string text, int start)
+    {
+        char quote = text[start];
+        for (int i = start + 1; i < text.Length; i++)
+            if (quote == '"' && text[i] == '\\' || quote == '\'' && text[i] == quote && i + 1 < text.Length && text[i + 1] == quote)
+                i++;
+            else if (text[i] == quote)
+                return i + 1;
         return -1;
     }
 }
