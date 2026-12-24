@@ -57,13 +57,15 @@ substitutions, here-documents, redirections, assignments in front of a command, 
 PowerShell it reads quotes, backtick escapes, the call operator, assignments, script blocks, subexpressions and here-strings.
 
 It finds `uip` by its full path, with a Windows extension, in any case, as `@uipath/cli` and behind
-`env`, `sudo`, `command`, `exec`, `time`, `timeout`, `nice`, `nohup`, `xargs`, `find -exec`, `npx`, `npm exec`, `pnpm dlx`,
+`env`, `sudo`, `command`, `exec`, `time`, `timeout`, `nice`, `nohup`, `xargs`, `find -exec`, `start`, `npx`, `npm exec`, `pnpm dlx`,
 `yarn`, `bunx`, `node`, `bash -c`, `pwsh -Command`, `cmd /c` and `eval`. `uip orchestrator` is `uip or`.
+An option of such a program that the guard does not know makes the line unclear, because its value could be the next word.
 
 A line that names `uip` and that the guard cannot read is denied, or asked if the policy says so. Examples are
-`case`, functions, `alias`, arithmetic, an encoded PowerShell command, a command name in a variable, `ssh` and a script in
-another language. So are a variable that names `uip`, such as `PAGER='uip ...' git log`, and a value in a PowerShell method call.
-Tell the agent to run `uip` as a plain command of its own.
+`case`, functions, `alias`, arithmetic, an encoded PowerShell command, a command name in a variable, `ssh`, a script in
+another language and another package that gets the name, such as `npx some-tool uip`. So are a variable that names `uip`,
+such as `PAGER='uip ...' git log`, and a value in a PowerShell method call. Tell the agent to run `uip` as a plain command
+of its own.
 
 [A test](../tests/Super.Cli.Tests/Guard/GuardShellTests.cs) runs the lines of the other tests in Bash, zsh and dash with a
 stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes a call that the guard did not find.

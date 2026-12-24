@@ -16,11 +16,51 @@ internal sealed partial class UipCalls
     private static readonly HashSet<string> Shells = ["sh", "bash", "zsh", "dash", "ksh", "ash"];
     private static readonly HashSet<string> PowerShells = ["pwsh", "powershell"];
     private static readonly HashSet<string> PackageRunners = ["npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun"];
-    private static readonly HashSet<string> Wrappers =
-    [
-        "env", "sudo", "doas", "command", "builtin", "exec", "nohup", "time", "nice", "ionice", "timeout", "gtimeout",
-        "stdbuf", "setsid", "caffeinate", "xargs", "node", "winpty", "start", "return", ".", "source"
-    ];
+    // Programs that start another one, with their options in front of it: letters, then names. A colon marks an option whose
+    // value can be the next word, and a question mark one whose value can only stand in the same word.
+    private static readonly Dictionary<string, (string Letters, string[] Names)> Wrappers = new()
+    {
+        ["env"] = ("0iva:C:P:u:", ["argv0:", "chdir:", "debug", "ignore-environment", "null", "unset:"]),
+        ["sudo"] = ("ABbEHiKkNnPSsC:D:g:h:p:R:r:T:t:u:",
+        [
+            "askpass", "background", "chdir:", "chroot:", "close-from:", "command-timeout:", "group:", "host:", "login", "no-update",
+            "non-interactive", "preserve-env", "preserve-groups", "prompt:", "reset-timestamp", "role:", "set-home", "shell", "stdin",
+            "type:", "user:"
+        ]),
+        ["doas"] = ("Lnsa:C:u:", []),
+        ["command"] = ("p", []),
+        ["builtin"] = ("", []),
+        ["exec"] = ("cla:", []),
+        ["nohup"] = ("", []),
+        ["time"] = ("ahlpqvf:o:", ["append", "format:", "output:", "portability", "quiet", "verbose"]),
+        ["nice"] = ("0123456789n:", ["adjustment:"]),
+        ["ionice"] = ("tc:n:", ["class:", "classdata:", "ignore"]),
+        ["timeout"] = Timeout,
+        ["gtimeout"] = Timeout,
+        ["stdbuf"] = ("e:i:o:", ["error:", "input:", "output:"]),
+        ["setsid"] = ("cfw", ["ctty", "fork", "wait"]),
+        ["caffeinate"] = ("dimsut:w:", []),
+        ["xargs"] = ("0oprtxa:d:E:e?I:i?J:L:l?n:P:R:S:s:",
+        [
+            "arg-file:", "delimiter:", "eof", "exit", "interactive", "max-args:", "max-chars:", "max-lines", "max-procs:",
+            "no-run-if-empty", "null", "open-tty", "process-slot-var:", "replace", "show-limits", "verbose"
+        ]),
+        ["node"] = ("C:r:",
+        [
+            "conditions:", "enable-source-maps", "env-file:", "import:", "inspect", "inspect-brk", "loader:", "no-deprecation",
+            "no-warnings", "require:", "title:", "trace-deprecation", "trace-warnings", "use-system-ca"
+        ]),
+        ["winpty"] = ("X?", ["mouse", "showkey"]),
+        ["start"] = ("",
+        [
+            "abovenormal", "affinity:", "b", "belownormal", "d:", "high", "i", "low", "machine:", "max", "min", "node:", "normal",
+            "realtime", "separate", "shared", "w", "wait"
+        ]),
+        ["return"] = ("", []),
+        ["."] = ("", []),
+        ["source"] = ("", [])
+    };
+    private static (string, string[]) Timeout => ("fpvk:s:", ["foreground", "kill-after:", "preserve-status", "signal:", "verbose"]);
     // These run text that they receive.
     private static readonly HashSet<string> Evaluators =
     [
@@ -58,14 +98,22 @@ internal sealed partial class UipCalls
     private static readonly HashSet<string> InertGitHub = ["pr", "issue", "release", "search"];
     private static readonly HashSet<string> InertPackageManager =
     [
-        "add", "audit", "ci", "config", "i", "info", "install", "list", "ls", "outdated", "pack", "remove", "show", "uninstall",
-        "update", "view", "why"
+        "add", "audit", "ci", "config", "i", "info", "install", "list", "ls", "outdated", "pack", "remove", "rm", "show", "uninstall",
+        "up", "update", "upgrade", "view", "why"
     ];
+    // Other package managers would look for a script with such a name.
+    private static readonly HashSet<string> InertNpm = ["docs", "explain", "help", "search", "un"];
     // Options of package managers that take the next word as their value.
     private static readonly HashSet<string> PackageManagerValues =
     [
         "-p", "--package", "-w", "--workspace", "--prefix", "-C", "--dir", "--cwd", "-F", "--filter", "--registry", "--cache",
         "--loglevel", "--userconfig"
+    ];
+    private static readonly HashSet<string> PackageManagerFlags =
+    [
+        "-y", "--yes", "--no", "--no-install", "-q", "--quiet", "-s", "--silent", "--verbose", "--offline", "--prefer-offline",
+        "--prefer-online", "--ignore-existing", "--bun", "-g", "--global", "-r", "--recursive", "--parallel", "--workspaces",
+        "-ws", "--include-workspace-root", "--if-present"
     ];
 
     private readonly List<UipCall> _calls = [];
@@ -114,13 +162,15 @@ internal sealed partial class UipCalls
     // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip. For env -S the value
     // can start with an option again. The shell can complete the letters at run time. The n in 'cd x\nuip rpa publish' is
     // part of an escape sequence, which printf or the next program reads as the end of the line.
-    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z\0]{1,8}){1,8})|(?<=[\\`](?:[abefnrtv]|c.|x[0-9a-f]{1,2}|u[0-9a-f]{1,8}|[0-7]{1,4})))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z\0]{1,8}){1,8})|(?<=[\\`](?:[abefnrtv]|c.|x[0-9a-f]{0,2}|u[0-9a-f]{0,8}|[0-7]{1,4})))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
     [GeneratedRegex("\\\\\\r?\\n|[$]?[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
     // Short options can stand together, and a long one can be cut as long as it stays clear.
     [GeneratedRegex(@"(?s)\A(?:-[0oprtx]*(?<kind>[IJi])(?<value>.*)|--r[a-z]*(?:=(?<value>.*))?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*=", RegexOptions.CultureInvariant)]
+    private static partial Regex Assignment();
     [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Package();
     [GeneratedRegex(@"(?i)@uipath[/\\]cli[/\\]", RegexOptions.CultureInvariant)]
@@ -218,7 +268,7 @@ internal sealed partial class UipCalls
         }
         else if (name == "find") InspectFind(command, words, depth);
         else if (PackageRunners.Contains(name)) InspectPackageRunner(command, words, name, depth);
-        else if (Wrappers.Contains(name)) InspectWrapped(command, words, name, depth);
+        else if (Wrappers.ContainsKey(name)) InspectWrapped(command, words, name, depth);
         else if (IsInert(name, words))
         {
             command.Reads = true;
@@ -333,6 +383,8 @@ internal sealed partial class UipCalls
     {
         if (words.Skip(1).TakeWhile(word => word is not ['-' or '(' or '!', ..]).Any(IsCode))
             throw new UnreadableCommandException("it is unclear what find does with uip");
+        // The input reaches all programs that it starts.
+        bool? reads = null;
         for (int i = 1; i < words.Count; i++)
         {
             if (!Runs(words[i]))
@@ -345,9 +397,12 @@ internal sealed partial class UipCalls
             // An option of the same name inside is an argument of that program, unless the shell puts the end in front of it.
             if (run.Any(Runs) && run.SkipLast(1).Any(word => word.Contains(Hole)))
                 throw new UnreadableCommandException("the shell completes the command at run time");
+            command.Reads = false;
             Inspect(command, run, depth + 1, direct: false);
+            reads = command.Reads && reads != false;
             i += run.Length;
         }
+        command.Reads = reads == true;
 
         static bool Runs(string word) => word is "-exec" or "-execdir" or "-ok" or "-okdir";
     }
@@ -359,7 +414,7 @@ internal sealed partial class UipCalls
         {
             // Behind another option the word could be the value of that option.
             string? first = words.Skip(1).SkipWhile(word => word is "-g" or "--global" or "-s" or "--silent").FirstOrDefault();
-            if (first != null && InertPackageManager.Contains(first)) return;
+            if (first != null && (InertPackageManager.Contains(first) || name == "npm" && InertNpm.Contains(first) || name == "yarn" && first == "global")) return;
             if (words.Skip(1).FirstOrDefault(word => !word.StartsWith('-')) is "run" or "run-script")
             {
                 RefuseMention(command, words, name);
@@ -369,10 +424,16 @@ internal sealed partial class UipCalls
 
         // Only an option of the runner itself holds a script. The same option behind the program belongs to the program.
         bool started = direct;
-        for (int i = 1; i < words.Count - 1 && words[i] != "--"; i++)
+        int i = 1;
+        for (; i < words.Count; i++)
         {
             string word = words[i];
-            if (word is "-c" or "--call" or "--shell-mode")
+            if (word == "--")
+            {
+                i++;
+                break;
+            }
+            if (word is "-c" or "--call" or "--shell-mode" && i + 1 < words.Count)
             {
                 // npm takes one word. The others pass the whole rest to a shell.
                 bool npm = name is "npx" or "npm";
@@ -384,17 +445,18 @@ internal sealed partial class UipCalls
                 return;
             }
             if (PackageManagerValues.Contains(word)) i++;
-            else if (!word.StartsWith('-'))
+            else if (word.StartsWith('-'))
             {
-                if (started || word is not ("exec" or "x" or "dlx")) break;
-                started = true;
+                if (word.Contains('=') || PackageManagerFlags.Contains(word)) continue;
+                InspectRun(command, words, null, name, depth);
+                return;
             }
+            else if (started || word is not ("exec" or "x" or "dlx")) break;
+            else started = true;
         }
-        InspectWrapped(command, words, name, depth);
+        InspectRun(command, words, i, name, depth);
     }
 
-    // Take the first word that looks like a command. Options of a wrapper can have a value, so
-    // look further when that word is unknown or could be such a value.
     private void InspectWrapped(ShellCommand command, IReadOnlyList<string> words, string name, int depth)
     {
         if (name == "command" && words.Count > 1 && words[1] is "-v" or "-V")
@@ -403,32 +465,63 @@ internal sealed partial class UipCalls
             command.Prints |= words.Any(Mentions);
             return;
         }
-        int first = 1;
-        while (first < words.Count && (words[first].StartsWith('-') || words[first].Contains('=') || IsDuration(words[first]))) first++;
-        bool value = first < words.Count && words[first - 1].StartsWith('-');
-        for (int i = first; i < words.Count; i++)
+        InspectRun(command, words, CommandOf(words, name), name, depth);
+    }
+
+    /// <summary>The first word of the command that a wrapper starts, or null behind an option that this class does not know.</summary>
+    private static int? CommandOf(IReadOnlyList<string> words, string name)
+    {
+        var (letters, names) = Wrappers[name];
+        // start of Windows has a title in front and options with a slash. Git Bash needs two of them.
+        bool slash = name == "start", ended = false;
+        int i = slash && words.Count > 1 && words[1].Length == 0 ? 2 : 1;
+        for (; i < words.Count; i++)
         {
-            if (IsPackageOption(words, i)) continue;
-            string? candidate = BaseName(words[i]);
-            if (candidate == null && i == first) throw new UnreadableCommandException("the shell builds a command name at run time");
-            bool certain = i == first && !value && candidate != null;
-            bool known = IsUip(words[i]) || candidate != null && (Shells.Contains(candidate) || PowerShells.Contains(candidate) ||
-                Evaluators.Contains(candidate) || Wrappers.Contains(candidate) || PackageRunners.Contains(candidate) || candidate == "cmd") ||
-                certain && candidate == "find";
-            if (!known && !(certain && IsInert(candidate!, words.Skip(i).ToArray()))) continue;
-            RefuseSkipped(words, i, name);
-            var run = words.Skip(i).ToArray();
-            if (name == "xargs")
+            string word = words[i];
+            if (name is "env" or "sudo" or "time" && Assignment().IsMatch(word)) continue;
+            if (ended || !word.StartsWith(slash ? '/' : '-')) break;
+            if (word == "--") ended = true;
+            else if (slash || word.StartsWith("--", StringComparison.Ordinal))
             {
-                if (known && !IsUip(words[i])) break;
-                run = Append(words.Take(i).ToArray(), run);
+                if (!slash && word.Contains('=')) continue;
+                string option = slash ? word.TrimStart('/').ToLowerInvariant() : word[2..];
+                if (names.Contains(option + ":")) i++;
+                else if (!names.Contains(option)) return null;
             }
-            Inspect(command, run, depth + 1, direct: false);
+            else if (word == "-" && name != "env") return null;
+            else
+            {
+                for (int k = 1; k < word.Length; k++)
+                {
+                    int at = char.IsAsciiLetterOrDigit(word[k]) ? letters.IndexOf(word[k]) : -1;
+                    if (at < 0) return null;
+                    char kind = at + 1 < letters.Length ? letters[at + 1] : ' ';
+                    if (kind == ':' && k == word.Length - 1) i++;
+                    if (kind is ':' or '?') break;
+                }
+            }
+        }
+        if (name is not ("timeout" or "gtimeout")) return i;
+        return i < words.Count && IsDuration(words[i]) ? i + 1 : null;
+    }
+
+    /// <summary>Look at the command that another program starts.</summary>
+    /// <param name="start">Its first word, or null if that is unclear.</param>
+    private void InspectRun(ShellCommand command, IReadOnlyList<string> words, int? start, string name, int depth)
+    {
+        string[] run = start < words.Count ? [.. words.Skip(start.Value)] : [];
+        string? program = run.Length > 0 ? BaseName(run[0]) : "";
+        if (program == null) throw new UnreadableCommandException("the shell builds a command name at run time");
+        bool uip = run.Length > 0 && IsUip(run[0]), inert = run.Length > 0 && IsInert(program, run);
+        if (name == "xargs" && !uip && !inert) throw new UnreadableCommandException("xargs can run any text");
+        // A script or a package can have the name of a program that only prints.
+        if (!uip && (run.Length == 0 || name is "node" or "." or "source" || inert && PackageRunners.Contains(name)))
+        {
+            RefuseMention(command, words.Skip(1), name);
             return;
         }
-        if (name == "xargs") throw new UnreadableCommandException("xargs can run any text");
-        if (words.Take(first).Skip(1).Any(NamesUip)) throw new UnreadableCommandException($"it is unclear what {name} does with uip");
-        RefuseMention(command, words.Skip(first), name);
+        RefuseSkipped(words, start!.Value, name);
+        Inspect(command, name == "xargs" ? Append(words.Take(start.Value).ToArray(), run) : run, depth + 1, direct: false);
     }
 
     private static bool IsPackageOption(IReadOnlyList<string> words, int index) =>
