@@ -116,21 +116,7 @@ internal sealed record Batch(string Root, string? Branch, UiProject[] Projects)
 
     private static string Git(string root, params string[] args)
     {
-        var start = new ProcessStartInfo(ProgramPath.Find("git"))
-        {
-            WorkingDirectory = root,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true
-        };
-        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
-        start.Environment["GIT_LITERAL_PATHSPECS"] = "1";
-        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        foreach (var key in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR" })
-            start.Environment.Remove(key);
-        foreach (var argument in args) start.ArgumentList.Add(argument);
-        using var git = Process.Start(start) ?? throw new IOException("Unable to start Git.");
+        using var git = Process.Start(GitRepository.Command(root, args)) ?? throw new IOException("Unable to start Git.");
         git.StandardInput.Close();
         var output = git.StandardOutput.ReadToEndAsync();
         var errors = git.StandardError.ReadToEndAsync();

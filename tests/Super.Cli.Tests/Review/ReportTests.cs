@@ -1,0 +1,153 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Super.Cli.Review;
+using Xunit;
+using static Super.Cli.Tests.Review.ReviewFixture;
+
+namespace Super.Cli.Tests.Review;
+
+/// <summary>What a reader sees. The text of a workflow can come from somebody else.</summary>
+public sealed class ReportTests : IDisposable
+{
+    private const string Hostile = "a\u001b[31m\u202E`x`` <img src=x onerror=1> [l](https://example.invalid) ![i](http://example.invalid/p) @octocat #1 | ~~~ \n## Title\n\u2028- [x] $a$ <!-- super-diff --> \u200B";
+    private readonly ReviewFixture _folder = new();
+
+    private static string Workflow(string content, string attributes = "") =>
+        $"""<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:s="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" {attributes}>{content}</Activity>""";
+    // XML cannot hold the escape character.
+    private static string Xml(string text) => string.Concat(text.Where(c => c != '\u001b').Select(c => char.IsAsciiLetterOrDigit(c) ? c.ToString() : $"&#{(int)c};"));
+
+    [Fact]
+    public async Task HostileTextStaysInsideACodeSpan()
+    {
+        string text = Xml(Hostile);
+        _folder.Write("a/Main.xaml", Workflow("<Sequence DisplayName=\"Root\" />"));
+        _folder.Write("b/Main.xaml", Workflow($"""
+            <x:Members><x:Property Name="{text}" Type="{text}" /></x:Members>
+            <Sequence DisplayName="Root" s:Annotation.AnnotationText="{text}"><Sequence.Variables><Variable x:TypeArguments="{text}" Name="{text}" Default="{text}" /></Sequence.Variables>
+            <Sequence DisplayName="{text}" s:WorkflowViewState.IdRef="{text}"><WriteLine x:Key="{text}" DisplayName="{text}" Text="[{text}]" /></Sequence></Sequence>
+            """));
+        string key = JsonEncodedText.Encode(Hostile).ToString();
+        _folder.Write("a/project.json", "{}");
+        _folder.Write("b/project.json", $$"""{ "{{key}}": "{{key}}", "dependencies": { "{{key}}": "{{key}}" } }""");
+        _folder.Write("b/.objects/A/.metadata", $$"""{ "Name": "{{key}}", "Type": "{{key}}", "Id": "1", "{{key}}": "{{key}}" }""");
+        _folder.Write("b/.objects/A/B/.metadata", $$"""{ "Name": "{{key}}", "Type": "{{key}}", "Id": "2" }""");
+        if (!OperatingSystem.IsWindows()) _folder.Write("b/@octocat `#1` <b>/New\u001b.xaml", Workflow("<Sequence />"));
+
+        string markdown = await DiffAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"), "--format", "markdown");
+        AssertPlain(markdown);
+        // A code span starts with a run of backticks and ends with the next run of the same length.
+        string outside = Regex.Replace(markdown, "(?<!`)(`+)(?!`)(.+?)(?<!`)\\1(?!`)", "");
+        Assert.DoesNotContain("`", outside);
+        Assert.Matches(@"\A[\w \n#*.,>():\u2192-]*\z", outside);
+        Assert.DoesNotMatch(@"(?m)^#{1,3} (?!Workflow changes)|#\d|@", outside);
+        Assert.All(markdown.Split('\n'), line => Assert.Matches(@"\A(?:#{3,4} .*|(?:  )?- .*|[^#\s-].*)?\z", line));
+        // GitHub turns a dollar sign next to a code span into a formula.
+        Assert.DoesNotContain("$`", outside);
+
+        string terminal = await DiffAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+        AssertPlain(terminal);
+        AssertPlain(await DigestAsync(0, Path.Combine(_folder.Root, "b")));
+        await JsonAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+
+        static void AssertPlain(string report)
+        {
+            Assert.Contains("\\u{202E}", report);
+            Assert.DoesNotContain(report, c => char.IsControl(c) && c != '\n' || c is '\u202E' or '\u2028' or '\u200B');
+            // A line break of the workflow is a sign, so nobody can add a line to the report.
+            Assert.DoesNotContain("\n## Title", report);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "`  `")]
+    [InlineData("a", "`a`")]
+    [InlineData("`", "`` ` ``")]
+    [InlineData("a``b`", "``` a``b` ```")]
+    [InlineData(" a ", "`  a  `")]
+    [InlineData("a\r\n\tb", "`a\\u{D}\u21B5\\u{9}b`")]
+    public void ACodeSpanCannotEndEarly(string text, string expected) => Assert.Equal(expected, SafeText.CodeSpan(text));
+
+    // Each value has the shape of a secret and is made up here.
+    [Fact]
+    public async Task SecretsAreHiddenInEveryRenderer()
+    {
+        string aws = "AKIA" + "QYLPMN5HHHFPZAM2", password = "Kx7" + "!rainy-Tulip", token = "ghp_" + "9aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA";
+        string[] secrets = [aws, password, token];
+        static string Assign(string to, string value) => $"""<Assign DisplayName="Set"><Assign.To><OutArgument x:TypeArguments="x:String">[{to}]</OutArgument></Assign.To><Assign.Value><InArgument x:TypeArguments="x:String">{value}</InArgument></Assign.Value></Assign>""";
+        _folder.Write("a/Main.xaml", Workflow($"""<Sequence DisplayName="Root">{Assign("password", password)}<WriteLine DisplayName="W" Text="{aws}" /></Sequence>"""));
+        _folder.Write("b/Main.xaml", Workflow($"""
+            <x:Members><x:Property Name="in_Password" Type="InArgument(x:String)" /></x:Members>
+            <Sequence DisplayName="Root" s:Annotation.AnnotationText="Use {token}"><Sequence.Variables><Variable x:TypeArguments="x:String" Name="dbPassword" Default="{password}" /></Sequence.Variables>
+            {Assign("password", $"[&quot;{password}&quot;]")}<WriteLine DisplayName="W {aws}" Text="[&quot;Bearer &quot; &amp; &quot;{token}&quot;]" />
+            <Sequence DisplayName="{token}"><WriteLine Text="password={password};" /></Sequence></Sequence>
+            """, $"xmlns:this=\"clr-namespace:\" this:Main.in_Password=\"{password}\""));
+        _folder.Write("a/project.json", "{}");
+        _folder.Write("b/project.json", $$"""{ "description": "{{token}}", "password": "{{password}}", "dependencies": { "{{aws}}": "{{token}}" } }""");
+        _folder.Write("b/.objects/A/.metadata", $$"""{ "Name": "{{token}}", "Type": "App", "Id": "1", "Password": "{{password}}" }""");
+        _folder.Write($"b/{token}/New.xaml", Workflow("<Sequence />"));
+
+        string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b");
+        var reports = new List<string>
+        {
+            await DiffAsync(1, a, b), await DiffAsync(1, b, a), await DiffAsync(1, a, b, "--format", "markdown"),
+            (await JsonAsync(1, a, b)).ToString(), (await JsonAsync(1, b, a)).ToString(), await DigestAsync(0, a), await DigestAsync(0, b)
+        };
+        foreach (string report in reports)
+        {
+            Assert.Contains("hidden", report);
+            foreach (string secret in secrets) Assert.DoesNotContain(secret[..12], report);
+        }
+        // The change itself is still visible.
+        Assert.Contains("Value: (hidden: password) -> (hidden: password)", reports[0]);
+    }
+
+    [Theory]
+    [InlineData("Config(\"Password\").ToString")]
+    [InlineData("in_Password.Length > 8")]
+    [InlineData("\"The password is wrong.\"")]
+    public void AnExpressionThatOnlyNamesASecretStaysVisible(string text) => Assert.Null(SafeText.Secret(text, expression: true, "Value"));
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("markdown")]
+    public async Task ALongReportEndsWithAClearSentence(string format)
+    {
+        string wide = string.Concat(Enumerable.Repeat("\u202E", 90));
+        string Steps(string value) => Workflow($"<Sequence>{string.Concat(Enumerable.Range(0, 400).Select(i => $"<WriteLine DisplayName=\"{i} {wide}\" Text=\"{value}\" />"))}</Sequence>");
+        string a = Path.Combine(_folder.Root, "a"), b = Path.Combine(_folder.Root, "b");
+        _folder.Write("a/Main.xaml", Steps("1"));
+        _folder.Write("b/Main.xaml", Steps("2"));
+        for (int i = 0; i < 60; i++) _folder.Write($"b/Broken {i}.xaml", "<");
+        foreach (int size in new[] { DiffCommand.MinSize, 20_000, 60_000 })
+        {
+            string report = await DiffAsync(3, a, b, "--format", format, "--max-size", size.ToString());
+            Assert.InRange(Encoding.UTF8.GetByteCount(report), size / 3, size);
+            Assert.Matches(@"\n\n\d+ more changes not shown, because the report has a size limit\. Run super diff on your machine to see all\.\n\z", report);
+            Assert.Contains("Not compared", report);
+        }
+        // Without an option only Markdown has a limit. GitHub counts characters, which are never more than the bytes.
+        string full = await DiffAsync(3, a, b, "--format", format);
+        Assert.Equal(format == "text", Encoding.UTF8.GetByteCount(full) > DiffCommand.DefaultMarkdownSize);
+        Assert.Equal(format == "text", !full.Contains("not shown"));
+    }
+
+    [Fact]
+    public async Task ALongValueShowsTheDifference()
+    {
+        string text = new string('x', 900);
+        string a = _folder.Write("a/Main.xaml", Workflow($"<WriteLine Text=\"{text}OLD{text}\" />")), b = _folder.Write("b/Main.xaml", Workflow($"<WriteLine Text=\"{text}NEW{text}\" />"));
+        string report = await DiffAsync(1, a, b);
+        Assert.Matches(@"Text: '\.{3}x{50}OLDx+\.{3}' -> '\.{3}x{50}NEWx+\.{3}'", report);
+        var json = await JsonAsync(1, a, b);
+        Assert.Equal(1803, json.GetProperty("files")[0].GetProperty("changes")[0].GetProperty("properties")[0].GetProperty("after").GetProperty("text").GetString()!.Length);
+
+        string huge = new string('y', 30_000);
+        json = await JsonAsync(1, a, _folder.Write("b/Main.xaml", Workflow($"<WriteLine Text=\"{huge}\" />")));
+        var value = json.GetProperty("files")[0].GetProperty("changes")[0].GetProperty("properties")[0].GetProperty("after");
+        Assert.Equal((20_003, 30_000), (value.GetProperty("text").GetString()!.Length, value.GetProperty("length").GetInt32()));
+    }
+
+    public void Dispose() => _folder.Dispose();
+}

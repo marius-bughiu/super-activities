@@ -1,0 +1,115 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Super.Cli.Xaml;
+using Super.Shared;
+
+namespace Super.Cli.Review;
+
+/// <summary>
+/// Text of a workflow for a reader. A workflow can come from somebody else, and a literal can be a secret.
+/// Every text of a file passes through here before a renderer writes it.
+/// </summary>
+internal static class SafeText
+{
+    private static readonly SecretScanner Scanner = new();
+    // Redaction uses the broader patterns, because here a missed value is worse than a hidden one too many.
+    private static readonly (SecretFormat Format, Regex Pattern)[] Formats = SecretFormats.All.Select(format =>
+        (format, new Regex(format.Broad ?? format.Strict, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))).ToArray();
+
+    // Visual Basic doubles a quote inside a string, and C# escapes it.
+    private static readonly Regex[] Strings =
+    [
+        new(@"""(?:[^""]|"""")*""", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)),
+        new(@"""(?:[^""\\]|\\[\s\S])*""", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
+    ];
+
+    /// <summary>The kind of credential in a text, or null.</summary>
+    // names: What the text is assigned to.
+    internal static string? Secret(string text, bool expression = false, params ReadOnlySpan<string?> names)
+    {
+        if (text.Length < 4) return null;
+        if (text.Length > SecretScanner.MaxText) return "long text";
+        try
+        {
+            if (!expression) return Literal(text, names);
+            if (Scanner.Find(text) is [var kind, ..]) return kind;
+            foreach (var pattern in Strings)
+                foreach (Match match in pattern.Matches(text))
+                {
+                    // Only a name for the whole value says something about a single literal.
+                    var alone = match.Length == text.Trim().Length ? names : [];
+                    if (Literal(match.Value[1..^1], alone) is { } found) return found;
+                }
+            return null;
+        }
+        catch (RegexMatchTimeoutException) { return "unchecked text"; }
+    }
+
+    private static string? Literal(string text, ReadOnlySpan<string?> names)
+    {
+        if (Scanner.Find(text) is [var kind, ..]) return kind;
+        foreach (string? name in names)
+            if (name != null && Scanner.Find(text, name) is [var named, ..]) return named;
+        foreach (var (format, pattern) in Formats)
+            if (format.MayMatch(text) && pattern.IsMatch(text)) return format.Kind;
+        return null;
+    }
+
+    internal static string? Secret(PropertyChange property, XamlValue? value) =>
+        value is XamlText { Kind: not (TextKind.Type or TextKind.Null) } text ? Secret(text.Text, text.IsExpression, property.Name, property.Subject)
+        : value is XamlReference reference ? Secret(reference.Label) : null;
+
+    /// <summary>
+    /// The text on one line with each invisible character as its code. Escape sequences, line breaks and marks
+    /// that turn the reading direction around could hide or fake a part of the report.
+    /// </summary>
+    internal static string Visible(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value is '\n') result.Append('\u21B5');
+            else if (rune.Value == ' ') result.Append(' ');
+            else if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.SpaceSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse
+                or UnicodeCategory.OtherNotAssigned || rune.Value is 0x3164 or 0xFFA0 or 0x115F or 0x1160 or 0x2800)
+                result.Append(CultureInfo.InvariantCulture, $"\\u{{{rune.Value:X}}}");
+            else result.Append(rune.ToString());
+        }
+        return result.ToString();
+    }
+
+    /// <summary>Shortens two texts to the place where they first differ.</summary>
+    internal static (string Before, string After) Excerpt(string before, string after, int limit)
+    {
+        int start = 0;
+        if (Math.Max(before.Length, after.Length) > limit)
+            start = Math.Max(0, before.AsSpan().CommonPrefixLength(after) - limit / 4);
+        return (Cut(before, start, limit), Cut(after, start, limit));
+    }
+
+    internal static string Cut(string text, int start, int limit)
+    {
+        if (start > 0 && start < text.Length && char.IsLowSurrogate(text[start])) start--;
+        start = Math.Min(start, text.Length);
+        int end = Math.Min(text.Length, start + limit);
+        if (end < text.Length && char.IsLowSurrogate(text[end])) end--;
+        return (start > 0 ? "..." : "") + text[start..end] + (end < text.Length ? "..." : "");
+    }
+
+    /// <summary>
+    /// A code span. GitHub shows its content as it is, without HTML, links, images, @mentions and #1 references.
+    /// The fence is longer than any run of backticks inside, so the text cannot end the span.
+    /// </summary>
+    internal static string CodeSpan(string text)
+    {
+        text = Visible(text);
+        int longest = 0, run = 0;
+        foreach (char c in text) longest = Math.Max(longest, run = c == '`' ? run + 1 : 0);
+        string fence = new('`', longest + 1);
+        // Markdown removes one space from both ends if both have one.
+        string pad = text.Length == 0 || text[0] is '`' or ' ' || text[^1] is '`' or ' ' ? " " : "";
+        return fence + pad + text + pad + fence;
+    }
+}

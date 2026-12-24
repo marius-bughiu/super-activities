@@ -1,0 +1,71 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Super.Cli.Review;
+using Super.Json.Activities;
+using Xunit;
+
+namespace Super.Cli.Tests.Review;
+
+/// <summary>A temporary folder, and both commands without a process.</summary>
+public sealed class ReviewFixture : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("Super CLI review ");
+
+    internal string Root => _root.FullName;
+    internal static string Sample(string version) => Path.Combine(AppContext.BaseDirectory, "workflow-review", version);
+
+    internal string Write(string path, string content)
+    {
+        string full = Path.Combine(Root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+        return full;
+    }
+
+    internal static Task<string> DiffAsync(int exit, params string[] args) => RunAsync(DiffCommand.RunAsync, exit, ["diff", .. args]);
+    internal static Task<string> DigestAsync(int exit, params string[] args) => RunAsync(DigestCommand.RunAsync, exit, ["digest", .. args]);
+
+    /// <summary>The JSON report. Every report that a test creates must match the published schema.</summary>
+    internal static async Task<JsonElement> JsonAsync(int exit, params string[] args)
+    {
+        string json = await DiffAsync(exit, [.. args, "--format", "json"]);
+        Assert.Empty(JsonSchemaValidator.Validate(json, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "diff.schema.json"))));
+        return JsonDocument.Parse(json).RootElement;
+    }
+
+    private static async Task<string> RunAsync(Func<string[], TextWriter, TextWriter, CancellationToken, Task<int>> command, int exit, string[] args)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var error = new StringWriter { NewLine = "\n" };
+        int code = await command(args, output, error, CancellationToken.None);
+        Assert.True(code == exit, $"Exit code {code}: {error}{output}");
+        Assert.True(code == 2 ? output.ToString().Length == 0 : error.ToString().Length == 0, error.ToString());
+        return code == 2 ? error.ToString() : output.ToString();
+    }
+
+    internal string Git(params string[] args) => GitIn(Root, args);
+
+    internal static string GitIn(string folder, params string[] args)
+    {
+        var start = new ProcessStartInfo("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", .. args])
+        {
+            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(folder, "no-global-config");
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        foreach (string key in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR" }) start.Environment.Remove(key);
+        using var git = Process.Start(start)!;
+        var errors = git.StandardError.ReadToEndAsync();
+        string output = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        Assert.True(git.ExitCode == 0, errors.Result);
+        return output.Trim();
+    }
+
+    public void Dispose()
+    {
+        // Git writes its objects as read-only files, which Windows refuses to delete.
+        foreach (var file in _root.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })) file.Attributes = FileAttributes.Normal;
+        _root.Delete(recursive: true);
+    }
+}

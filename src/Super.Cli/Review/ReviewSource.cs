@@ -1,0 +1,133 @@
+namespace Super.Cli.Review;
+
+/// <summary>One version of the files: a file, a folder or a folder in a commit.</summary>
+internal sealed class ReviewSource : IDisposable
+{
+    private const int MaxFiles = 20_000;
+    private readonly string? _folder;
+    private readonly GitRepository.Objects? _objects;
+
+    private ReviewSource(string label, string? folder, GitRepository.Objects? objects) => (Label, _folder, _objects) = (label, folder, objects);
+
+    internal string Label { get; }
+    /// <summary>The relative path with slashes, and the ID that Git gives to the content.</summary>
+    internal SortedDictionary<string, string?> Files { get; } = new(StringComparer.Ordinal);
+    /// <summary>Set if the source is a single file.</summary>
+    internal bool IsFile { get; private set; }
+
+    /// <summary>
+    /// Opens both versions. An existing path is a file or a folder. Anything else is a version in Git, optionally
+    /// with a path behind a colon, as in main:Orders.
+    /// </summary>
+    internal static async Task<(ReviewSource Before, ReviewSource After)> OpenAsync(string before, string after, string? repository, CancellationToken token)
+    {
+        var first = await OneAsync(before, after, repository, token);
+        try
+        {
+            var second = await OneAsync(after, before, repository, token);
+            if (first.IsFile == second.IsFile || first.Files.Count == 0 || second.Files.Count == 0) return (first, second);
+            second.Dispose();
+            throw new InvalidDataException("Compare two files or two folders.");
+        }
+        catch
+        {
+            first.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Opens an existing file or folder, or returns null.</summary>
+    internal static ReviewSource? Local(string operand, CancellationToken token)
+    {
+        if (File.Exists(operand))
+        {
+            string file = Path.GetFullPath(operand);
+            if (Kind(Path.GetFileName(file)) is null) throw new InvalidDataException("Expected a XAML file or project.json.");
+            var single = new ReviewSource(operand, Path.GetDirectoryName(file), null) { IsFile = true };
+            single.Files[Path.GetFileName(file)] = null;
+            return single;
+        }
+        if (Directory.Exists(operand))
+        {
+            var folder = new ReviewSource(operand, Path.GetFullPath(operand), null);
+            folder.AddFolder(token);
+            return folder;
+        }
+        return null;
+    }
+
+    private static async Task<ReviewSource> OneAsync(string operand, string other, string? repository, CancellationToken token)
+    {
+        if (Local(operand, token) is { } local) return local;
+        int colon = operand.IndexOf(':');
+        string revision = colon < 0 ? operand : operand[..colon];
+        string? path = colon < 0 ? null : operand[(colon + 1)..].Replace('\\', '/').Trim('/');
+        string? partner = Directory.Exists(other) ? Path.GetFullPath(other) : File.Exists(other) ? Path.GetDirectoryName(Path.GetFullPath(other)) : null;
+        string place = repository ?? partner ?? Environment.CurrentDirectory;
+        // A commit next to a folder means the same folder in that commit. With --repository the folder can be anywhere.
+        bool derived = path == null && partner != null && repository == null;
+        if (derived) path = (await GitRepository.PrefixAsync(partner!, token) + (File.Exists(other) ? Path.GetFileName(other) : "")).TrimEnd('/');
+        string tree = await GitRepository.TreeAsync(place, revision, token);
+        var result = new ReviewSource(operand, null, new GitRepository.Objects(place));
+        bool found = string.IsNullOrEmpty(path);
+        foreach (var (file, id) in await GitRepository.FilesAsync(place, tree, token))
+        {
+            if (file == path)
+            {
+                if (Kind(file) is null) throw new InvalidDataException("Expected a XAML file or project.json.");
+                (result.IsFile, found) = (true, true);
+                result.Files[file[(file.LastIndexOf('/') + 1)..]] = id;
+                break;
+            }
+            if (!string.IsNullOrEmpty(path) && !file.StartsWith(path + "/", StringComparison.Ordinal)) continue;
+            found = true;
+            result.Add(string.IsNullOrEmpty(path) ? file : file[(path.Length + 1)..], id);
+        }
+        return found || derived ? result : throw new InvalidDataException("The path does not exist in one of the versions.");
+    }
+
+    private void AddFolder(CancellationToken token)
+    {
+        SourceFile.RequireOrdinaryPath(_folder!);
+        var folders = new Stack<string>([_folder!]);
+        while (folders.TryPop(out string? folder))
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (entry is not DirectoryInfo) Add(Path.GetRelativePath(_folder!, entry.FullName).Replace('\\', '/'), null);
+                else if (!IsSkipped(entry.Name)) folders.Push(entry.FullName);
+            }
+        }
+    }
+
+    private void Add(string path, string? id)
+    {
+        if (Kind(path) is null || path.Split('/').SkipLast(1).Any(IsSkipped)) return;
+        if (Files.Count == MaxFiles) throw new InvalidDataException("More than 20,000 workflow files. Choose a smaller folder.");
+        Files[path] = id;
+    }
+
+    // The same folders that super verify leaves out.
+    private static bool IsSkipped(string folder) => folder is ".git" or ".local" or ".settings" or ".nuget" or "node_modules" or "bin" or "obj";
+
+    internal static FileKind? Kind(string path)
+    {
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        if (path.StartsWith(".objects/", StringComparison.Ordinal) || path.Contains("/.objects/", StringComparison.Ordinal))
+            return name is ".metadata" or ".content" ? FileKind.ObjectRepository : null;
+        return name.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) ? FileKind.Workflow
+            : name.Equals("project.json", StringComparison.OrdinalIgnoreCase) ? FileKind.Project : null;
+    }
+
+    /// <summary>The content of a file, or null for a file over the size limit.</summary>
+    internal async Task<byte[]?> ReadAsync(string path, CancellationToken token)
+    {
+        if (_objects != null) return await _objects.ReadAsync(Files[path]!, SourceFile.MaxBytes, token);
+        string full = Path.Combine(_folder!, path);
+        return new FileInfo(full).Length > SourceFile.MaxBytes ? null : await File.ReadAllBytesAsync(full, token);
+    }
+
+    public void Dispose() => _objects?.Dispose();
+}

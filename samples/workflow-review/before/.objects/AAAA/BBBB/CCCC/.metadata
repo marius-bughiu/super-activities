@@ -1,0 +1,9 @@
+{
+  "Name": "Invoice",
+  "Type": "Screen",
+  "Id": "screen",
+  "Reference": "sample/screen",
+  "ParentRef": "sample/version",
+  "Created": "2026-01-05T08:00:00Z",
+  "Updated": "2026-01-05T08:00:00Z"
+}

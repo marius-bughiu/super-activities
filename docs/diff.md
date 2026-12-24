@@ -1,0 +1,153 @@
+# Compare workflows
+
+`super diff` shows what changed in UiPath workflows, `project.json` and the Object Repository. It leaves out
+everything that only moves boxes in Studio, so a review shows the one expression that changed instead of hundreds
+of lines of XAML.
+
+The command is part of the unreleased [Super CLI](cli.md). It runs offline on Windows, Linux and macOS without
+Studio. It reads files as text and never loads an assembly, evaluates an expression or runs a workflow. Comparing commits needs Git.
+A [GitHub Action](../.github/actions/super-diff/README.md) puts the report into a pull request.
+
+## Run it
+
+```sh
+super diff main HEAD
+super diff origin/main ./Orders
+super diff v1.0.0:Orders main:Orders --format markdown --output report.md
+super diff old/Main.xaml new/Main.xaml --format json
+```
+
+A version is a file, a folder or a name that Git knows, such as a branch, a tag or a commit.
+
+- An existing file or folder wins over a branch with the same name. Write `refs/heads/orders` for the branch.
+- `main:Orders` is the folder `Orders` in `main`. The path starts at the root of the repository.
+- A commit next to a folder or a file means the same place in that commit.
+- Commits come from the repository of the folder, or of the current folder. `--repository` names another one. The
+  path then has to be written out, as in `main:Orders`.
+
+| Option | Meaning |
+| --- | --- |
+| `--format` | `text` for a terminal (default), `markdown` for GitHub or `json`. |
+| `--max-size` | The most UTF-8 bytes of a text or Markdown report, at least 4000. Markdown has a limit of 60,000 without this option. A shorter report says how many changes are missing. |
+| `--repository` | The Git repository to read commits from. |
+| `--output` | A new file for the report. An existing file is never replaced. |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No change. Files that differ only in layout are counted at the end of the report. |
+| 1 | At least one change. |
+| 2 | Invalid input, or the comparison failed or was cancelled. |
+| 3 | At least one file could not be compared. The report names it. This wins over 1. |
+
+The [sample](../samples/workflow-review/README.md) has two versions of a project and the report.
+
+## What counts as a change
+
+| No change | Always a change |
+| --- | --- |
+| Positions, sizes and expanded boxes: [view state](https://learn.microsoft.com/en-us/dotnet/api/system.activities.presentation.viewstate.workflowviewstate) and `HintSize` | Expressions and other property values |
+| New `IdRef` values and new `x:Name` labels with the same targets | Arguments with their direction, type, default value and attributes |
+| Order and prefixes of XML namespaces, order of attributes | Variables with their type and default value |
+| A property as an attribute or as an element | Types, also with the same name in another namespace |
+| [White space that XAML ignores](https://learn.microsoft.com/en-us/dotnet/desktop/xaml-services/white-space-processing), comments, line endings, a byte order mark and the encoding | Display names and annotations |
+| Order of arguments, variables, imports and of the steps of a flowchart or a state machine in the file | Order of activities, and the connections of a flowchart or a state machine |
+| Reserved list capacity and the symbol table of the debugger | Imported namespaces and assembly references |
+
+A few details:
+
+- White space inside an attribute counts, because XAML keeps it.
+- `mscorlib`, `System.Private.CoreLib`, `System.Runtime` and `netstandard` name the same core types. Migrating a project
+  to Windows therefore does not report each type.
+- A reader cannot see from an attribute which type the property has. The element form states it. Such a pair is
+  equal, because the property has only one type.
+- A UI Automation target also stores pictures and coordinates for the designer. `DesignTimeRectangle`,
+  `DesignTimeScaleFactor`, `InformativeScreenshot`, `IconBase64` and `ContentHash` are left out. UiPath does not
+  document them. The selectors count.
+
+An activity that moved is one entry with its old and new place. A moved container takes its activities along
+without an entry for each. An argument or variable with a new name is **renamed** if its type and values stayed the
+same and either it is the only candidate or it kept its place in the list. Otherwise the report has one removed and one
+added item.
+
+For a removed file the report only counts the activities. A file with a new path is **renamed** if exactly one new
+file has the same activities, or the same name.
+
+## How activities are matched
+
+1. The `IdRef` together with type, display name, container and content. A copied activity can keep the `IdRef` of its
+   original. The one that kept its place is the original, and the copy is an addition.
+2. A type and display name with the same content that occurs once in each version. This finds activities after a
+   tool wrote new IDs.
+3. The `IdRef` and the type alone, for an activity with a new name.
+4. Type, display name and position inside a matched container.
+
+Matching looks each activity up in a dictionary and takes O(n) for n activities. Finding the moved ones in a list
+takes O(n log n) with a longest increasing subsequence, so only the activity that left its place is reported. A
+[test](../tests/Super.Cli.Tests/Review/WorkflowDiffTests.cs) compares two files with 20,000 activities and fails after 20 seconds.
+
+The tests also rewrite every workflow in this repository at random in the ways of the left column and expect
+no change. They then change every value, one at a time, and expect a report.
+
+## Untrusted content and secrets
+
+A workflow in a pull request can come from anybody. Its text appears only in code spans, or in quotes on a terminal.
+There GitHub shows HTML, links, images, `@mentions` and `#1` as plain text. Control characters, line breaks and
+characters that change the reading direction appear as a code such as `\u{202E}`.
+
+**A value that looks like a secret is replaced in every format**, for example with `(hidden: password)`. The check
+uses the formats and names of the [security rules](security-rules.md). It also looks at names, annotations and
+paths. No check finds every secret. Treat a report like the workflow itself and keep it out of public logs if the
+workflow is private.
+
+Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,
+filter, text conversion or external diff program of the repository. A version that starts with a hyphen is
+refused. A partial or shallow clone without the content ends with exit code 2 instead of a download. Links and
+submodules are left out.
+
+XAML is read without DTDs and external entities. A file can have 32 MiB, 16 million characters,
+512 nested elements and 100,000 elements. A larger one is listed under **Not compared**. A folder can have 20,000 files. `.git`, `.local`,
+`.settings`, `.nuget`, `node_modules`, `bin` and `obj` are skipped.
+
+## Object Repository
+
+Studio stores each application, version, screen and element as a folder in `.objects`. The report lists added, removed,
+renamed and moved objects by their ID, and new values of their descriptors. Dates, users, hashes and pictures are
+left out.
+
+UiPath does not document these files. The reader follows projects from Studio 23.10 and 26.x that are public. UiPath
+says that Studio [creates `.hash` and `.attributes`](https://forum.uipath.com/t/uipath-studio-git-pull-rebase-creates-untracked-objects-hash-attributes-files-and-causes-repository-issues/5761460)
+by itself. A folder that Studio wrote is [not verified](robot-compatibility.md#verify-the-workflow-comparison).
+
+## JSON
+
+[diff.schema.json](diff.schema.json) describes `--format json`. `schemaVersion` is 1. It changes if a property is
+removed or gets another meaning. New optional properties can come without a new version, so ignore unknown ones.
+A text has at most 20,000 characters. `length` then has the full length.
+
+```json
+{
+  "change": "changed",
+  "item": "activity",
+  "name": "Calculate total",
+  "type": "Assign",
+  "idRef": "Assign_1",
+  "line": 29,
+  "oldLine": 29,
+  "container": ["Post an invoice"],
+  "properties": [
+    {
+      "name": "Value",
+      "before": { "kind": "visualBasic", "text": "in_Amount * 1.19D" },
+      "after": { "kind": "visualBasic", "text": "in_NetAmount * (1D + in_TaxRate)" }
+    }
+  ]
+}
+```
+
+## Limits
+
+- The order of activities in a **Parallel** counts, although it rarely matters.
+- An `IdRef` can be missing in files that no Studio wrote. Then two activities with the same type and name in one
+  container are told apart by position only.
+- Coded workflows (`.cs`) are text. Use `git diff` for them.
+- There is no merge driver. See the [design note](xaml-merge-driver.md).

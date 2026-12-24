@@ -1,0 +1,137 @@
+using Super.Cli.Xaml;
+
+namespace Super.Cli.Review;
+
+/// <summary>One value that differs. A null side does not exist in that version.</summary>
+// Subject: What the value is assigned to, if the property name does not say it. It can name a credential.
+internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue? After, string? Subject = null);
+
+/// <summary>
+/// Compares properties. Each member and item is visited once, except that aligning a list compares equal items
+/// at both ends first, so the time grows with the size of the values and their nesting.
+/// </summary>
+// same: Whether two references lead to the same step in both files.
+internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same)
+{
+    internal List<PropertyChange> Compare(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
+    {
+        var result = new List<PropertyChange>();
+        Members("", before, after, result);
+        return result;
+    }
+
+    private void Members(string path, IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, List<PropertyChange> result)
+    {
+        var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
+        var names = after.Select(member => member.Key).ToHashSet(StringComparer.Ordinal);
+        // The target of an assignment says what its value is.
+        string? subject = after.Concat(before).FirstOrDefault(member => member.Key == "To")?.Items is [XamlText target] ? target.Text : null;
+        foreach (var member in after) Items(Join(path, member.Name), old.GetValueOrDefault(member.Key)?.Items ?? [], member.Items, result, subject);
+        foreach (var member in before)
+            if (!names.Contains(member.Key)) Items(Join(path, member.Name), member.Items, [], result, subject);
+    }
+
+    private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
+
+    private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, List<PropertyChange> result, string? subject)
+    {
+        if (Keys(before) is { } old && Keys(after) is { } now && old.Count + now.Count > 0)
+        {
+            foreach (var (key, item) in now) Values(Named(path, key), old.GetValueOrDefault(key), item, result, subject);
+            foreach (var (key, item) in old)
+                if (!now.ContainsKey(key)) Values(Named(path, key), item, null, result, subject);
+            return;
+        }
+        // One edit in a list must not report every item behind it.
+        int start = 0, end = 0, shorter = Math.Min(before.Count, after.Count);
+        while (start < shorter && Same(before[start], after[start])) start++;
+        while (end < shorter - start && Same(before[^(end + 1)], after[^(end + 1)])) end++;
+        bool list = before.Count > 1 || after.Count > 1;
+        for (int i = start; i < Math.Max(before.Count, after.Count) - end; i++)
+            Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, subject);
+    }
+
+    private static string Named(string path, string key) => $"{path}[\"{key}\"]";
+
+    private static Dictionary<string, XamlValue>? Keys(IReadOnlyList<XamlValue> items)
+    {
+        var keys = new Dictionary<string, XamlValue>(StringComparer.Ordinal);
+        foreach (var item in items)
+            if (item.Key == null || !keys.TryAdd(item.Key.Canonical, item)) return null;
+        return keys;
+    }
+
+    private void Values(string path, XamlValue? before, XamlValue? after, List<PropertyChange> result, string? subject)
+    {
+        if (before != null && after != null && before.Key?.Canonical != after.Key?.Canonical) result.Add(new(path + " key", before.Key, after.Key));
+        if (before is XamlObject old && after is XamlObject now)
+        {
+            if (old.Type.Key != now.Type.Key) result.Add(new(path, TypeOf(old), TypeOf(now)));
+            if (old.Annotation != now.Annotation) result.Add(new(Join(path, "Annotation"), Text(old.Annotation), Text(now.Annotation)));
+            Members(path, old.Members, now.Members, result);
+        }
+        else if (before is XamlObject || after is XamlObject)
+        {
+            // Only one side is an object. Show its values, or its type if it has none.
+            int count = result.Count;
+            if (before is XamlObject removed) Members(path, removed.Members, [], result);
+            if (after is XamlObject added) Members(path, [], added.Members, result);
+            if (result.Count == count || before != null && after != null)
+                result.Add(new(path, before is XamlObject left ? TypeOf(left) : before, after is XamlObject right ? TypeOf(right) : after, subject));
+        }
+        else if (before is XamlText first && after is XamlText second && first.Kind == second.Kind && first.Canonical == second.Canonical)
+        {
+            if (!SameType(first, second)) result.Add(new(path + " type", TypeText(first.Type!), TypeText(second.Type!)));
+        }
+        else if (before == null || after == null || !Same(before, after)) result.Add(new(path, before, after, subject));
+    }
+
+    internal static XamlText? Text(string? text) => text == null ? null : new(TextKind.Literal, text);
+    private static XamlText TypeText(XamlTypeName type) => new(TextKind.Type, type.Text, canonical: type.Key);
+    private static XamlText TypeOf(XamlObject value) => TypeText(value.Type);
+
+    // An attribute has no type, because the property has only one. An element for the same property must then
+    // have this type, or the workflow does not load. So one side without a type is no change.
+    private static bool SameType(XamlText before, XamlText after) => before.Type == null || after.Type == null || before.Type.Key == after.Type.Key;
+
+    internal bool Same(XamlValue? before, XamlValue? after) => (before, after) switch
+    {
+        (null, null) => true,
+        (null, _) or (_, null) => false,
+        _ when before.Key?.Canonical != after.Key?.Canonical => false,
+        (XamlText first, XamlText second) => first.Kind == second.Kind && first.Canonical == second.Canonical && SameType(first, second),
+        (XamlReference first, XamlReference second) => same(first, second),
+        (XamlObject first, XamlObject second) => first.Type.Key == second.Type.Key && first.Annotation == second.Annotation
+            && Same(first.Members, second.Members),
+        _ => false
+    };
+
+    internal bool Same(IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after)
+    {
+        if (before.Count != after.Count) return false;
+        var old = before.ToDictionary(member => member.Key, StringComparer.Ordinal);
+        return after.All(member => old.GetValueOrDefault(member.Key) is { } other && other.Items.Count == member.Items.Count
+            && other.Items.Zip(member.Items).All(pair => Same(pair.First, pair.Second)));
+    }
+
+    /// <summary>Equal for equal values. It leaves out references and types, which one side may not know.</summary>
+    internal static int Hash(IEnumerable<XamlMember> members)
+    {
+        int sum = 0;
+        foreach (var member in members)
+        {
+            var hash = new HashCode();
+            hash.Add(member.Key);
+            foreach (var item in member.Items) hash.Add(Hash(item));
+            unchecked { sum += hash.ToHashCode(); } // The order of the attributes does not matter.
+        }
+        return sum;
+    }
+
+    private static int Hash(XamlValue value) => HashCode.Combine(value.Key?.Canonical, value switch
+    {
+        XamlText text => HashCode.Combine(text.Kind, text.Canonical),
+        XamlObject item => HashCode.Combine(item.Type.Key, Hash(item.Members)),
+        _ => 0
+    });
+}

@@ -1,0 +1,75 @@
+namespace Super.Cli.Xaml;
+
+internal enum TextKind { Literal, VisualBasic, CSharp, Type, Markup, Null }
+
+/// <summary>One value of the XAML object tree, without designer data and without the way the file spells it.</summary>
+internal abstract class XamlValue
+{
+    /// <summary>The x:Key in a dictionary.</summary>
+    internal XamlText? Key { get; set; }
+    internal int Line { get; init; }
+}
+
+// text: The text as the file has it. An expression has no brackets.
+// type: The declared type, or null where the file leaves it to the property.
+// canonical: The text to compare when the text contains a prefix.
+internal sealed class XamlText(TextKind kind, string text, XamlTypeName? type = null, string? canonical = null) : XamlValue
+{
+    internal TextKind Kind => kind;
+    internal string Text => text;
+    internal XamlTypeName? Type => type;
+    internal string Canonical => canonical ?? text;
+    internal bool IsExpression => kind is TextKind.VisualBasic or TextKind.CSharp;
+    /// <summary>The same text in the notation of a workflow file. Only a Visual Basic expression has brackets.</summary>
+    internal string Source => kind switch { TextKind.VisualBasic => $"[{text}]", TextKind.Null => "", _ => text };
+    internal XamlText WithType(XamlTypeName? other) => new(kind, text, other, canonical) { Key = Key, Line = Line };
+}
+
+/// <summary>An x:Reference. Its name is only a label in the file, so the target counts.</summary>
+internal sealed class XamlReference(string name) : XamlValue
+{
+    internal string Name { get; } = name;
+    internal XamlObject? Target { get; set; }
+    /// <summary>The name of the target for a reader.</summary>
+    internal string Label { get; set; } = name;
+}
+
+internal sealed class XamlMember(string key, string name)
+{
+    /// <summary>Tells members of different owners apart. Equal to the name for a property of the object itself.</summary>
+    internal string Key => key;
+    internal string Name => name;
+    internal List<XamlValue> Items { get; } = [];
+}
+
+internal sealed class XamlObject(XamlTypeName type) : XamlValue
+{
+    internal const string Content = "";
+    internal const string TypeArguments = "x:TypeArguments";
+    private readonly Dictionary<string, XamlMember> _members = new(StringComparer.Ordinal);
+
+    internal XamlTypeName Type => type;
+    /// <summary>The x:Name that references use.</summary>
+    internal string? Name { get; set; }
+    internal string? IdRef { get; set; }
+    internal string? Annotation { get; set; }
+    internal List<XamlMember> Members { get; } = [];
+
+    internal XamlMember? Member(string key) => _members.GetValueOrDefault(key);
+
+    /// <summary>The text of a member that holds one text, or null.</summary>
+    internal XamlText? Text(string key) => Member(key) is { Items: [XamlText text] } ? text : null;
+
+    internal XamlMember Add(string key, string name)
+    {
+        if (_members.TryGetValue(key, out var member)) return member;
+        _members[key] = member = new(key, name);
+        Members.Add(member);
+        return member;
+    }
+
+    internal void Remove(string key)
+    {
+        if (_members.Remove(key, out var member)) Members.Remove(member);
+    }
+}

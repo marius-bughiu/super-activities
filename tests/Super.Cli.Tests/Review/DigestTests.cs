@@ -1,0 +1,98 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Super.Cli.Review;
+using Xunit;
+using static Super.Cli.Tests.Review.ReviewFixture;
+
+namespace Super.Cli.Tests.Review;
+
+public sealed class DigestTests : IDisposable
+{
+    private static readonly string Framework = Path.Combine(AppContext.BaseDirectory, "Data", "Review", "Framework.xaml");
+    private readonly ReviewFixture _folder = new();
+
+    // docs/digest.md states the budget and the measured sizes.
+    [Fact]
+    public async Task AFrameworkWorkflowStaysInTheDocumentedBudget()
+    {
+        long source = new FileInfo(Framework).Length;
+        string digest = await DigestAsync(0, Framework);
+        int size = Encoding.UTF8.GetByteCount(digest);
+        Assert.InRange(source, 60_000, 80_000);
+        Assert.True(size <= 9_000, $"{size} bytes from {source}.");
+        Assert.DoesNotContain("Left out", digest);
+        // Every activity, argument and variable is there.
+        foreach (Match name in Regex.Matches(File.ReadAllText(Framework), "DisplayName=\"([^\"&]+)\"")) Assert.Contains($"\"{name.Groups[1].Value}\"", digest);
+        Assert.Contains("\n in in_QueueName String\n", digest);
+        Assert.Contains("\n  var TransactionNumber Int32 = 1\n", digest);
+        Assert.Contains("Transitions: Transition \"No transaction\" @", digest);
+        Assert.Contains(" To=-> \"End\" Condition=[Transaction Is Nothing]\n", digest);
+        Assert.DoesNotContain("HintSize", digest);
+    }
+
+    [Theory]
+    [InlineData(4_000)]
+    [InlineData(6_000)]
+    [InlineData(7_000)]
+    [InlineData(9_000)]
+    public async Task TheLimitHoldsAndTheLastLineNamesWhatIsMissing(int limit)
+    {
+        string digest = await DigestAsync(0, Framework, "--max-size", limit.ToString());
+        Assert.InRange(Encoding.UTF8.GetByteCount(digest), limit / 4, limit);
+        if (limit == 9_000) return;
+        Assert.Matches(@"\nLeft out: property values(?:, \d+ activit(?:y|ies) below level \d+)?\. Use one file or a higher --max-size\.\n\z", digest);
+        // The outer structure stays.
+        Assert.Contains("State \"Initialization\"", digest);
+    }
+
+    [Fact]
+    public async Task AProjectStartsWithItsMainWorkflow()
+    {
+        string digest = await DigestAsync(0, Sample("after"));
+        string shown = File.ReadAllText(Path.Combine(Sample("after"), "..", "digest.txt")).ReplaceLineEndings("\n");
+        Assert.Equal(shown, digest);
+        Assert.Equal(digest, await DigestAsync(0, Path.Combine(Sample("after"), "project.json")));
+        Assert.True(digest.IndexOf("Main.xaml: ", StringComparison.Ordinal) < digest.IndexOf("Workflows/PostInvoice.xaml: ", StringComparison.Ordinal));
+        // A folder without other help shows the same workflow.
+        Assert.Contains("\nMain.xaml: 6 activities\n", digest);
+    }
+
+    [Fact]
+    public async Task ManyFilesAreCutBehindTheFirstOnes()
+    {
+        _folder.Write("project.json", """{ "name": "Large", "main": "Z.xaml" }""");
+        _folder.Write("Z.xaml", "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" />");
+        for (int i = 0; i < 400; i++) _folder.Write($"Workflows/A long name of a workflow {i}.xaml", "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" />");
+        string digest = await DigestAsync(0, _folder.Root, "--max-size", "4000");
+        Assert.InRange(Encoding.UTF8.GetByteCount(digest), 3_000, 4_000);
+        Assert.StartsWith("Project \"Large\" (Process, Windows - Legacy, VisualBasic), main Z.xaml\nZ.xaml: 1 activity\n", digest);
+        Assert.Matches(@"\nLeft out: property values, all activities, \d+ more lines\. Use one file or a higher --max-size\.\n\z", digest);
+    }
+
+    [Fact]
+    public async Task ProjectsWithoutWorkflowsAndBrokenFilesAreReported()
+    {
+        Assert.Contains("Expected a XAML file or a folder with a project.json", await DigestAsync(2, _folder.Root));
+        Assert.Contains("does not exist", await DigestAsync(2, Path.Combine(_folder.Root, "Missing.xaml")));
+        Assert.StartsWith("super digest <file.xaml", await DigestAsync(2, "a", "b"));
+        _folder.Write("project.json", "{");
+        Assert.Contains("Invalid JSON.", await DigestAsync(2, _folder.Root));
+        _folder.Write("project.json", "{}");
+        Assert.Equal("Project \"\" (Process, Windows - Legacy, VisualBasic), main not set\n", await DigestAsync(0, _folder.Root));
+        _folder.Write("Bad.xaml", "<a");
+        Assert.EndsWith("\nBad.xaml: not readable. Invalid or unsupported XML.\n", await DigestAsync(3, _folder.Root));
+    }
+
+    [Fact]
+    public async Task AFlowchartShowsItsConnections()
+    {
+        string digest = await DigestAsync(0, Path.Combine(AppContext.BaseDirectory, "Data", "Review", "Flowchart.xaml"));
+        Assert.Contains("Assign \"Count open invoices\" @", digest);
+        Assert.Contains(" Next=-> \"Any left\" To=[open] Value=[invoices.Count(", digest);
+        Assert.Contains("FlowDecision \"Any left\" @", digest);
+        Assert.Contains("Cases[\"mail\"]=-> \"Log unknown\"", digest);
+        Assert.Contains("var text String = Reminder", digest);
+    }
+
+    public void Dispose() => _folder.Dispose();
+}

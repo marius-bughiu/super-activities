@@ -1,0 +1,24 @@
+{
+  "name": "Invoices",
+  "description": "Synthetic project for super diff",
+  "main": "Main.xaml",
+  "dependencies": {
+    "UiPath.System.Activities": "[26.8.2]",
+    "UiPath.UIAutomation.Activities": "[25.10.1]"
+  },
+  "schemaVersion": "4.0",
+  "projectVersion": "1.0.1",
+  "expressionLanguage": "VisualBasic",
+  "targetFramework": "Portable",
+  "entryPoints": [
+    {
+      "filePath": "Main.xaml",
+      "uniqueId": "5a0f6c0e-7d0c-4a53-9c57-0d6b0f1b7d11",
+      "input": [],
+      "output": []
+    }
+  ],
+  "designOptions": {
+    "outputType": "Process"
+  }
+}

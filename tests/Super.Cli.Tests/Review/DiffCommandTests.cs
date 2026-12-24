@@ -1,0 +1,275 @@
+using System.Text;
+using System.Text.Json;
+using Super.Cli.Review;
+using Xunit;
+using static Super.Cli.Tests.Review.ReviewFixture;
+
+namespace Super.Cli.Tests.Review;
+
+public sealed class DiffCommandTests : IDisposable
+{
+    private readonly ReviewFixture _folder = new();
+
+    [Fact]
+    public async Task TheSampleReportsEachChangeAndMatchesTheGuide()
+    {
+        var report = await JsonAsync(1, Sample("before"), Sample("after"));
+        Assert.Equal([".objects", "Main.xaml", "project.json"], report.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
+        Assert.Equal(["Workflows/PostInvoice.xaml"], report.GetProperty("layoutOnly").EnumerateArray().Select(path => path.GetString()));
+        Assert.True(report.GetProperty("complete").GetBoolean());
+
+        var changes = report.GetProperty("files")[1].GetProperty("changes").EnumerateArray()
+            .Select(change => $"{change.GetProperty("change")} {change.GetProperty("item")} {change.GetProperty("name")}").ToArray();
+        Assert.Equal(["renamed argument in_NetAmount", "added argument in_TaxRate", "changed activity Calculate total", "added activity Ask for approval above the limit",
+            "added activity Log approval", "moved activity Log total"], changes);
+
+        // The guide of the sample shows this report.
+        string markdown = await DiffAsync(1, Sample("before"), Sample("after"), "--format", "markdown");
+        string shown = File.ReadAllText(Path.Combine(Sample("before"), "..", "report.md")).ReplaceLineEndings("\n");
+        Assert.Equal(shown[shown.IndexOf("####", StringComparison.Ordinal)..], markdown[markdown.IndexOf("####", StringComparison.Ordinal)..]);
+
+        // Nothing differs from itself.
+        Assert.Contains("no changes", await DiffAsync(0, Sample("after"), Sample("after")));
+        // A workflow that only moved on the canvas.
+        const string post = "Workflows/PostInvoice.xaml";
+        string layout = await DiffAsync(0, Path.Combine(Sample("before"), post), Path.Combine(Sample("after"), post));
+        Assert.Contains("1 other file differs only in layout", layout);
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("a")]
+    [InlineData("a", "b", "c")]
+    [InlineData("a", "b", "--format", "html")]
+    [InlineData("a", "b", "--format", "json", "--max-size", "5000")]
+    [InlineData("a", "b", "--max-size", "3999")]
+    [InlineData("a", "b", "--max-size", "-1")]
+    [InlineData("a", "b", "--output")]
+    [InlineData("a", "b", "--format", "text", "--format", "text")]
+    [InlineData("a", "")]
+    // None of these may reach git as an option.
+    [InlineData("--output=stolen", "b")]
+    [InlineData("a", "-b")]
+    [InlineData("a", "b", "--repository", "--upload-pack=x")]
+    public async Task WrongArgumentsPrintTheUsage(params string[] args) => Assert.StartsWith("super diff <base> <head>", await DiffAsync(2, args));
+
+    [Fact]
+    public async Task HelpNamesTheExitCodes()
+    {
+        Assert.Contains("3 a file could not be compared", await DiffAsync(0, "--help"));
+        Assert.Contains("0 success", await DigestAsync(0, "-h"));
+    }
+
+    [Fact]
+    public async Task VersionsComeFromGitWithoutACheckoutOrAProgramOfTheRepository()
+    {
+        Copy(Sample("before"), Path.Combine(_folder.Root, "Orders"));
+        // Each of these would leave a file behind if git ran it.
+        string marker = Path.Combine(_folder.Root, "ran").Replace('\\', '/');
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        foreach (var (key, value) in new[]
+        {
+            ("filter.evil.smudge", $"touch '{marker}'; cat"), ("filter.evil.clean", "cat"), ("filter.evil.process", ""), ("diff.evil.textconv", $"touch '{marker}'; cat"),
+            ("diff.evil.command", $"touch '{marker}'; true"), ("diff.external", $"touch '{marker}'; true"), ("core.pager", $"touch '{marker}'; cat"), ("core.hooksPath", "hooks")
+        }) _folder.Git("config", key, value);
+        _folder.Write(".gitattributes", "*.xaml filter=evil diff=evil\n");
+        foreach (string hook in new[] { "post-checkout", "reference-transaction", "post-index-change" })
+        {
+            string file = _folder.Write("hooks/" + hook, $"#!/bin/sh\ntouch '{marker}'\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        _folder.Git("add", ".");
+        _folder.Git("-c", "core.hooksPath=none", "commit", "-m", "Before");
+        _folder.Git("-c", "core.hooksPath=none", "tag", "v1");
+        Copy(Sample("after"), Path.Combine(_folder.Root, "Orders"));
+        _folder.Git("add", ".");
+        _folder.Git("-c", "core.hooksPath=none", "commit", "-m", "After");
+        // Only the commit counts, whatever the working tree has.
+        _folder.Write("Orders/Main.xaml", "<broken");
+        _folder.Git("config", "core.fsmonitor", $"touch '{marker}'");
+        File.Delete(marker);
+        string state = _folder.Git("rev-parse", "HEAD") + _folder.Git("symbolic-ref", "HEAD");
+
+        string expected = (await JsonAsync(1, Sample("before"), Sample("after"))).GetProperty("files").ToString();
+        string repository = _folder.Root;
+        foreach (var (first, second) in new[] { ("v1", "main"), ("HEAD^1", "HEAD"), ("v1^{tree}", "main") })
+            Assert.Equal(expected.Replace("\"path\": \"", "\"path\": \"Orders/"), (await JsonAsync(1, first, second, "--repository", repository)).GetProperty("files").ToString());
+        Assert.Equal(expected, (await JsonAsync(1, "v1:Orders", "main:Orders/", "--repository", Path.Combine(repository, "Orders"))).GetProperty("files").ToString());
+        Assert.Equal(expected, (await JsonAsync(1, "v1:Orders", Sample("after"), "--repository", repository)).GetProperty("files").ToString());
+        // A commit next to a folder or a file is the same place in the commit.
+        Copy(Sample("after"), Path.Combine(_folder.Root, "Orders"));
+        Assert.Equal(expected, (await JsonAsync(1, "v1", Path.Combine(repository, "Orders"))).GetProperty("files").ToString());
+        Assert.Contains("Calculate total", await DiffAsync(1, "v1", Path.Combine(repository, "Orders", "Main.xaml")));
+        Assert.Contains("Calculate total", await DiffAsync(1, "v1:Orders/Main.xaml", "main:Orders/Main.xaml", "--repository", repository));
+
+        Assert.False(File.Exists(marker), "A program of the repository ran.");
+        // An ordinary git diff does run it, so the trap works.
+        _folder.Git("diff", "v1", "main");
+        Assert.True(File.Exists(marker));
+        Assert.Equal(state, _folder.Git("rev-parse", "HEAD") + _folder.Git("symbolic-ref", "HEAD"));
+    }
+
+    [Fact]
+    public async Task UnknownVersionsAndPathsFailWithoutTheirText()
+    {
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        _folder.Write("project.json", "{}");
+        _folder.Git("add", ".");
+        _folder.Git("commit", "-m", "One");
+        foreach (var (before, after) in new[] { ("unknown", "main"), ("main:Missing", "main"), ("main:project.json", "main"), ("main^{blob}", "main"), ("main\nmain", "main"), ("", "main") })
+        {
+            string error = await DiffAsync(2, before, after, "--repository", _folder.Root);
+            Assert.DoesNotContain("Missing", error);
+        }
+        string outside = Directory.CreateTempSubdirectory("Super CLI outside ").FullName;
+        try { Assert.Contains("Git does not know", await DiffAsync(2, "main", "main", "--repository", outside)); }
+        finally { Directory.Delete(outside); }
+        Assert.Contains("two files or two folders", await DiffAsync(2, Sample("before"), Path.Combine(Sample("after"), "Main.xaml")));
+        Assert.Contains("same kind", await DiffAsync(2, Path.Combine(Sample("before"), "project.json"), Path.Combine(Sample("after"), "Main.xaml")));
+        Assert.Contains("Expected a XAML file", await DiffAsync(2, _folder.Write("a.txt", ""), _folder.Write("b.txt", "")));
+        Assert.Contains("No XAML workflow", await DiffAsync(2, Directory.CreateDirectory(Path.Combine(_folder.Root, "x")).FullName, Directory.CreateDirectory(Path.Combine(_folder.Root, "y")).FullName));
+    }
+
+    [Fact]
+    public async Task ALinkInACommitIsNoFile()
+    {
+        _folder.Git("init", "--template=", "--initial-branch=main");
+        _folder.Write("Main.xaml", "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\" />");
+        _folder.Git("add", ".");
+        string id = _folder.Git("hash-object", "-w", _folder.Write("target", "/etc/passwd"));
+        _folder.Git("update-index", "--add", "--cacheinfo", $"120000,{id},Link.xaml");
+        _folder.Git("update-index", "--add", "--cacheinfo", $"160000,{new string('a', 40)},Module.xaml");
+        _folder.Git("commit", "-m", "Links");
+        _folder.Git("tag", "one");
+        _folder.Git("rm", "--cached", "Link.xaml", "Module.xaml");
+        _folder.Git("commit", "-m", "No links");
+        Assert.Contains("no changes", await DiffAsync(0, "one", "main", "--repository", _folder.Root));
+    }
+
+    [Fact]
+    public async Task ACloneWithoutTheContentIsNotFetched()
+    {
+        string source = Directory.CreateDirectory(Path.Combine(_folder.Root, "source")).FullName;
+        GitIn(source, "init", "--template=", "--initial-branch=main");
+        GitIn(source, "config", "uploadpack.allowFilter", "true");
+        Copy(Sample("before"), source);
+        GitIn(source, "add", ".");
+        GitIn(source, "commit", "-m", "Before");
+        Copy(Sample("after"), source);
+        GitIn(source, "add", ".");
+        GitIn(source, "commit", "-m", "After");
+        GitIn(_folder.Root, "clone", "--quiet", "--no-checkout", "--filter=blob:none", new Uri(source).AbsoluteUri, "partial");
+        string partial = Path.Combine(_folder.Root, "partial");
+        string marker = Path.Combine(_folder.Root, "fetched").Replace('\\', '/');
+        GitIn(partial, "config", "remote.origin.uploadpack", $"touch '{marker}'; git-upload-pack");
+        Assert.Contains("Fetch the complete commit", await DiffAsync(2, "HEAD^1", "HEAD", "--repository", partial));
+        Assert.False(File.Exists(marker), "Git started a program for a fetch.");
+    }
+
+    [Fact]
+    public async Task OneBrokenFileDoesNotHideTheOthers()
+    {
+        string before = Path.Combine(_folder.Root, "before"), after = Path.Combine(_folder.Root, "after");
+        Copy(Sample("before"), before);
+        Copy(Sample("after"), after);
+        _folder.Write("after/project.json", "{ \"name\": 1, \"name\": 2 }");
+        _folder.Write("before/Bad.xaml", "<Secret text='x'");
+        _folder.Write("after/Bad.xaml", "<!DOCTYPE a [<!ENTITY b SYSTEM 'file:///etc/passwd'>]><a>&b;</a>");
+        File.WriteAllBytes(Path.Combine(after, "Bytes.xaml"), [0xFF, 0x00, 0xC3, 0x28]);
+        _folder.Write("after/.objects/AAAA/.metadata", "[]");
+
+        var report = await JsonAsync(3, before, after);
+        Assert.Equal(["Main.xaml"], report.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
+        Assert.Equal(["head .objects/AAAA/.metadata", "base Bad.xaml", "head Bad.xaml", "head Bytes.xaml", "head project.json"],
+            report.GetProperty("notCompared").EnumerateArray().Select(file => $"{file.GetProperty("version")} {file.GetProperty("path")}").OrderBy(text => text[5..], StringComparer.Ordinal));
+        string text = await DiffAsync(3, before, after);
+        Assert.Contains("- 'Bad.xaml' (first version): Invalid or unsupported XML.", text);
+        Assert.DoesNotContain("Secret", text);
+    }
+
+    [Fact]
+    public async Task ARenamedFileKeepsItsHistory()
+    {
+        string text = File.ReadAllText(Path.Combine(Sample("before"), "Main.xaml"));
+        string other = File.ReadAllText(Path.Combine(Sample("before"), "Workflows", "PostInvoice.xaml"));
+        _folder.Write("a/Main.xaml", text);
+        _folder.Write("a/Post.xaml", other);
+        _folder.Write("b/Start.xaml", text.Replace("x:Class=\"Main\"", "x:Class=\"Start\""));
+        _folder.Write("b/Shared/Post.xaml", other.Replace("Log posting", "Log the posting"));
+        _folder.Write("b/New.xaml", "<Sequence xmlns=\"http://schemas.microsoft.com/netfx/2009/xaml/activities\"><WriteLine Text=\"a\" /></Sequence>");
+        var report = await JsonAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"));
+        Assert.Equal(["New.xaml added ", "Shared/Post.xaml renamed Post.xaml", "Start.xaml renamed Main.xaml"], report.GetProperty("files").EnumerateArray().Select(file =>
+            $"{file.GetProperty("path")} {file.GetProperty("status")} {(file.TryGetProperty("oldPath", out var old) ? old : "")}"));
+        Assert.Equal("Class", report.GetProperty("files")[2].GetProperty("changes")[0].GetProperty("properties")[0].GetProperty("name").GetString());
+
+        // Without a partner both are a new and a missing file.
+        File.Delete(Path.Combine(_folder.Root, "b", "Start.xaml"));
+        string markdown = await DiffAsync(1, Path.Combine(_folder.Root, "a"), Path.Combine(_folder.Root, "b"), "--format", "markdown");
+        Assert.Contains("#### `Main.xaml` removed, 4 activities\n", markdown);
+        Assert.Contains("#### `New.xaml` added, 2 activities\n", markdown);
+        Assert.Contains("#### `Shared/Post.xaml` (before: `Post.xaml`) renamed\n", markdown);
+    }
+
+    [Fact]
+    public async Task AReportGoesToANewFileOnly()
+    {
+        string file = Path.Combine(_folder.Root, "report.md");
+        Assert.Empty(await DiffAsync(1, Sample("before"), Sample("after"), "--format", "markdown", "--output", file));
+        Assert.StartsWith("### Workflow changes\n", File.ReadAllText(file));
+        await DiffAsync(2, Sample("before"), Sample("after"), "--output", file);
+        Assert.StartsWith("### Workflow changes\n", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task ACancelledComparisonStops()
+    {
+        using var error = new StringWriter();
+        Assert.Equal(2, await DiffCommand.RunAsync(["diff", Sample("before"), Sample("after")], TextWriter.Null, error, new CancellationToken(canceled: true)));
+        Assert.Contains("Cancelled.", error.ToString());
+    }
+
+    [Fact]
+    public async Task ProjectSettingsAndDependenciesAreCompared()
+    {
+        const string before = """
+            { "name": "A", "dependencies": { "One": "[1.0.0]", "Two": "[1.0.0]" }, "arguments": { "input": [] },
+              "entryPoints": [ { "filePath": "Main.xaml", "input": [ { "name": "in_A" } ] }, { "filePath": "Other.xaml", "input": [] } ],
+              "runtimeOptions": { "isPausable": true, "excludedLoggedData": [ "Private:*", "*password*" ] }, "description": null }
+            """;
+        const string after = """
+            { "dependencies": { "Three": "[1.0.0]", "One": "[1.1.0]" }, "name": "A", "arguments": { "input": [] },
+              "entryPoints": [ { "input": [], "filePath": "Other.xaml" }, { "filePath": "Main.xaml", "input": [ { "name": "in_B" } ] } ],
+              "runtimeOptions": { "excludedLoggedData": [ "Private:*" ], "isPausable": "true" }, "description": null }
+            """;
+        string text = await DiffAsync(1, _folder.Write("a/project.json", before), _folder.Write("b/project.json", after));
+        Assert.Equal("""
+            project.json
+            - Added dependency 'Three'
+              - Version: '[1.0.0]'
+            - Changed dependency 'One'
+              - Version: '[1.0.0]' -> '[1.1.0]'
+            - Removed dependency 'Two'
+              - Version: '[1.0.0]'
+            - Changed setting 'entryPoints["Main.xaml"].input.name'
+              - Value: 'in_A' -> 'in_B'
+            - Removed setting 'runtimeOptions.excludedLoggedData[1]'
+              - Value: '*password*'
+            - Changed setting 'runtimeOptions.isPausable type'
+              - Value: 'boolean' -> 'string'
+            """.ReplaceLineEndings("\n"), text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..].TrimEnd());
+        Assert.Contains("no changes", await DiffAsync(0, _folder.Write("c/project.json", before), _folder.Write("d/project.json", before.Replace("\n", "\r\n    "))));
+        Assert.Contains("added, project settings", await DiffAsync(1, Directory.CreateDirectory(Path.Combine(_folder.Root, "e")).FullName, Path.Combine(_folder.Root, "c")));
+    }
+
+    private static void Copy(string from, string to)
+    {
+        foreach (string file in Directory.GetFiles(from, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        {
+            string target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+    }
+
+    public void Dispose() => _folder.Dispose();
+}
