@@ -69,11 +69,22 @@ internal sealed class SpanTree
     internal sealed record Ending(DateTime Time, string State, string? Name = null, string? Milestone = null,
         IReadOnlyDictionary<string, object?>? Arguments = null, bool NeverRan = false);
 
+    /// <summary>
+    /// An activity that was open when the job was suspended. The next part gets no record that names its parent.
+    /// </summary>
+    /// <param name="Activity">ID of its definition.</param>
+    /// <param name="Parent">Instance ID of the activity around it. Absent for the root and if it is unknown.</param>
+    /// <param name="Name">Filtered name that the workflow asked for.</param>
+    /// <param name="Kind">Kind that the workflow asked for.</param>
+    internal sealed record Suspended(string Activity, string? Parent, string? Name = null, SpanKind Kind = SpanKind.Internal);
+
     private readonly Func<string, Definition?> _define;
     private readonly Func<Definition, bool> _mayExport;
     private readonly Func<Definition, (string Name, string? Milestone)> _label;
     private readonly Action<SpanRecord> _send;
     private readonly Dictionary<string, Node> _open = new(StringComparer.Ordinal);
+    // Open activities of the part before this one, by instance, until a record leads to them.
+    private Dictionary<string, Suspended> _suspended = new(StringComparer.Ordinal);
     // Faulted activities still waiting for their fault record or for a handler's decision. No more than MaxOpen.
     private readonly Dictionary<string, Node> _undecided = new(StringComparer.Ordinal);
     // Complete spans of the trace, which leave with the next commit.
@@ -119,17 +130,51 @@ internal sealed class SpanTree
         return found;
     }
 
-    // A reload, a late binding or a profile without hierarchy events hides the schedule record.
+    // A late binding, a profile without hierarchy events or a reload of an older state hides the schedule record.
     // The definition still names the parent, exactly unless several of its instances are open.
-    private Node? Find(ActivityInfo activity)
+    private Node? Find(ActivityInfo activity) =>
+        _open.TryGetValue(activity.InstanceId, out var node) ? node : Open(activity.InstanceId, activity.Id);
+
+    private Node? Open(string instance, string activity)
     {
-        if (_open.TryGetValue(activity.InstanceId, out var node)) return node;
-        if (_open.Remove(Placeholder(activity.Id), out node))
+        // Removing the entry first also ends the search in a damaged state that names an activity as its own parent.
+        if (_suspended.Remove(instance, out var saved) && saved.Activity != activity) saved = null;
+        if (_open.Remove(Placeholder(activity), out var node))
         {
-            node.Instance = activity.InstanceId;
-            return _open[activity.InstanceId] = node;
+            node.Instance = instance;
+            _open[instance] = node;
         }
-        return Add(activity.InstanceId, activity.Id, Infer(_define(activity.Id)?.ParentId));
+        else node = Add(instance, activity, Continue(saved?.Parent) ?? Infer(_define(activity)?.ParentId));
+        if (node != null && saved is { Name: not null } or { Kind: not SpanKind.Internal })
+            (node.Details ??= new()).Add(new(saved.Name, saved.Kind, []));
+        return node;
+    }
+
+    private Node? Continue(string? instance)
+    {
+        if (instance == null) return null;
+        if (_open.TryGetValue(instance, out var node)) return node;
+        return _suspended.TryGetValue(instance, out var saved) && _define(saved.Activity) != null ? Open(instance, saved.Activity) : null;
+    }
+
+    /// <summary>The open activities, for the next part of a suspended job.</summary>
+    internal Dictionary<string, Suspended> Suspend()
+    {
+        // Those that did nothing in this part are still open.
+        var open = new Dictionary<string, Suspended>(_suspended, StringComparer.Ordinal);
+        foreach (var node in _open.Values)
+        {
+            if (node is not { Instance: { } instance, Definition: { } definition }) continue;
+            var details = definition.Activity is ISpanScope ? Details(node) : null;
+            open[instance] = new(definition.Id, node.Parent?.Instance, details?.Name, details?.Kind ?? SpanKind.Internal);
+        }
+        return open;
+    }
+
+    /// <summary>Continue the open activities of the part before. The first call wins, because the job can have gone on since.</summary>
+    internal void Resume(Dictionary<string, Suspended> open)
+    {
+        if (_suspended.Count == 0 && _open.Count == 0) _suspended = open;
     }
 
     private Node? Infer(string? definition)
@@ -162,6 +207,7 @@ internal sealed class SpanTree
     {
         _open.Remove(instance);
         _requests.Remove(instance);
+        _suspended.Remove(instance);
     }
 
     /// <summary>
@@ -269,14 +315,6 @@ internal sealed class SpanTree
     {
         // Records arrive soon. Only instances that the tracked definition does not have can stay here.
         if (_requests.Count < MaxOpen) _requests[instance] = request;
-    }
-
-    /// <summary>The names and kinds of the open spans that a workflow asked for, by instance. The defaults need no entry.</summary>
-    internal IEnumerable<(string Instance, string? Name, SpanKind Kind)> OpenNames()
-    {
-        foreach (var node in _open.Values)
-            if (node is { Instance: { } id, Definition.Activity: ISpanScope } && Details(node) is { } details &&
-                (details.Name != null || details.Kind != SpanKind.Internal)) yield return (id, details.Name, details.Kind);
     }
 
     /// <summary>A step ended. Change the span that it asked for.</summary>
@@ -538,6 +576,8 @@ internal sealed class SpanTree
         Forget(_jobLinks);
         _requests.Clear();
         _job = null;
+        _suspended = paused ? new(StringComparer.Ordinal) : _suspended.ToDictionary(static item => item.Key,
+            static item => new Suspended(item.Value.Activity, item.Value.Parent), StringComparer.Ordinal);
         // When such a parent leaves, it can name any of its own ancestors.
         var needed = new HashSet<Node>();
         foreach (var node in _ready.Concat(_undecided.Values).Concat(_open.Values))

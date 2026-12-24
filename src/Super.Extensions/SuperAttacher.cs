@@ -201,7 +201,7 @@ internal static class SuperAttacher
             // policy. Keep the sealed registry and any open circuit breakers.
             if (policy != null)
                 record.Dispatcher.ApplyConfiguration(resolver, policy, threshold);
-            record.Dispatcher.RestoreSpanNames(earlier?.SpanNames);
+            record.Dispatcher.ResumeSpans(earlier?.OpenSpans);
 
             // Replay only after the registry, settings, failure threshold and policy are final.
             record.Dispatcher.BindProvider(capturing.Count > 0);

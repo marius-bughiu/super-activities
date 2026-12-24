@@ -105,7 +105,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
         _captureArguments = captureArguments;
     }
 
-    internal SavedSegment? SaveSegment() => _metadata?.Trace.Save() is { } segment ? segment with { SpanNames = SaveSpanNames() } : null;
+    internal SavedSegment? SaveSegment() => _metadata?.Trace.Save() is { } segment ? segment with { OpenSpans = SaveSpans() } : null;
 
     /// <summary>The host supplied the extensions, and no Super Initialize has bound them to a job.</summary>
     internal bool HostOnly => HostConfiguration != null && !Initialized && Ready && Configuration?.Disabled != true;
@@ -120,7 +120,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : IWorkflowIn
             _metadata.Trace.Resume(earlier);
             _metadata.Trace.Identify(null, workflow.Id);
             if (_run != null) ReplaceContext(new RunContext(workflow.Id, _metadata, Policy.Redaction));
-            RestoreSpanNames(earlier.SpanNames);
+            ResumeSpans(earlier.OpenSpans);
         }
     }
 

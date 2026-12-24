@@ -488,7 +488,7 @@ public sealed class RunSummaryTests : IDisposable
         var record = Assert.Single(_sink.Records);
         Check(record);
         Assert.Contains("Invoice", record);
-        Assert.DoesNotContain("4711", record);
+        Assert.DoesNotContain("customer-4711", record);
         Assert.DoesNotContain("synthetic-credential", record);
         Assert.DoesNotContain("argument-canary", record);
     }

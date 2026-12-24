@@ -1,6 +1,7 @@
 using System.Activities;
 using System.Activities.Tracking;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Super.Extensions;
 
@@ -62,29 +63,25 @@ internal sealed partial class ExtensionDispatchTrackingParticipant
     private bool SelectsSpan(Activity activity, string type, bool root, int depth, TimeSpan? duration, bool faulted) =>
         activity is ISpanScope ? !Policy.Volume.Invalid : Policy.Volume.Allows(type, root, depth, duration, faulted);
 
-    /// <summary>
-    /// Text for the saved workflow. The next part continues the open spans under the same names. The state of the
-    /// workflow holds each of these activities anyway, so the text needs no limit of its own.
-    /// </summary>
-    private string? SaveSpanNames()
-    {
-        var names = _spans?.OpenNames().ToDictionary(static span => span.Instance, static span => new SavedSpan(span.Name, span.Kind));
-        return names is { Count: > 0 } ? JsonSerializer.Serialize(names) : null;
-    }
+    private static readonly JsonSerializerOptions Saved = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
 
-    internal void RestoreSpanNames(string? saved)
+    /// <summary>
+    /// Text for the saved workflow. The next part continues the open spans below the same parents and under the same
+    /// names. The state of the workflow holds each of these activities anyway, so the text needs no limit of its own.
+    /// </summary>
+    private string? SaveSpans() => _spans?.Suspend() is { Count: > 0 } open ? JsonSerializer.Serialize(open, Saved) : null;
+
+    internal void ResumeSpans(string? saved)
     {
         if (_spans == null || saved == null) return;
         try
         {
+            var open = JsonSerializer.Deserialize<Dictionary<string, SpanTree.Suspended>>(saved)!;
             // Another version or another policy can have written this text.
-            foreach (var (instance, span) in JsonSerializer.Deserialize<Dictionary<string, SavedSpan>>(saved)!)
-                if (Enum.IsDefined(span.Kind))
-                    _spans.Request(instance, new(span.Name == null ? null : Policy.Redaction.RedactEventName(span.Name), span.Kind, []));
+            _spans.Resume(open.Where(static item => item.Value is { Activity: not null } && Enum.IsDefined(item.Value.Kind))
+                .ToDictionary(static item => item.Key, item => item.Value.Name is { } name
+                    ? item.Value with { Name = Policy.Redaction.RedactEventName(name) } : item.Value, StringComparer.Ordinal));
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or NullReferenceException) { }
     }
-
-    // Without a name the span has the display name of the activity, which the definition still has.
-    private sealed record SavedSpan(string? Name, SpanKind Kind);
 }

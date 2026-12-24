@@ -558,13 +558,27 @@ public sealed class SpanTreeTests
         Assert.Equal(BookmarkResumptionResult.Success, resumed.ResumeBookmark(WaitForSignal.BookmarkName, null, Timeout));
         await finished.WaitAsync(Timeout);
 
-        // The new host never saw the open activities start. Their definitions still give the parents.
+        // The new host never saw the open activities start. The saved state names their parents.
         job = AssertOneTree(second.Spans);
         Assert.Equal("Closed", Value(job, Names.RunOutcome));
         Assert.Equal(["Main"], ChildrenOf(second.Spans, job));
         Assert.Equal(["Inner"], ChildrenOf(second.Spans, "Main"));
         Assert.Equal(["After", "Wait"], ChildrenOf(second.Spans, "Inner").Order());
         Assert.Empty(first.Spans.Select(span => span.SpanId).Intersect(second.Spans.Select(span => span.SpanId)));
+    }
+
+    [Fact]
+    public void NewSettingsDropTheNamesOfASavedStateAndAPauseDropsItsActivities()
+    {
+        var tree = new SpanTree(_ => null, _ => true, _ => ("", null), _ => { });
+        tree.Resume(new() { ["5"] = new("1.1", "3", "Approve", SpanKind.Producer) });
+        // The activities could have moved on since the first call.
+        tree.Resume(new() { ["6"] = new("1.2", "3") });
+        Assert.Equal(new() { ["5"] = new("1.1", "3", "Approve", SpanKind.Producer) }, tree.Suspend());
+        tree.Reset(paused: false);
+        Assert.Equal(new() { ["5"] = new("1.1", "3") }, tree.Suspend());
+        tree.Reset(paused: true);
+        Assert.Empty(tree.Suspend());
     }
 
     [Theory]

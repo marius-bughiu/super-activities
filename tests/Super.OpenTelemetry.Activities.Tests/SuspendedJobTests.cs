@@ -1,4 +1,5 @@
 using System.Activities;
+using System.Activities.Statements;
 using System.Text.RegularExpressions;
 using Super.Extensions;
 using Super.TestFixtures;
@@ -87,7 +88,8 @@ public sealed class SuspendedJobTests
         Assert.Equal((job.Id.ToString("N"), segments[0].Id), (segments[1].Links[0].TraceId, segments[1].Links[0].SpanId));
     }
 
-    private const string SavedNames = """\{"(\d+)":\{"Name":"[^"]+","Kind":\d\}\}""";
+    // The open activities with the instance and the definition of the Start Span.
+    private const string SavedSpans = """\{"\d+":\{"Activity":"1"\},"(\d+)":\{"Activity":"([\d.]+)","Parent":"\d+","Name":"[^"]+".+?\}\}""";
 
     [Fact]
     public async Task AnOpenStartSpanEndsWithEachPartAndKeepsItsNameAndKind()
@@ -111,7 +113,9 @@ public sealed class SuspendedJobTests
         var store = new MemoryInstanceStore();
         var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
         // The workflow keeps its own input as it was. Super adds the filtered name.
-        Assert.Contains(name, Regex.Match(store.Export(id), SavedNames).Value);
+        var saved = Regex.Match(store.Export(id), SavedSpans).Value;
+        Assert.Contains(name, saved);
+        Assert.DoesNotContain(card, saved);
         await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
 
         var spans = receiver.Spans;
@@ -125,6 +129,81 @@ public sealed class SuspendedJobTests
         Assert.DoesNotContain("answer", parts[0].Attributes.Keys);
         Assert.DoesNotContain("request", parts[1].Attributes.Keys);
         Assert.Empty(job.Warnings);
+    }
+
+    [Fact]
+    public async Task AStartSpanKeepsItsNameInAPartThatOnlyRunsStepsDeepInsideIt()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        static Sequence Waiting(int number) => new() { DisplayName = $"Round {number}", Activities = { new WaitForSignal { DisplayName = $"Wait {number}" }, Work($"Step {number}") } };
+        // No record of the second and the third part names the span itself.
+        Activity Definition() => Workflow(new StartSpan
+        {
+            Name = new InArgument<string>(_ => "Approve order"), Kind = SpanKind.Producer,
+            Activities = { new Sequence { DisplayName = "Steps", Activities = { Waiting(1), Waiting(2), Waiting(3) } }, Work("Last") }
+        });
+
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        for (int i = 0; i < 3; i++) await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
+
+        var spans = receiver.Spans.Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").ToArray();
+        Assert.Equal(Enumerable.Repeat(("Approve order", 4), 4), spans.Select(span => (span.Name, span.Kind)));
+        Assert.Equal(["Executing", "Executing", "Executing", "Closed"], spans.Select(span => span.Attributes[Names.ActivityState]));
+        Assert.Empty(job.Warnings);
+    }
+
+    [Fact]
+    public async Task SpansThatRunSideBySideStayApartInTheNextParts()
+    {
+        using var receiver = new Receiver();
+        using var job = new TestJob(receiver.Address);
+        Activity Definition()
+        {
+            var item = new DelegateInArgument<string>("item");
+            return Workflow(new ParallelForEach<string>
+            {
+                DisplayName = "Items", Values = new InArgument<IEnumerable<string>>(_ => new[] { "A", "B", "C" }),
+                Body = new ActivityAction<string>
+                {
+                    Argument = item,
+                    Handler = new StartSpan
+                    {
+                        Name = new InArgument<string>(context => "Item " + item.Get(context)),
+                        Activities =
+                        {
+                            new Sequence
+                            {
+                                DisplayName = "Steps",
+                                Activities =
+                                {
+                                    new WaitFor { DisplayName = "Wait", Signal = new InArgument<string>(context => "1" + item.Get(context)) }, Tag("first", item),
+                                    new WaitFor { DisplayName = "Wait again", Signal = new InArgument<string>(context => "2" + item.Get(context)) }, Tag("second", item)
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        var store = new MemoryInstanceStore();
+        var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
+        // Another order than the one in which the items started, and one of them stays idle for a while.
+        foreach (string signal in new[] { "1C", "1B", "2C", "1A", "2A", "2B" })
+            await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id, signal);
+
+        var spans = receiver.Spans.Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan").ToArray();
+        Assert.Equal(["A", "B", "C"], spans.Take(3).Select(span => span.Name["Item ".Length..]).Order());
+        // Each later part has only the span in which something happened, with the attribute that its own step added.
+        Assert.Equal(["Item C", "Item B", "Item C", "Item A", "Item A", "Item B"], spans.Skip(3).Select(span => span.Name));
+        Assert.Equal(["first C", "first B", "second C", "first A", "second A", "second B"],
+            spans.Skip(3).Select(span => string.Join(' ', span.Attributes.Where(pair => pair.Key is "first" or "second").Select(pair => $"{pair.Key} {pair.Value}"))));
+        Assert.Empty(job.Warnings);
+
+        static AddSpanAttributes Tag(string name, DelegateInArgument<string> item) =>
+            new() { Attributes = new() { [name] = new InArgument<string>(context => item.Get(context)) } };
     }
 
     [Fact]
@@ -159,9 +238,13 @@ public sealed class SuspendedJobTests
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]
+    [InlineData("[]")]
     [InlineData("""{"$1":null}""")]
-    [InlineData("""{"$1":{"Name":null,"Kind":0}}""")]
-    [InlineData("""{"$1":{"Name":"Approve","Kind":9}}""")]
+    [InlineData("""{"$1":{"Name":"Approve"}}""")]
+    [InlineData("""{"$1":{"Activity":"$2","Name":"Approve","Kind":9}}""")]
+    [InlineData("""{"$1":{"Activity":"99","Name":"Approve"}}""")]
+    [InlineData("""{"$1":{"Activity":"$2","Parent":"$1"}}""")]
+    [InlineData("""{"$1":{"Activity":"$2","Parent":"98"},"98":{"Activity":"$2","Parent":"$1"}}""")]
     public async Task UnreadableSavedNamesLeaveTheDisplayName(string saved)
     {
         using var receiver = new Receiver();
@@ -173,7 +256,7 @@ public sealed class SuspendedJobTests
         var store = new MemoryInstanceStore();
         var id = await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, null);
         // The expression keeps the ID of the instance.
-        store.Import(id, Regex.Replace(store.Export(id), SavedNames, saved));
+        store.Import(id, Regex.Replace(store.Export(id), SavedSpans, saved));
         await Part(job, new WorkflowApplication(Definition()) { InstanceStore = store }, id);
         Assert.Equal(["Approve", "Start Span"], receiver.Spans.Where(span => span.Attributes.GetValueOrDefault(Names.ActivityType) is "StartSpan")
             .Select(span => span.Name));
@@ -193,17 +276,25 @@ public sealed class SuspendedJobTests
 
     private static Dictionary<string, object> Item() => new() { ["traceparent"] = $"00-{Trace}-{Span}-01" };
 
-    private static async Task<Guid> Part(TestJob job, WorkflowApplication app, Guid? saved)
+    private sealed class WaitFor : NativeActivity
+    {
+        public InArgument<string> Signal { get; set; } = null!;
+        protected override bool CanInduceIdle => true;
+        protected override void Execute(NativeActivityContext context) => context.CreateBookmark(Signal.Get(context));
+    }
+
+    private static async Task<Guid> Part(TestJob job, WorkflowApplication app, Guid? saved, string signal = WaitForSignal.BookmarkName)
     {
         var unloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         app.Extensions.Add(job.Executor);
         app.PersistableIdle = _ => PersistableIdleAction.Unload;
+        app.Completed = e => { if (e.TerminationException is { } error) unloaded.TrySetException(error); };
         app.Unloaded = _ => unloaded.TrySetResult();
         app.Aborted = e => unloaded.TrySetException(e.Reason);
         if (saved is { } id)
         {
             app.Load(id, Limit);
-            Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(WaitForSignal.BookmarkName, null, Limit));
+            Assert.Equal(BookmarkResumptionResult.Success, app.ResumeBookmark(signal, null, Limit));
         }
         else app.Run(Limit);
         // The spans of a part leave before its host reports the unload.

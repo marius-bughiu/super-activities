@@ -106,6 +106,6 @@ internal sealed class RunTrace
 /// <param name="Caller">The caller's span that the job continues.</param>
 internal sealed record SavedSegment(int Ordinal, TraceContext? Span, TraceContext? Caller)
 {
-    /// <summary>Filtered names of the spans that the workflow asked for and that were open.</summary>
-    internal string? SpanNames { get; init; }
+    /// <summary>The open activities, if a sink takes spans, with the filtered names that the workflow asked for.</summary>
+    internal string? OpenSpans { get; init; }
 }
