@@ -65,6 +65,9 @@ A line that names `uip` and that the guard cannot read is denied, or asked if th
 another language. So are a variable that names `uip`, such as `PAGER='uip ...' git log`, and a value in a PowerShell method call.
 Tell the agent to run `uip` as a plain command of its own.
 
+[A test](../tests/Super.Cli.Tests/Guard/GuardShellTests.cs) runs the lines of the other tests in Bash, zsh and dash with a
+stand-in for `uip` and lets PowerShell 7 parse them. It fails when a shell makes a call that the guard did not find.
+
 Some programs only print or search their arguments. `echo`, `grep`, `cat`, `which`, `git commit` and `gh pr create` can mention `uip`
 without a decision. The guard follows the text that they print. `echo 'uip rpa publish' | sort` passes, but the same text in a pipe
 to `ssh`, `node` or `python3` is denied, because these programs could run it.
@@ -160,7 +163,7 @@ agent, session, folder, Git commit, command, class, decision and rule. This is t
 ```
 
 The record holds the words of the command, the names of options and the values of options that name a tenant, a folder,
-a project, a key or a format. `***` replaces every other value and argument. Values that look like a
+a project, a key, a profile or a format. `***` replaces every other value and argument. Values that look like a
 [known secret](security-rules.md#recognized-formats) are hidden too. The guard records what it answered. It does not know whether the
 person agreed or whether the command ran.
 

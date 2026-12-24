@@ -77,18 +77,22 @@ internal sealed partial class UipCalls
         string plain = Quotes().Replace(text, "");
         return Named(plain) || Named(plain.Replace("\\", "", StringComparison.Ordinal));
 
-        // A dash joins words, as in my-uip. In ${X-uip} it starts a default value.
-        static bool Named(string text) => text.Contains("uip", StringComparison.OrdinalIgnoreCase) &&
-            (Name().IsMatch(text) || text.Contains("${", StringComparison.Ordinal) && AfterDash().IsMatch(text));
+        // A dash joins words, as in my-uip. In ${X-uip} it starts a default value, and $- is a variable.
+        static bool Named(string text) => text.Contains("uip", StringComparison.OrdinalIgnoreCase) && (Name().IsMatch(text) ||
+            (text.Contains("${", StringComparison.Ordinal) || text.Contains("$-", StringComparison.Ordinal)) && AfterDash().IsMatch(text));
     }
 
     [GeneratedRegex(@"(?i)(?<=-)uip\b", RegexOptions.CultureInvariant)]
     private static partial Regex AfterDash();
-    // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip.
-    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])-[a-z]{1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
+    // A short option can hold its value, as in -c'uip rpa publish'. The word then starts with -cuip. For env -S the value
+    // can start with an option again.
+    [GeneratedRegex(@"(?i)(?:(?<![\w-])|(?<=(?<![\w-])(?:-[a-z]{1,8}){1,8}))uip(?:\.(?:cmd|exe|ps1|bat|js))?(?![\w/-]|\.\w)|@uipath[/\\]cli\b", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
-    [GeneratedRegex("\\\\\\r?\\n|[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("\\\\\\r?\\n|[$]?[\"'`^\u2018-\u201e]", RegexOptions.CultureInvariant)]
     private static partial Regex Quotes();
+    // Short options can stand together, and a long one can be cut as long as it stays clear.
+    [GeneratedRegex(@"(?s)\A(?:-[0oprtx]*(?<kind>[IJi])(?<value>.*)|--r[a-z]*(?:=(?<value>.*))?)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Marker();
     [GeneratedRegex(@"(?i)\A@uipath[/\\]cli(?:@[^/\\]*)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex Package();
     [GeneratedRegex(@"(?i)@uipath[/\\]cli[/\\]", RegexOptions.CultureInvariant)]
@@ -404,19 +408,20 @@ internal sealed partial class UipCalls
             if (NamesUip(words[i]) && !IsPackageOption(words, i)) throw new UnreadableCommandException($"it is unclear what {name} does with uip");
     }
 
-    // xargs puts words that it reads from another program at the end, or in place of a marker.
+    // xargs puts words that it reads from another program in place of a marker. Without one in the command they go to the end.
     private static string[] Append(string[] options, string[] run)
     {
+        if (options.Any(static option => option.Contains(Hole))) throw new UnreadableCommandException("the shell completes the options of xargs at run time");
         string? marker = null;
         for (int i = 0; i < options.Length; i++)
         {
-            if (options[i].StartsWith("-I", StringComparison.Ordinal) || options[i].StartsWith("-J", StringComparison.Ordinal))
-                marker = options[i].Length > 2 ? options[i][2..] : i + 1 < options.Length ? options[i + 1] : "{}";
-            else if (options[i].StartsWith("-i", StringComparison.Ordinal)) marker = options[i].Length > 2 ? options[i][2..] : "{}";
-            else if (options[i].StartsWith("--replace", StringComparison.Ordinal)) marker = options[i].Length > 10 ? options[i][10..] : "{}";
+            if (Marker().Match(options[i]) is not { Success: true, Groups: var found }) continue;
+            marker = found["value"].Length > 0 ? found["value"].Value
+                : found["kind"].Value is "I" or "J" && i + 1 < options.Length ? options[i + 1] : "{}";
         }
         string hole = Hole.ToString();
-        return string.IsNullOrEmpty(marker) ? [.. run, hole] : [.. run.Select(word => word.Replace(marker, hole, StringComparison.Ordinal))];
+        return string.IsNullOrEmpty(marker) || !run.Any(word => word.Contains(marker, StringComparison.Ordinal)) ? [.. run, hole]
+            : [.. run.Select(word => word.Replace(marker, hole, StringComparison.Ordinal))];
     }
 
     private static bool IsDuration(string word) => word.Length > 0 && char.IsAsciiDigit(word[0]) && word.All(c => char.IsAsciiDigit(c) || "smhd.".Contains(c));

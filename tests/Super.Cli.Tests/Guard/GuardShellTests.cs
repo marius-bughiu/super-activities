@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Super.Cli.Guard;
+using Xunit;
+
+namespace Super.Cli.Tests.Guard;
+
+/// <summary>
+/// Compares the guard with the real shells on the lines of <see cref="GuardDecisionTests"/>. A call that a shell makes
+/// must be one that the guard found, and nothing else may run with a line that it allows.
+/// </summary>
+public sealed partial class GuardShellTests : IDisposable
+{
+    // Programs that a line can start besides the stand-in for uip. They are harmless in an empty folder.
+    private static readonly string[] Programs = ["sh", "bash", "env", "xargs", "find", "nice", "nohup", "timeout", "cat"];
+
+    // The words of a call and the calls of a line in the log.
+    private const char Word = '\u001f', Call = '\u001e';
+
+    private readonly GuardFolder _guard = new();
+    public void Dispose() => _guard.Dispose();
+
+    [ShellFact("bash")]
+    public Task BashMakesNoOtherCall() => Compare("bash", "--noprofile", "--norc", "-c");
+
+    [ShellFact("zsh")]
+    public Task ZshMakesNoOtherCall() => Compare("zsh", "-f", "-c");
+
+    [ShellFact("dash")]
+    public Task DashMakesNoOtherCall() => Compare("dash", "-c");
+
+    private async Task Compare(string shell, params string[] options)
+    {
+        // This folder is the whole PATH, so no line can reach another program.
+        string folder = Directory.CreateDirectory(Path.Combine(_guard.Root, "bin")).FullName, standIn = Path.Combine(folder, "uip");
+        foreach (string name in Programs)
+            if (ShellFactAttribute.Find(name) is { } program) File.CreateSymbolicLink(Path.Combine(folder, name), program);
+        File.WriteAllText(standIn, $"#!/bin/sh\ncall=\nfor word in \"$@\"; do call=\"$call{Word}$word\"; done\nprintf '%s{Call}' \"$call\" >> \"$STAND_IN_LOG\"\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(standIn, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        int calls = 0;
+        var lines = Lines(nameof(GuardDecisionTests.ClaudeCodeFollowsTheDefaultPolicyInBash)).Where(item => !AbsolutePath().IsMatch(item.Line));
+        await System.Threading.Tasks.Parallel.ForEachAsync(lines, async (item, _) =>
+        {
+            string home = Directory.CreateDirectory(Path.Combine(_guard.Root, Guid.NewGuid().ToString("N"))).FullName;
+            string work = Directory.CreateDirectory(Path.Combine(home, "work")).FullName, log = Path.Combine(home, "log");
+            string output = await Run(shell, [.. options, item.Line], work, ("PATH", folder), ("HOME", home), ("STAND_IN_LOG", log));
+            string[][] made = File.Exists(log) ? File.ReadAllText(log).Split(Call)[..^1].Select(call => call.Split(Word)[1..]).ToArray() : [];
+            Interlocked.Add(ref calls, made.Length);
+
+            var found = UipCalls.Find(item.Line, powerShell: false).Calls;
+            Assert.All(made, call => Assert.True(found.Any(other => IsSame(other.Arguments, call)), $"{item.Line}\n{shell} ran: uip {string.Join(' ', call)}"));
+            if (item.Decision != "allow") return;
+            Assert.All(made, call => Assert.Contains(found, other => other.Arguments.SequenceEqual(call)));
+            Assert.False(output.Contains("not found", StringComparison.Ordinal), $"{item.Line}\n{output}");
+            Assert.Empty(Directory.GetFileSystemEntries(work));
+        });
+        Assert.InRange(calls, 50, int.MaxValue);
+    }
+
+    // PowerShell only parses the lines here. It runs none of them.
+    [ShellFact("pwsh")]
+    public async Task PowerShellReadsNoOtherCall()
+    {
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            $result = [System.Collections.Generic.List[object]]::new()
+            foreach ($line in (Get-Content -Raw -Encoding utf8 -LiteralPath $env:GUARD_LINES | ConvertFrom-Json)) {
+                $errors = $null
+                $tree = [System.Management.Automation.Language.Parser]::ParseInput($line, [ref] $null, [ref] $errors)
+                $calls = [System.Collections.Generic.List[object]]::new()
+                foreach ($command in $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+                    $words = [System.Collections.Generic.List[string]]::new()
+                    foreach ($part in $command.CommandElements) {
+                        if ($part -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $words.Add($part.Value) }
+                        elseif ($part -is [System.Management.Automation.Language.ConstantExpressionAst]) { $words.Add($part.Extent.Text) }
+                        elseif ($part -is [System.Management.Automation.Language.CommandParameterAst] -and -not $part.Argument) { $words.Add($part.Extent.Text) }
+                        else { $words.Add([string][char]0) }
+                    }
+                    $calls.Add($words)
+                }
+                $result.Add([pscustomobject]@{ Valid = $errors.Count -eq 0; Calls = $calls })
+            }
+            [System.IO.File]::WriteAllText($env:GUARD_RESULT, (ConvertTo-Json -InputObject $result -Depth 5 -Compress))
+            """;
+        var lines = Lines(nameof(GuardDecisionTests.ClaudeCodeFollowsTheDefaultPolicyInPowerShell)).ToArray();
+        string input = Path.Combine(_guard.Root, "lines.json"), result = Path.Combine(_guard.Root, "result.json");
+        File.WriteAllText(input, JsonSerializer.Serialize(lines.Select(item => item.Line)));
+        string output = await Run("pwsh", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))],
+            _guard.Root, ("GUARD_LINES", input), ("GUARD_RESULT", result));
+        Assert.True(File.Exists(result), output);
+
+        var trees = JsonSerializer.Deserialize<Tree[]>(File.ReadAllText(result))!;
+        Assert.Equal(lines.Length, trees.Length);
+        int calls = 0;
+        Assert.All(lines.Zip(trees), item =>
+        {
+            var ((line, decision), tree) = item;
+            // PowerShell runs nothing of a line with a syntax error.
+            if (!tree.Valid) return;
+            var found = UipCalls.Find(line, powerShell: true).Calls;
+            foreach (string[] words in tree.Calls)
+            {
+                string name = Path.GetFileNameWithoutExtension(words[0].Replace('\\', '/'));
+                if (!name.Equals("uip", StringComparison.OrdinalIgnoreCase))
+                {
+                    Assert.True(decision != "allow", $"{line}\nPowerShell runs {words[0]}");
+                    continue;
+                }
+                calls++;
+                Assert.True(found.Any(other => IsSame(other.Arguments, words[1..])), $"{line}\nPowerShell reads: uip {string.Join(' ', words[1..])}");
+            }
+        });
+        Assert.InRange(calls, 20, int.MaxValue);
+    }
+
+    private sealed record Tree(bool Valid, string[][] Calls);
+
+    // A denied line never runs, so nobody has to understand it.
+    private static IEnumerable<(string Line, string Decision)> Lines(string test) => typeof(GuardDecisionTests).GetMethod(test)!
+        .GetCustomAttributes<InlineDataAttribute>().Select(data => data.GetData(null!).Single()).Select(data => ((string)data[0], (string)data[1]))
+        .Where(item => item.Item2 != "deny");
+
+    /// <summary>Whether the guard found this call. Text that a shell completes stands for any words, also for none.</summary>
+    private static bool IsSame(IReadOnlyList<string> found, IReadOnlyList<string> made)
+    {
+        string pattern = string.Concat(found.Select(word => IsOpen(word) ? $"(?:{Word}[^{Word}]*)*" : Word + Regex.Escape(word)));
+        return Regex.IsMatch(string.Concat(made.Select(word => Word + word)), $"\\A{pattern}\\z", RegexOptions.Singleline)
+            || found.Count == made.Count && found.Zip(made).All(pair => pair.First == pair.Second || IsOpen(pair.First) || IsOpen(pair.Second));
+
+        // xargs and find replace these braces.
+        static bool IsOpen(string word) => word.Contains(ShellScript.Hole) || word == "{}";
+    }
+
+    private static async Task<string> Run(string program, string[] arguments, string folder, params (string Name, string Value)[] variables)
+    {
+        var start = new ProcessStartInfo(ShellFactAttribute.Find(program)!)
+        {
+            UseShellExecute = false, WorkingDirectory = folder, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (string argument in arguments) start.ArgumentList.Add(argument);
+        // PowerShell needs the variables of the system, and it runs none of the lines.
+        if (program != "pwsh") start.Environment.Clear();
+        foreach (var (name, value) in variables) start.Environment[name] = value;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        using var process = Process.Start(start)!;
+        try
+        {
+            process.StandardInput.Close();
+            var error = process.StandardError.ReadToEndAsync(limit.Token);
+            string output = await process.StandardOutput.ReadToEndAsync(limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            return output + await error;
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
+
+    // The real uip could stand there.
+    [GeneratedRegex(@"(?<![\w.~}])/(?!dev/)")]
+    private static partial Regex AbsolutePath();
+}
+
+/// <summary>A test that needs a shell of this computer.</summary>
+internal sealed class ShellFactAttribute : FactAttribute
+{
+    public ShellFactAttribute(string shell)
+    {
+        // Bash and zsh of Windows see other paths and another uip.
+        if (shell != "pwsh" && OperatingSystem.IsWindows()) Skip = $"{shell} is only checked on Linux and macOS.";
+        else if (Find(shell) == null) Skip = $"{shell} is not installed.";
+    }
+
+    internal static string? Find(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+        .Where(Path.IsPathFullyQualified).Select(folder => Path.Combine(folder, OperatingSystem.IsWindows() ? program + ".exe" : program)).FirstOrDefault(File.Exists);
+}

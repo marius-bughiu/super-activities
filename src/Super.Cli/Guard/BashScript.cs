@@ -9,7 +9,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
     private const int MaxMarker = 256;
 
     // Here-documents whose text starts on the next line.
-    private readonly Queue<(ShellCommand Command, string End, bool Literal, bool Tabs, bool Return)> _pending = new();
+    private readonly Queue<(ShellCommand Command, string End, bool Literal, bool Tabs)> _pending = new();
     private int _brace = -1;
 
     protected override void ReadList(char? close)
@@ -19,10 +19,12 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         bool piped = false;
         // Behind an assignment or a redirection a word such as if is the name of a program.
         bool started = false;
+        // A plain sh ends the command at the & of &> and starts another one behind it.
+        bool split = false;
         void Finish()
         {
             if (!command.IsEmpty) Add(command);
-            (command, started) = (Reading = new(), false);
+            (command, started, split) = (Reading = new(), false, false);
         }
 
         while (true)
@@ -34,7 +36,8 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 return;
             }
             char c = Current;
-            if (c is ' ' or '\t' or '\r') Position++;
+            // A return character is part of a word.
+            if (c is ' ' or '\t') Position++;
             else if (At("\\\n")) Position += 2;
             else if (c == '#') SkipLine();
             else if (c == '\n')
@@ -46,6 +49,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
             }
             else if (At("&>") || c is '<' or '>' && Peek(1) != '(')
             {
+                split |= c == '&' && command.Words.Count > 0;
                 ReadRedirect(command);
                 started = true;
             }
@@ -81,7 +85,9 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 // The output of a substitution becomes the value of a variable.
                 if (IsAssignment(word)) for (int i = first; i < Commands.Count; i++) Commands[i].Assigned = true;
                 bool reserved = plain == int.MaxValue && !started;
-                if (Current is '<' or '>' && word.Length > 0 && plain == int.MaxValue && word.All(char.IsAsciiDigit)) ReadRedirect(command);
+                // Only Bash takes a longer number for a stream.
+                if (Current is '<' or '>' && plain == int.MaxValue && word is [>= '0' and <= '9']) ReadRedirect(command);
+                else if (split) throw new UnreadableCommandException("a word follows &>, which not every shell reads as a redirection");
                 else if (command.Words.Count > 0) command.Words.Add(word);
                 else if (IsAssignment(word) && word.IndexOf('=') < plain) command.Assignments.Add(word);
                 else if (reserved && word is "case" or "esac" or "function" or "coproc")
@@ -131,7 +137,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         while (!AtEnd)
         {
             char c = Current;
-            if (c is ' ' or '\t' or '\r' or '\n' or ';' or '&' or '|' or ')' || c is '<' or '>' && Peek(1) != '(') break;
+            if (c is ' ' or '\t' or '\n' or ';' or '&' or '|' or ')' || c is '<' or '>' && Peek(1) != '(') break;
             if (At("\\\n"))
             {
                 // The shell joins the lines before it looks for words.
@@ -176,7 +182,9 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 // [ and [[ are commands of their own.
                 bool command = word.Length == 0 || word.Length == 1 && word[0] == '[';
                 bool pattern = c is '*' or '?' || c == '[' && !(command && Peek(1) is '[' or ' ');
-                word.Append(pattern || braces ? Hole : c);
+                // In zsh, =uip at the start of a word is the path of uip.
+                bool path = c == '=' && word.Length == 0 && plain == int.MaxValue && Peek(1) != '\uffff' && !char.IsWhiteSpace(Peek(1));
+                word.Append(pattern || braces || path ? Hole : c);
                 Position++;
             }
         }
@@ -225,6 +233,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         }
 
         Position++;
+        while (At("\\\n")) Position += 2;
         char c = Current;
         if (c == '(')
         {
@@ -243,6 +252,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 if (Current == '"') ReadQuoted(ignored);
                 else if (Current is '$' or '`') ReadExpansion(ignored, quoted);
                 else if (Current is '\'' or '\\') throw new UnreadableCommandException("it uses a quoted expansion");
+                else if (Current is '<' or '>' && Peek(1) == '(') throw new UnreadableCommandException("it uses an unsupported bracket");
                 else Position++;
             }
             Position++;
@@ -283,11 +293,13 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
         while (Current is ' ' or '\t') Position++;
         string target = ReadWord(out int plain);
         if (target.Length == 0) throw new UnreadableCommandException("a redirection has no target");
+        // Bash closes the stream at the dash and reads the rest as another word.
+        if (sign.EndsWith('&') && target.Length > 1 && target[0] == '-') throw new UnreadableCommandException("a word follows a closed stream");
         if (sign is "<<" or "<<-")
         {
             if (target.Length > MaxMarker) throw new UnreadableCommandException("a here-document has a long end marker");
             command.Redirected = true;
-            _pending.Enqueue((command, target, plain != int.MaxValue, sign == "<<-", Current == '\r'));
+            _pending.Enqueue((command, target, plain != int.MaxValue, sign == "<<-"));
         }
         else if (sign == "<<<")
         {
@@ -314,15 +326,15 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
                 if (document.Tabs) line = line.TrimStart('\t');
                 // The shell joins a line that ends in a backslash with the next one. That can hide or build the end marker.
                 string whole = joined + line;
-                if (joined != null && (whole == document.End || line.TrimEnd('\r') == document.End))
+                if (joined != null && (IsMarker(whole, document.End) || IsMarker(line, document.End)))
                     throw new UnreadableCommandException("a here-document has an unclear end");
                 // The start of a longer line is enough to tell it from the marker.
                 joined = document.Literal || !line.EndsWith('\\') ? null
                     : whole.Length > document.End.Length + 1 ? whole[..(document.End.Length + 1)] : whole[..^1];
-                if (line.TrimEnd('\r') == document.End)
+                if (IsMarker(line, document.End))
                 {
                     // A return character belongs to the marker, so the shell could read on here.
-                    if (line.EndsWith('\r') != document.Return && !AtEnd) throw new UnreadableCommandException("a here-document has an unclear end");
+                    if (line != document.End && !AtEnd) throw new UnreadableCommandException("a here-document has an unclear end");
                     break;
                 }
                 body.Append(line).Append('\n');
@@ -333,5 +345,7 @@ internal sealed class BashScript(string text, int depth) : ShellScript(text, dep
             if (!document.Literal && (text.Contains("$(", StringComparison.Ordinal) || text.Contains('`')))
                 throw new UnreadableCommandException("a here-document runs commands");
         }
+
+        static bool IsMarker(string line, string end) => line.AsSpan().TrimEnd('\r').SequenceEqual(end.AsSpan().TrimEnd('\r'));
     }
 }

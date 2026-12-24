@@ -80,6 +80,7 @@ public sealed class GuardAuditTests : IDisposable
     [InlineData("uip --help", "uip --help")]
     [InlineData("uip or jobs start -h", "uip or jobs start -h")]
     [InlineData("uip --output json --version", "uip --output json --version")]
+    [InlineData("uip rpa analyze 22>/dev/null", "uip rpa analyze ***")]
     // Options in front of the command and between its words stay in the record.
     [InlineData("uip --profile Prod or jobs start Key", "uip or jobs start --profile Prod ***")]
     [InlineData("uip or --output=json jobs --verbose list --limit 5", "uip or jobs list --output=json --verbose --limit 5")]
