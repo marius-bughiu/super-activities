@@ -49,7 +49,8 @@ no exception type. Super logs one `SUPER-D010` warning in both cases.
 - `timestamp` is the start of the job or activity. For the job this is the first workflow
   record that Super received, so the time that the Robot needed to start is missing.
 - An [isolated workflow or a separate job](trace-context.md#start-an-isolated-or-separate-workflow) sends its own
-  request. If it gets the trace context of its caller, its request is below the activity that called it.
+  request. If it gets the trace context of its caller, its request is below the request of the calling job, beside
+  the dependency of the activity that called it. **Get Trace Context** hands on the job, not a single activity.
 
 [Activity rules](activity-rules.md), [capture levels](capture-level.md) and the [volume policy](volume-control.md)
 choose the activities, as they did for the events. The children of an activity that is left out move up to
@@ -266,7 +267,7 @@ the size on the network:
 
 ```kusto
 union withsource = Table AppRequests, AppDependencies, AppExceptions, AppEvents, AppMetrics
-| where TimeGenerated > ago(1d) and _IsBillable
+| where TimeGenerated > ago(1d) and tobool(_IsBillable)
 | summarize Items = count(), MB = sum(_BilledSize) / 1e6 by Table
 ```
 
