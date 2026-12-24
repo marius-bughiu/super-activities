@@ -193,7 +193,10 @@ public sealed class SinkPipeline : IDisposable
     {
         lock (_gate)
         {
+            // The caller only reports this event. Whoever closes the sink reports what else it could not send.
+            long reported = _timedOutThrough;
             Wait(number, () => _receipts[number] != null, StartOfWait(start));
+            _timedOutThrough = reported;
             return _receipts.Remove(number, out var delivered) && delivered == true;
         }
     }

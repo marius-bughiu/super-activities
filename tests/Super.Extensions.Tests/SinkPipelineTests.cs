@@ -689,6 +689,30 @@ public sealed class SinkPipelineTests
         Assert.Equal(!delivers, message.Contains("Unsent telemetry may be lost."));
     }
 
+    // Whoever waits for one event reports only this one. The events before it can be lost too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReceiptThatComesTooLateHidesNoWarningAtTheEnd(bool together)
+    {
+        var runtime = DispatchProxy.Create<IExecutorRuntime, RecordingExecutorRuntime>();
+        SinkPipeline pipeline;
+        using (new RuntimeScope(runtime, null))
+            pipeline = new(new Probe(async (_, token) => await Task.Delay(Timeout.InfiniteTimeSpan, token)),
+                new() { BatchDelay = TimeSpan.Zero, MaxRetries = 0, DrainTimeout = ShortDeadline });
+        Assert.True(pipeline.TryEnqueue(new("step")));
+        await Task.Run(() =>
+        {
+            long number = pipeline.TryEnqueueForReceipt(new("test"))!.Value, start = Environment.TickCount64;
+            pipeline.BeginFlush(start);
+            Assert.False(pipeline.AwaitReceipt(number, start));
+            if (together) SinkShutdown.Drain([pipeline]);
+            else pipeline.Dispose();
+        }).WaitAsync(Guard);
+        await pipeline.Completion.WaitAsync(Guard);
+        Assert.Contains("Unsent telemetry may be lost.", Assert.Single(((RecordingExecutorRuntime)runtime).Messages));
+    }
+
     // Two waits after each other would take a second longer. Only one of three attempts has to show that there is no other wait,
     // because a busy machine can hold up each of them.
     [Fact]
