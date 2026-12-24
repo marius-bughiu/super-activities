@@ -81,6 +81,33 @@ public sealed class AdvisoryTests : IDisposable
         Assert.Empty((await Osv().FindAsync([Package("System.Text.Json", "8.0.4")], default))[0].Found);
     }
 
+    // A field that is no time withdraws nothing. Online the advisory stays, and a snapshot with it cannot be used.
+    [Theory]
+    [InlineData("\"\"", null)]
+    [InlineData("\"not-a-date\"", null)]
+    [InlineData("\"2025-01-01\"", null)]
+    [InlineData("\"2025-13-01T00:00:00Z\"", null)]
+    [InlineData("\"2025-01-01T00:00:00Z later\"", null)]
+    [InlineData("true", null)]
+    [InlineData("null", false)]
+    [InlineData("\"2025-01-01T00:00:00Z\"", true)]
+    [InlineData("\"2025-01-01T00:00:00.123456789Z\"", true)]
+    public async Task OnlyATimeWithdrawsAnAdvisory(string field, bool? withdrawn)
+    {
+        AuditPackage[] packages = [Package("System.Text.Json", "8.0.4")];
+        string text = $$"""{"id":"GHSA-8g4q-xg66-9fp4","withdrawn":{{field}},"affected":[{"package":{"name":"System.Text.Json","ecosystem":"NuGet"},"versions":["8.0.4"]}]}""";
+        _services.Reply(RecordedServices.Osv + "vulns/GHSA-8g4q-xg66-9fp4", text);
+        var online = (await Osv().FindAsync(packages, default))[0].Found;
+        Assert.Equal(withdrawn == true ? [] : [withdrawn == null], online.Select(advisory => advisory.Unread));
+
+        string file = Path.Combine(_root.FullName, "osv.zip");
+        Archive(file, ("GHSA-1.json", text));
+        if (withdrawn == null) await Assert.ThrowsAsync<UnavailableException>(() => new OsvArchive(file).FindAsync(packages, default));
+        else Assert.Equal(withdrawn == true ? 0 : 1, (await new OsvArchive(file).FindAsync(packages, default))[0].Found.Count);
+        // It says nothing about the other packages.
+        Assert.Empty((await new OsvArchive(file).FindAsync([Package("Sample", "1.0.0")], default))[0].Found);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"results":[]}""")]

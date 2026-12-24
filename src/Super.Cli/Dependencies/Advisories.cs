@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -188,7 +189,7 @@ internal sealed class OsvApi(WebReader web, IReadOnlyList<string> privateIds) : 
                 return OsvRecord.IsWithdrawn(record.RootElement) ? null : advisory;
             }
         }
-        catch (Exception error) when (error is UnavailableException or InvalidOperationException or KeyNotFoundException) { }
+        catch (Exception error) when (error is UnavailableException or InvalidOperationException or KeyNotFoundException or FormatException) { }
         return new(id, [], OsvRecord.Known(id), null, "OSV") { Unread = true };
     }
 
@@ -219,7 +220,6 @@ internal sealed class OsvArchive(string file) : IAdvisorySource
                 await using var stream = entry.Open();
                 using var record = await JsonDocument.ParseAsync(stream, cancellationToken: token);
                 var root = record.RootElement;
-                if (OsvRecord.IsWithdrawn(root)) continue;
                 foreach (var affected in OsvRecord.Affected(root, byId.Contains))
                     foreach (var package in byId[affected.Id])
                     {
@@ -241,7 +241,7 @@ internal sealed class OsvArchive(string file) : IAdvisorySource
 }
 
 // The parts of the OSV format that the audit needs. See https://ossf.github.io/osv-schema/
-internal static class OsvRecord
+internal static partial class OsvRecord
 {
     internal sealed record AffectedPackage(string Id, IReadOnlySet<string> Versions, IReadOnlyList<Range> Ranges)
     {
@@ -270,8 +270,18 @@ internal static class OsvRecord
         }
     }
 
-    internal static bool IsWithdrawn(JsonElement record) =>
-        record.TryGetProperty("withdrawn", out var withdrawn) && withdrawn.ValueKind == JsonValueKind.String;
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Timestamp();
+
+    /// <summary>Whether the advisory no longer counts.</summary>
+    /// <exception cref="FormatException">The field holds no time, so nobody knows.</exception>
+    internal static bool IsWithdrawn(JsonElement record)
+    {
+        if (!record.TryGetProperty("withdrawn", out var field) || field.ValueKind == JsonValueKind.Null) return false;
+        return field.ValueKind == JsonValueKind.String && field.GetString() is { } text && Timestamp().IsMatch(text)
+            && DateTime.TryParseExact(text[..19], "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            ? true : throw new FormatException();
+    }
 
     // Records from the OpenSSF list of malicious packages have no severity.
     internal static Severity? Known(string id) => id.StartsWith("MAL-", StringComparison.Ordinal) ? Severity.Critical : null;
@@ -292,12 +302,15 @@ internal static class OsvRecord
         return new(id!, aliases!, severity, string.IsNullOrWhiteSpace(summary) ? null : summary, "OSV");
     }
 
+    /// <summary>What a record says about the wanted packages. A withdrawn one says nothing.</summary>
     internal static IEnumerable<AffectedPackage> Affected(JsonElement record, Func<string, bool> wanted)
     {
         foreach (var affected in Items(record, "affected", orNull: true))
         {
             if (Text(affected, "package", "ecosystem") != "NuGet" || Text(affected, "package", "name") is not { } name
                 || !wanted(name)) continue;
+            // Only here, because a damaged record about another package does not matter.
+            if (IsWithdrawn(record)) yield break;
             var versions = Items(affected, "versions").Select(version => Parse(version.GetString()).ToNormalizedString())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             yield return new(name, versions, Items(affected, "ranges")
