@@ -81,7 +81,7 @@ Measure it on some of your own texts before you rely on it.
 | `https://a.example,ops@example.com` | One URL with the host `example.com`, as in browsers. Attackers hide the real host like this. Put spaces between the entries of a list. |
 | `https://a.example/?u=https://b.example/` | One URL. The address inside it is not listed on its own. |
 | `https://example.com/❤` + space | Reported without the heart. Posts often put an emoji directly behind a URL. In the middle, as in `/a❤b`, it stays. |
-| `user=ana@example.com` | Reported as `ana@example.com`, because logs and queries put a key in front. `$`, `/`, `{` and other signs that RFC 5322 also allows end the user name too. **Classify Indicator** reads the whole text as the address. |
+| `user=ana@example.com` | Reported as `ana@example.com`, because logs and queries put a key in front. `$`, `/`, `{` and other signs that RFC 5322 also allows end the user name too. **Classify Indicator** reads the whole text as the address, except for a quotation mark, a hyphen or `//` in front. |
 | `bounce+ana=example.com@list.example` | One address, like those that start with `SRS0=` or `prvs=`. Mail servers use them to receive errors. The address of the reader inside it is not listed on its own. |
 | `first..last@example.com` | Only the domain is reported. Two dots in a row are not valid in front of the at sign. |
 | `Server.corp` | Left out, because `corp` is not a public ending. **Classify Indicator** accepts it. |

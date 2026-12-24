@@ -98,14 +98,17 @@ internal sealed partial class IndicatorScanner
 
     /// <summary>
     /// Reads a text of its own as an address with every character that RFC 5322 allows. Lists write *@example.com for
-    /// all users, and a question mark starts a query.
+    /// all users, and a question mark starts a query. A quotation mark or a hyphen in front does not belong to the
+    /// name, and two slashes start a host.
     /// </summary>
     private bool TryMailbox()
     {
         int at = _text.Length - 1;
         while (at > 0 && _text[at] != '@')
             at--;
-        if (at is < 1 or > MaxLocalPart || _text[0] == '-' || !SourceText.IsNameCharacter(_text[0]))
+        char first = _text[0];
+        if (at is < 1 or > MaxLocalPart || first is '-' or '\'' or '`' || (first == '/' && _text[1] == '/')
+            || (first >= 128 && !SourceText.IsNameCharacter(first)))
             return false;
         string user = _text.Slice(0, at);
         if (user.Contains('*') || user.Contains('?') || !IsMailbox(user) || TrimEnd(at + 1, CutUnspacedText(at + 1, _text.Length)) != _text.Length
