@@ -44,7 +44,8 @@ still contains them. It reports
 - a literal value under a name that ends like a credential, such as `in_DbPassword` or **Client secret**,
 - a credential in an `Authorization` header, a form body, or JSON, XML and script text.
 
-In **Assign** and **Multiple Assign** the name is that of the variable, property or key that receives the value.
+In **Assign** and **Multiple Assign** the name is that of the variable, property or key that receives the value. In code it
+also covers each result of a condition, such as `ready ? "..." : "..."` and `Read() ?? "..."` in C#.
 Any word of four or more characters can be a password or secret. A token or key needs at least 20
 characters, letters and digits, and enough [entropy](#parameters). The rule stays quiet for blanks, GUIDs,
 placeholders such as `<password>`, `{0}`, `%PASSWORD%` or `changeme`, references such as
@@ -143,6 +144,7 @@ The code of **Invoke Code** is always literal in a workflow. There the rule repo
 - **FileName** or **Arguments** of a `ProcessStartInfo`, through its constructor, its initializer or an assignment.
 
 A local variable of the code counts as a value even if it holds a constant. Declare it with `Const` instead.
+A number, a date or a Boolean is fine if the code names its type, as in `Dim copies As Integer`.
 The rule does not report `ArgumentList`, which passes each value as one argument. It does not know other ways to
 start a program, such as `CreateObject("WScript.Shell")`. The arguments of Invoke Code and of a script are the
 right place for values and give no finding.
@@ -191,6 +193,7 @@ variable or argument that an activity converts to String. This rule adds the cas
 - `.Password` of a `NetworkCredential` variable or of the output of **Get Username/Password**,
 - a conversion of a value whose type the workflow does not declare, such as an entry of a dictionary.
 
+A value that the workflow or the code declares as String was never protected, so it gives no finding here.
 Some APIs accept only text. Convert the value in the call itself and keep no copy in a variable.
 
 ## Parameters
@@ -233,8 +236,9 @@ count or list what you suppress, so record the reason with the change. To turn a
   Database 1.10.2 and 3.1.0, Credentials 2.1.0 and 4.0.0, Python 1.10.0 and 3.1.0, FTP 2.4.0 and 4.1.0,
   UI Automation 24.10.20 and 26.10.11. Other versions can differ.
 - The model does not show the conditions of flow decisions, switches and transitions.
-- UiPath does not document how the model shows the rows of **Multiple Assign**. If the rules cannot read them,
-  they treat no variable as constant, and they can miss a credential or a query in a row.
+- UiPath does not document how the model shows the rows of **Multiple Assign**. The rules read them in our check with
+  the UiPath CLI. If another version hides them, the rules treat no variable as constant, and they can miss a
+  credential or a query in a row.
 - The rules follow values within one workflow. They do not follow them through invoked workflows or
   the arguments of Invoke Code.
 - Coded workflows and coded test cases are not read. The planned [project scan](https://github.com/marius-bughiu/super-activities/issues/67)

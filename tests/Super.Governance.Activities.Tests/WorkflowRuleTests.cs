@@ -456,6 +456,49 @@ public sealed class WorkflowRuleTests : IDisposable
         Assert.Equal(count, Count("SUPER-SEC-008", $"""<ui:InvokeCode Language="VBNet" Code="text = {value}" />"""));
     }
 
+    // The constructor also has an overload for a String, which was never protected.
+    [Theory]
+    [InlineData("plain", 0)]
+    [InlineData("plain.Trim()", 0)]
+    [InlineData("&quot;a&quot; &amp; secrets(&quot;OrderSystem&quot;)", 0)]
+    [InlineData("secrets(&quot;OrderSystem&quot;).ToString()", 0)]
+    [InlineData("CStr(secrets(&quot;OrderSystem&quot;))", 0)]
+    [InlineData("CObj(secrets(&quot;OrderSystem&quot;))", 1)]
+    [InlineData("If(ready, plain, secrets(&quot;OrderSystem&quot;))", 1)]
+    public void PlainTextIsNoProtectedValue(string password, int count)
+    {
+        string value = $"New NetworkCredential(&quot;&quot;, {password}).Password";
+        const string Variables = """<Sequence.Variables><Variable x:TypeArguments="x:String" Name="plain" /><Variable x:TypeArguments="x:Boolean" Name="ready" /></Sequence.Variables>""";
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""<Sequence>{Variables}<Assign To="[text]" Value="[{value}]" /></Sequence>"""));
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""
+            <ui:InvokeCode Language="VBNet" Code="text = {value}"><ui:InvokeCode.Arguments>
+            <InArgument x:TypeArguments="x:String" x:Key="plain">a</InArgument><InArgument x:TypeArguments="x:Boolean" x:Key="ready">[True]</InArgument>
+            </ui:InvokeCode.Arguments></ui:InvokeCode>
+            """));
+    }
+
+    [Theory]
+    [InlineData("VBNet", "Dim value As String = Read()&#xA;text = New NetworkCredential(&quot;&quot;, value).Password", 0)]
+    [InlineData("VBNet", "Dim value = Read()&#xA;text = New NetworkCredential(&quot;&quot;, value).Password", 1)]
+    [InlineData("VBNet", "Dim value As SecureString = Read()&#xA;text = New NetworkCredential(&quot;&quot;, value).Password", 1)]
+    [InlineData("CSharp", "string value = Read(); text = new NetworkCredential(&quot;&quot;, value).Password;", 0)]
+    [InlineData("CSharp", "var value = Read(); text = new NetworkCredential(&quot;&quot;, value).Password;", 1)]
+    [InlineData("CSharp", "System.Security.SecureString value = Read(); text = new NetworkCredential(&quot;&quot;, value).Password;", 1)]
+    // Another block can declare the name again with the other type.
+    [InlineData("CSharp", "{ string value = Read(); } { SecureString value = Read(); text = new NetworkCredential(&quot;&quot;, value).Password; }", 1)]
+    public void TheTypeInCodeTellsAProtectedValue(string language, string code, int count) =>
+        Assert.Equal(count, Count("SUPER-SEC-008", $"""<ui:InvokeCode Language="{language}" Code="{code}" />"""));
+
+    // Both results of a condition are hardcoded, and an old statement in a comment still ships.
+    [Theory]
+    [InlineData("CSharp", "var password = ready ? \"@@\" : \"Rose-Field-1234\";", 1)]
+    [InlineData("CSharp", "var password = Read() ?? \"@@\";", 1)]
+    [InlineData("CSharp", "var password = mode == \"@@\" ? first : second;", 0)]
+    [InlineData("VBNet", "Rem Connect(\"Server=orders;Password=@@\")", 1)]
+    [InlineData("VBNet", "Dim password = If(mode = \"production\", \"@@\", Read())", 1)]
+    public void FindsCredentialsBehindConditionsAndRemarks(string language, string code, int count) => Assert.Equal(count,
+        Count("SUPER-SEC-001", $"""<ui:InvokeCode Language="{language}" Code="{SecurityElement.Escape(code.Replace("@@", "Tulip" + "-River-" + "4821", StringComparison.Ordinal))}" />"""));
+
     // Native code returns other text through a pointer too.
     [Theory]
     [InlineData("CSharp", "var ptr = Marshal.StringToHGlobalUni(&quot;order&quot;); text = Marshal.PtrToStringUni(ptr);", 0)]

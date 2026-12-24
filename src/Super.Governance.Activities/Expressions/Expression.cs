@@ -13,11 +13,12 @@ internal readonly record struct Literal(string Text, bool Dynamic = false, strin
 // the whole text and knows which parts are only available at run time.
 internal sealed class Expression
 {
+    private const int MaxTypeArguments = 64;
     private readonly bool _csharp;
     private readonly Func<string, bool?> _declares;
-    // Names that code declares, true for a variable and false for a constant. In VB a variable can
-    // have the name of a type or function, as in Dim path = "...".
-    private readonly Dictionary<string, bool> _locals;
+    private readonly Func<string, string?> _typeOf;
+    // Names that the code declares. In VB a variable can have the name of a type or function, as in Dim path = "...".
+    private readonly Dictionary<string, Local> _locals;
     private readonly List<Literal> _literals = [];
     // Index of the other bracket of a pair, and of the bracket that opens around a token, or -1.
     // The last one counts the commas between that bracket and the token.
@@ -30,35 +31,27 @@ internal sealed class Expression
     internal IReadOnlyList<string> Comments { get; } = [];
     internal IReadOnlyList<Literal> Literals => _literals;
 
+    // Variable is false for a constant and for a type that holds no text. Type is the full name if it matters here.
+    private readonly record struct Local(bool Variable, string? Type);
+
     // declares returns true for a declared name that can hold text, false for one that cannot and
-    // null for any other word.
-    internal Expression(string source, bool csharp, Func<string, bool?>? declares = null)
+    // null for any other word. typeOf returns the full type name of such a name.
+    internal Expression(string source, bool csharp, Func<string, bool?>? declares = null, Func<string, string?>? typeOf = null)
     {
-        (_csharp, _declares) = (csharp, declares ?? (static _ => null));
+        (_csharp, _declares, _typeOf) = (csharp, declares ?? (static _ => null), typeOf ?? (static _ => null));
         var tokens = TokenReader.Read(source.Length > SecretScanner.MaxText ? source[..SecretScanner.MaxText] : source, csharp);
         Tokens = tokens.Where(token => token.Kind != TokenKind.Comment).ToArray();
         Comments = tokens.Where(token => token.Kind == TokenKind.Comment).Select(token => token.Value).ToArray();
         (_partners, _parents, _arguments, _measured) = (new int[Tokens.Count], new int[Tokens.Count], new int[Tokens.Count], new bool[Tokens.Count + 1]);
         _locals = new(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        bool constant = false; // One declaration can list several constants, and their type can have a namespace.
-        for (int i = 0; i < Tokens.Count; i++)
-            if (csharp ? Tokens[i].Is(";") : Tokens[i].Is("\n") || Tokens[i].Is(":"))
-                constant = false;
-            else if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
-                continue;
-            else if (IsWord(i, csharp ? "const" : "Const"))
-                constant = true;
-            else if (constant && (At(i + 1).Is("=") || !csharp && IsWord(i + 1, "As")))
-                _locals[name.Value] = false;
-            else if (!csharp && (IsWord(i - 1, "Dim", "Each", "From", "Using") || IsWord(i + 1, "As")))
-                _locals.TryAdd(name.Value, true);
         ReadChains();
+        ReadDeclarations();
         ReadLiterals();
     }
 
     private Expression(string literal)
     {
-        (_declares, _locals) = (static _ => null, []);
+        (_declares, _typeOf, _locals) = (static _ => null, static _ => null, []);
         Tokens = [new(TokenKind.Text, literal)];
         (_partners, _parents, _arguments, _measured) = ([-1], [-1], [0], [false, false]);
         _literals.Add(new(literal));
@@ -79,12 +72,15 @@ internal sealed class Expression
         Token previous = At(index - 1), next = At(index + 1);
         if (next.Is(":=") || _csharp && (next.Is("=") || next.Is(":") && (previous.Is("(") || previous.Is(","))))
             return false;
-        if (_locals.TryGetValue(token.Value, out bool variable))
-            return variable;
+        if (_locals.TryGetValue(token.Value, out var local))
+            return local.Variable;
         if (_declares(token.Value) is { } text)
             return text;
         return !Vocabulary.Known.Contains(token.Value, _csharp);
     }
+
+    // Full type name of a declared name, or null if it is unknown. The code can declare a name of the workflow again.
+    internal string? TypeOf(string name) => _locals.TryGetValue(name, out var local) ? local.Type : _typeOf(name);
 
     // A call that reads a file, the environment or another source, as in File.ReadAllText("command.txt").
     internal bool IsExternal(int index) => At(index) is { Kind: TokenKind.Word, Member: true } member
@@ -174,13 +170,113 @@ internal sealed class Expression
                 : (Tokens[i].Is("(") || Tokens[i].Is("[")) && _measured[After(i)];
     }
 
+    // Finds what the code declares. This needs no grammar: in VB a keyword stands next to the name, and in C# a type.
+    private void ReadDeclarations()
+    {
+        // One declaration can list several names. They stand between the same brackets, or outside of any.
+        bool constant = false, list = false;
+        int around = -1;
+        for (int i = 0; i < Tokens.Count; i++)
+        {
+            if (_csharp ? Tokens[i].Is(";") : Tokens[i].Is("\n") || Tokens[i].Is(":"))
+                (constant, list) = (false, false);
+            if (Tokens[i] is not { Kind: TokenKind.Word, Member: false } name)
+                continue;
+            if (IsWord(i, _csharp ? "const" : "Const"))
+                constant = true;
+            else if (constant && (At(i + 1).Is("=") || !_csharp && IsWord(i + 1, "As")))
+                Declare(name.Value, null, constant: true);
+            // The end of "For Each row As DataRow In rows" names a type.
+            else if (IsParameter(i) || (_csharp ? IsWord(i + 1, "in") || IsWord(i - 1, "let", "into") : IsWord(i + 1, "In") && !IsWord(i - 1, "As")))
+                Declare(name.Value, _csharp ? TypeBefore(i) : null);
+            else if (_csharp ? TypeBefore(i) is not null : IsWord(i - 1, "Dim", "Static", "Each", "From", "Using", "Let") || IsWord(i + 1, "As"))
+            {
+                Declare(name.Value, _csharp ? TypeBefore(i) : TypeAfter(i + 1));
+                // The arguments of a call can declare a name too, as in TryRead(out string text, other).
+                if (_csharp ? At(i + 1).Is("=") || At(Enclosing(i)) is { Kind: TokenKind.None } or { Value: "{" } : !IsWord(i - 1, "Each", "From"))
+                    (list, around) = (true, Enclosing(i));
+            }
+            else if (list && At(i - 1).Is(",") && Enclosing(i) == around
+                && (!_csharp || (At(i + 1).Is("=") || At(i + 1).Is(",") || At(i + 1).Is(";")) && !IsTypeArgument(i)))
+                Declare(name.Value, null);
+        }
+    }
+
+    // Another block can declare the same name again.
+    private void Declare(string name, string? type, bool constant = false)
+    {
+        bool variable = !constant && !Vocabulary.Numbers.Contains(type ?? "", _csharp);
+        type = Vocabulary.TypeName(type ?? "", _csharp);
+        if (_locals.TryGetValue(name, out var other))
+            (variable, type) = (variable || other.Variable, type == other.Type ? type : null);
+        _locals[name] = new(variable, type);
+    }
+
+    // Function(path) and Sub(path) in VB, path => and (path, text) => in C#. var (path, text) declares names as well.
+    private bool IsParameter(int index)
+    {
+        if (_csharp && At(index + 1).Is("=>"))
+            return !IsWord(index, "null", "default") && !IsWord(Enclosing(index) - 1, "switch");
+        int open = Enclosing(index);
+        return At(open).Is("(") && (At(index + 1).Is(",") || At(index + 1).Is(")")) && (_csharp
+            ? (At(After(open)).Is("=>") || IsWord(open - 1, "var")) && !IsTypeArgument(index) : IsWord(open - 1, "Function", "Sub"));
+    }
+
+    // Last word of the type in "path As System.String", or null for an array and any other type with arguments.
+    private string? TypeAfter(int keyword)
+    {
+        if (!IsWord(keyword, "As"))
+            return null;
+        int last = IsWord(keyword + 1, "New") ? keyword + 2 : keyword + 1;
+        while (At(last + 1).Is(".") && At(last + 2).Kind == TokenKind.Word)
+            last += 2;
+        return At(last).Kind == TokenKind.Word && !At(last + 1).Is("(") ? At(last).Value : null;
+    }
+
+    // The word before a C# name that is its type, as in System.String path, string[] files or List<string> names. An array
+    // and a type with arguments give an empty text. Null if the name is not being declared.
+    private string? TypeBefore(int index)
+    {
+        Token type = At(index - 1), next = At(index + 1);
+        if (!(next.Is("=") || next.Is(";") || next.Is(",") || next.Is(")") || IsWord(index + 1, "in", "when")) && !(next.Is(":") && type.Kind == TokenKind.Word))
+            return null;
+        if (type.Kind == TokenKind.Word)
+            return Vocabulary.NoTypes.Contains(type.Value, _csharp) || Vocabulary.NoTypes.Contains(Tokens[index].Value, _csharp) ? null : type.Value;
+        // string? path = "..." has no colon, unlike ready ? first : second.
+        if (type.Is("?"))
+            return At(index - 2) is { Kind: TokenKind.Word } nullable ? nullable.Value : At(index - 2).Is("]") || At(index - 2).Is(">") ? "" : null;
+        if (type.Is("]"))
+            return Open(index - 1) >= 0 && At(Open(index - 1) - 1).Kind == TokenKind.Word
+                && Enumerable.Range(Open(index - 1) + 1, index - 2 - Open(index - 1)).All(i => Tokens[i].Is(",")) ? "" : null;
+        return type.Is(">") && !next.Is(",") && !next.Is(")") && EndsTypeArguments(index - 1) ? "" : null;
+    }
+
+    // Tells List<string> names from count > limit. The word at index stands behind the bracket, or inside for IsTypeArgument.
+    private bool EndsTypeArguments(int close) => TypeArguments(close, depth: 0);
+    private bool IsTypeArgument(int index) => TypeArguments(index - 1, depth: 1);
+
+    private bool TypeArguments(int last, int depth)
+    {
+        for (int i = last; i > 0 && last - i < MaxTypeArguments; i--)
+            if (Tokens[i].Is(">"))
+                depth++;
+            else if (Tokens[i].Is("<") && --depth == 0)
+                return Tokens[i - 1].Kind == TokenKind.Word;
+            else if (Tokens[i] is not ({ Kind: TokenKind.Word } or { Kind: TokenKind.Symbol, Value: "<" or "," or "." or "[" or "]" or "?" }))
+                return false;
+        return false;
+    }
+
     // State of one pair of brackets: the argument that is being read and its current operand.
     private sealed class Level
     {
         internal string Call = "", Separator = "";
-        internal bool Group, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type;
+        // Chooses says that the bracket returns one of its texts, like If(...) and the arms of a C# switch.
+        // Compared says that Name is the other side of a comparison.
+        internal bool Group, Chooses, Value, AnyDynamic, HasText, Dynamic, Known, PartDynamic, Number, Type, Compared;
         internal int Open, Argument, Chains, FirstLiteral;
-        internal string? Outer, Name, Key, Target, Part;
+        // Assigned receives the result of a condition, whatever names the condition itself contains.
+        internal string? Outer, Name, Assigned, Key, Target, Part;
         internal readonly StringBuilder Text = new();
     }
 
@@ -225,12 +321,14 @@ internal sealed class Expression
         Token previous = At(index - 1);
         bool group = IsGroup(index);
         string call = previous.Kind == TokenKind.Word && !group ? previous.Value : "";
-        bool same = group || Vocabulary.PassThrough.Contains(call, _csharp);
+        bool chooses = Vocabulary.PassThrough.Contains(call, _csharp) || _csharp && call == "switch" && At(index).Is("{");
+        bool same = group || chooses;
         return new()
         {
             Open = index,
             Call = call,
             Group = group,
+            Chooses = chooses,
             Outer = same ? parent.Name ?? parent.Outer : null,
             Value = same && parent.Value && parent.Name is null,
             FirstLiteral = _literals.Count,
@@ -293,18 +391,26 @@ internal sealed class Expression
     {
         EndOperand(level);
         bool compares = separator is "=" or "==" or "!=" or "<>" or "<" or ">" or "<=" or ">=";
+        // Text in front of these signs belongs to a condition or a pattern, so nothing receives it.
+        bool condition = compares || separator is "?" or "&&" or "||" or "=>";
         if (level.HasText)
         {
             string text = level.Text.ToString();
-            string? name = level.Name ?? (level.Argument != 1 ? null
+            string? name = condition && !level.Compared ? null : level.Name ?? (level.Argument != 1 || level.Chooses ? null
                 : IsWord(level.Open - 1, "NetworkCredential") ? "password" : level.Key) ?? level.Outer;
-            _literals.Add(new(text, level.Dynamic, name, level.Value && level.Name is null && !compares));
+            _literals.Add(new(text, level.Dynamic, name, level.Value && level.Name is null && !condition));
             if (level.Argument == 0 && separator == "," && !level.Dynamic)
                 level.Key = text;
         }
         // A colon names a C# argument, but it also separates the two results of a condition.
-        bool names = compares || separator == ":=" || separator == ":" && level.Separator is "" or ",";
-        level.Name = names ? level.Target ?? "" : null;
+        bool assigns = separator is "=" or ":=" or "+=" or "&=" or "??=" || separator == ":" && level.Separator is "" or ",";
+        if (assigns)
+            level.Assigned = level.Target ?? "";
+        else if (separator is "," or ";" or "\n" || !_csharp && separator == ":")
+            level.Assigned = null;
+        level.Name = assigns || compares ? level.Target ?? "" : separator is "?" or ":" or "??" or "=>" ? level.Assigned : null;
+        // VB uses one sign for both.
+        level.Compared = compares && !(_csharp && separator == "=");
         level.AnyDynamic |= level.Dynamic;
         level.Argument += separator == "," ? 1 : 0;
         if (separator is ";" or "\n")

@@ -118,9 +118,7 @@ internal static class InsecureTransport
             next++;
         if (type && code.CSharp && code.At(next).Kind == TokenKind.Word)
             next++;
-        if (code.At(next).Is("??")) // ??=
-            next++;
-        return (code.At(next).Is("=") || code.At(next).Is("+=")) && IsFunction(code, next + 1, copies: !type);
+        return code.At(next) is { Kind: TokenKind.Symbol, Value: "=" or "+=" or "??=" } && IsFunction(code, next + 1, copies: !type);
     }
 
     // The value is neither empty nor, unless copies count, the callback of another object.

@@ -139,14 +139,17 @@ internal sealed class WorkflowScan
         string? language = Member(activity, "Language")?.Model.DefinedExpression;
         bool csharp = language is null ? CSharp : IsCSharp(language);
         // The code reads the arguments of the activity by name. One of them can be called path, like the type.
-        var arguments = Members(activity).Select(member => member.Name).ToHashSet(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        return new(Unquote(code.Model.DefinedExpression ?? ""), csharp, name => arguments.Contains(name) ? true : null);
+        var arguments = new Dictionary<string, string>(csharp ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        foreach (var member in Members(activity))
+            arguments.TryAdd(member.Name, TypeName(member.Model.Type));
+        return new(Unquote(code.Model.DefinedExpression ?? ""), csharp,
+            name => arguments.TryGetValue(name, out string? type) ? CanHoldText(type) : null, arguments.GetValueOrDefault);
     }
 
     // Studio shows a Literal<string> between quotes and does not escape its content.
     private Expression Read(string? source, bool? literal = false, bool constants = false) =>
         literal == true ? Expression.FromLiteral(Unquote(source ?? "")) : new(source ?? "", CSharp, name =>
-            constants && _constants.Value.Contains(name) ? false : _types.TryGetValue(name, out string? type) ? CanHoldText(type) : null);
+            constants && _constants.Value.Contains(name) ? false : _types.TryGetValue(name, out string? type) ? CanHoldText(type) : null, TypeOf);
 
     internal static string Unquote(string text) =>
         text.Length > 1 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;

@@ -40,6 +40,18 @@ internal static class Vocabulary
         Marshal Runtime InteropServices Diagnostics Process ProcessStartInfo ProcessWindowStyle AppWinStyle Exception
         """);
 
+    // C# words that can stand in front of a name without being its type, or that cannot be a name.
+    internal static readonly WordSet NoTypes = new("""
+        return await throw case in is as else when new goto out ref do yield not and or params this base select where orderby on equals
+        by ascending descending from join group let into lock checked unchecked stackalloc typeof sizeof nameof default null true false
+        using global static readonly async const if while for foreach switch try catch finally break continue
+        """);
+
+    // The types that tell a protected password from plain text. Code usually imports their namespaces.
+    internal static string? TypeName(string word, bool csharp) =>
+        Text.Contains(word, csharp) ? "System.String" : Protected.Contains(word, csharp) ? "System.Security.SecureString" : null;
+    private static readonly WordSet Text = new("String string"), Protected = new("SecureString");
+
     // A bracket after one of these holds an operand and no arguments.
     internal static readonly WordSet Operators = new("""
         And AndAlso Or OrElse Xor Not Is IsNot Like Mod In To Step Return Then Else ElseIf While Until Case Throw Await

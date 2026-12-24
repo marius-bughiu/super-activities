@@ -91,7 +91,7 @@ internal sealed class CredentialText
     }
 
     // Tokens that turn a protected credential into text. ST-SEC-009 covers SecureString variables
-    // and arguments, so skipDeclared leaves them out.
+    // and arguments, so skipDeclared leaves them out. A String was never protected.
     internal IEnumerable<Range> Conversions(Expression value, bool skipDeclared = false)
     {
         bool? marshals = null;
@@ -102,7 +102,7 @@ internal sealed class CredentialText
                 continue;
             bool pointer = value.IsWord(i, "PtrToStringUni", "PtrToStringBSTR", "PtrToStringAnsi", "PtrToStringAuto", "PtrToStringUTF8"), constructor = value.IsWord(i, "NetworkCredential");
             // The output of Get Username/Password, or a .NET credential.
-            bool variable = !token.Member && _scan.TypeOf(token.Value) is "UiPath.Core.Activities.PasswordCredentials" or "System.Net.NetworkCredential";
+            bool variable = !token.Member && value.TypeOf(token.Value) is "UiPath.Core.Activities.PasswordCredentials" or "System.Net.NetworkCredential";
             if (!pointer && !constructor && !variable)
                 continue;
             int close = value.At(i + 1).Is("(") ? value.After(i + 1) : i + 1;
@@ -122,9 +122,18 @@ internal sealed class CredentialText
             // A pointer can lead to any text. This code or an assignment must have made it from a SecureString.
             if (pointer && !(marshals ??= Marshals(value)) && !sources.Any(Pointers().Contains))
                 continue;
-            if (variable || sources.Length > 0 && !(skipDeclared && sources.Any(source => _scan.TypeOf(source) == Secure)))
+            if (variable || sources.Length > 0 && !(skipDeclared && sources.Any(source => value.TypeOf(source) == Secure))
+                && !(constructor && (sources.All(source => value.TypeOf(source) == "System.String") || IsPlainText(value, from, to))))
                 yield return start..end;
         }
+    }
+
+    // The value is joined from parts, or it passes through ToString, Trim or CStr. None of this reads a SecureString.
+    private static bool IsPlainText(Expression value, int start, int end)
+    {
+        int last = value.At(end - 1).Is(")") ? value.Open(end - 1) - 1 : end - 1;
+        return value.IsWord(last, SameText) && !value.IsWord(last, "CObj")
+            || Enumerable.Range(start, end - start).Any(i => (value.At(i).Is("+") || value.At(i).Is("&")) && value.Enclosing(i) == value.Enclosing(start));
     }
 
     private static bool Marshals(Expression value) => Enumerable.Range(0, value.Tokens.Count).Any(index => value.IsWord(index, Marshaling));
@@ -172,7 +181,7 @@ internal sealed class CredentialText
     private bool IsRegex(Expression value, int last)
     {
         if (value.At(last) is { Kind: TokenKind.Word, Member: false } variable)
-            return _scan.TypeOf(variable.Value) == "System.Text.RegularExpressions.Regex";
+            return value.TypeOf(variable.Value) == "System.Text.RegularExpressions.Regex";
         if (value.At(last).Is(")") && value.IsGroup(value.Open(last)))
             last--;
         return value.At(last).Is(")") && value.IsWord(value.Open(last) - 1, "Regex");

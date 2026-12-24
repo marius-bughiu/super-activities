@@ -25,7 +25,7 @@ internal sealed class ProcessCode
             string? declared = !type ? null : _csharp ? Name(i + 1) : code.IsWord(code.Start(i + 1) - 1, "As") ? Name(code.Start(i + 1) - 2) : null;
             if (declared is not null)
                 _infos.Add(declared);
-            if (code.At(i).Is("=") && (code.IsWord(i - 1, "ProcessStartInfo") ? Name(code.Start(i) - 2) : Name(i - 1)) is { } target)
+            if ((code.At(i).Is("=") || code.At(i).Is("??=")) && (code.IsWord(i - 1, "ProcessStartInfo") ? Name(code.Start(i) - 2) : Name(i - 1)) is { } target)
                 (Creates(i + 1) ? _infos : others).Add(target);
         }
         _infos.ExceptWith(others);
@@ -65,7 +65,7 @@ internal sealed class ProcessCode
             // new Process { StartInfo = { Arguments = value } }
             else if (_code.IsWord(i, "StartInfo") && _code.At(i + 1).Is("=") && _code.At(i + 2).Is("{") && InitializesWithValue(i + 2))
                 return word;
-            else if (IsCommandText(i) && _code.At(i - 1).Is(".") && _code.At(i + 1) is { Kind: TokenKind.Symbol, Value: "=" or "+=" or "&=" }
+            else if (IsCommandText(i) && _code.At(i - 1).Is(".") && _code.At(i + 1) is { Kind: TokenKind.Symbol, Value: "=" or "+=" or "&=" or "??=" }
                 && (IsInfo(i - 2) || StartsStatement(i - 1) && blocks.TryPeek(out bool info) && info) && HasValue(i + 2, StatementEnd(i + 2)))
                 return word;
         }

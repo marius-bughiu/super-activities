@@ -46,6 +46,23 @@ public sealed class ProcessCodeTests
     [InlineData("Dim dialog As New OpenFileDialog\ndialog.FileName = command", null)]
     [InlineData("With dialog\n.FileName = command\nEnd With", null)]
     [InlineData("With p.StartInfo\n.FileName = \"a.exe\"\nEnd With\nWith dialog\n.FileName = command\nEnd With", null)]
+    // More places that declare a name.
+    [InlineData("Dim first = \"a.exe\", path = command\nProcess.Start(path)", "Start")]
+    [InlineData("Static path = command\nProcess.Start(path)", "Start")]
+    [InlineData("files.ForEach(Sub(file) Process.Start(file))", "Start")]
+    [InlineData("Run(Function(folder, file) Process.Start(file))", "Start")]
+    [InlineData("Dim ids = From folder In folders, file In folder Select Process.Start(file)", "Start")]
+    [InlineData("Dim ids = From item In items Let path = item.Name Select Process.Start(path)", "Start")]
+    [InlineData("For Each file As String In files\nProcess.Start(\"a.exe\", String.Empty)\nNext", null)]
+    // A number cannot change the command.
+    [InlineData("Dim copies As Integer = Read()\nProcess.Start(\"print.exe\", \"-n \" & copies)", null)]
+    [InlineData("Dim day As System.DateTime = Read()\nProcess.Start(\"print.exe\", day.ToString(\"yyyy\"))", null)]
+    [InlineData("Dim copies = Read()\nProcess.Start(\"print.exe\", \"-n \" & copies)", "Start")]
+    [InlineData("Dim copies As String() = Read()\nProcess.Start(\"print.exe\", copies(0))", "Start")]
+    [InlineData("If ready Then\nDim copies As Integer = Read()\nElse\nDim copies As String = Read()\nProcess.Start(copies)\nEnd If", "Start")]
+    // A comment never runs.
+    [InlineData("Rem Process.Start(command)", null)]
+    [InlineData("Process.Start(\"a.exe\") Rem Process.Start(command)", null)]
     public void FindsProgramsInVisualBasic(string code, string? call)
     {
         Assert.Equal(call, ProcessCode.Find(new(code, csharp: false)));
@@ -64,6 +81,7 @@ public sealed class ProcessCodeTests
     [InlineData("ProcessStartInfo info = new(\"cmd.exe\"); info.Arguments += command; Process.Start(info);", "Arguments")]
     [InlineData("p.StartInfo.FileName = command; p.Start();", "FileName")]
     [InlineData("info = other; Process.Start(info);", "Start")]
+    [InlineData("ProcessStartInfo info = new(\"a.exe\"); info ??= other; Process.Start(info);", "Start")]
     [InlineData("var path = command; Process.Start(path);", "Start")]
     [InlineData("Process.Start(File.ReadAllText(\"command.txt\"));", "Start")]
     [InlineData("p.StartInfo.Arguments = Environment.GetEnvironmentVariable(\"COMMAND\");", "Arguments")]
@@ -79,5 +97,37 @@ public sealed class ProcessCodeTests
     [InlineData("dialog.FileName = command; report.Arguments = command;", null)]
     // C# distinguishes case.
     [InlineData("process.start(command);", null)]
+    // A local variable can still have the name of a type.
+    [InlineData("var Path = command; Process.Start(Path);", "Start")]
+    [InlineData("System.String Path = command; Process.Start(Path);", "Start")]
+    [InlineData("string? Path = command; Process.Start(Path);", "Start")]
+    [InlineData("string[] Path = Read(); Process.Start(Path[0]);", "Start")]
+    [InlineData("Dictionary<string, List<string>> Path = Read(); Process.Start(Path[\"a\"][0]);", "Start")]
+    [InlineData("string first = \"a.exe\", Path = command; Process.Start(Path);", "Start")]
+    [InlineData("string first, Path; Path = command; Process.Start(Path);", "Start")]
+    [InlineData("foreach (var Path in files) Process.Start(Path);", "Start")]
+    [InlineData("if (Find(out string Path)) Process.Start(Path);", "Start")]
+    [InlineData("if (value is string Path) Process.Start(Path);", "Start")]
+    [InlineData("switch (value) { case string Path: Process.Start(Path); break; }", "Start")]
+    [InlineData("switch (value) { case string Path when ready: Process.Start(Path); break; }", "Start")]
+    [InlineData("var (folder, Path) = Read(); Process.Start(Path);", "Start")]
+    [InlineData("void Open(string Path) { Process.Start(Path); }", "Start")]
+    [InlineData("files.ForEach(Path => Process.Start(Path));", "Start")]
+    [InlineData("Run((folder, Path) => Process.Start(Path));", "Start")]
+    [InlineData("var ids = from Path in files select Process.Start(Path);", "Start")]
+    [InlineData("var ids = from item in items let Path = item.Name select Process.Start(Path);", "Start")]
+    [InlineData("ProcessStartInfo info = new(\"cmd.exe\"); info.Arguments ??= command; Process.Start(info);", "Arguments")]
+    // Nothing here declares Path or DateTime.
+    [InlineData("var tool = Path.Combine(\"C:\\Tools\", \"a.exe\"); Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]
+    [InlineData("var folder = ready ? Path : other; Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]
+    [InlineData("bool more = count > Path; Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]
+    [InlineData("if (value is not Path) return; Process.Start(\"a.exe\", Path.DirectorySeparatorChar.ToString());", null)]
+    [InlineData("var first = value as Func<string, DateTime, bool>; Process.Start(\"a.exe\", DateTime.Now.ToString(\"yyyy\"));", null)]
+    [InlineData("Run((Func<string, DateTime, bool> check) => Process.Start(\"a.exe\", DateTime.Now.ToString(\"yyyy\")));", null)]
+    [InlineData("var name = value switch { DateTime => 1, _ => 2 }; Process.Start(\"a.exe\", DateTime.Now.ToString(\"yyyy\"));", null)]
+    // A number cannot change the command.
+    [InlineData("int copies = Read(); Process.Start(\"print.exe\", \"-n \" + copies);", null)]
+    [InlineData("var copies = Read(); Process.Start(\"print.exe\", \"-n \" + copies);", "Start")]
+    [InlineData("{ int copies = Read(); } { string copies = Read(); Process.Start(copies); }", "Start")]
     public void FindsProgramsInCSharp(string code, string? call) => Assert.Equal(call, ProcessCode.Find(new(code, csharp: true)));
 }

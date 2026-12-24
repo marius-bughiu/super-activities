@@ -47,7 +47,7 @@ internal sealed class TokenReader
                 return;
             if (char.IsWhiteSpace(c))
                 Space(c, depth);
-            else if (_csharp ? c == '/' && Peek(1) is '/' or '*' : c == '\'')
+            else if (_csharp ? c == '/' && Peek(1) is '/' or '*' : c is '\'' or '\u2018' or '\u2019' || IsRemark())
                 Comment();
             else if (!TryText() && !TryWord())
                 Symbol(ref depth);
@@ -63,10 +63,13 @@ internal sealed class TokenReader
             Add(TokenKind.Symbol, "\n");
     }
 
+    // VB also starts a comment with the word REM, except in [Rem] or as part of a longer word.
+    private bool IsRemark() => Peek(0) is 'R' or 'r' && Peek(1) is 'E' or 'e' && Peek(2) is 'M' or 'm' && !IsWord(Peek(3));
+
     private void Comment()
     {
         bool block = _csharp && Peek(1) == '*';
-        int start = _index + (_csharp ? 2 : 1);
+        int start = _index + (_csharp ? 2 : IsRemark() ? 3 : 1);
         int end = _source.IndexOf(block ? "*/" : "\n", Math.Min(start, _source.Length), StringComparison.Ordinal);
         if (end < 0)
             end = _source.Length;
@@ -253,7 +256,7 @@ internal sealed class TokenReader
             _index = end;
             return;
         }
-        string? pair = Array.Find(Pairs, candidate => candidate[0] == c && candidate[1] == next);
+        string? pair = c == '?' && next == '?' && Peek(2) == '=' ? "??=" : Array.Find(Pairs, candidate => candidate[0] == c && candidate[1] == next);
         depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
         Add(TokenKind.Symbol, pair ?? c.ToString());
         _index += pair?.Length ?? 1;

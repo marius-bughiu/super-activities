@@ -73,6 +73,37 @@ public sealed class ExpressionTests
     [InlineData("Password = If(debug, \"y\", \"x\")", false, "Password")]
     [InlineData("ready ? \"y\" : \"x\"", true, null)]
     [InlineData("Send(\"user\", \"other\", \"x\")", true, null)]
+    // Each result of a condition has the name of what receives it.
+    [InlineData("var password = ready ? \"x\" : \"y\";", true, "password")]
+    [InlineData("var password = ready ? \"y\" : \"x\";", true, "password")]
+    [InlineData("string? password = mode == \"z\" ? \"y\" : \"x\";", true, "password")]
+    [InlineData("password = first ? second ? \"y\" : \"x\" : \"z\"", true, "password")]
+    [InlineData("password = Read() ?? \"x\"", true, "password")]
+    [InlineData("password ??= \"x\"", true, "password")]
+    [InlineData("password += \"x\"", true, "password")]
+    [InlineData("password &= \"x\"", false, "password")]
+    [InlineData("Func<string> password = () => \"x\";", true, "password")]
+    [InlineData("password = mode switch { \"y\" => \"x\", _ => \"z\" }", true, "password")]
+    [InlineData("password = mode switch { \"y\" => \"z\", _ => \"x\" }", true, "password")]
+    [InlineData("Connect(password: ready ? \"y\" : \"x\")", true, "password")]
+    [InlineData("headers[\"Authorization\"] = ready ? \"y\" : \"x\"", true, "Authorization")]
+    [InlineData("headers.Add(\"Authorization\", ready ? \"y\" : \"x\")", true, "Authorization")]
+    [InlineData("new NetworkCredential(\"user\", ready ? \"y\" : \"x\")", true, "password")]
+    [InlineData("password = If(mode = \"z\", \"x\", \"y\")", false, "password")]
+    // The condition itself keeps its own name, or none.
+    [InlineData("password = mode == \"x\" ? first : second", true, "mode")]
+    [InlineData("password = \"x\" == mode ? first : second", true, null)]
+    [InlineData("password = \"x\".Equals(mode) ? first : second", true, null)]
+    [InlineData("password = mode is \"x\" ? first : second", true, null)]
+    [InlineData("password = ready && mode is \"x\" ? first : second", true, null)]
+    [InlineData("password = mode switch { \"x\" => first, _ => second }", true, null)]
+    [InlineData("password = If(\"x\" = mode, first, second)", false, null)]
+    [InlineData("If password = \"x\" AndAlso user = \"y\" Then Send()", false, "password")]
+    [InlineData("if (password == \"x\" && user == \"y\") Send();", true, "password")]
+    // The next statement has nothing to do with it.
+    [InlineData("password = ready ? first : second; Send(\"x\");", true, null)]
+    [InlineData("password = first : Send(\"x\")", false, null)]
+    [InlineData("switch (mode) { case \"x\": password = first; break; }", true, null)]
     public void NamesTheValue(string source, bool csharp, string? name)
     {
         var literal = new Expression(source, csharp).Literals.Single(literal => literal.Text == "x");
@@ -87,8 +118,14 @@ public sealed class ExpressionTests
     [InlineData("Lookup(\"x\")", false)]
     [InlineData("name = \"x\"", false)]
     [InlineData("name <> \"x\"", false)]
-    public void KnowsWhichTextBecomesTheValue(string source, bool isValue) =>
-        Assert.Equal(isValue, new Expression(source, csharp: false).Literals.Single(literal => literal.Text == "x").IsValue);
+    [InlineData("\"x\" = name", false)]
+    [InlineData("ready ? \"x\" : \"y\"", true, true)]
+    [InlineData("Read() ?? \"x\"", true, true)]
+    [InlineData("name == \"x\" ? \"y\" : \"z\"", false, true)]
+    [InlineData("name switch { \"y\" => \"x\", _ => \"z\" }", true, true)]
+    [InlineData("name switch { \"x\" => \"y\", _ => \"z\" }", false, true)]
+    public void KnowsWhichTextBecomesTheValue(string source, bool isValue, bool csharp = false) =>
+        Assert.Equal(isValue, new Expression(source, csharp).Literals.Single(literal => literal.Text == "x").IsValue);
 
     [Theory]
     [InlineData("name", true)]
@@ -185,6 +222,18 @@ public sealed class ExpressionTests
         Assert.Equal([" first", " second "], code.Comments);
         Assert.DoesNotContain(code.Tokens, token => token.Kind == TokenKind.Comment);
         Assert.Equal([" note"], new Expression("total = 1 ' note", csharp: false).Comments);
+    }
+
+    // VB also has the keyword REM and accepts typographic quotes, which people paste from a document.
+    [Fact]
+    public void ReadsEveryKindOfVisualBasicComment()
+    {
+        var code = new Expression("total = 1 Rem first\nREM Process.Start(command)\nremark = [Rem] \u2019 third\n\u2018 fourth\nrem", csharp: false);
+        Assert.Equal([" first", " Process.Start(command)", " third", " fourth"], code.Comments);
+        Assert.Equal(["total", "remark", "Rem"], code.Tokens.Where(token => token.Kind == TokenKind.Word).Select(token => token.Value));
+        code = new Expression("rem = total;", csharp: true);
+        Assert.Empty(code.Comments);
+        Assert.True(code.IsReference(0) is false && code.IsReference(2));
     }
 
     [Fact]
