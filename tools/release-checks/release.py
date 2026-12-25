@@ -17,8 +17,11 @@ from package_history import ROOT, git
 
 CHECKS = ROOT / "tools/release-checks"
 GOVERNANCE = "M.Super.Governance.Activities"
+AUDIT = "M.Super.Audit.Activities"
+HTTP = "M.Super.Http.Activities"
 MCP = "M.Super.Mcp.Activities"
-SHARED = {"OAuth": ("M.Super.Http.Activities", MCP), "Scopes": ("M.Super.Coordination.Activities", MCP), "Processes": (MCP,)}
+SHARED = {"OAuth": (HTTP, AUDIT, MCP), "OAuthClient": (HTTP, AUDIT), "Chain": (AUDIT, manifest.CLI), "Cloud": (AUDIT,),
+          "Scopes": ("M.Super.Coordination.Activities", MCP), "Processes": (MCP,)}
 TOOLS = ["dotnet", ROOT / "tools/ReleaseTools/bin/Release/net10.0/ReleaseTools.dll"]
 
 

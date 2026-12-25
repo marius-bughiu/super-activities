@@ -500,7 +500,7 @@ internal sealed partial class ExtensionDispatchTrackingParticipant : TrackingPar
             // constructor preserves the live ActivityInfo and computes values on first read.
             // Replayed identities never enter this path. Variables are never requested.
             var live = new ActivityStateRecord(asr.InstanceId, asr.RecordNumber, asr.Activity, asr.State);
-            return policy.Filter(activity, live.Arguments, ProtectingRecords, settings);
+            return policy.Filter(activity, live.Arguments, ProtectingRecords, settings, _fingerprints);
         }
         catch (Exception ex)
         {

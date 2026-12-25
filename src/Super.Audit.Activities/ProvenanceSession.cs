@@ -16,7 +16,7 @@ internal sealed class ProvenanceSession : IProvenanceSession
     private readonly RunContext _run;
     private readonly AssemblyInventory _inventory;
     private readonly List<LoadedAssembly> _loaded = new();
-    private readonly object _header;
+    private readonly Header _header;
     private readonly DateTime _started = DateTime.UtcNow;
     private bool _disposed;
 
@@ -28,23 +28,20 @@ internal sealed class ProvenanceSession : IProvenanceSession
         // File lookup must use the executor's original path, never a masked display
         // string, environment override or workflow argument.
         var package = ProvenancePackage.Read(directory, job.ProcessVersion, job.ProcessKey);
-        _header = new
-        {
-            run.JobId, run.WorkflowInstanceId, run.TraceId, run.IsChildExecutor, run.ResumeSuspended,
-            processName = Safe("processName", run.ProcessName),
-            processVersion = Safe("processVersion", run.ProcessVersion),
-            host = Safe("host", run.MachineName),
-            os = Safe("os", RuntimeInformation.OSDescription),
-            dotNetVersion = Safe("dotNetVersion", run.DotNetVersion),
-            robotVersion = Safe("robotVersion", RobotVersion()),
-            workflowVersion = Safe("workflowVersion", run.WorkflowVersion),
-            superVersion = Safe("superVersion", run.SuperVersion),
-            package = package with
+        _header = new(run.JobId, run.WorkflowInstanceId, run.TraceId, run.IsChildExecutor, run.ResumeSuspended,
+            processName: Safe("processName", run.ProcessName),
+            processVersion: Safe("processVersion", run.ProcessVersion),
+            host: Safe("host", run.MachineName),
+            os: Safe("os", RuntimeInformation.OSDescription),
+            dotNetVersion: Safe("dotNetVersion", run.DotNetVersion),
+            robotVersion: Safe("robotVersion", RobotVersion()),
+            workflowVersion: Safe("workflowVersion", run.WorkflowVersion),
+            superVersion: Safe("superVersion", run.SuperVersion),
+            package: package with
             {
                 Id = Safe("packageId", package.Id), Version = Safe("packageVersion", package.Version),
                 Sha256 = Digest("sha256", package.Sha256), SignerSha256 = Digest("signerSha256", package.SignerSha256)
-            }
-        };
+            });
 
         _inventory = new AssemblyInventory(directory, owner.Extensions
             .Select(extension => ExtensionDiscovery.ImplementationType(extension).Assembly).Distinct());
@@ -52,6 +49,12 @@ internal sealed class ProvenanceSession : IProvenanceSession
         {
             var initial = _inventory.Drain();
             Publish(Kind, new { job = _header, initialCount = initial.Length, _inventory.Truncated }, _started);
+            // The envelope of the trail already names the process and the machine.
+            Audit("package", new
+            {
+                _header.os, _header.dotNetVersion, _header.robotVersion, _header.workflowVersion, _header.superVersion,
+                _header.package, initialCount = initial.Length, _inventory.Truncated
+            }, _started);
             Append(initial, initialLoad: true);
         }
         catch
@@ -60,6 +63,11 @@ internal sealed class ProvenanceSession : IProvenanceSession
             throw;
         }
     }
+
+    // The names and the order are part of the JSON record.
+    private sealed record Header(Guid? JobId, Guid WorkflowInstanceId, string TraceId, bool? IsChildExecutor, bool? ResumeSuspended,
+        string? processName, string? processVersion, string? host, string? os, string? dotNetVersion, string? robotVersion,
+        string? workflowVersion, string? superVersion, ProvenancePackage package);
 
     // The Robot API assembly version is the SDK version. Only a recognized executor
     // entry assembly provides evidence of the Robot host build.
@@ -104,7 +112,41 @@ internal sealed class ProvenanceSession : IProvenanceSession
             Publish(Kind + ".assembly", new { index = _loaded.Count - 1, initialLoad, assembly = Describe(item) },
                 initialLoad ? _started : DateTime.UtcNow);
         }
+        AuditAssemblies(additions, initialLoad);
     }
+
+    // The trail keeps many assemblies in one record. Each one would otherwise use up a place in the chain.
+    private void AuditAssemblies(LoadedAssembly[] additions, bool initialLoad)
+    {
+        if (AuditTrailExtension.In(_owner) == null) return;
+        var batch = new List<object>();
+        int length = 0;
+        foreach (var item in additions)
+        {
+            object described = Describe(item);
+            // Names and versions have a fixed maximum, so one of them always fits.
+            int size = JsonSerializer.Serialize(described, Json).Length + 1;
+            if (length + size > AuditJson)
+            {
+                Send();
+                length = 0;
+            }
+            batch.Add(described);
+            length += size;
+        }
+        if (batch.Count > 0) Send();
+
+        void Send()
+        {
+            Audit("assemblies", new { initialLoad, assemblies = batch }, initialLoad ? _started : DateTime.UtcNow);
+            batch.Clear();
+        }
+    }
+
+    private const int AuditJson = SecurityRecord.MaxProvenance - 64;
+
+    private void Audit(string kind, object data, DateTime time) =>
+        AuditTrailExtension.In(_owner)?.Describe(_owner, _run, kind, JsonSerializer.Serialize(data, Json), time);
 
     public void Drain()
     {
@@ -147,11 +189,15 @@ internal sealed class ProvenanceSession : IProvenanceSession
             string[] Names(string[] names) => names.Select(name => Safe("assemblyName", name) ?? "[withheld]").ToArray();
             drift = new(Names(difference.Added), Names(difference.Removed), Names(difference.Changed));
             if (drift.Added.Length + drift.Removed.Length + drift.Changed.Length > 0)
-                Publish(Kind + ".drift", new
+            {
+                var counts = new
                 {
                     added = drift.Added.Length, removed = drift.Removed.Length, changed = drift.Changed.Length,
                     _inventory.Truncated
-                }, DateTime.UtcNow);
+                };
+                Publish(Kind + ".drift", counts, DateTime.UtcNow);
+                Audit("drift", counts, DateTime.UtcNow);
+            }
         }
         return Serialize(Kind + ".snapshot", new
         {

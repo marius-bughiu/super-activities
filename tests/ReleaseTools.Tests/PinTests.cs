@@ -136,6 +136,16 @@ public sealed class PinTests : IDisposable
     [InlineData("M.Super.Extensions.Abstractions-v", "Shared/Secrets", true, "SecretFormats.cs")]
     [InlineData("M.Super.Cli-v", "Shared/Secrets", true)]
     [InlineData("M.Super.Cli-v", "Shared/Secrets", true, "SecretFormats.cs")]
+    [InlineData("M.Super.Http.Activities-v", "Shared/OAuthClient", true)]
+    [InlineData("M.Super.Http.Activities-v", "Shared/Cloud", false)]
+    [InlineData("M.Super.Mcp.Activities-v", "Shared/OAuthClient", false)]
+    [InlineData("M.Super.Audit.Activities-v", "Shared/OAuth", true)]
+    [InlineData("M.Super.Audit.Activities-v", "Shared/OAuthClient", true)]
+    [InlineData("M.Super.Audit.Activities-v", "Shared/Chain", true)]
+    [InlineData("M.Super.Audit.Activities-v", "Shared/Cloud", true)]
+    [InlineData("M.Super.Audit.Activities-v", "Shared", false)]
+    [InlineData("M.Super.Cli-v", "Shared/Chain", true)]
+    [InlineData("M.Super.Cli-v", "Shared/OAuth", false)]
     public void LinkedSourceChangesAffectOnlyPackagesThatCompileThem(string prefix, string directory, bool usesSharedSource,
         string file = "Workflow.cs")
     {

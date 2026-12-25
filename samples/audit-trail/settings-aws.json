@@ -1,0 +1,10 @@
+{
+  "Super.Audit.Trail.Enabled": true,
+  "Super.Audit.Trail.Directory": "/var/lib/super-activities/audit",
+  "Super.Audit.Trail.Signer": "Kms",
+  "Super.Audit.Trail.Key": "arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+  "Super.Audit.Trail.Aws.Bucket": "sample-robot-audit",
+  "Super.Audit.Trail.Aws.Region": "eu-central-1",
+  "Super.Audit.Trail.Aws.Prefix": "production",
+  "Super.Audit.Trail.Aws.RetentionDays": 365
+}

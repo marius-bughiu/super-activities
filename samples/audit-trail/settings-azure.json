@@ -1,0 +1,11 @@
+{
+  "Super.Audit.Trail.Enabled": true,
+  "Super.Audit.Trail.Directory": "C:\\ProgramData\\SuperActivities\\audit",
+  "Super.Audit.Trail.Signer": "KeyVault",
+  "Super.Audit.Trail.Key": "https://sample-vault.vault.azure.net/keys/robot-audit/0123456789abcdef0123456789abcdef",
+  "Super.Audit.Trail.Azure.TenantId": "contoso.example",
+  "Super.Audit.Trail.Azure.ClientId": "00000000-0000-0000-0000-000000000001",
+  "Super.Audit.Trail.Azure.CertificateThumbprint": "0123456789ABCDEF0123456789ABCDEF01234567",
+  "Super.Audit.Trail.Azure.ContainerUrl": "https://samplestorage.blob.core.windows.net/robot-audit",
+  "Super.Audit.Trail.TimestampUrl": "http://timestamp.example/tsa"
+}

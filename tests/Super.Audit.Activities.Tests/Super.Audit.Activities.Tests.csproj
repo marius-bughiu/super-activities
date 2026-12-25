@@ -5,6 +5,15 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Super.Extensions.Tests/AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="../Super.Extensions.Tests/RobotRuntime.cs" Link="RobotRuntime.cs" />
+    <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
+    <Compile Include="../Super.AppInsights.Activities.Tests/StubSettingsService.cs" Link="StubSettingsService.cs" />
+    <Compile Include="../Super.Siem.Activities.Tests/UiPathDoubles.cs" Link="UiPathDoubles.cs" />
+    <Compile Include="../Super.TestFixtures/MemoryInstanceStore.cs" Link="MemoryInstanceStore.cs" />
+    <Compile Include="../Super.TestFixtures/WaitForSignal.cs" Link="WaitForSignal.cs" />
+    <!-- The verifier of the command-line tool checks what the trail writes. -->
+    <Compile Include="../../src/Super.Cli/Trail/Chain*.cs" Link="Verify/%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <PackageReference Include="xunit" />
@@ -13,5 +22,13 @@
     <PackageReference Include="UiPath.Activities.Api" />
     <PackageReference Include="System.Activities.Metadata" />
     <ProjectReference Include="../../src/Super.Audit.Activities/Super.Audit.Activities.csproj" />
+    <!-- Send Security Event is there. The trail records its events without a reference to this package. -->
+    <ProjectReference Include="../../src/Super.Siem.Activities/Super.Siem.Activities.csproj" />
+    <!-- Their run summary and custom spans must stay out of the trail. -->
+    <ProjectReference Include="../../src/Super.Diagnostics.Activities/Super.Diagnostics.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.OpenTelemetry.Activities/Super.OpenTelemetry.Activities.csproj" />
+    <ProjectReference Include="../../src/Super.Json.Activities/Super.Json.Activities.csproj" />
+    <None Include="../../docs/telemetry/security/1.*.schema.json" Link="security/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/audit-trail/*" Link="samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

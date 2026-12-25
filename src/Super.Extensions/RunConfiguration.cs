@@ -31,6 +31,12 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     // The sink depends on this assembly. Collector headers usually carry an API key.
     internal const string OtlpHeaders = "Super.OpenTelemetry.Headers";
     internal const string SplunkToken = "Super.Siem.Splunk.Token";
+    // So does the audit trail. Its other settings belong to the operator and are not secret.
+    internal static readonly HashSet<string> AuditCredentials = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Super.Audit.Trail.Azure.ClientSecret", "Super.Audit.Trail.Azure.CertificatePassword",
+        "Super.Audit.Trail.Aws.SecretAccessKey", "Super.Audit.Trail.Aws.SessionToken"
+    };
     private static readonly Regex WordBoundary = new("(?<=[a-z0-9])(?=[A-Z])", RegexOptions.CultureInvariant);
     private readonly object _gate = new();
     private readonly Dictionary<(string Key, bool Secret, string? Alias), ConfigurationValue?> _values = new();
@@ -171,9 +177,10 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
     }
 
     // A credential for a destination that ResolveOperator authorized. The operator also chooses where it comes from.
-    // Only the value of the asset that the operator names can come from the workflow. A missing or unreadable asset
-    // throws and costs this one setting. Like every secret, a literal in the machine file is ignored.
-    internal string? ResolveOperatorSecret(string key)
+    // Only the value of the asset that the operator names can come from the workflow, and with hostOnly not even that.
+    // A missing or unreadable asset throws and costs this one setting. Like every secret, a literal in the machine
+    // file is ignored.
+    internal string? ResolveOperatorSecret(string key, bool hostOnly = false)
     {
         if (FromOperator(Variable(key), key) is not { } choice) return null;
         lock (_gate)
@@ -181,7 +188,8 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             var result = Selection(choice.GetValue(), choice.Source, secret: true);
             try
             {
-                if (result?.Source == ConfigurationSource.Asset) result = ReadAsset(result.GetValue(), secret: true);
+                if (result?.Source == ConfigurationSource.Asset)
+                    result = hostOnly ? ReadProvided(result.GetValue()) : ReadAsset(result.GetValue(), secret: true);
             }
             // The text of a host's own exception could repeat the value.
             catch (Exception ex) when (ex is not ConfigurationFailure && !ExceptionGuard.IsFatal(ex))
@@ -320,6 +328,7 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
         environmentVariable = StandardVariable(key) ?? environmentVariable;
         if (Layers?.SecretKeys.Contains(key) == true || key.Equals(ClientSecret, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(OtlpHeaders, StringComparison.OrdinalIgnoreCase) || key.Equals(SplunkToken, StringComparison.OrdinalIgnoreCase) ||
+            AuditCredentials.Contains(key) ||
             key.Equals(Orchestrator.OrchestratorTokens.SecretKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(Orchestrator.OrchestratorTokens.PatKey, StringComparison.OrdinalIgnoreCase) ||
             key.Equals(SuperExtensionsSettingKeys.ProxyPassword, StringComparison.OrdinalIgnoreCase) ||
@@ -468,8 +477,13 @@ internal sealed class RunConfiguration : IActivitiesSettingsReader, IConfigurati
             return new(input, ConfigurationSource.Asset);
         }
 
-        // Rebinding a standalone reader with workflow inputs keeps the provider cache.
-        // Cache absence and provider failures too, without storing exception text.
+        return ReadProvided(name);
+    }
+
+    // Rebinding a standalone reader with workflow inputs keeps the provider cache.
+    // Cache absence and provider failures too, without storing exception text.
+    private ConfigurationValue ReadProvided(string name)
+    {
         lock (_assets)
         {
             // A host can supply settings before the workflow provider is available.

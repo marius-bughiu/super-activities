@@ -9,6 +9,13 @@ using TraceEventType = System.Diagnostics.TraceEventType;
 
 namespace Super.Extensions;
 
+/// <summary>Filtered argument values with the keyed hashes of the original inputs, for the audit trail.</summary>
+internal sealed class FingerprintedArguments(Dictionary<string, object?> values, Dictionary<string, string> hashes)
+    : ReadOnlyDictionary<string, object?>(values)
+{
+    internal string? Hash(string name) => hashes.GetValueOrDefault(name);
+}
+
 /// <summary>
 /// Which captured argument values a run hands to extensions. Applied by the dispatcher before any extension sees
 /// a value:
@@ -73,7 +80,7 @@ internal sealed class CapturePolicy
 
     /// <summary>The values of <paramref name="arguments"/> that may reach extensions, for <paramref name="activity"/>.</summary>
     public IReadOnlyDictionary<string, object?> Filter(Activity activity, IDictionary<string, object?> arguments,
-        bool skipExceptions = false, ActivitySettings? settings = null)
+        bool skipExceptions = false, ActivitySettings? settings = null, bool fingerprints = false)
     {
         if (arguments.Count == 0)
         {
@@ -95,6 +102,7 @@ internal sealed class CapturePolicy
         // Inspect the entire pair above even when only the Value argument is allowed.
         settings ??= Rules.For(activity);
         var kept = new Dictionary<string, object?>(StringComparer.Ordinal);
+        Dictionary<string, string>? hashes = null;
         foreach (var pair in arguments)
         {
             // Throw.Exception and its expression result would otherwise duplicate
@@ -121,9 +129,14 @@ internal sealed class CapturePolicy
             }
 
             // Never hand an extension a live object or mutable collection.
-            if (Redaction.TryWrite(pair.Value) is { } text) kept[pair.Key] = text;
+            if (Redaction.TryWrite(pair.Value) is not { } text) continue;
+            kept[pair.Key] = text;
+            // The written text can be cut or hold a token in place of a detected part, so two different values can
+            // look the same there. Only here is the original still at hand.
+            if (fingerprints && plan.Inputs.Contains(pair.Key) && Redaction.FingerprintValue(pair.Value) is { } hash)
+                (hashes ??= new(StringComparer.Ordinal))[pair.Key] = hash;
         }
-        return kept.Count == 0 ? Empty : new ReadOnlyDictionary<string, object?>(kept);
+        return kept.Count == 0 ? Empty : hashes == null ? new ReadOnlyDictionary<string, object?>(kept) : new FingerprintedArguments(kept, hashes);
     }
 
     internal void Forget(Activity activity)

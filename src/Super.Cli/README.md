@@ -34,6 +34,8 @@ Public databases hold few advisories for UiPath packages, so read the
 Use `super guard --agent claude-code` as a hook that checks the `uip` commands of a coding agent and
 records each decision. The [guard guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/agent-guard.md)
 has the default policy, templates for five agents and the limits. A hook is a guardrail and no security boundary.
+Check a signed audit trail with `super audit verify ./trail --key key.pem`. See the
+[audit trail guide](https://github.com/marius-bughiu/super-activities/blob/main/docs/audit-trail.md).
 
 Compare two versions with `super diff main HEAD`. It leaves out moved boxes and other layout changes and exits with 1 for a
 change and 3 if it found none but could not compare a file. Add `--commits` for a checkout of somebody else's branch. `super digest ./Orders` prints a short outline of all workflows. Both hide values

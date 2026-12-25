@@ -1,0 +1,10 @@
+{
+  "Name": "Robot audit writer",
+  "IsCustom": true,
+  "Description": "Create append blobs and add blocks. No read, no overwrite and no delete.",
+  "Actions": [],
+  "NotActions": [],
+  "DataActions": ["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sample-audit"]
+}

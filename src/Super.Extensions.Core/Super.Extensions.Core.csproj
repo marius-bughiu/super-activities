@@ -11,6 +11,7 @@
     <ProjectReference Include="../Super.Extensions.Abstractions/Super.Extensions.Abstractions.csproj" />
     <InternalsVisibleTo Include="Super.Extensions" />
     <InternalsVisibleTo Include="Super.Audit.Activities" />
+    <InternalsVisibleTo Include="Super.Audit.Activities.Tests" />
     <InternalsVisibleTo Include="Super.Guardrails.Activities" />
     <InternalsVisibleTo Include="Super.Config.Activities" />
     <InternalsVisibleTo Include="Super.Diagnostics.Activities" />

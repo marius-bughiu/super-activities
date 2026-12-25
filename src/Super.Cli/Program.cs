@@ -20,6 +20,7 @@ internal static class Program
         super diff --help    Compare two versions of workflows without layout changes.
         super digest --help  Print a compact outline of a workflow or a project.
         super guard --help   Check the uip commands of a coding agent from its hook.
+        super audit --help   Verify signed audit chains and find jobs without one.
 
         A project is its folder or project.json. Supply --version when adding the package.
         --repos reads one local Git root per line. Only repository mode creates branches and commits.
@@ -29,7 +30,7 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         if (args is ["guard", ..]) return Guard.GuardCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
-        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest", ..]) return Run(args, Console.Out, Console.Error);
+        if (args is not ["jobs" or "sbom" or "sarif" or "deps" or "diff" or "digest" or "audit", ..]) return Run(args, Console.Out, Console.Error);
         using var cancellation = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -46,6 +47,7 @@ internal static class Program
                 "diff" => await Review.DiffCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "digest" => await Review.DigestCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 "sarif" => await Sarif.SarifCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
+                "audit" => await Trail.TrailCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token),
                 _ => await JobsCommand.RunAsync(args, Console.Out, Console.Error, cancellation.Token)
             };
         }

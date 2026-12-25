@@ -20,6 +20,7 @@
     <Compile Include="../Super.AppInsights.Activities.Tests/HttpClientConstructionTests.cs"
              Link="HttpClientConstructionTests.cs" />
     <Compile Include="../Super.Extensions.Tests/OutboundTestServer.cs" Link="OutboundTestServer.cs" />
+    <Compile Include="../Super.Audit.Activities.Tests/Trail/TimestampAuthority.cs" Link="TimestampAuthority.cs" />
     <None Include="../../docs/dependency-policy.schema.json;../../.github/release.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/**/*.json;Data/**/*.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/diff.schema.json" Link="diff.schema.json" CopyToOutputDirectory="PreserveNewest" />

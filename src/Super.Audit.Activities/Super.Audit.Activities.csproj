@@ -3,10 +3,14 @@
     <TargetFramework>net6.0</TargetFramework>
     <PackageId>M.Super.Audit.Activities</PackageId>
     <MinVerTagPrefix>M.Super.Audit.Activities-v</MinVerTagPrefix>
-    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials. Write AI Audit Record keeps one record of each AI call, by default without the text of its prompt or answer.</Description>
+    <Description>Get Job Provenance reports the package, signer metadata and assemblies observed during a UiPath workflow. Compare the inventory with a Super CLI bill of materials. Write AI Audit Record keeps one record of each AI call, by default without the text of its prompt or answer. A signed audit trail keeps the records of a job in storage that refuses changes.</Description>
     <PackageTags>UiPathActivities UiPath RPA audit provenance workflow package assembly inventory SBOM AI GenAI</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Chain/*.cs" Link="Shared/Chain/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Cloud/*.cs" Link="Shared/Cloud/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/OAuth/*.cs" Link="Shared/OAuth/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/OAuthClient/*.cs" Link="Shared/OAuthClient/%(Filename)%(Extension)" />
     <ProjectReference Include="../Super.Extensions/Super.Extensions.csproj" />
     <PackageReference Include="UiPath.Workflow.Runtime" PrivateAssets="All" />
     <PackageReference Include="UiPath.Activities.Api" PrivateAssets="All" />

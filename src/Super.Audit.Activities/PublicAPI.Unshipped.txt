@@ -1,4 +1,15 @@
 #nullable enable
+Super.Audit.Activities.AuditTrailExtension
+Super.Audit.Activities.AuditTrailExtension.AppliesTo(System.Activities.Activity! activity) -> bool
+Super.Audit.Activities.AuditTrailExtension.AuditTrailExtension() -> void
+Super.Audit.Activities.AuditTrailExtension.CapturesArguments.get -> bool
+Super.Audit.Activities.AuditTrailExtension.Name.get -> string!
+Super.Audit.Activities.AuditTrailExtension.OnActivityClosed(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Audit.Activities.AuditTrailExtension.OnActivityFaulted(Super.Extensions.ActivityFaultEvent! context) -> void
+Super.Audit.Activities.AuditTrailExtension.OnActivityStarted(Super.Extensions.ExtensionExecutionContext! context) -> void
+Super.Audit.Activities.AuditTrailExtension.OnRunCompleted(Super.Extensions.RunCompletedEvent! context) -> void
+Super.Audit.Activities.AuditTrailExtension.OnRunStarted(Super.Extensions.WorkflowEvent! context) -> void
+Super.Audit.Activities.AuditTrailExtension.Subscriptions.get -> Super.Extensions.WorkflowEvents
 Super.Audit.Activities.GetJobProvenance
 Super.Audit.Activities.GetJobProvenance.ExpectedSbom.get -> System.Activities.InArgument<string!>?
 Super.Audit.Activities.GetJobProvenance.ExpectedSbom.set -> void
