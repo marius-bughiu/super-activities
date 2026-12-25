@@ -458,14 +458,14 @@ internal sealed class XamlObjectReader
     private XamlValue? Unwrap(XamlObject value)
     {
         var type = value.Type;
-        if (value.Annotation != null) return null;
+        // A text has no place for either of them. Another place can use an object with a name.
+        if (value.Annotation != null || value.Name != null) return null;
         if (type.IsXaml)
         {
             return type.Text switch
             {
                 "Null" or "NullExtension" when value.Members.Count == 0 => new XamlText(TextKind.Null, "") { Line = value.Line },
-                // A reference has no label of its own.
-                "Reference" when value.Name == null && value.Members is [{ Key: "Name" or XamlObject.Content, Items: [XamlText { Verbatim: { } name }] }] => Reference(name, value.Line),
+                "Reference" when value.Members is [{ Key: "Name" or XamlObject.Content, Items: [XamlText { Verbatim: { } name }] }] => Reference(name, value.Line),
                 "Type" or "TypeExtension" when value.Members is [{ Key: "Type" or "TypeName", Items: [XamlText { Kind: TextKind.Type } name] }] => name.WithType(null),
                 "Static" or "StaticExtension" when value.Members is [{ Key: "Member", Items: [XamlText { Kind: TextKind.Type } member] }] => Static(member),
                 _ => null

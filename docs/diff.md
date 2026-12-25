@@ -148,9 +148,15 @@ or variable. For an **Assign** it is also the target, and for an activity of .NE
 place of its result, whether the file has them as an expression or as an object. The name counts for everything inside
 the value: for each text in an expression such as `"..." & suffix`, and for short parts that are a password only
 together. An expression that only names a password, such as `Config("DbPassword")`, stays visible. A key with another
-name, such as `row("Login")`, is hidden too. The check also looks at names, annotations, paths and the source in
-**Invoke Code**. No check finds every secret. Treat a report like the workflow itself and keep it out of public logs
-if the workflow is private.
+name, such as `row("Login")`, is hidden too.
+
+If a property such as `Password` reads a variable or an argument, or refers to an object with `x:Reference`, the values
+there are hidden too, whatever their own name is. This also works over several steps, as in `Password="[code]"` behind an
+**Assign** of `[text]` to `[code]`, but only within one file. The other values of `Config` or `rows` stay visible if the
+property reads one entry, as in `Config("DbPassword")` or `rows(0)("Password")`.
+
+The check also looks at names, annotations, paths and the source in **Invoke Code**. No check finds every secret. Treat
+a report like the workflow itself and keep it out of public logs if the workflow is private.
 
 Git runs with `rev-parse`, `ls-tree` and [`cat-file`](https://git-scm.com/docs/git-cat-file) only. They check nothing out and start no hook,
 filter, text conversion or external diff program of the repository. A version that starts with a hyphen is

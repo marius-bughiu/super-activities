@@ -13,7 +13,7 @@ internal static class WorkflowDiff
         before ??= Empty;
         var changes = new List<ItemChange>();
         var match = new NodeMatch(before, after);
-        var values = new ValueDiff(match.Same, match.Resembles);
+        var values = new ValueDiff(match.Same, match.Resembles, CredentialFlow.Of(before, after));
 
         var workflow = values.Compare(before.Properties, after.Properties);
         if (before.Class != after.Class && before != Empty) workflow.Insert(0, new("Class", ValueDiff.Text(before.Class), ValueDiff.Text(after.Class)));
@@ -24,7 +24,7 @@ internal static class WorkflowDiff
             (kind, old, now) =>
             {
                 var current = (now ?? old)!;
-                var properties = values.Compare(old?.Properties ?? [], now?.Properties ?? [], current.Name);
+                var properties = values.Compare(old, now);
                 if (old?.Annotation != now?.Annotation) properties.Add(new("Annotation", ValueDiff.Text(old?.Annotation), ValueDiff.Text(now?.Annotation)));
                 if (old != null && now != null && old.TypeKey != now.TypeKey) properties.Insert(0, new("Type", Type(old), Type(now)));
                 return kind == ChangeKind.Changed && properties.Count == 0 ? null : new(kind, ItemKind.Argument, current.Name)
@@ -68,8 +68,7 @@ internal static class WorkflowDiff
             Named(old?.Variables ?? [], now?.Variables ?? [], variable => variable.Name, variable => variable.TypeKey, variable => variable.Properties, (kind, first, second) =>
             {
                 var current = (second ?? first)!;
-                // The default value of a variable is assigned to the variable.
-                var properties = values.Compare(first?.Properties ?? [], second?.Properties ?? [], current.Name);
+                var properties = values.Compare(first, second);
                 if (first?.Annotation != second?.Annotation) properties.Add(new("Annotation", ValueDiff.Text(first?.Annotation), ValueDiff.Text(second?.Annotation)));
                 if (first != null && second != null && first.TypeKey != second.TypeKey)
                     properties.Insert(0, new("Type", new XamlText(TextKind.Type, first.Type, canonical: first.TypeKey), new XamlText(TextKind.Type, second.Type, canonical: second.TypeKey)));

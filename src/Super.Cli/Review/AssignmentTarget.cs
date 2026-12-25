@@ -12,7 +12,8 @@ internal sealed class AssignmentTarget
     /// <summary>The credentials that the target of an assignment names. Any other object has none.</summary>
     // Studio writes the target as an expression. Other tools write an object that leads to a variable, an argument or a property,
     // and the name stands somewhere inside.
-    internal string[] Credentials(XamlObject owner)
+    // texts: Gets the expressions and names in the target.
+    internal string[] Credentials(XamlObject owner, List<XamlText>? texts = null)
     {
         // The member To of a transition is the next state with all its activities. An activity of .NET, such as InvokeMethod, computes
         // its Result from the other values. Other activities also have a Result, but mostly a title or the name of an asset.
@@ -27,7 +28,11 @@ internal sealed class AssignmentTarget
         {
             if (value.Key is { } key) Name(key.Text);
             // The type of a variable says nothing about its value.
-            if (value is XamlText { Kind: not TextKind.Type } text) Name(text.Text);
+            if (value is XamlText { Kind: not TextKind.Type } text)
+            {
+                Name(text.Text);
+                texts?.Add(text);
+            }
             if (value is XamlReference reference) Name(reference.Name);
             if (((value as XamlReference)?.Target ?? value as XamlObject)?.Original is not { } item || !seen.Add(item)) continue;
             Name(item.Name);

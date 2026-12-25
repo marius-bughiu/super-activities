@@ -22,7 +22,8 @@ internal sealed record PropertyChange(string Name, XamlValue? Before, XamlValue?
 /// </summary>
 // same: Whether two references lead to the same step or object in both files.
 // resembles: Whether two objects are the same one, although a type, an annotation or an object behind a reference can differ.
-internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, Func<XamlObject, XamlObject, bool>? resembles = null)
+// flow: The credentials of values that another place uses.
+internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, Func<XamlObject, XamlObject, bool>? resembles = null, CredentialFlow? flow = null)
 {
     private readonly Dictionary<WorkflowNode, string[]> _targets = [];
     private readonly Dictionary<Place, string[]> _places = [];
@@ -36,6 +37,12 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
             result[code] = result[code] with { Languages = languages };
         return result;
     }
+
+    /// <summary>The properties of an argument or a variable. Null for one that a version does not have. Its values are assigned to it.</summary>
+    internal List<PropertyChange> Compare(WorkflowItem? before, WorkflowItem? after) =>
+        Compare(before?.Properties ?? [], after?.Properties ?? [], [(after ?? before)!.Name, .. Used(before?.Source).Union(Used(after?.Source))]);
+
+    private IReadOnlyCollection<string> Used(XamlObject? value) => flow?.Names(value) ?? [];
 
     private static TextKind[] Languages(WorkflowNode? node) => node?.Type != "InvokeCode" ? []
         : [node.Properties.Any(member => member.Name == "Language" && member.Items is [XamlText { Text: "CSharp" }]) ? TextKind.CSharp : TextKind.VisualBasic];
@@ -82,11 +89,13 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
 
     private static string[] With(string[] targets, string path) => SafeText.Credential(path) is { } name ? [.. targets.Union([name])] : targets;
 
-    // Everything in an object belongs to the property that holds the object, and to the target if the object is an assignment.
+    // Everything in an object belongs to the property that holds the object, to the properties that use it in another place, and to the
+    // target if the object is an assignment.
     private string[] Inside(string[] targets, string path, XamlObject value)
     {
         string[] own = _target.Credentials(value);
-        return With(own.Length == 0 ? targets : [.. targets.Union(own)], path);
+        var used = Used(value);
+        return With(own.Length + used.Count == 0 ? targets : [.. targets.Union(own).Union(used)], path);
     }
 
     private void Members(string path, IReadOnlyList<XamlMember> before, IReadOnlyList<XamlMember> after, List<PropertyChange> result, string[] targets)
@@ -99,7 +108,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
     }
 
     // The items of a JSON list have no property name.
-    private static string Join(string path, string name) => path.Length == 0 ? name : name.Length == 0 ? path : $"{path}.{name}";
+    internal static string Join(string path, string name) => path.Length == 0 ? name : name.Length == 0 ? path : $"{path}.{name}";
 
     private void Items(string path, IReadOnlyList<XamlValue> before, IReadOnlyList<XamlValue> after, bool isDictionary, List<PropertyChange> result, string[] targets)
     {
@@ -126,7 +135,7 @@ internal sealed class ValueDiff(Func<XamlReference, XamlReference, bool> same, F
             Values(list ? $"{path}[{i}]" : path, i < before.Count - end ? before[i] : null, i < after.Count - end ? after[i] : null, result, targets);
     }
 
-    private static string Named(string path, string key) => $"{path}[{key}]";
+    internal static string Named(string path, string key) => $"{path}[{key}]";
 
     private static XamlText Order(XamlValue[] items) => new(TextKind.Literal, string.Join(", ", items.Select(item => item.Key!.Text))) { Line = items[0].Line };
 

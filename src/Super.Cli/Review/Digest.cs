@@ -10,7 +10,7 @@ internal sealed record DigestFile(string Path, WorkflowTree? Tree, string? Probl
 internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<DigestFile> files)
 {
     private const int MaxValue = 120, MaxProperties = 12;
-    private readonly ValueDiff _values = new(static (_, _) => false);
+    private readonly Dictionary<WorkflowTree, ValueDiff> _values = [];
     private int _properties, _activities;
 
     internal IReadOnlyList<DigestFile> Files => files;
@@ -72,6 +72,7 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
     {
         (_properties, _activities) = (0, 0);
         var text = new StringBuilder();
+        ValueDiff values = null!;
         foreach (string line in project) text.Append(line).Append('\n');
         foreach (var file in files)
         {
@@ -80,9 +81,10 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
                 text.Append(Plain(file.Path)).Append(": not readable. ").Append(file.Problem).Append('\n');
                 continue;
             }
+            values = _values.TryGetValue(tree, out var known) ? known : _values[tree] = new(static (_, _) => false, flow: CredentialFlow.Of(tree));
             text.Append(Plain(file.Path)).Append(": ").Append(DiffText.Count(tree.Nodes.Count, "activity")).Append('\n');
             foreach (var argument in tree.Arguments)
-                text.Append($" {argument.Direction.ToLowerInvariant()} {Plain(argument.Name)} {Plain(argument.Type)}{Note(argument.Annotation)}{Default(argument.Properties, argument.Name)}\n");
+                text.Append($" {argument.Direction.ToLowerInvariant()} {Plain(argument.Name)} {Plain(argument.Type)}{Note(argument.Annotation)}{Default(argument)}\n");
             var invoked = tree.Nodes.Select(node => node.Source.Text("WorkflowFileName")?.Source).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
             if (invoked.Length > 0) text.Append(" invokes ").AppendJoin(", ", invoked.Select(Plain)).Append('\n');
             if (tree.Annotation != null) text.Append($"{Note(tree.Annotation)}\n");
@@ -110,24 +112,24 @@ internal sealed class Digest(IReadOnlyList<string> project, IReadOnlyList<Digest
             Properties(shown);
             text.Append('\n');
             foreach (var variable in shown.Variables)
-                text.Append(' ', level + 1).Append($"var {Plain(variable.Name)} {Plain(variable.Type)}{Note(variable.Annotation)}{Default(variable.Properties, variable.Name)}\n");
+                text.Append(' ', level + 1).Append($"var {Plain(variable.Name)} {Plain(variable.Type)}{Note(variable.Annotation)}{Default(variable)}\n");
             foreach (var child in shown.Children) Node(child, level + 1);
         }
 
         void Properties(WorkflowNode node)
         {
             if (!properties && !node.IsGraph) return;
-            var values = _values.Compare(null, node).Where(property => !property.Name.EndsWith("TypeArguments", StringComparison.Ordinal) && property.After is not XamlText { Kind: TextKind.Null }).ToArray();
-            foreach (var property in values.Take(MaxProperties)) text.Append(' ').Append(Plain(property.Name)).Append('=').Append(Value(property));
-            _properties += Math.Max(0, values.Length - MaxProperties);
+            var set = values.Compare(null, node).Where(property => !property.Name.EndsWith("TypeArguments", StringComparison.Ordinal) && property.After is not XamlText { Kind: TextKind.Null }).ToArray();
+            foreach (var property in set.Take(MaxProperties)) text.Append(' ').Append(Plain(property.Name)).Append('=').Append(Value(property));
+            _properties += Math.Max(0, set.Length - MaxProperties);
         }
+
+        string Default(WorkflowItem item) => string.Concat(values.Compare(null, item)
+            .Where(property => property.After is not XamlText { Kind: TextKind.Null })
+            .Select(property => property.Name == "Default" ? " = " + Value(property) : $" {Plain(property.Name)}={Value(property)}"));
     }
 
     private static int CountAll(WorkflowNode node) => 1 + node.Children.Sum(CountAll);
-
-    private string Default(IReadOnlyList<XamlMember> properties, string name) => string.Concat(_values.Compare([], properties, name)
-        .Where(property => property.After is not XamlText { Kind: TextKind.Null })
-        .Select(property => property.Name == "Default" ? " = " + Value(property) : $" {Plain(property.Name)}={Value(property)}"));
 
     private static string Note(string? annotation) => annotation == null ? "" : " note " + Quote(annotation);
 

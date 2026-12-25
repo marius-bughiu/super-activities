@@ -1,7 +1,16 @@
 namespace Super.Cli.Xaml;
 
-internal sealed record WorkflowArgument(string Name, string Direction, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties, string? Annotation, int Line);
-internal sealed record WorkflowVariable(string Name, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties, string? Annotation, int Line);
+/// <summary>An argument or a variable.</summary>
+internal abstract record WorkflowItem(XamlObject Source, string Name, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties)
+{
+    internal string? Annotation => Source.Annotation;
+    internal int Line => Source.Line;
+}
+
+internal sealed record WorkflowArgument(XamlObject Source, string Name, string Direction, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties)
+    : WorkflowItem(Source, Name, Type, TypeKey, Properties);
+internal sealed record WorkflowVariable(XamlObject Source, string Name, string Type, string TypeKey, IReadOnlyList<XamlMember> Properties)
+    : WorkflowItem(Source, Name, Type, TypeKey, Properties);
 
 /// <summary>Where a value is in an activity.</summary>
 /// <param name="name">The property, or empty for the default one. Behind it are keys, positions and inner properties, as in Handlers[1].Body.</param>
@@ -142,7 +151,7 @@ internal sealed class WorkflowTree(XamlObject source)
                 member.Items.AddRange(value.Items);
                 properties.Add(member);
             }
-            Arguments.Add(new(name, direction, display, key, properties, argument.Annotation, argument.Line));
+            Arguments.Add(new(argument, name, direction, display, key, properties));
         }
         Properties.AddRange(defaults.Values);
         if (others.Items.Count > 0) Properties.Add(others);
@@ -265,8 +274,8 @@ internal sealed class WorkflowTree(XamlObject source)
                 var type = variable.Text(XamlObject.TypeArguments);
                 string? label = variable.Text("Name")?.Verbatim;
                 // No expression can use a variable that only has a label for references.
-                node.Variables.Add(new(label ?? "", type?.Text ?? "", type?.Canonical ?? "",
-                    Others(variable, label == null ? null : "Name", type == null ? null : XamlObject.TypeArguments), variable.Annotation, variable.Line));
+                node.Variables.Add(new(variable, label ?? "", type?.Text ?? "", type?.Canonical ?? "",
+                    Others(variable, label == null ? null : "Name", type == null ? null : XamlObject.TypeArguments)));
                 continue;
             }
             if (item is XamlReference reference) _references.Add(reference);
@@ -324,7 +333,7 @@ internal sealed class WorkflowTree(XamlObject source)
     /// <summary>An object that only carries activities for its owner. It has no meaning of its own.</summary>
     private static bool IsWrapper(XamlObject value) => value.Type.IsXaml || IsPart(value.Type) || IsCollection(value);
 
-    private static bool IsPart(XamlTypeName type) => type.IsActivityType && NotActivities.Contains(type.Text);
+    private static bool IsPart(XamlTypeName type) => type.IsPrimitive || type.IsActivityType && NotActivities.Contains(type.Text);
 
     private static bool IsCollection(XamlObject value) => value.Type.Key.StartsWith("{clr-namespace:System.Collections.", StringComparison.Ordinal);
 
@@ -335,7 +344,7 @@ internal sealed class WorkflowTree(XamlObject source)
             .Any(item => IsStep(item) || IsActivity(item, value) || HoldsActivity(item));
     }
 
-    private static bool IsStep(XamlObject value) =>
+    internal static bool IsStep(XamlObject value) =>
         value.Type is { IsActivityType: true, Text: "FlowStep" or "FlowDecision" or "FlowSwitch" or "State" };
 
     // Studio gives each activity an ID and a display name. Files from other tools can lack both, so a standard
